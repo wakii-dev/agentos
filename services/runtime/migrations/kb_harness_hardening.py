@@ -94,6 +94,9 @@ _NEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("kb_faq", "needs_dup_review BOOLEAN NOT NULL DEFAULT FALSE"),
     ("kb_message", "category_id BIGINT REFERENCES kb_category(id)"),
     ("kb_message", "department_codes TEXT[]"),
+    # D-8 (spec kb-faq-generation-coverage, #2817): how the turn's question was resolved
+    # (rewrite outcome/source + slot spans), written once at emit_done; NULL = not recorded.
+    ("kb_message", "turn_state JSONB"),
 )
 _EXPECTED_COLUMNS = tuple((t, c.split()[0]) for t, c in _NEW_COLUMNS)
 

@@ -65,10 +65,10 @@ COVERAGE_TOP_K = 3
 
 def _passage_words(hit: dict[str, Any]) -> set[str]:
     """Folded words a passage offers the question: its text, heading and title (the
-    composer is shown all three). Through :func:`kb_clarify_terms.words` — the one
-    splitter, so "what is a word" is the same here as in the ask-back rules."""
-    return set(qterms.words(" ".join(
-        str(hit.get(k) or "") for k in ("text", "section_path", "title"))))
+    composer is shown all three). Through :func:`kb_clarify_terms.passage_words` —
+    the one definition, shared with the ask-back's coverage rule (#2839)."""
+    return qterms.passage_words(
+        *(str(hit.get(k) or "") for k in ("text", "section_path", "title")))
 
 
 def _table_like(hit: dict[str, Any]) -> bool:

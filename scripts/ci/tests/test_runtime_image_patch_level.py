@@ -19,7 +19,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 DOCKER = REPO / "infra" / "docker"
 
-ALPINE_RUNTIME_IMAGES = ("ui-v2", "bff", "edge-gateway")
+ALPINE_RUNTIME_IMAGES = ("ui-v2", "edge-gateway")
 
 
 def final_stage(name: str) -> str:
@@ -34,10 +34,25 @@ def test_alpine_runtime_stage_upgrades_os_packages(name: str) -> None:
     )
 
 
+def test_bff_runtime_stage_upgrades_os_packages() -> None:
+    assert re.search(r"^RUN apt-get update\b", final_stage("bff"), re.M), (
+        "bff: the runtime stage must run `apt-get update` + `apt-get upgrade`"
+    )
+    assert "apt-get upgrade -y" in final_stage("bff"), "bff: the runtime stage must apt-get upgrade"
+
+
 def test_bff_runs_on_a_supported_node_line() -> None:
     text = (DOCKER / "bff.Dockerfile").read_text(encoding="utf-8")
-    majors = {int(m) for m in re.findall(r"^FROM \S+/node:(\d+)-alpine", text, re.M)}
+    majors = {int(m) for m in re.findall(r"^FROM \S+/node:(\d+)-slim\b", text, re.M)}
     assert majors and min(majors) >= 24, f"bff builds/runs on Node {sorted(majors)}; need >= 24"
+
+
+def test_bff_base_is_one_ecr_can_scan() -> None:
+    # #2844: ECR enhanced scanning returned UNSUPPORTED_IMAGE for node:24-alpine (Alpine 3.25),
+    # so prod-images-ready never got a result. Every stage stays on the Debian slim base.
+    text = (DOCKER / "bff.Dockerfile").read_text(encoding="utf-8")
+    bases = re.findall(r"^FROM (\S+)", text, re.M)
+    assert bases and all(b.endswith("-slim") for b in bases), f"bff stages: {bases}"
 
 
 def test_bff_runtime_ships_no_package_manager() -> None:

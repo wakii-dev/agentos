@@ -19,10 +19,8 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
 - **`ci` is the integration branch**; it is what deploys. **Local `ci` is PULL-ONLY** — never
   commit to / push / modify `ci` (or `main`). Branch `feat/<issue>-<slug>` / `fix/<issue>-<slug>`
   off `ci`, open an MR into `ci` with `Closes #<issue>`. `origin` is the only remote. CI is
-  **opt-in** (`RUN_CI=true`) — except (1) a merge request pipeline for an MR **into `ci`** (an MR into `main`, the `ci` → `main` release
-  included, creates no pipeline), which holds only the blocking job `be-tests-mr` (the tests related to
-  the MR's diff on Postgres; only a test red on the MR and not on the merge-base blocks; over
-  `BE_MR_MAX_FILES` all related tests still run and only a warning is raised; #2671) and (2) post-merge jobs: a merge into `ci` closes its `Closes #n`
+  **opt-in** (`RUN_CI=true`); a merge request creates **no** pipeline (the MR job `be-tests-mr` of #2671
+  was removed, owner 2026-12-08) — except post-merge jobs: a merge into `ci` closes its `Closes #n`
   issues, and the pipeline holds a MANUAL `deploy-eks` job (Play button; only people allowed on the
   protected GitLab environment `dev-eks` can run it; spec `ci-deploy-eks`, #2669). A pipeline schedule on `ci` every 10 min (`AUTO_DEPLOY_EKS=true`)
   deploys HEAD when it is not yet on `dev-eks` (`auto-deploy-plan` → child `auto-deploy-eks`; spec `auto-deploy-eks`, #2679). Work items live in GitLab Issues (rules P8.2).
@@ -31,7 +29,7 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
   `MacStudio-iOS-Agent` (no Linux agent; B 2026-11-20). parameter `COWORK_RELEASE_BRANCH` picks the released branch (default `ci` / `main`, B 2026-12-01); prod has its own job file (`infra/jenkins/cowork-release-prod.Jenkinsfile`: prod S3 feed by default, App Center optional). On the ci job the installer is distributed through App Center (like mRSA) as a `.zip` of the signed `.app`, job parameters (B 2026-11-23); there the S3 feed is an optional target, off by default, and publishes only when a bump MR raised the version. iOS has two jobs, no uat (#2710): `cowork-release-ci-ios` (`vn.frt.raicowork.ci`, branch `ci`) and `cowork-release-prod-ios` (`vn.frt.raicowork`, branch `main`), files `infra/jenkins/cowork-release-{ci,prod}-ios.Jenkinsfile`: Enterprise In-House `.ipa` to App Center only, signed with `fastlane match enterprise --readonly` like the mobile jobs (secrets `MATCH_PASSWORD` + the build keychain password `cowork-build-keychain`, bound only in the build stage; the certificate lives in the unlocked `build.keychain`, never the login keychain, #2745). Android has two jobs (#2748): `cowork-release-{ci,prod}-android` (`vn.frt.raicowork.ci` / `vn.frt.raicowork`, files `infra/jenkins/cowork-release-{ci,prod}-android.Jenkinsfile`, agent `MacStudio-Android-Agent`): universal `.apk` built by `scripts/ci/cowork-android-build.sh`, release-signed with one Cowork keystore (credentials `cowork-android-keystore` + `cowork-android-keystore-password`, build stage only), App Center only.
   Windows has two jobs (#2462 T-9, B 2026-12-07): `Windows-cowork-release-{ci,prod}` (folder `AgentOS`, files
   `infra/jenkins/cowork-release-{ci,prod}-windows.Jenkinsfile`, default branch `ci` / `main`): cross-built on the same Mac
-  (cargo-xwin), Authenticode-signed with the SafeNet USB token (PIN = one credential `cowork-windows-token-pin-ci` for both jobs,
+  (cargo-xwin), Authenticode-signed with the SafeNet USB token (one PIN, one credential per channel `cowork-windows-token-pin-{ci,prod}`,
   build stage only), App Center (OsId Windows); the ci job also has the optional `s3-feed` target like macOS ci (updater feed
   `windows-x86_64`); prod is App Center only; only a signed installer is uploaded.
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;

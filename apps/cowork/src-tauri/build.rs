@@ -105,6 +105,7 @@ fn main() {
             "cowork_my_work_list",
             "auth_providers",
             "auth_login",
+            "auth_login_cancel",
             "auth_status",
             "auth_sign_out",
             "chat_send",
@@ -258,8 +259,7 @@ fn is_sandbox_name(host: &str) -> bool {
     host.ends_with(".test") || host.ends_with(".localhost")
 }
 
-/// Returns the host of an `https://` URL, refusing placeholders and anything
-/// that is not a plain DNS name.
+/// Host of an `https://` URL; refuses placeholders and anything not a plain DNS name.
 fn https_host(name: &str, field: &str, value: &str) -> String {
     let lower = value.to_ascii_lowercase();
     if ["<", ">", "placeholder", "example", "todo", "change-me"]

@@ -245,6 +245,788 @@
       }
     },
     {
+      "skill_id": "ams_use_case_route",
+      "version": "1.2.2",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-201",
+            "text": "Đơn thẻ nạp pending",
+            "use_case_code": "INC-12.2",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-202",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "INC-12.01",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-203",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "inc_12.1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-204",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "INC-99.1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-205",
+            "text": "Đơn huỷ chưa hoàn điểm",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-206",
+            "text": "Đơn huỷ chưa hoàn điểm",
+            "use_case_code": "E2E-1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-207",
+            "text": "Đơn thẻ nạp",
+            "use_case_code": "INC-12.9",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-208",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "INC-12 / INC-99.1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-209",
+            "text": "Đơn thẻ nạp",
+            "use_case_code": "INC-123.1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-210",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "INC-12.1-the",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-211",
+            "text": "Đơn huỷ chưa hoàn điểm",
+            "use_case_code": "   ",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-212",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "INC-012.01",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "INC-12.1",
+                "all_of": [
+                  "thẻ nạp"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.2",
+                "all_of": [
+                  "hoàn tiền"
+                ],
+                "weight": 2,
+                "project": ""
+              },
+              {
+                "use_case": "INC-12.3",
+                "all_of": [
+                  "thu hộ"
+                ],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "INC-12.1"
+              },
+              {
+                "use_case": "INC-12.2"
+              },
+              {
+                "use_case": "INC-12.3"
+              },
+              {
+                "use_case": "INC-12.4"
+              },
+              {
+                "use_case": "UC-A"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "use_case_group": "INC-12",
+            "use_case": "INC-12.1",
+            "route_note": " · Ticket ghi mã INC-12.2 nhưng nội dung chỉ ra INC-12.1 — theo nội dung.",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "INC-12",
+            "use_case_code_norm": "INC-12.1",
+            "use_case": "INC-12.1",
+            "route_note": " · Từ khoá nhóm INC-12 không phân biệt được use case con — theo mã trên ticket (INC-12.1).",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "INC-12",
+            "use_case_code_norm": "INC-12.1",
+            "use_case": "INC-12.1",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "INC-99",
+            "use_case": "",
+            "route_reason": "đã nhận nhóm INC-99 nhưng chưa xác định được use case con",
+            "route_note": " · Chưa chọn được quy trình: đã nhận nhóm INC-99 nhưng chưa xác định được use case con — AMS chọn quy trình và chạy tay.",
+            "route_note_requester": " · Chưa chọn được quy trình: đã nhận nhóm INC-99 nhưng chưa xác định được use case con — AMS chọn quy trình và chạy tay."
+          },
+          {
+            "use_case_group": "",
+            "use_case": "UC-A",
+            "route_note": "",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "",
+            "use_case": "UC-A",
+            "route_note": " · Mã trên ticket (E2E-1) không đọc được — chọn theo từ khoá.",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "INC-12",
+            "use_case": "",
+            "route_reason": "đã nhận nhóm INC-12 nhưng chưa xác định được use case con (mơ hồ giữa INC-12.1 / INC-12.2 — điểm từ khoá bằng nhau)",
+            "route_note_requester": " · Chưa chọn được quy trình: đã nhận nhóm INC-12 nhưng chưa xác định được use case con (mơ hồ giữa INC-12.1 / INC-12.2 — điểm từ khoá bằng nhau) — AMS chọn quy trình và chạy tay."
+          },
+          {
+            "use_case_group": "INC-12",
+            "use_case_code_norm": "",
+            "use_case": "",
+            "route_reason": "đã nhận nhóm INC-12 nhưng chưa xác định được use case con",
+            "route_note_requester": " · Chưa chọn được quy trình: đã nhận nhóm INC-12 nhưng chưa xác định được use case con — AMS chọn quy trình và chạy tay."
+          },
+          {
+            "use_case_group": "",
+            "use_case_code_norm": "",
+            "use_case": "INC-12.1",
+            "route_note": " · Mã trên ticket (INC-123.1) không đọc được — chọn theo từ khoá.",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "INC-12",
+            "use_case_code_norm": "INC-12.1",
+            "use_case": "INC-12.1",
+            "route_note": " · Từ khoá nhóm INC-12 không phân biệt được use case con — theo mã trên ticket (INC-12.1); mã kèm phần dư.",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "",
+            "use_case": "UC-A",
+            "route_note": "",
+            "route_note_requester": ""
+          },
+          {
+            "use_case_group": "INC-12",
+            "use_case_code_norm": "INC-12.1",
+            "use_case": "INC-12.1",
+            "route_note_requester": ""
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_ticket_fields_plan",
       "version": "1.1.0",
       "params": {},

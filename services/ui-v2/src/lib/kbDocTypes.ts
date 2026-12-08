@@ -65,10 +65,25 @@ export interface KbDocumentLifecycleFields {
   processing_warning?: KbDocumentProcessingWarning | null;
 }
 
-/** v2 D-24 — số trang không đọc được + số bảng cổng nạp đang giữ (quarantine). */
+/**
+ * v2 D-24 — số trang không đọc được + số hình trong trang có chữ không đọc được (#2780) + số
+ * bảng cổng nạp đang giữ (quarantine). `unread_parts` chỉ có ở trang chi tiết.
+ */
 export interface KbDocumentProcessingWarning {
   pages_unextracted: number;
+  figures_unextracted: number;
   tables_quarantined: number;
+  unread_parts?: KbDocumentUnreadPart[];
+}
+
+/** Một phần chưa đọc được: `page` = cả trang là ảnh/bản scan; `figure` = hình trong trang có chữ. */
+export interface KbDocumentUnreadPart {
+  kind: "page" | "figure";
+  /** Trang PDF (từ 1); `null` với DOCX. */
+  page: number | null;
+  section_path: string | null;
+  /** Dòng chữ ngay trước hình — chỉ có khi khớp nguyên văn nội dung đã lưu. */
+  after: string | null;
 }
 
 /** Từ vựng nút văn bản (`doc_actions.DOC_ACTIONS`) — mỗi nút = một endpoint. */
@@ -83,6 +98,8 @@ export interface KbDocumentFaqCounts {
   approved: number;
   cancelled: number;
   removed: number;
+  /** #2769 — Cổng chặn: `rejected` do cổng bám văn bản, không ai huỷ. */
+  blocked: number;
   /** Đang chờ duyệt nhưng chuỗi duyệt không xác định (STAGE_AMBIGUOUS). */
   unresolved: number;
   served: number;

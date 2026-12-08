@@ -55,9 +55,9 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_with_its_own_
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.34" and _wf(pack)["version"] == "1.0.2"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.40" and _wf(pack)["version"] == "1.0.2"
     ict = _wf(pack, "wf_ams_sr_02_1")
-    assert ict["version"] == "2.1.4" and pack["deployment"]["workflow_tenants"]["wf_ams_sr_02_1"] == ["fptshop"]
+    assert ict["version"] == "2.1.5" and pack["deployment"]["workflow_tenants"]["wf_ams_sr_02_1"] == ["fptshop"]
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1" and _wf(pack)["golden"].endswith("wf_ams_sr_02_1_vac.jsonl")
 
 
@@ -98,7 +98,7 @@ def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
 def test_conclusion_rows_say_it_in_business_words_and_route_to_the_vaccine_team():
     pack = _load(W2)
     rows = {r["conclusion"]: r for r in _table(pack, "ams_w2_conclusions")["rows"] if r["use_case"] == VAC}
-    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.51.0"
+    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.54.0"
     assert (rows["order_read"]["pl"], rows["order_read"]["team"], rows["order_read"]["project"]) == ("Vaccine", "rsa_vaccine", "VADS")
     assert rows["order_not_found"]["pl"] == "" and not rows["order_not_found"]["in_masterdata"]
     for r in rows.values():
@@ -221,18 +221,21 @@ def test_the_hand_over_inputs_are_declared_by_every_target_of_the_vads_lane():
     assert {"issue_key", "project_key", "issue_type", "order_code"} <= declared
 
 
-def test_a_ticket_that_names_sr_02_1_on_vads_ends_on_ams_choosing_not_on_a_failed_hand_off():
-    """Nothing special is implemented for «SR-02.1» written on a VADS ticket: the W1 route row of SR-02.1 still points at the ICT
-    workflow, which is scoped to fptshop — in tenant long_chau its row is archived (CI) and the pack has no instance. The hand-off
-    would be refused (TargetNotReady, a FAILED run); since #2559 ``s07b_route`` reads that as data (``target_readiness``): the
-    route is blank, the cause ``not_published``, and the run ends degraded for AMS to choose by hand (golden
-    ``sr021v_explicit_sr021_code_is_not_the_vaccine_workflow``; its FADS twin keeps the hand-off)."""
+def test_a_ticket_that_names_sr_02_1_on_vads_follows_its_keywords_to_the_vac_lane():
+    """#2618 (spec ams-w1-01-group-route, owner item 135 điều 3): W1-01 reads the group SR-02
+    from the ticket's code first, then scores only that group's keywords — and keywords win
+    over the code inside the group. A VADS ticket written «SR-02.1» whose text hits the VADS
+    «check thao tác đơn» rules therefore routes to THIS lane ``wf_ams_sr_02_1_vac`` instead of
+    degrading on the archived ICT row; the ticket's code is recorded in ``route_note`` for AMS
+    (golden ``sr021v_vads_keywords_route_to_the_vaccine_workflow``; its FADS twin keeps the ICT
+    hand-off to ``wf_ams_sr_02_1``)."""
     definitions = compile_workflows(_load(W2), TENANT)
     assert f"{WF}.{TENANT}" in definitions and f"wf_ams_sr_02_1.{TENANT}" not in definitions
     case = next(json.loads(line) for line in (ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl").read_text("utf-8").splitlines()[1:]
-                if json.loads(line)["id"] == "sr021v_explicit_sr021_code_is_not_the_vaccine_workflow")
+                if json.loads(line)["id"] == "sr021v_vads_keywords_route_to_the_vaccine_workflow")
     decisions = case["expect"]["decisions"]
-    assert decisions["outputs.s07b_route.rows_mapped.0.workflow_id"] is None
-    assert decisions["outputs.s07b_route.rows_mapped.0.target_cause"] == "not_published"
-    assert decisions["outputs.s07a_project_key.rows_derived.0.use_case"] == "SR-02.1"
-    assert decisions["run.status"] == "degraded" and decisions["steps.s07c_action.status"] == "skipped"
+    assert decisions["outputs.s07a_project_key.rows_derived.0.use_case"] == "SR-02.1-VAC"
+    assert decisions["outputs.s07a_project_key.rows_derived.0.use_case_code_norm"] == "SR-02.1"
+    assert decisions["outputs.s07b_route.rows_mapped.0.workflow_id"] == "wf_ams_sr_02_1_vac"
+    assert decisions["outputs.s07b_route.rows_mapped.0.target_cause"] == ""
+    assert decisions["run.status"] == "succeeded" and decisions["steps.s07c_exam_action.status"] == "succeeded"

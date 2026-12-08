@@ -34,12 +34,15 @@ STEPS = {
     "s01a_get_order_history": ("mcp_lc_rsa_order_read_get_order_history", "1.0.0"),
     "s01b_order_facts": ("column_derive", "1.0.1"),
     "s02a_get_shipment_booking": ("mcp_lc_shipment_read_get_shipment_booking", "1.0.0"),
+    "s02h_get_old_bookings": ("mcp_lc_shipment_read_get_shipment_booking", "1.0.0"),  # #2795 lịch sử book NVC
     "s02c_carrier_lookup": ("column_derive", "1.0.1"),
     "s02d_get_carrier_delivery": ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0"),
     "s02g_get_lcd_delivery": ("mcp_lc_delivery_read_get_lcd_delivery", "1.0.0"),  # #2656
     "s02b_compare_facts": ("column_derive", "1.0.1"),
     "s02e_evidence_rows": ("column_derive", "1.0.1"),  # #2683: ảnh so sánh RSA ↔ vận đơn ↔ hãng
     "s02f_delivery_evidence": ("table_evidence_image", "1.1.0"),  # #2683
+    "s02i_booking_history": ("column_derive", "1.0.1"),  # #2795
+    "s02j_history_evidence": ("table_evidence_image", "1.1.0"),  # #2795
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
@@ -66,7 +69,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.8.0" and wf["status"] == "published"  # 2.7.1: chữ ảnh bằng chứng không nêu tên hệ thống (#2752); 2.7.0: comment Jira ngắn — kết luận đầu, bảng một dòng mỗi đơn, skip_narrative (#2768); 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.9.0" and wf["status"] == "published"  # 2.9.0: lịch sử book NVC (#2795); 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1» (#2791); 2.7.1: chữ ảnh bằng chứng không nêu tên hệ thống (#2752); 2.7.0: comment Jira ngắn — kết luận đầu, bảng một dòng mỗi đơn, skip_narrative (#2768); 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
@@ -103,7 +106,7 @@ def test_one_state_per_order_and_one_rule_per_state():
 
 def test_mismatches_go_to_pl1_1_team_shipment_and_a_match_replies_to_the_reporter():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.51.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334)
+    assert table["version"] == "1.54.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334)
     rows = [r for r in table["rows"] if r["use_case"] == "INC-06.1"]
     assert [(r["conclusion"], r["pl"], r["team"]) for r in rows] == [
         ("rsa_shipment_mismatch", "PL1.1", "shipment"), ("shipment_missing", "PL1.1", "shipment"),
@@ -238,12 +241,12 @@ def test_the_evidence_rows_map_every_state_and_count_the_mismatches():
                          "rsa_text": "Giao hàng thành công (2026-12-02 15:36)",
                          "ship_text": "delivered (2026-12-02 15:36)",
                          "car_text": "CANCELLED — Đơn hàng bị hủy (2026-12-02 16:00)", "result": "Lệch",
-                         "next": "RSA khác hãng → PL1.1, team Shipment"}
+                         "next": "RSA khác NVC → PL1.1, team Shipment"}
     assert (rows["B"]["result"], rows["B"]["car_text"]) == ("Khớp", "processing — Đang xử lý")
-    assert (rows["C"]["result"], rows["C"]["car_text"], rows["C"]["ship_text"]) == ("Chưa đọc được hãng",
+    assert (rows["C"]["result"], rows["C"]["car_text"], rows["C"]["ship_text"]) == ("Chưa đọc được NVC",
                                                                                  "Chưa đọc được", "–")
     assert (rows["D"]["result"], rows["D"]["rsa_text"], rows["D"]["carrier_name"]) == ("Không tìm thấy đơn", "–", "–")
-    assert {r["result"] for r in got["rows"]} <= {"Lệch", "Khớp", "Chưa có vận đơn", "Chưa đọc được hãng",
+    assert {r["result"] for r in got["rows"]} <= {"Lệch", "Khớp", "Chưa có vận đơn", "Chưa đọc được NVC",
                                                   "Chưa đọc được", "Không tìm thấy đơn"}
 
 
@@ -257,8 +260,8 @@ def test_the_image_is_built_from_the_facts_and_attached_on_every_branch():
     steps = _steps()
     img = steps["s02f_delivery_evidence"]
     assert img["depends_on"] == ["s02e_evidence_rows"] and img["inputs"]["filename"] == "so-sanh-giao-hang-${run_id}.png"
-    assert img["params"]["columns"] == ["Mã đơn", "Hãng", "Mã vận đơn", "Trạng thái giao trên đơn", "Vận đơn (shipment)",
-                                        "Trạng thái ở hãng", "Kết quả", "Hướng xử lý"]
+    assert img["params"]["columns"] == ["Mã đơn", "NVC", "Mã vận đơn", "Trạng thái giao trên đơn", "Vận đơn (shipment)",
+                                        "Trạng thái ở NVC", "Kết quả", "Hướng xử lý"]
     assert img["params"]["highlight"] == {"column": "Kết quả", "equals": "Lệch"}
     assert "s02b_compare_facts.rows_derived.0.facts" in json.dumps(steps["s02e_evidence_rows"]["inputs"])
     text = steps["s03c_ticket_text"]

@@ -193,6 +193,14 @@ qua `scripts/cowork-product-name.sh`; script build của từng nền tảng tru
 
 VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BUILD_NUMBER`). Bằng chứng: `out/appcenter-evidence.json` (không chứa link tải lên), artifact của build Jenkins.
 
+**Đăng thêm cho app ICT (#2828).** Sau khi lời gọi 4 của AppId Long Châu thành công, cùng file đã lưu được đăng thêm cho AppId ICT của kênh (env `COWORK_APPCENTER_EXTRA_APP_IDS`, cố định trong từng Jenkinsfile như `COWORK_APPCENTER_APP_ID`, không phải tham số; rỗng = như cũ): lời gọi 3' (`POST /api/v2/version`, cùng `PathFileS3`, `AppId=<ICT>`) rồi 4 với cùng cờ force. iOS/Android dùng lại `path` của lời gọi 1. macOS/Windows (gửi file, lời gọi 3 không trả path): gọi thêm `GET /api/v1/link/dowload/<id bản LC>` → `{url}` (link tải pre-signed, không bao giờ in ra log hay bằng chứng), `PathFileS3` = object key của url (bỏ `/` đầu; URL kiểu path-style — host `s3-*`/`s3.*` hoặc đoạn đầu trùng host — thì bỏ đoạn bucket), phải có đúng đuôi `.dmg`/`.exe`; nếu lời gọi 3 đã trả `pathFileS3` thì dùng luôn. Không retry 3'/4 của bản ICT. Bằng chứng có thêm `extra_registrations: [{app_id, version_id, status_set}]`. `--plan` in cả các bước này.
+
+| Kênh | AppId ICT | Job |
+|---|---|---|
+| ci | `3a256610-acb1-5f3f-14d0-2a0551250b99` | 4 job ci (macOS, iOS, Android, Windows) |
+| uat | `3a256611-5d41-445f-de43-a4a11c99925a` | chưa có job uat (chỉ ghi lại) |
+| prod | `3a256611-d787-d4ba-27d0-0e38b1381363` | 4 job prod |
+
 **Tham số của job** (mặc định; host App Center ghi sẵn theo spec OQ-28, ngoại lệ P7):
 
 | Tham số | Mặc định | Ý nghĩa |
@@ -218,6 +226,9 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 | `appcenter_upload_failed` | lời gọi 2 không trả 200 | link hết hạn hoặc App Center không nhận `.zip`; chạy lại, hỏi chủ App Center (OQ-24) |
 | `appcenter_version_failed` / `appcenter_version_bad_response` | lời gọi 3 lỗi / không có `id` | VersionCode trùng, field sai; xem log, hỏi chủ App Center |
 | `appcenter_status_failed` | lời gọi 4 lỗi | bản đã đăng nhưng chưa bật popup/force; đặt tay trên App Center hoặc chạy lại |
+| `appcenter_extra_app_id_invalid` | `COWORK_APPCENTER_EXTRA_APP_IDS` có AppId sai dạng, trùng, hoặc trùng AppId chính | sửa Jenkinsfile; chưa gọi mạng |
+| `appcenter_extra_path_unknown` | (macOS/Windows) không suy ra được path file đã lưu từ `link/dowload` | bản LC đã đăng; đăng tay bản ICT trên App Center (cùng file), hỏi chủ App Center dạng url |
+| `appcenter_extra_version_failed` / `appcenter_extra_status_failed` | lời gọi 3' / 4 của AppId ICT lỗi (không retry) | bản LC đã đăng; kiểm App Center trước khi đăng tay bản ICT, đừng chạy lại cả job (sẽ đăng trùng bản LC) |
 
 **IT/DevOps phải làm gì cho target này:** không gì thêm ngoài credential notary khi muốn notarize (`cowork-apple-notary-api`, OQ-16) và credential keychain build nếu lần chạy thật báo khoá (OQ-21). Credential khoá updater/S3 (ITBU-12920) chỉ cần khi bật `s3-feed`. Việc còn mở nằm ở chủ App Center: tạo app (AppId), cho biết có OsId macOS và có nhận `.zip` không. Tự cập nhật trong app chưa có đường qua App Center (OQ-26): app vẫn nhúng endpoint feed S3.
 
@@ -316,9 +327,9 @@ Hai job riêng. Job **ci** có hai target như job macOS ci (mục A12): `appcen
 | Job (thư mục `AgentOS`) | File | Nhánh mặc định | Kênh build | App Center AppId | PIN credential |
 |---|---|---|---|---|---|
 | **`Windows-cowork-release-ci`** | `infra/jenkins/cowork-release-ci-windows.Jenkinsfile` | `ci` | ci | ci, cố định trong file | `cowork-windows-token-pin-ci` (ITBU-13154) |
-| **`Windows-cowork-release-prod`** | `infra/jenkins/cowork-release-prod-windows.Jenkinsfile` | `main` | prod (`oshin.frt.vn`, realm `ain-prod`) | prod, cố định trong file | `cowork-windows-token-pin-ci` (dùng chung) |
+| **`Windows-cowork-release-prod`** | `infra/jenkins/cowork-release-prod-windows.Jenkinsfile` | `main` | prod (`oshin.frt.vn`, realm `ain-prod`) | prod, cố định trong file | `cowork-windows-token-pin-prod` (ITBU-13214) |
 
-Tên job phải kết thúc đúng như cột Job: mỗi file từ chối job của file khác (`release_job_mismatch`), kể cả cặp macOS/Windows có đuôi giống nhau (`MacOS-cowork-release-ci` / `Windows-cowork-release-ci`). Pipeline from SCM, Build with Parameters, không webhook. Một token, một PIN: hai job dùng **chung một credential** `cowork-windows-token-pin-ci` (B 2026-12-07, giữ tên IT đã cấu hình).
+Tên job phải kết thúc đúng như cột Job: mỗi file từ chối job của file khác (`release_job_mismatch`), kể cả cặp macOS/Windows có đuôi giống nhau (`MacOS-cowork-release-ci` / `Windows-cowork-release-ci`). Pipeline from SCM, Build with Parameters, không webhook. Một token, một PIN, nhưng **mỗi kênh một credential** như macOS: job ci đọc `cowork-windows-token-pin-ci`, job prod đọc `cowork-windows-token-pin-prod`; hai credential cùng giá trị PIN (B 2026-12-08).
 
 ## C1. Stage
 
@@ -327,7 +338,7 @@ Tên job phải kết thúc đúng như cột Job: mỗi file từ chối job c�
 | 0 | source | checkout `COWORK_RELEASE_BRANCH`, kiểm tên job | — |
 | 1 | checks | `scripts/ci/cowork-tauri-checks.sh` (như job macOS) | — |
 | 2 | version gate (chỉ ci, `s3-feed`) | `cowork-publish.sh --gate windows ci`; exit 3 = version đã có trên feed ⇒ publish và smoke bỏ qua | — |
-| 3 (ci) / 2 (prod) | build Windows | `cowork-windows-build.sh --channel ci\|prod`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script, phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest (`channel`, `commit`, `sha256`, `authenticode.status`, `build_number` = `BUILD_NUMBER`). `COWORK_WINDOWS_SIGN=0` ⇒ `--unsigned` (build kiểm, không PIN) | `cowork-windows-token-pin-ci` (Secret text, chung cho ci và prod) — **chỉ stage này** |
+| 3 (ci) / 2 (prod) | build Windows | `cowork-windows-build.sh --channel ci\|prod`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script, phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest (`channel`, `commit`, `sha256`, `authenticode.status`, `build_number` = `BUILD_NUMBER`). `COWORK_WINDOWS_SIGN=0` ⇒ `--unsigned` (build kiểm, không PIN) | `cowork-windows-token-pin-ci` / `cowork-windows-token-pin-prod` (Secret text, theo kênh, cùng PIN) — **chỉ stage này** |
 | 4 (ci) / 3 (prod) | App Center (target `appcenter`) | `cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=windows`: sau khi kiểm manifest, gửi chính `out/rai-cowork-<v>-x64-setup.exe` đã ký bằng `POST /api/v1/version` (form `File`) rồi đặt trạng thái, như mục A12 (#2748); App Center lưu và phát file `.exe`, không còn đóng `.zip`. Dry-run chỉ `--plan`. Bỏ qua khi `COWORK_WINDOWS_SIGN=0` | — |
 | 4 (ci) | kiểm khô / ký updater + publish (target `s3-feed`) | `cowork-publish.sh [--dry-run] windows ci` → `cowork-release.sh --windows-release-artifact` (manifest = bytes, commit = HEAD, Authenticode Valid, ký minisign khoá ci) → `feed-upload.sh --platform windows-x86_64`: setup.exe → `windows-x86_64/releases/<v>.json` → `windows-x86_64/latest.json` | `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (chung với job macOS ci), **chỉ stage publish** |
 | 5 (ci) | smoke (target `s3-feed`) | `cowork-publish.sh --smoke windows ci` | — |
@@ -357,7 +368,7 @@ Biến môi trường job: `COWORK_WINDOWS_CERT_LABEL` (nhãn PKCS#11 của ch�
 
 1. Cắm cố định USB token SafeNet (nhãn `FRT`) vào Mac Studio; cài **SafeNet Authentication Client for macOS** (có `/usr/local/lib/libeTPkcs11.dylib`, bản universal arm64).
 2. Cho user chạy Jenkins: `brew install nsis llvm lld jsign osslsigncode opensc sevenzip`, `rustup target add x86_64-pc-windows-msvc`, `cargo install --locked cargo-xwin` (Rust/cargo của `~/cowork-tools`). Lần build đầu `cargo-xwin` tải bộ CRT + Windows SDK của Microsoft về cache (cần internet).
-3. Credential `cowork-windows-token-pin-ci` (Secret text, đã có, ITBU-13154): cho cả job prod dùng được. Target `s3-feed` của job ci dùng thêm `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (đã có, job macOS ci đang dùng): cho job Windows ci dùng được.
+3. Credential PIN theo kênh, cùng giá trị: `cowork-windows-token-pin-ci` (ITBU-13154) cho job ci, `cowork-windows-token-pin-prod` (ITBU-13214) cho job prod. Target `s3-feed` của job ci dùng thêm `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (đã có, job macOS ci đang dùng): cho job Windows ci dùng được.
 4. Kiểm: `pkcs11-tool --module /usr/local/lib/libeTPkcs11.dylib -L` thấy token; chạy job với `COWORK_WINDOWS_SIGN=0` (build kiểm) rồi `1` + `COWORK_RELEASE_DRY_RUN=1` (ký thật, App Center chỉ `--plan`).
 
 ## C3. Mã lỗi
@@ -368,7 +379,7 @@ Biến môi trường job: `COWORK_WINDOWS_CERT_LABEL` (nhãn PKCS#11 của ch�
 | `build_channel_invalid` · `build_channel_mismatch` | `--channel` không phải `ci`/`prod`, hoặc khác `COWORK_RELEASE_CHANNEL` của job. |
 | `safenet_client_missing` · `safenet_token_absent` | Chưa cài SafeNet Client / token không cắm vào Mac này. |
 | `safenet_cert_missing` · `authenticode_chain_invalid` · `authenticode_cert_expired` | Nhãn chứng thư sai (`COWORK_WINDOWS_CERT_LABEL`), chứng thư không lên chuỗi GlobalSign R45 (gia hạn sang CA khác ⇒ cập nhật pin `CA_*` trong script); `authenticode_chain_fetch_failed` / `authenticode_chain_pin_mismatch` = không tải được / tải về khác file đã ghim, hoặc hết hạn (18/11/2027). Báo trước 30 ngày trong log. |
-| `Could not find credentials entry with ID 'cowork-windows-token-pin-ci'` | Jenkins chưa có credential đó cho job (C2.3). Không chạm token. |
+| `Could not find credentials entry with ID 'cowork-windows-token-pin-<kênh>'` | Jenkins chưa có credential đó cho job (C2.3). Không chạm token. |
 | `windows_token_pin_missing` · `signing_mode_ambiguous` | Thiếu PIN khi ký / PIN được bind khi `COWORK_WINDOWS_SIGN=0`. |
 | `authenticode_sign_failed` | jsign lỗi. **Nếu là lỗi PIN: dừng, kiểm credential trước khi chạy lại** — sai vài lần là khoá token. Mỗi lần chạy chỉ thử PIN một lần. |
 | `authenticode_verify_failed` | Ký xong nhưng không kiểm được (sai người ký, thiếu timestamp, chuỗi hỏng). |

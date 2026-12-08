@@ -58,7 +58,7 @@ def _check_every_monitor_read_names_its_actor(definition: dict, items: dict[str,
     any other server names no actor."""
     strategies = definition["mcp_server_strategies"]
     calls = {s["id"]: s for s in definition["steps"] if s.get("activity") == "mcp_call"}
-    assert {s["inputs"]["server"] for s in calls.values()} == MONITOR_SERVERS | {"jira-requester-read"}
+    assert {s["inputs"]["server"] for s in calls.values()} == MONITOR_SERVERS | {"jira-requester-read", "jira-files"}
     for sid, step in calls.items():
         each = step.get("for_each") or {}
         if strategies.get(step["inputs"]["server"]) == "item_actor_sso":
@@ -66,7 +66,7 @@ def _check_every_monitor_read_names_its_actor(definition: dict, items: dict[str,
             assert each.get("max_items") == 1, sid
             assert actor_sub_of(step, items[sid]) == MONITOR, sid
         else:
-            assert not each and sid == "s00a_jira_get_issue", sid
+            assert "actor_from" not in each and sid in ("s00a_jira_get_issue", "s02a_jira_get_attachment"), sid
 
 
 def _the_items_of_a_real_run(tmp_path) -> dict[str, dict]:
@@ -84,7 +84,7 @@ def test_r13_the_order_and_the_payment_are_read_as_the_monitor_the_ticket_as_the
     definition = compiled_definition(pack, INC11)
     assert definition["mcp_server_strategies"] == {
         "vac-order-read": "item_actor_sso", "lc-payment-read": "item_actor_sso",
-        "jira-requester-read": "skill_owner_secret"}
+        "jira-requester-read": "skill_owner_secret", "jira-files": "skill_owner_secret"}  # #2700: images read as the owner
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # the pack default stays what every other W2 workflow inherits: only INC-11.1 overrides
     assert {servers[k]["token_strategy"] for k in MONITOR_SERVERS} == {"user"}
@@ -107,7 +107,7 @@ def test_r13_both_monitor_tools_are_read_only_l0_the_only_thing_the_strategy_all
         assert (decl["effects"], decl["delegation_level"]) == ("read", "L0"), (server, tool)
     definition = compiled_definition(_pack(), INC11)
     levels = mcp_step_levels(definition, tool_lookup=_fixture_tool)
-    assert levels == {"s00a_jira_get_issue": "L0", ORDER: "L0", PAYMENT: "L0"}
+    assert levels == {"s00a_jira_get_issue": "L0", "s02a_jira_get_attachment": "L0", ORDER: "L0", PAYMENT: "L0"}
     assert {s["inputs"]["compiled_effects"] for s in definition["steps"]
             if s.get("activity") == "mcp_call"} == {"read"}
     assert all(s.get("type") != "approval" for s in definition["steps"])  # nothing to approve
@@ -407,7 +407,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     }
     overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
     authored = overlay["workflows"][INC11]
-    assert authored["version"] == _workflow()["version"] == "2.1.1"
+    assert authored["version"] == _workflow()["version"] == "2.4.0"
     assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
     steps = _steps()
     assert all(value == steps[sid][key] for sid, step in authored["steps"].items()

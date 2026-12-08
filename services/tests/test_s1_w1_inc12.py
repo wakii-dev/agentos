@@ -28,11 +28,13 @@ INC12_1_TITLES = [
     "Shop 31200 đơn sim du lịch chưa tự động hoàn tất",
     "Shop 31200 mua key phần mềm chưa gửi mã key cho KH"]
 INC12_2_TITLES = [
-    "Thu hộ đơn 12345-MOCK-0003 chưa trả kết quả",
-    "[99906] Phiếu nộp tiền ngân hàng đang xử lý chưa trả kết quả cuối"]
+    "Thu hộ đơn 12345-MOCK-0003 chưa trả kết quả"]
 INC12_4_TITLES = [
-    "Nộp tiền ngân hàng đơn 30298-MOCK-ORDER-000002 Đang xử lý",
     "RSA Ecom giao dịch thu hộ shop 30298 đã có tiền nhưng chưa cập nhật trạng thái cuối"]
+#: #2583 OQ-9 (owner 07/12, xoá): «nộp tiền ngân hàng» no longer routes to INC-12.2/12.4.
+NOP_TIEN_TITLES = [
+    "[99906] Phiếu nộp tiền ngân hàng đang xử lý chưa trả kết quả cuối",
+    "Nộp tiền ngân hàng đơn 30298-MOCK-ORDER-000002 Đang xử lý"]
 #: G8 pass 1 F-8: other use cases' tickets that say «Đang xử lý» / «thu hộ» next to a number with
 #: 30298 — the stage-1 rows (keyword ∧ 30298, weight 2) tied or beat their own use case.
 OTHER_WITH_30298 = [
@@ -52,18 +54,51 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
     r123 = [r for r in rules if r["use_case"] == "INC-12.3"]
     r122 = [r for r in rules if r["use_case"] == "INC-12.2"]
     r124 = [r for r in rules if r["use_case"] == "INC-12.4"]
-    # #2578 (AD-23 Phương án C, approved spec v4): 14 mutually-exclusive rows
-    # (4 INC-12.1 + 4 INC-12.3 + 3 FADS INC-12.2 + 3 FADS INC-12.4) sharing the 30298 sign split.
-    sign = r123[0]["all_of"][-1]
-    no_sign = "(?is)^(?!.*" + sign[4:] + ")"
-    assert sign.startswith("(?i)")
-    assert len(r121) == len(r123) == 4 and len(r122) == len(r124) == 3
-    assert [(r["all_of"][:-1], r["none_of"], r["weight"], r["project"]) for r in r123] == [
-        (r["all_of"][:-1], r["none_of"], r["weight"], "") for r in r121]
-    assert {r["all_of"][-1] for r in r121} == {no_sign}
-    assert {r["all_of"][-1] for r in r123} == {sign}
-    assert {r["all_of"][-1] for r in r122} == {no_sign}
-    assert {r["all_of"][-1] for r in r124} == {sign}
+    # #2578 (AD-23 Phương án C, approved spec v4) + #2583: 22 mutually-exclusive rows
+    # (6 INC-12.1 + 8 INC-12.3 + 4 FADS INC-12.2 + 4 FADS INC-12.4) sharing the
+    # 30298 / online-sign («RSA Ecom / đặt hàng online») split. Rows needing BOTH
+    # negative guards are split into twin rows (all_of cell ≤ 500 chars); the four
+    # «nộp tiền ngân hàng» rows are deleted (OQ-9 = xoá, owner 07/12).
+    def _neg(row):  # signs the row's negative lookaheads block (other guards ignored)
+        out = set()
+        for p in row["all_of"]:
+            if not p.startswith("(?is)^(?!"):
+                continue
+            if "30298" in p:
+                out.add("30298")
+            elif "Ecom" in p or "online" in p:
+                out.add("onl")
+        return out
+
+    def _pos(row):  # sign the row's last all_of requires (positive lane)
+        last = row["all_of"][-1]
+        return None if last.startswith("(?is)^(?!") else ("30298" if "30298" in last else "onl")
+
+    assert len(r121) == 6 and len(r123) == 8 and len(r122) == len(r124) == 4
+    # residual lane: every product/status core blocks BOTH signs (across twin rows
+    # when the combined guards would not fit one all_of cell)
+    for rows in (r121, r122):
+        cores = {}
+        for r in rows:
+            assert _pos(r) is None and _neg(r)
+            cores.setdefault((tuple(p for p in r["all_of"] if not p.startswith("(?is)^(?!")),
+                              tuple(r["none_of"])), set()).update(_neg(r))
+        assert all(v == {"30298", "onl"} for v in cores.values())
+    # signed lane: every row's last all_of is one positive sign; each
+    # product/status/weight core exists once per sign
+    for rows in (r123, r124):
+        cores = {}
+        for r in rows:
+            assert _pos(r) in ("30298", "onl")
+            cores.setdefault((tuple(r["all_of"][:-1]), tuple(r["none_of"]),
+                              r["weight"]), set()).add(_pos(r))
+        assert all(v == {"30298", "onl"} for v in cores.values())
+    # residual cores mirror the signed cores (same product/status bodies)
+    def _body(r):
+        return tuple(p for p in r["all_of"] if not p.startswith("(?is)^(?!")
+                     and p != r["all_of"][-1])
+    assert {_body(r) for r in r121} == {_body(r) for r in r123}
+    assert {_body(r) for r in r122} == {_body(r) for r in r124}
     assert {r["project"] for r in r122 + r124} == {"FADS"}
     for title in INC12_3_TITLES:
         assert _w1_01_route(title, rules) == "INC-12.3", title
@@ -73,6 +108,9 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
         assert _w1_01_route(title, rules) == "INC-12.2", title
     for title in INC12_4_TITLES:
         assert _w1_01_route(title, rules) == "INC-12.4", title
+    for title in NOP_TIEN_TITLES:
+        # OQ-9 bổ sung (owner 08/12): SR-12.1 carries none_of «nộp tiền» → fully unrouted, AMS picks.
+        assert _w1_01_route(title, rules) == "", title
     # every other use case keeps its exact route on generic «Đang xử lý» + 30298 number
     for title, expected_uc in OTHER_WITH_30298:
         assert _w1_01_route(title, rules) == expected_uc, (title, expected_uc)

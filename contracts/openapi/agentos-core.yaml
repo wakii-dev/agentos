@@ -14844,6 +14844,14 @@ components:
           type: [string, 'null']
           enum: [CAP_1, CAP_2, null]
           description: 'The FAQ''s level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.'
+        cancel_proposal:
+          type: [object, 'null']
+          description: '#2769 — the publish gate''s verdict, never a person''s (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate''s sentence. Null otherwise.'
+          required: [kind, reason, detail]
+          properties:
+            kind: { type: string, enum: [proposed, blocked] }
+            reason: { type: string }
+            detail: { type: string }
     KbFaqListItem:
       allOf:
         - $ref: '#/components/schemas/KbFaq'
@@ -14919,6 +14927,10 @@ components:
             source_section_text:
               type: string
               description: Section text (or the whole document when the row has no section link); '' when the source document is gone.
+            answer_levels:
+              type: [string, 'null']
+              enum: [full_block, single_row, over_cap, prose, partial, section_levels, null]
+              description: "#2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience."
             unhelpful_in_window: { type: integer }
             retract_threshold: { type: integer }
             retract_window_days: { type: integer }
@@ -16440,10 +16452,34 @@ components:
     KbDocumentProcessingWarning:
       type: object
       description: Processing finished but some content was left out of answers.
-      required: [pages_unextracted, tables_quarantined]
+      required: [pages_unextracted, figures_unextracted, tables_quarantined]
       properties:
         pages_unextracted: { type: integer, minimum: 0, description: 'Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).' }
+        figures_unextracted: { type: integer, minimum: 0, description: 'Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780).' }
         tables_quarantined: { type: integer, minimum: 0, description: 'Tables the ingest gate holds (`kb_table.status = quarantined`).' }
+        unread_parts:
+          type: array
+          description: Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last).
+          items: { $ref: '#/components/schemas/KbDocumentUnreadPart' }
+    KbDocumentUnreadPart:
+      type: object
+      required: [kind, page, section_path, after]
+      properties:
+        kind: { $ref: '#/components/schemas/KbDocumentUnreadPartKind' }
+        page:
+          type: [integer, 'null']
+          minimum: 1
+          description: 1-based PDF page; null for DOCX.
+        section_path:
+          type: [string, 'null']
+          description: Section of the stored text the part falls in; null when nothing places it.
+        after:
+          type: [string, 'null']
+          description: The text line right before the figure, only when it appears verbatim in the stored text.
+    KbDocumentUnreadPartKind:
+      type: string
+      enum: [page, figure]
+      description: '`page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.'
     KbDocumentAction:
       type: string
       enum: [dates, remove, reupload, replacement_confirm, replacement_reject, ocr_approve,
@@ -16456,21 +16492,23 @@ components:
         …/ocr-text · `add_faq` POST /kb/faq with this `source_document_id`.
     KbFaqReviewState:
       type: string
-      enum: [open, pending, approved, cancelled, removed]
+      enum: [open, pending, approved, cancelled, removed, blocked]
       description: |
         R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-        (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+        (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+        Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
         chain (`faq_review_state.review_state`).
     KbDocumentFaqCounts:
       type: object
       description: FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS).
-      required: [open, pending, approved, cancelled, removed, unresolved, served, total]
+      required: [open, pending, approved, cancelled, removed, blocked, unresolved, served, total]
       properties:
         open: { type: integer }
         pending: { type: integer }
         approved: { type: integer }
         cancelled: { type: integer }
         removed: { type: integer }
+        blocked: { type: integer, description: 'Cổng chặn (#2769) — rejected by the gate, no human cancel.' }
         unresolved: { type: integer }
         served: { type: integer }
         total: { type: integer }

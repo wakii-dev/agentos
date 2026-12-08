@@ -12,7 +12,7 @@ Errors keep the platform's ``{"detail": …}`` envelope (api-contract §4) with 
 machine-readable ``detail.code`` so the Portal and the app can branch without reading
 prose: 400 ``cowork_release_bad_platform`` / ``cowork_release_bad_version_id`` ·
 409 ``cowork_release_version_not_latest`` (link asked for a version that is no longer
-the latest) · 503 ``cowork_release_not_configured`` · 502 ``cowork_release_source_failed`` /
+the latest) · 503 ``cowork_release_not_configured`` · 503 ``cowork_release_source_failed`` /
 ``cowork_release_link_rejected``.
 """
 from __future__ import annotations

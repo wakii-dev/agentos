@@ -132,6 +132,8 @@ pipeline {
             "COWORK_APPCENTER_URL=${params.COWORK_APPCENTER_URL}",
             // Fixed, not a parameter (R-20a): the prod build can only go to the prod app.
             'COWORK_APPCENTER_APP_ID=3a2519c8-1eee-63f2-8889-cfd0dbfcae89',
+            // #2828: the same file is also registered for the ICT app of this channel (fixed, not a parameter).
+            'COWORK_APPCENTER_EXTRA_APP_IDS=3a256611-d787-d4ba-27d0-0e38b1381363',
             "COWORK_APPCENTER_OS_ID=${params.COWORK_APPCENTER_OS_ID}",
             "COWORK_RELEASE_NOTES=${params.COWORK_RELEASE_NOTES}",
             "COWORK_APPCENTER_FORCE=${params.COWORK_APPCENTER_FORCE}",

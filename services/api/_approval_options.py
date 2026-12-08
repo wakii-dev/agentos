@@ -322,10 +322,12 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     edited = card_edits(edits, allowed)
     from services.runtime.tools.mcp_options import ARGUMENTS_KEY
 
-    if isinstance(raw, Mapping) and raw.get(ARGUMENTS_KEY) is not None and _bound(
-            store, raw, run, definition, edited)[1]:
-        # TADS-68327: a list filtered by another card field (district ← province) reads that field
-        # as the card SHOWS it (prefilled, not yet saved on the run); the approver's edits win.
+    # TADS-68327: a list filtered by another card field (district ← province) reads that field
+    # as the card SHOWS it (prefilled, not yet saved on the run); the approver's edits win.
+    # #2799: the same for the suggestions read from a card field (old ward ← new ward).
+    filtered = [s for s in (raw, entry.get("suggested_from"))
+                if isinstance(s, Mapping) and s.get(ARGUMENTS_KEY) is not None]
+    if any(_bound(store, s, run, definition, edited)[1] for s in filtered):
         edited = {**prefilled_values(store, appr), **edited}
     tenant = str(run.get("tenant_id") or "")
     owner_of = {"run": run, "definition": definition, "approval_step": appr["step_id"]}

@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.1" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.4" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -94,7 +94,7 @@ def test_nothing_of_the_generated_1_2_7_is_left():
     assert not {"s01_get_customer", "s02a_get_customer", "s02b_jira_get_attachment", "s02c_compare", "s03_approval",
                 "s04_update_customer", "s06a_jira_add_comment", "s06b_handoff"} & set(steps)
     for word in ("update_customer", "jira_add_comment", "jira_get_attachment", "jira-confluence", "rsa-vaccine", "wf_ams_w1_04",
-                 "nationalVaccineCode", "mcp_rsa_"):
+                 "mcp_rsa_"):
         assert word not in text, word
 # ── R-1: reads one tool, writes nothing, asks no approval, runs no model ────────────────────────
 def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_no_model():
@@ -132,7 +132,7 @@ def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_activ
     assert contract["name"] == TOOL and contract["effects"] == "read"
     blob = json.dumps(_steps()["s01b_customer_facts"]["inputs"])
     used = set(re.findall(r"s01a_get_person_by_lcv\.items\.0\.(\w+)", blob))
-    assert used == {"personId", "lcvId", "isActive", "status"} and used <= top  # no name, phone, birth date; no national code
+    assert used == {"personId", "lcvId", "isActive", "status", "nationalVaccineCode"} and used <= top  # no name, phone, birth date
 def test_the_inactive_person_of_the_mock_is_inactive_and_has_no_name_or_phone():
     contract = _load(ROOT / "tools/mcp_mock/fixtures/vac-person-lookup.json")["tools"][0]
     person = contract["fixture_overrides"][LP_INACTIVE]
@@ -268,9 +268,10 @@ def test_s00b_stops_before_any_lookup(kwargs, expect):
     got = _facts(f"||*Mô tả*|{LP} - {NAME}|", **kwargs)
     assert (got["pre_stop"], got["ready"], got["lookup"]) == (expect, 0, [])
 # ── R-3: the verdict, for every case ────────────────────────────────────────────────────────────
-def _s01b(*, person="p-0001", lcv=LP, active=True, rsa_status=None, count=1, failed=0, status="succeeded", pre="", cc=LP) -> dict:
+def _s01b(*, person="p-0001", lcv=LP, active=True, rsa_status=None, tcqg="790000000000001", ticket_name=NAME, count=1, failed=0, status="succeeded", pre="", cc=LP) -> dict:
     return _derive("s01b_customer_facts", {"cc": cc, "count": count, "failed": failed, "issue_key": "VADS-1", "pre_stop": pre,
-                                           "rsa_active": active, "rsa_lcv": lcv, "rsa_person": person, "rsa_status": rsa_status, "status": status})
+                                           "rsa_active": active, "rsa_lcv": lcv, "rsa_person": person, "rsa_status": rsa_status,
+                                           "rsa_tcqg": tcqg, "status": status, "ticket_name": ticket_name})
 @pytest.mark.parametrize("kwargs, verdict", [
     ({}, "matched"), ({"active": "true"}, "matched"), ({"lcv": f" {LP.lower()} "}, "matched"),
     ({"active": False}, "already_inactive"), ({"active": "false"}, "already_inactive"),
@@ -289,11 +290,15 @@ def test_the_verdict_for_every_case(kwargs, verdict):
     assert got["verdict"] == verdict, got
     assert (len(got["evidence_job"]) == 1) == (verdict in ("matched", "already_inactive"))  # an image only when a record was read
 def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
-    job = _s01b(active=False)["evidence_job"][0]
-    assert job["rows"] == [{"kind": "Mã LP", "code": LP, "state": "Đã inactive", "result": "Có trên hệ thống"}]
+    job = _s01b(active=False, tcqg="790000000000011", ticket_name=NAME)["evidence_job"][0]
+    assert job["rows"] == [{"kind": "Mã LP", "code": LP, "name": NAME, "tcqg": "790000000000011", "state": "Đã inactive", "result": "Có trên hệ thống RSA Vaccine"}]
+    no_tcqg_no_name = _s01b(active=True, tcqg=None, ticket_name="")["evidence_job"][0]["rows"][0]
+    assert no_tcqg_no_name["tcqg"] == "—" and no_tcqg_no_name["name"] == "—"
     ev = _steps()["s02c_evidence"]
     assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
-    assert ev["params"]["columns"] == ["Mã", "Mã LP", "Trạng thái", "Kết quả"]
+    assert ev["inputs"]["title"] == "Kết quả kiểm tra thông tin KH theo ticket ${job.key}"
+    assert "không phải ảnh chụp màn hình" not in ev["inputs"]["source_note"].lower()
+    assert ev["params"]["columns"] == ["Mã", "Mã LP", "Tên KH", "Mã TCQG", "Trạng thái", "Kết quả"]
     assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']"
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
@@ -311,22 +316,33 @@ def _s02d(verdict: str, **kw) -> dict:
 @pytest.mark.parametrize("verdict", VERDICTS)
 def test_requester_and_project_texts_have_no_ams_no_code_no_name_and_no_technical_word(verdict):
     out = _s02d(verdict)
+    tech_team = re.compile(r"\bAMS\b|aegis|mcp|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{7,18}", re.I)
     for key in ("reply_result", "reply_cause", "reply_action", "reply_text", "reply_greeting", "ticket_note", "stop_reason"):
         text = out[key]
         assert not TECHNICAL.search(text) and NAME not in text and not JARGON.search(text), (verdict, key, text)
         if text:
             assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), (key, text)
+    text = out["team_comment"]
+    assert not tech_team.search(text) and NAME not in text and not JARGON.search(text), (verdict, "team_comment", text)
+    if text:
+        assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), ("team_comment", text)
 def test_matched_goes_to_the_project_team_with_pl_vaccine_the_image_a_note_and_the_ticket_name_for_the_card_only():
     out = _s02d("matched")
-    assert (out["pl"], out["assignee_team"], out["reply_only"], out["pl_classify_only"]) == ("Vaccine", "rsa_vaccine", False, False)
+    assert (out["pl"], out["assignee_team"], out["reply_only"], out["pl_classify_only"], out["skip_narrative"], out["skip_chain"]) == ("Vaccine", "rsa_vaccine", False, False, True, True)
     assert out["evidence_files"] == [{"ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png",
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
-    assert "hồ sơ đang hoạt động" in out["reply_result"] and out["reply_text"] == ""
-    assert "inactive" not in out["reply_result"] + out["reply_cause"]  # matched: no «đã inactive», no promise
+    # Single merged comment via W1-02 team_comment (no separate W1-04 reply comment)
+    assert (out["reply_result"], out["reply_cause"], out["reply_text"]) == ("", "", "")
+    assert out["team_comment"] == (
+        "Dear anh/chị [~sangpt19],\n"
+        "Kiểm tra mã LCV của KH trên RSA Vaccine hiện đang hoạt động (Ảnh kết quả kiểm tra đính kèm ticket)\n"
+        "Nhờ chị {assignee} hỗ trợ giúp."
+    )
     assert out["proof_note"] == f"Họ tên ghi trên ticket (nguyên văn, do người yêu cầu nhập): {NAME}. Ảnh trên ticket: chung_tu_1.jpg."
     assert out["handoff_proof_note"].startswith("\n\n" + out["proof_note"]) and "đối chiếu" in out["handoff_proof_note"]
-    assert NAME not in out["ticket_note"] and "Ảnh kết quả tra đính kèm ticket" in out["ticket_note"]  # the Jira comment has no name
-    assert "Không dựng được ảnh" in _s02d("matched", evidence_ref="")["ticket_note"]  # a failed image still hands off
+    assert NAME not in out["team_comment"] and NAME not in out["ticket_note"]
+    assert "SR-01.2" not in out["team_comment"]
+    assert "Không dựng được ảnh" in _s02d("matched", evidence_ref="")["team_comment"]  # a failed image still hands off
     assert _s02d("matched", evidence_ref="")["evidence_files"] == []
     no_name = _s02d("matched", ticket_name="")
     assert "Họ tên" not in no_name["proof_note"] and no_name["proof_note"].startswith("Ảnh trên ticket")
@@ -337,6 +353,9 @@ def test_already_inactive_and_no_customer_only_reply_to_the_requester(verdict):
     assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["ticket_note"]) == (True, "Vaccine", True, "", "")
     assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_result"] and out["reply_cause"] and out["reply_action"]
     assert ("inactive" in out["reply_result"]) == (verdict == "already_inactive")
+    if verdict == "already_inactive":
+        assert "nhận thông tin" in out["reply_text"] and "ảnh kết quả kiểm tra đính kèm" in out["reply_text"]
+        assert "ảnh kết quả kiểm tra đính kèm" not in _s02d("already_inactive", evidence_ref="")["reply_text"]
 @pytest.mark.parametrize("verdict", ("matched", "already_inactive", "no_customer"))
 def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_team(verdict):
     out = _s02d(verdict)
@@ -468,3 +487,48 @@ def test_the_display_text_names_the_error_description_gate():
     missing_rule = next(r for r in steps["s02a_detect"]["params"]["rules"] if r["id"] == "missing_info")
     assert "mô tả lỗi" in missing_rule["reason"].lower()
     assert "mã khách hàng (mã LP hoặc SĐT" in wf["description"] and "và ảnh" in wf["description"]
+
+
+def test_skip_chain_omits_digital_space_only_when_enabled():
+    w1_02 = _wf(_w1(), "wf_ams_w1_02")
+    skip_inp = next(i for i in w1_02["definition"]["inputs"] if i["name"] == "skip_chain")
+    assert skip_inp["type"] == "boolean" and skip_inp["default"] is False and skip_inp["handoff_only"] is True
+    assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["skip_chain"] == "${s02d_ticket_text.rows_derived.0.skip_chain}"
+    assert _s02d("matched")["skip_chain"] is True
+
+    w1_compiled = {s["id"]: s for s in compiled_definition(load_pack_file("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["steps"]}
+    spec = w1_compiled["s02e_transform"]["config"]["skill_spec"]
+    chain_map = next(t for t in _w1()["tables"] if t["name"] == "ams_pl_chain")["rows"]
+    edit_fields = [
+        {"id": "customfield_10530", "allowed_values": [{"id": "10531", "value": "Vaccine"}]},
+        {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Digital Space"}]},
+        {"id": "customfield_11114"},
+        {"id": "customfield_10101"},
+        {"id": "customfield_10403", "schema_type": "date"},
+    ]
+    base_row = {
+        "assignee": "", "assignee_team": "", "chain_map": chain_map, "created": "2026-12-08T09:00:00.000+0700",
+        "duedate_override": "", "edit_fields": edit_fields, "labels": [], "ticket_labels": [],
+        "tracking_cfg": [{"label": "Oshin"}], "monitor": "ngannn8", "pl": "Vaccine", "priority": "High",
+        "project_key": "VADS", "team_assignee": "", "ticket_note": "", "epic": "VADS-100", "pl_all": "Vaccine",
+        "monitor_only": False, "fields_only_run": False, "pl_rows": [{"assignee": "anhblv1"}], "pl_dropped": [],
+        "uc_unassigned": False, "ticket_monitor": "ngannn8", "conclusion_lane": True, "status_open": True,
+        "run_started": "2026-12-08T09:05:00+07:00", "will_confirm": True, "confirmed_run": True,
+        "pl_classify": False, "no_conclusion": False, "nc_reason": "", "issue_type_to": "",
+        "issue_type_now": "Support Request", "reply_result": "", "reply_cause": "", "issue_key_in": "VADS-35211",
+        "s02a_issue": {"key": "VADS-35211", "status": "Open", "summary": "Test", "created": "2026-12-08T09:00:00.000+0700", "issuetype": "Support Request"},
+        "start_on_conclusion": "",
+    }
+    def _eval(skip_val):
+        out = _interpret(spec, {"rows": [{**base_row, "skip_chain": skip_val}]}, "run_t", "s02e_transform")
+        return next(iter(out.values()))["records"][0]
+
+    skipped = _eval(True)
+    assert skipped["skip_chain_on"] is True and skipped["chain_value"] == "" and skipped["note_chain"] == ""
+    assert "customfield_11408" not in skipped["fields"]
+    assert skipped["fields"]["customfield_10530"] == [{"id": "10531"}]
+
+    for default_val in (False, None):
+        kept = _eval(default_val)
+        assert kept["skip_chain_on"] is False and kept["chain_value"] == "Digital Space" and kept["note_chain"] == ""
+        assert kept["fields"]["customfield_11408"] == [{"id": "20401"}]

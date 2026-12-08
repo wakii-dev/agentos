@@ -29,7 +29,7 @@ function doc(over: Partial<KbLifecycleDocumentDetail> = {}): KbLifecycleDocument
     updated_at: null, collection_name: "policy", audience: [{ kind: "all" }], scopes: [], chunk_count: 7,
     category_label: "Nhân sự", lifecycle_status: "effective", serving: true, display_code: "VB-2026-00041",
     row_version: 2, allowed_actions: ["dates", "remove", "add_faq"],
-    faq_counts: { open: 1, pending: 0, approved: 2, cancelled: 3, removed: 0, unresolved: 0, served: 2, total: 6 },
+    faq_counts: { open: 1, pending: 0, approved: 2, cancelled: 3, removed: 0, blocked: 0, unresolved: 0, served: 2, total: 6 },
     processing: { chunk_count: 7, section_count: 2, provenance: null, status: "ready", faq_total: 6, faq_published: 2, faq_candidate: 1 },
     ...over,
   };
@@ -109,12 +109,33 @@ describe("R-49 — trang chi tiết văn bản", () => {
 
   it("R-29: “Xử lý một phần” là ghi chú cảnh báo (Hoàn tất kèm cảnh báo), có số trang + số bảng", async () => {
     vi.mocked(kbApi.getDocument).mockResolvedValue(doc({
-      processing_warning: { pages_unextracted: 2, tables_quarantined: 1 },
+      processing_warning: { pages_unextracted: 2, figures_unextracted: 0, tables_quarantined: 1 },
     }));
     renderPanel();
     const note = await screen.findByText(/Xử lý một phần — 1 bảng bị giữ · 2 trang không trích được chữ/);
     expect(note.textContent).toMatch(/vẫn được coi là xử lý Hoàn tất/);
     expect(within(note).getByRole("button", { name: /Xem ở tab Bảng bị giữ/ })).toBeTruthy();
+    // Chỉ có bảng bị giữ + số trang, không có danh sách vị trí ⇒ không hiện bước tiếp theo.
+    expect(screen.queryByText(/^Bước tiếp theo/)).toBeNull();
+  });
+
+  it("#2780: lưu đồ trong trang có chữ ⇒ cảnh báo ghi trang, mục, nguyên nhân + bước tiếp theo", async () => {
+    vi.mocked(kbApi.getDocument).mockResolvedValue(doc({
+      processing_warning: {
+        pages_unextracted: 0, figures_unextracted: 1, tables_quarantined: 0,
+        unread_parts: [{
+          kind: "figure", page: 1, section_path: "Mục 4", after: "Các bước thực hiện theo lưu đồ dưới đây:",
+        }],
+      },
+    }));
+    renderPanel();
+    expect(await screen.findByText(/Xử lý một phần — 1 hình \(lưu đồ, sơ đồ, ảnh chụp\) chưa đọc được/))
+      .toBeTruthy();
+    const list = screen.getByTestId("doc-unread-parts");
+    expect(list.textContent).toBe(
+      "Trang 1 · Mục 4 · ngay sau dòng “Các bước thực hiện theo lưu đồ dưới đây:” — nội dung trong hình không được đọc thành chữ",
+    );
+    expect(screen.getByText(/^Bước tiếp theo với hình: tải lên lại bản đã chuyển nội dung hình thành chữ/)).toBeTruthy();
   });
 
   it("R-30: văn bản chờ duyệt OCR, đang ở tab Thông tin ⇒ chỉ có “Đọc nội dung để duyệt OCR”", async () => {

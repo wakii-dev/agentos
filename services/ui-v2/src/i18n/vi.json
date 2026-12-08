@@ -7071,6 +7071,10 @@
     "defaultMessage": "Không có mục nào khớp",
     "description": "Danh sách lọc rỗng"
   },
+  "kb.audience-editor.none": {
+    "defaultMessage": "Chưa ai được xem: văn bản này chưa có dòng quyền xem nào nên hiện không ai đọc được. Chọn “Tất cả trong tenant” hoặc giới hạn theo nhóm / vai trò.",
+    "description": "Cảnh báo khi quyền xem rỗng (không ai đọc được)"
+  },
   "kb.audience-editor.remove-aria": {
     "defaultMessage": "Xóa dòng quyền xem {n}",
     "description": "aria-label"
@@ -8579,6 +8583,18 @@
     "defaultMessage": "Ngày hiệu lực bắt buộc — được chọn ngày quá khứ nhưng không để trống.",
     "description": "Lỗi"
   },
+  "kb.doc-dates-dialog.replaced-empty": {
+    "defaultMessage": "Văn bản bị thay thế phải có ngày hết hiệu lực — không bỏ trống.",
+    "description": "Lỗi: bỏ trống ngày hết hiệu lực của văn bản bị thay thế"
+  },
+  "kb.doc-dates-dialog.replaced-hint": {
+    "defaultMessage": "Được chọn ngày quá khứ. Phải sau ngày hiệu lực và không sau ngày hiệu lực của văn bản thay thế.",
+    "description": "Gợi ý ngày hết hiệu lực của văn bản bị thay thế"
+  },
+  "kb.doc-dates-dialog.replaced-note": {
+    "defaultMessage": "Văn bản đã bị thay thế: chỉ sửa được ngày hết hiệu lực, không đổi trạng thái.",
+    "description": "Ghi chú văn bản bị thay thế"
+  },
   "kb.doc-dates-dialog.save": {
     "defaultMessage": "Lưu ngày",
     "description": "Nút"
@@ -8603,6 +8619,10 @@
     "defaultMessage": "Sửa ngày hiệu lực",
     "description": "Tiêu đề"
   },
+  "kb.doc-dates-dialog.title-end": {
+    "defaultMessage": "Sửa ngày hết hiệu lực",
+    "description": "Tiêu đề khi văn bản đã bị thay thế"
+  },
   "kb.doc-dates-dialog.to": {
     "defaultMessage": "Hết hiệu lực",
     "description": "Nhãn"
@@ -8611,6 +8631,10 @@
     "defaultMessage": "Phải sau hôm nay và sau ngày hiệu lực.",
     "description": "Gợi ý"
   },
+  "kb.doc-dates-dialog.to-meaning": {
+    "defaultMessage": "Là ngày đầu tiên văn bản không còn hiệu lực.",
+    "description": "Gợi ý: nghĩa của ngày hết hiệu lực (BR-07)"
+  },
   "kb.doc-detail-stats.approved": {
     "defaultMessage": "Đã duyệt",
     "description": "Ô số liệu"
@@ -8618,6 +8642,10 @@
   "kb.doc-detail-stats.approved-faq": {
     "defaultMessage": "FAQ Đã duyệt",
     "description": "Ô số liệu"
+  },
+  "kb.doc-detail-stats.blocked": {
+    "defaultMessage": "{n} FAQ bị cổng bám văn bản chặn — không ai huỷ, không tính vào tỷ lệ huỷ.",
+    "description": "Số FAQ Cổng chặn (#2769)"
   },
   "kb.doc-detail-stats.cap1": {
     "defaultMessage": "Huỷ bởi Cấp 1",
@@ -8727,6 +8755,10 @@
     "defaultMessage": "Lỗi xử lý sau 3 lần thử lại — người tải lên hoặc Trưởng bộ phận gỡ rồi tải lại",
     "description": "Cảnh báo"
   },
+  "kb.doc-labels.figures-no-text": {
+    "defaultMessage": "{n} hình (lưu đồ, sơ đồ, ảnh chụp) chưa đọc được",
+    "description": "Phần xử lý thiếu: hình trong trang có chữ"
+  },
   "kb.doc-labels.forbidden": {
     "defaultMessage": "Bạn không có quyền tải văn bản lên.",
     "description": "Lỗi 403"
@@ -8779,17 +8811,49 @@
     "defaultMessage": "{n} trang không trích được chữ",
     "description": "Phần xử lý thiếu"
   },
+  "kb.doc-labels.part-after": {
+    "defaultMessage": "ngay sau dòng “{after}”",
+    "description": "Vị trí hình; {after} = dòng chữ ngay trước hình"
+  },
+  "kb.doc-labels.part-no-place": {
+    "defaultMessage": "Chưa xác định được vị trí",
+    "description": "Hình DOCX không khớp được mục"
+  },
+  "kb.doc-labels.part-page": {
+    "defaultMessage": "Trang {page}",
+    "description": "Vị trí phần chưa đọc được"
+  },
   "kb.doc-labels.partial": {
     "defaultMessage": "Xử lý một phần — {parts}",
     "description": "Cảnh báo xử lý một phần"
+  },
+  "kb.doc-labels.partial-next": {
+    "defaultMessage": "Bước tiếp theo với hình: tải lên lại bản đã chuyển nội dung hình thành chữ (ví dụ gõ lại các bước của lưu đồ), hoặc thêm FAQ thủ công cho phần này.",
+    "description": "Gợi ý xử lý hình chưa đọc được"
+  },
+  "kb.doc-labels.partial-next-page": {
+    "defaultMessage": "Bước tiếp theo với trang ảnh/scan: tải lên lại bản có chữ (ví dụ bản Word/PDF gốc thay vì bản scan, hoặc bản scan rõ hơn), hoặc thêm FAQ thủ công cho phần này.",
+    "description": "Gợi ý xử lý trang ảnh/scan chưa đọc được"
   },
   "kb.doc-labels.partial-note": {
     "defaultMessage": "Văn bản vẫn được coi là xử lý Hoàn tất; phần bị bỏ qua không dùng để trả lời.",
     "description": "Ghi chú xử lý một phần"
   },
+  "kb.doc-labels.parts-more": {
+    "defaultMessage": "… và {n} phần khác",
+    "description": "Danh sách phần chưa đọc được bị rút gọn"
+  },
   "kb.doc-labels.qms-hint": {
     "defaultMessage": "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. QMS có bản mới thì tải bản đó lên thành văn bản mới và chọn văn bản này ở ô “Thay cho văn bản”.",
     "description": "Gợi ý liên kết QMS"
+  },
+  "kb.doc-labels.reason-figure": {
+    "defaultMessage": "nội dung trong hình không được đọc thành chữ",
+    "description": "Nguyên nhân phần chưa đọc được"
+  },
+  "kb.doc-labels.reason-page": {
+    "defaultMessage": "cả trang là ảnh hoặc bản scan, không có chữ đọc được",
+    "description": "Nguyên nhân phần chưa đọc được"
   },
   "kb.doc-labels.server-down": {
     "defaultMessage": "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút.",
@@ -8837,6 +8901,14 @@
   },
   "kb.doc-lifecycle-actions.dates-aria": {
     "defaultMessage": "Sửa ngày hiệu lực: {title}",
+    "description": "aria-label"
+  },
+  "kb.doc-lifecycle-actions.end-date": {
+    "defaultMessage": "Sửa ngày hết hiệu lực",
+    "description": "Nút: sửa ngày hết hiệu lực của văn bản bị thay thế"
+  },
+  "kb.doc-lifecycle-actions.end-date-aria": {
+    "defaultMessage": "Sửa ngày hết hiệu lực: {title}",
     "description": "aria-label"
   },
   "kb.doc-lifecycle-actions.ocr": {
@@ -9627,13 +9699,13 @@
     "defaultMessage": "Không lấy được link xem bản gốc — có thể bạn không thuộc nhóm được xem văn bản này.",
     "description": "Lỗi"
   },
-  "kb.document-source-preview.expires": {
-    "defaultMessage": "{type} · link hết hạn sau {min} phút",
-    "description": "Định dạng + hạn link"
-  },
   "kb.document-source-preview.frame-title": {
     "defaultMessage": "Bản gốc: {title}",
     "description": "title iframe"
+  },
+  "kb.document-source-preview.link-error": {
+    "defaultMessage": "Không lấy được link mới cho bản gốc. Thử lại sau ít phút.",
+    "description": "Lỗi khi lấy link mới lúc bấm mở / tải"
   },
   "kb.document-source-preview.loading": {
     "defaultMessage": "Đang lấy link xem văn bản…",
@@ -9654,6 +9726,14 @@
   "kb.document-source-preview.open-aria": {
     "defaultMessage": "Mở bản gốc trong tab mới: {title}",
     "description": "aria-label"
+  },
+  "kb.document-source-preview.plain-text": {
+    "defaultMessage": "Văn bản thuần",
+    "description": "Tên định dạng text/plain"
+  },
+  "kb.document-source-preview.popup-blocked": {
+    "defaultMessage": "Trình duyệt chặn cửa sổ mới. Hãy cho phép cửa sổ bật lên cho trang này rồi bấm lại.",
+    "description": "Trình duyệt chặn tab mới"
   },
   "kb.document-source-preview.unknown-type": {
     "defaultMessage": "không rõ định dạng",
@@ -9927,6 +10007,22 @@
     "defaultMessage": "Huỷ {code}",
     "description": "Tiêu đề hộp thoại huỷ; {code} = mã FAQ"
   },
+  "kb.faq-cancel-proposal.blocked": {
+    "defaultMessage": "Cổng chặn",
+    "description": "Badge: cổng chặn FAQ AI sinh, không ai huỷ"
+  },
+  "kb.faq-cancel-proposal.blocked-hint": {
+    "defaultMessage": "Cổng bám văn bản đã chặn FAQ AI sinh này: {reason}. Không ai huỷ; FAQ không được dùng để trả lời.",
+    "description": "Giải thích Cổng chặn; {reason} = lý do của cổng"
+  },
+  "kb.faq-cancel-proposal.hint": {
+    "defaultMessage": "Cổng bám văn bản đề xuất huỷ: {reason}. Chưa dùng để trả lời. Huỷ nếu FAQ sai; sửa thì cổng kiểm lại bản sửa; nếu FAQ đúng, bước duyệt cuối duyệt kèm lý do vượt cổng.",
+    "description": "Giải thích đề xuất huỷ; {reason} = lý do của cổng"
+  },
+  "kb.faq-cancel-proposal.proposed": {
+    "defaultMessage": "Đề xuất huỷ",
+    "description": "Badge: cổng đề xuất huỷ FAQ, chờ HR quyết"
+  },
   "kb.faq-compare-view.answer": {
     "defaultMessage": "Câu trả lời",
     "description": "Nhãn cột câu trả lời"
@@ -10002,6 +10098,30 @@
   "kb.faq-edit-dialog.feedback": {
     "defaultMessage": "{down}/{threshold} lượt 👎 trong {days} ngày · bản {rev}",
     "description": "Thống kê 👎; {down}/{threshold} = số lượt/ngưỡng, {days} = số ngày, {rev} = bản"
+  },
+  "kb.faq-edit-dialog.levels-full": {
+    "defaultMessage": "Đáp án đủ các mức theo bảng nguồn",
+    "description": "#2789: đáp án chép đủ mọi dòng của bảng/danh sách mức trong mục nguồn"
+  },
+  "kb.faq-edit-dialog.levels-over-cap": {
+    "defaultMessage": "Đáp án chỉ có một mức trong bảng nguồn (bảng quá dài để chép đủ) — câu hỏi nên nêu đúng dòng đó",
+    "description": "#2789: ghi chú khi bảng mức quá trần dòng"
+  },
+  "kb.faq-edit-dialog.levels-partial": {
+    "defaultMessage": "Đáp án chỉ có một phần các mức trong bảng nguồn — kiểm tra câu hỏi và đáp án",
+    "description": "#2789: đáp án trích một phần bảng/danh sách có các mức khác nhau nhưng bảng không đều (ô khác kiểu, trùng giá trị…)"
+  },
+  "kb.faq-edit-dialog.levels-prose": {
+    "defaultMessage": "Đáp án chỉ có một mức trong câu nguồn nêu nhiều mức — kiểm tra câu hỏi đã nêu đúng đối tượng",
+    "description": "#2789: ghi chú khi các mức viết thành câu văn"
+  },
+  "kb.faq-edit-dialog.levels-section": {
+    "defaultMessage": "Mục văn bản nguồn có nhiều mức khác nhau — kiểm tra câu hỏi và đáp án đã nêu đúng, đủ đối tượng",
+    "description": "#2813: ghi chú khi mục nguồn có ≥2 con số cùng loại khác nhau mà luật bảng không đọc được dạng của nó"
+  },
+  "kb.faq-edit-dialog.levels-single-row": {
+    "defaultMessage": "Đáp án chỉ có một mức — câu hỏi chưa nêu dòng đó của bảng nguồn",
+    "description": "#2789: FAQ (cũ/nhập/sửa tay) trích một dòng của bảng mức mà câu hỏi chưa nêu tên dòng"
   },
   "kb.faq-edit-dialog.load-error": {
     "defaultMessage": "Không tải được FAQ này.",
@@ -10135,6 +10255,10 @@
     "defaultMessage": "Đã vượt cổng",
     "description": "Ô chọn: FAQ đã vượt cổng"
   },
+  "kb.faq-filters.proposed-cancel": {
+    "defaultMessage": "Đề xuất huỷ",
+    "description": "Ô chọn: FAQ cổng đề xuất huỷ, chờ HR quyết"
+  },
   "kb.faq-filters.search-label": {
     "defaultMessage": "Tìm theo mã, câu hỏi hoặc đáp án",
     "description": "Nhãn ô tìm FAQ"
@@ -10186,6 +10310,10 @@
   "kb.faq-gate-flow.error": {
     "defaultMessage": "Không duyệt được FAQ.",
     "description": "Lỗi duyệt FAQ"
+  },
+  "kb.faq-gate-flow.override-refused": {
+    "defaultMessage": "Chưa lưu được: cổng bám văn bản vẫn chặn sau khi vượt cổng. Sửa đáp án cho khớp văn bản gốc rồi lưu lại.",
+    "description": "Đã gửi vượt cổng nhưng server vẫn trả cổng chặn"
   },
   "kb.faq-gate-panel.blocked": {
     "defaultMessage": "Cổng bám văn bản chặn: {reason}",
@@ -10947,6 +11075,10 @@
     "defaultMessage": "Không còn câu nào của văn bản này chờ ở bước duyệt đó.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `NOTHING_PENDING`"
   },
+  "kb.faq-labels.error-only-cancel-proposals": {
+    "defaultMessage": "Các FAQ còn chờ của văn bản này đều là đề xuất huỷ của cổng — quyết từng câu: huỷ, hoặc duyệt kèm lý do vượt cổng.",
+    "description": "Câu lỗi khi backend không kèm message_vi, mã `ONLY_CANCEL_PROPOSALS`"
+  },
   "kb.faq-labels.error-override-forbidden": {
     "defaultMessage": "Chỉ người ở bước duyệt cuối được vượt cổng bám văn bản.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `OVERRIDE_FORBIDDEN`"
@@ -11082,6 +11214,10 @@
   "kb.faq-labels.lifecycle-approved": {
     "defaultMessage": "Đã duyệt",
     "description": "Trạng thái FAQ `approved`"
+  },
+  "kb.faq-labels.lifecycle-blocked": {
+    "defaultMessage": "Cổng chặn",
+    "description": "Trạng thái FAQ `blocked`: cổng bám văn bản chặn, không ai huỷ (#2769)"
   },
   "kb.faq-labels.lifecycle-cancelled": {
     "defaultMessage": "Huỷ",
@@ -23785,7 +23921,7 @@
   },
   "work.cowork.error.link-rejected": {
     "defaultMessage": "Link tải không nằm trong danh sách cho phép nên đã bị chặn — liên hệ quản trị.",
-    "description": "Lỗi 502 cowork_release_link_rejected, hoặc link có scheme lạ"
+    "description": "Lỗi 503 cowork_release_link_rejected, hoặc link có scheme lạ"
   },
   "work.cowork.error.not-configured": {
     "defaultMessage": "Môi trường này chưa cấu hình nguồn phát hành RAI Cowork — liên hệ quản trị.",
@@ -23793,7 +23929,7 @@
   },
   "work.cowork.error.source-failed": {
     "defaultMessage": "Chưa đọc được thông tin bản phát hành lúc này — thử lại sau ít phút.",
-    "description": "Lỗi 502 cowork_release_source_failed (nguồn phát hành không trả lời / trả sai)"
+    "description": "Lỗi 503 cowork_release_source_failed (nguồn phát hành không trả lời / trả sai)"
   },
   "work.cowork.error.version-not-latest": {
     "defaultMessage": "Vừa có bản mới hơn — thông tin bản đã được tải lại, bấm tải lần nữa.",

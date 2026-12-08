@@ -21,7 +21,7 @@ Bốn thứ phải khớp nhau, thiếu một là hỏng:
 | Thứ | Ở đâu | Hỏng thì thấy gì |
 |---|---|---|
 | Provider `store-exchanged-token` trên Keycloak | jar trong thư mục providers của Keycloak | Broker trả 404 khi đọc token; aegis 403 `token exchange failed` |
-| Quyền token-exchange của client nhúng trên IdP portal | `provision-embed-client.py` | `/api/embed/session` 503 |
+| Quyền token-exchange của client nhúng trên IdP portal | `provision-embed-client.py` | `/api/embed/session` 503, hoặc 403 `account_conflict` (Keycloak từ chối lần đổi, API thử tự nối tài khoản rồi dừng). Chưa đo mã nào Keycloak trả cho trường hợp này. |
 | Danh sách client của AgentOS | `AGENTOS_EMBED_SSO_CLIENT_IDS` | `/api/embed/session` 403 `client_not_allowed` |
 | Danh sách client của aegis | `lcSso.clientId` trong `kong-routes/platform/environments.yaml` (repo aegis) | Tool trả 403 `token not issued for this API` |
 
@@ -30,7 +30,7 @@ Bốn thứ phải khớp nhau, thiếu một là hỏng:
 | # | Quyết định | Ghi chú |
 |---|---|---|
 | D-1 | Client nào của FRT Identity được dùng chat nhúng trên PROD | Chủ từng client xác nhận. Cùng một danh sách cho AgentOS và aegis. |
-| D-2 | OQ-4: token của phiên nhúng ghi đè token portal đã lưu của cùng người trên cùng IdP | aegis PROD hiện chỉ nhận `ain-client`. Nếu không mở danh sách client của aegis PROD theo D-1, người vừa dùng chat nhúng sẽ hỏng lời gọi công ty từ portal cho tới khi đăng nhập lại. Đề xuất: mở danh sách như CI. |
+| D-2 | OQ-4: token của phiên nhúng ghi đè token portal đã lưu của cùng người trên cùng IdP | **Đã chốt 2026-12-08: aegis PROD nhận thêm các client của app chủ theo D-1, như CI.** aegis PROD hiện chỉ nhận `ain-client`; nếu bước 4 không mở danh sách này, người vừa dùng chat nhúng sẽ hỏng lời gọi công ty từ portal cho tới khi đăng nhập lại. |
 | D-3 | Cài provider tuỳ biến lên Keycloak PROD | Provider kế thừa lớp nội bộ của Keycloak 24.0.5. Cần review mã (aegis!489) và một repo riêng có tag cho từng bản jar (ITBU-13178). |
 | D-4 | Tenant nào bật | Mỗi tenant cần `tenantid` PROD và IdP portal của nó. |
 
@@ -85,9 +85,9 @@ Script tạo client `agentos-embed-prod`, bật Permissions trên hai IdP portal
 **Kiểm:** chạy lại `--plan`: 0 tạo, 0 sửa, 0 lỗi.
 
 **Nếu hỏng:**
-- `Store Tokens is off` trên một IdP portal ⇒ bật Store Tokens ở IdP đó rồi chạy lại.
-- `feature(s) … DISABLED` ⇒ IT bật hai tính năng ở mục 3.
-- Permission đã có policy khác dưới UNANIMOUS ⇒ script dừng, người xử lý tay; không ép.
+- `REFUSING --apply (nothing written)` kèm `Store Tokens is off`, `not found` hoặc `disabled` ⇒ một IdP portal thiếu, bị tắt, hoặc tắt Store Tokens. Script chưa ghi gì. Sửa IdP đó (hoặc sửa `--idp`) rồi chạy lại.
+- `REFUSING --apply (nothing written)` kèm `feature(s) … DISABLED` ⇒ IT bật hai tính năng ở mục 3.
+- Permission đã có policy khác dưới UNANIMOUS ⇒ script báo FAIL cho IdP đó, làm tiếp IdP còn lại, rồi thoát mã 1 (không chạy `verify`). Người đặt permission sang AFFIRMATIVE bằng tay rồi chạy lại; không ép.
 
 Secret của client: script không in. Đọc ở tab Credentials của client và đưa vào Secret của API (khoá `AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET`) qua đường quản lý secret của PROD.
 
@@ -104,9 +104,12 @@ Secret của client: script không in. Đọc ở tab Credentials của client v
 | `AGENTOS_EMBED_KEYCLOAK_CLIENT_ID` | `agentos-embed-prod` |
 | `AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET` | từ Secret (bước 2) |
 
-**Kiểm:** pod API lên, không có lỗi cấu hình trong log; `POST /api/embed/session` với thân rỗng trả 4xx (không phải 503).
+**Kiểm:** pod API lên; `POST /api/embed/session` với thân `{"subject_token":"x"}` trả **401** `invalid_sso_token`. Thân rỗng không dùng được để kiểm: nó trả 422 dù đã cấu hình hay chưa. Phép kiểm này chưa chạm tới secret của client và quyền đổi token; hai thứ đó chỉ được kiểm ở phép đo 1 của mục 8.
 
-**Nếu hỏng:** 503 `embed_misconfigured` ⇒ thiếu hoặc sai một khoá ở bảng trên; log API ghi khoá nào.
+**Nếu hỏng:**
+- 503 `embed_misconfigured` ⇒ một khoá ở bảng trên đang để trống. Log API chỉ ghi `AGENTOS_EMBED_* not configured`, không nêu khoá nào; đối chiếu từng khoá trên pod.
+- Pod không khởi động, log có `ValueError` nêu tên khoá ⇒ khoá đó có giá trị nhưng sai định dạng (ví dụ JSON hỏng, thiếu trường của tenant).
+- Cấu hình đủ nhưng phép đo 1 của mục 8 trả 503, log có `keycloak token exchange misconfigured` ⇒ sai secret của client hoặc thiếu quyền đổi token (bước 2).
 
 ## 7. Bước 4: aegis
 
@@ -130,19 +133,19 @@ Dùng một token FRT Identity thật cho mỗi tenant. Không ghi token ra file
 | 2 | Giải mã token phiên | `identity_provider` = alias IdP portal của tenant; `groups` có đúng một `/chains/<tenant>` |
 | 3 | Nhóm của người dùng trong Keycloak trước và sau | giống nhau |
 | 4 | `GET https://<keycloak-prod>/realms/<realm-prod>/broker/<idp>/token` bằng token phiên | 200, có `access_token` |
-| 5 | `GET https://<agentos-prod>/api/v2/workflows/wf_leave_request/input-options` bằng token phiên | `leave_type.choices` có phần tử, không có `error` |
+| 5 | `GET https://<agentos-prod>/api/v2/workflows/wf_leave_request/input-options` bằng token phiên | `options.leave_type.choices` có phần tử, không có `error` |
 | 6 | Mở chat nhúng trong app chủ, xin nghỉ phép | ô «Loại phép» có lựa chọn |
 | 7 | Một tài khoản đã vào portal nhưng FRT Identity không trả email | bước 1 trả 200 |
 | 8 | Một tài khoản portal đăng nhập lại sau khi dùng chat nhúng | lời gọi công ty từ portal vẫn chạy (D-2) |
 
-Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: phép đo 1 đến 5 đạt (8 loại phép). Phép đo 6, 7, 8 và tenant FPT Shop chưa đo trên CI.
+Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: phép đo 1 đến 5 đạt (8 loại phép). Phép đo 6, 7, 8 và tenant FPT Shop chưa đo trên CI (kể cả khi IdP cũ đã bị xoá).
 
 ## 9. Bảng lỗi đã gặp trên CI
 
 | Triệu chứng | Nguyên nhân | Sửa |
 |---|---|---|
 | `/api/embed/session` 403 `client_not_allowed` | `client_id` của token không có trong `AGENTOS_EMBED_SSO_CLIENT_IDS` | Thêm client (D-1) |
-| `/api/embed/session` 403 `account_conflict` | Keycloak có sẵn tài khoản trùng tên nhưng chưa liên kết với IdP dùng để đổi token, và token không có email để tự nối | Đổi token qua IdP portal (đã là mặc định); người chưa từng vào portal thì cần email khớp |
+| `/api/embed/session` 403 `account_conflict` | Keycloak có sẵn tài khoản trùng tên nhưng chưa liên kết với IdP dùng để đổi token, và token không có email để tự nối. Cũng có thể do client nhúng thiếu quyền đổi token trên IdP đó (chưa đo). | Đổi token qua IdP portal (đã là mặc định); người chưa từng vào portal thì cần email khớp; chạy lại `--plan` của bước 2 |
 | `/api/embed/session` 503 sau khi đổi token | Mapper nhóm của IdP gỡ nhóm tenant vì userinfo không có `tenantid` | Mục 3: userinfo phải trả `tenantid` |
 | Tool AgentOS từ chối `sso_required` | Token phiên không có `identity_provider` | Mapper `identity-provider` của client nhúng đọc ghi chú `EXTERNAL_IDENTITY_PROVIDER` (provisioner đã đặt) |
 | aegis 403 `token exchange failed`; broker 404 | Keycloak không lưu token công ty trên đường đổi token | Bước 1 |
@@ -161,4 +164,4 @@ Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: p
 
 - **Nâng phiên bản Keycloak:** build lại provider với đúng phiên bản và chạy bộ kiểm của nó (unit test + kịch bản trên Keycloak thật trong module provider) trước khi nâng. Provider kế thừa `DefaultTokenExchangeProvider`, một lớp nội bộ không có cam kết tương thích.
 - **Thêm client hoặc tenant:** sửa đồng thời ở AgentOS (mục 6) và aegis (mục 7), rồi đo lại mục 8 cho client hoặc tenant đó.
-- **IdP `frt-identity-embed`:** chỉ tồn tại trên CI như di tích của cách làm cũ. Không tạo trên PROD.
+- **IdP `frt-identity-embed`:** IdP riêng của cách làm cũ, đã xoá khỏi CI ngày 2026-12-08. Không tạo trên PROD.

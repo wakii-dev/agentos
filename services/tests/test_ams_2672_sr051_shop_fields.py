@@ -98,8 +98,8 @@ def test_prefill_is_on_every_suggested_field_but_the_connector_and_the_multi_val
     entries = [e for e in _steps()["s02_approval"]["editable_inputs"] if isinstance(e, dict)]
     on = {e["name"] for e in entries if e.get("prefill") is True}
     off = {e["name"] for e in entries if e.get("suggested") is not None and not e.get("prefill")}
-    assert off == {"skip_shops", "connector_code", "shop_features"}
-    assert {"cash_account", "cash_account_name", "district", "warehouse_ho_vaccine", "shop_type"} <= on
+    assert off == {"skip_shops", "connector_code", "shop_features", "shop_type"}  # #2792: shop_type is multiple
+    assert {"cash_account", "cash_account_name", "district", "warehouse_ho_vaccine"} <= on
     assert not any(e.get("multiple") for e in entries if e.get("prefill"))
 
 
@@ -148,9 +148,9 @@ def test_the_ticket_address_is_the_new_two_level_one_and_the_old_one_is_typed_by
 
 def test_the_card_groups_the_old_then_the_new_address():
     names = [e["name"] for e in _steps()["s02_approval"]["editable_inputs"] if isinstance(e, dict)]
-    old = ["shop_address", "short_address", "province", "district", "ward", "region", "area"]
+    old = ["old_address", "short_address", "province", "district", "ward", "region", "area"]  # #2792: old_address
     new = ["province_inside", "regulated_address", "regulated_short_address", "regulated_province", "regulated_ward"]
-    at = names.index("shop_address")
+    at = names.index("old_address")
     assert names[at:at + len(old) + len(new)] == old + new
     labels = {i["name"]: i["label"] for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
-    assert labels["shop_address"] == "Địa chỉ (address)" and labels["regulated_address"] == "Địa chỉ hành chính (regulatedAddress)"
+    assert labels["old_address"] == "Địa chỉ (address)" and labels["regulated_address"] == "Địa chỉ hành chính (regulatedAddress)"

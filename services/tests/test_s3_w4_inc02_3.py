@@ -353,7 +353,7 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
     ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
-    assert "không thấy lỗi" in ok["requester_reply_result"] and "ảnh trong ticket" in ok["requester_reply_cause"]
+    assert "chưa thấy lỗi" in ok["requester_reply_result"] and "AMS" not in ok["requester_reply_cause"]  # #2812
 
 
 def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_root_cause():
@@ -646,8 +646,8 @@ def test_neighbour_use_case_texts_do_not_route_here():
     assert _route("Sai thông số hình ảnh sản phẩm") == "INC-02.2"
     rows = [r for r in _w1_pack()["tables"] if r["name"] == "ams_use_case_keywords"][0]["rows"]
     mine = [r for r in rows if r["use_case"] == "INC-02.3"]
-    assert len(mine) == 7 and {r["project"] for r in mine} == {"FADS"}  # #2764: + «sai giao diện / kích thước»
-    assert sum(r["weight"] for r in mine) == 5.75  # a full template title scores far above any neighbour (#2764: +1)
+    assert len(mine) == 14 and {r["project"] for r in mine} == {"FADS"}  # #2764: + «sai giao diện / kích thước»; #2803: + 7 UI rows
+    assert sum(r["weight"] for r in mine) == 12.75  # a full template title scores far above any neighbour (#2764: +1, #2803: +7)
     assert all("(?i)th[ôo]ng\\ s[ốo]" in (r.get("none_of") or []) for r in mine)
 
 def _s00c(ref: str, desc: str) -> dict:

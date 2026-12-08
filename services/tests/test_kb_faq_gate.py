@@ -232,9 +232,11 @@ def test_answer_that_is_not_verbatim_is_rejected_with_a_reason(pg_conn):
 
     assert report.published_faq_ids == [] and report.rejected_faq_ids
     row = faq_store.get_faq(pg_conn, TENANT, report.rejected_faq_ids[0])
-    assert row["status"] == "rejected"
+    # #2769: under a chain a refused proposal is a PROPOSED cancel HR decides (Mở + flag).
+    assert (row["status"], row["needs_review"]) == ("candidate", True)
+    assert row["approval_stage_id"] is not None
     assert row["reject_reason"].startswith(gate.REASON_ANSWER_NOT_VERBATIM)
-    assert not row["has_embedding"], "a rejected row must stay unservable"
+    assert not row["has_embedding"], "a refused proposal must stay unservable"
     assert any(e["reason_code"] == gate.REASON_ANSWER_NOT_VERBATIM
                for e in _log(pg_conn, "rejected"))
 

@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Sequence
 
 from . import department_access as access
-from . import faq_gate as gate, faq_store, kb_events
+from . import faq_gate as gate, faq_gate_proposal as proposed, faq_store, kb_events
 from .approval_chain import (
     ADMIN_ROLE, CODE_ADMIN_READ_ONLY, CODE_FINAL_STAGE_ONLY, CODE_FORBIDDEN_STAGE,
     CODE_STAGE_AMBIGUOUS, DECISION_STAGE_APPROVED, DECISION_SUBMITTED,
@@ -243,7 +243,7 @@ def run_gate(conn: Any, tenant_id: str, row: dict[str, Any], *, check: GateCheck
     Passes ⇒ nothing. Fails ⇒ :class:`GateBlocked`, unless ``override_reason`` is given:
     then the final stage (``may_override``) saves it with the override recorded, and
     anybody else gets 403 ``OVERRIDE_FORBIDDEN`` (Cấp 1 never overrides)."""
-    verdict = outcome if outcome is not None else (check(row) if check else None)
+    verdict = outcome if outcome is not None else proposed.release_verdict(row, check)
     if verdict is None or verdict.ok:
         return
     if not str(override_reason or "").strip():
@@ -264,6 +264,7 @@ def _publish(conn: Any, tenant_id: str, row: dict[str, Any], *, actor: str,
     fields: dict[str, Any] = {
         "status": faq_store.STATUS_PUBLISHED, "review_note": None, "approval_stage_id": stage.id,
         "reject_reason": None, "retract_reason": None, "bump_revision": True,
+        **proposed.cleared_fields(row),   # #2769: the "Đề xuất huỷ" is decided
     }
     if not str(row.get("published_by") or "").strip():  # production provenance stays
         fields["published_by"] = f"approval:{actor}"[:120]
@@ -350,14 +351,14 @@ def approve(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequen
             override_reason: str = "") -> dict[str, Any] | None:
     """One question (``per_question``), skip-ahead included: the FAQ goes past the
     highest stage the actor holds; past the final stage it is released (Đã duyệt). A
-    release that skipped a step runs ``gate_check`` first (D-14)."""
+    release that skipped a step or is a proposed cancel (#2769) runs ``gate_check`` (D-14)."""
     row = access.load_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
     assert_not_terminal(row)
     chain = chain_for_row(conn, tenant_id, row)
     stage = _require_pending(chain, row)
-    _require_granularity(stage, GRANULARITY_PER_QUESTION)
+    _require_granularity(stage, proposed.approve_granularity(row, stage, GRANULARITY_PER_QUESTION))
     scoped = access.scope_roles_for_row(conn, tenant_id, row, actor=actor, roles=roles)
     locked = access.final_stage_only(row)
     target = acted_through(chain, stage, scoped, final_only=locked)
@@ -368,7 +369,7 @@ def approve(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequen
                              stage=stage, code=CODE_OVERRIDE_FORBIDDEN)
     _assert_duties(conn, tenant_id, row, chain, passed_stages(chain, stage, target), actor)
     access.claim(conn, tenant_id, int(faq_id), row_version)
-    if next_stage(chain, target) is None and target.id != stage.id:
+    if next_stage(chain, target) is None and (target.id != stage.id or proposed.proposal_of(row)):
         run_gate(conn, tenant_id, row, check=gate_check, may_override=True, actor=actor,
                  roles=scoped, stage=target, override_reason=override_reason)
     _advance(conn, tenant_id, row, chain, stage, target, actor=actor, roles=scoped,
@@ -403,12 +404,14 @@ def approve_document(conn: Any, tenant_id: str, document_id: int, *, actor: str,
     versions = {int(k): int(v) for k, v in (row_versions or {}).items()}
     published: list[int] = []
     advanced: list[int] = []
+    following = next_stage(chain, target)
     # Page by page until nothing of this document waits there (T-22: a capped single
     # read would half-release it); every check runs before its page is written and a
     # refusal rolls back the caller's ONE transaction — all-or-nothing.
     while rows := [r for r in pending_for_stage(conn, tenant_id, stage,
                                                 document_id=document_id, limit=500)
-                   if int(r["id"]) not in published and int(r["id"]) not in advanced]:
+                   if int(r["id"]) not in (*published, *advanced)   # #2769: a final release
+                   and not proposed.held_back(r, following is None)]:  # leaves those waiting
         full = [access.load_faq(conn, tenant_id, int(r["id"])) or r for r in rows]
         unversioned = [int(r["id"]) for r in full if row_versions is not None
                        and int(r["id"]) not in versions]
@@ -426,10 +429,9 @@ def approve_document(conn: Any, tenant_id: str, document_id: int, *, actor: str,
                                 roles=scoped, note=note)
             (published if decision == gate.DECISION_PUBLISHED
              else advanced).append(int(row["id"]))
-    if not published and not advanced:
-        raise ChainStateError(f"Không có FAQ nào của văn bản #{document_id} đang chờ ở "
-                              f"bước “{stage.label}”.", code="NOTHING_PENDING")
-    following = next_stage(chain, target)
+    if not published and not advanced:   # P3 #2769: all held back ⇒ its own code
+        raise proposed.nothing_released(pending_for_stage(conn, tenant_id, stage, document_id=
+            document_id, limit=500), following is None, document_id, stage.label)
     logger.info("kb approval: document %s stage=%s published=%s advanced=%s actor=%s",
                 document_id, target.stage_key, len(published), len(advanced), actor)
     return {"document_id": int(document_id), "stage": stage.as_dict(),

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { KbFaq } from "@/lib/kbFaqTypes";
-import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
+import type { KbDocumentUnreadPart, KbLifecycleDocument } from "@/lib/kbDocTypes";
 import {
   canReviewOcr, docFaqStats, docWarnings, effectText, parseDocView, partialWarningText,
-  servingView, sha256Hex, uploadableCategories, uploadFieldErrors, uploadProblem,
+  servingView, sha256Hex, UNREAD_PARTS_SHOWN, unreadPartLines, uploadableCategories,
+  uploadFieldErrors, uploadProblem,
 } from "@/lib/kbDocLabels";
 import { ApiError } from "@/lib/http";
 
-const COUNTS = { open: 0, pending: 0, approved: 2, cancelled: 0, removed: 0, unresolved: 0, served: 2, total: 2 };
+const COUNTS = { open: 0, pending: 0, approved: 2, cancelled: 0, removed: 0, blocked: 0, unresolved: 0, served: 2, total: 2 };
 
 function doc(over: Partial<KbLifecycleDocument> = {}): KbLifecycleDocument {
   return {
@@ -33,16 +34,69 @@ describe("docWarnings (R-49)", () => {
   });
 
   it("“Xử lý một phần” KHÔNG nằm trong cảnh báo chung (dòng riêng)", () => {
-    expect(docWarnings(doc({ processing_warning: { pages_unextracted: 1, tables_quarantined: 1 } }))).toEqual([]);
+    expect(docWarnings(doc({ processing_warning: { pages_unextracted: 1, figures_unextracted: 0, tables_quarantined: 1 } }))).toEqual([]);
   });
 });
 
 describe("partialWarningText (R-29, D-24)", () => {
   it("chỉ khi có trang không trích được hoặc bảng bị giữ", () => {
     expect(partialWarningText(doc())).toBeNull();
-    expect(partialWarningText(doc({ processing_warning: { pages_unextracted: 0, tables_quarantined: 0 } }))).toBeNull();
-    expect(partialWarningText(doc({ processing_warning: { pages_unextracted: 3, tables_quarantined: 0 } })))
+    expect(partialWarningText(doc({ processing_warning: { pages_unextracted: 0, figures_unextracted: 0, tables_quarantined: 0 } }))).toBeNull();
+    expect(partialWarningText(doc({ processing_warning: { pages_unextracted: 3, figures_unextracted: 0, tables_quarantined: 0 } })))
       .toBe("Xử lý một phần — 3 trang không trích được chữ");
+  });
+
+  it("#2780: hình trong trang có chữ cũng là “Xử lý một phần”", () => {
+    expect(partialWarningText(doc({
+      processing_warning: { pages_unextracted: 0, figures_unextracted: 1, tables_quarantined: 0 },
+    }))).toBe("Xử lý một phần — 1 hình (lưu đồ, sơ đồ, ảnh chụp) chưa đọc được");
+  });
+});
+
+describe("unreadPartLines (#2780) — trang/mục/nguyên nhân từng phần chưa đọc được", () => {
+  const figure = (over: Partial<KbDocumentUnreadPart> = {}): KbDocumentUnreadPart => ({
+    kind: "figure", page: 1, section_path: "Mục 4", after: "Các bước thực hiện theo lưu đồ dưới đây:", ...over,
+  });
+  const withParts = (parts: KbDocumentUnreadPart[], over: Partial<KbLifecycleDocument> = {}) => doc({
+    processing_warning: {
+      pages_unextracted: parts.filter((p) => p.kind === "page").length,
+      figures_unextracted: parts.filter((p) => p.kind === "figure").length,
+      tables_quarantined: 0, unread_parts: parts,
+    },
+    ...over,
+  });
+
+  it("ghi trang, mục, dòng ngay trước hình và nguyên nhân", () => {
+    expect(unreadPartLines(withParts([
+      figure(), { kind: "page", page: 3, section_path: null, after: null },
+    ])).lines).toEqual([
+      "Trang 1 · Mục 4 · ngay sau dòng “Các bước thực hiện theo lưu đồ dưới đây:” — nội dung trong hình không được đọc thành chữ",
+      "Trang 3 — cả trang là ảnh hoặc bản scan, không có chữ đọc được",
+    ]);
+  });
+
+  it("bước tiếp theo theo loại phần: chỉ trang scan ⇒ không nói chuyện gõ lại lưu đồ", () => {
+    const page: KbDocumentUnreadPart = { kind: "page", page: 2, section_path: null, after: null };
+    const onlyPages = unreadPartLines(withParts([page])).next;
+    expect(onlyPages).toHaveLength(1);
+    expect(onlyPages[0]).toMatch(/^Bước tiếp theo với trang ảnh\/scan/);
+    expect(onlyPages[0]).not.toMatch(/lưu đồ/);
+    expect(unreadPartLines(withParts([figure(), page])).next.map((s) => s.split(":")[0]))
+      .toEqual(["Bước tiếp theo với hình", "Bước tiếp theo với trang ảnh/scan"]);
+  });
+
+  it("hình DOCX không khớp được mục ⇒ nói rõ chưa xác định được vị trí", () => {
+    expect(unreadPartLines(withParts([figure({ page: null, section_path: null, after: null })])).lines)
+      .toEqual(["Chưa xác định được vị trí — nội dung trong hình không được đọc thành chữ"]);
+  });
+
+  it(`quá ${UNREAD_PARTS_SHOWN} phần ⇒ rút gọn; trạng thái cuối ⇒ không hiện`, () => {
+    const many = Array.from({ length: UNREAD_PARTS_SHOWN + 2 }, (_, i) => figure({ page: i + 1 }));
+    const out = unreadPartLines(withParts(many));
+    expect(out.lines).toHaveLength(UNREAD_PARTS_SHOWN);
+    expect(out.more).toBe("… và 2 phần khác");
+    expect(unreadPartLines(withParts(many, { lifecycle_status: "removed" })))
+      .toEqual({ lines: [], more: null, next: [] });
   });
 });
 

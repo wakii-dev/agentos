@@ -65,6 +65,19 @@ describe("R-10b — thêm lẻ bị cổng chặn", () => {
     })));
   });
 
+  it("#2749 — vượt cổng mà server vẫn chặn ⇒ có câu lỗi", async () => {
+    vi.mocked(kbFaqApi.approvalChain).mockResolvedValue({
+      stages: [finalStage(true)], final_stage_key: "lvl2", granularities: ["per_question"],
+    });
+    vi.mocked(kbFaqApi.createFaq).mockRejectedValue(GATE);
+    await fillAndSave();
+
+    fireEvent.change(await screen.findByLabelText(/Lý do vượt cổng/), { target: { value: "Bản giấy ghi 99" } });
+    expect(screen.queryByText(/vẫn chặn sau khi vượt cổng/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Vượt cổng & lưu" }));
+    expect(await screen.findByText(/vẫn chặn sau khi vượt cổng/)).toBeTruthy();
+  });
+
   it("không giữ bước cuối ⇒ chỉ thấy chỗ lệch, không vượt cổng", async () => {
     vi.mocked(kbFaqApi.approvalChain).mockResolvedValue({
       stages: [finalStage(false)], final_stage_key: "lvl2", granularities: ["per_question"],

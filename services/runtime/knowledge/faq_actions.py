@@ -93,6 +93,7 @@ def allowed_actions(row: dict[str, Any], chain: Sequence[Any], roles: Sequence[s
     from . import department_access as access
     from .approval_chain import GRANULARITY_PER_QUESTION, acted_through, holds_final, may_act
     from .faq_approval import pending_stage
+    from .faq_gate_proposal import is_proposed_cancel
 
     if not is_editor or roles is None or access.is_terminal(row):
         return []
@@ -107,11 +108,13 @@ def allowed_actions(row: dict[str, Any], chain: Sequence[Any], roles: Sequence[s
             return []
         if pending.can_edit:
             actions.append("edit")
-        if pending.granularity == GRANULARITY_PER_QUESTION and (
+        # #2769: a proposed cancel is decided one by one, whatever the step's granularity
+        if (pending.granularity == GRANULARITY_PER_QUESTION or is_proposed_cancel(row)) and (
                 duties is None or duties(pending, target)):
             actions.append("approve")
-            if holds_final(chain, roles):   # the D-14 override is the final stage's
-                actions.append("override_gate")
+        # the D-14 override is the final stage's, on its edit as on its approve (#2749)
+        if holds_final(chain, roles) and ("edit" in actions or "approve" in actions):
+            actions.append("override_gate")
         actions.append("cancel")
         return actions
     if not may_act(chain[-1], roles):
@@ -136,6 +139,7 @@ def actions_for_rows(conn: Any, tenant_id: str, rows: list[dict[str, Any]], *, a
     :mod:`faq_review_state`) and ``allowed_actions``. One context query for the page;
     chains and department scopes are resolved once per category / department."""
     from . import department_access as access
+    from .faq_gate_proposal import proposal_of
     from .faq_review_state import faq_display_code, review_state
     from .approval_chain import (
         ChainRoleError, ChainStateError, assert_four_eyes, assert_sod, category_of_row,
@@ -167,6 +171,7 @@ def actions_for_rows(conn: Any, tenant_id: str, rows: list[dict[str, Any]], *, a
                 scopes[dept] = None
         chain = chains[cat]
         row.update(cancel_codes(row))
+        row["cancel_proposal"] = proposal_of(row)   # #2769 "Đề xuất huỷ · <lý do>"
         row["review_state"] = review_state(row, chain)
         row["display_code"] = faq_display_code(row.get("document_display_code"),
                                                row.get("display_seq"))

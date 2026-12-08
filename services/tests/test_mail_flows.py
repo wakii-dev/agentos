@@ -290,3 +290,73 @@ def test_mail_migration_runs_twice(pg_store):
         with pg_store._conn() as c:
             for sql in DDL:
                 pg_store._exec(c, sql)
+
+
+# ── #2827: request_id from the handoff stamp when the use case leaves it out ────────
+
+def _seed_handed_run(store, run_id, *, step_id="s_mail", item_key="TCK-1",
+                     from_workflow="wf_uc_parent"):
+    ctx = _seed_run(store, run_id)
+    stamp = {"parent_run_id": "run_parent", "step_id": step_id,
+             "from_workflow": from_workflow, "item_key": item_key}
+    with store._conn() as c:
+        store._exec(c, "UPDATE runs SET inputs_json = ? WHERE run_id = ?",
+                    (store._json({"_handoff": stamp}), run_id))
+    return ctx
+
+MAIL_NO_KEY = {k: v for k, v in MAIL.items() if k != "request_id"}
+
+@pytest.mark.asyncio
+async def test_missing_request_id_takes_the_handoff_key_and_a_rerun_does_not_resend(
+        pg_store, monkeypatch):
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    first = await mail_flows.send_mail(_seed_handed_run(pg_store, "run_a"),
+                                       mail=MAIL_NO_KEY, allowed_targets=[])
+    # A NEW mail run for the same item (the handoff re-ran after a failure).
+    again = await mail_flows.send_mail(_seed_handed_run(pg_store, "run_b"),
+                                       mail=MAIL_NO_KEY, allowed_targets=[])
+    assert first["request_id"] == "handoff:wf_uc_parent:s_mail:TCK-1"
+    assert again == first and calls == ["send_tracked_mail"]
+
+@pytest.mark.asyncio
+async def test_two_steps_of_one_item_get_two_keys(pg_store, monkeypatch):
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    a = await mail_flows.send_mail(_seed_handed_run(pg_store, "run_a", step_id="s_confirm"),
+                                   mail=MAIL_NO_KEY, allowed_targets=[])
+    b = await mail_flows.send_mail(_seed_handed_run(pg_store, "run_b", step_id="s_remind"),
+                                   mail=MAIL_NO_KEY, allowed_targets=[])
+    assert a["request_id"] != b["request_id"] and len(calls) == 2
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("item_key", ["", "   "])
+async def test_missing_request_id_without_item_key_fails_before_the_tool(
+        pg_store, monkeypatch, item_key):
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    with pytest.raises(mail_flows.ApplicationError, match="request_id missing"):
+        await mail_flows.send_mail(_seed_handed_run(pg_store, "run_a", item_key=item_key),
+                                   mail=MAIL_NO_KEY, allowed_targets=[])
+    assert calls == []
+
+@pytest.mark.asyncio
+async def test_missing_request_id_on_a_run_not_handed_off_fails(pg_store, monkeypatch):
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    with pytest.raises(mail_flows.ApplicationError, match="request_id missing"):
+        await mail_flows.send_mail(_seed_run(pg_store), mail=MAIL_NO_KEY, allowed_targets=[])
+    assert calls == []
+
+@pytest.mark.asyncio
+async def test_a_request_id_from_the_use_case_wins_over_the_handoff_key(pg_store, monkeypatch):
+    tool, _ = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    out = await mail_flows.send_mail(_seed_handed_run(pg_store, "run_a"),
+                                     mail=MAIL, allowed_targets=[])
+    assert out["request_id"] == "req-1"
+
+@pytest.mark.parametrize("bad", ["", "  ", 7])
+def test_an_empty_or_non_text_request_id_is_refused(bad):
+    with pytest.raises(mail_flows.ApplicationError, match="request_id"):
+        mail_flows._with_request_id({**MAIL, "request_id": bad}, None)

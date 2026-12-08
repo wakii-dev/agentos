@@ -187,7 +187,7 @@ def _record_parse_flags(ctx: dict | None, store: Any, document_id: int,
 
     Must run AFTER ``ingest_document``: ``doc_quality.write_terminal_status`` (inside
     it) rewrites ``quality_flags`` from the stored content, and this merges the facts
-    only the parser holds on top — see ``doc_quality.record_parse_flags``.
+    only the parser holds (picture pages; figures #2780) — ``doc_quality.record_parse_flags``.
 
     Best-effort like the two blocks below it: the document is already ``ready`` and
     retrievable, and an advisory flag must never fail an upload that succeeded. A
@@ -197,12 +197,12 @@ def _record_parse_flags(ctx: dict | None, store: Any, document_id: int,
 
     from ._db_uow import activity_connection
 
-    if not getattr(parsed, "image_pages_unread", ()):
+    pages, figures = (getattr(parsed, k, ()) for k in ("image_pages_unread", "figures_unread"))
+    if not pages and not figures:
         return {}
     try:
         with activity_connection(ctx or {}, store) as conn:
-            flags = record_parse_flags(
-                conn, document_id, image_pages_unread=parsed.image_pages_unread)
+            flags = record_parse_flags(conn, document_id, image_pages_unread=pages, figures_unread=figures)
             conn.commit()
             return flags
     except Exception as exc:  # noqa: BLE001 — justified: advisory flag, never terminal
@@ -415,7 +415,7 @@ def _job_status_for(document_status: str) -> str:
 
 async def _run_ingest(ctx, store, payload, tenant_id, object_key, filename,
                       effective_from, effective_to):
-    from services.runtime.knowledge import metrics as _m
+    from services.runtime.knowledge import media_type, metrics as _m
     from services.runtime.knowledge.ingest import KnowledgeIngestor
     from services.runtime.knowledge.source_parse import to_markdown
 
@@ -459,8 +459,8 @@ async def _run_ingest(ctx, store, payload, tenant_id, object_key, filename,
             scope_ids=list(payload.get("scope_ids") or []),
             audience=list(payload.get("audience") or []),
             doc_code=payload.get("doc_code") or None,
-            mime_type=str(payload.get("mime_type") or payload.get("content_type") or "")
-            or None,
+            mime_type=media_type.stored(  # #2777: name + bytes decide; payload = hint
+                filename, content, payload.get("mime_type") or payload.get("content_type")),
             object_key=object_key,
             effective_from=effective_from,
             effective_to=effective_to,

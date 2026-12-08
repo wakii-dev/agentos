@@ -9044,6 +9044,8 @@ export interface components {
         /** @description FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS). */
         KbDocumentFaqCounts: {
             approved: number;
+            /** @description Cổng chặn (#2769) — rejected by the gate, no human cancel. */
+            blocked: number;
             cancelled: number;
             open: number;
             pending: number;
@@ -9141,10 +9143,14 @@ export interface components {
         };
         /** @description Processing finished but some content was left out of answers. */
         KbDocumentProcessingWarning: {
+            /** @description Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780). */
+            figures_unextracted: number;
             /** @description Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`). */
             pages_unextracted: number;
             /** @description Tables the ingest gate holds (`kb_table.status = quarantined`). */
             tables_quarantined: number;
+            /** @description Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last). */
+            unread_parts?: components["schemas"]["KbDocumentUnreadPart"][];
         };
         KbDocumentReasonBody: {
             /** @description Mandatory (empty ⇒ 422). */
@@ -9207,6 +9213,20 @@ export interface components {
             document: components["schemas"]["KbDocumentDetail"];
             result: components["schemas"]["KbDocumentTransition"];
         };
+        KbDocumentUnreadPart: {
+            /** @description The text line right before the figure, only when it appears verbatim in the stored text. */
+            after: string | null;
+            kind: components["schemas"]["KbDocumentUnreadPartKind"];
+            /** @description 1-based PDF page; null for DOCX. */
+            page: number | null;
+            /** @description Section of the stored text the part falls in; null when nothing places it. */
+            section_path: string | null;
+        };
+        /**
+         * @description `page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.
+         * @enum {string}
+         */
+        KbDocumentUnreadPartKind: "page" | "figure";
         KbDocumentVersionBody: {
             row_version: components["schemas"]["KbRowVersion"];
         };
@@ -9302,6 +9322,13 @@ export interface components {
              */
             cancel_level?: "CAP_1" | "CAP_2" | null;
             cancel_note?: string | null;
+            /** @description #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise. */
+            cancel_proposal?: {
+                detail: string;
+                /** @enum {string} */
+                kind: "proposed" | "blocked";
+                reason: string;
+            } | null;
             cancel_reason_code?: string | null;
             cancel_revision?: number | null;
             /** @description 1 = cancelled at Mở */
@@ -9432,6 +9459,11 @@ export interface components {
             warnings: components["schemas"]["KbFaqDuplicateWarning"][];
         };
         KbFaqDetail: components["schemas"]["KbFaq"] & {
+            /**
+             * @description #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
+             * @enum {string|null}
+             */
+            answer_levels?: "full_block" | "single_row" | "over_cap" | "prose" | "partial" | "section_levels" | null;
             retract_threshold: number;
             retract_window_days: number;
             /** @description Newest first, at most 50. */
@@ -9632,11 +9664,12 @@ export interface components {
         };
         /**
          * @description R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-         *     (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+         *     (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+         *     Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
          *     chain (`faq_review_state.review_state`).
          * @enum {string}
          */
-        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed";
+        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed" | "blocked";
         KbFaqRevision: {
             answer: string;
             /** Format: date-time */
@@ -13395,6 +13428,8 @@ export type SchemaKbDocumentScopeRef = components['schemas']['KbDocumentScopeRef
 export type SchemaKbDocumentStatus = components['schemas']['KbDocumentStatus'];
 export type SchemaKbDocumentTransition = components['schemas']['KbDocumentTransition'];
 export type SchemaKbDocumentTransitionResult = components['schemas']['KbDocumentTransitionResult'];
+export type SchemaKbDocumentUnreadPart = components['schemas']['KbDocumentUnreadPart'];
+export type SchemaKbDocumentUnreadPartKind = components['schemas']['KbDocumentUnreadPartKind'];
 export type SchemaKbDocumentVersionBody = components['schemas']['KbDocumentVersionBody'];
 export type SchemaKbDuplicateCheckBody = components['schemas']['KbDuplicateCheckBody'];
 export type SchemaKbDuplicateCheckResult = components['schemas']['KbDuplicateCheckResult'];

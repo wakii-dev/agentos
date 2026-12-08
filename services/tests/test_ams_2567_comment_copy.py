@@ -56,12 +56,13 @@ def test_sr232_note_follows_the_template_on_every_golden_case():
         # without a label), not the AMS sheet — every other line carries no step number
         lines = [ln for ln in note.split("\n") if not ln.startswith("Người thao tác")]
         assert not any(STEP_NO.search(ln) for ln in lines), case["id"]
-        assert note.startswith("Kiểm tra khuyến mãi"), case["id"]
-        assert "\nKết luận: " in note, case["id"]
         assert "không phải lúc tạo đơn" not in note and "giờ sửa cuối không phải giờ hoàn tất" not in note, case["id"]
-        bullets = [ln for ln in note.split("\n") if ln.startswith("- ")]
-        if "Khuyến mãi (cấu hình hiện tại trên Promotion" in note:
-            assert bullets and not any("chưa đối chiếu" in ln for ln in bullets), case["id"]
+        # #2812 (AMS 08/12): no workflow information in the note a project member reads
+        assert not re.search(r"\(ticket [A-Z]+-\d", note), case["id"]  # no ticket key
+        for leak in ("RSA ICT", "Promotion", "chưa tự kiểm được", "chưa đối chiếu", "ảnh đính kèm",
+                     "Kết luận: ", "người phụ trách", "AMS "):
+            assert leak not in note, (case["id"], leak)
+        assert note.split("\n")[-1].endswith("."), case["id"]  # ends on the plain conclusion sentence
 
 
 def test_sr232_tells_w1_02_to_skip_its_own_summary():
@@ -73,5 +74,5 @@ def test_sr232_tells_w1_02_to_skip_its_own_summary():
 
 
 def test_versions():
-    assert _wf("ams-w2-order-payment-investigation", "wf_ams_sr_23_2")["version"] == "1.3.11"
-    assert _wf("ams-w4-channel-integration-check", "wf_ams_inc_02_3")["version"] == "1.9.2"  # #2575 on top
+    assert _wf("ams-w2-order-payment-investigation", "wf_ams_sr_23_2")["version"] == "1.4.0"
+    assert _wf("ams-w4-channel-integration-check", "wf_ams_inc_02_3")["version"] == "1.11.1"  # #2812; #2575 on top

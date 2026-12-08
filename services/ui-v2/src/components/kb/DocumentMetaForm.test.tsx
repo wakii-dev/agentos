@@ -92,3 +92,45 @@ describe("DocumentMetaForm — Quyền xem (#2737 R-8)", () => {
     expect(await screen.findByText("Không lưu được thay đổi — vui lòng thử lại.")).toBeTruthy();
   });
 });
+
+describe("DocumentMetaForm — quyền xem rỗng (#2751)", () => {
+  beforeEach(() => {
+    vi.mocked(kbApi.patchDocument).mockReset();
+    vi.mocked(kbApi.patchDocument).mockResolvedValue({} as never);
+    vi.mocked(kbAudienceApi.audienceOptions).mockReset();
+    vi.mocked(kbAudienceApi.audienceOptions).mockResolvedValue({ groups: [], roles: [] });
+  });
+
+  it("văn bản audience [] hiện Chưa ai được xem, không hiện là Tất cả trong tenant", () => {
+    renderForm([]);
+    expect(screen.getByRole("alert").textContent).toMatch(/Chưa ai được xem/);
+    expect(screen.getByLabelText(/^Tất cả trong tenant/)).toHaveProperty("checked", false);
+  });
+
+  it("audience [] ⇒ chặn lưu tới khi người dùng chọn quyền xem", async () => {
+    renderForm([]);
+    save();
+    expect(await screen.findByText(/Chọn quyền xem: “Tất cả trong tenant”/)).toBeTruthy();
+    expect(kbApi.patchDocument).not.toHaveBeenCalled();
+  });
+
+  it("audience [] ⇒ chọn Tất cả rồi lưu ⇒ PATCH gửi audience [{kind:all}]", async () => {
+    renderForm([]);
+    fireEvent.click(screen.getByLabelText(/^Tất cả trong tenant/));
+    save();
+    await waitFor(() => expect(kbApi.patchDocument).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(kbApi.patchDocument).mock.calls[0][1]).toMatchObject({ audience: [{ kind: "all" }] });
+  });
+
+  it("xoá dòng giới hạn cuối cùng ⇒ không lưu ngầm [] mà báo phải chọn", async () => {
+    vi.mocked(kbAudienceApi.audienceOptions).mockResolvedValue({
+      groups: [{ value: "/kb/hr/lead", label: "/kb/hr/lead" }], roles: [],
+    });
+    renderForm([{ kind: "group", value: "/kb/hr/lead" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Xóa dòng quyền xem 1" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/Chưa ai được xem/);
+    save();
+    expect(await screen.findByText(/Chọn quyền xem: “Tất cả trong tenant”/)).toBeTruthy();
+    expect(kbApi.patchDocument).not.toHaveBeenCalled();
+  });
+});

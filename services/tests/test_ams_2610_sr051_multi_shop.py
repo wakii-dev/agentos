@@ -30,7 +30,7 @@ def _steps() -> dict[str, dict]:
 
 
 def test_the_version_and_the_step_order():
-    assert _wf()["version"] == "1.9.3"  # 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _wf()["version"] == "1.9.6"  # 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
     order = [s["id"] for s in _wf()["definition"]["steps"]]
     assert order == [
         # 1.8.0 (#2651): no reference shop ⇒ no s01d find / s01e ids / s01f read of it
@@ -40,7 +40,9 @@ def test_the_version_and_the_step_order():
         "s01e_shops_in", "s01f_shop_value", "s01j_card_text", "s02_approval",
         "s04a_find_dsms_shop", "s04b_plan", "s04c_get_dsms_shop", "s04d_update_value", "s04e_update_dsms_shop",
         "s05_create_dsms_shop", "s06a_find_dsms_warehouse", "s06b_wh_plan", "s06c_create_dsms_warehouse",
-        "s06d_rows_in", "s06e_result", "s07a_get_dsms_shop", "s07b_evidence_rows", "s07c_evidence",
+        "s06d_rows_in", "s06e_result", "s07a_get_dsms_shop",
+        # #2834: names of the cadastre codes for the evidence image (read after the write)
+        "s07e_geo_in", "s07f_find_wards", "s07g_find_regulated_wards", "s07b_evidence_rows", "s07c_evidence",
         "s07d_ticket_text", "s08a_jira_add_comment", "s08b_handoff"]
 
 

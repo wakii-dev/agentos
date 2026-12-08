@@ -137,6 +137,9 @@ class KbTurn:
     #: question needed none. Set by the rewrite stage before stage S, so every
     #: ``done`` frame of the turn carries it.
     standalone_question: str = ""
+    #: D-8 — how the rewrite stage resolved this turn (``kb_message.turn_state``,
+    #: :func:`kb_conversation_state.turn_state_payload`); ``{}`` = not recorded.
+    turn_state: dict[str, Any] = field(default_factory=dict)
     #: The question retrieval + the scope protocol actually ran on (the rewrite
     #: when there is one, else the sanitised question).
     search_question: str = ""
@@ -145,7 +148,8 @@ class KbTurn:
         if not self.search_question:
             from .kb_query_norm import normalize_query
 
-            self.search_question = normalize_query(self.clean_question)
+            self.search_question = normalize_query(self.clean_question,
+                                                   tenant_id=self.tenant_id or None)
 
     @property
     def redacted_question(self) -> str:
@@ -224,6 +228,7 @@ def emit_done(
             standalone_question=turn.standalone_question, next_step=data["next_step"],
             clarify_options=data["clarify_options"],
             category_id=category_id, department_codes=codes,
+            turn_state=getattr(turn, "turn_state", None),
         )
     except Exception as exc:  # noqa: BLE001 — see docstring; never retract a delivered turn
         logger.error("kb turn %s: assistant row lost (turn delivered): %s",
@@ -355,10 +360,12 @@ def rewrite_unclear_frame(turn: KbTurn) -> dict[str, Any]:
     """
     if _ask_back_spent(turn):
         return _ask_limit_frame(turn, None, contact="")
-    return emit_done(
-        turn, reply=copy.REWRITE_UNCLEAR_REPLY, verdict=VERDICT_NEEDS_CLARIFY,
-        tier=TIER_CLARIFY,
-    )
+    # D-12 (#2817): a slot the data could not decide is asked back in the thread's
+    # own words; anything else keeps the generic "say it in full" copy.
+    slot = (getattr(turn, "turn_state", None) or {}).get("slot") or {}
+    reply = (kb_persona.slot_ask_reply(slot.get("subject"), slot.get("condition"))
+             if slot.get("decision") == "ask" else copy.REWRITE_UNCLEAR_REPLY)
+    return emit_done(turn, reply=reply, verdict=VERDICT_NEEDS_CLARIFY, tier=TIER_CLARIFY)
 
 
 def needs_scope_frame(

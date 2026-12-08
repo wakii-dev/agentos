@@ -23,7 +23,9 @@
     "1.4.7 (chan lech ma don giua Tieu de va Description): s00b_ticket_facts phat hien ma don 23 so o Summary khac Description (order_mismatch=1) => khong tra RSA, s03d_ticket_text tra reply 'Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề và Description , nhờ anh/ chị kiểm tra lại'.",
     "1.4.8 (chi dinh kem anh check log o Buoc 5): s03c_evidence them guard check_id == 'order_read' => cac nhanh chua chuyen Buoc 5 (missing_info / order_not_found / info_incomplete) khong tao va khong dinh kem anh bang chung.",
     "1.4.9 (gop du thong tin thieu trong 1 comment + dong bo ams_required_fields 1.10.1): ams_required_fields them dong order_code (23 chu so) cho SR-22.1 va mo rong goal nhan dong tu xem/tra; s00b_ticket_facts.missing loc field != 'order_code' de tranh trung lap Ma don hang voi code_valid, dong thoi re-bind bang moi.",
-    "1.4.10 (edit tieu de / description van lech ma don thi bao lai + gom chung thong tin thieu khi lech ma don): kem ma don lech o Tieu de (...) va Description (...) trong cau bao lech => moi lan user sua ma don van lech se ra noi dung moi (posted_before=0) va khong spam khi khong sua; neu dong thoi thieu User/thong tin khac thi gom chung trong 1 comment duy nhat (TADS-68316, TADS-68319)."
+    "1.4.10 (edit tieu de / description van lech ma don thi bao lai + gom chung thong tin thieu khi lech ma don): kem ma don lech o Tieu de (...) va Description (...) trong cau bao lech => moi lan user sua ma don van lech se ra noi dung moi (posted_before=0) va khong spam khi khong sua; neu dong thoi thieu User/thong tin khac thi gom chung trong 1 comment duy nhat (TADS-68316, TADS-68319).",
+    "1.4.11 (TADS-68404): (1) khi vua lech ma don vua thieu thong tin khac thi bo cum ', nhờ anh/ chị kiểm tra lại', noi thang 'và bổ sung thêm thông tin: ...' (chi lech ma don van giu ', nhờ anh/ chị kiểm tra lại'); (2) nhanh order_not_found chuyen sang reply_only=true voi cau 'Dear [~reporter] check thấy đơn hàng <mã đơn> không tồn tại, nhờ anh/ chị check lại giúp em'.",
+    "1.4.12 (TADS-68474): truyen issue_type_to='Support Request' sang WF-W1-02 o ca Buoc 5 (order_read) va Buoc 8 (missing_info / order_not_found / info_incomplete) => ticket Type Incident tu dong chuyen ve Type Support Request."
   ],
   "workflow": {
     "data_classes": [
@@ -1501,7 +1503,7 @@
               },
               {
                 "as": "handoff_reply_only",
-                "expr": "True if num(map_value('order_mismatch', col, 0)) == 1 or (col['check_id'] in ['missing_info', 'info_incomplete'] and len(col['missing_items']) > 0) else False"
+                "expr": "True if num(map_value('order_mismatch', col, 0)) == 1 or col['check_id'] == 'order_not_found' or (col['check_id'] in ['missing_info', 'info_incomplete'] and len(col['missing_items']) > 0) else False"
               },
               {
                 "as": "summary_codes_text",
@@ -1517,7 +1519,11 @@
               },
               {
                 "as": "handoff_reply_text",
-                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ' ') + ', nhờ anh/ chị kiểm tra lại' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else '')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else '')"
+                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_items']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['check_id'] == 'order_not_found' else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else ''))"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "'Support Request'"
               }
             ]
           }
@@ -1542,6 +1548,7 @@
             "business_keys": [
               "assignee",
               "assignee_team",
+              "issue_type_to",
               "pl",
               "monitor",
               "reply_cause",
@@ -1556,6 +1563,7 @@
               "evidence_ref": "${s03c_evidence.report.ref?}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
+              "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
               "monitor": "${monitor}",
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
@@ -1585,7 +1593,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.10"
+      "version": "1.4.12"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1619,7 +1627,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.10"
+    "version": "1.4.12"
   },
   "external_tables": [
     "ams_required_fields",

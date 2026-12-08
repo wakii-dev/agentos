@@ -11,7 +11,7 @@ import type {
   KbProgress, KbScopeOption, KbVerdict,
 } from "@/lib/kbTypes";
 import { Badge } from "@/components/ui";
-import { Linkify } from "@/components/kb/Linkify";
+import { AnswerText } from "@/components/kb/AnswerText";
 import { CitationList } from "@/components/kb/CitationList";
 import { ClarifyOptions } from "@/components/kb/ClarifyOptions";
 import { FeedbackButtons } from "@/components/kb/FeedbackButtons";
@@ -136,14 +136,14 @@ export function ChatBubble({
         </p>
       )}
 
-      <p className={cn("whitespace-pre-wrap text-sm leading-6", refused ? "text-muted" : "text-ink")}>
+      <div className={cn("whitespace-pre-wrap text-sm leading-6", refused ? "text-muted" : "text-ink")}>
         {/* R-14: URL trong câu trả lời của Tím phải bấm được, mở tab mới. Tách
             chuỗi thành text + <a> bằng React (không dangerouslySetInnerHTML) nên
-            chữ đang stream cũng an toàn. */}
-        <span data-i18n="user-content"><Linkify text={text} /></span>
+            chữ đang stream cũng an toàn. #2789: dòng `| … |` nguyên văn ⇒ <table>. */}
+        <AnswerText text={text} />
         {streaming && !text && !progress && !toolNote && <span className="text-muted">{TIM.composing}</span>}
         {streaming && text && <span className="ml-0.5 animate-pulse text-accent">▍</span>}
-      </p>
+      </div>
 
       {refused && contact && (
         <p className="mt-2 rounded-xl bg-card-2 px-3 py-2 text-xs text-ink">

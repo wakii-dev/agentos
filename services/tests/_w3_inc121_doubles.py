@@ -29,6 +29,10 @@ TAILS = ("1210001", "1210002", "1210003", "1210004", "1210005", "1210006", "1210
          "1210008", "1210009", "1210010", "1210011", "1210012", "1210013", "1210014", "1210015",
          # AD-69 (2.1.6): the real "not found" answers (OMS 403 OMSAPI:00602, PIS 404) + another 403
          "1210016", "1210017", "1210018",
+         # #2783 (2.2.0): PIS 404 + portal-read 403 — the reroute lookup error changes nothing
+         "1210022",
+         # #2783 (2.2.0): portal mixed / unknown transaction types must not reroute (OQ-2)
+         "1210023", "1210024",
          "1230001", "1230002", "1230003", "1230004", "1230005", "1230006", "1230007")
 # F-80: PIS transaction codes that are runs of digits, built at run time (no run of 9+ digits in
 # the source): 23 digits (pis-app transaction.http shape) and 32 digits (finish-transaction dto)
@@ -145,6 +149,13 @@ IMAGES: dict[str, dict[str, str | None]] = {
         "image_kind": "pending_status", "order_code": _code("1210001"), "ocr": (
             "Quản lý tình trạng đơn hàng\n" + _code("1210001") + "\nThẻ nạp (mẫu) Đang xử lý\n"
             "Log gửi / nhận NCC")},
+    # #2782 (2.1.8, FADS-53235): the RSA Ecom screen prints the whole order code while the
+    # model returns only the 5-digit shop prefix «30298» — s02e's code_in_text fallback
+    # still counts the verbatim code in the OCR text
+    "rsa-ecom-ma-shop-1230001.png": {
+        "image_kind": "pending_status", "order_code": "30298", "ocr": (
+            "Đơn hàng trên RSA Ecom\nMã đơn hàng: " + _code("1230001")
+            + "\nTrạng thái: Đang xử lý")},
     # AD-66: the evidence image a previous run attached (s06d / s06e file name). It reads like a
     # pending screen of the order — the entry gate must drop it by name before any read
     BOT_EVIDENCE: {**_pending("1210001"), "ocr": (

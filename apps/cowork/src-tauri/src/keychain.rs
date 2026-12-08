@@ -326,6 +326,9 @@ pub struct Session {
     /// policy-pack scope checks; never shown and never sent as an identity.
     subject: Option<String>,
     expires_at: Option<SystemTime>,
+    /// OIDC `id_token`, the `id_token_hint` of the SSO logout. Memory only like
+    /// the access token: never written to the keychain, never sent over IPC.
+    id_token: Option<Secret>,
 }
 
 impl Session {
@@ -347,11 +350,31 @@ impl Session {
         }
     }
 
+    /// Replaces the session with the result of a token exchange or renewal.
+    pub fn adopt(&mut self, tokens: crate::auth::Tokens) {
+        self.set(
+            tokens.access,
+            tokens.username,
+            tokens.subject,
+            tokens.expires_in,
+        );
+        // Like the subject: a renewal that carries no id_token keeps the known one.
+        if tokens.id_token.is_some() {
+            self.id_token = tokens.id_token;
+        }
+    }
+
+    /// Hands the id_token out once, for the SSO logout of a sign-out.
+    pub fn take_id_token(&mut self) -> Option<Secret> {
+        self.id_token.take()
+    }
+
     pub fn clear(&mut self) {
         self.access = None;
         self.username = None;
         self.subject = None;
         self.expires_at = None;
+        self.id_token = None;
     }
 
     /// `true` when there is a token that is not within [`EXPIRY_SKEW`] of expiry.

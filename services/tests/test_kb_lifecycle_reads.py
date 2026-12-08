@@ -47,12 +47,16 @@ def _err(res) -> str:
 # ── documents: filters + faq_counts ──────────────────────────────────────────
 
 
-def _five_states(document_id: int) -> dict[str, int]:
+def _six_states(document_id: int) -> dict[str, int]:
     chain = _chain()
     ids = {"open": faq(document_id, "candidate"), "pending": faq(document_id, "candidate"),
            "approved": faq(document_id, "published"),
            "cancelled": faq(document_id, "rejected"),
-           "removed": faq(document_id, "retracted")}
+           "removed": faq(document_id, "retracted"),
+           "blocked": faq(document_id, "rejected")}
+    # "Huỷ" is a PERSON's decision (R-7 code); the gate's own quarantine is "Cổng chặn" (#2769)
+    sql("UPDATE kb_faq SET cancel_reason_code = 'SAI_NOI_DUNG', cancel_by_level = 1 "
+        "WHERE id = %s", (ids["cancelled"],))
     _at(ids["open"], chain[0])
     _at(ids["pending"], chain[1])
     return ids
@@ -60,13 +64,13 @@ def _five_states(document_id: int) -> dict[str, int]:
 
 def test_faq_counts_by_review_state_match_the_faq_rows(people):
     document_id = ingest()
-    ids = _five_states(document_id)
+    ids = _six_states(document_id)
     res = author().get(f"/kb/documents/{document_id}")
     assert res.status_code == 200, res.text
     counts = res.json()["faq_counts"]
-    assert {k: counts[k] for k in ("open", "pending", "approved", "cancelled", "removed")} == (
-        dict.fromkeys(("open", "pending", "approved", "cancelled", "removed"), 1))
-    assert counts["total"] == 5 and counts["served"] == 0 and counts["unresolved"] == 0
+    states = ("open", "pending", "approved", "cancelled", "removed", "blocked")
+    assert {k: counts[k] for k in states} == dict.fromkeys(states, 1)
+    assert counts["total"] == 6 and counts["served"] == 0 and counts["unresolved"] == 0
     rows = author().get("/kb/faq", params={"document_id": document_id}).json()["faq"]
     assert {r["id"]: r["review_state"] for r in rows} == {v: k for k, v in ids.items()}, (
         "the counts and the list rows use the SAME classifier")
@@ -82,7 +86,7 @@ def test_counts_cost_a_fixed_number_of_queries_not_one_per_document(people, monk
     from services.runtime.knowledge import doc_actions
 
     for _ in range(4):
-        _five_states(ingest())
+        _six_states(ingest())
     calls = []
     real = doc_actions.faq_counts
     monkeypatch.setattr(doc_actions, "faq_counts",
@@ -90,7 +94,7 @@ def test_counts_cost_a_fixed_number_of_queries_not_one_per_document(people, monk
     res = author().get("/kb/documents")
     assert res.status_code == 200 and len(res.json()["documents"]) >= 4
     assert len(calls) == 1, "one grouped count query for the whole page"
-    assert all(r["faq_counts"]["total"] == 5 for r in res.json()["documents"])
+    assert all(r["faq_counts"]["total"] == 6 for r in res.json()["documents"])
 
 
 def test_lifecycle_filters_and_total_agree(people):

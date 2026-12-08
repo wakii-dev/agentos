@@ -66,6 +66,18 @@ SKILLS.update({
     (SW, "createDsmsWarehouse"): ("mcp_dsms_shop_write_create_dsms_warehouse_by_field", "L3",
                                   [("code", "code", "string", True), ("name", "name", "string", True)]),
 })
+#: #2834 (SR-05.1 1.9.6, library-dsms 1.4.0): the two filtered master-data reads the evidence image uses to
+#: print the ward / district / province names — APPENDED after the 1.1.0 definitions
+SKILLS.update({
+    (MD, "findDsmsMasterDataByDistrict"): ("mcp_dsms_master_data_find_dsms_master_data_by_district", "L0",
+                                           [("tenant_name", "TenantName", "string"),
+                                            ("template_code", "TemplateCode", "string"),
+                                            ("district", "district", "string")]),
+    (MD, "findDsmsMasterDataByRegulatedProvince"): (
+        "mcp_dsms_master_data_find_dsms_master_data_by_regulated_province", "L0",
+        [("tenant_name", "TenantName", "string"), ("template_code", "TemplateCode", "string"),
+         ("regulated_province", "regulatedProvince", "string")]),
+})
 SKILLS = {k: (sid, lvl, [i if len(i) == 4 else (*i, True) for i in ins]) for k, (sid, lvl, ins) in SKILLS.items()}
 OLD_FOUR = ["mcp_dsms_get_shop", "mcp_dsms_get_region", "mcp_dsms_create_warehouses", "mcp_dsms_upsert_shop"]
 #: #2672 (aegis#488, #489, #492): wareHouseHOVaccine, shopFeatures, cashAccount, cashAccountName added
@@ -122,11 +134,13 @@ def _call(mock, server: str, name: str, args: dict):
 
 def test_the_pack_appends_the_seven_definitions_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"  # #2597: the write definitions are *_by_field; #2672: 1.1.0
+    assert pack["pack_version"] == "1.4.0"  # #2597: *_by_field; #2672: 1.1.0; #2834: two filtered reads appended
     ids = [(e["skill_id"], e["version"]) for e in pack["skills"]]
+    first_seven = [sid for sid, _l, _i in list(SKILLS.values())[:7]]
     assert ids[:4] == [(i, "1.0.0") for i in OLD_FOUR]
-    assert ids[4:11] == [(sid, "1.0.0") for sid, _l, _i in SKILLS.values()]
-    assert ids[11:] == [(sid, "1.1.0") for sid in V110]
+    assert ids[4:11] == [(sid, "1.0.0") for sid in first_seven]
+    assert ids[11:14] == [(sid, "1.1.0") for sid in V110]
+    assert ids[14:] == [(sid, "1.0.0") for sid, _l, _i in list(SKILLS.values())[7:]]
 
 
 @pytest.mark.parametrize("skill_id", V110)
@@ -150,7 +164,7 @@ def test_the_1_1_0_definitions_only_add_the_optional_fields(skill_id):
     assert {x["name"] for x in added} == want and all(x.get("required", False) is False for x in added)
 
 
-@pytest.mark.parametrize("server,tools", [(MD, ["getDsmsMasterData", "findDsmsMasterDataByProvince", "findDsmsMasterDataByDistrict", "findDsmsMasterDataByRegulatedProvince"]),
+@pytest.mark.parametrize("server,tools", [(MD, ["getDsmsMasterData", "findDsmsMasterDataByProvince", "findDsmsMasterDataByDistrict", "findDsmsMasterDataByRegulatedProvince", "findDsmsMasterDataByRegulatedWard"]),
                                           (SR, ["findDsmsShop", "findDsmsWarehouse", "getDsmsShop"]),
                                           (SW, ["createDsmsShop", "updateDsmsShop", "createDsmsWarehouse"])])
 def test_the_servers_are_aegis_wire_servers_split_by_read_and_write(mock, server, tools):

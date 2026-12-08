@@ -108,7 +108,7 @@ def test_the_guard_sees_the_jobs_it_is_about(ci: dict) -> None:
                   and any("services/requirements.txt" in s
                           for s in _lines(_resolve(ci, name).get("before_script")))}
     assert {"phase4-postgres-contract", "fresh-db-migrate-pg", "temporal-cancel-e2e", "runtime-proof",
-            "conformance-gate", "security-test", "be-tests", "be-tests-mr"} <= installing
+            "conformance-gate", "security-test", "be-tests"} <= installing
 
 
 def test_be_pytest_and_pip_cache_share_one_cache_key(ci: dict) -> None:

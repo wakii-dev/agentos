@@ -257,10 +257,10 @@ export const kbFaqApi = {
   },
 
   /**
-   * Bước hiện tại đồng ý MỘT câu (chỉ bước `per_question`).
+   * Bước hiện tại đồng ý MỘT câu (bước `per_question`; FAQ "Đề xuất huỷ" ở mọi bước).
    *
    * Qua bước CUỐI là lúc FAQ được phát hành — đường duy nhất vào T1. Bước
-   * `per_document` trả **409 `WRONG_GRANULARITY`**: dùng `approveDocument`.
+   * `per_document` trả **409 `WRONG_GRANULARITY`**: dùng `approveDocument` — trừ FAQ "Đề xuất huỷ" (#2769), luôn duyệt từng câu.
    */
   approveFaq(
     faqId: number, note = "", rowVersion?: number, override: KbFaqGateOverride = {},
@@ -294,7 +294,7 @@ export const kbFaqApi = {
    *
    * Gửi kèm `stage` = `stage_key` màn đang hiện để quyết định đúng bước người dùng
    * đang nhìn (bỏ trống ⇒ backend tự chọn bước thấp nhất mà người này được quyết).
-   * Một giao dịch duy nhất: không có "nửa văn bản đã phát hành".
+   * Một giao dịch duy nhất: không có "nửa văn bản đã phát hành". Ở bước cuối, FAQ "Đề xuất huỷ" (#2769) được để lại chờ duyệt từng câu.
    */
   approveDocument(
     documentId: number,

@@ -148,7 +148,7 @@ def revise_proposal(proposal: Any, outcome: Any, section_text: str,
     reject rather than failing the whole document's gate run (the same exception tuple
     ``faq_gen.propose_for_sections`` uses — anything unexpected still propagates).
     """
-    from . import faq_clean, faq_gate
+    from . import faq_clean, faq_gate, faq_levels
 
     if getattr(proposal, "proposer", "") != PROPOSER_LLM:
         return proposal
@@ -160,7 +160,7 @@ def revise_proposal(proposal: Any, outcome: Any, section_text: str,
             candidate = _ask(current, section_text, reason, detail, tenant_id)
             if candidate is None:
                 return _metered(proposal, "empty")
-            candidate = faq_clean.clean_proposal(candidate)
+            candidate = faq_levels.complete(faq_clean.clean_proposal(candidate), section_text)
             check = (verify(candidate) if verify is not None
                      else faq_gate.verify_spans(section_text, candidate.answer_spans))
         except (RuntimeError, ValueError, TimeoutError, OSError) as exc:

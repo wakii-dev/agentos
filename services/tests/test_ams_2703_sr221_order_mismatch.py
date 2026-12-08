@@ -124,7 +124,7 @@ def test_tads_68316_editing_title_or_description_with_new_mismatch_posts_again_w
     assert combined["posted_before"] == 0
     assert combined["body"] == (
         "Dear [~baobtg] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006523641796138406526) "
-        "và Description (80006523641796138406525), nhờ anh/ chị kiểm tra lại "
+        "và Description (80006523641796138406525) "
         "và bổ sung thêm thông tin: User thao tác, ví dụ User: baobtg."
     )
 
@@ -144,7 +144,7 @@ def test_tads_68316_editing_title_or_description_with_new_mismatch_posts_again_w
     assert sr_combined["handoff_reply_only"] is True
     assert sr_combined["handoff_reply_text"] == (
         "Dear [~baobtg] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006523641796138406526) "
-        "và Description (80006523641796138406525), nhờ anh/ chị kiểm tra lại "
+        "và Description (80006523641796138406525) "
         "và bổ sung thêm thông tin: User thao tác, ví dụ User: baobtg."
     )
 
@@ -154,3 +154,24 @@ def test_user_ask_example_does_not_self_match_while_real_reply_matches():
     example = "Để xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin User thao tác, ví dụ User: baobtg"
     assert _ticket_facts(example)["asked_user"] == ""
     assert _ticket_facts("User: baobtg")["asked_user"] == "baobtg"
+
+
+def test_tads_68404_order_not_found_sends_reply_only_tagging_reporter():
+    """1.4.11 (TADS-68404): order_not_found sends reply_only + reply_text tagging [~reporter_name]."""
+    not_found = _step5(
+        check_id="order_not_found", code_valid=1, missing=[], reporter_name="baobtg",
+        order_code="80006523641796138406527",
+    )
+    assert not_found["handoff_reply_only"] is True
+    assert not_found["handoff_reply_text"] == (
+        "Dear [~baobtg] check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
+    )
+
+    no_reporter = _step5(
+        check_id="order_not_found", code_valid=1, missing=[], reporter_name="",
+        order_code="80006523641796138406527",
+    )
+    assert no_reporter["handoff_reply_only"] is True
+    assert no_reporter["handoff_reply_text"] == (
+        "Dear anh/chị check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
+    )

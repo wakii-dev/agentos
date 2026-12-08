@@ -40,7 +40,7 @@ def test_the_golden_files_load_and_are_synthetic():
         golden = load_golden(GOLDEN / f"{name}.jsonl")
         assert golden.config["workflow_id"] == f"{WF}.{TENANT}"
         assert golden.config["synthetic"] is True
-    assert len(load_golden(GOLDEN / f"{WF}.jsonl").cases) == 29  # #2307 nháp 13 (spec R-6; +conflict/truncate)
+    assert len(load_golden(GOLDEN / f"{WF}.jsonl").cases) == 34  # #2307 nháp 14, 1.4.1 (spec R-6, AD-40..AD-43; +403 cổng, 3↔T, note > 3.900)
     assert len(load_golden(GOLDEN / f"{WF}_broken.jsonl").cases) == 1
 
 
@@ -59,24 +59,21 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
     assert scores["metrics"]["decision_strict"] == 0.0
 
 
-def test_a_matching_order_is_not_handed_to_w1_02(tmp_path):
-    """Bước 4.6 khớp → Bước 8 (reply to the requester via WF-W1-04), NOT Bước 5: with the W1-02
-    hand-off unguarded every looked-up run also hands a card to WF-W1-02 — the golden goes red.
-    #2307: INC-18.1 1.2.0 (s03g_handoff; the 1.1.x keyed_reconcile / s03b_handoff are gone — an
-    unfinished RSA order is ``rsa_not_completed``, pinned in test_ams_2307_inc181_rules)."""
+def test_a_run_without_a_w1_02_conclusion_is_not_handed_to_w1_02(tmp_path):
+    """Only the lệch conclusions and ``matched`` (#2307 nháp 14, AD-39: khớp → W1-02 classify-only
+    → W1-04 → 3. Testing) hand a card to WF-W1-02. With the hand-off unguarded every other run —
+    the W1-04 replies (RSA 1, missing code, Monitor faults) and the no-hand-off runs — ALSO hands
+    one: the golden goes red on exactly those cases (the held system faults send nothing)."""
     pack = copy.deepcopy(load_pack(PACK_ID))
     _step(pack, "s03g_handoff")["guard"] = "s03b_conclusion.rows_mapped.0.pl or True"
     code, scores, _ = _run(tmp_path, GOLDEN / f"{WF}.jsonl", pack)
     assert code == 1
     failed = {c["id"] for c in scores["cases"] if not c["strict"]}
-    # every non-mismatch run now ALSO hands a W1-02 card (only the 3 mismatch kinds + the held system faults stay green)
     assert failed == {
-        "c181_01_match_f", "c181_03_deposit_then_done", "c181_05a_return_t", "c181_06_archive",
         "c181_07_rsa_unmapped", "c181_08_code_rejected", "c181_09_rsa_1", "c181_10_no_code",
-        "c181_10b_two_codes", "c181_11_deposit_d", "c181_12_cancel_c", "c181_14_partial_w",
-        "c181_15_pos_unmapped", "c181_16_ticket_unreadable", "c181_18_rsa_403", "c181_22_no_monitor",
-        "c181_23_typed_wins", "c181_26_rsa_no_order", "c181_27_nothing_read",
-        "c181_28_pos_status_conflict", "c181_29_pos_docs_truncated"}
+        "c181_10b_two_codes", "c181_15_pos_unmapped", "c181_16_ticket_unreadable", "c181_18_rsa_403",
+        "c181_18b_gate_403", "c181_22_no_monitor", "c181_26_rsa_no_order", "c181_27_nothing_read",
+        "c181_28_pos_status_conflict"}
 
 
 #: S3i-gen: every W4 workflow (tenant of its instance) — planned servers run on their mock

@@ -244,10 +244,13 @@ def _load_replacement(conn: Any, tenant_id: str, document_id: int, *, actor: str
 def cutover(conn: Any, tenant_id: str, old_id: int, new_id: int, *, actor: str) -> dict:
     """BR-10: old → Bị thay thế (+ CASCADE_THAY_THE), then the new one's §3.1 — in the
     caller's transaction, so a failure anywhere rolls back every step."""
-    from . import kb_events
+    from . import doc_end_date, kb_events
 
+    before = lc.load(conn, tenant_id, int(old_id)) or {"id": int(old_id)}
     moved = lc.transition(conn, tenant_id, int(old_id), V.LIFECYCLE_SUPERSEDED,
                           actor=actor, reason=f"thay thế bởi văn bản #{int(new_id)}")
+    # #2778: the record says when it stopped — the day its successor takes over.
+    doc_end_date.end_at_cutover(conn, tenant_id, before, int(new_id), actor=actor)
     state = kb_events.after_serving_change(conn, tenant_id, int(new_id), actor=actor,
                                           cutover=False)
     logger.info("kb cutover tenant=%s old=%s new=%s new_serving=%s faq_removed=%s",

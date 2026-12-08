@@ -175,11 +175,17 @@ def prepare_document(conn: Any, tenant_id: str, *, document_id: int, actor: str,
                          hold_for_review=hold_for_review, override_reason=override_reason)
 
 
-def grounding(ctx: ManualContext, section: dict[str, Any] | None,
-              answer: str) -> gate.GateOutcome:
-    """Every number/date of ``answer`` exists in the source (the section, else the whole
-    document) — the ONE grounding check (R-28, D-10)."""
-    text = str(section["text"]) if section else str(ctx.document.get("content") or "")
+def grounding(ctx: ManualContext, section: dict[str, Any] | None, answer: str, *,
+              sections: dict[int, dict[str, Any]] | None = None) -> gate.GateOutcome:
+    """Every number/date of ``answer`` exists in the source (the section WITH the sections
+    nested under it — ``Điều 4`` + its ``Khoản``, #2749 — else the whole document) — the
+    ONE grounding check (R-28, D-10), the same text ``_kb_faq_db.source_text`` reads."""
+    from services.runtime.knowledge import section_tree
+
+    run = (section_tree.nested_run(sections, int(section["id"]))
+           if section and sections is not None else None)
+    text = (section_tree.run_text(run) if run else str(section["text"]) if section
+            else str(ctx.document.get("content") or ""))
     if not text:
         return gate.GateOutcome(False, gate.REASON_SECTION_MISSING, NO_SOURCE_VI)
     return gate.verify_manual_claims(answer, text)
@@ -216,7 +222,7 @@ def prepare_manual(
                 or (override_reason and ctx.hold_for_review)):
             raise RuntimeError("prepare_manual: ctx was built for a different add")
         section = _section_for(conn, tenant_id, document_id, section_id, ctx.sections(conn))
-    verdict = grounding(ctx, section, answer)
+    verdict = grounding(ctx, section, answer, sections=ctx.sections(conn) if section else None)
     if strict and not verdict.ok and not (ctx.published and override_reason):
         raise faq_approval.GateBlocked(verdict)
     backlog_id = (faq_approval.assert_unanswered_exists(conn, tenant_id, source_unanswered_id)

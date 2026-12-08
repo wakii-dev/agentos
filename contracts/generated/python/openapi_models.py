@@ -5801,6 +5801,21 @@ class CancelLevel(Enum):
     NoneType_None = None
 
 
+class Kind12(StrEnum):
+    proposed = 'proposed'
+    blocked = 'blocked'
+
+
+class CancelProposal(BaseModel):
+    """
+    #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise.
+    """
+
+    kind: Kind12
+    reason: str
+    detail: str
+
+
 class KbFaqRevision(BaseModel):
     id: int
     revision: int
@@ -5815,6 +5830,20 @@ class KbFaqRevision(BaseModel):
 
 class KbFaqRevisionList(BaseModel):
     revisions: list[KbFaqRevision]
+
+
+class AnswerLevels(Enum):
+    """
+    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
+    """
+
+    full_block = 'full_block'
+    single_row = 'single_row'
+    over_cap = 'over_cap'
+    prose = 'prose'
+    partial = 'partial'
+    section_levels = 'section_levels'
+    NoneType_None = None
 
 
 class KbFaqCreate(BaseModel):
@@ -6218,13 +6247,13 @@ class KbWarningPendingFaq(BaseModel):
     question: str
 
 
-class Kind12(StrEnum):
+class Kind13(StrEnum):
     group = 'group'
     role = 'role'
 
 
 class KbWarningUnmatched(BaseModel):
-    kind: Kind12
+    kind: Kind13
     value: str
 
 
@@ -6351,7 +6380,7 @@ class KbQualityDocumentPage(BaseModel):
     """
 
 
-class Kind13(StrEnum):
+class Kind14(StrEnum):
     breach = 'breach'
     not_configured = 'not_configured'
     not_supported = 'not_supported'
@@ -6371,7 +6400,7 @@ class KbQualityBreach(BaseModel):
 
     """
 
-    kind: Kind13
+    kind: Kind14
     metric: str
     period: Period
     department: str | None = None
@@ -6701,7 +6730,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind14(StrEnum):
+class Kind15(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -6717,7 +6746,7 @@ class Status24(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind14
+    kind: Kind15
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -7195,14 +7224,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind15(StrEnum):
+class Kind16(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind15
+    kind: Kind16
     value: str
     """
     Empty string when `kind` is `all`.
@@ -7223,19 +7252,13 @@ class Provenance(Enum):
     NoneType_None = None
 
 
-class KbDocumentProcessingWarning(BaseModel):
+class KbDocumentUnreadPartKind(StrEnum):
     """
-    Processing finished but some content was left out of answers.
+    `page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.
     """
 
-    pages_unextracted: Annotated[int, Field(ge=0)]
-    """
-    Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).
-    """
-    tables_quarantined: Annotated[int, Field(ge=0)]
-    """
-    Tables the ingest gate holds (`kb_table.status = quarantined`).
-    """
+    page = 'page'
+    figure = 'figure'
 
 
 class KbDocumentAction(StrEnum):
@@ -7262,7 +7285,8 @@ class KbDocumentAction(StrEnum):
 class KbFaqReviewState(StrEnum):
     """
     R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-    (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+    (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+    Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
     chain (`faq_review_state.review_state`).
 
     """
@@ -7272,6 +7296,7 @@ class KbFaqReviewState(StrEnum):
     approved = 'approved'
     cancelled = 'cancelled'
     removed = 'removed'
+    blocked = 'blocked'
 
 
 class KbDocumentFaqCounts(BaseModel):
@@ -7284,6 +7309,10 @@ class KbDocumentFaqCounts(BaseModel):
     approved: int
     cancelled: int
     removed: int
+    blocked: int
+    """
+    Cổng chặn (#2769) — rejected by the gate, no human cancel.
+    """
     unresolved: int
     served: int
     total: int
@@ -7945,7 +7974,7 @@ class Status30(Enum):
     NoneType_None = None
 
 
-class Kind16(StrEnum):
+class Kind17(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7967,7 +7996,7 @@ class KbShorthandCreate(BaseModel):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
-    kind: Kind16 | None = 'abbreviation'
+    kind: Kind17 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7981,7 +8010,7 @@ class Status31(Enum):
     NoneType_None = None
 
 
-class Kind17(Enum):
+class Kind18(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -7997,7 +8026,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind17 | None = None
+    kind: Kind18 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -8570,7 +8599,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind18(StrEnum):
+class Kind19(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8585,7 +8614,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind18 | None = 'connector'
+    kind: Kind19 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8693,7 +8722,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind19(StrEnum):
+class Kind20(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -8727,7 +8756,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind19
+    kind: Kind20
     value: KbSettingValue
     source: Source8
     seed_value: KbSettingValue
@@ -9456,6 +9485,10 @@ class KbFaq(BaseModel):
     """
     The FAQ's level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.
     """
+    cancel_proposal: CancelProposal | None = None
+    """
+    #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise.
+    """
 
 
 class KbFaqListItem(KbFaq):
@@ -9501,6 +9534,10 @@ class KbFaqDetail(KbFaq):
     source_section_text: str
     """
     Section text (or the whole document when the row has no section link); '' when the source document is gone.
+    """
+    answer_levels: AnswerLevels | None = None
+    """
+    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
     """
     unhelpful_in_window: int
     retract_threshold: int
@@ -9729,6 +9766,169 @@ class KbApprovalQueue(BaseModel):
     """
 
 
+class KbDocumentUnreadPart(BaseModel):
+    kind: KbDocumentUnreadPartKind
+    page: Annotated[int | None, Field(ge=1)]
+    """
+    1-based PDF page; null for DOCX.
+    """
+    section_path: str | None
+    """
+    Section of the stored text the part falls in; null when nothing places it.
+    """
+    after: str | None
+    """
+    The text line right before the figure, only when it appears verbatim in the stored text.
+    """
+
+
+class KbShorthandCreated(KbShorthandItem):
+    """
+    `POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created).
+    """
+
+    set: KbSynonymSet | None = None
+
+
+class KbShorthandList(BaseModel):
+    shorthand: list[KbShorthandItem]
+    count: int
+    """
+    Rows in this response (after `q`), not a table total.
+    """
+    statuses: list[KbShorthandStatus]
+    kinds: list[KbShorthandKind]
+    my_level: KbDictionaryLevel
+
+
+class RecordingParamSchema(BaseModel):
+    """
+    Mirror of `contracts/schemas/recording-param-schema.schema.json`
+    (RecordingParamSchema), field for field — that file is the owner and
+    documents every rule; this copy exists because the HTTP generators read
+    the OpenAPI document only.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    schema_version: SchemaVersion
+    params: Annotated[list[RecordingParam], Field(max_length=50)]
+    expectations: RecordingParamExpectations | None = None
+
+
+class RecordingParamsView(BaseModel):
+    """
+    `GET/PUT /recordings/{recording_id}/params` response.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    skill_id: str | None = None
+    """
+    Null for a temporary recording taught inside a session.
+    """
+    version: Annotated[int, Field(ge=1)]
+    """
+    The recording version this schema belongs to.
+    """
+    param_schema_hash: Sha256Hex
+    param_schema: RecordingParamSchema
+    updated_at: AwareDatetime | None = None
+
+
+class TeachSessionEvent(BaseModel):
+    """
+    The JSON of one `data:` frame of `GET /teach/{session_id}/events`. `seq` equals the SSE `id`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=1)]
+    kind: TeachSessionEventKind
+    at: AwareDatetime
+    door: Door | None = None
+    """
+    Where the write that produced the event came from; `server` for Tím / background work.
+    """
+    payload: TeachChatTurnPayload | TeachDraftPatchPayload | TeachRecordingSavedPayload | TeachTestReplayPayload
+
+
+class RunSummary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    numbers: RunSummaryNumbers
+    narrative: str | None = None
+    """
+    Verified narrative; null unless `narrative_status = verified`.
+    """
+    narrative_status: NarrativeStatus
+    artifacts: list[Artifact] | None = None
+    """
+    Result files of the shift, by artifact id — download through
+    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
+    short-lived presign). The storage key is never given to a client (review UI-9).
+
+    """
+    diff: list[RunSummaryDiffRow] | None = None
+    """
+    Present only for a run that updated a COPY of the person's sheet row by row
+    (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
+    read from the report step's outputs — the same items the chat `run_result`
+    card carries. Bounded to the cells of the first 200 sheet rows (by
+    `row_key`); the downloaded copy holds every row.
+
+    """
+    summary: RunSummaryRowCounts | None = None
+    recovery: RunSummaryRecovery | None = None
+    results: list[RunSummaryResultTable] | None = None
+    """
+    Present only when the run's pinned workflow definition declares
+    `result_steps: [step_id, …]` (spec ams-inc-08-1-aegis T-15): the "Kết quả"
+    tables — one item per declared step, in declared order, read at request time
+    from that step's own persisted table output (never stored, never computed).
+
+    """
+    notes: list[str] | None = None
+    """
+    Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+    because its input table had no rows, a `split_by` that made no file, a report that
+    was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+    step order, read at request time (never stored), at most 20 of at most 300 characters.
+
+    """
+    created_at: AwareDatetime
+
+
+class KbDocumentProcessingWarning(BaseModel):
+    """
+    Processing finished but some content was left out of answers.
+    """
+
+    pages_unextracted: Annotated[int, Field(ge=0)]
+    """
+    Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).
+    """
+    figures_unextracted: Annotated[int, Field(ge=0)]
+    """
+    Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780).
+    """
+    tables_quarantined: Annotated[int, Field(ge=0)]
+    """
+    Tables the ingest gate holds (`kb_table.status = quarantined`).
+    """
+    unread_parts: list[KbDocumentUnreadPart] | None = None
+    """
+    Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last).
+    """
+
+
 class KbDocument(BaseModel):
     """
     The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
@@ -9878,130 +10078,6 @@ class KbOcrReviewResult(BaseModel):
     """
     Lifecycle-managed document only — the transition (`KbDocumentTransition`).
     """
-
-
-class KbShorthandCreated(KbShorthandItem):
-    """
-    `POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created).
-    """
-
-    set: KbSynonymSet | None = None
-
-
-class KbShorthandList(BaseModel):
-    shorthand: list[KbShorthandItem]
-    count: int
-    """
-    Rows in this response (after `q`), not a table total.
-    """
-    statuses: list[KbShorthandStatus]
-    kinds: list[KbShorthandKind]
-    my_level: KbDictionaryLevel
-
-
-class RecordingParamSchema(BaseModel):
-    """
-    Mirror of `contracts/schemas/recording-param-schema.schema.json`
-    (RecordingParamSchema), field for field — that file is the owner and
-    documents every rule; this copy exists because the HTTP generators read
-    the OpenAPI document only.
-
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    schema_version: SchemaVersion
-    params: Annotated[list[RecordingParam], Field(max_length=50)]
-    expectations: RecordingParamExpectations | None = None
-
-
-class RecordingParamsView(BaseModel):
-    """
-    `GET/PUT /recordings/{recording_id}/params` response.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    recording_id: str
-    skill_id: str | None = None
-    """
-    Null for a temporary recording taught inside a session.
-    """
-    version: Annotated[int, Field(ge=1)]
-    """
-    The recording version this schema belongs to.
-    """
-    param_schema_hash: Sha256Hex
-    param_schema: RecordingParamSchema
-    updated_at: AwareDatetime | None = None
-
-
-class TeachSessionEvent(BaseModel):
-    """
-    The JSON of one `data:` frame of `GET /teach/{session_id}/events`. `seq` equals the SSE `id`.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    seq: Annotated[int, Field(ge=1)]
-    kind: TeachSessionEventKind
-    at: AwareDatetime
-    door: Door | None = None
-    """
-    Where the write that produced the event came from; `server` for Tím / background work.
-    """
-    payload: TeachChatTurnPayload | TeachDraftPatchPayload | TeachRecordingSavedPayload | TeachTestReplayPayload
-
-
-class RunSummary(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    run_id: RunId
-    numbers: RunSummaryNumbers
-    narrative: str | None = None
-    """
-    Verified narrative; null unless `narrative_status = verified`.
-    """
-    narrative_status: NarrativeStatus
-    artifacts: list[Artifact] | None = None
-    """
-    Result files of the shift, by artifact id — download through
-    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
-    short-lived presign). The storage key is never given to a client (review UI-9).
-
-    """
-    diff: list[RunSummaryDiffRow] | None = None
-    """
-    Present only for a run that updated a COPY of the person's sheet row by row
-    (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
-    read from the report step's outputs — the same items the chat `run_result`
-    card carries. Bounded to the cells of the first 200 sheet rows (by
-    `row_key`); the downloaded copy holds every row.
-
-    """
-    summary: RunSummaryRowCounts | None = None
-    recovery: RunSummaryRecovery | None = None
-    results: list[RunSummaryResultTable] | None = None
-    """
-    Present only when the run's pinned workflow definition declares
-    `result_steps: [step_id, …]` (spec ams-inc-08-1-aegis T-15): the "Kết quả"
-    tables — one item per declared step, in declared order, read at request time
-    from that step's own persisted table output (never stored, never computed).
-
-    """
-    notes: list[str] | None = None
-    """
-    Present only when a step of the run left a note (`outputs._warnings`: an op skipped
-    because its input table had no rows, a `split_by` that made no file, a report that
-    was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
-    step order, read at request time (never stored), at most 20 of at most 300 characters.
-
-    """
-    created_at: AwareDatetime
 
 
 class KbDocumentDatesResult(BaseModel):

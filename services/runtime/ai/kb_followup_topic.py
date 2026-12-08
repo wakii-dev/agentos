@@ -125,9 +125,8 @@ MIN_ANCHORED_PASSAGES = 3
 #: wave. The lifetime is the turn's, so nothing leaks between turns.
 _ANCHOR_ATTR = "_kb_topic_anchor"
 
-#: ``kb_message.verdict`` of a turn that actually established a subject. Only an
-#: ANSWERED turn anchors: an ask-back or a refusal settled nothing, so inheriting
-#: its documents would propagate a mistake down the thread.
+#: Only an ANSWERED turn anchors — the rule now lives with the conversation state
+#: (:data:`kb_conversation_state.ANCHORING_VERDICT`); kept as an alias.
 _ANCHORING_VERDICT = "answered"
 
 
@@ -175,40 +174,28 @@ def _rows(turn: Any) -> list[dict[str, Any]]:
 
 
 def _document_ids(citations: Any) -> frozenset[int]:
-    """Document ids carried by a stored ``kb_message.citations`` JSONB value."""
-    found: set[int] = set()
-    for row in citations or ():
-        if not isinstance(row, dict):
-            continue
-        try:
-            found.add(int(row["document_id"]))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return frozenset(found)
+    """Document ids of a stored ``kb_message.citations`` (owner: the state module)."""
+    from .kb_conversation_state import document_ids_of
+
+    return document_ids_of(citations)
 
 
 def anchor_from_rows(rows: Sequence[dict[str, Any]]) -> Anchor | None:
     """The thread's established subject, or ``None`` — pure, unit-testable.
 
-    Walks the transcript NEWEST-first and stops at the most recent ANSWERED
-    assistant row that cited something. Stopping at the first answered turn (and
-    not merging every document the thread ever cited) is deliberate: a thread may
-    legitimately move on, and the newest settled subject is the one a pronoun
-    refers to.
-
-    The current turn's own user row is already persisted (``run_kb_turn`` commits
-    it before the cascade starts) and carries no citations, so it is simply not an
-    answered assistant row — no special-casing needed.
+    D-13 (spec ``kb-faq-generation-coverage``): a PROJECTION of the one
+    :class:`kb_conversation_state.ConversationState` (its document slot), so the
+    anchor and the follow-up rewrite can never disagree about which turn settled
+    the subject. The rule is unchanged: the newest ANSWERED assistant row that
+    cited something (a thread may move on; the newest settled subject is the one
+    a pronoun refers to).
     """
-    for row in reversed(list(rows or ())):
-        if row.get("role") != "assistant":
-            continue
-        if row.get("verdict") != _ANCHORING_VERDICT:
-            continue
-        ids = _document_ids(row.get("citations"))
-        if ids:
-            return Anchor(ids, str(row.get("standalone_question") or "").strip())
-    return None
+    from .kb_conversation_state import state_from_rows
+
+    found = state_from_rows(rows)
+    if not found.settled:
+        return None
+    return Anchor(found.document_ids, found.standalone_question)
 
 
 def anchor(turn: Any) -> Anchor | None:
@@ -452,7 +439,8 @@ def pinned(turn: Any) -> Any | None:
     if not earlier:
         return None
     turn.standalone_question = earlier
-    turn.search_question = normalize_query(earlier)
+    turn.search_question = normalize_query(earlier,
+                                           tenant_id=getattr(turn, "tenant_id", None) or None)
     logger.info("kb turn %s: replayed this thread's own resolution of the question",
                 getattr(turn, "turn_id", "?"))
     return rewrite_mod.Rewrite(

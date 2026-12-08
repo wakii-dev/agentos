@@ -92,3 +92,43 @@ describe("ChatBubble — lượt tạm dừng (v2 R-41, OQ-20 / TD-2169)", () =>
     expect(screen.queryAllByRole("button").length).toBeGreaterThan(0);
   });
 });
+
+describe("ChatBubble — đáp án chép đủ các mức theo bảng nguồn (#2789)", () => {
+  it("dòng | … | nguyên văn ⇒ <table> có tiêu đề cột, chữ khác giữ nguyên", () => {
+    render(wrap(
+      <ChatBubble role="assistant" verdict="answered"
+        text={"Mức hỗ trợ:\n| Đối tượng | Mức hỗ trợ |\n|---|---|\n| CBQL | 5 triệu đồng |\n| CBNV | 2 triệu đồng |"} />,
+    ));
+    const table = screen.getByRole("table");
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Đối tượng", "Mức hỗ trợ"]);
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "5 triệu đồng" })).toBeTruthy();
+    expect(screen.getByText("Mức hỗ trợ:")).toBeTruthy();
+    expect(screen.queryByText(/---/)).toBeNull();
+  });
+
+  it("đối chứng: câu trả lời không có bảng ⇒ không có <table>", () => {
+    render(wrap(<ChatBubble role="assistant" verdict="answered" text={REPLY} />));
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+describe("ChatBubble — danh sách trong đáp án (#2820)", () => {
+  it("dãy '- ' ⇒ <ul>, dãy '1. ' ⇒ <ol>; mục là chữ, không còn dấu '- ' thô", () => {
+    render(wrap(
+      <ChatBubble role="assistant" verdict="answered"
+        text={"Hồ sơ gồm:\n- Đơn <b>đề nghị</b>\n- Bản sao CCCD\nCác bước:\n1. Nộp đơn\n2. Chờ duyệt"} />,
+    ));
+    const lists = screen.getAllByRole("list");
+    expect(lists.map((l) => l.tagName)).toEqual(["UL", "OL"]);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      ["Đơn <b>đề nghị</b>", "Bản sao CCCD", "Nộp đơn", "Chờ duyệt"]);
+    expect(lists[0].querySelector("b")).toBeNull();
+    expect(screen.queryByText(/^- /)).toBeNull();
+  });
+
+  it("đối chứng: dấu trộn ⇒ không có danh sách, chữ giữ nguyên", () => {
+    render(wrap(<ChatBubble role="assistant" verdict="answered" text={"- A\n• B"} />));
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+});

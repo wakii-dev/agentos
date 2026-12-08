@@ -48,18 +48,26 @@ def test_2578_pack_structure_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
 
-    assert kw_table["version"] == "1.37.0"
-    assert wf["version"] == "1.99.0" and wf["status"] == "published"
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.99.0"
+    assert kw_table["version"] == "1.41.0"
+    assert wf["version"] == "1.106.0" and wf["status"] == "published"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.106.0"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert auth["workflows"]["wf_ams_w1_01"]["status"] == "published"
 
     rows = kw_table["rows"]
     by_uc = {uc: [r for r in rows if r["use_case"] == uc] for uc in INC12_UCS}
-    # Approved spec v4: 4 INC-12.1 + 4 INC-12.3 + 3 INC-12.2 + 3 INC-12.4 = 14 rows
-    assert (len(by_uc["INC-12.1"]), len(by_uc["INC-12.3"])) == (4, 4)
-    assert (len(by_uc["INC-12.2"]), len(by_uc["INC-12.4"])) == (3, 3)
-    assert all(r["project"] == "FADS" and r["weight"] == 2 for r in by_uc["INC-12.2"] + by_uc["INC-12.4"])
-    assert max(r["weight"] for r in by_uc["INC-12.1"]) == 2
+    # #2583 (spec ams-w1-01-keyword-fix): +4 online-sign INC-12.3, +3 INC-12.4 (online
+    # thu hộ route to shop UC per OQ-12). The spec's combined-guard rows exceeded
+    # MAX_CELL_CHARS=500, so each doubly-guarded w2 row was split into two w1 rows
+    # (one guard each, none_of duplicated; winners verified identical) →
+    # 6 INC-12.1 + 8 INC-12.3 + 4 INC-12.2 + 4 INC-12.4 = 22 rows.
+    # #2583 OQ-9 (xoá, owner 07/12): the two «nộp tiền ngân hàng» w1 rows of
+    # INC-12.2/12.4 are gone — nộp-tiền tickets no longer route to INC-12.x.
+    assert (len(by_uc["INC-12.1"]), len(by_uc["INC-12.3"])) == (6, 8)
+    assert (len(by_uc["INC-12.2"]), len(by_uc["INC-12.4"])) == (4, 4)
+    assert all(r["project"] == "FADS" for r in by_uc["INC-12.2"] + by_uc["INC-12.4"])
+    assert all(r["weight"] == 1 for r in by_uc["INC-12.2"])
+    assert all(r["weight"] == 2 for r in by_uc["INC-12.4"])
+    assert max(r["weight"] for r in by_uc["INC-12.1"]) == 1
     assert max(r["weight"] for r in by_uc["INC-12.3"]) == 2
 
     # Every pattern <= 200 chars (expr_text._MAX_REGEX_PATTERN) & every cell <= 500 (pack_tables.MAX_CELL_CHARS)
@@ -99,7 +107,9 @@ def test_2578_target_inc12_3_and_sample_inc12_1_cases():
     ]
     for txt in target_12_3:
         uc, sc = _score_row(txt, rules)
-        assert uc == "INC-12.3" and sc["INC-12.3"] == 2.0, (txt, uc, sc)
+        # >= 2.0: #2583 — a ticket carrying BOTH 30298 and an online sign (RSA Ecom / đặt hàng
+        # online) stacks the 30298 row + the parallel online-sign row (e.g. 4.0); still INC-12.3
+        assert uc == "INC-12.3" and sc["INC-12.3"] >= 2.0, (txt, uc, sc)
 
     # 2 sample INC-12.1 + shop regular sim/esim/key
     target_12_1 = [
@@ -164,19 +174,10 @@ def test_2578_key_word_boundaries_and_negatives():
 
 def test_2578_thu_ho_spx_ghn_cod_and_exclusions():
     rules = _table(_pack(), "ams_use_case_keywords")
-    # Synthetic thu ho / nop tien NH + SPX/GHN/GHTK/VTP + no-diacritics + COD/carrier in another sentence
+    # Synthetic thu ho + SPX/GHN/GHTK/VTP + no-diacritics + COD/carrier in another sentence
     thu_ho_12_2 = [
-        "[99901] Phiếu nộp tiền ngân hàng Đang xử lý, chưa có mã GD NCC",
-        "[99902] Nộp tiền VCB Đang xử lý, hệ thống đã trừ tiền nhưng chưa trả kết quả",
-        "[99903] Phiếu nộp tiền ngân hàng Đang xử lý chưa đồng bộ kết quả cuối",
         "[99904] Phiếu thu hộ hóa đơn Payoo trạng thái Đang xử lý",
-        "[99905] Kiểm tra nguyên nhân phiếu nộp tiền VCB không trả kết quả cuối",
-        "[99906] Kiểm tra nộp tiền tài khoản ngân hàng đang treo",
-        "[99907] Giao dịch nộp tiền ngân hàng Đang xử lý",
-        "[99908] Phiếu nộp tiền ngân hàng đang xử lý chưa trả kết quả",
-        "[99909] Nộp tiền VCB chưa trả kết quả cuối",
         "[99910] Thu hộ nộp tiền tài khoản ngân hàng NCC không kiểm tra được tình trạng",
-        "[99911] Phiếu nộp tiền ngân hàng đang treo",
         "[31438] Giao dịch thu hộ Shopee SPX đang xử lý, chưa có kết quả (Shop 31438)",
         "[31438] Shopee SPX - phiếu thu hộ đang xử lý, đã thu tiền khách",
         "[31438] Giao dịch thu hộ GHN đang xử lý, chưa trả kết quả",
@@ -193,6 +194,26 @@ def test_2578_thu_ho_spx_ghn_cod_and_exclusions():
         uc, sc = _score_row(txt, rules)
         assert uc == "INC-12.2" and sc["INC-12.2"] == 2.0, (txt, uc, sc)
 
+    # #2583 OQ-9 (xoá, owner 07/12 + bổ sung 08/12): pure «nộp tiền ngân hàng / VCB» tickets no
+    # longer route anywhere — SR-12.1 rules carry none_of «nộp tiền», so even «mã GD NCC» hits stay
+    # unrouted and AMS picks (owner: không vào SR-12.1, kết quả mong đợi = hoà/không định tuyến).
+    nop_tien_stays_out = [
+        "[99901] Phiếu nộp tiền ngân hàng Đang xử lý, chưa có mã GD NCC",
+        "[99902] Nộp tiền VCB Đang xử lý, hệ thống đã trừ tiền nhưng chưa trả kết quả",
+        "[99903] Phiếu nộp tiền ngân hàng Đang xử lý chưa đồng bộ kết quả cuối",
+        "[99905] Kiểm tra nguyên nhân phiếu nộp tiền VCB không trả kết quả cuối",
+        "[99906] Kiểm tra nộp tiền tài khoản ngân hàng đang treo",
+        "[99907] Giao dịch nộp tiền ngân hàng Đang xử lý",
+        "[99908] Phiếu nộp tiền ngân hàng đang xử lý chưa trả kết quả",
+        "[99909] Nộp tiền VCB chưa trả kết quả cuối",
+        "[99911] Phiếu nộp tiền ngân hàng đang treo",
+    ]
+    for txt in nop_tien_stays_out:
+        uc, sc = _score_row(txt, rules)
+        assert uc == "", (txt, uc, sc)
+        assert all(k not in sc for k in INC12_UCS), (txt, sc)
+        assert "SR-12.1" not in sc, (txt, sc)
+
     thu_ho_12_4 = [
         "RSA Ecom shop 30298 giao dịch thu hộ đã có tiền nhưng chưa chuyển trạng thái cuối",
         "RSA Ecom 30298-MOCK-2578-000010 giao dịch thu hộ đã có tiền nhưng chưa gạch nợ",
@@ -203,7 +224,8 @@ def test_2578_thu_ho_spx_ghn_cod_and_exclusions():
     ]
     for txt in thu_ho_12_4:
         uc, sc = _score_row(txt, rules)
-        assert uc == "INC-12.4" and sc["INC-12.4"] == 2.0, (txt, uc, sc)
+        # >= 2.0: #2583 — RSA Ecom + 30298 stacks the 30298 row + the parallel online-sign row
+        assert uc == "INC-12.4" and sc["INC-12.4"] >= 2.0, (txt, uc, sc)
 
     # Non-FADS project must NOT match INC-12.2 / INC-12.4
     uc_tads, sc_tads = _score_row("Phiếu thu hộ tiền điện Payoo đang xử lý chưa trả kết quả", rules, project="TADS")
@@ -358,23 +380,26 @@ def test_2578_w1_01_e2e_unrouted_inc12_2_and_12_4_side_effects(tmp_path):
         assert_all_strict(res)
 
     # Scan with monitor (INC-12.2 and INC-12.4)
-    _run_case("scan_mon_12_2", "FADS-92591", "[99906] Phiếu nộp tiền ngân hàng đang treo",
-              "Phiếu nộp tiền tài khoản ngân hàng đang xử lý.", monitor="70480", expected_uc="INC-12.2", chat=False)
+    # #2583 OQ-9 (xoá): «nộp tiền ngân hàng» no longer routes — use a thu hộ text for INC-12.2
+    _run_case("scan_mon_12_2", "FADS-92591", "[99906] Giao dịch thu hộ đang treo",
+              "Giao dịch thu hộ đang xử lý, chưa có kết quả cuối.", monitor="70480", expected_uc="INC-12.2", chat=False)
     _run_case("scan_mon_12_4", "FADS-92592", "[30298] Giao dịch thu hộ Shopee SPX đang xử lý",
               "Giao dịch thu hộ Shopee SPX chưa có kết quả cuối.", monitor="70480", expected_uc="INC-12.4", chat=False)
     # Scan without monitor (fields_only W1-02 assigns monitor, 0 comment, 0 WF handoff)
     _run_case("scan_nomon_12_2", "FADS-92593", "[31438] Giao dịch thu hộ Shopee SPX đang xử lý",
               "Giao dịch thu hộ Shopee SPX chưa có kết quả cuối.", monitor=None, expected_uc="INC-12.2", chat=False)
     # Chat with monitor and without monitor (exercises both s06_chat_confirm and s06m_chat_confirm_monitor)
-    _run_case("chat_mon_12_2", "FADS-92594", "[99906] Phiếu nộp tiền ngân hàng đang treo",
-              "Phiếu nộp tiền tài khoản ngân hàng đang xử lý.", monitor="70480", expected_uc="INC-12.2", chat=True)
-    _run_case("chat_nomon_12_2", "FADS-92595", "[99906] Phiếu nộp tiền ngân hàng đang treo",
-              "Phiếu nộp tiền tài khoản ngân hàng đang xử lý.", monitor=None, expected_uc="INC-12.2", chat=True)
+    _run_case("chat_mon_12_2", "FADS-92594", "[99906] Giao dịch thu hộ đang treo",
+              "Giao dịch thu hộ đang xử lý, chưa có kết quả cuối.", monitor="70480", expected_uc="INC-12.2", chat=True)
+    _run_case("chat_nomon_12_2", "FADS-92595", "[99906] Giao dịch thu hộ đang treo",
+              "Giao dịch thu hộ đang xử lý, chưa có kết quả cuối.", monitor=None, expected_uc="INC-12.2", chat=True)
 
 
 def _v3_10_reference_rows() -> list[dict]:
-    """Verbatim 10-row reference from spec v3 (exceeds MAX_CELL_CHARS=500) used to verify
-    the approved 14-row pack layout matches identically on boundary and seeded inputs."""
+    """10-row reference from spec v3 (exceeds MAX_CELL_CHARS=500; #2583 OQ-9 applied —
+    the INC-12.2/12.4 lane is «thu hộ» only, `thp`) used to verify the approved pack
+    layout (#2583: 22 INC-12 rows, split layout) picks the same winner
+    on boundary and seeded inputs."""
     p1 = r"(?i)thẻ\s+nạp|\btopup\b|\b(?:sim/esim|e?sim)\s+du\s+lịch"
     p2 = (r"(?i)đang\s+xử\s+lý|\bpending\b|chưa\s+(?:trả|có)\s+(?:kết\s+quả|kq\b)|"
           r"chưa(?:\s+tự\s+động)?\s+hoàn\s+tất|(?:chưa|không|\bk)\s+(?:gửi|update\b|cập\s+nhật|đồng\s+bộ)|"
@@ -397,6 +422,9 @@ def _v3_10_reference_rows() -> list[dict]:
     gen = r"(?i)Đang\s+xử\s+lý|chưa\s+trả\s+kết\s+quả"
     th = (r"(?i)(?:thu\s+hộ|nộp\s+tiền\s+(?:tài\s+khoản\s+)?(?:ngân\s+hàng|\bvcb\b)|"
           r"nạp\s+tiền\s+(?:tài\s+khoản\s+)?(?:ngân\s+hàng|\bvcb\b)|giao\s+dịch\s+nộp\s+tiền|phiếu\s+nộp\s+tiền)")
+    # #2583 OQ-9 (xoá, owner 07/12): the INC-12.2/12.4 all_of lane matches «thu hộ» only —
+    # nộp-tiền stays solely in the INC-12.1/12.3 none_of guard below (`th`).
+    thp = r"(?i)thu\s+hộ"
     ths = (r"(?i)(?:đang\s+xử\s+lý|\bpending\b|"
            r"chưa\s+(?:trả|có|đồng\s+bộ|cập\s+nhật|chuyển|lấy\s+được)\s+(?:kết\s+quả|trạng\s+thái)|"
            r"đang\s+treo|chưa\s+gạch\s+nợ|không\s+trả\s+kết\s+quả|không\s+kiểm\s+tra\s+được)")
@@ -413,8 +441,8 @@ def _v3_10_reference_rows() -> list[dict]:
         {"use_case": "INC-12.3", "all_of": [ko, ks, si30], "none_of": [p1, pay, kn1, kn2, kn3], "weight": 2, "project": ""},
         {"use_case": "INC-12.3", "all_of": [p1, si30], "none_of": [p2, pay], "weight": 1, "project": ""},
         {"use_case": "INC-12.3", "all_of": [gen, si30], "none_of": [p1, ko, th, pay], "weight": 1, "project": ""},
-        {"use_case": "INC-12.2", "all_of": [th, ths, no30], "none_of": [p1, ko, the, cod_r, cod_l], "weight": 2, "project": "FADS"},
-        {"use_case": "INC-12.4", "all_of": [th, ths, si30], "none_of": [p1, ko, the, cod_r, cod_l], "weight": 2, "project": "FADS"},
+        {"use_case": "INC-12.2", "all_of": [thp, ths, no30], "none_of": [p1, ko, the, cod_r, cod_l], "weight": 2, "project": "FADS"},
+        {"use_case": "INC-12.4", "all_of": [thp, ths, si30], "none_of": [p1, ko, the, cod_r, cod_l], "weight": 2, "project": "FADS"},
     ]
 
 
@@ -541,13 +569,18 @@ def _build_equivalence_corpus() -> list[tuple[str, str]]:
     return samples
 
 
-def test_2578_14rows_equivalent_to_v3_10rows_seeded_and_boundaries():
-    """Verify the final pack's 14 INC-12 rows match the 10-row v3 specification on all
-    whitespace/boundary/diacritic edge cases + 400 fixed-seed samples, with max score <= 2.0."""
+def test_2578_inc12rows_equivalent_to_v3_10rows_seeded_and_boundaries():
+    """Verify the final pack's INC-12 rows (22, #2583 split layout + OQ-9 xoá nộp tiền) pick the
+    same winner as the 10-row v3 specification on all whitespace/boundary/diacritic edge cases + 400 fixed-seed
+    samples, with max score <= 2.0. The split (w2 -> two w1 rows, one guard each) can leave a
+    residual <= 1.0 on a losing UC, so compare winner sets, not full score dicts."""
     pack_inc12 = [r for r in _table(_pack(), "ams_use_case_keywords") if r["use_case"] in INC12_UCS]
     ref_10 = _v3_10_reference_rows()
     c14 = _compile_rules(pack_inc12)
     c10 = _compile_rules(ref_10)
+
+    def _winners(s: dict[str, float]) -> frozenset[str]:
+        return frozenset(uc for uc, v in s.items() if v == max(s.values())) if s else frozenset()
 
     corpus = _build_equivalence_corpus()
     diffs = []
@@ -555,15 +588,16 @@ def test_2578_14rows_equivalent_to_v3_10rows_seeded_and_boundaries():
         s14 = _eval_inc12_direct(txt, proj, c14)
         s10 = _eval_inc12_direct(txt, proj, c10)
         assert all(v <= 2.0 for v in s14.values()), (proj, txt, s14)
-        if s14 != s10:
+        if _winners(s14) != _winners(s10):
             diffs.append((proj, txt, s10, s14))
-    assert diffs == [], f"{len(diffs)} diffs vs v3 10-row spec, first: {diffs[:3]}"
+    assert diffs == [], f"{len(diffs)} winner diffs vs v3 10-row spec, first: {diffs[:3]}"
 
     # Cross-check key boundary cases (incl. NBSP/CRLF/tab, Unicode U+00B5, multi-line PAYBILL_SIG) via real engine
     for proj, txt in corpus[:17]:
         _, sc_engine = _score_row(txt, pack_inc12, project=proj)
         _, sc_ref = _score_row(txt, ref_10, project=proj)
-        assert sc_engine == sc_ref == _eval_inc12_direct(txt, proj, c14), (proj, txt, sc_ref, sc_engine)
+        assert sc_engine == _eval_inc12_direct(txt, proj, c14), (proj, txt, sc_engine)
+        assert _winners(sc_engine) == _winners(sc_ref), (proj, txt, sc_ref, sc_engine)
 
 
 def test_2578_mutations_whitespace_and_dotall_are_caught():
@@ -586,7 +620,7 @@ def test_2578_mutations_whitespace_and_dotall_are_caught():
     c_ws = _compile_rules(mut_ws)
     ws_diffs = [(p, t) for p, t in corpus if _eval_inc12_direct(t, p, c_ws) != _eval_inc12_direct(t, p, c10)]
     assert len(ws_diffs) >= 1, "Expected whitespace mutation (\\s+ -> space) to cause diffs"
-    # Mutation 1b: replacing all \s+ with space across all 14 rows also breaks thẻ nạp / nộp tiền / đang xử lý
+    # Mutation 1b: replacing all \s+ with space across all INC-12 rows also breaks thẻ nạp / nộp tiền / đang xử lý
     mut_ws_all = [
         dict(r, all_of=[p.replace(r"\s+", " ") for p in r["all_of"]],
              none_of=[p.replace(r"\s+", " ") for p in r["none_of"]])
@@ -611,7 +645,8 @@ def test_2578_mutations_whitespace_and_dotall_are_caught():
             else:
                 new_all.append(p)
         mut_dotall.append(dict(r, all_of=new_all))
-    assert replaced == 2, f"Expected 2 NO_PAYBILL_SIG patterns mutated, got {replaced}"
+    # #2583: 4 rows carry NO_PAYBILL_SIG (split INC-12.2 pair [4]+[5] + INC-12.4 30298 + INC-12.4 online-sign)
+    assert replaced == 4, f"Expected 4 NO_PAYBILL_SIG patterns mutated, got {replaced}"
     c_dotall = _compile_rules(mut_dotall)
     dotall_diffs = [(p, t) for p, t in corpus if _eval_inc12_direct(t, p, c_dotall) != _eval_inc12_direct(t, p, c10)]
     assert len(dotall_diffs) >= 1, "Expected dropping (?s) from NO_PAYBILL_SIG to cause diffs"

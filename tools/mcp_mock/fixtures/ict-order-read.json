@@ -25,7 +25,8 @@
     "#2302 AD-69 (2026-11-27, ADD-only): an order code OMS does not know is HTTP 403 OMSAPI:00602 «OrderCode … không tồn tại» passed through by BE RSA (CI probe run_2e9a10d52294451b) — getOrderCheckSnapshot 11201-MOCK-ORDER-1210016 and getOrderByOrderCode 30298-MOCK-ORDER-1230005 answer it (real body shape, synthetic text); -1210018 / -1230007 = a 403 with ANOTHER code (a real refusal); -1210017 / -1230006 = an ordinary order (its PIS read answers 404).",
     "#2538: 99000000000000000002381 = a copy of ICT-MOCK-0201 under a 23-digit code (golden q_order_code_only_in_a_comment: the order code is only in a requester comment).",
     "ams-inc-18-1-aegis (#2307, spec nháp 13, ADD-only): new tool getPosOrderStatus(orderCode) reads the OMS → POS sync of an RSA order through the same aegis wire server (was the separate ict-pos-order-read fixture). Its ICTMOCKPOSORDER18NNNN overrides answer the R-5 allowlist (found/target/sync_rows/sync_completed_at/pos/pos_docs/pos_docs_total/pos_status_conflict/doc_entry_present) — most found true with 1 sync row + 1 pos doc; -0003 two sync rows one doc, -0016 sync found but doc_entry_present false, -0023 pos_status_conflict true (2 docs), -0024 seven docs (display truncation case), -0002/-NOTHINGREAD/-REJECTED0001/ICT-MOCK-POS-BAD-0001 found false, -0017 a $tool_error. getOrderCheckSnapshot also gained ICTMOCKPOSORDER18NNNN RSA-side order bodies for the same cases (-0099 no order {}, FORBIDDEN/NOTHINGREAD a 403 $tool_error). SYNTHETIC. Fixture data only.",
-    "#2756 (SR-20.1, ADD-only): getOrderCheckSnapshot 58000000000000000020101 = Completed (4), two software-key lines 00920101 × 1 and 00920102 × 2; 58000000000000000020102 = Confirmed (1), 00920101 × 1. Synthetic names and codes; no key value anywhere (the tool never returns one). The wf_ams_sr_20_1 golden also reads 58000000000000000000124 (OMSAPI:00602 ⇒ not on RSA), …127 ({} ⇒ not on RSA) and …125 (403 refusal ⇒ read failed)."
+    "#2756 (SR-20.1, ADD-only): getOrderCheckSnapshot 58000000000000000020101 = Completed (4), two software-key lines 00920101 × 1 and 00920102 × 2; 58000000000000000020102 = Confirmed (1), 00920101 × 1. Synthetic names and codes; no key value anywhere (the tool never returns one). The wf_ams_sr_20_1 golden also reads 58000000000000000000124 (OMSAPI:00602 ⇒ not on RSA), …127 ({} ⇒ not on RSA) and …125 (403 refusal ⇒ read failed).",
+    "INC-09.1 1.6.0 (spec ams-inc-09-1-aegis 11.L / 11.N (bản code trên máy, CHƯA được duyệt; #2176), ADD-only): NEW tool getOrderTraceByOrderCode = the SAME API GET /api/v1/order/{orderCode} with the minimal allowlist of the split-order trace (aegis response.select orderCode, orderStatus, orderStatusName, orderType, orderIdBase, payments[].methods[].name, details.#.{itemCode,itemName,quantity}, warrantyDetails.#.{itemCode,itemName,itemCodeRoot}); getOrderByOrderCode / getOrderCheckSnapshot are unchanged (other use cases). orderType / orderIdBase / quantity are declared string|integer|number|boolean|null and details / warrantyDetails anyOf list / closed object / scalar (R-49, AD-75): a wrong type reaches the B7 / B8 rule; an object / array in the three scalars is a schema fault (held). SYNTHETIC golden orders 1191… (order A) / 1192… (linked order B), 24 digits, built for the cases of wf_ams_inc_09_1.jsonl — not real orders."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -4313,6 +4314,132 @@
             }
           ]
         },
+        "11201-MOCK-ORDER-1210022": {
+          "orderCode": "11201-MOCK-ORDER-1210022",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210023": {
+          "orderCode": "11201-MOCK-ORDER-1210023",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210024": {
+          "orderCode": "11201-MOCK-ORDER-1210024",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
         "11201-MOCK-ORDER-1210018": {
           "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/11201-MOCK-ORDER-1210018\"}},\"path\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"method\":\"GET\"}"
         },
@@ -4721,6 +4848,44 @@
           "promotions": [],
           "employees": []
         },
+        "ICTMOCKPOSORDER180025": {
+          "orderCode": "ICTMOCKPOSORDER180025",
+          "orderStatus": 3,
+          "orderStatusName": "FullReturn",
+          "orderType": "1",
+          "createdDate": "2026-11-18T03:00:00.000Z",
+          "modifiedDate": "2026-11-18T03:05:00.000Z",
+          "commitTime": "2026-11-18T03:00:00.000Z",
+          "createdBy": "NV-MOCK-181",
+          "modifiedBy": "NV-MOCK-182",
+          "subTotal": 1000000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 1000000,
+          "totalBillWithoutVoucher": 1000000,
+          "lines": [],
+          "promotions": [],
+          "employees": []
+        },
+        "ICTMOCKPOSORDER180026": {
+          "orderCode": "ICTMOCKPOSORDER180026",
+          "orderStatus": 3,
+          "orderStatusName": "FullReturn",
+          "orderType": "1",
+          "createdDate": "2026-11-18T03:00:00.000Z",
+          "modifiedDate": "2026-11-18T03:05:00.000Z",
+          "commitTime": "2026-11-18T03:00:00.000Z",
+          "createdBy": "NV-MOCK-181",
+          "modifiedBy": "NV-MOCK-182",
+          "subTotal": 1000000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 1000000,
+          "totalBillWithoutVoucher": 1000000,
+          "lines": [],
+          "promotions": [],
+          "employees": []
+        },
         "ICTMOCKPOSORDER180014": {
           "orderCode": "ICTMOCKPOSORDER180014",
           "orderStatus": 4,
@@ -4838,6 +5003,48 @@
         },
         "ICTMOCKPOSORDER18FORBIDDEN": {
           "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Order.View\",\"message\":\"Mock: not allowed to view this order\"}}"
+        },
+        "ICTMOCKPOSORDER18GATE403": {
+          "$tool_error": "UC-INC-18-1 not allowed on tools ict-order-read",
+          "$tool_error_code": "forbidden"
+        },
+        "ICTMOCKPOSORDER180027": {
+          "orderCode": "ICTMOCKPOSORDER180027",
+          "orderStatus": 3,
+          "orderStatusName": "FullReturn",
+          "orderType": "1",
+          "createdDate": "2026-11-18T03:00:00.000Z",
+          "modifiedDate": "2026-11-18T03:05:00.000Z",
+          "commitTime": "2026-11-18T03:00:00.000Z",
+          "createdBy": "NV-MOCK-181",
+          "modifiedBy": "NV-MOCK-182",
+          "subTotal": 1000000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 1000000,
+          "totalBillWithoutVoucher": 1000000,
+          "lines": [],
+          "promotions": [],
+          "employees": []
+        },
+        "ICTMOCKPOSORDER180028": {
+          "orderCode": "ICTMOCKPOSORDER180028",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-18T03:00:00.000Z",
+          "modifiedDate": "2026-11-18T03:05:00.000Z",
+          "commitTime": "2026-11-18T03:00:00.000Z",
+          "createdBy": "NV-MOCK-181",
+          "modifiedBy": "NV-MOCK-182",
+          "subTotal": 1000000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 1000000,
+          "totalBillWithoutVoucher": 1000000,
+          "lines": [],
+          "promotions": [],
+          "employees": []
         },
         "ICTMOCKPOSORDER180001": {
           "orderCode": "ICTMOCKPOSORDER180001",
@@ -5796,6 +6003,57 @@
           "pos_docs_total": 1,
           "pos_status_conflict": false
         },
+        "ICTMOCKPOSORDER180025": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "F",
+            "status_label": "Hoàn tất",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-19T09:30:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true,
+          "pos_docs": [
+            {
+              "doc_status": "F",
+              "status_label": "Hoàn tất",
+              "doc_type": "I",
+              "doc_date": "2026-11-18",
+              "created_at": "2026-11-18T10:05:12+07:00",
+              "updated_at": "2026-11-19T09:30:00+07:00",
+              "shop_code": "11201",
+              "source": "ordr"
+            }
+          ],
+          "pos_docs_total": 1,
+          "pos_status_conflict": false
+        },
+        "ICTMOCKPOSORDER180026": {
+          "found": false,
+          "target": null,
+          "sync_rows": [],
+          "sync_completed_at": null,
+          "pos": null,
+          "doc_entry_present": false,
+          "pos_docs": [],
+          "pos_docs_total": 0,
+          "pos_status_conflict": false
+        },
         "ICTMOCKPOSORDER180006": {
           "found": true,
           "target": "hni",
@@ -6301,6 +6559,129 @@
           "pos_status_conflict": false,
           "doc_entry_present": false
         },
+        "ICTMOCKPOSORDER18GATE403": {
+          "found": false,
+          "target": null,
+          "sync_rows": [],
+          "sync_completed_at": null,
+          "pos": null,
+          "pos_docs": [],
+          "pos_docs_total": 0,
+          "pos_status_conflict": false,
+          "doc_entry_present": false
+        },
+        "ICTMOCKPOSORDER180027": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 3,
+              "order_status_name": "Đã trả hàng",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "T",
+            "status_label": "Đã trả hàng",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-19T09:30:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true,
+          "pos_docs": [
+            {
+              "doc_status": "T",
+              "status_label": "Đã trả hàng",
+              "doc_type": "I",
+              "doc_date": "2026-11-18",
+              "created_at": "2026-11-18T10:05:12+07:00",
+              "updated_at": "2026-11-19T09:30:00+07:00",
+              "shop_code": "11201",
+              "source": "ordr"
+            }
+          ],
+          "pos_docs_total": 1,
+          "pos_status_conflict": false
+        },
+        "ICTMOCKPOSORDER180028": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất (mẫu tên trạng thái dài để kiểm bậc lược ghi chú) lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            },
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất (mẫu tên trạng thái dài để kiểm bậc lược ghi chú) lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:04:10+07:00"
+            },
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất (mẫu tên trạng thái dài để kiểm bậc lược ghi chú) lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:03:10+07:00"
+            },
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất (mẫu tên trạng thái dài để kiểm bậc lược ghi chú) lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:02:10+07:00"
+            },
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất (mẫu tên trạng thái dài để kiểm bậc lược ghi chú) lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu lần đồng bộ mẫu",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:01:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "W",
+            "status_label": "Đang trả hàng",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-19T09:30:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true,
+          "pos_docs": [
+            {
+              "doc_status": "W",
+              "status_label": "Đang trả hàng",
+              "doc_type": "I",
+              "doc_date": "2026-11-18",
+              "created_at": "2026-11-18T10:05:12+07:00",
+              "updated_at": "2026-11-19T09:30:00+07:00",
+              "shop_code": "11201",
+              "source": "ordr"
+            }
+          ],
+          "pos_docs_total": 1,
+          "pos_status_conflict": false
+        },
         "ICT-MOCK-POS-BAD-0001": {
           "found": false,
           "target": null,
@@ -6509,6 +6890,2241 @@
           "pos_docs_total": 7,
           "pos_status_conflict": false,
           "doc_entry_present": true
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getOrderTraceByOrderCode",
+      "description": "Đọc một đơn FPTShop theo mã đơn để truy vết đơn tách nợ khuyến mãi và gói bảo hành: orderCode, orderStatus, orderStatusName, orderType, orderIdBase, payments[].methods[].name, details[{itemCode, itemName, quantity}], warrantyDetails[{itemCode, itemName, itemCodeRoot}]. Không có đơn ⇒ {}. Không barcode / IMEI, khách, nhân viên, số tiền, mã thanh toán. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn bán FPTShop (20–25 chữ số; service ict-return-warranty kiểm, AgentOS kiểm ở cổng đầu vào)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn (vắng ⇒ không có đơn)"
+          },
+          "orderStatus": {
+            "type": [
+              "integer",
+              "number",
+              "null"
+            ],
+            "description": "Mã trạng thái đơn (chỉ hiển thị)"
+          },
+          "orderStatusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái đơn (chỉ hiển thị)"
+          },
+          "orderType": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "description": "Loại đơn — đi nguyên giá trị (luật B7)"
+          },
+          "orderIdBase": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "description": "Mã đơn liên kết (tách nợ khuyến mãi) — đi nguyên giá trị (luật B7)"
+          },
+          "payments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Thanh toán (chỉ tên phương thức)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "methods": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "details": {
+            "description": "Dòng hàng — danh sách; object / vô hướng đi nguyên để luật B8 bắt (R-49)",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "itemCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Mã hàng của dòng"
+                    },
+                    "itemName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Tên hàng của dòng"
+                    },
+                    "quantity": {
+                      "type": [
+                        "string",
+                        "integer",
+                        "number",
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Số lượng — đi nguyên giá trị (luật B8 kiểm số nguyên ≥ 1)"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "itemCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Mã hàng của dòng"
+                  },
+                  "itemName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Tên hàng của dòng"
+                  },
+                  "quantity": {
+                    "type": [
+                      "string",
+                      "integer",
+                      "number",
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "Số lượng — đi nguyên giá trị (luật B8 kiểm số nguyên ≥ 1)"
+                  }
+                }
+              },
+              {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "warrantyDetails": {
+            "description": "Gói bảo hành của đơn — danh sách; object / vô hướng đi nguyên để luật B8 bắt (R-49)",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "itemCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Mã gói bảo hành"
+                    },
+                    "itemName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Tên gói bảo hành"
+                    },
+                    "itemCodeRoot": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Mã máy gốc của gói"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "itemCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Mã gói bảo hành"
+                  },
+                  "itemName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Tên gói bảo hành"
+                  },
+                  "itemCodeRoot": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Mã máy gốc của gói"
+                  }
+                }
+              },
+              {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "X-MOCK-1",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "119100000000000000000001": {
+          "orderCode": "119100000000000000000001",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000002": {
+          "orderCode": "119100000000000000000002",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000003": {
+          "orderCode": "119100000000000000000003",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000004": {
+          "orderCode": "119100000000000000000004",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000005": {
+          "orderCode": "119100000000000000000005",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000006": {
+          "orderCode": "119100000000000000000006",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000007": {
+          "orderCode": "119100000000000000000007",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000008": {
+          "orderCode": "119100000000000000000008",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000009": {
+          "orderCode": "119100000000000000000009",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000010": {
+          "orderCode": "119100000000000000000010",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000011": {
+          "orderCode": "119100000000000000000011",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000012": {
+          "orderCode": "119100000000000000000012",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Máy",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925036",
+              "itemName": "BH2",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00925036",
+              "itemName": "BH2",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000013": {
+          "orderCode": "119100000000000000000013",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Máy",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925036",
+              "itemName": "BH2",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00925036",
+              "itemName": "BH2",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000014": {
+          "orderCode": "119100000000000000000014",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Máy",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925036",
+              "itemName": "BH2",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00925036",
+              "itemName": "BH2",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000015": {
+          "orderCode": "119100000000000000000015",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Máy",
+              "quantity": 2
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": 2
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000020": {
+          "orderCode": "119100000000000000000020",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000020",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000021": {
+          "orderCode": "119100000000000000000021",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "7",
+          "orderIdBase": "119200000000000000000021",
+          "payments": [],
+          "details": [
+            {
+              "itemCode": "KM-MOCK-1",
+              "itemName": "Quà tặng mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119100000000000000000022": {
+          "orderCode": "119100000000000000000022",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000022",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000023": {
+          "orderCode": "119100000000000000000023",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000023",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000024": {
+          "orderCode": "119100000000000000000024",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "7",
+          "orderIdBase": "",
+          "payments": [],
+          "details": [
+            {
+              "itemCode": "KM-MOCK-1",
+              "itemName": "Quà tặng mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119100000000000000000025": {
+          "orderCode": "119100000000000000000025",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "7",
+          "orderIdBase": "119200000000000000000025",
+          "payments": [],
+          "details": [
+            {
+              "itemCode": "KM-MOCK-1",
+              "itemName": "Quà tặng mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119100000000000000000026": {
+          "orderCode": "119100000000000000000026",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": 7,
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000027": {
+          "orderCode": "119100000000000000000027",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119100000000000000000027",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000028": {
+          "orderCode": "119100000000000000000028",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000028",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000029": {
+          "orderCode": "119100000000000000000029",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000029",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000030": {
+          "orderCode": "119100000000000000000030",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": {}
+        },
+        "119100000000000000000031": {
+          "orderCode": "119100000000000000000031",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": "1"
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000032": {
+          "orderCode": "119100000000000000000032",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000033": {
+          "orderCode": "119100000000000000000033",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ]
+        },
+        "119100000000000000000034": {
+          "orderCode": "119100000000000000000034",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119100000000000000000035": {
+          "orderCode": "119100000000000000000035",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000036": {
+          "orderCode": "119100000000000000000036",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Máy",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000037": {
+          "orderCode": "119100000000000000000037",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": 1.5
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000038": {
+          "orderCode": "119100000000000000000038",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "00925035",
+              "itemName": "BH",
+              "quantity": 1.0
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000040": {
+          "orderCode": "119100000000000000000040",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000041": {
+          "orderCode": "119100000000000000000041",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000042": {
+          "orderCode": "119100000000000000000042",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000043": {
+          "orderCode": "119100000000000000000043",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000044": {},
+        "119100000000000000000070": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000070?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 119100000000000000000070 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+        },
+        "119100000000000000000071": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000071?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00999\",\"message\":\"từ chối (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+        },
+        "119100000000000000000072": {
+          "orderCode": "119100000000000000000072",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000072",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119200000000000000000072": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119200000000000000000072?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 119200000000000000000072 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+        },
+        "119100000000000000000045": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"forbidden\",\"message\":\"mock\"},\"status\":403}"
+        },
+        "119100000000000000000046": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
+        },
+        "119100000000000000000047": {
+          "orderCode": "119100000000000000000047",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000056": {
+          "orderCode": "119100000000000000000056",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000058": {
+          "orderCode": "119100000000000000000058",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000059": {
+          "orderCode": "119100000000000000000059",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "00900000",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900001",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900002",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900003",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900004",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900005",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900006",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900007",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900008",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900009",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900010",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900011",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900012",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900013",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900014",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900015",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900016",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900017",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900018",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900019",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900020",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900021",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900022",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900023",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900024",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900025",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900026",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900027",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900028",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900029",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900030",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900031",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900032",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900033",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900034",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900035",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900036",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900037",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900038",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00900039",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00900000",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900001",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900002",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900003",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900004",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900005",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900006",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900007",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900008",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900009",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900010",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900011",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900012",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900013",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900014",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900015",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900016",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900017",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900018",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900019",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900020",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900021",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900022",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900023",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900024",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900025",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900026",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900027",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900028",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900029",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900030",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900031",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900032",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900033",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900034",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900035",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900036",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900037",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900038",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            },
+            {
+              "itemCode": "00900039",
+              "itemName": "Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | Đặc quyền bảo hành mở rộng [ưu đãi] {combo} | ",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000060": {},
+        "119100000000000000000062": {},
+        "119200000000000000000020": {
+          "orderCode": "119200000000000000000020",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "7",
+          "orderIdBase": "119100000000000000000020",
+          "payments": [],
+          "details": [
+            {
+              "itemCode": "KM-MOCK-1",
+              "itemName": "Quà tặng mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119200000000000000000021": {
+          "orderCode": "119200000000000000000021",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119100000000000000000021",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119200000000000000000022": {
+          "orderCode": "119200000000000000000022",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "7",
+          "orderIdBase": "119100000000000000000099",
+          "payments": [],
+          "details": [
+            {
+              "itemCode": "KM-MOCK-1",
+              "itemName": "Quà tặng mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119200000000000000000023": {},
+        "119200000000000000000025": {
+          "orderCode": "119200000000000000000025",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "7",
+          "orderIdBase": "119100000000000000000025",
+          "payments": [],
+          "details": [
+            {
+              "itemCode": "KM-MOCK-1",
+              "itemName": "Quà tặng mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119200000000000000000028": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"forbidden\",\"message\":\"mock\"},\"status\":403}"
+        },
+        "119200000000000000000029": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
         }
       },
       "annotations": {

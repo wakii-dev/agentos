@@ -144,10 +144,10 @@ def test_versions():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.34"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.40"
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1") == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.61.0"
+    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.62.1"
     assert NOTE not in json.dumps({d["as"]: d["expr"] for d in _w1_02_steps()["s04e_comment_text"]["params"]["derivations"]},
                                   ensure_ascii=False)
 
@@ -175,7 +175,9 @@ def _inc061_text(states: list[str]) -> dict:
               "rsa_code": "inDelivery", "car_phase": "progress", "car_status": "delivering"} for c, s in zip(codes, states)]
     return _derive_w1(steps["s03c_ticket_text"], {**text, "facts": facts, "mapped": mapped, "issue_key": "TADS-68356",
                                                    "monitor": "106123", "n_orders": len(states), "n_dropped": 0,
-                                                   "pl_in": None, "evidence_ref": "ref-1"})
+                                                   "pl_in": None, "evidence_ref": "ref-1",
+                                                   # #2795: s02i / s02j skipped ⇒ the optional refs resolve to None
+                                                   "rebook_lines": None, "hist_lines": None, "hist_ref": None})
 
 
 def test_fix_every_order_matching_still_goes_to_the_project():
@@ -183,14 +185,16 @@ def test_fix_every_order_matching_still_goes_to_the_project():
     assert (got["has_pl"], got["handoff_pl"], got["handoff_team"]) == (1, "PL1.1", "shipment")
     assert got["to_reply"] == 0 and got["reply_result"] is None and got["handoff_assignee"] is None
     assert got["ticket_note"].startswith("*Kết luận:* trạng thái giao hàng RSA hiện khớp nhà vận chuyển, nhưng lúc người "
-                                         "báo ghi nhận thì đang lệch ⇒ chuyển PL1.1, nhờ team Shipment kiểm tra nguyên "
-                                         "nhân lệch tại thời điểm báo.")
+                                         "báo ghi nhận thì đang lệch, nhờ team Shipment kiểm tra nguyên nhân lệch tại "
+                                         "thời điểm báo.")  # #2791: không còn «⇒ chuyển PL1.1»
     assert "không cần xử lý" not in got["ticket_note"] and got["mismatch_lines"] == []
 
 
 def test_a_mismatch_with_a_match_hands_both_over():
     got = _inc061_text(["carrier_mismatch", "carrier_match"])
-    assert got["n_mismatch"] == 1 and got["ticket_note"].startswith("*Kết luận:* lệch trạng thái giao hàng ở 1/2 đơn")
+    assert got["n_mismatch"] == 1 and got["ticket_note"].startswith("*Kết luận:* lệch trạng thái giao hàng ở 1/2 đơn, "
+                                                                    "nhờ team Shipment kiểm lại")
+    assert "⇒ chuyển" not in got["ticket_note"]  # #2791 (chị Ngân 08/12): câu kết luận không nêu «chuyển PL1.1»
     assert "Các đơn khớp không cần xử lý." not in got["ticket_note"]
     assert "Đơn hiện đã khớp: nhờ team kiểm tra thêm nguyên nhân lệch" in got["ticket_note"]
     assert len(got["mismatch_lines"]) == 1
@@ -204,8 +208,8 @@ def test_an_unreadable_order_still_goes_back_to_the_monitor_first():
 def test_inc061_versions_and_table():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_06_1")["version"] == frag["workflow"]["version"] == "2.8.0"
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_06_1")["version"] == frag["workflow"]["version"] == "2.9.0"
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.51.0"
+    assert table["version"] == "1.54.0"
     rule = next(r for r in _inc061_steps()["s03a_detect"]["params"]["rules"] if r["id"] == "carrier_match")
     assert "Bước 5: PL1.1, team Shipment" in rule["reason"] and "Bước 8" not in rule["reason"]

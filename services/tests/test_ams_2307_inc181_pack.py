@@ -1,4 +1,5 @@
-"""#2307 — wf_ams_inc_18_1 1.3.0 (spec ams-inc-18-1-aegis bản nháp 13; docs/ams-e2e-flow-standard.md).
+"""#2307 — wf_ams_inc_18_1 1.4.1 (spec ams-inc-18-1-aegis bản nháp 14, AD-39..AD-43;
+docs/ams-e2e-flow-standard.md).
 
 * Golden: ``wf_ams_inc_18_1.jsonl`` meets strict 1.0 on the fake engine; ``_broken`` fails.
 * §3 quy ước 1 (R-10, AD-25): the RSA ICT and POS reads act as the ticket's Monitor
@@ -6,6 +7,11 @@
   ticket stays on the owner's Jira credential (OQ-21); a Monitor without a session parks the run.
   nháp 13: the POS read is ``ict-order-read.getPosOrderStatus`` (API be-rsa-v2), chỉ orderCode;
   mã sai dạng chặn trước khi gọi (``code_pos_valid`` gate ⇒ ``order_code_rejected``).
+* nháp 14 (AD-39/OQ-37): ca khớp ``matched`` (mọi cặp canonical, gồm 2↔C/3↔T/5↔W/6↔D) đi s03g
+  → WF-W1-02 với pl_classify_only / reply_only / reply_to_testing = true, PL ICT1 chỉ phân loại,
+  assignee = Monitor của ticket; s03f → WF-W1-04 chỉ còn các ca không-lệch khác + ca lỗi.
+  AD-43/OQ-41: ``rsa_not_completed`` chỉ còn ``orderStatus = 1``; AD-41: 403 của chính hệ thống
+  nhận theo trường code/reason/upstream_code (không regex thuần trên chữ).
 * §4.2 (AD-27): the W1-02 card carries item_key / item_version / single_card / business_keys and
   only inputs W1-02 declares; §5.2 (AD-28): every W1-04 card keeps the status, greeting only for
   the requester turns.
@@ -32,9 +38,9 @@ WF = "wf_ams_inc_18_1"
 GOLDEN_DIR = Path(__file__).parent / "fixtures" / "workflow_golden"
 READS = ("s01_get_order_check_snapshot", "s02a_get_pos_order_status")
 G = "s00b_ticket_facts"
-W1_04_RUNS = ("need_code", "matched", "rsa_not_completed", "order_code_rejected", "lookup_error",
+W1_04_RUNS = ("need_code", "rsa_not_completed", "order_code_rejected", "lookup_error",
               "status_unmapped", "pos_status_conflict")
-W1_02_RUNS = ("pos_not_received", "pos_not_completed", "status_mismatch")
+W1_02_RUNS = ("matched", "pos_not_received", "pos_not_completed", "status_mismatch")
 REQUESTER_RUNS = ("need_code", "matched", "rsa_not_completed")
 
 
@@ -70,14 +76,17 @@ def test_golden_strict_and_broken_fails(tmp_path):
 
 def test_version_tables_and_servers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "1.3.0"
+    assert _wf(pack)["version"] == "1.4.2"
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"ams_w4_inc_18_1_conclusions", "ams_w4_status_map", "ams_w4_pos_status"} <= set(tables)
     # owner 2026-11-23: INC-18.1 has its own table; the shared one stays as on ci (no INC-18.1 row)
     assert not [r for r in tables["ams_w4_conclusions"]["rows"] if r["use_case"] == "INC-18.1"]
     rows = {r["conclusion"]: r for r in tables["ams_w4_inc_18_1_conclusions"]["rows"]}
     assert {c: (rows[c]["pl"], rows[c]["team"]) for c in W1_02_RUNS} == {
-        c: ("ICT1", "ict") for c in W1_02_RUNS}
+        **{c: ("ICT1", "ict") for c in W1_02_RUNS if c != "matched"},
+        # AD-39/OQ-37: matched carries pl=ICT1 for the W1-02 card's classify-only label but an
+        # empty team — the assignee is the Monitor (INC-02.2 sends assignee_team='' the same way)
+        "matched": ("ICT1", "")}
     assert all(rows[c]["requester_action"] for c in ("matched", "rsa_not_completed"))
     assert [r["code"] for r in tables["ams_w4_pos_status"]["rows"]] == list("NOFDSTWCA")
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
@@ -159,13 +168,23 @@ def test_a_monitor_without_a_session_parks_the_run_not_the_item(sid):
 def test_the_w1_02_card_follows_the_standard():
     params = _steps()["s03g_handoff"]["params"]
     assert params["target_workflow"] == "wf_ams_w1_02"
-    assert params["business_keys"] == ["assignee_team", "pl", "monitor"]
+    # AD-39/nháp 14: the standard 8 business keys of the no-error chain (INC-02.2 1.3.0 shape)
+    assert params["business_keys"] == ["assignee_team", "pl", "pl_classify_only", "monitor",
+                                       "ticket_note", "reply_only", "reply_to_testing", "reply_text"]
     assert params.get("item_key") == "${issue_key}:conclusion"
     assert params.get("item_version") == "${s00a_jira_get_issue.updated?}"
     assert params.get("single_card") is True
     sent = params["handoff_inputs"]
     assert sent.get("monitor") == "${s00a_jira_get_issue.monitor_name?}"
-    assert {"evidence_ref", "evidence_filename", "ticket_note", "assignee_team", "pl"} <= set(sent)
+    assert sent.get("assignee") == "${s03e_ticket_text.rows_derived.0.handoff_assignee}"
+    # P0 (E2E 1.4.1 Ca 3): handoff_assignee must read the Jira USERNAME — .monitor is the
+    # displayName, .monitor_name the username (s03e.monitor_user was wired to .monitor? first,
+    # W1-02's jira_update_issue then answered HTTP 400 «User does not exist»).
+    ins = _steps()["s03e_ticket_text"]["inputs"]["rows"][0]
+    assert ins["monitor_user"] == "${s00a_jira_get_issue.monitor_name?}"
+    assert "col['monitor_user']" in _derivation(_steps()["s03e_ticket_text"], "handoff_assignee")
+    assert {"evidence_ref", "evidence_filename", "ticket_note", "assignee_team", "pl",
+            "pl_classify_only", "reply_only", "reply_to_testing", "reply_text"} <= set(sent)
     assert "evidence_files" not in sent  # §4.2: one image ⇒ evidence_ref / evidence_filename
     w1 = load_pack("ams-w1-ticket-coordination")
     w102 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
@@ -200,7 +219,7 @@ def test_the_w1_04_cards_keep_the_status_and_greet_only_the_requester(tmp_path):
             assert text["reply_greeting"] == "", cid
         by_conclusion.setdefault(cid, set()).update(cards)
     assert by_conclusion["pos_not_received"] == {"s03g_handoff"}
-    assert by_conclusion["matched"] == {"s03f_reply_handoff"}
+    assert by_conclusion["matched"] == {"s03g_handoff"}  # AD-39: khớp → W1-02 → W1-04 → 3. Testing
     assert by_conclusion["pos_status_conflict"] == {"s03f_reply_handoff"}  # OQ-35: Monitor kiểm tay
     assert by_conclusion["ticket_unreadable"] == set() and by_conclusion["no_monitor"] == set()
 

@@ -1,5 +1,18 @@
 {
   "_comment": [
+    "#2824 (2026-12-08, AMS VADS-35232: RSA lưu mã LC Vaccine dạng LCV675385): ams_required_fields 1.18.0 — dòng SR-18.1 · lcv_code nhận «LP<số>» hoặc «LCV<số>», không giới hạn số chữ số; wf_ams_sr_18_1 2.2.0 tra RSA bằng đúng mã ticket ghi (bỏ đổi LCV→LP của #2806). Cùng MR: câu hỏi lại của SR-18.1 theo AMS duyệt (ams_required_fields 1.19.0) và ams_ask_styles 1.2.0 + SR-18.1 «dear» (mở đầu «Dear anh/chị [reporter], …»). W1-01 1.106.0 chỉ để đọc bảng mới.",
+    "#2762 (2026-12-08, chủ chốt OQ-I): ams_use_case_keywords 1.41.0 thêm 1 dòng SR-13.1 (trọng số 1): ticket nêu noti / notification / thông báo đẩy / thông báo trên app / «nhận push» tự vào SR-13.1 (trước đây chỉ khớp SMS / ZNS / OTP); «push đơn / lại / lên / code» không khớp. Chỉ thêm dòng, không đổi logic W1; W1-01 1.105.0.",
+    "#2762 (SR-13.1, chủ dự án chốt 2026-12-07): W1-01 1.105.0, ams_use_case_fields 1.46.0 (ci 87e19bd7e có W1-01 1.104.5, fields 1.45.0, keywords 1.40.3) — thêm dòng TADS · SR-13.1 (pl/epic/assignee rỗng, monitor_only true, monitor_ams_required false), như VADS · INC-11.1 / VADS · SR-14.1. Trước đó SR-13.1 có route mà không có dòng ⇒ W1-01 gửi W1-02 lượt PL thường với PL rỗng («chưa có cấu hình PL/Epic»), không phải lượt chỉ gắn Monitor. PL2.2 / PL2.3 + epic TADS-2424 + Assignee gắn sau kết luận bởi wf_ams_sr_13_1 2.4.0 (ams_w2_conclusions 1.52.0). VADS giữ như cũ (không dòng). Số 1.105.0 / 1.46.0 / keywords 1.41.0 đứng sau 1.104.5 / 1.45.0 / 1.40.3 của ci.",
+    "#2757 (SR-09.1 Phân quyền IAM, spec ams-sr-09-1 Stage 1 lane B, theo sheet AMS bước 2.1): W1-01 1.104.5 (trên ci 1.104.3) — ba bảng đổi, chỉ dữ liệu, không đổi bước nào. ams_required_fields 1.17.2 (trên ci 1.17.1) bỏ bốn dòng cũ của SR-09.1 (target_user, requested_role, approval_confirmation, requested_scope: pattern rỗng, chỉ khớp khi bộ trích điền sẵn) và thêm năm dòng theo sheet, đòi đủ cả năm: system (link http/https HOẶC ảnh; một dòng không diễn đạt được «chữ HOẶC ảnh đính kèm» vì skill kiểm chỉ đọc ảnh ở dòng source image_attachment và các dòng cùng use case đòi đủ, nên dòng này đọc chữ: URL, tên tệp ảnh chèn trong mô tả, hoặc nhắc tới ảnh / clip), inside_code (mã Inside 4–6 chữ số đi sau nhãn inside / user / nv / nhân viên / mã nv, để không nhầm mã chức danh), email (đuôi @fpt.com), job_title (chức danh kèm mã 5 số hoặc «chức danh: …»), purpose (có từ nêu mục đích / lý do). ams_use_case_keywords 1.40.3 (trên ci 1.40.1) viết lại bốn dòng SR-09.1 theo chữ không dấu (phân quyền, check / kiểm tra quyền, IAM; mẫu viết dạng lớp ký tự [aâ] để khớp cả ticket có dấu lẫn không dấu vì skill chỉ gập dấu khi cả ticket không dấu). ams_use_case_fields 1.45.0 (trên ci 1.44.0) thêm ba dòng SR-09.1 (TADS PL2.1 / TADS-2521, FADS PL8. Hệ thống khác / FADS-815, VADS Vaccine / VADS-604; assignee = monitor, monitor_only true như SR-04.2: lượt quét đầu chỉ gắn Monitor, PL / Epic / Assignee ghi một lần lúc kết luận). ams_use_case_routes không đổi. W1-02 1.62.1 (trên ci 1.62.0): chỉ nâng version vì W1-02 đọc ba bảng PL. Bảng PL 8.ICT: ams_assignee_by_pl 1.7.0 (trên ci 1.6.0), ams_pl_tenant 1.2.0, ams_pl_chain 1.2.0 (trên ci 1.1.0), thêm dòng FADS · «8.ICT - Hệ thống khác» (assignee rỗng).",
+    "#2583 bổ sung OQ-9 (owner 08/12): ams_use_case_keywords 1.40.1, W1-01 1.104.3 — vé «nộp tiền» (FADS-51242/51426 bắt «mã GD NCC») KHÔNG được vào SR-12.1: 5 luật SR-12.1 thêm none_of «nộp tiền» ⇒ vé nộp-tiền-thật rơi về «—»/hoà cho AMS chọn, không vào UC nào khác.",
+    "#2583 (2026-12-08, spec ams-w1-01-keyword-fix nháp 7c, review !1163): ams_use_case_keywords 1.40.0 (trên ci 1.39.0/#2806), W1-01 1.104.2 (trên ci 1.104.1/#2814) — siết từ khoá theo spec: xoá luật «nộp tiền ngân hàng» INC-12.2/12.4 (OQ-9), «hoàn tất đơn» hạ 0.25 cho INC-07.1/08.1/14.1 (OQ-3), chặn các luật 0.25 lộ (SR-04.1, INC-02.1 «Web/App FPT Shop», INC-01.1 «thẻ»/«voucher», SR-09.1 «role», SR-17.1 «shop»+khu-vực), UC mới INC-04.1/04.2/06.1/14.1, «đẩy LSTC lên» → SR-11.1, INC-18.1 combo RSA/POS; giữ dòng SR-18.1 «gỡ…khỏi» mới của #2806 (VADS-35223) và INC-02.3 product_ref của #2814. Sửa 5 pattern «A|(?i)B» chết trong re. Chi tiết: docs/specs/ams-w1-01-keyword-fix.html.",
+    "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): W1-01 1.104.1 (trên ci 1.103.1), ams_required_fields 1.17.1 (trên ci 1.16.0) — INC-02.3 product_ref nhận thêm link fptshop có ≥ 2 đoạn đường dẫn (/danh-mục/sản-phẩm, có hay không ?sku=) và «sku <6-12 số>» ở BẤT KỲ đâu trong ticket (trang chủ, category 1 đoạn vẫn hỏi lại; collection / landing 2 đoạn để INC-02.3 hỏi API — chờ AMS chốt nhánh trang không phải sản phẩm; mẫu giữ ≤ 200 ký tự — regex_match trả false với mẫu dài hơn) (trước: chỉ trong dòng «Tên/mã sản phẩm», nên ticket dán link sản phẩm ở đầu mô tả bị hỏi lại). Dòng «Tên/mã sản phẩm» vẫn khớp như cũ. Link không kèm SKU (trang chủ, collection, category…) vẫn hỏi lại, chờ AMS chốt. Cùng đợt wf_ams_inc_02_3 1.11.0 đọc đúng chỗ đó (s00c_product_ref). Không đổi bước nào của W1-01.",
+    "#2746 (2026-12-08, góp ý E2E VADS-35211): W1-02 1.62.0 — thêm đầu vào handoff_only boolean skip_chain (mặc định false): true ⇒ s02e_transform bỏ ghi trường Chuỗi (customfield_11408) và không sinh ghi chú thiếu ánh xạ Chuỗi (SR-01.2 bật true để bỏ «Chuỗi: Digital Space» mà không ảnh hưởng các use case VADS khác). Trống / false ⇒ giữ nguyên như cũ.",
+    "#2806 (2026-12-08, AMS VADS-35223 «Gỡ <mã TCQG> ra khỏi LCV004675385» route nhầm SR-17.1): ams_use_case_keywords 1.39.0 (trên ci 1.38.0), ams_required_fields 1.16.0 (dòng SR-18.1 · lcv_code nhận cả «LCV<số>», LCV = mã LC Vaccine) — dòng VADS · SR-18.1 «gỡ [mã] [TCQG] <15 số> (ra) khỏi» không còn đòi mã LP đi sau. W1-01 1.103.0 (trên ci 1.102.0) chỉ để đọc bảng mới.",
+    "#2803 (2026-12-08, mentor test FADS-53247 / 53248 / 53257; spec ams-inc-02-3-aegis AD-33): W1-01 1.102.0 (trên ci 1.101.1), ams_use_case_keywords 1.40.3 (trên ci 1.40.1), ams_use_case_fields 1.45.0 (trên ci 1.44.0) — (1) hết hoà điểm «mơ hồ INC-02.1 / SR-17.1» ở mọi ticket FADS: SR-17.1 «shop» chỉ khớp nguyên chữ ((?<![a-z0-9])shop, không khớp bên trong «FPTShop» / «fptshop.com.vn»); INC-02.1 «FPTShop» (AD-14) chỉ tính khi đi kèm giỏ hàng / thanh toán / khuyến mãi / KM. (2) INC-02.3 thêm 7 dòng UI chung (FADS, trọng số 1, none_of «thông số»): UI, icon, chồng chéo / đè lên, nhảy xuống / lên / dòng, tràn khung / màn / viền, bị méo / mờ / che khuất, sai vị trí. (3) ams_use_case_fields thêm FADS · INC-02.3 monitor_only = true (như INC-02.1 / INC-02.2, quy ước 07/12 của #2641): lượt quét / hỏi lại chỉ gắn Monitor và W1-02 ghi Assignee = Monitor (s02e_transform.assignee_final), không gắn PL, không chuyển trạng thái; PL ICT2.1 + người phụ trách theo PL do W1-02 gắn sau kết luận. Trước đó không có dòng ⇒ FADS-53248 hỏi lại mà không có Assignee. Quét 1056 nội dung ticket golden trước/sau: 0 ticket đổi quy trình. Không đổi bước nào của W1-01.",
+    "#2805 (2026-12-08, vận hành VADS-35171, chủ dự án duyệt câu): ams_required_fields 1.15.1 — câu hỏi lại của dòng INC-11.1 / media đổi từ «thiếu ảnh hoặc đoạn phim ghi lại sự cố» sang «thiếu hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán, ví dụ Pay_Core.xxxxx)». Không đổi mẫu, bước hay logic; posted_before so nguyên văn nên ticket đã bị hỏi câu cũ mà vẫn thiếu ảnh nhận thêm một câu mới lúc deploy (như #2663). Kiểm nội dung ảnh là #2700. W1-01 1.101.1 chỉ để đọc bảng mới.",
+    "#2793 (2026-12-08, góp ý AMS VADS-35208): ams_required_fields 1.15.0 — câu hỏi lại ảnh của SR-18.1 hỏi đúng «ảnh chụp màn hình mã khách trên RSA và mã TCQG» thay câu chung. W1-01 1.101.0 chỉ để đọc bảng mới.",
+    "#2618 (2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135, ca gốc FADS-53225 «[INC-12.01] …thẻ nạp…» degraded): W1-01 1.100.4 (1.100.1 trước khi ghép ci; 1.100.2 khi ghép ci vì ci đã lên 1.99.1 ở #2755; 1.100.3 khi ghim route 1.2.2; 1.100.4 khi ghép ci lần hai vì ci lên 1.99.2 ở #2641) — s07a_project_key ghim ams_use_case_route 1.2.2 + input mới route_keys (${table.ams_use_case_routes}). Nhận nhóm use case từ mã trên ticket trước (INC-12.01 / INC-12.1 / INC 12 / [INC-12] / inc_12.1), chỉ chấm từ khoá của nhóm đó; từ khoá thắng mã trong nhóm (mã ghi vào route_note); từ khoá không chọn được thì dùng mã đã chuẩn hoá nếu có trong bảng quy trình (so cả khoá SR-24.01); mã không ra nhóm (E2E-1, XYZ) ⇒ chấm toàn bảng + ghi chú; mã kèm phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do «mơ hồ giữa A / B»; nhóm không có use case nào chọn được ⇒ AMS chọn với lý do «đã nhận nhóm X nhưng chưa xác định được use case con». Ticket không ghi mã giữ nguyên chấm toàn bảng. Hệ quả golden: VADS-95006 (mã SR-02.1, nội dung «check thao tác đơn») từ degrade sang bàn giao wf_ams_sr_02_1_vac theo từ khoá nhóm. Review MR !1137 (1.100.0 / route 1.2.0 chỉ có trên nhánh, chưa lên ci ⇒ 1.100.1 / route 1.2.1, rồi 1.100.2 khi ghép ci): s03b_ask_reasons.inputs.route_note đọc cột mới route_note_requester của skill — chữ hỏi requester (ask_body ⇒ s05a_ask_text.body ⇒ comment Jira) chỉ còn nối câu «Chưa chọn được quy trình …» như 1.99.0, KHÔNG nối ghi chú về mã («Ticket ghi mã … — theo nội dung», «mã kèm phần dư», «mã không đọc được»); ghi chú đó chỉ cho AMS / Monitor ở thẻ duyệt s04_approval và nhật ký lượt (s07a route_note). Nhờ vậy ticket đã hỏi ở 1.99.0 không bị hỏi lần hai (posted_before so cùng một chữ). Skill 1.2.1 còn: nhóm và mã dự phòng lấy từ cùng một token, chặn chữ số thứ ba, hậu tố chỉ giữ khi khớp khoá bảng, mã chỉ có khoảng trắng = không ghi mã. Quyết định owner 07/12 (route 1.2.2): vẫn nhận số 0 đứng đầu («INC-012.1» ⇒ nhóm INC-12, «SR-24.001» ⇒ SR-24.01), vẫn chặn chữ số thứ ba khác 0 («INC-123.1»); hậu tố lạ / token hỏng đứng trước giữ như 1.2.1.",
     "#2774 (2026-12-07, góp ý vận hành TADS-68366): W1-02 1.61.0 — comment Jira không còn dòng «Kết luận không cần chuyển đội dự án: …» / «Kết luận này chưa giao PL/đội…» (s04e_comment_text.comment_body chỉ nối uc_note khi lượt không ra kết luận; s05cz_actor.override_comment = base_body, post_uc_note chỉ còn để đọc trên AgentOS). Ghi chú vẫn hiện trên thẻ duyệt. Không đổi Assignee / trạng thái.",
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
     "#2764 (2026-12-07, FADS-53195 / FADS-53202 «Lỗi sai giao diện web FPTShop - Sai kích thước banner»; spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 (trên ci 1.98.0), ams_use_case_keywords 1.37.0 (trên ci 1.36.0) — INC-02.3 thêm một dòng FADS trọng số 1: «sai giao diện» / «sai kích thước» (có/không dấu), none_of «thông số» như các dòng INC-02.3 khác (AD-26). Trước đó ticket chỉ khớp hai dòng 0.25: INC-02.1 «FPTShop» và SR-17.1 «shop» (không có ranh giới từ nên khớp «shop» bên trong «FPTShop») ⇒ hoà điểm, W1-01 «mơ hồ INC-02.1 / SR-17.1», không chọn được quy trình (run_2f4577b459a34e12). Hai dòng 0.25 đó GIỮ NGUYÊN: sửa riêng «shop» làm 6 ticket mẫu INC-02.2 đang hoà (AMS chọn tay) thành INC-02.1 sai (dòng «FPTShop» một mình đủ thắng, AD-14 của INC-02.1) — để chủ SR-17.1 / INC-02.1 sửa cùng nhau (issue riêng). Không đổi bước nào của W1-01.",
@@ -416,7 +429,7 @@
           "use_case": "SR-03.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_sr_03_1",
-          "concludes": false
+          "concludes": true
         },
         {
           "use_case": "SR-13.1",
@@ -683,11 +696,11 @@
           "concludes": true
         }
       ],
-      "version": "1.20.0"
+      "version": "1.21.0"
     },
     {
       "name": "ams_ask_styles",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Kiểu câu hỏi lại requester của W1-01 theo use case (#2497). ask_style = 'dear' ⇒ «Dear anh/chị [~reporter], <mục cần bổ sung>.»; ask_style = 'dear_ams' ⇒ «Dear [~reporter], AMS đã tiếp nhận ticket … bổ sung/làm rõ: …»; use case không có dòng ⇒ khuôn chung «[~reporter] AMS đã tiếp nhận ticket … nhờ anh/chị bổ sung/làm rõ: …». Sửa ở Bảng tra cứu rồi phát hành lại W1-01.",
       "columns": [
         {
@@ -702,6 +715,10 @@
       "rows": [
         {
           "use_case": "SR-04.2",
+          "ask_style": "dear"
+        },
+        {
+          "use_case": "SR-18.1",
           "ask_style": "dear"
         },
         {
@@ -896,6 +913,12 @@
         },
         {
           "assignee": "",
+          "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
+          "pl": "8.ICT - Hệ thống khác",
+          "project": "FADS"
+        },
+        {
+          "assignee": "",
           "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
           "pl": "Vaccine",
           "project": "VADS"
@@ -955,7 +978,7 @@
           "project": "ADS247"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -1051,6 +1074,11 @@
           "tenant": "fptshop"
         },
         {
+          "pl": "8.ICT - Hệ thống khác",
+          "project": "FADS",
+          "tenant": "fptshop"
+        },
+        {
           "pl": "ICT2.1",
           "project": "FADS",
           "tenant": "fptshop"
@@ -1111,7 +1139,7 @@
           "tenant": "long_chau"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
@@ -1208,6 +1236,11 @@
         },
         {
           "chain": "",
+          "pl": "8.ICT - Hệ thống khác",
+          "project": "FADS"
+        },
+        {
+          "chain": "",
           "pl": "ICT2.1",
           "project": "FADS"
         },
@@ -1267,7 +1300,7 @@
           "project": "ADS247"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
@@ -1404,9 +1437,15 @@
           "assignee_role": "Dev phụ trách PTT/BApp – VADS",
           "project": "VADS",
           "team": "ptt_bapp"
+        },
+        {
+          "assignee": "AnhLND4",
+          "assignee_role": "Phụ trách Data vaccine/Report (GORIC) – VADS",
+          "project": "VADS",
+          "team": "goric"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -1594,34 +1633,7 @@
         {
           "use_case": "INC-07.1",
           "all_of": [
-            "(?i)hoàn\\ tất\\ đơn"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-07.1",
-          "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-08.1",
-          "all_of": [
-            "(?i)đã\\ được\\ ghi\\ nhận\\ thanh\\ toán\\ bằng\\ Phương\\ thức\\ đã\\ chọn"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-08.1",
-          "all_of": [
-            "(?i)hoàn\\ tất\\ đơn"
           ],
           "none_of": [],
           "weight": 1,
@@ -1709,24 +1721,6 @@
           "none_of": [],
           "weight": 1,
           "project": "VADS"
-        },
-        {
-          "use_case": "INC-14.1",
-          "all_of": [
-            "(?i)Thanh\\ toán\\ không\\ thành\\ công!\\ Vui\\ lòng\\ thử\\ lại"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-14.1",
-          "all_of": [
-            "(?i)hoàn\\ tất\\ đơn"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
         },
         {
           "use_case": "INC-24.1",
@@ -2200,33 +2194,6 @@
           "project": "FADS"
         },
         {
-          "use_case": "SR-03.1",
-          "all_of": [
-            "(?i)\\bINC\\b"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
-          "use_case": "SR-03.1",
-          "all_of": [
-            "(?i)điểm\\ thưởng"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-03.1",
-          "all_of": [
-            "(?i)incentive\\ nhân\\ viên"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
           "use_case": "SR-13.1",
           "all_of": [
             "(?i)SMS"
@@ -2282,6 +2249,15 @@
           "project": ""
         },
         {
+          "use_case": "SR-13.1",
+          "all_of": [
+            "(?i)(?<![a-z0-9])(noti|notification|thông\\s+báo\\s+đẩy|push\\s+(thông\\s+báo|app)|app\\s+push|(nhận|thấy|có)\\s+push(?!\\s+(đơn|lại|lên|code))|thông\\s+báo\\s+(trên\\s+|của\\s+)?(app|ứng\\s+dụng))(?![a-z0-9])"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)thiếu\\ phiếu\\ thu"
@@ -2329,28 +2305,10 @@
         {
           "use_case": "INC-01.1",
           "all_of": [
-            "(?i)thẻ"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
-          "use_case": "INC-01.1",
-          "all_of": [
             "(?i)ví\\ điện\\ tử"
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-01.1",
-          "all_of": [
-            "(?i)voucher"
-          ],
-          "none_of": [],
-          "weight": 0.25,
           "project": ""
         },
         {
@@ -2409,62 +2367,6 @@
           "project": ""
         },
         {
-          "use_case": "INC-12.1",
-          "all_of": [
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
-          ],
-          "weight": 2,
-          "project": ""
-        },
-        {
-          "use_case": "INC-12.1",
-          "all_of": [
-            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
-            "(?i)(?:chưa|không|\\bk)\\s+(?:(?:tự\\s+động\\s+)?hoàn\\s+tất|gửi(?:\\s+được)?\\s+(?:mã|key(?:onl{1,2}ine|onine)?)\\b)|đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|update\\b|cập\\s+nhật)",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch|\\b(?:smart|car|remote)\\s+key\\b|\\bkey\\s+(?:fob|chain|ring|holder|cover|case|api|rebate|tiền\\s+về)\\b|(?:chìa|móc)\\s+kh[óo]a",
-            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn|sai\\s*(?:s[đd]t|số\\s*điện\\s*thoại)|(?:gửi\\s+lại|xin(?:\\s+lại)?)\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b|gửi\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b\\s+lại",
-            "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
-          ],
-          "weight": 2,
-          "project": ""
-        },
-        {
-          "use_case": "INC-12.1",
-          "all_of": [
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
-            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
-          ],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-12.1",
-          "all_of": [
-            "(?i)Đang\\s+xử\\s+lý|chưa\\s+trả\\s+kết\\s+quả",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
-            "(?i)thu\\s+hộ|(?:nộp|nạp)\\s+tiền\\s+(?:tài\\s+khoản\\s+)?(?:ngân\\s+hàng|\\bvcb\\b)|(?:giao\\s+dịch|phiếu)\\s+nộp\\s+tiền",
-            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
-          ],
-          "weight": 1,
-          "project": ""
-        },
-        {
           "use_case": "INC-12.3",
           "all_of": [
             "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
@@ -2519,72 +2421,6 @@
           ],
           "weight": 1,
           "project": ""
-        },
-        {
-          "use_case": "INC-12.2",
-          "all_of": [
-            "(?i)(?:nộp|nạp)\\s+tiền\\s+(?:tài\\s+khoản\\s+)?(?:ngân\\s+hàng|\\bvcb\\b)|(?:giao\\s+dịch|phiếu)\\s+nộp\\s+tiền",
-            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)thu\\s+hộ",
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
-            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
-          ],
-          "weight": 2,
-          "project": "FADS"
-        },
-        {
-          "use_case": "INC-12.2",
-          "all_of": [
-            "(?i)thu\\s+hộ",
-            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
-            "(?i)(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
-            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
-          ],
-          "weight": 2,
-          "project": "FADS"
-        },
-        {
-          "use_case": "INC-12.2",
-          "all_of": [
-            "(?i)thu\\s+hộ",
-            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
-            "(?is)^(?!.*(?:(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)))",
-            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
-          ],
-          "none_of": [
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
-            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)",
-            "(?i)thu\\s+hộ[^\\n.,;]{0,35}(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)",
-            "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
-          ],
-          "weight": 2,
-          "project": "FADS"
-        },
-        {
-          "use_case": "INC-12.4",
-          "all_of": [
-            "(?i)(?:nộp|nạp)\\s+tiền\\s+(?:tài\\s+khoản\\s+)?(?:ngân\\s+hàng|\\bvcb\\b)|(?:giao\\s+dịch|phiếu)\\s+nộp\\s+tiền",
-            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
-            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
-          ],
-          "none_of": [
-            "(?i)thu\\s+hộ",
-            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
-            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
-            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
-          ],
-          "weight": 2,
-          "project": "FADS"
         },
         {
           "use_case": "INC-12.4",
@@ -2756,33 +2592,6 @@
           "project": ""
         },
         {
-          "use_case": "INC-18.1",
-          "all_of": [
-            "(?i)lệch\\ trạng\\ thái\\ đơn"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-18.1",
-          "all_of": [
-            "(?i)RSA"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
-          "use_case": "INC-18.1",
-          "all_of": [
-            "(?i)\\bPOS\\b"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
           "use_case": "SR-01.1",
           "all_of": [
             "(?i)mã\\ TCQG"
@@ -2894,24 +2703,6 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-04.1",
-          "all_of": [
-            "(?i)khiếu\\ nại"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-04.1",
-          "all_of": [
-            "(?i)SĐT"
-          ],
-          "none_of": [],
-          "weight": 0.25,
           "project": ""
         },
         {
@@ -3120,15 +2911,6 @@
         {
           "use_case": "SR-18.1",
           "all_of": [
-            "(?i)cập\\ nhật\\ mũi\\ tiêm"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-18.1",
-          "all_of": [
             "(?i)gỡ\\ mã\\ (?:\\S+\\ ){0,3}trên\\ profile"
           ],
           "none_of": [],
@@ -3156,16 +2938,7 @@
         {
           "use_case": "SR-18.1",
           "all_of": [
-            "(?i)đẩy\\ (?:\\S+\\ ){0,2}LSTC\\ lên"
-          ],
-          "none_of": [],
-          "weight": 3,
-          "project": "VADS"
-        },
-        {
-          "use_case": "SR-18.1",
-          "all_of": [
-            "(?i)\\bgỡ\\ (?:mã\\ )?(?:TCQG\\ )?\\d{15}\\ (?:ra\\ )?khỏi\\ (?:profile\\ )?(?:mã\\ )?LP\\d{7,18}"
+            "(?i)\\bgỡ\\ (?:mã\\ )?(?:TCQG\\ )?\\d{15}\\ (?:ra\\ )?khỏi\\b"
           ],
           "none_of": [],
           "weight": 3,
@@ -3305,15 +3078,6 @@
         {
           "use_case": "SR-05.1",
           "all_of": [
-            "(?i)mã\\ shop"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-05.1",
-          "all_of": [
             "(?i)KSNH"
           ],
           "none_of": [],
@@ -3341,19 +3105,35 @@
         {
           "use_case": "SR-09.1",
           "all_of": [
-            "(?i)phân\\ quyền\\ IAM"
+            "(?i)ph[aâ]n\\ quy[eề]n"
           ],
-          "none_of": [],
-          "weight": 1,
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
+          "weight": 3,
           "project": ""
         },
         {
           "use_case": "SR-09.1",
           "all_of": [
-            "(?i)role"
+            "(?i)(?:check|ki[eể]m\\ tra)\\ (?:l[aạ]i\\ )?quy[eề]n"
           ],
-          "none_of": [],
-          "weight": 0.25,
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
+          "weight": 3,
+          "project": ""
+        },
+        {
+          "use_case": "SR-09.1",
+          "all_of": [
+            "(?i)ph[aâ]n\\s*quy[eề]n|c[aấ]p\\s*quy[eề]n|quy[eề]n\\s+truy\\s*c[aậ]p",
+            "(?i)\\bIAM\\b"
+          ],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
+          "weight": 3,
           "project": ""
         },
         {
@@ -3361,7 +3141,9 @@
           "all_of": [
             "(?i)permission"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
           "weight": 0.25,
           "project": ""
         },
@@ -3424,7 +3206,9 @@
           "all_of": [
             "(?i)NCC"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)nộp\\s+tiền"
+          ],
           "weight": 1,
           "project": ""
         },
@@ -3433,7 +3217,9 @@
           "all_of": [
             "(?i)\\bPO\\b"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)nộp\\s+tiền"
+          ],
           "weight": 0.25,
           "project": ""
         },
@@ -3442,7 +3228,9 @@
           "all_of": [
             "(?i)phân\\ quyền\\ nhãn"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)nộp\\s+tiền"
+          ],
           "weight": 1,
           "project": ""
         },
@@ -3451,7 +3239,9 @@
           "all_of": [
             "(?i)Outside"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)nộp\\s+tiền"
+          ],
           "weight": 1,
           "project": ""
         },
@@ -3460,7 +3250,9 @@
           "all_of": [
             "(?i)MRP"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)nộp\\s+tiền"
+          ],
           "weight": 1,
           "project": ""
         },
@@ -3480,15 +3272,6 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-17.1",
-          "all_of": [
-            "(?i)shop"
-          ],
-          "none_of": [],
-          "weight": 0.25,
           "project": ""
         },
         {
@@ -3517,16 +3300,6 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-09.1",
-          "all_of": [
-            "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
-            "(?i)\\bIAM\\b"
-          ],
-          "none_of": [],
-          "weight": 3,
           "project": ""
         },
         {
@@ -3657,6 +3430,83 @@
           "use_case": "INC-02.3",
           "all_of": [
             "(?i)sai\\ (giao\\ di[ệe]n|k[íi]ch\\ th[ưu][ớo]c)"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)\\bUI\\b"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)\\bicons?\\b"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)(ch[ồo]ng\\ (ch[ée]o|l[êe]n|đ[èe])|đ[èe]\\ l[êe]n|b[ịi]\\ đ[èe])"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)nh[ảa]y\\ (xu[ốo]ng|l[êe]n|d[òo]ng|ra)"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)tr[àa]n\\ (khung|m[àa]n|vi[ềe]n|ra\\ ngo[àa]i)"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)b[ịi]\\ (m[ée]o|m[ờ]|che\\ khu?[ấa]t)\\b"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)sai\\ v[ịi]\\ tr[íi]"
           ],
           "none_of": [
             "(?i)th[ôo]ng\\ s[ốo]"
@@ -3810,15 +3660,6 @@
           "project": "FADS"
         },
         {
-          "use_case": "INC-02.1",
-          "all_of": [
-            "(?i)Web/App\\ FPTShop|\\bFPTShop\\b"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": "FADS"
-        },
-        {
           "use_case": "SR-06.1",
           "all_of": [
             "(?i)xuất\\ data|trích\\ xuất\\ dữ\\ liệu"
@@ -3947,9 +3788,570 @@
           ],
           "weight": 2,
           "project": "FADS"
+        },
+        {
+          "use_case": "INC-07.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "INC-08.1",
+          "all_of": [
+            "(?i)đã\\s*(được\\s*)?ghi\\s+nhận[^\\n.]{0,30}thanh\\s+toán"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "INC-08.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "\\bINC\\b"
+          ],
+          "none_of": [
+            "(?i)inc\\s*(giao|lắp|hàng|đơn)"
+          ],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)thẻ"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+(VIP|thành\\s+viên|member|tích\\s+điểm|quà\\s+tặng)|(?:thiếu|gửi|nhận|mua|bán|hỏng|sai\\s+mã|lỗi\\s+mã|chưa\\s+(?:có|nhận))[^\\n.]{0,15}thẻ"
+          ],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)voucher"
+          ],
+          "none_of": [
+            "(?i)voucher\\s+gốc|voucher[^\\n.]{0,20}đã\\s+(?:sử\\s+)?dụng|(?:kiểm\\s+tra|tra\\s+cứu|cấp\\s+thông\\s+tin|truy\\s+vấn)[^\\n.]{0,20}(mã\\s+)?voucher\\s+gốc"
+          ],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
+          ],
+          "none_of": [
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
+            "(?is)^(?!.*(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b))"
+          ],
+          "none_of": [
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:chưa|không|\\bk)\\s+(?:(?:tự\\s+động\\s+)?hoàn\\s+tất|gửi(?:\\s+được)?\\s+(?:mã|key(?:onl{1,2}ine|onine)?)\\b)|đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|update\\b|cập\\s+nhật)",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch|\\b(?:smart|car|remote)\\s+key\\b|\\bkey\\s+(?:fob|chain|ring|holder|cover|case|api|rebate|tiền\\s+về)\\b|(?:chìa|móc)\\s+kh[óo]a",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn|sai\\s*(?:s[đd]t|số\\s*điện\\s*thoại)|(?:gửi\\s+lại|xin(?:\\s+lại)?)\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b|gửi\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b\\s+lại",
+            "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:chưa|không|\\bk)\\s+(?:(?:tự\\s+động\\s+)?hoàn\\s+tất|gửi(?:\\s+được)?\\s+(?:mã|key(?:onl{1,2}ine|onine)?)\\b)|đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|update\\b|cập\\s+nhật)",
+            "(?is)^(?!.*(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch|\\b(?:smart|car|remote)\\s+key\\b|\\bkey\\s+(?:fob|chain|ring|holder|cover|case|api|rebate|tiền\\s+về)\\b|(?:chìa|móc)\\s+kh[óo]a",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn|sai\\s*(?:s[đd]t|số\\s*điện\\s*thoại)|(?:gửi\\s+lại|xin(?:\\s+lại)?)\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b|gửi\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b\\s+lại",
+            "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))",
+            "(?is)^(?!.*(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b))"
+          ],
+          "none_of": [
+            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)Đang\\s+xử\\s+lý|chưa\\s+trả\\s+kết\\s+quả",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))",
+            "(?is)^(?!.*(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)thu\\s+hộ|(?:nộp|nạp)\\s+tiền\\s+(?:tài\\s+khoản\\s+)?(?:ngân\\s+hàng|\\bvcb\\b)|(?:giao\\s+dịch|phiếu)\\s+nộp\\s+tiền",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
+            "(?i)(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b)"
+          ],
+          "none_of": [
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:chưa|không|\\bk)\\s+(?:(?:tự\\s+động\\s+)?hoàn\\s+tất|gửi(?:\\s+được)?\\s+(?:mã|key(?:onl{1,2}ine|onine)?)\\b)|đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|update\\b|cập\\s+nhật)",
+            "(?i)(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b)"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch|\\b(?:smart|car|remote)\\s+key\\b|\\bkey\\s+(?:fob|chain|ring|holder|cover|case|api|rebate|tiền\\s+về)\\b|(?:chìa|móc)\\s+kh[óo]a",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn|sai\\s*(?:s[đd]t|số\\s*điện\\s*thoại)|(?:gửi\\s+lại|xin(?:\\s+lại)?)\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b|gửi\\s+(?:mã\\s+)?key(?:onl{0,2}ine)?\\b\\s+lại",
+            "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
+          ],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b)"
+          ],
+          "none_of": [
+            "(?i)đang\\s+xử\\s+lý|\\bpending\\b|chưa\\s+(?:trả|có)\\s+(?:kết\\s+quả|kq\\b)|chưa(?:\\s+tự\\s+động)?\\s+hoàn\\s+tất|(?:chưa|không|\\bk)\\s+(?:gửi|update\\b|cập\\s+nhật|đồng\\s+bộ)|kết\\s+quả\\s+không\\s+thành\\s+công",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)Đang\\s+xử\\s+lý|chưa\\s+trả\\s+kết\\s+quả",
+            "(?i)(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b)"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)thu\\s+hộ|(?:nộp|nạp)\\s+tiền\\s+(?:tài\\s+khoản\\s+)?(?:ngân\\s+hàng|\\bvcb\\b)|(?:giao\\s+dịch|phiếu)\\s+nộp\\s+tiền",
+            "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.2",
+          "all_of": [
+            "(?i)thu\\s+hộ",
+            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
+            "(?i)(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-12.2",
+          "all_of": [
+            "(?i)thu\\s+hộ",
+            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
+            "(?i)(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)",
+            "(?is)^(?!.*(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-12.2",
+          "all_of": [
+            "(?i)thu\\s+hộ",
+            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
+            "(?is)^(?!.*(?:(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)))",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)",
+            "(?i)thu\\s+hộ[^\\n.,;]{0,35}(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)",
+            "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-12.2",
+          "all_of": [
+            "(?i)thu\\s+hộ",
+            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
+            "(?is)^(?!.*(?:(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)))",
+            "(?is)^(?!.*(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b))"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)",
+            "(?i)thu\\s+hộ[^\\n.,;]{0,35}(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)",
+            "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-12.4",
+          "all_of": [
+            "(?i)thu\\s+hộ",
+            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
+            "(?i)(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)",
+            "(?i)(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b)"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
+          ],
+          "weight": 2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-12.4",
+          "all_of": [
+            "(?i)thu\\s+hộ",
+            "(?i)đang\\s+(?:xử\\s+lý|treo)|\\bpending\\b|chưa\\s+(?:(?:trả|có|đồng\\s+bộ|cập\\s+nhật|chuyển|lấy\\s+được)\\s+(?:kết\\s+quả|trạng\\s+thái)|gạch\\s+nợ)|không\\s+(?:trả\\s+kết\\s+quả|kiểm\\s+tra\\s+được)",
+            "(?is)^(?!.*(?:(?:phiếu|giao +dịch|\\bgd) +thu +hộ|\\bpayoo\\b|h[óo][áa] +đơn|gạch +nợ|mã +(?:gd\\b|giao +dịch)))",
+            "(?i)(?:\\bRSA\\s*Ecom\\b|(?:thẻ\\s*nạp|topup|thu\\s*hộ|sim(?:\\s*/\\s*esim)?|đơn\\s*hàng)\\s*(?:ecom|online)\\b|(?:web|app)\\b[^\\n.,]{0,20}đặt\\s*(?:hàng\\s*)?online\\b)"
+          ],
+          "none_of": [
+            "(?i)thẻ\\s+nạp|\\btopup\\b|\\b(?:sim/esim|e?sim)\\s+du\\s+lịch",
+            "(?i)(?:đơn(?:\\s+hàng)?|\\bđh\\b|\\bmua\\b|\\bgd\\b|giao\\s+dịch)[^\\n.]{0,40}\\bkey(?:onl{1,2}ine|onine)?\\b",
+            "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)",
+            "(?i)thu\\s+hộ[^\\n.,;]{0,35}(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)",
+            "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
+          ],
+          "weight": 2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-18.1",
+          "all_of": [
+            "(?i)lệch\\ trạng\\ thái\\ đơn"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-18.1",
+          "all_of": [
+            "(?i)\\bm?RSA\\b",
+            "(?i)\\bPOS\\b",
+            "(?i)lệch|(?:chưa|không)\\s+đồng\\s+bộ|chưa\\s+nhận|chưa\\s+ghi\\s+nhận"
+          ],
+          "none_of": [
+            "(?i)trả\\s+hàng"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-04.1",
+          "all_of": [
+            "(?i)khiếu\\ nại"
+          ],
+          "none_of": [
+            "(?i)khiếu\\s+nại[^\\n.]{0,40}(đơn\\s+đặt|đơn\\s+hàng|NVC|vận\\s+đơn|giao\\s+hàng|ship\\b|SO\\b)",
+            "(?i)(hỗ\\s+trợ|nhờ)[^\\n.]{0,15}(xem|kiểm\\s+tra|tra\\s+cứu|check\\b|giúp)[^\\n.]{0,30}(đơn|voucher|mã|SO\\b|vận\\s+đơn|giao\\s+hàng|sản\\s+phẩm|thanh\\s+toán)"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "SR-04.1",
+          "all_of": [
+            "(?i)SĐT"
+          ],
+          "none_of": [
+            "(?i)(kiểm\\s+tra|tra\\s+cứu|check\\b|xem|hỗ\\s+trợ|nhờ)[^\\n.]{0,40}(đơn|quà|voucher|mã|KM\\b|khuyến)"
+          ],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "SR-11.1",
+          "all_of": [
+            "(?i)đẩy\\ (?:\\S+\\ ){0,2}LSTC\\ lên"
+          ],
+          "none_of": [],
+          "weight": 3,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)mã\\ shop",
+            "(?i)(tạo|cập\\s+nhật|đổi|mới|KSNH|DSMS|inside|kéo)"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "SR-09.1",
+          "all_of": [
+            "(?i)role"
+          ],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat",
+            "(?i)\\(\\s*role\\b"
+          ],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "SR-17.1",
+          "all_of": [
+            "(?i)shop",
+            "(?i)(khu\\s+vực|tỉnh\\s+thành|ASM|RSM|phụ\\s+trách|vùng\\s+miền|DSMS)"
+          ],
+          "none_of": [],
+          "weight": 0.5,
+          "project": ""
+        },
+        {
+          "use_case": "SR-17.1",
+          "all_of": [
+            "(?i)ASM\\s*(phụ\\s+trách|mới)|(phụ\\s+trách|cập\\s+nhật|thay\\s+đổi|đổi)[^\\n.|]{0,15}\\bASM\\b"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-02.1",
+          "all_of": [
+            "(?i)Web[/\\s-]?App\\s+FPT\\s*Shop\\b"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-14.1",
+          "all_of": [
+            "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-14.1",
+          "all_of": [
+            "(?i)không\\s+gửi\\s+mã\\s+giao\\s+dịch[^\\n.]{0,15}thanh\\s+toán"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "INC-14.1",
+          "all_of": [
+            "(?i)(đã|khách)\\s+thanh\\s+toán[^\\n.]{0,40}(không\\s+hoàn\\s+tất|hoàn\\s+tất[^\\n.]{0,20}(báo\\s+lỗi|không\\s+được|lỗi))"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-14.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": ""
+        },
+        {
+          "use_case": "INC-04.1",
+          "all_of": [
+            "(?i)\\bomni\\b"
+          ],
+          "none_of": [
+            "(?i)(comment|bình\\s+luận|tin\\s+nhắn)[^\\n.]{0,30}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\\n.]{0,30}(comment|bình\\s+luận|tin\\s+nhắn)"
+          ],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "INC-04.1",
+          "all_of": [
+            "(?i)(comment|bình\\s+luận)[^\\n.]{0,40}(facebook|\\bfb\\b)|(facebook|\\bfb\\b)[^\\n.]{0,40}(comment|bình\\s+luận)"
+          ],
+          "none_of": [
+            "(?i)(trễ|delay|realtime|chậm)"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-04.2",
+          "all_of": [
+            "(?i)\\bomni\\b",
+            "(?i)(comment|bình\\s+luận|tin\\s+nhắn)[^\\n.]{0,30}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\\n.]{0,30}(comment|bình\\s+luận|tin\\s+nhắn)"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "INC-04.2",
+          "all_of": [
+            "(?i)(comment|bình\\s+luận)[^\\n.]{0,20}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\\n.]{0,20}(comment|bình\\s+luận)"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-06.1",
+          "all_of": [
+            "(?i)\\bNVC\\b|nhà\\s+vận\\s+chuyển"
+          ],
+          "none_of": [
+            "(?i)claim\\s+NVC"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "INC-06.1",
+          "all_of": [
+            "(?i)vận\\s+đơn"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "INC-06.1",
+          "all_of": [
+            "(?i)(NVC|vận\\s+đơn|nhà\\s+vận\\s+chuyển|GTC|giao\\s+hàng)[^\\n.]{0,50}(RSA|đồng\\s+bộ|trạng\\s+thái|cập\\s+nhật|lệch|sai|GTC|giao\\s+hàng)"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)INC\\s+nhân\\s+viên"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)điểm\\s+thưởng"
+          ],
+          "none_of": [],
+          "weight": 1.5,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)incentive\\s+nhân\\s+viên"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)\\bINC\\b"
+          ],
+          "none_of": [
+            "(?i)incident"
+          ],
+          "weight": 0.5,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)\\bKPI\\b"
+          ],
+          "none_of": [],
+          "weight": 0.5,
+          "project": "VADS"
         }
       ],
-      "version": "1.37.0"
+      "version": "1.42.0"
     },
     {
       "columns": [
@@ -4128,7 +4530,7 @@
           "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt).",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348).",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -4463,8 +4865,17 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false
-          },
-          {
+        },
+        {
+          "project": "FADS",
+          "use_case": "INC-02.3",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
           "project": "FADS",
           "use_case": "SR-20.1",
           "pl": "",
@@ -4472,9 +4883,63 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
-          }
-        ],
-        "version": "1.42.0"
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-17.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-09.1",
+          "pl": "PL2.1",
+          "epic": "TADS-2521",
+          "assignee": "monitor",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "FADS",
+          "use_case": "SR-09.1",
+          "pl": "8.ICT - Hệ thống khác",
+          "epic": "FADS-815",
+          "assignee": "monitor",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "VADS",
+          "use_case": "SR-09.1",
+          "pl": "Vaccine",
+          "epic": "VADS-604",
+          "assignee": "monitor",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-13.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "VADS",
+          "use_case": "SR-03.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        }
+      ],
+      "version": "1.47.0"
     },
     {
       "columns": [
@@ -4912,38 +5377,47 @@
         },
         {
           "use_case": "SR-09.1",
-          "field": "target_user",
-          "label": "user cần phân quyền",
-          "pattern": "",
+          "field": "system",
+          "label": "hệ thống cần phân quyền",
+          "pattern": "https?://|\\.(?:png|jpe?g|gif|webp|heic|bmp)\\b|\\banh\\s*(?:chup|minh\\s*hoa|man\\s*hinh|dinh\\s*kem)|\\bhinh\\s*(?:chup|anh|minh\\s*hoa)|\\bdinh\\s*kem|\\b(?:clip|video|screenshot)\\b",
           "source": "text",
-          "ask": "thiếu user cần phân quyền",
+          "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
           "tier": ""
         },
         {
           "use_case": "SR-09.1",
-          "field": "requested_role",
-          "label": "quyền/role yêu cầu",
-          "pattern": "",
+          "field": "inside_code",
+          "label": "mã Inside",
+          "pattern": "\\b(?:inside|user|nv|nhan\\s*vien|mnv|acc(?:ount)?|ma\\s*(?:nv|so|nhan\\s*vien))\\b[^a-z0-9\\n]{0,12}\\d{4,6}(?!\\d)",
           "source": "text",
-          "ask": "thiếu quyền/role yêu cầu",
+          "ask": "Anh/chị bổ sung giúp em mã Inside của người cần phân quyền",
           "tier": ""
         },
         {
           "use_case": "SR-09.1",
-          "field": "approval_confirmation",
-          "label": "xác nhận trưởng bộ phận/owner hệ thống",
-          "pattern": "",
+          "field": "email",
+          "label": "mail @fpt.com",
+          "pattern": "[a-z0-9._-]+@fpt\\.com",
           "source": "text",
-          "ask": "thiếu xác nhận trưởng bộ phận/owner hệ thống",
+          "ask": "Anh/chị bổ sung giúp em mail công ty (đuôi fpt.com) của người cần phân quyền",
           "tier": ""
         },
         {
           "use_case": "SR-09.1",
-          "field": "requested_scope",
-          "label": "phạm vi cấp quyền",
-          "pattern": "",
+          "field": "job_title",
+          "label": "chức danh",
+          "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S",
           "source": "text",
-          "ask": "thiếu phạm vi cấp quyền",
+          "ask": "Anh/chị cho em biết chức danh của người cần phân quyền (mã và tên chức danh) ạ",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-09.1",
+          "field": "purpose",
+          "label": "mục đích",
+          "pattern": "\\b(?:muc\\s*dich|ly\\s*do|phuc\\s*vu)\\b|\\bde\\s+(?:xem|lam|thao\\s*tac|truy\\s*cap|tra\\s*cuu|kiem\\s*tra|su\\s*dung|quan\\s*ly)|\\bvi\\s+(?:can|phai|dang)|\\bnen\\b",
+          "source": "text",
+          "ask": "Anh/chị cho em biết xin quyền này cho công việc nào ạ",
           "tier": ""
         },
         {
@@ -5042,7 +5516,7 @@
           "label": "ảnh/clip lỗi đính kèm",
           "pattern": "",
           "source": "media_attachment",
-          "ask": "thiếu ảnh hoặc đoạn phim ghi lại sự cố",
+          "ask": "thiếu hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán, ví dụ Pay_Core.xxxxx)",
           "tier": ""
         },
         {
@@ -5229,7 +5703,7 @@
           "use_case": "INC-02.3",
           "field": "product_ref",
           "label": "link trang sản phẩm hoặc mã SKU trong dòng «Tên/mã sản phẩm»",
-          "pattern": "ten/ma\\s*san\\s*pham[^a-z0-9\\n]{0,12}(?:https?://(?:[a-z0-9-]+\\.)*fptshop\\.com\\.vn/[^\\s?#]+(?:[?#]\\S*)?|[0-9]{6,12})[ \\t]*(?:\\n|$)",
+          "pattern": "(?:ten/ma\\s*san\\s*pham[^a-z0-9\\n]{0,12}(?:https?://\\S*fptshop\\.com\\.vn/\\S+|[0-9]{6,12})[ \\t]*(?:\\n|$)|https?://\\S*fptshop\\.com\\.vn/[a-z0-9-]+/[a-z0-9]|(?<![a-z0-9])sku\\W{0,3}[0-9]{6,12}(?![0-9]))",
           "source": "text",
           "ask": "thiếu link trang sản phẩm hoặc mã SKU",
           "tier": ""
@@ -5411,16 +5885,16 @@
           "label": "ảnh user đính kèm trên ticket",
           "pattern": "",
           "source": "image_attachment",
-          "ask": "Anh/chị đính kèm giúp em ảnh user gửi kèm yêu cầu (ảnh chụp màn hình hoặc chứng từ)",
+          "ask": "nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG",
           "tier": ""
         },
         {
           "use_case": "SR-18.1",
           "field": "lcv_code",
           "label": "mã LC Vaccine (mã LCV)",
-          "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
+          "pattern": "(?<![a-z0-9])(?:lp|lcv)\\d+",
           "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã khách hàng Long Châu của khách cần xử lý",
+          "ask": "nhờ anh/chị bổ sung giúp em mã LC Vaccine của khách",
           "tier": ""
         },
         {
@@ -5429,7 +5903,7 @@
           "label": "mã TCQG (15 số)",
           "pattern": "(?<!\\d)\\d{15}(?!\\d)",
           "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã tiêm chủng quốc gia của khách cần xử lý",
+          "ask": "nhờ anh/chị bổ sung giúp em mã TCQG (15 số) của khách",
           "tier": ""
         },
         {
@@ -5438,7 +5912,7 @@
           "label": "mã shop (58xxx)",
           "pattern": "\\bshop\\b[^a-z0-9\\n]{0,12}58\\d{3}\\b|^\\s*58\\d{3}\\s+[a-z]",
           "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang gửi yêu cầu",
+          "ask": "nhờ anh/chị bổ sung giúp em mã shop (5 số)",
           "tier": ""
         },
         {
@@ -5548,9 +6022,36 @@
           "source": "text",
           "ask": "lấy giúp em xác nhận của anh NhaNT4 (GĐ ngành hàng Dịch vụ): anh comment trực tiếp trên ticket, hoặc anh/chị đính kèm ảnh mail / ảnh chat xác nhận",
           "tier": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "field": "order_code",
+          "label": "mã đơn hàng tiêm chủng",
+          "pattern": "(?<![0-9])58[0-9]{21}(?![0-9])",
+          "source": "text",
+          "ask": "mã đơn hàng tiêm chủng (23 chữ số bắt đầu bằng 58)",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "field": "employee_code",
+          "label": "mã nhân viên tạo đơn",
+          "pattern": "\\b(?:ma\\s*nv|nv\\s*tao|nhan\\s*vien|user|sale)[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
+          "source": "text",
+          "ask": "mã nhân viên tạo đơn",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "field": "report_link",
+          "label": "link báo cáo xem điểm thưởng",
+          "pattern": "https?://\\S+|link\\s*bao\\s*cao[ \\t\\xa0]*[:=-][ \\t\\xa0]*\\S+",
+          "source": "text",
+          "ask": "link báo cáo để xem điểm thưởng",
+          "tier": ""
         }
       ],
-      "version": "1.14.0"
+      "version": "1.19.0"
     },
     {
       "name": "ams_line_evidence",
@@ -5884,13 +6385,14 @@
                   "target_user": "${s02_detect.extraction.data.target_user || ''}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "kw_rules": "${table.ams_use_case_keywords}",
+                  "route_keys": "${table.ams_use_case_routes}",
                   "attachments": "${s01a_jira_get_issue.attachments?}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_use_case_route",
-              "version": "1.1.0"
+              "version": "1.2.2"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
             "title": "Chuyển sang workflow use case tương ứng (7.1)",
@@ -6749,7 +7251,7 @@
                 },
                 {
                   "as": "missing_text",
-                  "expr": "'mã đơn hàng chưa khớp giữa Tiêu đề và Description' if col['order_mismatch'] == 1 else join_text([cell_text(r['label']) for i, r in enumerate(col['rules']) if col['present'][i] == 0], ', ')"
+                  "expr": "'mã đơn hàng chưa khớp giữa Tiêu đề và Description' if col['order_mismatch'] == 1 else ('' if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and cell_text(map_value('order_code', col['values'], '')) != '' else join_text([cell_text(r['label']) for i, r in enumerate(col['rules']) if col['present'][i] == 0], ', '))"
                 }
               ]
             },
@@ -7069,7 +7571,7 @@
                   "missing_hit": "${s03_evaluator.verdict.by_check.missing_fields || 0}",
                   "mention": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}",
                   "key": "${ticket.key}",
-                  "route_note": "${s07a_project_key.rows_derived.0.route_note || ''}",
+                  "route_note": "${s07a_project_key.rows_derived.0.route_note_requester || ''}",
                   "styles": "${table.ams_ask_styles}",
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
                   "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}",
@@ -7121,7 +7623,7 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ' ') + ', nhờ anh/ chị kiểm tra lại' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else '')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
+                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
                 },
                 {
                   "as": "ask_reporter",
@@ -7951,7 +8453,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.99.0"
+      "version": "1.106.0"
     },
     {
       "data_classes": [
@@ -8196,6 +8698,16 @@
             "required": false,
             "type": "boolean",
             "note": "#2488 (vận hành 25–26/11): true ⇒ comment không kèm đoạn tóm tắt ticket do mô hình viết (s04_narrative / s04k_conclusion_narrative); chỉ còn phần ghi chú của quy trình kiểm tra (ticket_note). INC-19.1 luôn bật; SR-22.2 bật ở Bước 8 (câu mở đầu «Chưa đủ cơ sở…» thay đoạn tóm tắt). Trống / false ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "default": false,
+            "handoff_only": true,
+            "label": "Bỏ ghi trường Chuỗi",
+            "name": "skip_chain",
+            "required": false,
+            "type": "boolean",
+            "note": "#2746 (E2E VADS-35211): true ⇒ không ghi trường Chuỗi (customfield_11408) lên Jira và không sinh cảnh báo thiếu ánh xạ Chuỗi (dùng riêng cho use case không cần gắn Chuỗi như SR-01.2). Trống / false ⇒ như cũ."
           },
           {
             "advanced": true,
@@ -8721,6 +9233,7 @@
                   "reply_cause": "${reply_cause?}",
                   "issue_key_in": "${issue_key}",
                   "s02a_issue": "${s02a_jira_get_issue}",
+                  "skip_chain": "${skip_chain?}",
                   "start_on_conclusion": "${start_on_conclusion?}"
                 }
               ]
@@ -8836,8 +9349,12 @@
                   "expr": "([v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if col['pl'] and cell_text(map_value('value', v, '')) == cell_text(col['pl'])] or [None])[0]"
                 },
                 {
+                  "as": "skip_chain_on",
+                  "expr": "cell_text(map_value('skip_chain', col, '')) in ['True', 'true', '1']"
+                },
+                {
                   "as": "chain_value",
-                  "expr": "([cell_text(map_value('chain', r, '')) for r in (col['chain_map'] or []) if map_value('project', r, '') == col['project_key'] and map_value('pl', r, '') == col['pl'] and cell_text(map_value('chain', r, ''))] or [''])[0]"
+                  "expr": "'' if col['skip_chain_on'] else ([cell_text(map_value('chain', r, '')) for r in (col['chain_map'] or []) if map_value('project', r, '') == col['project_key'] and map_value('pl', r, '') == col['pl'] and cell_text(map_value('chain', r, ''))] or [''])[0]"
                 },
                 {
                   "as": "chain_option",
@@ -8853,7 +9370,7 @@
                 },
                 {
                   "as": "note_chain",
-                  "expr": "'' if not cell_text(col['pl']) else (('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi')"
+                  "expr": "'' if col['skip_chain_on'] or not cell_text(col['pl']) else (('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi')"
                 },
                 {
                   "as": "note_monitor",
@@ -11293,7 +11810,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.61.0"
+      "version": "1.62.2"
     },
     {
       "data_classes": [

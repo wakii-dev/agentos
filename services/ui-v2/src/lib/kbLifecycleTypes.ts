@@ -357,8 +357,12 @@ export interface KbLifecycleSettingInput {
 
 // ── Đọc cho Portal (S4c-BE): lịch sử FAQ · chữ OCR gốc · bộ lọc chỉ số ─────────
 
-/** R-2 — Mở · Chờ duyệt · Đã duyệt · Huỷ · Đã gỡ (server tính, `faq_review_state`). */
-export type KbFaqReviewState = "open" | "pending" | "approved" | "cancelled" | "removed";
+/**
+ * R-2 — Mở · Chờ duyệt · Đã duyệt · Huỷ · Đã gỡ · Cổng chặn (server tính, `faq_review_state`).
+ * `blocked` (#2769): `rejected` mà không ai huỷ (không có mã lý do) — cổng bám văn bản chặn,
+ * không bao giờ hiện là "Huỷ".
+ */
+export type KbFaqReviewState = "open" | "pending" | "approved" | "cancelled" | "removed" | "blocked";
 
 /** Một dòng nhật ký `kb_gate_log` của FAQ. */
 export interface KbFaqHistoryLine {

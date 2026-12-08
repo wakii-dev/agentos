@@ -43,16 +43,19 @@ def _phones(text: str) -> set[str]:
     return out
 
 
-_SENT_NOTE = ("Tra log PTT: khung {w} có {n} tin SMS / ZNS / OTP hệ thống đã gửi tới số khách "
-              "(nguồn gửi: {src}): {n} đã gửi; chi tiết ở ảnh đính kèm.{x}")
-_NONE_NOTE = ("Tra log PTT: khung {w} không có tin SMS / ZNS / OTP nào gửi tới số khách.{x} "
-              "Nhờ dự án kiểm tra (PL2.3).")
+# #2762 2.4.0: the comment as a person writes it (result + what the receiver does), only the real channels
+# Comment tự nhiên (kết quả + việc người nhận làm), chỉ kênh thực có
+_SENT_NOTE = ("Em đã kiểm tra log gửi tin {w}: hệ thống đã gửi {n} tin {ch} tới số của khách, từ {src}.{b} "
+              "Chi tiết từng tin ở ảnh đính kèm.{x}")
+_NONE_NOTE = ("Em đã kiểm tra log gửi tin {w}: không có tin SMS / ZNS / OTP nào gửi tới số của khách.{x} "
+              "Nhờ [~VietHQ3] kiểm tra giúp em vì sao khách không nhận được tin.")
+_BURST = (" Số này nhận 4 tin trong khoảng 7 phút (16:48–16:55), có thể người dùng đã bấm gửi lại nhiều lần.")
 _TWO = ("2026-12-07 07:54 ZNS từ SendRatingFLC (đã gửi); "
         "2026-12-07 07:39 SMS từ APPKHLC (đã gửi)")
 _FOUR = "; ".join(f"2026-12-07 {t} SMS từ APPKHLC (đã gửi)"
                   for t in ("16:55", "16:53", "16:49", "16:48"))
-_X1 = " PTT trả thêm 1 tin ngoài khung, đã loại."
-_X2 = " PTT trả thêm 2 tin ngoài khung, đã loại."
+_X1 = " Ngoài khoảng thời gian này còn 1 tin khác, em không tính."
+_X2 = " Ngoài khoảng thời gian này còn 2 tin khác, em không tính."
 
 #: (case id, tester ticket, phone, "ngày nhận" as the tester wrote it, window, check, count,
 #:  excluded, reply_result list part or None, sources) / Các ca của tester
@@ -73,8 +76,10 @@ CASES = [
 
 
 def _label(window: tuple[str, str]) -> str:
-    # Window label as the workflow writes it / Nhãn khung như workflow ghi
-    return " – ".join(w[:16].replace("T", " ") for w in window) + " (giờ VN)"
+    # The searched period as the comment writes it (whole day ⇒ «ngày dd/mm/yyyy») / Khoảng tra như comment viết
+    (d0, t0), (d1, t1) = (w.split("T") for w in window)
+    day = f"{d0[8:10]}/{d0[5:7]}/{d0[:4]}"
+    return f"ngày {day}" if (t0[:5], t1[:5]) == ("00:00", "23:59") else f"từ {t0[:5]} đến {t1[:5]} ngày {day}"
 
 
 def _issue(key: str, phone: str, when: str) -> dict:
@@ -99,7 +104,9 @@ def _case(i: int, row: tuple) -> dict:
     key = f"TADS-{9301 + i}"
     label = _label(window)
     sent = check == "system_sent"
-    note = (_SENT_NOTE.format(w=label, n=count, src=sources, x=_X1 if excluded == 1 else "")
+    channels = " / ".join(sorted(set(re.findall(r"\d{2}:\d{2} (\w+) từ", lines or ""))))
+    burst = _BURST if cid == "many_otp" else ""
+    note = (_SENT_NOTE.format(w=label, n=count, ch=channels, src=sources, b=burst, x=_X1 if excluded == 1 else "")
             if sent else _NONE_NOTE.format(w=label, x={0: "", 1: _X1, 2: _X2}[excluded]))
     decisions = {
         "run.status": "succeeded",
@@ -111,10 +118,10 @@ def _case(i: int, row: tuple) -> dict:
         "outputs.s02b_count.rows_derived.0.excluded_count": excluded,
         "outputs.s06_handoff.inputs.pl": "PL2.2" if sent else "PL2.3",
         "outputs.s06_handoff.inputs.reply_result": (
-            f"Hệ thống PTT đã gửi {count} tin tới số khách trong khung {label}: {lines}."
+            f"Hệ thống đã gửi {count} tin tới số của khách {label}: {lines}."
             if sent else ""),
         "outputs.s06_handoff.inputs.reply_cause": (
-            f"Hệ thống phát tin đã gửi các tin trên tới số khách; nguồn gửi: {sources}."
+            f"Các tin trên được gửi từ: {sources}.{burst}"
             if sent else ""),
         "outputs.s06_handoff.inputs.ticket_note": note,
         "writes": 0,

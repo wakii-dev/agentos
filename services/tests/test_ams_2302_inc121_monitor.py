@@ -33,9 +33,12 @@ from services.tests._w3_inc121_doubles import INC121, doubles
 
 PACK_ID = "ams-w3-finance-reconciliation"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{INC121}.jsonl"
-AS_MONITOR = ("ict-order-read", "ict-pis-read")
+AS_MONITOR = ("ict-order-read", "ict-pis-read", "ict-pis-portal-read")
 READS = ("s03a_get_order_check_snapshot", "s03b_get_order_by_order_code",
-         "s04a_get_transaction_status_by_order_code")
+         "s04a_get_transaction_status_by_order_code",
+         "s04a2_find_transaction_status_by_code")  # #2783: portal re-lookup, same Monitor
+# spec ams-inc-12-1-ncc-log: the log read loops log_items (not lookup_items), same Monitor
+LOG_READS = ("s04c_search_pis_partner_call_logs",)
 G = "s00b_ticket_facts"
 
 
@@ -55,11 +58,18 @@ def test_every_system_read_acts_as_the_tickets_monitor():
     pack = load_pack(PACK_ID)
     assert _wf(pack)["definition"]["mcp_server_strategies"] == {
         "ict-order-read": "item_actor_sso", "ict-pis-read": "item_actor_sso",
+        # #2783: s04a2 re-looks-up the type on the PIM portal as the same Monitor
+        "ict-pis-portal-read": "item_actor_sso",
+        # spec ams-inc-12-1-ncc-log: the log read keeps its API key (skill-owner secret)
+        "ict-log-read": "skill_owner_secret",
         "jira-files": "skill_owner_secret", "jira-requester-read": "skill_owner_secret"}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # the pack defaults stay: only INC-12.1 overrides them (no other W3 workflow inherits it)
-    assert [servers[k]["token_strategy"] for k in AS_MONITOR] == ["user", "user"]
-    assert "ict-log-read" not in servers  # AD-65: the provider-call log read is off for now
+    assert [servers[k]["token_strategy"] for k in AS_MONITOR] == ["user", "user", "user"]
+    # spec ams-inc-12-1-ncc-log (OQ-3): the log read is back — API key, no person, Monitor email
+    # stamped per item through the step's actor_from
+    assert servers["ict-log-read"]["token_strategy"] == "skill_owner_secret"
+    assert servers["ict-log-read"]["allow_tools"] == ["searchPisPartnerCallLogs"]
     others = [w["id"] for w in pack["workflows"]
               if w["id"] != INC121 and (w["definition"].get("mcp_server_strategies") or {})]
     assert others == ["wf_ams_inc_12_2"]  # #2579: INC-12.2 reads the PIM list as the Monitor too
@@ -76,7 +86,12 @@ def test_every_system_read_acts_as_the_tickets_monitor():
         assert each["on_item_error"] == "continue", sid  # AD-34 kept
     # the snapshot is the hard read: a soft read would degrade the gateway's 401 (no wait)
     assert steps["s03a_get_order_check_snapshot"]["skill_ref"]["version"] == "1.0.0"
-    assert "s04c_search_pis_partner_call_logs" not in steps  # AD-65 (was: API key, no actor_from)
+    # spec ams-inc-12-1-ncc-log (OQ-1/OQ-3): the log read loops the derived log_items (a ~24 h
+    # window per transaction) as the ticket's Monitor; never a hard stop
+    each = steps["s04c_search_pis_partner_call_logs"]["for_each"]
+    assert each["over"] == "${s04b_pis_facts.rows_derived.0.log_items}"
+    assert each["actor_from"] == "${txn.monitor_email}"
+    assert each["on_item_error"] == "continue" and each["max_items"] == 5
 
 
 def _records(value):
@@ -113,11 +128,13 @@ def test_each_read_item_names_the_tickets_monitor(tmp_path, monkeypatch):
             assert facts["lookup_items"] == []
             continue
         assert email and facts["monitor"] == email
-        for sid in READS:
+        for sid in READS + LOG_READS:
             step = steps[sid]
             if vars_.get(sid, {}).get("skipped"):
                 continue
             items = fe.resolve_items(step, vars_, _resolve_value)
+            if sid in LOG_READS and not items:
+                continue  # no PIS transaction code to read the call log for
             assert items, sid
             for i, item in enumerate(items):
                 assert fe.child_step(step, i, item)["inputs"].get("_item_actor_sub") == email, sid

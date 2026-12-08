@@ -102,7 +102,9 @@ def _kept(text: str, uc: str, rules: list[dict] | None = None) -> bool:
 
 def test_an_einvoice_problem_beside_another_use_case_never_steals_it():
     matrix = _matrix(PROBLEMS)
-    assert len(matrix) >= 250 and len({uc for _t, uc in matrix}) >= 8
+    # #2583: 240 combos — spec ams-w1-01-keyword-fix removed/narrowed broad single-word
+    # rows (bare «shop», «mã shop» now needs a verb, …), so 4 fewer literal rows qualify.
+    assert len(matrix) >= 240 and len({uc for _t, uc in matrix}) >= 8
     assert [(t, _route("FADS-6", t)) for t, uc in matrix if not _kept(t, uc)] == []
     stolen = [t for t, uc in matrix if not _kept(t, uc, rules=_problem_rows_heavy())]
     assert len(stolen) >= 0.9 * len(matrix)  # red when reverted: 246 / 252 went to SR-23.3 at weight 2 (#2552)

@@ -1,13 +1,15 @@
 /**
  * Phần tóm tắt ở đầu trang chi tiết văn bản (spec kb-doc-faq-lifecycle v2 R-29, R-49):
  * nhãn trạng thái + tra cứu + hiệu lực + quyền xem, ghi chú "Xử lý một phần" (link sang tab
- * Bảng bị giữ lọc theo văn bản) và mọi cảnh báo cần xử lý (`docWarnings`). Chỉ đọc hàng.
+ * Bảng bị giữ lọc theo văn bản; trang/mục/nguyên nhân từng phần chưa đọc được + bước tiếp
+ * theo, #2780) và mọi cảnh báo cần xử lý (`docWarnings`). Chỉ đọc hàng.
  */
 import { useNavigate } from "react-router-dom";
 import type { KbLifecycleDocumentDetail } from "@/lib/kbDocTypes";
 import { audienceLabel, docLifecycleLabel, docStatusLabel } from "@/lib/kbLabels";
 import {
   docWarnings, effectText, kbQuarantineSearch, partialNote, partialWarningText, servingView,
+  unreadPartLines,
 } from "@/lib/kbDocLabels";
 import { Badge } from "@/components/ui";
 import { defineMessages, t } from "@/lib/i18n";
@@ -24,6 +26,7 @@ export function DocDetailSummary({ doc }: { doc: KbLifecycleDocumentDetail }) {
   const label = doc.lifecycle_status ? docLifecycleLabel(doc.lifecycle_status) : docStatusLabel(doc.status);
   const sv = servingView(doc);
   const partial = partialWarningText(doc);
+  const unread = unreadPartLines(doc);
   const warns = docWarnings(doc);
   return (
     <div className="flex flex-col gap-2">
@@ -41,19 +44,30 @@ export function DocDetailSummary({ doc }: { doc: KbLifecycleDocumentDetail }) {
         {doc.allow_download && <Badge className="bg-status-info-bg text-status-info">{t(MSG.download)}</Badge>}
       </div>
       {partial && (
-        <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-xs text-status-warn" role="status">
-          ⚠ {partial}. {partialNote()}
-          {(doc.processing_warning?.tables_quarantined ?? 0) > 0 && (
+        <div className="rounded-xl bg-status-warn-bg px-3 py-2 text-xs text-status-warn" role="status">
+          <p>
+            ⚠ {partial}. {partialNote()}
+            {(doc.processing_warning?.tables_quarantined ?? 0) > 0 && (
+              <>
+                {" "}
+                <button type="button"
+                  className="rounded font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  onClick={() => navigate({ search: kbQuarantineSearch(doc.id) })}>
+                  {t(MSG.held)}
+                </button>
+              </>
+            )}
+          </p>
+          {unread.lines.length > 0 && (
             <>
-              {" "}
-              <button type="button"
-                className="rounded font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                onClick={() => navigate({ search: kbQuarantineSearch(doc.id) })}>
-                {t(MSG.held)}
-              </button>
+              <ul className="mt-1 list-disc pl-5" data-testid="doc-unread-parts">
+                {unread.lines.map((line, i) => <li key={i}>{line}</li>)}
+                {unread.more && <li>{unread.more}</li>}
+              </ul>
+              {unread.next.map((step) => <p key={step} className="mt-1 font-semibold">{step}</p>)}
             </>
           )}
-        </p>
+        </div>
       )}
       {warns.map((w) => (
         <p key={w.text} role="status"

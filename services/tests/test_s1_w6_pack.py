@@ -66,22 +66,26 @@ def test_the_pack_lints_clean_and_needs_only_the_rai_item_from_ci():
     assert [f.check for f in found] == []  # A signed docs/governance/rai/ (T-14)
 
 
-def test_only_author_data_differs_from_the_generator_draft():
-    draft, pack = _steps(_draft()), _steps(_pack())
-    assert [s["id"] for s in pack] == [s["id"] for s in draft]
-    for got, src in zip(pack, draft, strict=True):
-        fixed = {k: v for k, v in src.items() if k not in AUTHOR_KEYS}
-        assert {k: v for k, v in got.items() if k not in AUTHOR_KEYS} == fixed, got["id"]
-        assert set(got.get("params") or {}) == set(src.get("params") or {}), got["id"]
+def test_the_pilot_is_now_the_hand_written_fragment_and_the_draft_is_held_back():
+    # #2757 (spec ams-sr-09-1): SR-09.1 2.0.0 is a hand-written fragment that REPLACES the
+    # generator draft (overlay ``deploy: false``), so the draft-vs-pack author-data pin no
+    # longer applies to it; the fragment == shipped pin lives in test_ams_2757_sr091_pack.
+    overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text("utf-8"))
+    assert overlay["workflows"][WF] == {"deploy": False} and WF in overlay["include_workflows"]
+    fragment = json.loads((PACKS / "authoring" / "fragments" / f"{WF}.json").read_text("utf-8"))
+    assert fragment["workflow"] == next(w for w in _pack()["workflows"] if w["id"] == WF)
+    assert [s["id"] for s in _steps(_draft())] != [s["id"] for s in _steps(_pack())]
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
 
 def test_the_pilot_still_ships_and_the_others_are_stage_3():
     # Stage 3 (pack 1.1.0) authored the 6 other W6 workflows — test_s3_w6_pack pins them;
-    # #2167 (pack 1.2.0) adds the SR-10.1 grant child wf_ams_access_grant (8 in all).
+    # #2167 (pack 1.2.0) adds the SR-10.1 grant child wf_ams_access_grant (8 in all);
+    # #2757 adds SR-09.1's 24 h reminder wf_ams_sr_09_1_remind (9 in all).
     shipped = [w["id"] for w in _pack()["workflows"]]
-    assert WF in shipped and len(shipped) == 8 and "wf_ams_access_grant" in shipped
-    assert f"workflow:{WF}" in _pack()["intent_labels"]
+    assert WF in shipped and len(shipped) == 9 and "wf_ams_access_grant" in shipped
+    assert f"{WF}_remind" in shipped
+    assert {f"workflow:{WF}", f"workflow:{WF}_remind"} <= set(_pack()["intent_labels"])
 
 
 def test_servers_are_cut_to_the_tools_the_pilot_calls():
@@ -97,28 +101,30 @@ def test_servers_are_cut_to_the_tools_the_pilot_calls():
         "skill_owner_secret", "runner_pat", "approver_pat", "user"}
 
 
-def test_the_iam_write_follows_two_approvals_that_never_auto_skip():
+def test_no_iam_write_and_the_reread_follows_the_grant_card():
+    # #2757 R-6: aegis has no IAM write tool — AMS grants by hand on the 6.1 card, AgentOS
+    # only reads IAM back; every card names a realm role that exists.
     steps = {s["id"]: s for s in _steps(_pack())}
-    assert steps["s02_approval"]["guard"] == "True"
-    assert steps["s03_human_task"]["guard"] == "True"
-    chain, cur = [], "s04_grant_permission"
-    while steps[cur]["depends_on"]:
-        cur = steps[cur]["depends_on"][0]
-        chain.append(cur)
-    assert chain[:2] == ["s03_human_task", "s02_approval"]
-    roles = realm_roles()
-    held = set().union(*roles.values())
-    assert {steps["s02_approval"]["approver_role"],
-            steps["s03_human_task"]["approver_role"]} <= held  # realm roles that exist
+    definition = compiled_definition(_pack(), WF)
+    called = {(s["inputs"]["server"], s["inputs"]["tool"]) for s in definition["steps"]
+              if s.get("activity") == "mcp_call"}
+    iam = {c for c in called if c[0].startswith("iam")}
+    assert iam == {("iam-catalog", "listIamApplications"), ("iam-catalog", "listIamRoles"),
+                   ("iam-user-access", "findIamUserAccess")}
+    assert "s04_grant_approval" in steps["s04b_user_after"]["depends_on"] or any(
+        "s04_grant_approval" in steps[d].get("depends_on", []) for d in steps["s04b_user_after"]["depends_on"])
+    held = set().union(*realm_roles().values())
+    assert {s["approver_role"] for s in steps.values() if s["type"] == "approval"} <= held
 
 
-def test_no_evidence_attachment_and_the_result_goes_back_to_w1_04():
+def test_conclusions_go_to_w1_02_with_evidence_and_no_monitor_note():
+    # #2757 R-4…R-7: one hand-off per run — W1-02 for a conclusion (evidence image attached
+    # by W1-02); system errors end degraded with a reason (no W1-04 note, 2026-12-07); both chains (TADS/VADS, FADS) install it.
     steps = {s["id"]: s for s in _steps(_pack())}
-    assert not [s for s in steps if "attachment" in s]
-    back = steps["s05b_handoff"]
-    assert back["params"]["target_workflow"] == "wf_ams_w1_04"
-    assert back["params"]["handoff_inputs"] == {"issue_key": "${issue_key}"}
-    assert _pack()["deployment"]["workflow_tenants"][WF] == list(TENANTS)
+    assert steps["s06_handoff"]["params"]["allowed_targets"] == ["wf_ams_w1_02"]
+    assert "evidence_files" in steps["s06_handoff"]["params"]["handoff_inputs"]
+    assert "s07_monitor_note" not in steps and steps["s06r_handoff"]["params"]["allowed_targets"] == ["wf_ams_w1_02"]
+    assert _pack()["deployment"]["workflow_tenants"][WF] == ["fptshop", "long_chau"]
 
 
 def test_golden_is_synthetic_pii_clean_and_scripted_by_realm_approvers():
@@ -258,10 +264,13 @@ def test_finisher_preserves_authored_exclusion_policy():
     draft = _draft()
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text("utf-8"))
     policy = _policy_definition()["option_exclusions"]
-    overlay["workflows"][WF]["option_exclusions"] = policy
+    # #2757: SR-09.1's draft is held back (a fragment replaces it) — the finisher property is
+    # pinned on another draft workflow of the pack
+    wf_id = "wf_ams_sr_10_1"
+    overlay["workflows"].setdefault(wf_id, {})["option_exclusions"] = policy
     done = finish(draft, overlay, load_library(PACKS),
                   lambda s, t: _level(CATALOG.TOOL_LEVEL[s, t]), PACK_ID)
-    got = next(w for w in done["workflows"] if w["id"] == WF)
+    got = next(w for w in done["workflows"] if w["id"] == wf_id)
     assert got["definition"]["option_exclusions"] == policy
     assert "option_exclusions" not in got
 

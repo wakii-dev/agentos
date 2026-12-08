@@ -122,10 +122,29 @@ def heading_only(faq: Mapping[str, Any], doc: DocText, min_words: int | None) ->
 
 
 def missing(faq: Mapping[str, Any], doc: DocText) -> list[str]:
+    """Heading/lead-in qualifiers the question drops (gate R-3), else (#2789) the row of a
+    levels block the answer quotes alone — the SAME rules the publish path applies."""
+    from services.runtime.knowledge import faq_levels
     from services.runtime.knowledge.faq_gate_text import missing_qualifiers
 
-    _, _, context = doc.lines(faq)
-    return missing_qualifiers(str(faq.get("question") or ""), context)
+    text, _, context = doc.lines(faq)
+    question, spans = str(faq.get("question") or ""), _spans(faq)
+    return missing_qualifiers(question, context) or faq_levels.missing(question, spans, text)
+
+
+def levels_note(faq: Mapping[str, Any], doc: DocText) -> str | None:
+    """#2789: the review screen's note (``over_cap`` / ``prose`` / ``partial``; #2813
+    ``section_levels``) — counted, never failed. ``single_row`` is already ``not_self_contained`` (:func:`missing`)."""
+    from services.runtime.knowledge import faq_levels
+
+    text, _, _ = doc.lines(faq)
+    state = faq_levels.review_state(str(faq.get("question") or ""), _spans(faq), text)
+    return None if state in (None, faq_levels.STATE_FULL_BLOCK,
+                             faq_levels.REVIEW_SINGLE_ROW) else state
+
+
+def _spans(faq: Mapping[str, Any]) -> list[str]:
+    return [str(s) for s in faq.get("answer_spans") or []]
 
 
 def grounded(faq: Mapping[str, Any], doc_text_norm: str) -> bool:
@@ -156,11 +175,14 @@ def structure(faqs: Sequence[Mapping[str, Any]], sections: Sequence[Mapping[str,
     covered = {str(f.get("section")) for f in faqs if str(f.get("section")) in doc.by_id}
     heading = [f for f in faqs if heading_only(f, doc, min_words)]
     incomplete = [f for f in faqs if missing(f, doc)]
+    noted = [f for f in faqs if levels_note(f, doc)]
     return {"faqs": len(faqs), "sections": len(sections),
             "sections_covered": len(covered),
             "heading_only": len(heading), "not_self_contained": len(incomplete),
             "heading_only_ids": sorted(str(f.get("id")) for f in heading),
-            "not_self_contained_ids": sorted(str(f.get("id")) for f in incomplete)}
+            "not_self_contained_ids": sorted(str(f.get("id")) for f in incomplete),
+            "levels_notes": len(noted),
+            "levels_note_ids": sorted(str(f.get("id")) for f in noted)}
 
 
 def coverage(run_faqs: Sequence[Mapping[str, Any]], refs: Sequence[Mapping[str, Any]],

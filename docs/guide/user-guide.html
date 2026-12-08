@@ -1883,7 +1883,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ol>
   <li>Chọn <b>Phạm vi áp dụng</b> nếu màn hỏi (hệ thống không tự đoán phạm vi).</li>
   <li>Gõ câu hỏi vào <b>Câu hỏi của anh chị</b> rồi bấm <b>Gửi</b>.</li>
-  <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới.</li>
+  <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới. Câu trả lời trích một bảng của văn bản (ví dụ mức hỗ trợ theo từng đối tượng) hiện thành bảng có tiêu đề cột, ô giữ nguyên văn. Các dòng gạch đầu dòng (<code>- </code>, <code>• </code>) hay đánh số liên tục (<code>1. </code>, <code>2. </code>…) hiện thành danh sách; dòng trộn kiểu hoặc số nhảy giữ nguyên chữ.</li>
   <li>Bấm <b>Xem văn bản</b> để mở bản gốc; nút <b>Tải về</b> chỉ hiện khi văn bản được phép tải.</li>
 </ol>
 <h3 id="kb-chat-history">Lịch sử hội thoại: danh sách, tìm kiếm, ẩn/hiện</h3>
@@ -2002,15 +2002,17 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </table>
 <p>Trạng thái cuối không quay lại được. Muốn kết thúc hiệu lực sớm thì <b>Sửa ngày hiệu lực</b> (đặt ngày hết hiệu lực) hoặc <b>Gỡ văn bản</b>.</p>
 <table class="ref">
-  <thead><tr><th>FAQ (5 trạng thái)</th><th>Nghĩa</th></tr></thead>
+  <thead><tr><th>FAQ (6 trạng thái)</th><th>Nghĩa</th></tr></thead>
   <tbody>
     <tr><td><b>Mở</b></td><td>Mới sinh (AI) hoặc mới thêm, chưa ai duyệt.</td></tr>
     <tr><td><b>Chờ duyệt</b></td><td>Cấp 1 đã duyệt (hoặc Cấp 1 thêm lẻ), chờ Cấp 2.</td></tr>
     <tr><td><b>Đã duyệt</b></td><td>Cấp 2 đã duyệt. Chỉ FAQ này mới được dùng để trả lời.</td></tr>
-    <tr><td><b>Huỷ</b></td><td>Bị huỷ kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
+    <tr><td><b>Huỷ</b></td><td>Một người huỷ, kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
     <tr><td><b>Đã gỡ</b></td><td>Rút khỏi tra cứu (gỡ lẻ mã <code>GO_LE</code>, hoặc do văn bản bị gỡ / hết hiệu lực / bị thay / tải lại file). Trạng thái cuối, không khôi phục, giữ lịch sử.</td></tr>
+    <tr><td><b>Cổng chặn</b></td><td>Cổng bám văn bản chặn FAQ AI sinh mà không ai huỷ (pháp nhân chưa có chuỗi duyệt, không tìm thấy mục nguồn, hoặc dữ liệu cũ). Hiện kèm lý do của cổng, không tính vào tỷ lệ huỷ, không dùng để trả lời.</td></tr>
   </tbody>
 </table>
+<p><b>Đề xuất huỷ</b> (không phải trạng thái): khi có chuỗi duyệt, FAQ AI sinh mà cổng bám văn bản không chấp nhận vào <b>Mở</b> kèm nhãn "Đề xuất huỷ" và lý do của cổng, chưa dùng để trả lời. Người duyệt quyết: <b>Huỷ</b> (có mã lý do); <b>Sửa</b> — cổng kiểm lại bản sửa, đạt thì nhãn mất; hoặc bước duyệt cuối duyệt (hay sửa) kèm lý do vượt cổng — chỉ cần một lần. Duyệt cả văn bản ở bước cuối để lại các FAQ này cho duyệt từng câu.</p>
 <p>Không có thao tác xoá FAQ hay xoá văn bản. Mọi chuyển trạng thái được ghi nhật ký.</p>
 <p><b>Đang tra cứu.</b> Văn bản vào tra cứu lần đầu khi đủ cả: đang <b>Hiệu lực</b>, xử lý xong, có ít nhất 1 FAQ còn hoạt động và <b>mọi</b> FAQ còn hoạt động đã <b>Đã duyệt</b> (văn bản thay thế thì Cấp 2 phải xác nhận trước). Đã vào rồi thì huỷ hay gỡ FAQ — kể cả câu cuối — <b>không</b> làm văn bản rời tra cứu. Văn bản chỉ rời tra cứu khi vào trạng thái cuối, hoặc khi ngày hiệu lực bị dời sang tương lai; khi đó mọi FAQ của nó thôi phục vụ cùng lúc.</p>
 
@@ -2018,7 +2020,12 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <p>Danh sách phẳng, mỗi dòng một văn bản, cột: <b>Văn bản</b> · <b>Trạng thái</b> · <b>Danh mục</b> · <b>Phạm vi áp dụng</b> · <b>Hiệu lực</b> · <b>Quyền xem</b> · <b>Thao tác</b>. Lọc theo trạng thái, danh mục hoặc tìm theo tên / mã.</p>
 <ul>
   <li><b>Cột Văn bản:</b> tên và mã văn bản. Dưới tên có dòng <b>⚠ cảnh báo</b> khi văn bản cần người xử lý: <b>Chờ duyệt OCR</b>, <b>Lỗi xử lý sau 3 lần thử lại</b>, <b>AI không sinh được FAQ — cần thêm FAQ thủ công</b>, <b>Chờ Trưởng bộ phận xác nhận văn bản này thay văn bản cũ</b>, <b>Đang tra cứu nhưng 0 FAQ Đã duyệt</b>. Nhiều cảnh báo thì hiện cái đầu kèm "(+n)".</li>
-  <li><b>Xử lý một phần</b> là cảnh báo, <b>không phải trạng thái</b>: văn bản đã xử lý xong nhưng có trang không trích được chữ hoặc bảng bị cổng nạp giữ lại. Dòng ⚠ riêng ghi số bảng bị giữ / số trang và nút <b>Xem Bảng bị giữ</b> (mở tab Bảng bị giữ, lọc sẵn theo văn bản này). Phần bị bỏ qua không dùng để trả lời.</li>
+  <li><b>Xử lý một phần</b> là cảnh báo, <b>không phải trạng thái</b>: văn bản đã xử lý xong nhưng có phần không đọc được thành chữ — trang không trích được chữ (cả trang là ảnh hoặc bản scan), <b>hình chưa đọc được</b> (lưu đồ, sơ đồ, ảnh chụp màn hình nằm trong trang có chữ của PDF hoặc trong thân văn bản Word) hoặc bảng bị cổng nạp giữ lại. Dòng ⚠ riêng ghi số bảng bị giữ / số trang / số hình và nút <b>Xem Bảng bị giữ</b> (mở tab Bảng bị giữ, lọc sẵn theo văn bản này). Phần bị bỏ qua không dùng để trả lời.
+    <ul>
+      <li><b>Vị trí:</b> mỗi phần chưa đọc được có một dòng <b>Trang N</b> (PDF), tên mục chứa nó và <b>ngay sau dòng "…"</b> (dòng chữ ngay trước hình, chỉ hiện khi dòng đó có nguyên văn trong nội dung đã lưu). Văn bản Word không có số trang; hình không khớp được mục ghi <b>Chưa xác định được vị trí</b>. Danh sách dài được rút gọn "… và N phần khác".</li>
+      <li><b>Bước tiếp theo:</b> với hình — tải lên lại bản đã chuyển nội dung hình thành chữ (ví dụ gõ lại các bước của lưu đồ), hoặc thêm FAQ thủ công cho phần đó; với trang ảnh/scan — tải lên lại bản có chữ (bản Word/PDF gốc, hoặc bản scan rõ hơn).</li>
+      <li><b>Giới hạn:</b> chỉ nhận ra hình là <b>ảnh</b> đủ lớn (≥ 10% trang); logo, chữ ký, con dấu, dải trang trí và ảnh lặp trên hầu hết các trang (letterhead) không tính. Lưu đồ <b>vẽ bằng nét vector</b> trong PDF (không phải ảnh) chưa được nhận ra. Mỗi văn bản ghi tối đa 200 hình.</li>
+    </ul></li>
   <li><b>Cột Trạng thái:</b> dòng 1 là trạng thái văn bản; dòng 2 là <b>● Đang tra cứu</b> và số FAQ (luôn ở dòng riêng), hoặc "Chưa tra cứu".</li>
   <li><b>Thao tác trên dòng:</b> <b>Chi tiết</b>; <b>Đọc nội dung để duyệt OCR</b> (văn bản chờ duyệt OCR — mở thẳng tab "Nội dung đã trích" của trang chi tiết); <b>Xác nhận thay văn bản cũ</b> (Cấp 2). Danh sách <b>không</b> có nút duyệt hay từ chối OCR.</li>
   <li><b>Chip "Cần xử lý · n"</b> ở đầu tab: n là số văn bản khác nhau đang có cảnh báo (0 FAQ khi đang tra cứu, thiếu FAQ, cutover hoãn quá hạn, OCR quá hạn duyệt, FAQ quá hạn duyệt, sắp hết hiệu lực, <b>Quyền xem không khớp danh bạ</b>). Bấm chip để xem danh sách cảnh báo, mỗi dòng có nút mở thẳng văn bản. Tab "Cảnh báo" riêng không còn.</li>
@@ -2044,12 +2051,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ul>
   <li><b>Duyệt OCR</b> / <b>Sửa chữ OCR</b> / <b>Từ chối OCR</b> — chỉ ở tab <b>Nội dung đã trích</b>, ngay trên phần chữ đã trích, để người duyệt đọc nội dung trước khi quyết. Cấp 1 hoặc Cấp 2 cùng phòng ban đều duyệt được. Sửa chữ OCR mở bản chữ gốc; còn ô che «…» thì màn cảnh báo và không cho lưu tới khi thay bằng chữ thật. Từ chối OCR là trạng thái cuối, màn hỏi lại trước khi làm.</li>
   <li><b>+ Thêm FAQ</b> — thêm FAQ vào văn bản này.</li>
-  <li><b>Quyền xem</b> (tab Thông tin, cùng khối với Danh mục nghiệp vụ / Cho phép tải tệp gốc / Link bản gốc) — sửa như lúc tải lên, chọn từ danh bạ. Giá trị cũ không còn trong danh bạ hiện kèm dấu "không còn trong danh bạ" và nút xoá dòng. Chỉ khi Quyền xem thực sự đổi thì mới được gửi khi bấm <b>Lưu thay đổi</b>.</li>
-  <li><b>Sửa ngày hiệu lực</b> — được chọn ngày quá khứ nhưng <b>không được xoá</b> ngày hiệu lực; ngày hết hiệu lực phải sau hôm nay và sau ngày hiệu lực. Dời ngày hiệu lực sang tương lai thì văn bản rời tra cứu (màn báo trước).</li>
+  <li><b>Quyền xem</b> (tab Thông tin, cùng khối với Danh mục nghiệp vụ / Cho phép tải tệp gốc / Link bản gốc) — sửa như lúc tải lên, chọn từ danh bạ. Giá trị cũ không còn trong danh bạ hiện kèm dấu "không còn trong danh bạ" và nút xoá dòng. Chỉ khi Quyền xem thực sự đổi thì mới được gửi khi bấm <b>Lưu thay đổi</b>. Văn bản chưa có dòng Quyền xem nào (không ai đọc được) hiện cảnh báo <b>"Chưa ai được xem"</b> và không chọn sẵn lựa chọn nào; phải chọn <b>Tất cả trong tenant</b> hoặc giới hạn theo nhóm / vai trò thì mới lưu được (xoá hết dòng giới hạn cũng về trạng thái này).</li>
+  <li><b>Sửa ngày hiệu lực</b> — được chọn ngày quá khứ nhưng <b>không được xoá</b> ngày hiệu lực; ngày hết hiệu lực phải sau hôm nay và sau ngày hiệu lực. Dời ngày hiệu lực sang tương lai thì văn bản rời tra cứu (màn báo trước). Văn bản này đã thay một văn bản cũ thì khi dời ngày hiệu lực, ngày hết hiệu lực của văn bản cũ đổi theo (ghi vào lịch sử của văn bản cũ), trừ khi ngày đó đã được sửa sớm hơn; việc này cần Cấp 2.</li>
+  <li><b>Sửa ngày hết hiệu lực</b> (Cấp 2, chỉ ở văn bản <b>Bị thay thế</b>) — văn bản cũ tự nhận ngày hết hiệu lực = ngày hiệu lực của văn bản thay thế lúc thay; nút này để sửa lại, <b>được chọn ngày quá khứ</b>. Chỉ đổi được ngày hết hiệu lực (ngày hiệu lực khoá), không bỏ trống được, phải sau ngày hiệu lực của chính nó và <b>không sau</b> ngày hiệu lực của văn bản thay thế. Ngày hết hiệu lực là <b>ngày đầu tiên văn bản không còn hiệu lực</b>, nên được <b>trùng</b> ngày hiệu lực của văn bản thay thế (hai bản không cùng hiệu lực ngày nào). Trạng thái vẫn là Bị thay thế, không gỡ thêm FAQ.</li>
   <li><b>Tải lại file</b> — màn báo trước "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công", rồi mới cho chọn tệp. FAQ cũ được gỡ, FAQ mới sinh lại từ tệp mới.</li>
   <li><b>Gỡ văn bản</b> — bắt buộc lý do; mọi FAQ đang phục vụ bị rút.</li>
   <li><b>Xác nhận thay văn bản cũ</b> / <b>Từ chối thay văn bản cũ</b> (Cấp 2, ở văn bản mới; từ chối bắt buộc lý do). Khi xác nhận, văn bản mới thay văn bản cũ ngay (<b>cutover</b>), trừ khi văn bản mới chưa đủ điều kiện tra cứu trong lúc văn bản cũ vẫn đang phục vụ: khi đó cutover <b>hoãn</b> — văn bản cũ tiếp tục trả lời, và hệ thống tự thay ngay khi văn bản mới đủ điều kiện. Văn bản cũ đã hết hạn thì văn bản mới thành văn bản độc lập.</li>
 </ul>
+<p>Tab <b>Bản gốc</b>: tệp PDF hiện ngay trong trang. Định dạng khác (Word, Excel…) không xem được trong khung, bấm <b>Mở tab mới</b> để đọc. <b>Mở tab mới</b> và <b>Tải về</b> luôn lấy link mới lúc bấm, nên không còn lỗi link hết hạn sau vài phút; <b>Tải về</b> tải tệp ngay mà không mở tab. Trình duyệt báo chặn cửa sổ bật lên thì cho phép cửa sổ bật lên với trang này rồi bấm lại.</p>
 
 <h3 id="kb-admin-faq-tab">Tab FAQ</h3>
 <ul>
@@ -2065,7 +2074,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <h3 id="kb-admin-faq-actions">Thao tác trên FAQ</h3>
 <ul>
   <li><b>Duyệt</b> — Cấp 1: FAQ sang <b>Chờ duyệt</b>. Cấp 2: FAQ sang <b>Đã duyệt</b>; FAQ đang Mở thì là <b>Duyệt thẳng</b>.</li>
-  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay.</li>
+  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay. Khung <b>Mục văn bản nguồn</b> trong hộp sửa hiện nguyên văn mục nguồn. Khi văn bản cho các mức khác nhau theo từng dòng của một bảng hay danh sách (ví dụ mỗi đối tượng một mức tiền), FAQ AI sinh ra chép đủ cả bảng (kèm dòng tên cột) và mang nhãn <b>Đáp án đủ các mức theo bảng nguồn</b>; muốn tách thành FAQ riêng cho từng đối tượng thì ghi đúng tên dòng đó vào câu hỏi. Hộp sửa hiện ghi chú để HR kiểm câu hỏi khi FAQ chỉ có một mức: bảng quá dài (trên 12 dòng), các mức viết thành câu văn, bảng không đều (ô khác kiểu, trùng giá trị), hoặc FAQ cũ, nhập từ tệp hay sửa tay chỉ trích một dòng mà câu hỏi chưa nêu tên dòng đó. Ngoài ra, khi mục văn bản nguồn có từ hai con số cùng loại khác nhau (mức tiền, thời gian, tỷ lệ…) trên các dòng khác nhau, mọi FAQ AI sinh từ mục đó mà chưa chép đủ bảng mang ghi chú <b>Mục văn bản nguồn có nhiều mức khác nhau — kiểm tra câu hỏi và đáp án đã nêu đúng, đủ đối tượng</b>. Ghi chú chỉ nhắc HR kiểm tra, không chặn và không sửa FAQ.</li>
   <li><b>Huỷ</b> — bắt buộc chọn <b>mã lý do</b> (mặc định 9 mã: SAI_NOI_DUNG, KHONG_CO_TRONG_VB, THIEU_Y, KHONG_HUU_ICH, TRUNG_LAP, DIEN_DAT_KEM, LOI_OCR, NHAY_CAM, KHAC); mã <b>KHAC</b> (Lý do khác) phải ghi chú. Hệ thống ghi ai huỷ (Cấp 1 hay Cấp 2). Thông tin huỷ không sửa được sau khi lưu.</li>
   <li><b>Gỡ</b> — Cấp 2 gỡ một FAQ Đã duyệt, bắt buộc ghi <b>Lý do gỡ</b>. FAQ rút khỏi tra cứu ngay, ghi mã <code>GO_LE</code>, <b>không khôi phục</b>.</li>
   <li><b>Thêm FAQ</b> — chỉ cho chọn văn bản anh chị được thêm: văn bản <b>Chờ hiệu lực</b> / <b>Hiệu lực</b>, xử lý xong, thuộc phòng ban của mình. Cấp 1 thêm thì vào Chờ duyệt, Cấp 2 thêm thì vào Đã duyệt. Nghi trùng chỉ cảnh báo, không chặn.</li>

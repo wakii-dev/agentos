@@ -1,4 +1,4 @@
-"""#2671 R-3: which pipeline GitLab creates, and which jobs it holds, for each way a pipeline starts.
+"""#2671 R-3 (MR job removed by the owner 2026-12-08): which pipeline GitLab creates, and which jobs it holds, for each way a pipeline starts.
 
 Evaluates `workflow:rules` and every job's `rules` (extends resolved) of .gitlab-ci.yml + its prod CD include
 against a small set of pipeline contexts. It is the executable form of the table in the handoff
@@ -19,7 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 RESERVED = {"workflow", "stages", "variables", "default", "include"}
 MR = {"CI_PIPELINE_SOURCE": "merge_request_event", "CI_MERGE_REQUEST_IID": "7", "CI_COMMIT_REF_PROTECTED": "false",
-      "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "ci"}  # an MR INTO `ci`: the only one that creates a pipeline (B 2026-12-03)
+      "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "ci"}  # an MR INTO `ci` (be-tests-mr removed 2026-12-08: no pipeline)
 MR_TO_MAIN = {**MR, "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "main", "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "ci"}
 BRANCH = {"CI_COMMIT_BRANCH": "feat/1-x", "CI_COMMIT_REF_PROTECTED": "false"}
 RUN_CI = {"RUN_CI": "true"}
@@ -98,33 +98,21 @@ def run_ci_jobs(ci: dict) -> set[str]:
     return jobs
 
 
-# ── a plain merge request ────────────────────────────────────────────────────────────────────────────
+# ── a merge request ──────────────────────────────────────────────────────────────────────────────────
 
-def test_a_plain_merge_request_pipeline_holds_only_be_tests_mr(ci: dict) -> None:
-    assert pipeline_jobs(ci, MR) == {"be-tests-mr"}
-
-
-def test_a_merge_request_into_main_creates_no_pipeline(ci: dict) -> None:
-    # the release MR ci -> main, or any MR into main: the `main` flow is exactly what it was before R-3
+def test_a_merge_request_creates_no_pipeline(ci: dict) -> None:
+    # owner 2026-12-08: `be-tests-mr` and its workflow rule were removed; no MR into any branch gets a pipeline
+    assert "be-tests-mr" not in ci
+    assert pipeline_jobs(ci, MR) is None
     assert pipeline_jobs(ci, MR_TO_MAIN) is None
-    assert pipeline_jobs(ci, {**MR_TO_MAIN, "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feat/1-x"}) is None
-    for target in ("main", "release/1", "feat/2-y", ""):
+    for target in ("ci", "main", "release/1", "feat/2-y", ""):
         assert pipeline_jobs(ci, {**MR, "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": target}) is None, target
+    assert pipeline_jobs(ci, {**MR, "AUTO_DEPLOY_EKS": "true"}) is None
 
 
-def test_an_opted_in_merge_request_into_main_holds_the_opt_in_set_and_never_be_tests_mr(ci: dict, run_ci_jobs: set[str]) -> None:
-    assert pipeline_jobs(ci, {**MR_TO_MAIN, **RUN_CI}) == run_ci_jobs  # as before R-3: RUN_CI alone decides
-
-
-def test_no_other_job_starts_on_an_mr_event_alone(ci: dict) -> None:
-    # the four jobs that carried a dead `merge_request_event` rule must wait for RUN_CI again
-    for name in ("bff-checks", "rust-checks", "contracts-check", "error-contract-check"):
-        assert name not in pipeline_jobs(ci, MR)
-        assert name in pipeline_jobs(ci, {"CI_PIPELINE_SOURCE": "web", **BRANCH, **RUN_CI}), name
-
-
-def test_an_mr_pipeline_that_is_also_opted_in_adds_be_tests_mr_to_the_opt_in_set(ci: dict, run_ci_jobs: set[str]) -> None:
-    assert pipeline_jobs(ci, {**MR, **RUN_CI}) == run_ci_jobs | {"be-tests-mr"}
+def test_an_opted_in_merge_request_holds_the_opt_in_set(ci: dict, run_ci_jobs: set[str]) -> None:
+    for mr in (MR, MR_TO_MAIN):  # RUN_CI alone decides, whatever the target branch
+        assert pipeline_jobs(ci, {**mr, **RUN_CI}) == run_ci_jobs
 
 
 # ── opt-in pipelines (RUN_CI) ────────────────────────────────────────────────────────────────────────
@@ -153,12 +141,13 @@ def test_without_opt_in_nothing_else_creates_a_pipeline(ci: dict) -> None:
         assert pipeline_jobs(ci, context) is None, context
 
 
-# ── no duplicate pipeline for one push ───────────────────────────────────────────────────────────────
+# ── a push to a branch with an open MR ───────────────────────────────────────────────────────────────
 
-def test_a_push_to_a_branch_with_an_open_mr_creates_no_branch_pipeline(ci: dict) -> None:
+def test_a_push_to_a_branch_with_an_open_mr_follows_the_opt_in_alone(ci: dict, run_ci_jobs: set[str]) -> None:
+    # no MR pipeline exists any more, so no duplicate rule: the open MR changes nothing
     push = {"CI_PIPELINE_SOURCE": "push", **BRANCH, **OPEN_MR}
     assert pipeline_jobs(ci, push) is None
-    assert pipeline_jobs(ci, {**push, **RUN_CI}) is None  # the MR pipeline replaces it, opted in or not
+    assert pipeline_jobs(ci, {**push, **RUN_CI}) == run_ci_jobs
 
 
 def test_a_push_to_a_branch_without_an_mr_opted_in_still_creates_its_pipeline(ci: dict, run_ci_jobs: set[str]) -> None:
@@ -177,16 +166,16 @@ def test_web_and_api_pipelines_are_not_blocked_by_an_open_mr(ci: dict, run_ci_jo
 def test_push_to_ci_holds_exactly_the_post_merge_jobs_with_or_without_the_release_mr_open(ci: dict) -> None:
     push_ci = {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "ci", "CI_COMMIT_REF_PROTECTED": "true"}
     assert pipeline_jobs(ci, push_ci) == POST_MERGE_JOBS
-    # `ci` is the source branch of the open release MR ci -> main: the duplicate rule must not swallow the pipeline
+    # `ci` is the source branch of the open release MR ci -> main: the open MR must not swallow the pipeline
     assert pipeline_jobs(ci, {**push_ci, **OPEN_MR}) == POST_MERGE_JOBS
 
 
-# ── the auto-deploy schedule of `ci` (#2679) is untouched, and R-3's rules do not swallow it ─────────
+# ── the auto-deploy schedule of `ci` (#2679) ────────────────────────────────────────────────────────
 
 def test_the_auto_deploy_schedule_on_ci_holds_exactly_plan_and_run(ci: dict) -> None:
     assert pipeline_jobs(ci, AUTO_DEPLOY) == AUTO_DEPLOY_JOBS
     # `ci` is the source branch of the open release MR ci -> main, so $CI_OPEN_MERGE_REQUESTS is set on its
-    # schedule too: the duplicate rule (push only) must not swallow it
+    # schedule too: it must not swallow it
     assert pipeline_jobs(ci, {**AUTO_DEPLOY, **OPEN_MR}) == AUTO_DEPLOY_JOBS
     # equal sets already exclude perf-gate / chaos-weekly / redteam-24x7 / be-tests-mr / the post-merge jobs
 
@@ -202,13 +191,8 @@ def test_the_auto_deploy_jobs_start_in_no_other_pipeline(ci: dict, run_ci_jobs: 
     push_ci = {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "ci", "CI_COMMIT_REF_PROTECTED": "true"}
     for context in (MR, {**MR, **RUN_CI}, {**MR, "AUTO_DEPLOY_EKS": "true"}, push_ci, {**push_ci, "AUTO_DEPLOY_EKS": "true"},
                     {"CI_PIPELINE_SOURCE": "push", **BRANCH, **RUN_CI}, {"CI_PIPELINE_SOURCE": "web", **BRANCH, **RUN_CI}):
-        assert not pipeline_jobs(ci, context) & AUTO_DEPLOY_JOBS, context
+        assert not (pipeline_jobs(ci, context) or set()) & AUTO_DEPLOY_JOBS, context
     assert not run_ci_jobs & AUTO_DEPLOY_JOBS
-
-
-def test_a_merge_request_into_ci_keeps_only_be_tests_mr_while_the_schedule_variable_is_set(ci: dict) -> None:
-    assert pipeline_jobs(ci, {**MR, "AUTO_DEPLOY_EKS": "true"}) == {"be-tests-mr"}
-    assert pipeline_jobs(ci, {**MR_TO_MAIN, "AUTO_DEPLOY_EKS": "true"}) is None
 
 
 def test_the_auto_deploy_schedule_does_not_change_the_other_ci_and_main_pipelines(ci: dict) -> None:
@@ -231,40 +215,13 @@ def test_prod_cd_pipeline_on_main_has_the_suite_and_prod_jobs_but_not_be_tests_m
 
 # ── the assertions above are sensitive: each one goes red when its guard is taken away ───────────────
 
-def test_the_target_branch_condition_is_what_keeps_an_mr_into_main_out(ci: dict) -> None:
-    mutated = copy.deepcopy(ci)
-    mr_rule = {"if": '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"'}
-    plain = {"if": '$CI_PIPELINE_SOURCE == "merge_request_event"'}
-    for rules in (mutated["workflow"]["rules"], mutated["be-tests-mr"]["rules"]):
-        rules[rules.index(mr_rule)] = plain
-    assert pipeline_jobs(mutated, MR_TO_MAIN) == {"be-tests-mr"} and pipeline_jobs(ci, MR_TO_MAIN) is None
-    only_workflow = copy.deepcopy(ci)  # the job rule alone must also hold: an opted-in MR into main gets no be-tests-mr
-    only_workflow["be-tests-mr"]["rules"] = [plain]
-    assert "be-tests-mr" in pipeline_jobs(only_workflow, {**MR_TO_MAIN, **RUN_CI})
-    assert "be-tests-mr" not in pipeline_jobs(ci, {**MR_TO_MAIN, **RUN_CI})
-
-
-def test_a_job_that_regains_an_mr_rule_starts_on_every_mr(ci: dict) -> None:
-    mutated = copy.deepcopy(ci)
-    mutated["bff-checks"]["rules"].append({"if": '$CI_PIPELINE_SOURCE == "merge_request_event"'})
-    assert pipeline_jobs(mutated, MR) == {"be-tests-mr", "bff-checks"} != pipeline_jobs(ci, MR)
-
-
-def test_without_the_duplicate_rule_an_opted_in_push_on_an_mr_branch_doubles_the_pipeline(ci: dict) -> None:
+def test_a_workflow_that_regains_an_mr_rule_creates_mr_pipelines(ci: dict) -> None:
+    # the guard of test_a_merge_request_creates_no_pipeline is the workflow alone: give it back an MR rule and
+    # MRs get pipelines again
     mutated = copy.deepcopy(ci)
     rules = mutated["workflow"]["rules"]
-    rules.remove(next(rule for rule in rules if rule.get("when") == "never" and "CI_OPEN_MERGE_REQUESTS" in rule["if"]))
-    assert pipeline_jobs(mutated, {"CI_PIPELINE_SOURCE": "push", **BRANCH, **OPEN_MR, **RUN_CI}) is not None
-
-
-def test_the_duplicate_rule_in_front_of_push_to_ci_would_swallow_the_post_merge_pipeline(ci: dict) -> None:
-    mutated = copy.deepcopy(ci)
-    rules = mutated["workflow"]["rules"]
-    dup = next(rule for rule in rules if rule.get("when") == "never" and "CI_OPEN_MERGE_REQUESTS" in rule["if"])
-    rules.remove(dup)
-    rules.insert(0, dup)
-    push_ci = {"CI_PIPELINE_SOURCE": "push", "CI_COMMIT_BRANCH": "ci", "CI_COMMIT_REF_PROTECTED": "true", **OPEN_MR}
-    assert pipeline_jobs(mutated, push_ci) is None and pipeline_jobs(ci, push_ci) == POST_MERGE_JOBS
+    rules.insert(len(rules) - 1, {"if": '$CI_PIPELINE_SOURCE == "merge_request_event"'})
+    assert pipeline_jobs(mutated, MR) is not None and pipeline_jobs(ci, MR) is None
 
 
 def test_without_its_workflow_rule_the_auto_deploy_schedule_creates_no_pipeline(ci: dict) -> None:
@@ -272,16 +229,6 @@ def test_without_its_workflow_rule_the_auto_deploy_schedule_creates_no_pipeline(
     rules = mutated["workflow"]["rules"]
     rules.remove(next(rule for rule in rules if "AUTO_DEPLOY_EKS" in rule["if"]))
     assert pipeline_jobs(mutated, AUTO_DEPLOY) is None and pipeline_jobs(ci, AUTO_DEPLOY) == AUTO_DEPLOY_JOBS
-
-
-def test_a_duplicate_rule_without_its_push_condition_would_swallow_the_auto_deploy_schedule(ci: dict) -> None:
-    mutated = copy.deepcopy(ci)
-    rules = mutated["workflow"]["rules"]
-    dup = next(rule for rule in rules if rule.get("when") == "never" and "CI_OPEN_MERGE_REQUESTS" in rule["if"])
-    dup["if"] = "$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS"
-    rules.remove(dup)
-    rules.insert(0, dup)
-    assert pipeline_jobs(mutated, {**AUTO_DEPLOY, **OPEN_MR}) is None and pipeline_jobs(ci, {**AUTO_DEPLOY, **OPEN_MR})
 
 
 # ── the evaluator itself ─────────────────────────────────────────────────────────────────────────────

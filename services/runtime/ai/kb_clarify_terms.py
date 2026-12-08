@@ -49,8 +49,8 @@ STRUCTURE_LABEL = frozenset({
     "về", "theo", "tại", "trong", "với", "là", "các", "những", "trên", "dưới",
 })
 
-#: Folded question words + grammatical glue + address/politeness, dropped before a
-#: question's TOPIC words are read (R-1). A CLOSED, hand-curated list, NOT a
+#: Question words + grammatical glue + address/politeness (WITH their marks), dropped
+#: before a question's TOPIC words are read (R-1). A CLOSED, hand-curated list, NOT a
 #: general stoplist: everything domain-bearing must survive, so "phép", "nghỉ",
 #: "lương", "phụ", "quy", "định" are deliberately absent (they ARE the topic) even
 #: though :data:`STRUCTURE` drops some of them when comparing two HEADINGS.
@@ -60,20 +60,26 @@ STRUCTURE_LABEL = frozenset({
 #: an import so the two can be tuned for their different jobs — that list is the
 #: denominator of a search threshold, this one decides what a question is ABOUT)
 #: plus the pronouns/particles of ``kb_answer_router._FAQ_STOP``.
-TOPIC_STOP = frozenset({
+TOPIC_STOP_WORDS: tuple[str, ...] = (
     # interrogatives / quantity questions
-    "duoc", "may", "bao", "nhieu", "nao", "gi", "sao", "the", "dau", "khi",
-    "lau", "ra", "vao",
+    "được", "mấy", "bao", "nhiêu", "nào", "gì", "sao", "thế", "thể", "đâu", "khi",
+    "lâu", "ra", "vào",
     # grammatical glue. "tại" is absent on purpose: it folds onto "tài"
     # ("tài khoản", "tài liệu", "tài sản"), which IS a topic, and a stray
     # preposition only ever makes the coverage bar stricter — the safe direction.
-    "la", "co", "khong", "thi", "va", "cua", "cho", "cac", "nhung", "mot",
-    "nhu", "phai", "ve", "voi", "trong", "neu", "de", "theo", "tren",
-    "duoi", "hay", "hoac", "cung", "roi", "ma", "nua", "day", "gom",
+    "là", "có", "không", "thì", "và", "của", "cho", "các", "những", "một",
+    "như", "phải", "về", "với", "trong", "nếu", "để", "theo", "trên",
+    "dưới", "hay", "hoặc", "cũng", "rồi", "mà", "nữa", "đây", "đấy", "gồm",
     # address / politeness / self-reference
-    "anh", "chi", "em", "minh", "toi", "ban", "hoi", "muon", "biet",
-    "xin", "nhe", "nha", "vay", "giup", "dum", "ak", "oi", "nhi",
-})
+    "anh", "chị", "em", "mình", "tôi", "bạn", "hỏi", "muốn", "biết",
+    "xin", "nhé", "nha", "vậy", "giúp", "dùm", "ak", "ơi", "nhỉ",
+)
+#: The folded form every comparison above uses. DERIVED from
+#: :data:`TOPIC_STOP_WORDS` (one source), so the typed-with-marks list used by
+#: :func:`topic_phrase` cannot drift from the folded list retrieval-side rules use.
+TOPIC_STOP = frozenset(scope_mod.fold(word) for word in TOPIC_STOP_WORDS)
+#: The same words AS TYPED (NFC, lower-cased) — see :func:`_is_stop_word`.
+_TOPIC_STOP_MARKED = frozenset(TOPIC_STOP_WORDS)
 
 #: Below this a token is noise once diacritics are gone ("ca", "ke", …).
 MIN_TOKEN = 3
@@ -147,6 +153,14 @@ def tokens(text: str) -> set[str]:
         if len(token) >= MIN_TOKEN and not token.isdigit()
         and token not in STRUCTURE
     }
+
+
+def passage_words(text: str, path: str, title: str) -> set[str]:
+    """Folded words a passage OFFERS the question: its text, section path and
+    document title — what the composer is shown. The ONE definition, used by the
+    evidence coverage features and by the ask-back's coverage-dominance rule
+    (#2839), so "what a passage says" cannot drift between them."""
+    return set(words(" ".join(p or "" for p in (text, path, title))))
 
 
 def _marked(text: str) -> bool:
@@ -228,61 +242,89 @@ def is_row(heading: str) -> bool:
     return sheet_markdown.is_row_label(scope_mod.fold(heading))
 
 
+#: Clause punctuation: a word that STARTS or ENDS on one sits on a phrase
+#: boundary ("(lap top)", "…, còn", "PC: nộp …"), so a quoted span stops there.
+_CLAUSE_MARKS = "()[]{},;:/\\.?!…"
+
+
+def _is_stop_word(raw: str) -> bool:
+    """Is the typed word ``raw`` a :data:`TOPIC_STOP_WORDS` entry?
+
+    Compared on the word AS TYPED when it carries marks, and folded only when it
+    was typed without any (same policy as :func:`shared_words`): folding merges
+    distinct words, and the merge that broke #2818 is "máy" (machine, the head of
+    "máy tính xách tay") onto "mấy" (how many) — the refusal quoted "tính xách tay
+    lap top". "thẻ"/"thế", "tối"/"tôi", "bán"/"bạn", "chi"/"chị", "nửa"/"nữa" are the
+    same trap.
+    """
+    word = unicodedata.normalize("NFC", raw).lower().strip(TRIM)
+    if _marked(word):
+        return word in _TOPIC_STOP_MARKED
+    return scope_mod.fold(word) in TOPIC_STOP
+
+
 def topic_phrase(question: str) -> str:
     """The question's topic as a VERBATIM phrase, for the R-5 refusal ("… chưa
     thấy chỗ nào nói rõ **về nghỉ phép năm**"), or ``""``.
 
-    The LONGEST RUN of consecutive topic words in the user's own sentence — never
-    a re-assembly of scattered words, because joining "nghỉ phép năm" with a later
-    "ngày" would read as "nghỉ phép năm ngày" (five days' leave) and state
-    something the user never asked. A run may BRIDGE a word that is merely too
-    short to be a term on its own ("chế **độ** FPT Care"), since dropping it would
-    cut the phrase in half, but it breaks on a question word and on any token
-    carrying a DIGIT — a figure quoted back inside a refusal would read as a claim
-    about that figure.
+    The phrase is one whole SPAN of the user's own sentence between two phrase
+    boundaries — sentence start/end, a :data:`TOPIC_STOP_WORDS` word, a token
+    carrying a DIGIT (a figure quoted back inside a refusal would read as a claim
+    about that figure) or clause punctuation (:data:`_CLAUSE_MARKS`). Of those
+    spans, the one holding the most topic words wins (the first on a tie). Never a
+    re-assembly of scattered words: joining "nghỉ phép năm" with a later "ngày"
+    would read as "nghỉ phép năm ngày" (five days' leave).
 
-    A phrase carrying anything but letters, digits, spaces and hyphens, or longer
-    than :data:`TOPIC_PHRASE_CHARS`, is dropped (``""`` ⇒ the caller keeps the
-    generic refusal) — a refusal must never become a channel for echoing arbitrary
-    text back.
+    Every word inside the span is kept, short syllables included (#2818): the
+    previous "longest run of TERMS" rule trimmed edge words too short to be a term,
+    which cut Vietnamese compounds in half — "PC đi lại nộp hồ sơ" became "đi lại
+    nộp" (both ends lost) — so a span now ends only where the SENTENCE has a
+    boundary, never inside a word group.
+
+    ``""`` (⇒ the caller keeps the generic refusal) when no span holds a topic
+    word, when the question carries no Vietnamese marks at all (an unmarked "may"
+    cannot be told apart from "máy", so a boundary there is a guess), or when the
+    span carries anything but letters, digits, spaces and hyphens or is longer than
+    :data:`TOPIC_PHRASE_CHARS` — a refusal must never become a channel for echoing
+    arbitrary text back.
     """
     terms = topic_terms(question)
-    if not terms:
+    if not terms or not _marked(question):
         return ""
-    runs: list[list[tuple[str, bool]]] = [[]]
-    lead: tuple[str, bool] | None = None
+    spans: list[list[str]] = [[]]
     for raw in (question or "").split():
         word = raw.strip(TRIM)
         folded = words(word)
         token = folded[0] if folded else ""
-        is_term = token in terms
-        bridges = bool(token) and not token.isdigit() and token not in TOPIC_STOP
-        if is_term and not runs[-1] and lead is not None:
-            runs[-1].append(lead)           # "Kỹ thuật viên": the short syllable leads
-        lead = None
-        if is_term or (bridges and runs[-1]):
-            runs[-1].append((word, is_term))
+        if raw[0] in _CLAUSE_MARKS and spans[-1]:
+            spans.append([])
+        # A word carrying markup stays IN the span, so the character check below
+        # rejects that span whole rather than quoting what surrounds it.
+        unsafe = not all(ch.isalnum() or ch == "-" for ch in word)
+        if not token or (not unsafe and any(ch.isdigit() for ch in token)) \
+                or _is_stop_word(word):
+            if spans[-1]:
+                spans.append([])
             continue
-        if runs[-1]:
-            runs.append([])
-        if bridges and len(token) >= 2 and word.isalpha():
-            lead = (word, False)
-    best = max(runs, key=lambda run: sum(1 for _w, is_term in run if is_term))
-    # never start on a bridge word — except a short syllable directly before the
-    # first term ("Kỹ" of "Kỹ thuật viên", N6: the refusal quoted "thuật viên …")
-    while best and not best[0][1] and not (len(best) > 1 and best[1][1]):
-        best = best[1:]
-    while best and not best[-1][1]:         # … nor end on one
-        best = best[:-1]
-    phrase = " ".join(word for word, _is_term in best).strip()
+        spans[-1].append(word)
+        if raw[-1] in _CLAUSE_MARKS:
+            spans.append([])
+
+    def held(span: list[str]) -> int:
+        return sum(1 for w in span if (words(w) or [""])[0] in terms)
+
+    best = max(spans, key=held)
+    if not held(best):
+        return ""
+    phrase = " ".join(best).strip()
     if not phrase or len(phrase) > TOPIC_PHRASE_CHARS:
         return ""
     if not all(ch.isalnum() or ch in " -" for ch in phrase):
         return ""
-    head = best[0][0]
+    head = best[0]
     if head.isalpha() and head[1:].islower():
         # Mid-sentence in the refusal copy, so "Nghỉ phép năm" → "nghỉ phép năm";
-        # an acronym ("FPT Care") keeps its own casing.
+        # an acronym ("FPT Care", "PC") keeps its own casing.
         phrase = phrase[0].lower() + phrase[1:]
     return phrase
 
@@ -316,6 +358,8 @@ def distinguishing_label(heading: str, shared: Collection[str]) -> str:
 __all__ = [
     "LABEL_CHARS", "MIN_TOKEN", "SHEET_ROW_HEADING", "STRUCTURE", "STRUCTURE_LABEL",
     "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS", "TOPIC_SHORT_TERMS", "TOPIC_STOP",
-    "TRIM", "covers_topic", "distinguishing_label", "is_row", "shared_words", "tokens",
+    "TOPIC_STOP_WORDS",
+    "TRIM", "covers_topic", "distinguishing_label", "is_row", "passage_words", "shared_words",
+    "tokens",
     "topic_phrase", "topic_terms", "words",
 ]

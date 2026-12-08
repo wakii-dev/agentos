@@ -73,7 +73,7 @@ def _row(**kw) -> dict:
     row = {"action_row": "", "asks": [], "branch": "INC-12.1", "channel_note": "", "check_id": "ict5",
            "code": ORDER, "detail": "", "evidence_filename": "pis-check-run_mock.png",
            "evidence_ref": "ref-mock", "fetch_failed_text": "", "image_check": "đạt (mẫu)",
-           "log_note": "chưa tra log lời gọi NCC (bước tra log tạm tắt)", "mismatch_text": "",
+           "log_note": "NCC đã trả kết quả cho giao dịch …1230456 (mẫu)", "mismatch_text": "",
            "missing_text": "", "mixed_note": "", "need_partner": "1", "order_error": "",
            "order_lines": "", "order_status": "Hoàn tất cọc (6)", "order_suffix": ORDER[-7:],
            "partner_text": "", "pis_error_text": "", "pl_row": "ICT5", "provider": "NCC-MOCK",
@@ -120,6 +120,7 @@ def _cases(st: dict) -> dict[str, dict]:
                               action_row="Nhờ anh/chị kiểm tra lại mã đơn (mẫu)."),
         "lookup_error": _row(check_id="lookup_error", txns=[t(1, 2), t(2, 9)], order_status="",
                              order_failed=1, order_error="tra đơn lỗi (HTTP 504)",
+                             log_note="chưa kiểm log NCC (tra giao dịch PIS lỗi)",
                              mixed_note=" Trạng thái NCC lệch: " + _code(1),
                              detail="tra đơn lỗi (HTTP 504); tra giao dịch PIS lỗi (HTTP 504)"),
     }
@@ -209,7 +210,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.1.7"
+    assert wf["version"] == "2.3.0"  # 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_body"] == "${s06e_ticket_text.rows_derived.0.reply_body}"

@@ -1,8 +1,9 @@
 {
   "pack_id": "library-vac-sales",
-  "pack_version": "1.6.0",
+  "pack_version": "1.7.0",
   "schema": 2,
   "_comment": [
+    "SR-03.1 VAC (2026-12-08): 1.7.0 thêm 2 skill đọc cho vac-reward-point-service (aegis kong-routes/apis/vac-reward-point-service, nhánh feat/vac-reward-point-read, CHỈ CI): mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku@1.0.0 (server vac-reward-rule-read, dataClass internal — tra toàn bộ cơ cấu điểm thưởng theo SKU, gồm cả đang hiệu lực và đã hết hạn; bare JSON array ⇒ {items}) và mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes@1.0.0 (server vac-reward-transaction-read, dataClass pii+phi — tra giao dịch điểm thưởng thực tế đã tính theo danh sách mã đơn, chỉ mã nhân viên, không tên nhân viên / không dữ liệu khách; bare JSON array ⇒ {items}).",
     "#2746 (SR-01.2 E2E CI 2026-12-07): 1.6.0 thêm mcp_vac_person_lookup_get_vaccine_person_by_lcv_id@1.1.0 (giữ nguyên 1.0.0 cho SR-18.1 / SR-14.1) — bổ sung output status (integer, EmmPersonStatus của PersonFullOuputDTOV2: 0 = UnVerify / 1 = Verified đang hoạt động, 2 = Inactive) vì DTO V2 thực tế trên CI không trả isActive.",
     "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220); vac-person-lookup (getVaccinePersonByLcvId — RSA Vaccine person lookup by LCV code, aegis MR !463: personId, lcvId, customerId, isHost, isActive, lastSyncTcqg, plus nationalVaccineCode which a follow-up aegis MR adds to the select; no name / phone / birthday / ID card / address / guardian; SR-18.1, spec ams-sr-18-1 R-12; PII class, a workflow using it declares customer_personal_data). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here. SR-02.2 VAC (#2087): vac-promotion-read (getVaccinePromotionByCode — the CURRENT configuration of a vaccine promotion by its code: dates, hours, shops, inputs / outputs; aegis vac-promotion-service).",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase); tool contract = tools/mcp_mock/fixtures/vac-order-read.json (the aegis response.select). The snake-case inputs order_code / ticket_code map to the aegis camelCase arguments orderCode / ticketCode, like library-ict-sales.",
@@ -845,6 +846,124 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:vac-person-lookup.getVaccinePersonByLcvId"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-reward-rule-read",
+      "tools": [
+        "getVaccineRewardRulesBySku"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sku",
+          "description": "Mã SKU sản phẩm tiêm chủng (chữ và số, không dấu cách)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku",
+        "name": "Tra cơ cấu điểm thưởng tiêm chủng Long Châu theo mã SKU (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc toàn bộ danh sách cơ cấu / định nghĩa điểm thưởng (INC) tiêm chủng Long Châu theo mã SKU qua aegis (vac-reward-rule-read, getVaccineRewardRulesBySku), gồm cả cơ cấu đang hiệu lực và đã hết hiệu lực: rewardRuleCode, rewardRuleType (+ Name), rewardRuleScheme (+ Name), sku, skuName, unitCodeSale, unitNameSale, rewardType, rewardValue, validFromDate / validToDate, status, approvedAt, tenantCode (FVAC / FLAB) — chỉ đọc; không có mã hay tên nhân viên và không có thông tin khách hàng. Danh sách rỗng ⇒ items rỗng []; mọi trường trong từng phần tử có thể vắng.",
+        "inputs": [
+          {
+            "name": "sku",
+            "type": "string",
+            "required": true,
+            "description": "Mã SKU sản phẩm tiêm chủng (chữ và số, không dấu cách)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_reward_rules_by_sku",
+            "kind": "fetch",
+            "description": "Đọc toàn bộ danh sách cơ cấu / định nghĩa điểm thưởng (INC) tiêm chủng Long Châu theo mã SKU qua aegis (vac-reward-rule-read, getVaccineRewardRulesBySku) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-reward-rule-read",
+              "tool": "getVaccineRewardRulesBySku",
+              "idempotency": "none",
+              "arguments": {
+                "sku": "${sku}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-reward-rule-read.getVaccineRewardRulesBySku"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-reward-transaction-read",
+      "tools": [
+        "getVaccineRewardTransactionsByOrderCodes"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "transaction_codes",
+          "description": "Danh sách mã đơn hàng tiêm chủng cần tra giao dịch điểm thưởng",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes",
+        "name": "Tra giao dịch điểm thưởng tiêm chủng Long Châu theo danh sách mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra giao dịch điểm thưởng (INC) thực tế đã ghi nhận cho một hoặc nhiều đơn hàng tiêm chủng Long Châu theo danh sách mã đơn qua aegis (vac-reward-transaction-read, getVaccineRewardTransactionsByOrderCodes): transactionCode, shopCode, status, transactionDate, totalBill, tenantCode và details[] (rewardRuleCode, sku, quantity, employeeCode, employeeRoleCode, rewardType, rewardValue, status) — chỉ đọc; không có tên nhân viên, ghi chú tự do hay thông tin khách hàng. Chưa có giao dịch ⇒ items rỗng []; mọi trường trong từng phần tử có thể vắng.",
+        "inputs": [
+          {
+            "name": "transaction_codes",
+            "type": "array",
+            "required": true,
+            "description": "Danh sách mã đơn hàng tiêm chủng cần tra giao dịch điểm thưởng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_reward_transactions_by_order_codes",
+            "kind": "fetch",
+            "description": "Tra giao dịch điểm thưởng (INC) thực tế đã ghi nhận cho các đơn hàng tiêm chủng Long Châu theo danh sách mã đơn qua aegis (vac-reward-transaction-read, getVaccineRewardTransactionsByOrderCodes) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-reward-transaction-read",
+              "tool": "getVaccineRewardTransactionsByOrderCodes",
+              "idempotency": "none",
+              "arguments": {
+                "transactionCodes": "${transaction_codes}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-reward-transaction-read.getVaccineRewardTransactionsByOrderCodes"
         }
       }
     }

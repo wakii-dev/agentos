@@ -101,9 +101,9 @@ _TOPIC_AWARE: dict[str, tuple[str, str]] = {
 #: Words a quoted topic phrase may not END on (R-3 secondary, BUG-1).
 #:
 #: The refusal and the ask-back quote the employee's own words back
-#: (:func:`with_topic`). The phrase itself is built upstream as the longest run of
-#: topic words in the question (``kb_clarify.topic_phrase``), and a run breaks on
-#: a question word and on any token carrying a digit — so a question ending
+#: (:func:`with_topic`). The phrase itself is built upstream as one whole span of
+#: the question between phrase boundaries (``kb_clarify.topic_phrase``), and a span
+#: breaks on a question word and on any token carrying a digit — so a question ending
 #: "… đi công tác ở tỉnh khác **khoảng 3 ngày**" breaks at "3" and leaves the run
 #: hanging on "khoảng". The CI check of 2026-10-16 caught exactly that: *"Tím …
 #: chưa thấy chỗ nào nói rõ về công tác ở tỉnh khác khoảng 🥲"*.
@@ -197,6 +197,26 @@ REWRITE_UNCLEAR_REPLY = (
     "Anh chị nhắc lại câu hỏi đầy đủ giúp Tím nhé — nói rõ chủ đề, kèm đơn vị "
     "nếu có."
 )
+
+#: D-12 (#2817) — the follow-up switched the subject and the cited documents tie the
+#: old question's condition to the OLD subject only; dropping it left nothing to ask.
+#: Filled ONLY with verbatim spans of the employee's thread (:func:`slot_ask_reply`),
+#: so the ask-back says exactly what is unclear instead of "nói lại giúp Tím".
+REWRITE_SLOT_ASK_TEMPLATE = (
+    "Tím muốn hỏi lại cho chắc 🙈 Anh chị đang hỏi cho «{subject}» trong trường hợp "
+    "«{condition}», hay hỏi chung cho «{subject}» ạ? Anh chị nói rõ giúp Tím nhé."
+)
+
+
+def slot_ask_reply(subject: str, condition: str) -> str:
+    """:data:`REWRITE_SLOT_ASK_TEMPLATE` filled with the two spans; either span
+    missing ⇒ the generic :data:`REWRITE_UNCLEAR_REPLY` (never a half sentence)."""
+    subject, condition = " ".join(str(subject or "").split()), " ".join(
+        str(condition or "").split())
+    if not subject or not condition:
+        return REWRITE_UNCLEAR_REPLY
+    return REWRITE_SLOT_ASK_TEMPLATE.format(subject=subject, condition=condition)
+
 
 #: T0 ``smalltalk`` — not a knowledge gap, so it is NOT logged as unanswered.
 SMALLTALK_REPLY = (
@@ -382,9 +402,10 @@ __all__ = [
     "OUT_OF_SCOPE_REPLY", "RECAP_ACTION_CONTACT_OWNER", "RECAP_ACTION_COPY",
     "RECAP_ACTION_OPEN_RUN", "RECAP_ACTION_RECHECK", "RECAP_ACTION_RETRY_LATER",
     "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
-    "REFUSAL_VERIFY_FAILED", "REWRITE_UNCLEAR_REPLY", "RUN_ERROR_PUBLIC", "SMALLTALK_REPLY",
+    "REFUSAL_VERIFY_FAILED", "REWRITE_SLOT_ASK_TEMPLATE", "REWRITE_UNCLEAR_REPLY",
+    "RUN_ERROR_PUBLIC", "SMALLTALK_REPLY",
     "SMALLTALK_THANKS_REPLY", "SMALLTALK_VENTING_REPLY", "THANKS_TERMS",
-    "UNDERSTOOD_AS_PREFIX", "smalltalk_reply", "with_topic",
+    "UNDERSTOOD_AS_PREFIX", "slot_ask_reply", "smalltalk_reply", "with_topic",
 ]
 
 

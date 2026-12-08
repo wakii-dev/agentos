@@ -28,7 +28,7 @@ CHANNELS = {
            "stage_names": ["0 · source", "1 · checks", "2 · version gate", "3 · build Windows", "4 · App Center",
                            "4 · kiểm khô (dry-run)", "4 · ký updater + publish", "5 · smoke"]},
     "prod": {"file": J / "cowork-release-prod-windows.Jenkinsfile", "job": "Windows-cowork-release-prod",
-             "branch": "main", "app_id": "3a2519c8-1eee-63f2-8889-cfd0dbfcae89", "pin": "cowork-windows-token-pin-ci",
+             "branch": "main", "app_id": "3a2519c8-1eee-63f2-8889-cfd0dbfcae89", "pin": "cowork-windows-token-pin-prod",
              "build": "2 · build Windows", "appcenter": "3 · App Center",
              "stage_names": ["0 · source", "1 · checks", "2 · build Windows", "3 · App Center"]},
 }
@@ -56,7 +56,8 @@ def test_the_token_pin_is_bound_only_in_the_build_stage(ch):
     # Red if the PIN is bound outside the build stage.
     code, build = ch["code"], _stage(ch["stages"], ch["build"])
     assert re.search(r"def\s+PIN_CREDENTIAL_ID\s*=\s*'%s'" % ch["pin"], code)
-    assert "cowork-windows-token-pin-prod" not in code, "one PIN, one credential for both jobs (B 2026-12-07)"
+    other = "prod" if ch["name"] == "ci" else "ci"
+    assert f"cowork-windows-token-pin-{other}" not in code, "one credential per channel (B 2026-12-08)"
     assert code.count("PIN_CREDENTIAL_ID") == 2, "declared once, bound once"
     assert "withCredentials([string(credentialsId: PIN_CREDENTIAL_ID, variable: 'COWORK_WINDOWS_TOKEN_PIN')])" in build
     assert f"sh 'bash scripts/ci/cowork-windows-build.sh --channel {ch['name']}'" in build

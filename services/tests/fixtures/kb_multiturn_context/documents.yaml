@@ -1,0 +1,36 @@
+# Synthetic HR documents for the multi-turn context golden (spec
+# kb-faq-generation-coverage R-16, T-13). Every line of every file is invented
+# for the test — no real policy text, figure, person, contact or org unit.
+#
+# Upload each `file` into the tenant of the chains (`tenant`), tenant-wide, with
+# EXACTLY this `title` and `doc_code`: the scorer recognises an on-topic citation
+# by title (`kb_golden_chain.same_doc`), so a different title reads as off-topic.
+#
+# Fields: key · tenant · title · doc_code · file (relative to this directory)
+
+documents:
+  - key: birth
+    tenant: fptshop
+    title: "[GOLDEN MT] Chế độ khi sinh con theo giới tính"
+    doc_code: GMT-SC-01
+    file: documents/birth-leave-by-gender.md
+  - key: leave
+    tenant: fptshop
+    title: "[GOLDEN MT] Nghỉ phép năm theo thâm niên"
+    doc_code: GMT-PN-01
+    file: documents/annual-leave-by-seniority.md
+  - key: commute
+    tenant: fptshop
+    title: "[GOLDEN MT] Phụ cấp đi lại theo đơn vị"
+    doc_code: GMT-DL-01
+    file: documents/commute-allowance-by-unit.md
+  - key: dossier
+    tenant: fptshop
+    title: "[GOLDEN MT] Hồ sơ và thời hạn đề nghị chế độ"
+    doc_code: GMT-HS-01
+    file: documents/claim-dossier-and-deadlines.md
+  - key: travel
+    tenant: fptshop
+    title: "[GOLDEN MT] Công tác phí theo cấp bậc"
+    doc_code: GMT-CT-01
+    file: documents/travel-expense-by-grade.md

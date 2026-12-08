@@ -132,7 +132,11 @@ def test_generic_words_weigh_low_and_combos_need_no_adjacency():
     name anywhere in the text is a strong SR-10.1 combo."""
     rules = _rules()
     low = {r["all_of"][0] for r in rules if r["weight"] == 0.25}
-    assert {"(?i)space", "(?i)project", "(?i)role", r"(?i)\bPO\b", "(?i)shop"} <= low
+    assert {"(?i)space", "(?i)project", "(?i)role", r"(?i)\bPO\b"} <= low
+    # #2583 (keywords 1.40.0, spec OQ-1/D-1a): «shop» weighs 0.5 and only with a khu-vực context word —
+    # the plain «Mã shop» cell in every TADS template no longer scores SR-17.1 at all
+    assert any(r["use_case"] == "SR-17.1" and r["all_of"][0] == "(?i)shop" and r["weight"] == 0.5
+               and len(r["all_of"]) == 2 for r in rules)
     for text in ("Phân quyền user vào user vào conflu", "Phân quyền user vào jira",
                  "Phân quyền JIRA cho user 42113"):
         assert _route(text)["use_case"] == "SR-10.1", text

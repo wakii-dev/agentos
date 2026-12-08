@@ -1,4 +1,4 @@
-"""The five FAQ review states the Portal shows + the FAQ display code (spec
+"""The FAQ review states the Portal shows + the FAQ display code (spec
 kb-doc-faq-lifecycle R-2, R-21; requirement doc §6).
 
 Governance component, pure functions — no SQL. The screen used to derive "Mở" vs
@@ -13,7 +13,10 @@ to the first active one, alias ids count as the step).
                    no chain configured (nobody has passed it on yet)
 ``pending``        Chờ duyệt — waiting at a later step (level 1 passed it on)
 ``approved``       Đã duyệt — ``published``
-``cancelled``      Huỷ — ``rejected``
+``cancelled``      Huỷ — ``rejected`` by a PERSON (a cancel code is recorded, R-7)
+``blocked``        Cổng chặn — ``rejected`` with no human cancel code: the publish gate
+                   quarantined it (no chain, ``section_missing``, rows before #2769).
+                   Never shown as "Huỷ": nobody cancelled it (``faq_gate_proposal``)
 ``removed``        Đã gỡ — ``retracted`` / ``archived`` / ``deleted``
 =================  =========================================================
 
@@ -30,8 +33,10 @@ REVIEW_PENDING = "pending"
 REVIEW_APPROVED = "approved"
 REVIEW_CANCELLED = "cancelled"
 REVIEW_REMOVED = "removed"
+REVIEW_BLOCKED = "blocked"
 REVIEW_STATES: tuple[str, ...] = (
-    REVIEW_OPEN, REVIEW_PENDING, REVIEW_APPROVED, REVIEW_CANCELLED, REVIEW_REMOVED)
+    REVIEW_OPEN, REVIEW_PENDING, REVIEW_APPROVED, REVIEW_CANCELLED, REVIEW_REMOVED,
+    REVIEW_BLOCKED)
 
 #: ``kb_faq.status`` → state, for every status that does not depend on the chain.
 _BY_STATUS: dict[str, str] = {
@@ -47,10 +52,16 @@ _IN_FLIGHT = ("candidate", "changes_requested")
 
 def review_state(row: dict[str, Any], chain: Sequence[Any] | None) -> str | None:
     """The R-2 state of ``row``. ``chain`` = the stages of the row's category chain
-    (``()`` when none is configured, ``None`` when it could not be resolved)."""
+    (``()`` when none is configured, ``None`` when it could not be resolved). A
+    ``rejected`` row is "Huỷ" only if a person cancelled it: the gate's verdict is read
+    from :func:`faq_gate_proposal.proposal_of`, the one derivation of it."""
     from .faq_approval import pending_stage
+    from .faq_gate_proposal import KIND_BLOCKED, proposal_of
 
     status = str(row.get("status") or "")
+    found = proposal_of(row) if status == "rejected" else None
+    if found is not None and found["kind"] == KIND_BLOCKED:
+        return REVIEW_BLOCKED
     if status in _BY_STATUS:
         return _BY_STATUS[status]
     if status not in _IN_FLIGHT:
@@ -71,6 +82,6 @@ def faq_display_code(document_code: Any, display_seq: Any) -> str | None:
 
 
 __all__ = [
-    "REVIEW_APPROVED", "REVIEW_CANCELLED", "REVIEW_OPEN", "REVIEW_PENDING", "REVIEW_REMOVED",
+    "REVIEW_APPROVED", "REVIEW_BLOCKED", "REVIEW_CANCELLED", "REVIEW_OPEN", "REVIEW_PENDING", "REVIEW_REMOVED",
     "REVIEW_STATES", "faq_display_code", "review_state",
 ]
