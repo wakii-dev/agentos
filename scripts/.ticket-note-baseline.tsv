@@ -5,7 +5,6 @@ ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06i_handoff	đọc từ ản
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06i_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06i_handoff	isPayment
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06i_handoff	đọc từ ảnh
-ams-w2-order-payment-investigation	wf_ams_inc_06_1	s03d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_06_1	s03d_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	chuyển PL

@@ -82,6 +82,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2791 (2026-12-08): pack 0.7.36 — INC-06.1 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1», giữ «nhờ team Shipment …» (góp ý vận hành TADS-68356); chữ «hãng» → «NVC»; ams_delivery_status_phase 1.2.0 + Xanh SM CANCELLED (TADS-68435 «chưa đọc được trạng thái» dù NVC trả CANCELLED).",
       "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 — (a) ô order_code chưa có mã 23 số ⇒ s00b_ticket_facts lấy mã đơn trong các comment gửi SAU câu «nhờ Requester bổ sung … mã đơn hàng Long Châu» gần nhất (nhận theo nội dung, không đọc Monitor của ticket), của bất kỳ ai trừ người đăng câu hỏi: đúng 1 mã ⇒ dùng (ticket ghi «mã đơn Requester bổ sung trong comment»), không có / nhiều mã ⇒ hỏi lại như cũ; mã hợp lệ trên ticket luôn ưu tiên (TADS-68406). (b) đơn RSA không trả về ⇒ «Dear [~Reporter], check thấy đơn hàng X không tồn tại, nhờ anh/chị check lại giúp em.» (TADS-68407).",
       "#2774 (2026-12-07): INC-06.1 2.8.0 + ams_w2_conclusions 1.51.0 — mọi đơn «khớp» nhà vận chuyển lúc chạy vẫn chuyển dự án (dòng carrier_match có PL1.1 team shipment như carrier_mismatch) vì lúc BU / user báo thì trạng thái đang lệch: s03c ranked lấy các đơn khớp khi không có đơn nào khác (đơn chưa đọc được vẫn trả Monitor trước), kết luận «hiện khớp … nhưng lúc người báo ghi nhận thì đang lệch ⇒ chuyển PL1.1, nhờ team Shipment kiểm tra nguyên nhân lệch tại thời điểm báo»; không còn phản hồi Requester «không cần xử lý». Đơn lệch + đơn khớp: câu «Các đơn khớp không cần xử lý.» đổi thành nhờ team kiểm tra cả đơn đã khớp. Bảng thiếu PL cho carrier_match ⇒ phản hồi Requester như cũ.",
       "#2774 (2026-12-07): pack 0.7.34 — INC-19.1 2.12.0 — (a) tên ảnh tóm tắt không theo run_id nữa mà theo dữ liệu các đơn: tom-tat-evidence-run_<16 số> (s02b_refund_facts.evidence_key = tổng theo 12 số cuối mã đơn và các cờ đọc / huỷ / thanh toán / phiếu chi / Báo cáo quỹ; vẫn khớp evidence_file_pattern của W1) ⇒ requester cập nhật chứng từ, dữ liệu đơn không đổi ⇒ cùng tên ⇒ W1-02 s02d_evidence_check thấy đã có trên ticket, không gắn ảnh trùng; (b) kết luận chuyển đội (has_pl) ⇒ ticket_note chỉ liệt kê đơn được chuyển (note_rows: check trong pl_rank và có PL), câu mở «Kiểm N đơn, chuyển xử lý M đơn:»; Bước 8 / chờ chứng từ vẫn liệt kê mọi đơn. Ảnh vẫn có mọi đơn.",
@@ -220,7 +221,7 @@
       "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.35",
+    "pack_version": "0.7.36",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -3748,7 +3749,7 @@
       },
       {
         "name": "ams_delivery_status_phase",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "description": "#2499 INC-06.1 (luật AMS duyệt 23/11/2026): mã trạng thái giao hàng → giai đoạn (progress đang xử lý, delivered giao xong, canceled huỷ, return thất bại / hoàn hàng — shipment tự đưa Ahamove FAILED về return / inReturn nên đang hoàn và đã hoàn là MỘT giai đoạn; GHN DELIVERY_FAIL còn giao lại ⇒ đang xử lý). source rsa = statusCodeCurrent RSA (8 mã shipment); các nguồn còn lại = mã THÔ hãng trả qua lc-carrier-read (status, sub_status viết hoa; sub_status trống = mọi trạng thái phụ). RSA và hãng khác giai đoạn ⇒ lệch; mã không có trong bảng (VNPost trả tên trạng thái, GHN exception / damage / lost, XanhSM NOTFOUND…) ⇒ chưa đọc được trạng thái hãng ⇒ trả Monitor. 1.1.0 (#2656): + nguồn lcd = statusCode của lcd-service (đọc trực tiếp, lc-delivery-read): processing / picking / inDelivery / atHome / reDelivery / atReceiverShop ⇒ đang xử lý; delivered / completed ⇒ giao xong; cancelled ⇒ huỷ; failed / return ⇒ thất bại–hoàn.",
         "columns": [
           {
@@ -4086,6 +4087,12 @@
             "status": "PCANCELLED",
             "sub_status": "",
             "phase": "canceled"
+          },
+          {
+            "phase": "canceled",
+            "source": "xanhsm",
+            "status": "CANCELLED",
+            "sub_status": ""
           },
           {
             "source": "xanhsm",
