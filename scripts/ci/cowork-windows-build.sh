@@ -16,8 +16,8 @@
 # cowork-appcenter.sh (COWORK_APPCENTER_ARTIFACT=windows) and cowork-release.sh --windows-release-artifact.
 #
 # ENV (names only):
-#   COWORK_WINDOWS_TOKEN_PIN     token PIN — Jenkins credential cowork-windows-token-pin-ci (one PIN, one credential for
-#                                every channel's job, B 2026-12-07), build stage ONLY.
+#   COWORK_WINDOWS_TOKEN_PIN     token PIN — Jenkins credential cowork-windows-token-pin-<channel> (one PIN, one
+#                                credential per channel like macOS, B 2026-12-08), build stage ONLY.
 #                                Handed to jsign as `--storepass env:COWORK_WINDOWS_TOKEN_PIN`: never on argv or in a file.
 #   COWORK_WINDOWS_CERT_LABEL    PKCS#11 label of the code-signing certificate on the token (job environment; public).
 #   COWORK_PKCS11_LIB            default /usr/local/lib/libeTPkcs11.dylib (SafeNet Authentication Client).
@@ -71,7 +71,7 @@ esac
 if [ "$MODE" = build ] && [ -n "${COWORK_RELEASE_CHANNEL:-}" ] && [ "$COWORK_RELEASE_CHANNEL" != "$CHANNEL" ]; then
   die "build_channel_mismatch: --channel $CHANNEL but the job's COWORK_RELEASE_CHANNEL is $COWORK_RELEASE_CHANNEL"
 fi
-PIN_CRED="cowork-windows-token-pin-ci"   # one token, one PIN: the same credential for the ci and prod jobs
+PIN_CRED="cowork-windows-token-pin-$CHANNEL"   # one PIN, one credential per channel (B 2026-12-08, ITBU-13214)
 
 # Cross-build tools from Homebrew (llvm: clang-cl/llvm-lib, lld: lld-link, nsis: makensis, jsign, osslsigncode,
 # opensc: pkcs11-tool) — added for this process only; the job's own Rust/Node come first (cowork-env.sh).
