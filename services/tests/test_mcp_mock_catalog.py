@@ -351,7 +351,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-fund-report-read", "lc-shipment-read", "lc-carrier-read", "lc-carrier-status-read", "lc-delivery-read",
                        "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
-                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone",
+                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone", "iam-catalog", "iam-user-access",
                        "vac-injection-history-read",  # ams-sr-14-1 R-2: lịch hẹn + lịch sử tiêm (aegis !463)
                        "lc-loyalty-exchange-read",
                        "dsms-master-data",

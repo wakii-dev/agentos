@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-09.1 — Phân quyền IAM (theo sheet AMS v02 + luồng chuẩn)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 8px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-09.1 — Phân quyền IAM</h1>
+  <div class="sub">Spec slug <code>ams-sr-09-1</code> · Workflow <code>wf_ams_sr_09_1</code> · Issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/issues/2757">#2757</a> · Nguồn: sheet <code>AMS-Top20-usecase-v02-template.xlsx</code> (bản 2026-12-05), dòng Use case SR-09.1 + 7 dòng sheet Bước · Khuôn: <code>ams-sr-04-2</code>, <code>ams-sr-18-1</code>, <code>ams-sr10-access-split</code> · Born 2026-12-05</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-08</td><td>Review G8 (P0): từ khoá SR-09.1 lấn route SR-12.1, SR-10.1 ⇒ thêm <code>none_of</code> (quyền nhãn/ngành, NCC, PO, Outside, Confluence, Jira, tài liệu, space, ePayment, ePurchase, FPTChat) cho 5 dòng; kiểm 747 câu ví dụ của UC khác × 3 project, có dấu và không dấu: 0 câu đổi route; test <code>test_no_access_example_of_another_use_case_routes_to_sr091</code>. P2: hệ thống ngoài bảng owner ⇒ comment 2.4 ghi «trưởng bộ phận hoặc owner hệ thống», workflow nhắc ghi «trưởng bộ phận».</td></tr>
+      <tr><td>2026-12-07</td><td>T-3 bỏ: giữ luật confirm riêng trong SR-09.1 (lý do ở T-3). Không OCR ảnh confirm.</td></tr>
+      <tr><td>2026-12-07</td><td>B chốt ba điểm cho SR-09.1. (1) <code>has_role</code> (2.2, chỉ trước 5.1) chỉ khi ticket nêu role cần xin (tên role của <code>listIamRoles</code> của ứng dụng xuất hiện trong chữ của requester) và user đã giữ đúng role đó; ngược lại ⇒ 2.3 (R-2, R-7, AD-13). (2) Lỗi hệ thống như SR-18.1: bỏ ghi chú Monitor qua W1-04 (bỏ AD-14); <code>cannot_check</code> và <code>not_granted</code> không bàn giao, lượt chạy degraded có lý do (<code>degrade_when_skipped.cases</code> trên bước bàn giao); IAM đọc dùng <code>for_each.on_item_error: continue</code>, bỏ <code>on_tool_error: degrade</code> khỏi <code>library-lc-iam</code>; lần nhắc thứ 4 chỉ dừng nhắc và degraded, lý do "Đã nhắc 3 lần, requester chưa phản hồi" (R-6, R-14, AD-10, AD-15). (3) Đúng hai phiếu ở 2.3: «Cần confirm của» (một ô <code>confirmers</code> điền sẵn PIC; duyệt ⇒ comment 2.4; từ chối ⇒ dừng, không comment) và «Đã nhận confirm của: &lt;tên&gt;» (không có ô; duyệt ⇒ 5.1; từ chối ⇒ coi như chưa có confirm ⇒ phiếu «Cần confirm của»). Bỏ ô <code>confirm_state</code> (R-3, R-4).</td></tr>
+      <tr><td>2026-12-07</td><td>R-3: từ chối phiếu «Đã nhận confirm» ⇒ comment 2.4 nhờ lấy confirm của PIC theo bảng owner (hệ thống ngoài bảng ⇒ «trưởng bộ phận», không tên), không mở phiếu thứ hai; bỏ <code>s02d_ask_approval_r</code>.</td></tr>
+<tr><td>2026-12-07</td><td>R-4: lượt nhờ requester lấy confirm (phiếu 2.3 chọn "Chưa có") gắn Assignee = Monitor. Bước 1 đã có Assignee = Monitor nhờ <code>monitor_only = true</code> ở dòng <code>ams_use_case_fields</code> (W1-02 gắn Monitor = Assignee); không sửa W1.</td></tr>
+      <tr><td>2026-12-07</td><td><b>Approved</b> (<code>approve spec ams-sr-09-1</code>, B). T-0 bỏ bước tái hiện bản 1.1.7 trên ticket <code>[AI TEST]</code>; ticket thử chỉ dùng ở E2E sau deploy (T-8).</td></tr>
+      <tr><td>2026-12-07</td><td>Assignee = Monitor ở mọi kết luận (như SR-10.1, SR-04.2). Bỏ đề xuất cột Assignee theo hệ thống và đề xuất tag người ở 5.1 (sheet không yêu cầu). OQ-5 theo sheet: comment của người không phải requester / Monitor / bot sau comment 5.1.</td></tr>
+      <tr><td>2026-12-05</td><td>B xác nhận phiếu 2.3 (PIC confirm ⇒ đi thẳng; còn lại ⇒ phiếu). Phiếu ghi "Đã nhận confirm của: &lt;tên&gt;" khi có lời đồng ý của người khác. Thêm chuỗi LAB tự tìm qua RAI: LADS, PL LAB, Epic LADS-33, ứng viên ticket mẫu LADS-272.</td></tr>
+      <tr><td>2026-12-05</td><td>Sửa vị trí phiếu xác nhận confirm: đặt ở 2.3 (trước comment 2.4), không ở 6.1. Ô "Người confirm" quyết tên nêu trong comment 2.4 và người được tự tính ở lượt sau. Hệ thống ngoài bảng: AMS nhập tên trên phiếu. OQ-13 chốt: ảnh hiện trên phiếu 2.3. Sửa R-3, R-4, R-6, bảng Pha, OQ-7, OQ-11, AD-4.</td></tr>
+      <tr><td>2026-12-05</td><td>Chốt: OQ-11 (PIC tính luôn; người khác ⇒ phiếu 6.1 có ô "Cần confirm của" + ô "Người đã confirm" điền sẵn PIC, sửa/thêm được); OQ-12, OQ-14 theo sheet; OQ-10 đổi sang nhắc 24h (R-14, AD-10, AD-11). OQ-4 điền PL/Epic thật của 3 chuỗi từ ticket mẫu.</td></tr>
+      <tr><td>2026-12-05</td><td>Đọc 3 ticket mẫu (FADS-48640, TADS-66653, VADS-34660) và các trang Confluence trong ticket + sheet qua RAI. Thêm bảng ticket mẫu ở §Context. Đề xuất chốt OQ-5; đính chính link tài liệu (OQ-7); mở OQ-11 (trưởng bộ phận confirm ngoài bảng owner), OQ-12 (xin quyền theo chức danh), OQ-13 (confirm bằng ảnh), OQ-14 (role chốt ở 5.1 hay 6.1).</td></tr>
+      <tr><td>2026-12-05</td><td>OQ-10 chốt A: comment 2.4 thêm dòng cc Monitor (R-4, thẻ nghiệp vụ).</td></tr>
+      <tr><td>2026-12-05</td><td>OQ-10 mở lại: đính chính ý "phiếu W1-04 + lượt waiting = báo AMS" (sai). Ca requester im lặng sau 2.4 chưa có bước báo Monitor; chờ chọn phương án.</td></tr>
+      <tr><td>2026-12-05</td><td>R-4 sửa theo cách hiểu sheet B chốt: "→ Bước 8" là kênh gửi comment; vẫn chưa có confirm sau khi đã hỏi ⇒ báo Monitor, đứng tại 2.4. Đính chính: W1-03 không nhắc ticket ở <code>0. OPEN</code>. Thêm OQ-10.</td></tr>
+      <tr><td>2026-12-05</td><td>OQ-4, OQ-8: AMS gửi Epic, PL, Assignee (SM) theo từng chuỗi (TADS, VADS, FADS) kèm ticket mẫu từng chuỗi; spec chờ dữ liệu này để điền bảng và golden.</td></tr>
+      <tr><td>2026-12-05</td><td>Bỏ server gộp <code>jira-confluence</code> khỏi SR-09.1 theo khuôn SR-05.1 (AD-17) và SR-18.1: đọc ticket qua <code>jira-requester-read</code>, ghi do W1-02 / W1-04 qua <code>jira-write</code>, trigger quét qua <code>jira.jira_search</code> (thêm vào <code>allow_tools</code> của pack W6). Thêm dòng "Jira (đã tách)" ở §Design.</td></tr>
+      <tr><td>2026-12-05</td><td>OQ-2 chốt: pha 6.1 tự khởi động bằng trigger ticket riêng của SR-09.1 lọc theo nhãn (R-13, AD-9); không chạy tay, không sửa W1, không ảnh hưởng UC khác. Checkout <code>connectors/aegis</code> cập nhật lên <code>origin/main</code> 7973fe15.</td></tr>
+      <tr><td>2026-12-05</td><td>Đọc aegis <code>lc-iam-service</code> (origin/main 7973fe15): 2.2 đọc qua <code>iam-catalog</code> + <code>iam-user-access</code> bằng SSO Monitor, tìm theo mã Inside; 6.1 AMS cấp tay, AgentOS đọc lại vì aegis chưa có tool ghi (R-2, R-6, AD-7, AD-8, OQ-3). R-1 chốt dữ liệu 2.1 (OQ-6). OQ-2 ghi kết quả kiểm code máy quét, chờ chọn đường. OQ-7 chốt link tài liệu phân quyền.</td></tr>
+      <tr><td>2026-12-05</td><td>R-3 sửa: người được confirm lấy từ bảng masterdata owner hệ thống theo từng hệ thống (danh sách cho phép), bỏ ý "AMS tự xác nhận chức danh". Thêm AD-6, cập nhật OQ-7.</td></tr>
+      <tr><td>2026-12-05</td><td>OQ-1 chốt: Bước 2.3 (kiểm confirm) làm trong UC (phương án A, AD-1). Chưa approve spec.</td></tr>
+      <tr><td>2026-12-05</td><td>Draft 1. Đối chiếu sheet AMS v02 (bản mới, đã thay file cũ trong <code>review/DW-AMS/</code>) với <code>wf_ams_sr_09_1</code> 1.1.7 hiện có, luồng chuẩn (<code>docs/guide/ams-use-case-playbook.md</code>, <code>ams-e2e-flow-standard.md</code>) và hợp đồng UC (<code>ams-use-case-contract</code>). Chưa sửa code. <span class="gate">Gate: CHỜ <code>approve spec ams-sr-09-1</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case (sheet).</b> SR-09.1, Support Request, TADS · VADS · FADS: user cần được phân quyền trên một hệ thống nội bộ qua IAM. Hệ thống liên quan: IAM, Jira, Confluence. Từ khoá: phân quyền, check quyền, kiểm tra phân quyền. Kết quả: tài liệu phân quyền được cập nhật và quyền IAM được cấp. Có ghi dữ liệu. Phê duyệt: trưởng bộ phận hoặc owner hệ thống. Mức tự động đề xuất: người làm, agent hỗ trợ. Khoảng 17,3 ticket/tháng, trung bình 1766,4 phút/ticket. PL theo sheet: <code>PL 8. Hệ thống khác</code>.</p>
+    <p><b>Các bước của UC (sheet Bước).</b> Đây là một phần của quy trình chuẩn 1–9. UC không dùng Bước 3, 4, 7, 9; không có Bước 4 là đúng thiết kế (AMS xác nhận 2026-12-05).</p>
+    <table>
+      <tr><th>Bước</th><th>Hệ thống · Đọc/Ghi</th><th>Nội dung (rút gọn từ sheet)</th><th>Nếu đúng</th><th>Nếu sai</th></tr>
+      <tr><td>2.1</td><td>Jira · Đọc</td><td>Ticket đủ: hệ thống cần phân quyền (link hoặc ảnh), thông tin user (Inside, mail, chức danh), mục đích</td><td>2.2</td><td>Bước 1: comment báo requester bổ sung</td></tr>
+      <tr><td>2.2</td><td>IAM · Đọc</td><td>Tìm user theo mail, chọn hệ thống requester báo, xem role hiện tại</td><td>User chưa có role: 2.3</td><td>User đã có role: Bước 8, báo user kiểm tra lại</td></tr>
+      <tr><td>2.3</td><td>Jira · Đọc</td><td>Ticket đã có confirm của trưởng bộ phận (từ phó phòng/trưởng phòng) hoặc owner hệ thống chưa; đối chiếu sheet Masterdata owner hệ thống</td><td>Đã có: 5.1</td><td>Chưa có: 2.4</td></tr>
+      <tr><td>2.4</td><td>Jira · Ghi</td><td>Tự comment nhờ requester lấy confirm của trưởng bộ phận hoặc owner (tên PIC lấy từ masterdata)</td><td>Bước 8</td><td>Đứng tại 2.4, báo lại AMS</td></tr>
+      <tr><td>5.1</td><td>Confluence · Ghi (team dự án)</td><td>Team dự án cập nhật tài liệu phân quyền theo ticket, comment báo lại</td><td>Có comment của dự án: 6.1</td><td>Quá 24 giờ không có comment: lặp lại comment của AMS</td></tr>
+      <tr><td>6.1</td><td>IAM · Ghi</td><td>AMS cập nhật phân quyền cho user theo tài liệu BA comment</td><td>Bước 8</td><td>—</td></tr>
+      <tr><td>8</td><td>Jira · Ghi</td><td>Comment báo requester kiểm tra lại</td><td></td><td></td></tr>
+    </table>
+    <p><b>Hiện trạng code (đã đọc, nhánh <code>ci</code> 0c28fbd5).</b> <code>wf_ams_sr_09_1</code> 1.1.7 nằm trong pack W6 <code>ams-w6-access-config-admin</code> (<code>packs/ams-w6-access-config-admin.json</code>, overlay <code>packs/authoring/ams-w6-access-config-admin.json</code>), chỉ cài tenant Long Châu, trigger chỉ chat. Sáu bước nối tuyến tính: đọc role IAM, hai thẻ duyệt (<code>s02_approval</code> do <code>ams.approver</code>, <code>s03_human_task</code> do <code>platform.admin</code>), <code>iam.grant_permission</code>, comment Jira trực tiếp bằng server <code>jira-confluence</code>, bàn giao thẳng W1-04. Không có fragment <code>wf_ams_sr_09_1</code>.</p>
+    <p><b>Server MCP <code>iam</code> trong pack W6.</b> Chỉ có hai tool, chỉ chạy trên mock (<code>tools/mcp_mock/fixtures/iam.json</code>): <code>get_user_permissions(username)</code> (L0, đọc) và <code>grant_permission(username, role, scope)</code> (L3, ghi). Pack khai <code>token_strategy: skill_owner_secret</code>, không có <code>transport: aegis</code>. Contract này không khớp IAM thật.</p>
+    <p><b>IAM thật trên aegis</b> (<code>connectors/aegis</code>, đã fetch, đọc <code>origin/main</code> 7973fe15, 2026-12-06; API <code>kong-routes/apis/lc-iam-service/</code>). IAM của Long Châu, dùng chung hai chuỗi (<code>tenants: [lc, fsh]</code>; fsh còn phải kiểm bằng đăng nhập FPT Shop trên CI). Upstream có CI và PROD; chưa có UAT. Gọi bằng <code>auth: lc-sso-user</code>, tức SSO của chính nhân viên, nên IAM trả đúng những gì người đó được xem. Có hai server, đều chỉ đọc:</p>
+    <table>
+      <tr><th>Server</th><th>Tool</th><th>Dùng cho</th></tr>
+      <tr><td><code>iam-catalog</code> (internal)</td><td><code>listIamTenants</code> · <code>listIamApplications</code> (applicationTenantId, applicationId, tên ứng dụng, tenantId) · <code>listIamRoles(applicationTenantId)</code></td><td>Ra ứng dụng IAM ứng với "hệ thống cần phân quyền" và danh sách role của nó.</td></tr>
+      <tr><td><code>iam-user-access</code> (pii)</td><td><code>findIamUserAccess(tenantId, applicationId, searchText, pageIndex)</code>: <code>searchText</code> = tên đăng nhập, tên hoặc mã nhân viên; trả tối đa 20 người mỗi trang <code>{name, employeeCode, title, roles, permissions, functions}</code>; email và accountName bị bỏ khỏi kết quả.</td><td>Bước 2.2: role hiện tại của user trên đúng ứng dụng, tìm theo mã Inside.</td></tr>
+    </table>
+    <p><b>Chưa có tool ghi.</b> Cấp role (<code>POST /api/UserRole</code>) ghi chú trong <code>openapi.yaml</code> là "separate server, separate MR": cần id user từ lượt tra, cách kiểm người gọi được line-lc xác nhận, và cách tránh cấp trùng. Vì vậy bước 6.1 không tự động ghi được ở bản này.</p>
+    <h3>Ticket mẫu từng chuỗi (AMS gửi 2026-12-05, đã đọc qua RAI)</h3>
+    <table>
+      <tr><th></th><th>FADS-48640 (FPTShop)</th><th>TADS-66653 (Long Châu)</th><th>VADS-34660 (Vaccine)</th></tr>
+      <tr><td>Yêu cầu</td><td>Phân quyền xem đơn RSA Ecom (ict.frt.vn) cho 7 <b>chức danh</b> CSKH; có clip</td><td>Phân quyền portal LC247 cho <b>chức danh</b> 01130 Bác sĩ trưởng eCom, "tương tự acc" một mail mẫu</td><td>Phân quyền app mRSA vaccine cho <b>chức danh</b> 01096; nêu 1 user (mã Inside + mail @fpt.com) bị lỗi; có ảnh lỗi</td></tr>
+      <tr><td>Nhờ lấy confirm</td><td>Monitor nhắc requester 2 lần (22/8, 24/8) "xin confirm của TBP"</td><td>"Lấy confirm của trưởng bộ phận" 1 lần</td><td>AMS nhắc 2 lần (26/11, 28/11) "lấy confirm của anh HuyTN20"</td></tr>
+      <tr><td>Người confirm</td><td>Trưởng bộ phận của requester, comment "Chị cf phân quyền cho Team CSKH…"; <b>không</b> có trong bảng owner</td><td>Trưởng bộ phận, comment "anh confirm"; LC247 <b>không</b> có trong bảng owner</td><td>Owner Vaccine HuyTN20 (có trong bảng owner), confirm qua <b>ảnh chụp Zalo</b> do requester gửi</td></tr>
+      <tr><td>AMS làm rõ</td><td>Hỏi lại nhu cầu (chỉ xem chi tiết đơn)</td><td>—</td><td>AMS kiểm: chức danh chưa được phân, user khác được phân lẻ</td></tr>
+      <tr><td>5.1 nhờ dự án</td><td>BA (Assignee) đưa link tài liệu và chỉ mục cần thêm</td><td>AMS nhờ Assignee cập nhật tài liệu</td><td>AMS nhờ cập nhật tài liệu, ghi sẵn "chức danh 01096, role: VAC_Nursing"</td></tr>
+      <tr><td>Dự án trả lời</td><td>Assignee comment link Confluence (21 RSA Ecom ICT, rồi trang Role &amp; Permission đơn Ecom trên RSA ICT, "mục số 4")</td><td>Assignee: "Đã gửi mail rồi nhé" (không có link)</td><td>Assignee: "Đã update tài liệu… Doc: <i>30. RSA VAC V2</i>"; trang ghi dòng 104 "bổ sung chức danh 01096 vào role VAC_Nursing, VADS-34660"</td></tr>
+      <tr><td>PL</td><td><code>8.ICT - Hệ thống khác</code></td><td><code>PL2.1</code></td><td><code>Vaccine</code></td></tr>
+      <tr><td>Epic</td><td><code>FADS-815</code> "8.7.FADS. Phân quyền IAM ICT"</td><td><code>TADS-2521</code> "5.7.AMS. Phân quyền IAM LC"</td><td><code>VADS-604</code> "3.3.2.VR. Phân quyền IAM Vaccine"</td></tr>
+      <tr><td>Assignee (cuối)</td><td>NhiNTH5 (BA dự án)</td><td>PhuocND6</td><td>NguyenNT81 (BA dự án)</td></tr>
+      <tr><td>Monitor</td><td>AMS (người xử lý 6.1)</td><td>AMS (người xử lý 6.1)</td><td>AMS (người xử lý 6.1)</td></tr>
+      <tr><td>Bước 8</td><td>"Em đã hỗ trợ phân quyền, nhờ chị check lại giúp em nha" (lặp 3 lần)</td><td>"Em đã hỗ trợ phân quyền rồi nhé"</td><td>"Em đã hỗ trợ phân quyền rồi nhờ anh báo check lại giúp em"</td></tr>
+    </table>
+    <p><b>Chuỗi LAB (tự tìm qua RAI, chưa có ticket mẫu từ AMS).</b> Ticket LAB nằm ở project <code>LADS</code>. Epic hiện dùng: <code>LADS-33</code> "3.1.LAB. Phân quyền IAM LAB" (17 ticket, 15 ticket PL = <code>LAB</code>; LADS-414 và LADS-84 PL khác). Epic cũ <code>VADS-25341</code> "3.1.LR. Phân quyền IAM LAB" vẫn còn ticket gắn (vd LADS-272, 10/2026). Ứng viên ticket mẫu: <code>LADS-272</code> (phân quyền Web RSA Lab cho một nhân sự; nêu mã Inside + mail; AMS nhờ lấy confirm của HuyTN20 = owner LAB trong bảng; HuyTN20 comment "Confirm"; AMS cấp rồi nhờ check lại). Đây là đúng ca "PIC trong bảng confirm ⇒ đi thẳng". <b>Phạm vi theo sheet: TADS, VADS, FADS; LADS ngoài phạm vi</b> cho tới khi AMS nói khác. Bảng owner có dòng LAB vì bảng liệt kê theo hệ thống của IAM Long Châu (dùng chung cho LC, Vaccine, LAB), không theo project Jira. Ticket phân quyền LAB trước 08/2026 nằm ở VADS (epic <code>VADS-25341</code>, vd VADS-29397); project LADS có từ 08/2026, có thể sheet chưa cập nhật (suy luận, chờ AMS xác nhận, OQ-4). Không sheet UC nào ghi project LADS.</p>
+    <p>Tài liệu phân quyền theo hệ thống: mỗi hệ thống có trang riêng (RSA VAC V2 <code>138838936</code>; RSA Ecom ICT <code>122951892</code>, <code>144035506</code>). Trang trong sheet (<code>108351829</code> "#03. Role &amp; Permission", sửa lần cuối 2022) là ma trận role chung cũ, không phải trang dự án cập nhật.</p>
+
+    <p><b>Bảng W1.</b> <code>ams_use_case_routes</code>: SR-09.1 → <code>wf_ams_sr_09_1</code>, <code>needs_confirmation = 0</code>. <code>ams_use_case_keywords</code>: 4 dòng chưa fold. <code>ams_required_fields</code>: 4 dòng (<code>target_user</code>, <code>requested_role</code>, <code>approval_confirmation</code>, <code>requested_scope</code>) không khớp 2.1 của sheet. <code>ams_use_case_fields</code>: không có dòng SR-09.1 (cả ba project). Bảng owner hệ thống: chưa có.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted">Quy ước: "luồng chuẩn" = <code>ams-e2e-flow-standard.md</code> + <code>ams-use-case-playbook.md</code>. UC chỉ đọc và ra kết luận, không tự ghi Jira; mỗi lượt đúng một handoff (W1-02 khi có kết luận, W1-04 khi hỏi requester hoặc báo Monitor); mọi lần đọc dùng danh tính Monitor của ticket.</p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1<br><span class="muted">Bước 2.1</span></td><td>W1-01 kiểm ticket đủ 3 nhóm thông tin của sheet trước khi giao UC. Khai ở một bảng duy nhất <code>ams_required_fields</code>, thay 4 dòng cũ:
+        <ul>
+          <li><b>Hệ thống cần phân quyền</b>: có link <b>HOẶC</b> có ảnh đính kèm; một trong hai là đủ.</li>
+          <li><b>Thông tin user</b>: mã Inside (mã số nhân viên riêng của mỗi người), mail kết thúc bằng <code>@fpt.com</code>, chức danh.</li>
+          <li><b>Mục đích</b>.</li>
+        </ul></td><td>Thiếu mục nào ⇒ W1-04 comment tag <code>[~reporter]</code> nêu đúng mục thiếu (đây là "Bước 1: báo requester bổ sung"), giữ status, UC không chạy; hỏi một lần. Requester bổ sung (ticket đổi <code>updated</code>) ⇒ quét lại và chạy. Không còn dòng <code>approval_confirmation</code> ở W1 (xác nhận kiểm ở R-3, đúng thứ tự sheet).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2<br><span class="muted">Bước 2.2</span></td><td>UC đọc role hiện tại của user trên đúng hệ thống requester báo, bằng SSO của Monitor ticket (<code>item_actor_sso</code>, aegis <code>lc-sso-user</code>). Hệ thống → ứng dụng IAM qua <code>listIamApplications</code> (so tên hệ thống trên ticket với tên ứng dụng, đã fold); user tìm bằng <code>findIamUserAccess</code> với <code>searchText</code> = mã Inside, rồi chỉ nhận dòng có <code>employeeCode</code> đúng mã đó. Mã Inside và tên hệ thống lấy từ ticket bằng quy tắc cố định, không LLM; giá trị gõ tay lúc chạy thắng. Ticket chỉ có ảnh, hoặc tên hệ thống khớp 0 hay nhiều ứng dụng ⇒ Monitor chọn ứng dụng trên thẻ (danh sách lấy từ <code>listIamApplications</code>), không đoán.</td><td>Ra một trong ba kết quả: <code>has_role</code> (ticket nêu role cần xin và user đã giữ đúng role đó), <code>no_role</code> (mọi trường hợp còn lại: ticket không nêu role, user thiếu role, user chưa có role nào), <code>cannot_check</code> (không tra được: lỗi IAM, không tìm thấy user, không xác định được ứng dụng). Role cần xin = tên role của <code>listIamRoles</code> của ứng dụng đó xuất hiện trong chữ requester viết (tiêu đề, mô tả, comment); khớp không phân biệt hoa thường, khoảng trắng; không LLM. <code>cannot_check</code> ⇒ không bàn giao, <code>degraded</code> kèm lý do rõ như SR-18.1 (<code>degrade_when_skipped.cases</code>), không ghi chú Monitor, không hỏi requester, không tiếp tục. Lỗi hệ thống không được coi là "chưa có role".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3<br><span class="muted">Bước 2.3</span></td><td>Kiểm confirm. Chỉ <b>PIC trong bảng owner, đúng hệ thống</b>, comment đồng ý trên ticket mới được tự tính (luật cổng confirm có sẵn của W1-01: khác requester, khác bot, có lời đồng ý, trích dẫn nằm trong comment của chính người đó; không viết bản thứ hai). Mọi trường hợp khác ⇒ <b>phiếu xác nhận confirm</b> cho AMS (<code>ams.approver</code>) ngay ở 2.3, trước khi comment hay chuyển dự án:
+        <ul>
+          <li>Ô thông báo "Cần confirm của: &lt;tên PIC theo bảng owner&gt;"; hệ thống chưa có trong bảng ⇒ "Hệ thống chưa có trong bảng owner, nhập người cần confirm".</li>
+          <li>Nếu đã có lời đồng ý của người không phải PIC: dòng "Đã nhận confirm của: &lt;tên&gt;" kèm trích dẫn. Nếu có ảnh mới đính kèm sau comment 2.4 (vd ảnh chụp tin nhắn confirm): "Đã nhận confirm qua ảnh đính kèm" kèm ảnh.</li>
+          <li>Ô "Người confirm" (nhiều tên, sửa được): điền sẵn tên PIC; AMS đổi tên hoặc thêm tên. Hệ thống ngoài bảng ⇒ ô trống, bắt buộc nhập.</li>
+        </ul>
+        Đúng hai phiếu. <b>Phiếu «Cần confirm của»</b> (chưa có lời đồng ý nào): một ô sửa được <code>confirmers</code> điền sẵn PIC theo bảng owner (trống khi hệ thống chưa có trong bảng). <b>Phiếu «Đã nhận confirm của: &lt;tên&gt;»</b> (người không phải PIC đã đồng ý, hoặc có ảnh mới sau comment 2.4): không có ô điền, chỉ hiện tên kèm trích dẫn, hoặc "Đã nhận confirm qua ảnh đính kèm" kèm tên tệp.</td><td>PIC (trong bảng owner, hoặc tên ở phiếu «Cần confirm của» đã duyệt, thể hiện qua comment 2.4) đã đồng ý ⇒ không có phiếu, sang R-5. Phiếu «Đã nhận confirm»: duyệt ⇒ sang R-5, ghi chú 5.1 nêu tên người confirm; từ chối ⇒ coi như chưa có confirm ⇒ phiếu «Cần confirm của». Phiếu «Cần confirm của»: duyệt ⇒ R-4, comment nêu đúng tên trong ô "Người confirm"; từ chối ⇒ không comment, lượt dừng. Requester tự confirm cho mình không bao giờ được tính tự động. Ảnh không bao giờ được tự kết luận là confirm (OQ-13).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4<br><span class="muted">Bước 2.4</span></td><td>Chưa có confirm ⇒ comment nhờ requester lấy confirm, đúng lời sheet: "Nhờ anh/ chị [requester] lấy confirm của trưởng bộ phận hoặc owner [PIC] confirm giúp em nha". [PIC] = tên trong ô "Người confirm" của phiếu «Cần confirm của» đã duyệt (AMS đã sửa hoặc thêm).</td><td>Cách hiểu sheet (B 2026-12-05): "Nếu đúng → Bước 8" = comment này gửi theo kênh Bước 8 (comment phản hồi requester, qua W1-04); "Nếu sai → đứng tại 2.4 và báo lại AMS" = sau đó vẫn chưa có confirm hợp lệ.
+        <ul>
+          <li>Lần đầu chưa có confirm: MỘT comment qua W1-04, <code>keep_status = true</code>, ticket giữ <code>0. OPEN</code>; hỏi đúng một lần. Comment tag reporter (nhờ lấy confirm) và thêm dòng <code>cc [~&lt;Monitor&gt;]</code> để Jira thông báo cho Monitor ngay lúc đó: đây là phần "báo lại AMS" của sheet (OQ-10, phương án A). Monitor lấy từ trường Monitor của ticket (cổng Monitor của W1-01 bảo đảm có). <b>Assignee = Monitor</b> ở lượt này (B 2026-12-07: phiếu duyệt ra kết quả cần requester cung cấp lại thì Assignee là Monitor): Assignee được gắn MỘT lần lúc quét: dòng <code>ams_use_case_fields</code> SR-09.1 bật <code>monitor_only = true</code>, lượt gắn Monitor của W1-02 gắn luôn Assignee = Monitor. Các lượt UC bàn giao sau đó (2.4, 5.1, 8) không truyền <code>assignee</code> hay <code>monitor_only</code> (cờ này ở lượt kết luận tắt PL, Epic, chuyển trạng thái và phản hồi W1-04). W1-02 chỉ ghi lại Assignee ở lượt kết luận khi dòng <code>ams_assignee_by_pl</code> của PL có đúng một người, nên các dòng PL của SR-09.1 không có tên người (test <code>test_no_pl_row_of_sr091_names_a_person…</code>). Bước 1 (W1-01 hỏi bổ sung 2.1) cũng đã có Assignee = Monitor vì dòng <code>ams_use_case_fields</code> SR-09.1 bật <code>monitor_only = true</code>: lượt gắn Monitor của W1-02 gắn luôn Assignee = Monitor. Comment đi qua W1-02 <code>reply_only</code> + <code>reply_text</code> (giữ nguyên văn câu sheet) kèm nhãn chờ confirm, W1-02 chuyển W1-04 (AD-11, R-14).</li>
+          <li>Requester bổ sung (ticket đổi) ⇒ máy quét W1-01 chạy lại UC (ticket vẫn To Do), quay lại 2.3. Người được tính tự động lúc này = PIC trong bảng <b>cộng</b> tên đã nêu ở comment 2.4 (AMS đã nhập trên phiếu). Người đó đồng ý ⇒ sang 5.1; còn lại (người khác, ảnh) ⇒ phiếu 2.3 lần nữa, không hỏi requester lại khi AMS chưa quyết.</li>
+          <li>Hệ thống không có trong bảng owner ⇒ không đoán PIC; phiếu 2.3 bắt AMS nhập người cần confirm (thay cho "Monitor tự comment" của masterdata: Monitor nhập tên, AgentOS comment).</li>
+          <li>Requester im lặng ⇒ nhắc sau 24 giờ (R-14).</li>
+        </ul>
+        "Đã hỏi" và "đã hỏi ai" suy từ comment 2.4 do AgentOS ghi trên ticket, không lưu cờ ngoài.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5<br><span class="muted">Bước 5.1</span></td><td>Đã có confirm, user chưa có role, chưa có kết quả của team dự án ⇒ kết luận <code>to_project</code>: một lần bàn giao W1-02 (kết luận) gắn PL, Epic, Due date, Monitor, <b>Assignee = Monitor</b> (như SR-10.1, SR-04.2: AMS là người làm bước cuối 6.1), và chuyển ticket <code>1. Confirm</code> cho team dự án cập nhật tài liệu phân quyền. Comment 5.1 (ghi chú W1-02) nêu user, chức danh, hệ thống, người confirm và link tài liệu phân quyền theo bảng owner; không tag người nào (sheet không yêu cầu).</td><td>Một thẻ W1-02 kèm nhãn <code>ams-sr-09-1-awaiting-project</code> (R-13), <code>item_key = &lt;issue_key&gt;:conclusion</code>, <code>single_card</code>, <code>business_keys</code>, <code>item_version</code> theo khuôn SR-18.1. UC không ghi Confluence, không comment trực tiếp. PL, Epic theo chuỗi (OQ-4); Assignee = Monitor qua dòng <code>ams_use_case_fields</code> <code>assignee = monitor</code>. Sheet 5.1 "không có cmt của dự án quá 24 tiếng từ cmt cuối của AMS ⇒ repeat lại cmt của AMS": W1-03 (Bước 7) đã quét <code>1. Confirm</code> và nhắc sau 24 giờ, không viết thêm trong UC.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6<br><span class="muted">Bước 6.1</span></td><td>Khi ticket có comment của team dự án sau lần chuyển ở R-5 ⇒ UC tạo MỘT thẻ việc cho AMS (<code>ams.approver</code>): AMS cấp role trên IAM bằng tay theo tài liệu BA comment (aegis chưa có tool ghi IAM), rồi bấm "đã cấp". Thẻ hiện: user (mã Inside), ứng dụng IAM, role hiện có (từ 2.2), người confirm kèm trích dẫn, comment của dự án, link tài liệu phân quyền; ô "role đã cấp" bắt buộc, chọn từ <code>listIamRoles</code> của ứng dụng đó. Người confirm đã chốt ở 2.3 (R-3), thẻ 6.1 chỉ hiện lại để AMS đối chiếu.</td><td>Bấm "đã cấp" ⇒ UC đọc lại bằng <code>findIamUserAccess</code>: thấy đủ role đã khai mới là <code>granted</code>. Đọc lại không thấy hoặc lỗi ⇒ không bàn giao, lượt chạy <code>degraded</code> kèm lý do rõ (không comment, không ghi chú Monitor), không kết luận cấp thành công. Từ chối thẻ ⇒ không comment lên ticket. Khi aegis có server ghi role (<code>iam-role-grant</code>), bước tay thay bằng ghi tự động sau duyệt, giữ nguyên bước đọc lại (việc sau, ngoài phạm vi bản này).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7<br><span class="muted">Bước 8</span></td><td>Phản hồi requester kiểm tra lại, cho hai kết luận: <code>has_role</code> (từ R-2: ticket nêu role và user đã giữ đúng role đó, chỉ xét trước 5.1) và <code>granted</code> (từ R-6). Đi theo đường chuẩn: UC → W1-02 (kết luận, kèm ảnh bằng chứng) → W1-04.</td><td>Comment kết quả nêu user, hệ thống, role, mã audit của lần cấp; không nêu mail. Assignee của hai kết luận này = Monitor (khuôn SR-04.2 R-4). Ticket đi tiếp theo luật W1-04 chuẩn. Không có bước nào của UC gọi <code>jira_add_comment</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Mọi khác biệt theo UC khai bằng dữ liệu, không <code>if</code> theo mã UC trong code nền tảng: <code>ams_use_case_keywords</code> (đã fold; chấm trên ticket mẫu từng chuỗi AMS gửi, xem OQ-8), <code>ams_use_case_routes</code>, <code>ams_required_fields</code>, <code>ams_use_case_fields</code> (PL, Epic, Assignee theo project), bảng kết luận (PL, đội, assignee cho <code>to_project</code> / <code>has_role</code> / <code>granted</code>), bảng mới <code>ams_system_owners</code> (chuỗi, hệ thống, owner, PIC, link tài liệu phân quyền).</td><td>Pack check của hợp đồng UC (R1–R7, R9) xanh; thêm hoặc sửa một dòng bảng đổi hành vi mà không sửa code. Bảng <code>ams_system_owners</code> nhập từ sheet Masterdata owner hệ thống (21 dòng, 4 chuỗi); ô PIC kiểu "AnhTH33/ TienHTC3" tách thành nhiều người; ô trống = chưa có owner.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Khung chuẩn: nhận diện, cổng Monitor, hai luồng (Jira tự động và chat) chạy qua đúng khối chung; UC cài cho cả hai tenant (FPTShop và Long Châu), cả ba project TADS, VADS, FADS; chữ người dùng thấy (thẻ, comment, ảnh) sạch, không thuật ngữ kỹ thuật.</td><td>Hợp đồng UC R-1…R-12 đạt. Test chữ người dùng (<code>user_text</code>) không thêm dòng vào baseline. Thẻ không hiện mail của user.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Một ticket đi qua UC nhiều lần (xin confirm, chờ dự án, cấp quyền) mà không trùng việc: trạng thái suy từ ticket ở đầu mỗi lượt, không lưu cờ ngoài.</td><td>Quét lại cùng phiên bản ticket ⇒ không comment, không thẻ mới. Sửa tay Assignee/PL sau kết luận không chạy lại. Requester comment bổ sung confirm, hoặc dự án comment ⇒ chạy lại đúng pha. Test đỏ khi gỡ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Dữ liệu cá nhân tối thiểu (Nghị định 13/2023): mail, tên đăng nhập, chức danh không vào LLM, comment, ghi chú, ảnh bằng chứng, log; UC không có bước LLM.</td><td>Test pack: không <code>extract</code> / <code>llm_generate</code>; golden dùng dữ liệu tổng hợp (mail <code>nv.mau01@mock.example</code>); comment dùng tên đăng nhập, không dùng mail. RAI checklist <code>docs/governance/rai/ams-w6-access-config-admin.json</code> cập nhật (L3, ghi quyền).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13<br><span class="muted">5.1 → 6.1</span></td><td>Khi dự án comment sau 5.1, UC tự chạy lại, không cần ai bấm, và không ảnh hưởng UC khác (B 2026-12-05). Kết luận <code>to_project</code> gắn nhãn <code>ams-sr-09-1-awaiting-project</code>; <code>wf_ams_sr_09_1</code> có trigger ticket riêng chỉ quét ticket mang nhãn đó ở <code>1. Confirm</code> (AD-9).</td><td>Golden/test: JQL của trigger chỉ khớp ticket có nhãn; pack W1 không đổi (diff rỗng ở W1-01, W1-02, W1-03). E2E: dự án comment ⇒ trong ≤ 3 phút có lượt SR-09.1 mới và thẻ 6.1; ticket chưa có comment dự án ⇒ lượt <code>waiting</code>, không comment, không thẻ; sau <code>granted</code> ticket rời <code>1. Confirm</code> và không còn lượt mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14<br><span class="muted">2.4 nhắc 24h</span></td><td>Sau comment 2.4, requester im lặng 24 giờ ⇒ AgentOS tự nhắc requester lấy confirm, cc Monitor, giữ trạng thái; không ảnh hưởng UC khác (OQ-10).
+        <ul>
+          <li>Comment 2.4 đi qua W1-02 lượt chỉ phản hồi (<code>reply_only</code> + <code>reply_text</code>, khuôn SR-04.2 / SR-18.1) kèm nhãn <code>ams-sr-09-1-awaiting-confirm</code> (đầu vào <code>labels</code> có sẵn); W1-02 chuyển W1-04, giữ <code>0. OPEN</code>.</li>
+          <li>Workflow nhắc mới <code>wf_ams_sr_09_1_remind</code> (pack W6): trigger <code>schedule</code> mỗi giờ 8h–17h T2–T7 (khuôn W1-03), <code>jira_search</code> JQL <code>project in (${tenant.ams_projects}) AND labels = "ams-sr-09-1-awaiting-confirm" AND status = "0. OPEN"</code>, kỹ năng <code>comment_staleness</code> (comment hợp lệ cuối quá 24 giờ) rồi W1-04 comment: "Nhờ anh/chị [~requester] lấy confirm của [PIC] giúp em nha" + cc Monitor, <code>keep_status = true</code>.</li>
+          <li>Có confirm ⇒ 5.1 chuyển ticket sang <code>1. Confirm</code> nên ra khỏi JQL, hết nhắc.</li>
+          <li>Lần thứ 4 (đã nhắc 3 lần mà requester chưa phản hồi): thôi nhắc, không bàn giao, không ghi chú Monitor; lượt chạy <code>degraded</code> với lý do "Đã nhắc 3 lần, requester chưa phản hồi" (<code>degrade_when_skipped</code> của bước <code>s04b_stop_check</code>).</li>
+        </ul></td><td>Golden: im lặng 24h ⇒ 1 comment nhắc; chưa đủ 24h ⇒ 0; ticket đã sang <code>1. Confirm</code> ⇒ 0; ticket không có nhãn ⇒ 0. Pack W1 không đổi (diff rỗng). E2E: ticket <code>[AI TEST]</code> chờ confirm có comment nhắc sau 24 giờ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Thẻ nghiệp vụ UC (mục dưới) được AMS xác nhận trước khi viết code; mỗi ca nghiệm thu trong thẻ thành một ca golden và một ca E2E.</td><td>Thẻ có chữ xác nhận của AMS; golden có đủ ca; E2E có <code>run_id</code> từng bước.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+
+    <h3>Thẻ nghiệp vụ UC (chờ AMS xác nhận, R-12)</h3>
+    <table>
+      <tr><th>Mục</th><th>Nội dung</th></tr>
+      <tr><td>Mục tiêu</td><td>Cấp đúng quyền IAM cho đúng người, chỉ khi có xác nhận của trưởng bộ phận hoặc owner hệ thống và tài liệu phân quyền đã được dự án cập nhật.</td></tr>
+      <tr><td>Dữ liệu bắt buộc</td><td>Hệ thống cần phân quyền (link HOẶC ảnh), thông tin người cần quyền (mã Inside, mail @fpt.com, chức danh), mục đích.</td></tr>
+      <tr><td>Hệ thống</td><td>Đọc: Jira (ticket, comment), IAM (ứng dụng, role, role hiện tại của user) bằng SSO của Monitor. AMS cấp role trên IAM bằng tay; AgentOS đọc lại để xác minh. Dự án cập nhật tài liệu phân quyền (trang Confluence ghi ai có quyền gì); AgentOS không ghi Confluence.</td></tr>
+      <tr><td>Quy tắc quyết định</td><td>Đã có role ⇒ báo kiểm tra lại. Chưa có role và chưa có confirm ⇒ nhờ requester lấy confirm. Có confirm ⇒ chuyển dự án cập nhật tài liệu. Dự án đã trả lời ⇒ AMS duyệt rồi cấp quyền, đọc lại để chắc quyền đã vào.</td></tr>
+      <tr><td>Hành động ghi</td><td>AgentOS không ghi IAM ở bản này: AMS cấp tay, AgentOS đọc lại. Comment và chuyển trạng thái ticket do W1-02 và W1-04 làm.</td></tr>
+      <tr><td>Mẫu comment 2.4</td><td>"Nhờ anh/ chị [requester] lấy confirm của trưởng bộ phận hoặc owner [PIC] confirm giúp em nha" (nguyên văn sheet), thêm dòng cuối "cc [Monitor]" để báo AMS.</td></tr>
+      <tr><td>Ca nghiệm thu</td><td>
+        <ol>
+          <li><b>Thiếu thông tin</b>: ticket không nêu hệ thống hoặc mail ⇒ hỏi bổ sung đúng mục thiếu, một lần.</li>
+          <li><b>Đã có role</b>: IAM trả user đã có role ở hệ thống đó ⇒ báo user kiểm tra lại, không ghi IAM.</li>
+          <li><b>Chưa có confirm</b>: user chưa có role, comment chỉ có của requester ⇒ nhờ lấy confirm, nêu PIC theo hệ thống; requester tự confirm cho mình không tính.</li>
+          <li><b>Có confirm</b>: người khác requester comment "ok, đồng ý" ⇒ chuyển dự án (W1-02 gắn PL, Epic, Assignee = Monitor, chuyển 1. Confirm), chưa ghi IAM.</li>
+          <li><b>Dự án đã trả lời</b>: AMS cấp tay rồi bấm "đã cấp", đọc lại thấy role ⇒ báo requester kiểm tra lại. AMS từ chối thẻ ⇒ không comment. Đọc lại không thấy role ⇒ dừng có lý do cho Monitor.</li>
+        </ol>
+      </td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Phân việc: nền tảng làm gì, UC làm gì</h3>
+    <div class="diagram">
+      <div class="flabel">W1-01 (khung chung, có sẵn)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Nhận diện UC</span><span class="d">keywords đã fold → route SR-09.1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Cổng Monitor</span><span class="d">chưa có ⇒ W1-02 gắn Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">2.1 Dữ liệu bắt buộc</span><span class="d">ams_required_fields (đổi dòng)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Thiếu</span><span class="d">W1-04 hỏi reporter, giữ status</span></div>
+      </div>
+      <div class="flabel">wf_ams_sr_09_1 (phần của UC, đọc bằng danh tính Monitor)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Đọc ticket</span><span class="d">comment, mail, hệ thống</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">2.2 IAM</span><span class="d">role hiện tại</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">2.3 Confirm?</span><span class="d">luật cổng có sẵn + owner</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Pha dự án?</span><span class="d">comment dự án sau 5.1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">6.1 Thẻ AMS</span><span class="d">ghi IAM + đọc lại</span></div>
+      </div>
+      <div class="flabel">Kết quả của một lượt (đúng một handoff)</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">W1-04: 2.4</span><span class="d">nhờ requester lấy confirm, keep_status</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode bad"><span class="t">Dừng, degraded</span><span class="d">cannot_check, not_granted: lý do rõ, không bàn giao</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode act"><span class="t">W1-02: to_project (5.1)</span><span class="d">PL, Assignee = Monitor, chuyển Confirm</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode act"><span class="t">W1-02: has_role / granted (8)</span><span class="d">assignee = Monitor, ảnh, rồi W1-04</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Có sẵn, chỉ đổi dữ liệu</span><span class="l-ok">Mới trong UC (viết lại workflow)</span><span class="l-err">Dừng và hỏi hoặc báo</span></div>
+    </div>
+
+    <h3>Pha của một ticket (suy từ ticket, không lưu cờ)</h3>
+    <table>
+      <tr><th>Đầu lượt UC đọc</th><th>Pha</th><th>Kết quả</th></tr>
+      <tr><td>IAM: user đã có role</td><td>—</td><td><code>has_role</code> ⇒ W1-02 (Bước 8)</td></tr>
+      <tr><td>Chưa có role; PIC (bảng owner hoặc tên đã nêu ở 2.4) đã đồng ý</td><td>2.3 → 5.1</td><td>Không phiếu, sang 5.1</td></tr>
+      <tr><td>Chưa có role; chưa có đồng ý của PIC (có người khác đồng ý, có ảnh, chưa có gì, hoặc hệ thống ngoài bảng)</td><td>2.3 phiếu AMS</td><td>Phiếu xác nhận confirm: "Đã có" ⇒ 5.1; "Chưa có" ⇒ 2.4 comment nêu tên trong ô "Người confirm" + cc Monitor; từ chối ⇒ dừng</td></tr>
+      <tr><td>Đã comment 2.4, requester im lặng 24 giờ</td><td>đứng tại 2.4</td><td>Workflow nhắc (R-14), tối đa 3 lần</td></tr>
+      <tr><td>Chưa có role; có confirm; chưa có kết luận <code>to_project</code> của AgentOS trên ticket</td><td>5.1</td><td><code>to_project</code> ⇒ W1-02</td></tr>
+      <tr><td>Chưa có role; có confirm; đã có <code>to_project</code>; chưa có comment của dự án sau đó</td><td>chờ dự án</td><td>Không handoff, lượt <code>waiting</code>; W1-03 nhắc sau 24 giờ. Lượt sau do trigger riêng (R-13) mở khi ticket đổi.</td></tr>
+      <tr><td>Chưa có role; có confirm; đã có <code>to_project</code>; có comment của dự án sau đó</td><td>6.1</td><td>Thẻ AMS ⇒ ghi ⇒ đọc lại ⇒ <code>granted</code> ⇒ W1-02 (Bước 8)</td></tr>
+    </table>
+    <p>"Đã có <code>to_project</code>" đọc từ comment kết luận do W1-02 ghi trên ticket (có mã khoá <code>&lt;issue_key&gt;:conclusion</code>), không từ ledger ngoài. "Comment của dự án" = comment đến sau comment đó, của người không phải requester, không phải Monitor, không phải bot AgentOS (OQ-5 chốt người được tính).</p>
+
+    <h3>Bảng điểm lệch so với workflow hiện có (1.1.7)</h3>
+    <table>
+      <tr><th>Hành vi</th><th>1.1.7</th><th>Mới</th><th>Căn cứ</th></tr>
+      <tr><td>Bắt đầu</td><td>Chat, 3 input bắt buộc (<code>username</code>, <code>role</code>, <code>scope</code>)</td><td>W1-01 giao với <code>issue_key</code>, <code>project_key</code>, <code>issue_type</code>; mã Inside và hệ thống đọc từ ticket; role đã cấp là ô trên thẻ 6.1</td><td>Sheet 2.1, 6.1 ("theo tài liệu BA cmt"); hợp đồng UC R5.</td></tr>
+      <tr><td>Thứ tự</td><td>IAM → duyệt → human task → cấp</td><td>Dữ liệu (W1) → IAM → confirm → dự án → thẻ AMS → cấp → đọc lại</td><td>Sheet: 2.1, 2.2, 2.3/2.4, 5.1, 6.1, 8.</td></tr>
+      <tr><td>Xác nhận</td><td>Thẻ AMS đóng vai "trưởng bộ phận/owner"</td><td>Đọc confirm thật trên ticket; thẻ AMS chỉ duyệt việc ghi</td><td>Sheet 2.3 "Phê duyệt: Trưởng bộ phận hoặc owner hệ thống".</td></tr>
+      <tr><td>Ghi Jira</td><td><code>s05a</code> comment trực tiếp qua server gộp cũ <code>jira-confluence</code></td><td>Không ghi Jira; W1-02 và W1-04 ghi qua <code>jira-write</code>. Đọc ticket qua <code>jira-requester-read</code></td><td>Luật vàng luồng chuẩn; hợp đồng R-3, R-6; <code>jira-confluence</code> đã tách (SR-05.1 AD-17, SR-18.1).</td></tr>
+      <tr><td>Kết thúc</td><td>Handoff thẳng W1-04, chỉ <code>issue_key</code></td><td>W1-02 có <code>item_key</code>, rồi W1-04</td><td>Hợp đồng R-3, R-4; khuôn SR-18.1 R-5.</td></tr>
+      <tr><td>Cấp quyền</td><td>AgentOS ghi qua <code>grant_permission</code> (mock)</td><td>AMS cấp tay trên IAM; AgentOS đọc lại</td><td>aegis chưa có tool ghi (AD-7); sheet 6.1 do AMS làm.</td></tr>
+      <tr><td>Đọc lại sau cấp</td><td>Không</td><td>Có, bắt buộc để kết luận <code>granted</code></td><td>Khuôn SR-04.2 (<code>s04a_reread_family</code>), SR-10.1 (<code>s04e…s04j</code>).</td></tr>
+      <tr><td>Hai thẻ duyệt</td><td>2 (<code>ams.approver</code>, <code>platform.admin</code>)</td><td>1 (<code>ams.approver</code>)</td><td>Bước 5.1 do team dự án làm ngoài AgentOS nên không cần thẻ; sheet cột "Mức tự động": người làm, agent hỗ trợ.</td></tr>
+      <tr><td>Tenant</td><td>Long Châu</td><td>FPTShop và Long Châu</td><td>Playbook: cấu hình đặt cho cả hai tenant.</td></tr>
+    </table>
+
+    <h3>Thay đổi theo thành phần</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Thay đổi</th><th>File / đường chuẩn</th></tr>
+      <tr><td>Workflow UC</td><td>Viết lại thành fragment <code>wf_ams_sr_09_1</code> (2.0.0), overlay đặt <code>deploy: false</code> cho bản nháp rồi <code>--finish</code> ghép; không sửa tay bản finished. Bước: <code>s00a</code> đọc ticket (<code>jira-requester-read.jira_get_issue</code>, xem dòng "Jira (đã tách)") · <code>s00c/s00d</code> comment, lọc comment AgentOS · <code>s00v_requester_version</code> · <code>s00f</code> mail + hệ thống từ ticket (column_derive) · <code>s01</code> đọc IAM (ứng dụng + role hiện tại) · <code>s02</code> kiểm confirm · <code>s03</code> pha · <code>s04</code> thẻ việc AMS (cấp tay) · <code>s06</code> đọc lại · <code>s07</code> dựng chữ · <code>s08</code> đúng một handoff (W1-02 hoặc W1-04).</td><td><code>packs/authoring/fragments/wf_ams_sr_09_1.json</code> (mới); khuôn <code>wf_ams_sr_18_1.json</code>, <code>wf_ams_sr_04_2.json</code>; <code>pack_from_template.py --finish</code></td></tr>
+      <tr><td>Jira (đã tách)</td><td>Server gộp cũ <code>jira-confluence</code> đã bỏ: không có <code>credential_system</code> nên kết nối nhóm <code>jira</code> / <code>confluence</code> không phục vụ được nó, cổng <code>mcp_credential</code> chặn publish (SR-05.1 AD-17, #2525; SR-18.1 mục "jira-confluence đã tách"). SR-09.1 không gọi server này nữa (bỏ <code>s05a_jira_add_comment</code>); khai báo server ở mức pack W6 giữ nguyên vì UC khác còn dùng. Việc Jira của SR-09.1 đi qua các server aegis đã tách:
+        <ul>
+          <li><b>Đọc ticket</b> (mô tả, comment, đính kèm, Monitor, <code>updated</code>): <code>jira-requester-read.jira_get_issue</code> (aegis nhóm <code>jira</code>, L0, có sẵn trong pack W6, <code>runner_pat</code> như SR-05.1 cùng pack). Lượt do trigger riêng mở chạy dưới chủ worker nên dùng PAT của chủ worker; nếu PAT đó không đọc được ticket thì đặt <code>mcp_server_strategies: {jira-requester-read: skill_owner_secret}</code> như SR-18.1 (kiểm ở T-0).</li>
+          <li><b>Tệp đính kèm</b>: UC không đọc nội dung tệp. "Có ảnh" ở 2.1 do cổng W1-01 kiểm (<code>ams_required_fields</code>, nguồn <code>image_attachment</code>), nên không cần <code>jira-files</code>.</li>
+          <li><b>Comment, đính ảnh, gắn trường, chuyển trạng thái</b>: không có bước của UC; W1-02 ghi qua <code>jira-write</code> / <code>jira-files-write</code> (<code>item_actor_pat</code> = Monitor), W1-04 comment.</li>
+          <li><b>Quét ticket cho trigger riêng</b>: server <code>jira</code> (aegis, <code>skill_owner_secret</code>) tool <code>jira_search</code>, như trigger W1-01. Server <code>jira</code> của pack W6 hiện chưa có <code>jira_search</code> trong <code>allow_tools</code> ⇒ thêm (tool đọc, không đổi hành vi UC khác).</li>
+          <li><b>Confluence</b>: UC không gọi; link tài liệu phân quyền chỉ là chữ trong ghi chú và thẻ.</li>
+        </ul></td><td>Khuôn SR-05.1 1.9.3, SR-18.1 2.0.4 (pack hoàn chỉnh); <code>services/runtime/tools/mcp_credential_gate.py</code></td></tr>
+      <tr><td>Trigger pha 6.1</td><td>Trigger <code>kind: ticket</code> trên <code>wf_ams_sr_09_1</code> (JQL theo nhãn, AD-9; server <code>jira</code>, tool <code>jira_search</code>); input <code>ticket</code> → <code>issue_key</code>, <code>project_key</code>, <code>issue_type</code> như W1-01. Nhãn đi qua đầu vào <code>labels</code> của handoff W1-02 ở kết luận <code>to_project</code>.</td><td><code>services/runtime/triggers/ticket_poll.py</code> (có sẵn); khuôn trigger W1-01 <code>ams-w1-ticket-coordination.json:7716</code></td></tr>
+      <tr><td>Kiểm confirm</td><td>Dùng lại chính các bước cổng confirm của W1-01 (<code>s08b_confirm_extract</code> → <code>s08c_confirm_facts</code> → <code>s08k_confirm_gate</code>, #2062). Cần tách thành khối chung dùng cho cả W1-01 và UC; không sao chép luật. Việc này chạm khung W1 nên thuộc chủ nền tảng (OQ-1).</td><td><code>packs/authoring/blocks/</code> (khuôn <code>ams_ticket_intake</code>)</td></tr>
+      <tr><td>Bảng W1</td><td><code>ams_required_fields</code>: bỏ 4 dòng SR-09.1, thêm dòng theo 2.1 (hệ thống, người cần quyền gồm mail, mục đích). <code>ams_use_case_keywords</code>: viết lại dạng đã fold. <code>ams_use_case_fields</code>: thêm dòng cho TADS, VADS, FADS. Nâng version bảng và W1-01/W1-02 (hook #2066).</td><td><code>ams-w1-ticket-coordination.json</code> + overlay; chạy tuần tự với mọi việc khác chạm file này</td></tr>
+      <tr><td>Bảng owner hệ thống</td><td>Bảng mới <code>ams_system_owners</code> 1.0.0 (chủ W1): <code>chain</code>, <code>system</code>, <code>match</code> (từ khoá nhận ra hệ thống trong link/văn bản, đã fold), <code>owner</code>, <code>pic</code> (mã đăng nhập, không họ tên; mỗi người một dòng, tách từ ô "AnhTH33/ TienHTC3"), <code>doc_link</code>, <code>active</code>. Cột <code>pic</code> là danh sách người được confirm cho hệ thống đó (R-3) và là tên được nêu ở bước 2.4. Sửa qua "Bảng tra cứu", không migration DB.</td><td>Khuôn <code>ams_confirmers</code> (SR-04.2); luật bảng chặn ô giống tên người</td></tr>
+      <tr><td>Bảng kết luận</td><td>Dòng cho <code>to_project</code>, <code>has_role</code> và <code>granted</code>: PL, Epic theo chuỗi (OQ-4), Assignee = Monitor cho cả ba (PL tương ứng, assignee = Monitor). Theo khuôn bảng kết luận riêng của pack (SR-15.1 AD-1).</td><td>Pack W6; <code>ams_assignee_by_pl</code>, <code>ams_pl_tenant</code>, <code>ams_pl_chain</code> có sẵn ở W1</td></tr>
+      <tr><td>Server <code>iam</code></td><td>Bỏ server mock <code>iam</code> (<code>get_user_permissions</code>, <code>grant_permission</code>) khỏi SR-09.1. Dùng hai server aegis có sẵn: <code>iam-catalog</code> (<code>listIamApplications</code>, <code>listIamRoles</code>) và <code>iam-user-access</code> (<code>findIamUserAccess</code>), <code>transport: aegis</code>, token <code>item_actor_sso</code> (SSO của Monitor, khuôn SR-24.01 và SR-04.2 AD-2). Mock + library skill mới theo đúng contract <code>tools.yaml</code> của aegis (cùng tên tool, cùng tham số, cùng trường trả về). Không thêm tool ghi.</td><td><code>tools/mcp_mock/fixtures/</code> (mới, theo aegis), library skill mới, pack W6 <code>mcp_servers</code>; nguồn contract <code>connectors/aegis/kong-routes/apis/lc-iam-service/tools.yaml</code></td></tr>
+      <tr><td>Phiếu 2.3</td><td>Hai phiếu (<code>ams.approver</code>, chỉ khi PIC chưa đồng ý): <code>s02c_confirm_approval</code> «Cần confirm của» (guard <code>need_ask</code>; một ô editable <code>confirmers</code> điền sẵn PIC từ bảng owner) và <code>s02b_received_approval</code> «Đã nhận confirm của: &lt;tên&gt;» (guard <code>need_received</code>; không có ô; hiện tên + trích dẫn hoặc ảnh; <code>on_reject_steps</code> = outcome → chữ → bàn giao W1-02 <code>reply_only</code> hỏi confirm của PIC theo bảng owner, không có bước phê duyệt nào). Giá trị lấy từ phiếu đã duyệt (một nguồn). Phiếu «Cần confirm của» chỉ HỎI dữ liệu nên khai <code>amend_recheck_guard: false</code> (#2611).</td><td>Khuôn thẻ chọn SR-10.1 (<code>s01_select_systems</code>); playbook mục Pha 2</td></tr>
+      <tr><td>Thẻ AMS</td><td>Một thẻ <code>s04_approval</code> (<code>ams.approver</code>, không tự duyệt): hiện người cần quyền (mã Inside), ứng dụng IAM, role hiện có, người confirm + trích dẫn, trích comment của dự án, link tài liệu phân quyền. Ô <code>granted_roles</code> bắt buộc, chọn từ <code>listIamRoles</code> (<code>mcp_options</code>). Thẻ là việc tay: AMS cấp trên IAM rồi bấm "đã cấp"; sau đó UC đọc lại.</td><td>Khuôn thẻ SR-10.1 (<code>s03_approval</code>), <code>mcp_options</code>; chính sách duyệt đặt cho cả hai tenant</td></tr>
+      <tr><td>Test</td><td><code>test_ams_&lt;issue&gt;_sr091_pack.py</code> (khuôn <code>test_ams_2655_sr151_pack.py</code>); golden <code>wf_ams_sr_09_1.jsonl</code> + <code>_broken</code> viết lại; sửa <code>test_s1_w6_pack.py</code>, <code>test_s3_w6_pack.py</code> (<code>SR09_PIN</code>, ca ghim 1.1.6/1.1.7), <code>test_ams_2333_required_data.py:175</code>, <code>test_s1c_route_handoff.py</code>.</td><td>Mỗi luật có test đỏ khi gỡ</td></tr>
+    </table>
+
+    <h3>Quyết định tự chọn (G1: "Autonomous Decisions")</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>2.3 (kiểm confirm) làm trong UC, sau 2.2, không bật <code>needs_confirmation=1</code> ở W1-01.</td><td>Sheet đặt 2.2 trước 2.3. Cổng W1-01 chạy trước UC nên sẽ hỏi confirm cả khi user đã có role. Phương án còn lại ghi ở OQ-1.</td></tr>
+      <tr><td>AD-2</td><td>Hai kết luận cuối (<code>has_role</code>, <code>granted</code>) đi W1-02 rồi W1-04, không giao thẳng W1-04.</td><td>Hợp đồng UC R-3 ("một đường UC → W1-02 → W1-04"); SR-04.2 và SR-18.1 làm cùng cách. Chỉ lượt hỏi requester (2.4) và báo Monitor đi W1-04 trực tiếp.</td></tr>
+      <tr><td>AD-3</td><td>Role cần cấp do AMS chọn trên thẻ 6.1 (danh sách từ <code>listIamRoles</code>), không tách tự động từ comment của dự án.</td><td>Sheet: "theo tài liệu BA cmt", văn bản tự do. Tách bằng LLM vi phạm R-11 và rủi ro ghi nhận sai quyền; tách bằng regex mong manh khi chưa có mẫu comment của dự án.</td></tr>
+      <tr><td>AD-4</td><td>Hai phiếu thay hai thẻ cũ: phiếu 2.3 (chỉ khi chưa có đồng ý của PIC) và thẻ việc 6.1.</td><td>Thẻ <code>platform.admin</code> "Thực hiện: Tài liệu phân quyền" mô phỏng việc dự án làm ngoài hệ thống, nay thay bằng đọc comment của dự án trên ticket.</td></tr>
+      <tr><td>AD-7</td><td>6.1 là việc tay của AMS trên IAM; AgentOS chỉ đọc lại để xác minh.</td><td>aegis chưa có tool ghi role (<code>POST /api/UserRole</code> để MR riêng, cần line-lc xác nhận kiểm người gọi). Sheet ghi 6.1 do AMS làm. Không mở đường ghi thứ hai ngoài aegis.</td></tr>
+      <tr><td>AD-8</td><td>Tìm user trên IAM bằng mã Inside, không bằng mail.</td><td><code>findIamUserAccess</code> nhận tên đăng nhập, tên hoặc mã nhân viên; kết quả bỏ email nên không so được theo mail. Mail chỉ dùng ở 2.1 (đủ thông tin).</td></tr>
+      <tr><td>AD-6</td><td>Người được confirm lấy từ bảng masterdata owner hệ thống, theo từng hệ thống (B xác nhận 2026-12-05). Không có luật "chức danh từ phó phòng trở lên" chạy tự động; quyền confirm do bảng quyết định.</td><td>Chức danh không đọc được từ Jira. Bảng là nguồn duy nhất, sửa bằng dữ liệu.</td></tr>
+      <tr><td>AD-10</td><td>Nhắc 2.4 tối đa 3 lần (mỗi lần sau 24 giờ im lặng); sau lần 3 thôi nhắc (không bàn giao, lượt chạy degraded có lý do). Đếm số lần nhắc từ comment AgentOS đã ghi trên ticket, không lưu cờ ngoài.</td><td>Tránh nhắc vô hạn trên ticket bị bỏ; khuôn SR-10.1 R-9 (3 lần nhắc 24h). B đổi số lần = đổi một tham số.</td></tr>
+      <tr><td>AD-11</td><td>Comment 2.4 đi qua W1-02 <code>reply_only</code> thay vì giao thẳng W1-04.</td><td>Cần gắn nhãn cho workflow nhắc (W1-04 không ghi nhãn); hợp đồng UC R-3 cũng ưu tiên UC → W1-02 → W1-04. Cần kiểm lúc code: lượt <code>reply_only</code> chỉ có nhãn không chuyển trạng thái, không ghi PL/Assignee.</td></tr>
+      <tr><td>AD-12</td><td>Bảng owner <code>ams_system_owners</code> đặt trong pack W6, không ở W1.</td><td>Chỉ SR-09.1 dùng; giữ W1 không đổi (khuôn SR-15.1 AD-1).</td></tr>
+      <tr><td>AD-13</td><td>has_role (2.2) chỉ xét trước 5.1, và chỉ khi ticket nêu role cần xin (tên role của <code>listIamRoles</code> xuất hiện trong chữ requester viết) và user đã giữ đúng role đó (khớp không phân biệt hoa thường, khoảng trắng). Ticket không nêu role, user thiếu role hoặc chưa có role nào ⇒ 2.3. Sau 5.1 giữ nguyên: 6.1, lần đọc lại sau thẻ quyết định granted / not_granted. Đọc <code>listIamRoles</code> hỏng khi user đã có role ⇒ cannot_check (không đoán).</td><td>B chốt 2026-12-07; thay quy tắc "≥ 1 role" cũ (rủi ro user có role khác vẫn ra "đã có quyền"). Danh sách role đọc một lần, dùng cho cả 2.2 và thẻ 6.1.</td></tr>
+            <tr><td>AD-15</td><td>Workflow nhắc xử lý tối đa 5 ticket mỗi lượt; lần nhắc thứ 4 chỉ dừng nhắc, lượt chạy degraded với lý do "Đã nhắc 3 lần, requester chưa phản hồi" (không ghi chú Monitor). Comment của AgentOS nhận ra bằng khuôn chữ. Ô "Người confirm" một dòng điền sẵn PIC. Phiếu «Đã nhận confirm» bị từ chối chạy tiếp bằng chuỗi <code>on_reject_steps</code> (outcome → chữ → bàn giao hỏi confirm của PIC, không mở phiếu thứ hai), vì bước khai trong <code>on_reject_steps</code> là bước chỉ chạy khi từ chối.</td><td>Bàn giao không có <code>for_each</code>; ô nhiều giá trị không điền sẵn được. Lỗi hệ thống theo khuôn SR-18.1 (degraded có lý do, không ghi chú).</td></tr>      <tr><td>AD-5</td><td>Lượt đầu của UC vào qua handoff của W1-01 và chat (khối tiếp nhận chung), không qua trigger riêng.</td><td>Luồng chuẩn mục 1 và hợp đồng R-8. Trigger riêng (AD-9) chỉ dùng cho pha sau 5.1.</td></tr>
+      <tr><td>AD-9</td><td>Pha 6.1 tự khởi động bằng trigger ticket riêng của <code>wf_ams_sr_09_1</code>, lọc theo nhãn <code>ams-sr-09-1-awaiting-project</code> + <code>status = "1. Confirm"</code>. Nhãn do kết luận <code>to_project</code> gắn qua đầu vào <code>labels</code> có sẵn của W1-02.</td><td>B yêu cầu tự động và không ảnh hưởng UC khác (OQ-2). Không sửa W1-01, W1-02, W1-03; dùng lại cơ chế trigger <code>ticket</code> chuẩn. Nhãn là tên tiếng Anh kebab-case (G4). Trigger cần binding của chính nó (<code>trigger:&lt;id&gt;</code>, <code>skill_owner_secret</code> như trigger W1-01); chưa có binding thì cổng publish chặn, kiểm ở bước sau deploy.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>aegis <code>lc-iam-service</code> (<code>iam-catalog</code>, <code>iam-user-access</code>)</td><td><code>origin/main</code> 7973fe15 (2026-12-06)</td><td>Đã đọc <code>tools.yaml</code>, <code>api.yaml</code>, <code>openapi.yaml</code>. Chưa gọi thử trên CI: <code>pageIndex</code> bắt đầu 0 hay 1 (tools.yaml ghi "xác nhận khi gọi thử"), tenant fsh, server đã có trên Kong AI CI và catalogue AgentOS chưa.</td><td><span class="gate">unverified</span> (kiểm ở T-4)</td></tr>
+      <tr><td><code>workflow_handoff</code></td><td>1.3.0 (W1-02), 1.0.0 (W1-04)</td><td>Theo khuôn mục 4.2 và 5.2 của <code>ams-e2e-flow-standard.md</code>; kiểm lại phiên bản đang ghim lúc code.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>Mọi task sửa <code>ams-w1-ticket-coordination.json</code> hoặc <code>library-ams-intake.json</code> đi tuần tự với các việc khác chạm cùng file. Pack W6 chỉ một người sửa tại một thời điểm (kiểm MR và issue <code>status::doing</code> chạm pack W6 trước khi bắt đầu).</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Mở issue, claim (<code>scripts/gitlab/claim.sh &lt;n&gt; --spec ams-sr-09-1</code>), chuyển spec sang nhánh <code>feat/&lt;n&gt;-…</code>. Không tái hiện bản 1.1.7: workflow được viết lại toàn bộ (chỉ chat, IAM mock, không qua W1-02), chạy lại bản cũ không cho thông tin gì dùng được.</td><td>M</td><td>—</td><td>✅ #2757, nhánh feat/2757-ams-sr-09-1</td></tr>
+      <tr><td>T-1</td><td>AMS xác nhận thẻ nghiệp vụ và chốt OQ-1…OQ-8 (đặc biệt OQ-1, OQ-3, OQ-4).</td><td>B / AMS</td><td>T-0</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Bảng dữ liệu W1: <code>ams_system_owners</code> (nhập từ sheet owner), <code>ams_required_fields</code>, keywords đã fold, <code>ams_use_case_fields</code>; nâng version W1-01/W1-02.</td><td>M (chủ nền tảng duyệt)</td><td>T-1</td><td>✅ (offline; chưa chạy EKS)</td></tr>
+      <tr><td>T-3</td><td>Bỏ (B 2026-12-07): không tách khối confirm dùng chung. SR-09.1 giữ luật confirm riêng trong UC (PIC theo từng hệ thống của bảng owner, không LLM, ảnh do AMS xác nhận trên phiếu); cổng W1-01 (<code>needs_confirmation</code> + <code>ams_confirmers</code>) không chia theo hệ thống và chạy trước 2.2.</td><td>—</td><td>—</td><td>bỏ</td></tr>
+      <tr><td>T-4</td><td>Nối aegis <code>iam-catalog</code> + <code>iam-user-access</code>: kiểm server có trên Kong AI CI và catalogue AgentOS, gọi thử bằng SSO Monitor trên cả hai tenant (lc, fsh), chốt <code>pageIndex</code>; mock + library skill theo contract aegis; gắn kết nối từng bước.</td><td>M</td><td>T-1</td><td>✅ (offline; chưa chạy EKS)</td></tr>
+      <tr><td>T-5</td><td>Fragment <code>wf_ams_sr_09_1</code> 2.0.0 + bảng kết luận + overlay + <code>--finish</code>; <code>check_pack_versions --base origin/ci</code> rc=0.</td><td>M</td><td>T-2, T-3, T-4</td><td>✅ (offline; chưa chạy EKS)</td></tr>
+      <tr><td>T-6</td><td>Golden (5 ca thẻ nghiệp vụ + biên) + test pack; sửa test ghim cũ; RAI checklist; chữ người dùng.</td><td>M</td><td>T-5</td><td>✅ (offline; chưa chạy EKS)</td></tr>
+      <tr><td>T-7</td><td>Test trên EKS so danh sách đỏ với <code>ci</code> sạch; rà code độc lập (0 P0/P1); scan bí mật; MR <code>Closes #n</code>.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Sau merge: kiểm sau deploy (workflow <code>published</code> hai tenant, kết nối từng bước, chính sách duyệt không stale); E2E thật hai luồng; hướng dẫn test cho AMS; cập nhật <code>digital-worker-team-test-guide.html</code>, <code>factory-onboarding-plan.html</code>.</td><td>M / AMS</td><td>T-7</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-4, R-8: test bảng (dòng <code>ams_required_fields</code>, keywords fold, <code>ams_system_owners</code>); thêm một dòng bảng đổi hành vi mà không sửa code.</li>
+      <li>R-2…R-7, R-10: golden <code>wf_ams_sr_09_1.jsonl</code> cho mỗi kết luận cấp ticket ít nhất một ca, khẳng định đúng một handoff: <code>has_role</code> (ticket nêu role và user đã giữ; không nêu role ⇒ phiếu; user thiếu role ⇒ phiếu), <code>need_confirm</code> (phiếu «Cần confirm của», W1-02), <code>received</code> (phiếu «Đã nhận confirm», duyệt ⇒ 5.1, từ chối ⇒ comment 2.4 nhờ lấy confirm của PIC theo bảng owner, không phiếu thứ hai), <code>cannot_check</code> (degraded, không bàn giao), <code>to_project</code>, <code>waiting</code> (không handoff), <code>granted</code>, <code>rejected</code> (không ghi IAM), <code>reread_missing</code> (degraded), <code>already_granted</code>. Ca <code>_broken</code> cố ý đỏ.</li>
+      <li>R-6: test chạy biểu thức thật, đỏ khi gỡ: đọc lại không thấy role không được ra <code>granted</code>; người confirm là requester không tính; mail không xuất hiện trong comment và thẻ.</li>
+      <li>R-9, R-11: pack check hợp đồng UC; <code>test_pack_lint_user_text</code> không thêm dòng baseline; không bước LLM.</li>
+      <li>Ranh giới: test đi qua đường thật (payload W1-01 thật → <code>start_handoff</code>; bước W1-02 nhận đúng <code>business_keys</code>).</li>
+      <li>EKS: <code>bash scripts/test-eks.sh &lt;các file test&gt; -o addopts= -n 6 -q -ra</code>, so danh sách đỏ với <code>ci</code> sạch (không so số lượng). Chưa chạy ở bản spec này.</li>
+      <li>E2E trên dev EKS, ticket <code>[AI TEST]</code> (TADS cho Long Châu, FADS cho FPTShop, VADS theo OQ-8), Monitor đăng nhập bằng SSO công ty: (1) thiếu thông tin ⇒ hỏi một lần; (2) đã có role ⇒ báo kiểm tra lại; (3) chưa có confirm ⇒ nhờ requester, không hỏi lần hai; (4) có confirm ⇒ chuyển dự án; (5) dự án trả lời ⇒ thẻ AMS ⇒ cấp ⇒ đọc lại ⇒ báo requester; (6) từ chối thẻ ⇒ không ghi IAM, không comment; (7) sửa tay sau kết luận ⇒ không chạy lại; (8) chat dán link ticket ⇒ một phiếu. Ghi <code>run_id</code> từng bước, id comment, ảnh bằng chứng.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Kiểm confirm (2.3) ở đâu? A: trong UC sau 2.2, cần tách khối confirm dùng chung (đúng thứ tự sheet, chạm khung W1). B: bật <code>needs_confirmation=1</code> ở W1-01 (làm được ngay, nhưng hỏi confirm trước khi biết user đã có role, lệch thứ tự sheet). Khuyến nghị: A.</td><td><b>Chốt A</b> (B duyệt): kiểm confirm làm trong UC, sau 2.2. Còn chờ chủ nền tảng duyệt việc tách khối confirm dùng chung (T-3).</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-2</td><td>Pha 6.1 khởi động thế nào? <b>Đã kiểm code (ci 0c28fbd5):</b>
+        <ul>
+          <li>Máy quét W1-01 chỉ lấy <code>statusCategory = "To Do"</code> (<code>ams-w1-ticket-coordination.json:7719</code>); bảng Open là <code>0. OPEN</code>, <code>8. Re-Open</code> (<code>:4326</code>). Spec INC-02.2 ghi ticket ở <code>1. Confirm</code> không thuộc To Do nên không bị quét lại (<code>ams-inc-02-2-aegis.html:601</code>).</li>
+          <li>W1-02 lượt có kết luận (có PL, đội) chuyển ticket sang <code>1. Confirm</code>. Vậy sau 5.1, dự án comment thì <b>không có lượt nào tự chạy lại UC</b>.</li>
+          <li>W1-03 có quét <code>1. Confirm</code>, <code>2. In Progress</code>, <code>3. Testing</code> (<code>:11062</code>, cron 8h–17h T2–T7) nhưng chỉ nhắc 24h và giao W1-04 (<code>:10998</code>), không giao về UC.</li>
+          <li>Nếu ticket được quét, khoá phiên bản không chặn: <code>s03v_requester_version</code> chạy <code>mode: content</code> (<code>:5548</code>), comment của bất kỳ ai ngoài AgentOS đều làm đổi phiên bản (<code>operations/requester_version.py:22-33</code>). Re-Open cũng chạy lại một lần.</li>
+        </ul>
+        Ràng buộc (B 2026-12-05): phải tự động, không chạy tay; không được ảnh hưởng UC khác. Loại chạy tay qua chat; loại mở rộng JQL W1-01 (chạm mọi UC); loại thêm nhánh vào W1-03 (W1-03 là bộ nhắc dùng chung, cron theo giờ, JQL còn lọc theo Root Cause / Hướng xử lý / fixVersion).</td><td><b>Chốt: trigger ticket riêng của SR-09.1, đánh dấu bằng nhãn</b> (R-13, AD-9).
+        <ul>
+          <li>Kết luận <code>to_project</code> (5.1) truyền thêm nhãn <code>ams-sr-09-1-awaiting-project</code> qua đầu vào <code>labels</code> có sẵn của W1-02 (W1-02 gộp vào <code>labels_final</code>, <code>ams-w1-ticket-coordination.json:7783, 8123</code>). Không sửa W1.</li>
+          <li><code>wf_ams_sr_09_1</code> khai trigger <code>kind: ticket</code> của chính nó (cùng cơ chế <code>ticket_poll.py</code> mà W1-01 dùng; pack HR <code>wf_hr_08</code> đã có trigger ticket ngoài W1), 180 giây, JQL: <code>project in (${tenant.ams_projects}) AND labels = "ams-sr-09-1-awaiting-project" AND status = "1. Confirm" ORDER BY updated ASC</code>.</li>
+          <li>Chỉ ticket SR-09.1 mang nhãn đó nên UC khác không bị đụng. Mỗi lần ticket đổi <code>updated</code> (dự án comment) có một lượt; UC tự suy pha (bảng Pha), chưa có comment dự án ⇒ lượt <code>waiting</code>, không handoff. Có comment dự án ⇒ thẻ 6.1.</li>
+          <li>Sau <code>granted</code>, W1-04 chuyển ticket khỏi <code>1. Confirm</code> nên ticket ra khỏi JQL, trigger dừng.</li>
+          <li>Quá 24 giờ dự án chưa trả lời: W1-03 hiện có đã quét <code>1. Confirm</code> và nhắc (Bước 7), không cần thêm.</li>
+        </ul></td><td>2026-12-05</td></tr>
+      <tr><td>OQ-3</td><td>IAM thật trên aegis.</td><td><b>Đã đọc aegis</b> (<code>origin/main</code> 7973fe15): IAM có hai server chỉ đọc <code>iam-catalog</code>, <code>iam-user-access</code>, gọi bằng SSO của nhân viên; chưa có tool ghi role. Chốt: 2.2 đọc qua aegis bằng SSO Monitor (R-2, AD-8); 6.1 AMS cấp tay, AgentOS đọc lại (R-6, AD-7). Ghi tự động chờ server <code>iam-role-grant</code> trên aegis (việc sau).</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-4</td><td>PL, Epic, Assignee theo project. Sheet ghi "PL 8. Hệ thống khác", nhưng theo Masterdata PL tên này chỉ có ở TADS (<code>PL8. Hệ thống khác</code>); FADS có <code>ICT. Hệ thống khác</code>; VADS chỉ có <code>Vaccine</code>, <code>Goric</code>. Cần PL, Epic và đội dự án nhận việc cập nhật tài liệu cho từng project; và với <code>has_role</code>, <code>granted</code> có dùng chung PL đó và assignee = Monitor không?</td><td><b>Chốt theo ticket mẫu (B 2026-12-05):</b> FADS: PL <code>8.ICT - Hệ thống khác</code>, Epic <code>FADS-815</code>, Assignee 5.1 <code>NhiNTH5</code>. TADS: PL <code>PL2.1</code>, Epic <code>TADS-2521</code>, Assignee <code>PhuocND6</code>. VADS: PL <code>Vaccine</code>, Epic <code>VADS-604</code>, Assignee <code>NguyenNT81</code>. <b>Assignee = Monitor</b> ở mọi kết luận (B 2026-12-07), như các UC AMS tự làm bước cuối (SR-10.1, SR-05.1 TADS, SR-04.2, INC-12.x: <code>ams_use_case_fields.assignee = monitor</code>). Trong 3 epic phân quyền, phần lớn ticket cũng kết thúc với Assignee là AMS. LADS ngoài phạm vi.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-5</td><td>"Comment của dự án" nhận biết bằng gì?</td><td><b>Theo sheet</b> ("Có cmt của dự án ⇒ 6.1"), không tag ai: comment đầu tiên sau comment 5.1 của người không phải requester, không phải Monitor, không phải bot AgentOS. Nội dung không cố định (ticket mẫu: "Đã update tài liệu… Doc: link", một link Confluence, "Đã gửi mail rồi"). Link Confluence trong comment (nếu có) hiện trên thẻ 6.1. <b>Chốt (B 2026-12-07).</b></td><td>2026-12-07</td></tr>
+      <tr><td>OQ-6</td><td>Dữ liệu 2.1: mã Inside, mail, "link hoặc ảnh".</td><td><b>Đã chốt (B 2026-12-05):</b> mã Inside = mã số riêng nhận diện mỗi nhân viên; mail kết thúc bằng <code>@fpt.com</code>; hệ thống cần phân quyền có link HOẶC ảnh là đủ. Dùng làm <code>pattern</code> / <code>source</code> của <code>ams_required_fields</code> (R-1). Ảnh không cho biết tên ứng dụng nên ở 2.2 Monitor chọn ứng dụng trên thẻ (R-2).</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-7</td><td>Bảng owner: hệ thống không có trong bảng ("ngoài list thì Monitor tự comment") thì UC dừng và báo Monitor (R-4), hay vẫn chuyển dự án ở 5.1 không có PIC? Hiện bảng không có ai được confirm cho hệ thống đó, nên Monitor phải tự xử lý. Ô PIC có nhiều người ("AnhTH33/ TienHTC3"): một trong hai người đều được confirm (đã chốt).</td><td><b>Đã chốt (B 2026-12-05), cập nhật theo OQ-11:</b> hệ thống ngoài bảng thì Monitor nhập người cần confirm trên phiếu 2.3, AgentOS comment theo tên đó (thay cho "Monitor tự comment", UC không dừng). Ô PIC nhiều người: một trong hai đều được confirm, comment nêu tất cả. <b>Đính chính link (đã đọc qua RAI):</b> trang trong sheet (<code>108351829</code>, sửa lần cuối 2022) là ma trận role chung cũ. Ticket mẫu cho thấy mỗi hệ thống có trang tài liệu riêng do dự án cập nhật (RSA VAC V2, RSA Ecom ICT). Nên <code>doc_link</code> theo từng dòng hệ thống của bảng owner (trống = dùng link dự án comment ở 5.1), không một link chung.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-8</td><td>VADS thuộc tenant nào (FPTShop hay Long Châu)? Hợp đồng UC R-7 đòi ít nhất một ticket mẫu thật cho từ khoá; UC này chưa có.</td><td><b>Ticket mẫu:</b> đã có FADS-48640, TADS-66653, VADS-34660 (bảng ở §Context). Cả ba có "phân quyền" trong tiêu đề. Khi có: chấm từ khoá trên các ticket này theo hợp đồng R-7 (mỗi ticket ra đúng SR-09.1, không hoà điểm), dùng làm ca golden và ticket tham chiếu cho E2E. Chưa có thì từ khoá lấy từ sheet (phân quyền, check quyền, kiểm tra phân quyền) và kiểm bằng ticket tổng hợp. <b>Tenant VADS:</b> chưa chốt.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-9</td><td>Issue GitLab cho SR-09.1.</td><td>Đã mở <b>#2757</b> (<code>kind::feature</code>, <code>P2</code>, <code>area::ai</code>, milestone <code>ams-sr-09-1</code>), claim bằng <code>claim.sh</code>, nhánh <code>feat/2757-ams-sr-09-1</code>.</td><td>2026-12-07</td></tr>
+      <tr><td>OQ-11</td><td>Người confirm. Ticket mẫu FADS và TADS do trưởng bộ phận của requester confirm, người này không có trong bảng owner (LC247 cũng không có trong bảng). Sheet 2.3 ghi "trưởng bộ phận (phó phòng/trưởng phòng trở lên) <b>hoặc</b> owner". R-3 hiện chỉ nhận PIC trong bảng owner, nên sẽ từ chối cả hai ca thật này.</td><td><b>Chốt (B 2026-12-05), sửa vị trí:</b> phiếu xác nhận confirm đặt ở <b>2.3</b> (trước comment 2.4), không ở 6.1 như bản trước. PIC trong bảng owner đồng ý ⇒ tính luôn, không phiếu. Trường hợp khác ⇒ phiếu 2.3: ô thông báo "Cần confirm của: &lt;PIC&gt;" (hệ thống ngoài bảng ⇒ nhập người cần confirm), ô "Người confirm" điền sẵn PIC, AMS sửa hoặc thêm tên; tên trong ô này được nêu ở comment 2.4 và được tự tính ở lượt sau. Xem R-3, R-4.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-12</td><td>Phạm vi phân quyền. Cả 3 ticket xin quyền theo <b>chức danh</b>; chỉ VADS nêu một user (mã Inside + mail), TADS đưa một tài khoản mẫu, FADS không nêu user nào. Nếu 2.1 bắt buộc mã Inside + mail thì FADS, TADS bị hỏi lại sai. Bước 2.2 "user đã có role" cũng không áp được cho chức danh (aegis chỉ có tra theo người).</td><td><b>Chốt theo sheet (B 2026-12-05):</b> giữ R-1 như sheet: bắt buộc hệ thống (link HOẶC ảnh), mã Inside, mail @fpt.com, chức danh, mục đích; 2.2 tra theo user. Ticket chỉ nêu chức danh (như FADS-48640, TADS-66653) sẽ được hỏi bổ sung ở Bước 1.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-13</td><td>Confirm bằng ảnh. VADS-34660: confirm của owner là ảnh chụp tin nhắn Zalo do requester gửi; ảnh không cho biết tài khoản người confirm. Luật cổng confirm hiện có không nhận ảnh cho UC có danh sách người confirm.</td><td><b>Chốt (B 2026-12-05):</b> ảnh mới sau comment 2.4 ⇒ không tự kết luận; phiếu 2.3 hiện ảnh để AMS xác nhận người confirm (ô "Người confirm", R-3).</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-14</td><td>Role cần cấp được chốt khi nào? VADS: AMS ghi sẵn "role: VAC_Nursing" ở comment 5.1 nhờ dự án; dự án cập nhật tài liệu theo đó. Spec hiện cho AMS chọn role ở 6.1.</td><td><b>Chốt theo sheet (B 2026-12-05):</b> 6.1 "AMS cập nhật phân quyền theo tài liệu BA cmt" ⇒ role chốt ở 6.1 theo tài liệu dự án; ghi chú 5.1 nêu user, chức danh, hệ thống, không đề xuất role.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-10</td><td>Sau comment 2.4, requester im lặng thì làm gì?</td><td><b>Chốt B, 24 giờ</b> (B 2026-12-05, theo ticket mẫu: AMS nhắc lần 2 sau khoảng 2 ngày ở FADS-48640, VADS-34660). Comment 2.4 vẫn cc Monitor. Cách làm ở R-14, AD-10 (tối đa 3 lần), AD-11.</td><td>2026-12-05</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Sheet: <code>review/DW-AMS/AMS-Top20-usecase-v02-template.xlsx</code> (sheet <code>Use case</code> dòng 53, <code>Bước</code> dòng 229–235, <code>Quy trình chuẩn</code>, <code>Masterdata Onwer hệ thống</code>, <code>Masterdata PL</code>).</li>
+      <li>Luồng chuẩn: <code>ams-e2e-flow-standard.md</code> (mục 1–8), <code>docs/guide/ams-use-case-playbook.md</code>, <code>docs/specs/ams-use-case-contract.html</code> (R-1…R-12).</li>
+      <li>Khuôn: <code>docs/specs/ams-sr-04-2.html</code> (confirm + ghi + đọc lại + W1-02), <code>ams-sr-18-1.html</code> (kết thúc W1-02, <code>item_key</code>), <code>ams-sr10-access-split.html</code> (cấp quyền, đọc lại), <code>ams-sr-15-1.html</code> (khuôn spec, bảng kết luận riêng).</li>
+      <li>Code hiện có: <code>packs/ams-w6-access-config-admin.json</code> (workflow 1.1.7), <code>packs/authoring/ams-w6-access-config-admin.json</code>, <code>packs/library-iam.json</code>, <code>tools/mcp_mock/fixtures/iam.json</code>, <code>services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl</code>, <code>services/tests/test_s1_w6_pack.py</code>, <code>services/tests/test_s3_w6_pack.py</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Chưa có pass nào. Review thiết kế độc lập (trước code), review code (G8) và scan bí mật (G9) làm theo T-7.</p>
+  </section>
+</div>
+</body>
+</html>
