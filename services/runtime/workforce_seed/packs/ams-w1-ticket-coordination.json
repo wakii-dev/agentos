@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2746 (2026-12-08, góp ý E2E VADS-35211): W1-02 1.62.0 — thêm đầu vào handoff_only boolean skip_chain (mặc định false): true ⇒ s02e_transform bỏ ghi trường Chuỗi (customfield_11408) và không sinh ghi chú thiếu ánh xạ Chuỗi (SR-01.2 bật true để bỏ «Chuỗi: Digital Space» mà không ảnh hưởng các use case VADS khác). Trống / false ⇒ giữ nguyên như cũ.",
     "#2803 (2026-12-08, mentor test FADS-53247 / 53248 / 53257; spec ams-inc-02-3-aegis AD-33): W1-01 1.102.0 (trên ci 1.101.1), ams_use_case_keywords 1.38.0 (trên ci 1.37.0), ams_use_case_fields 1.44.0 (trên ci 1.43.0) — (1) hết hoà điểm «mơ hồ INC-02.1 / SR-17.1» ở mọi ticket FADS: SR-17.1 «shop» chỉ khớp nguyên chữ ((?<![a-z0-9])shop, không khớp bên trong «FPTShop» / «fptshop.com.vn»); INC-02.1 «FPTShop» (AD-14) chỉ tính khi đi kèm giỏ hàng / thanh toán / khuyến mãi / KM. (2) INC-02.3 thêm 7 dòng UI chung (FADS, trọng số 1, none_of «thông số»): UI, icon, chồng chéo / đè lên, nhảy xuống / lên / dòng, tràn khung / màn / viền, bị méo / mờ / che khuất, sai vị trí. (3) ams_use_case_fields thêm FADS · INC-02.3 monitor_only = true (như INC-02.1 / INC-02.2, quy ước 07/12 của #2641): lượt quét / hỏi lại chỉ gắn Monitor và W1-02 ghi Assignee = Monitor (s02e_transform.assignee_final), không gắn PL, không chuyển trạng thái; PL ICT2.1 + người phụ trách theo PL do W1-02 gắn sau kết luận. Trước đó không có dòng ⇒ FADS-53248 hỏi lại mà không có Assignee. Quét 1056 nội dung ticket golden trước/sau: 0 ticket đổi quy trình. Không đổi bước nào của W1-01.",
     "#2805 (2026-12-08, vận hành VADS-35171, chủ dự án duyệt câu): ams_required_fields 1.15.1 — câu hỏi lại của dòng INC-11.1 / media đổi từ «thiếu ảnh hoặc đoạn phim ghi lại sự cố» sang «thiếu hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán, ví dụ Pay_Core.xxxxx)». Không đổi mẫu, bước hay logic; posted_before so nguyên văn nên ticket đã bị hỏi câu cũ mà vẫn thiếu ảnh nhận thêm một câu mới lúc deploy (như #2663). Kiểm nội dung ảnh là #2700. W1-01 1.101.1 chỉ để đọc bảng mới.",
     "#2793 (2026-12-08, góp ý AMS VADS-35208): ams_required_fields 1.15.0 — câu hỏi lại ảnh của SR-18.1 hỏi đúng «ảnh chụp màn hình mã khách trên RSA và mã TCQG» thay câu chung. W1-01 1.101.0 chỉ để đọc bảng mới.",
@@ -8300,6 +8301,16 @@
           },
           {
             "advanced": true,
+            "default": false,
+            "handoff_only": true,
+            "label": "Bỏ ghi trường Chuỗi",
+            "name": "skip_chain",
+            "required": false,
+            "type": "boolean",
+            "note": "#2746 (E2E VADS-35211): true ⇒ không ghi trường Chuỗi (customfield_11408) lên Jira và không sinh cảnh báo thiếu ánh xạ Chuỗi (dùng riêng cho use case không cần gắn Chuỗi như SR-01.2). Trống / false ⇒ như cũ."
+          },
+          {
+            "advanced": true,
             "handoff_only": true,
             "label": "AMS đã duyệt ở phiếu chat",
             "name": "chat_decided",
@@ -8822,6 +8833,7 @@
                   "reply_cause": "${reply_cause?}",
                   "issue_key_in": "${issue_key}",
                   "s02a_issue": "${s02a_jira_get_issue}",
+                  "skip_chain": "${skip_chain?}",
                   "start_on_conclusion": "${start_on_conclusion?}"
                 }
               ]
@@ -8937,8 +8949,12 @@
                   "expr": "([v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if col['pl'] and cell_text(map_value('value', v, '')) == cell_text(col['pl'])] or [None])[0]"
                 },
                 {
+                  "as": "skip_chain_on",
+                  "expr": "cell_text(map_value('skip_chain', col, '')) in ['True', 'true', '1']"
+                },
+                {
                   "as": "chain_value",
-                  "expr": "([cell_text(map_value('chain', r, '')) for r in (col['chain_map'] or []) if map_value('project', r, '') == col['project_key'] and map_value('pl', r, '') == col['pl'] and cell_text(map_value('chain', r, ''))] or [''])[0]"
+                  "expr": "'' if col['skip_chain_on'] else ([cell_text(map_value('chain', r, '')) for r in (col['chain_map'] or []) if map_value('project', r, '') == col['project_key'] and map_value('pl', r, '') == col['pl'] and cell_text(map_value('chain', r, ''))] or [''])[0]"
                 },
                 {
                   "as": "chain_option",
@@ -8954,7 +8970,7 @@
                 },
                 {
                   "as": "note_chain",
-                  "expr": "'' if not cell_text(col['pl']) else (('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi')"
+                  "expr": "'' if col['skip_chain_on'] or not cell_text(col['pl']) else (('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi')"
                 },
                 {
                   "as": "note_monitor",
@@ -11394,7 +11410,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.61.0"
+      "version": "1.62.0"
     },
     {
       "data_classes": [
