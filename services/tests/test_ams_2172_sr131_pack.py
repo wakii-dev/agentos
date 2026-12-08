@@ -52,7 +52,7 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     # 2.2.2 (#2562): result card for s00r_required's agent_comment_note; 2.2.1: links / Jira images
     # leave the date scan, need_info back to the reporter (live 26/11);
     # #2474 2.2.0: system_sent note counts the messages; 2.1.0: INC-08.1 standard (ticket read, one W1-02 card)
-    assert _wf()["version"] == "2.3.0"
+    assert _wf()["version"] == "2.4.0"  # #2762: epic on not_sent too + «Nhờ [người nhận] kiểm tra»
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():
@@ -107,11 +107,15 @@ def test_scope_pl_and_assignee_are_data_not_code_in_the_steps():
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in rows} == {
         ("TADS", "not_sent", "PL2.3", "VietHQ3"), ("VADS", "not_sent", "PL2.3", "VietHQ3"),
         ("TADS", "system_sent", "PL2.2", ""), ("VADS", "system_sent", "", ""),
-        ("TADS", "need_info", "", ""), ("VADS", "need_info", "", "")}
-    # #2627 (owner 2026-12-01): only TADS system_sent carries the epic; VADS keeps the status
-    # Chỉ TADS có tin mang epic TADS-2424; VADS giữ trạng thái
+        ("TADS", "need_info", "", ""), ("VADS", "need_info", "", ""),
+        # #2762 (2026-12-08): the ticket says the customer got no notification (noti) ⇒ like not_sent
+        ("TADS", "noti_not_received", "PL2.3", "VietHQ3"), ("VADS", "noti_not_received", "PL2.3", "VietHQ3")}
+    # #2627 (owner 2026-12-01) + #2762 (tester TADS-68345): both TADS conclusions that carry a PL carry the epic
+    # TADS-2424; VADS keeps no epic (the epic is a TADS ticket), need_info has no PL
+    # Hai kết luận có PL của TADS mang epic TADS-2424; VADS và need_info không epic
     assert {(r["project"], r["conclusion"]): r["epic"] for r in rows if r["epic"]} == {
-        ("TADS", "system_sent"): "TADS-2424"}
+        ("TADS", "system_sent"): "TADS-2424", ("TADS", "not_sent"): "TADS-2424",
+        ("TADS", "noti_not_received"): "TADS-2424"}
     # need_info has no PL: W1-02 keeps the ticket's status (#2393 uc_unassigned); the reply asks the requester
     for r in rows:
         assert bool(r["requester_reply_result"]) == (r["conclusion"] == "need_info"), r
@@ -149,13 +153,16 @@ def test_one_w1_02_card_for_every_conclusion_with_the_reply_the_image_and_the_mo
     assert step["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}
     read = ("s04_conclusion.rows_mapped.0.check_id == 'system_sent' or "
             "s04_conclusion.rows_mapped.0.check_id == 'not_sent'")
-    assert step["guard"] == read + " or s04_conclusion.rows_mapped.0.check_id == 'need_info'"
+    assert step["guard"] == (read + " or s04_conclusion.rows_mapped.0.check_id == 'need_info'"
+                             " or s04_conclusion.rows_mapped.0.check_id == 'noti_not_received'")  # #2762: noti
     assert _steps()["s05h_evidence"]["guard"] == read
     p = step["params"]
     assert p["target_workflow"] == "wf_ams_w1_02" and p["allowed_targets"] == ["wf_ams_w1_02"]
     assert p["single_card"] is True and p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00a_jira_get_issue.updated?}"
-    assert set(p["business_keys"]) == {"assignee", "pl", "monitor", "reply_cause", "reply_result", "confirmed"}
+    # #2762: epic + assignee_from_monitor too, so a card pending from 2.3.0 is cut again / thẻ chờ từ 2.3.0 được cắt lại
+    assert set(p["business_keys"]) == {"assignee", "pl", "monitor", "reply_cause", "reply_result", "confirmed", "epic",
+                                       "assignee_from_monitor"}
     hi = p["handoff_inputs"]
     assert hi["confirmed"] == "${s05_text.rows_derived.0.handoff_confirmed?}"  # 2.2.1: need_info ⇒ false
     assert hi["evidence_ref"] == "${s05h_evidence.report.ref?}"
@@ -164,6 +171,7 @@ def test_one_w1_02_card_for_every_conclusion_with_the_reply_the_image_and_the_mo
     assert hi["reply_cause"] == "${s05_text.rows_derived.0.reply_cause}"
     assert hi["pl"] == "${s05_text.rows_derived.0.handoff_pl?}"
     assert hi["assignee"] == "${s05_text.rows_derived.0.handoff_assignee?}"
+    assert hi["assignee_from_monitor"] == "${s05_text.rows_derived.0.handoff_assignee_from_monitor?}"  # #2762
     # #2627 2.3.0: epic + «3. Testing» flag from the conclusion row / epic + cờ chuyển Testing theo dòng kết luận
     assert hi["epic"] == "${s05_text.rows_derived.0.handoff_epic?}"
     assert hi["reply_to_testing"] == "${s05_text.rows_derived.0.handoff_to_testing?}"
@@ -283,10 +291,10 @@ def _s00c(key: str, **typed: str) -> dict:
     w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
     rules = [r for t in w1["tables"] if t["name"] == "ams_required_fields" for r in t["rows"]
              if r["use_case"] == "SR-13.1"]
-    row = {"conclusions": [{"use_case": "SR-13.1", "project": "TADS"}], "project": "TADS", "key": key,
+    row = {"conclusions": [{"use_case": "SR-13.1", "project": "TADS"}], "project": typed.get("project", "TADS"), "key": key,
            "req_rules": rules, "phone_typed": typed.get("phone", ""), "date_typed": typed.get("date", ""),
            "time_typed": typed.get("time", ""), "created": "2026-11-20T08:30:00.000+0700",
-           "ticket_raw": typed.get("raw", "")}
+           "ticket_raw": typed.get("raw", ""), "channel_typed": typed.get("channel", "")}
     out = asyncio.run(derive_column.execute(_steps()["s00c_ticket_fields"]["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
@@ -382,7 +390,8 @@ def test_a_step_that_could_not_run_says_why_and_a_ptt_error_is_never_not_sent():
     assert ptt["guard"] == "s00c_ticket_fields.rows_derived.0.state == 'ready'"
     skipped = ptt["degrade_when_skipped"]
     assert skipped["reason"]
-    assert [c["when"] for c in skipped["cases"]] == ["s00c_ticket_fields.rows_derived.0.state == 'need_info'"]
+    assert [c["when"] for c in skipped["cases"]] == ["s00c_ticket_fields.rows_derived.0.state == 'need_info'",
+                                                     "s00c_ticket_fields.rows_derived.0.state == 'noti'"]  # #2762
     assert "need_text" in skipped["cases"][0]["reason"]
 
 
@@ -397,7 +406,11 @@ def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_t
         "ptt_error_fails_loud", "two_dates_in_ticket_need_info", "date_after_created_is_last_year",
         "day_inside_other_day_need_info", "bare_hour_and_time_whole_day", "impossible_date_need_info",
         "chatbot_upload_image_date_in_link", "own_comment_excluded_note_reaches_card",
-        "vads_system_sent_keeps_status", "message_outside_window_excluded"}
+        "vads_system_sent_keeps_status", "message_outside_window_excluded",
+        # #2762 (2026-12-08): noti only ⇒ no PTT, PL2.3 like not_sent; noti + OTP ⇒ the PTT check as before
+        "noti_only_tads_goes_to_project_without_ptt", "noti_only_vads_same_conclusion_no_epic",
+        "noti_and_otp_mentioned_keeps_the_ptt_check",
+        "system_sent_ticket_already_assigned_keeps_assignee"}
     got = {cid: c["expect"]["decisions"] for cid, c in cases.items()}
     win = "outputs.s00d_window.rows_derived.0."
     s00c = "outputs.s00c_ticket_fields.rows_derived.0."
@@ -596,8 +609,9 @@ def _s05(check_id: str, project: str, **count) -> dict:
         "msg_count": count.get("msg_count", 1), "window_label": "2026-11-06 15:10 – 2026-11-06 19:10 (giờ VN)",
         "lines": "2026-11-06 17:00 SMS từ PTT (đã tới máy khách)", "sources": "PTT", "need_text": "",
         "reply_result_row": row["requester_reply_result"], "reply_cause_row": row["requester_reply_cause"],
-        "status_counts": "1 đã tới máy khách", "reporter_user": "nv.mau13",
-        "excluded_count": count.get("excluded", 0), "unchecked_count": count.get("unchecked", 0)}])
+        "channels": count.get("channels", "SMS"), "failed_count": count.get("failed", 0), "ticket_assignee": "", "reporter_user": "nv.mau13",
+        "excluded_count": count.get("excluded", 0), "unchecked_count": count.get("unchecked", 0),
+        "window_text": "từ 15:10 đến 19:10 ngày 06/11/2026", "burst_note": count.get("burst", "")}])
     return out
 
 
@@ -610,18 +624,20 @@ def test_tads_system_sent_hands_pl_2_2_the_epic_and_testing_vads_keeps_the_statu
     vads = _s05("system_sent", "VADS")
     assert (vads["handoff_pl"], vads["handoff_epic"], vads["handoff_to_testing"]) == (None, None, None)
     ns = _s05("not_sent", "TADS", msg_count=0)
-    assert (ns["handoff_pl"], ns["handoff_epic"], ns["handoff_to_testing"]) == ("PL2.3", None, None)
+    assert (ns["handoff_pl"], ns["handoff_epic"], ns["handoff_to_testing"]) == ("PL2.3", "TADS-2424", None)  # #2762
+    vns = _s05("not_sent", "VADS", msg_count=0)
+    assert (vns["handoff_pl"], vns["handoff_epic"]) == ("PL2.3", None)
 
 
 def test_the_ticket_note_names_the_dropped_and_the_unchecked_messages():
     ns = _s05("not_sent", "TADS", msg_count=0, excluded=1)
-    assert ns["ticket_note"] == ("Tra log PTT: khung 2026-11-06 15:10 – 2026-11-06 19:10 (giờ VN) không có tin SMS / ZNS"
-                                 " / OTP nào gửi tới số khách. PTT trả thêm 1 tin ngoài khung, đã loại. Nhờ dự án kiểm"
-                                 " tra (PL2.3).")
+    assert ns["ticket_note"] == ("Em đã kiểm tra log gửi tin từ 15:10 đến 19:10 ngày 06/11/2026: không có tin SMS / ZNS"
+                                 " / OTP nào gửi tới số của khách. Ngoài khoảng thời gian này còn 1 tin khác, em không"
+                                 " tính. Nhờ [~VietHQ3] kiểm tra giúp em vì sao khách không nhận được tin.")
     ss = _s05("system_sent", "TADS", excluded=2, unchecked=1)
-    assert ss["ticket_note"].endswith("chi tiết ở ảnh đính kèm. PTT trả thêm 2 tin ngoài khung, đã loại. 1 tin không"
-                                      " đọc được giờ VN, vẫn tính trong khung.")
-    assert _s05("system_sent", "TADS")["ticket_note"].endswith("chi tiết ở ảnh đính kèm.")
+    assert ss["ticket_note"].endswith("Chi tiết từng tin ở ảnh đính kèm. Ngoài khoảng thời gian này còn 2 tin khác, em"
+                                      " không tính. Có 1 tin không rõ giờ gửi, em vẫn tính vào.")
+    assert _s05("system_sent", "TADS")["ticket_note"].endswith("Chi tiết từng tin ở ảnh đính kèm.")
 
 
 def test_the_dropped_count_reaches_a_result_card_and_the_golden_pins_the_ticket_case():
@@ -651,6 +667,7 @@ def test_the_tads_system_sent_hand_off_makes_w1_02_write_pl_epic_and_go_to_testi
     inputs = resolve_handoff(_steps()["s06_handoff"]["params"]["handoff_inputs"], board)
     assert (inputs["pl"], inputs["epic"], inputs["reply_to_testing"], inputs["assignee"]) == (
         "PL2.2", "TADS-2424", True, None)
+    assert inputs["assignee_from_monitor"] is True  # #2762: no table Assignee ⇒ the Monitor (TADS-67998)
     vars_ = _run_vars(ticket_monitor="106178", **{k: v for k, v in inputs.items() if k != "issue_key"})
     s00 = vars_["s00_run_inputs"]["rows_derived"][0]
     assert s00["reply_keep_status"] is False and s00["pl_first"] == "PL2.2"
@@ -670,6 +687,8 @@ def test_the_tads_system_sent_hand_off_makes_w1_02_write_pl_epic_and_go_to_testi
         if d["as"] not in {"sla_days", "base_date", "train_days", "due_date_rule", "due_date"}:
             col[d["as"]] = evaluate(d["expr"], {"col": col})
     assert col["epic_ok"] is True and col["fields"].get("customfield_10101") == "TADS-2424"
-    # No PL person and no UC assignee ⇒ W1-02's own Monitor rule (#2477, tested in W1-02's tests) decides
-    # Không người theo PL, UC không gửi assignee ⇒ luật Monitor của W1-02 quyết định
-    assert col["pl_assignee"] == "" and not col["assignee"]
+    # #2762 (TADS-67998): no single PL person and no table Assignee ⇒ assignee_from_monitor ⇒ W1-02 writes the
+    # Monitor on the card. Red when reverted: assignee_final == '' and no assignee field (the empty-recipient case).
+    # Không người theo PL, bảng trống Assignee ⇒ W1-02 gắn Assignee = Monitor trên phiếu
+    assert col["pl_assignee"] == "" and col["assignee"] == "106178"
+    assert col["assignee_final"] == "106178" and col["fields"].get("assignee") == {"name": "106178"}
