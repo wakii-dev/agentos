@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import pytest
 
 from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, run_golden
+from services.tests._w2_inc032_doubles import doubles as _doubles
 from services.tests.test_s3_w2_golden import (
     GOLDEN, INC08, INC08_NO_MEDIA, _cases, _OneAnswer, _pack, _ticket,
 )
@@ -74,9 +75,9 @@ ENTRIES = {
     INC11: Entry(INC11, "long_chau", INC11_CHECK, INC11_FOLD, INC11_ORDER, INC11_REASON,
                  INC11_NO_MEDIA, ("s01b_order_facts", "s02b_payment_facts", "s03a_detect",
                                   "s03b_conclusion", "s03e_ticket_text", "s03f_evidence", "s03c_handoff"),
-                 frozenset({"jira-requester-read", "vac-order-read", "lc-payment-read"}),
-                 {"jira-requester-read": "skill_owner_secret", "vac-order-read": "item_actor_sso",
-                  "lc-payment-read": "item_actor_sso"},
+                 frozenset({"jira-requester-read", "jira-files", "vac-order-read", "lc-payment-read"}),
+                 {"jira-requester-read": "skill_owner_secret", "jira-files": "skill_owner_secret",
+                  "vac-order-read": "item_actor_sso", "lc-payment-read": "item_actor_sso"},
                  ((1, 0), (0, 0)),   # an empty lookup list is a success with 0 items, not a skip
                  {"issue_key": "VADS-9301", "issue_type": "Incident", "project_key": "VADS",
                   "order_code": "VAC-T-1", "ticket_code": "TK-T-1"},
@@ -201,14 +202,19 @@ def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
     # the image/clip reason is the FIRST branch of the one sentence (AD-12)
     assert derived["stop_reason"].index("not col['has_media']") < derived["stop_reason"].index(
         "col['has_monitor'] == 0")
-    assert steps[INC11_ORDER]["for_each"]["over"] == "${" + facts + ".lookup}"
+    # #2700: the RSA lookup follows the image gate, which passes the lookup through (or empties it)
+    assert steps[INC11_ORDER]["for_each"]["over"] == "${s00d_image_gate.rows_derived.0.lookup}"
     assert steps[INC11_FOLD]["guard"] == f"{facts}.go == 1 and {INC11_ORDER}.items.0.orderCode"
     cases = steps[INC11_FOLD]["degrade_when_skipped"]["cases"]
     assert cases[0] == {"when": f"{facts}.go != 1", "reason": "${" + facts + ".stop_reason}"}
     assert steps[INC11_ORDER]["for_each"]["on_item_error"] == "continue"
+    # #2700: a blocked image (verdict clear) is its own reason, so "order not found" never says it
+    gate = "s00d_image_gate.rows_derived.0"
     assert [c["when"] for c in cases[1:]] == [
+        f"{gate}.verdict == 'clear'",
         f"{facts}.go == 1 and {INC11_ORDER}.failed > 0",
-        f"{facts}.go == 1 and not {INC11_ORDER}.items.0.orderCode and not {INC11_ORDER}.failed",
+        f"{facts}.go == 1 and not {INC11_ORDER}.items.0.orderCode and not {INC11_ORDER}.failed"
+        f" and {gate}.verdict != 'clear'",
     ]
     assert "degrade_when_skipped" not in steps[INC11_ORDER]  # an empty for_each is a success
 
@@ -245,8 +251,10 @@ def test_inc08_reads_the_order_codes_off_the_ticket_it_already_read():
 
 
 def _golden_run(entry: Entry, tmp_path):
-    return run_golden(GOLDEN / f"{entry.workflow}.jsonl", tmp_path,
-                      compile_workflows(_pack(), entry.tenant), tenant=entry.tenant)
+    with pytest.MonkeyPatch.context() as mp:  # #2700: INC-11.1 reads the pictures (OCR + vision doubles)
+        return run_golden(GOLDEN / f"{entry.workflow}.jsonl", tmp_path,
+                          compile_workflows(_pack(), entry.tenant), tenant=entry.tenant,
+                          **_doubles(mp, entry.workflow))
 
 
 @pytest.mark.parametrize(("workflow", "case_id"), [(INC08, c) for c in INC08_NO_MEDIA]
@@ -271,8 +279,10 @@ def _golden_failures(tmp_path, entry: Entry, mutate) -> tuple[int, set[str]]:
     pack = _pack()
     wf = next(w for w in pack["workflows"] if w["id"] == entry.workflow)
     mutate({s["id"]: s for s in wf["definition"]["steps"]}, entry)
-    code, scores, _ = run_golden(GOLDEN / f"{entry.workflow}.jsonl", tmp_path,
-                                 compile_workflows(pack, entry.tenant), tenant=entry.tenant)
+    with pytest.MonkeyPatch.context() as mp:
+        code, scores, _ = run_golden(GOLDEN / f"{entry.workflow}.jsonl", tmp_path,
+                                     compile_workflows(pack, entry.tenant), tenant=entry.tenant,
+                                     **_doubles(mp, entry.workflow))
     return code, {c["id"] for c in scores["cases"] if not c["strict"]}
 
 

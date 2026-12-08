@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2700 (2026-12-08): pack 0.7.37 — INC-11.1 2.2.0: không còn lấy tên tệp làm bằng chứng. Mỗi ảnh đính kèm được đọc bằng đường đọc ảnh của INC-03.1 (OCR từng dòng + vision); ảnh có thông báo lỗi hoặc mã đơn của ticket ⇒ tra RSA như cũ; ảnh đọc rõ (màn danh sách đơn RSA) mà không có thông báo lỗi và không có mã đơn của ticket ⇒ không tra RSA, WF-W1-04 nhờ Requester gửi «hình ảnh báo lỗi»; mọi trường hợp chưa chắc ⇒ tra RSA như cũ kèm ghi chú «xem lại ảnh đính kèm» cho Monitor (VADS-35171).",
     "#2791 (2026-12-08): pack 0.7.36 — INC-06.1 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1», giữ «nhờ team Shipment …» (góp ý vận hành TADS-68356); chữ «hãng» → «NVC»; ams_delivery_status_phase 1.2.0 + Xanh SM CANCELLED (TADS-68435 «chưa đọc được trạng thái» dù NVC trả CANCELLED).",
     "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 — (a) ô order_code chưa có mã 23 số ⇒ s00b_ticket_facts lấy mã đơn trong các comment gửi SAU câu «nhờ Requester bổ sung … mã đơn hàng Long Châu» gần nhất (nhận theo nội dung, không đọc Monitor của ticket), của bất kỳ ai trừ người đăng câu hỏi: đúng 1 mã ⇒ dùng (ticket ghi «mã đơn Requester bổ sung trong comment»), không có / nhiều mã ⇒ hỏi lại như cũ; mã hợp lệ trên ticket luôn ưu tiên (TADS-68406). (b) đơn RSA không trả về ⇒ «Dear [~Reporter], check thấy đơn hàng X không tồn tại, nhờ anh/chị check lại giúp em.» (TADS-68407).",
     "#2774 (2026-12-07): INC-06.1 2.8.0 + ams_w2_conclusions 1.51.0 — mọi đơn «khớp» nhà vận chuyển lúc chạy vẫn chuyển dự án (dòng carrier_match có PL1.1 team shipment như carrier_mismatch) vì lúc BU / user báo thì trạng thái đang lệch: s03c ranked lấy các đơn khớp khi không có đơn nào khác (đơn chưa đọc được vẫn trả Monitor trước), kết luận «hiện khớp … nhưng lúc người báo ghi nhận thì đang lệch ⇒ chuyển PL1.1, nhờ team Shipment kiểm tra nguyên nhân lệch tại thời điểm báo»; không còn phản hồi Requester «không cần xử lý». Đơn lệch + đơn khớp: câu «Các đơn khớp không cần xử lý.» đổi thành nhờ team kiểm tra cả đơn đã khớp. Bảng thiếu PL cho carrier_match ⇒ phản hồi Requester như cũ.",
@@ -653,7 +654,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.36",
+  "pack_version": "0.7.37",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -15661,7 +15662,7 @@
         "health_data",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (chỉ tên các tệp đính kèm để biết ticket đã có ảnh/clip lỗi chưa, và Monitor của ticket), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Chỉ đọc, không ghi Jira. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
+      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (Monitor của ticket, tên các tệp đính kèm và nội dung các ảnh đính kèm: chữ trên ảnh bằng OCR và vision tự host, chỉ để biết ảnh có thông báo lỗi hoặc mã đơn của ticket hay không), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Ảnh đọc rõ mà không có thông báo lỗi và không có mã đơn của ticket thì không tra RSA, chuyển WF-W1-04 để Monitor duyệt câu nhờ Requester gửi hình ảnh báo lỗi, giữ nguyên trạng thái ticket. Chỉ đọc Jira và RSA. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -16089,6 +16090,7 @@
           }
         ],
         "mcp_server_strategies": {
+          "jira-files": "skill_owner_secret",
           "jira-requester-read": "skill_owner_secret",
           "lc-payment-read": "item_actor_sso",
           "vac-order-read": "item_actor_sso"
@@ -16163,6 +16165,31 @@
               "payment_code": "Mã thanh toán"
             },
             "step": "s02b_payment_facts"
+          },
+          {
+            "columns": [
+              "verdict",
+              "image_check",
+              "class_summary",
+              "other_code",
+              "note"
+            ],
+            "columns_only": true,
+            "labels": {
+              "class_summary": "Từng ảnh",
+              "image_check": "Đọc ảnh đính kèm",
+              "note": "Ghi chú cho Monitor",
+              "other_code": "Mã đơn khác trên ảnh",
+              "verdict": "Kết quả cổng ảnh"
+            },
+            "step": "s00d_image_gate",
+            "value_labels": {
+              "verdict": {
+                "clear": "Chặn: nhờ gửi hình ảnh báo lỗi",
+                "pass": "Tiếp tục tra RSA VAC",
+                "prerequisite": "Chưa đủ điều kiện đọc ảnh"
+              }
+            }
           }
         ],
         "steps": [
@@ -16244,12 +16271,693 @@
             "depends_on": [
               "s00b_ticket_facts"
             ],
+            "id": "s00c_image_candidates",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "go_in": "${s00b_ticket_facts.rows_derived.0.go}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "go",
+                  "expr": "col['go_in']"
+                },
+                {
+                  "as": "max_images",
+                  "expr": "50"
+                },
+                {
+                  "as": "max_image_bytes",
+                  "expr": "3000000"
+                },
+                {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "evidence_file_pattern",
+                  "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+                },
+                {
+                  "as": "images_all",
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len(col['images_all'])"
+                },
+                {
+                  "as": "images_over",
+                  "expr": "1 if col['image_count'] > col['max_images'] else 0"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "[i for i in col['images_all'] if regex_match(i['mime'] + ' ' + i['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and i['size'] <= col['max_image_bytes']] if col['images_over'] == 0 else []"
+                },
+                {
+                  "as": "readable_count",
+                  "expr": "len(col['image_items'])"
+                },
+                {
+                  "as": "image_not_read",
+                  "expr": "[{'file': i['filename'], 'why': ('định dạng HEIC/WEBP chưa đọc được' if regex_match(i['mime'] + ' ' + i['filename'], '(?i)(heic|heif|webp)') else 'tệp lớn hơn 3 MB' if i['size'] > col['max_image_bytes'] else 'định dạng ảnh chưa đọc được')} for i in col['images_all'] if i not in col['image_items']] if col['images_over'] == 0 else []"
+                },
+                {
+                  "as": "clip_names",
+                  "expr": "[cell_text(map_value('filename', a, '')) for a in (col['attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](mp4|mov)$')]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.3",
+            "title": "Ảnh đính kèm đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh), clip chưa xem được",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_image_candidates"
+            ],
+            "for_each": {
+              "as": "image",
+              "max_items": 50,
+              "on_item_error": "continue",
+              "over": "${s00c_image_candidates.rows_derived.0.image_items}"
+            },
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "id": "s02a_jira_get_attachment",
+            "params": {
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s00c_image_candidates.rows_derived.0.image_max_bytes}",
+              "max_px": "${s00c_image_candidates.rows_derived.0.image_max_px}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.1",
+            "title": "Tải từng ảnh thanh toán đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_attachment"
+            ],
+            "for_each": {
+              "as": "shot",
+              "max_items": 50,
+              "on_item_error": "continue",
+              "over": "${s02a_jira_get_attachment.items}"
+            },
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0 and shot and shot.base64 and not shot.truncated",
+            "id": "s02b_image_ocr",
+            "inputs": {
+              "attachments": [
+                {
+                  "mime": "${shot.mime_type}",
+                  "ref": "${shot.base64}"
+                }
+              ]
+            },
+            "params": {
+              "max_files": 1
+            },
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.2",
+            "title": "Đọc chữ trong từng ảnh thanh toán (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_image_ocr"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "id": "s02c_image_text",
+            "inputs": {
+              "rows": [
+                {
+                  "fetch": "${s02a_jira_get_attachment.report?}",
+                  "images": "${s00c_image_candidates.rows_derived.0.image_items}",
+                  "ocr": "${s02b_image_ocr.items?}",
+                  "ocr_report": "${s02b_image_ocr.report?}",
+                  "shots": "${s02a_jira_get_attachment.items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "image_texts",
+                  "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'raw': cell_text(o['document']['text']) if o and 'document' in o and o['document'] and 'text' in o['document'] else '', 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
+                },
+                {
+                  "as": "refused_codes",
+                  "expr": "['invalid_arguments']"
+                },
+                {
+                  "as": "refused_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+                },
+                {
+                  "as": "failed_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
+                },
+                {
+                  "as": "download_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'tải ảnh từ Jira lỗi' + ((' (HTTP ' + st + ')') if st != '' else '') + ' — lỗi hệ thống, không phải lỗi ảnh của requester'} for k in col['failed_idx'] if k < len(col['images'] or []) for st in [regex_extract(cell_text(map_value('error', col['fetch'][k], '')), 'status:\\\\s*([0-9]{3})', 1) or '']]"
+                },
+                {
+                  "as": "ocr_failed_idx",
+                  "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['failed_idx'] and not regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')]"
+                },
+                {
+                  "as": "ocr_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'đọc chữ ảnh lỗi (dịch vụ OCR' + ((': ' + rc) if rc != '' else '') + ') — lỗi hệ thống, không phải lỗi ảnh của requester'} for k in col['ocr_failed_idx'] if k < len(col['images'] or []) for rc in [regex_extract(cell_text(map_value('error', col['ocr_report'][k], '')), 'ocr_service_failed:([a-z_]+)', 1) or '']]"
+                },
+                {
+                  "as": "fetch_failed",
+                  "expr": "col['download_failed'] + col['ocr_failed']"
+                },
+                {
+                  "as": "fetch_failed_count",
+                  "expr": "len(col['fetch_failed'])"
+                },
+                {
+                  "as": "ocr_failed_count",
+                  "expr": "len(col['ocr_failed'])"
+                },
+                {
+                  "as": "read_items",
+                  "expr": "[t for t in col['image_texts'] if t['text'] != '']"
+                },
+                {
+                  "as": "ocr_unread",
+                  "expr": "[{'file': t['file'], 'why': ('hệ thống tệp đính kèm không đọc / thu nhỏ được ảnh (ảnh hỏng, quá nhiều điểm ảnh hoặc không thu nhỏ được)' if k in col['refused_idx'] else 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)')} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+                },
+                {
+                  "as": "read_count",
+                  "expr": "len(col['read_items'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.3",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh không đọc được ghi lý do)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_image_text"
+            ],
+            "for_each": {
+              "as": "img",
+              "max_items": 50,
+              "on_item_error": "continue",
+              "over": "${s02c_image_text.rows_derived.0.read_items}"
+            },
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and (s02c_image_text.rows_derived.0.read_count or 0) > 0",
+            "id": "s02d_image_fields",
+            "inputs": {
+              "cross_text": "${img.text}",
+              "image": {
+                "mime": "${img.mime}",
+                "ref": "${img.ref}"
+              }
+            },
+            "params": {
+              "fields": [
+                {
+                  "cross_check": true,
+                  "instruction": "Mã đơn hàng in trên ảnh (chuỗi chữ số, có thể bị tách thành nhiều đoạn hoặc xuống dòng), chép đúng các chữ số như trên ảnh; không thấy thì để trống",
+                  "name": "order_code",
+                  "type": "code"
+                },
+                {
+                  "cross_check": true,
+                  "instruction": "Mã lỗi hiển thị trên ảnh (dạng Pay_Core.00907 hoặc mã lỗi khác nằm trong thông báo lỗi / hộp thoại lỗi), chép nguyên văn; không thấy thì để trống",
+                  "name": "error_code",
+                  "type": "code"
+                },
+                {
+                  "cross_check": true,
+                  "instruction": "Nội dung thông báo lỗi hoặc hộp thoại lỗi hiển thị trên ảnh (câu chữ báo hệ thống không thực hiện được thao tác), chép nguyên văn như trên ảnh; không có thông báo lỗi thì để trống",
+                  "name": "error_message",
+                  "type": "string"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.4",
+            "title": "Đọc từng ảnh trên chính ảnh (vision tự host) và đối chiếu chữ OCR của cùng ảnh: mã đơn, mã lỗi, nội dung thông báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_image_fields"
+            ],
+            "id": "s00d_image_gate",
+            "inputs": {
+              "rows": [
+                {
+                  "clips": "${s00c_image_candidates.rows_derived.0.clip_names}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "ex": "${s02d_image_fields.items?}",
+                  "fetch_failed": "${s02c_image_text.rows_derived.0.fetch_failed?}",
+                  "go": "${s00b_ticket_facts.rows_derived.0.go}",
+                  "images_over": "${s00c_image_candidates.rows_derived.0.images_over}",
+                  "not_read": "${s00c_image_candidates.rows_derived.0.image_not_read}",
+                  "ocr_unread": "${s02c_image_text.rows_derived.0.ocr_unread?}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.order_code}",
+                  "original_lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "reads": "${s02c_image_text.rows_derived.0.read_items?}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "summary": "${s00a_jira_get_issue.summary?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "min_content",
+                  "expr": "40"
+                },
+                {
+                  "as": "min_long_edge",
+                  "expr": "800"
+                },
+                {
+                  "as": "max_chars",
+                  "expr": "9000"
+                },
+                {
+                  "as": "max_lines",
+                  "expr": "300"
+                },
+                {
+                  "as": "max_total_lines",
+                  "expr": "1500"
+                },
+                {
+                  "as": "max_line_chars",
+                  "expr": "2000"
+                },
+                {
+                  "as": "max_ticket_chars",
+                  "expr": "500"
+                },
+                {
+                  "as": "piece_len",
+                  "expr": "8"
+                },
+                {
+                  "as": "piece_span",
+                  "expr": "27"
+                },
+                {
+                  "as": "suffix_min",
+                  "expr": "6"
+                },
+                {
+                  "as": "suffix_max",
+                  "expr": "9"
+                },
+                {
+                  "as": "so_prefix_max",
+                  "expr": "32"
+                },
+                {
+                  "as": "strong_a_re",
+                  "expr": "'(?i)' + join_text(['pay[ _.\\\\-]*core', '\\\\b[a-z]{2,}_[a-z]{2,}\\\\.\\\\d{4,6}\\\\b', '(?<!xin )lỗi', 'thất bại', 'không thành công', 'từ chối', 'không hợp lệ', 'vượt quá', '\\\\berror\\\\b', '\\\\bfailed\\\\b', '\\\\bfailure\\\\b'], '|')"
+                },
+                {
+                  "as": "strong_b_re",
+                  "expr": "'(?i)' + join_text(['\\\\bdeclined\\\\b', '\\\\binvalid\\\\b', '\\\\btimeout\\\\b', 'try again', 'không tìm thấy', 'bị khóa', 'quá hạn'], '|')"
+                },
+                {
+                  "as": "weak_re",
+                  "expr": "'(?i)' + join_text(['không thể', 'hết hạn', 'sự cố', 'thử lại', 'không đủ'], '|')"
+                },
+                {
+                  "as": "screen_re",
+                  "expr": "'(?i)' + join_text(['^(?=.*mã phiếu)(?=.*mã đơn)', 'danh sách đơn hàng'], '|')"
+                },
+                {
+                  "as": "refusal_re",
+                  "expr": "'(?i)^(tôi|i)\\\\b'"
+                },
+                {
+                  "as": "table_row_re",
+                  "expr": "'^\\\\|.*\\\\|.*\\\\|'"
+                },
+                {
+                  "as": "code_shape_re",
+                  "expr": "'(?i)\\\\b[a-z]{2,}_[a-z]{2,}\\\\.\\\\d{4,6}\\\\b'"
+                },
+                {
+                  "as": "long_code_re",
+                  "expr": "'(?<!\\\\d)\\\\d{10,}(?!\\\\d)'"
+                },
+                {
+                  "as": "short_code_re",
+                  "expr": "'(?<!\\\\d)\\\\d{7}(?!\\\\d)'"
+                },
+                {
+                  "as": "separators",
+                  "expr": "[' ', '\\t', '.', ',', '-', '_', '|', ':', ';', '/', '\\\\', '(', ')']"
+                },
+                {
+                  "as": "content_re",
+                  "expr": "'^(?:[\\\\W_]*[^\\\\W_]){' + str(col['min_content']) + '}'"
+                },
+                {
+                  "as": "long_line_re",
+                  "expr": "'[^\\\\n]{' + str(col['max_line_chars'] + 1) + '}'"
+                },
+                {
+                  "as": "so_alnum",
+                  "expr": "[c for c in cell_text(col['order_code'])[:64]]"
+                },
+                {
+                  "as": "so_compact",
+                  "expr": "upper_text(join_text([c for c in col['so_alnum'] if regex_match(c, '[A-Za-z0-9]')], ''))"
+                },
+                {
+                  "as": "so_digits",
+                  "expr": "join_text([c for c in col['so_alnum'] if regex_match(c, '[0-9]')], '')"
+                },
+                {
+                  "as": "so_prefix_re",
+                  "expr": "'(?i)' + join_text([c + '\\\\W*' for c in col['so_compact'][:col['so_prefix_max']]], '')"
+                },
+                {
+                  "as": "piece_res",
+                  "expr": "['(?i)' + join_text([s[i:i + col['piece_len']] for i in range(len(s) - col['piece_len'] + 1)], '|') for s in [col['so_compact'][:col['piece_span']]] + ([col['so_compact'][-col['piece_span']:]] if len(col['so_compact']) > col['piece_span'] else []) if len(s) >= col['piece_len']]"
+                },
+                {
+                  "as": "near_res",
+                  "expr": "['(?<!\\\\w)(?:' + join_text([col['so_digits'][-n:][:i] + '\\\\d' + col['so_digits'][-n:][i + 1:] for i in range(n)], '|') + ')(?!\\\\w)' for n in range(col['suffix_min'], col['suffix_max'] + 1) if len(col['so_digits']) >= n]"
+                },
+                {
+                  "as": "cap",
+                  "expr": "[{'k': k, 'file': cell_text(map_value('file', r, '')), 'raw': cell_text(map_value('raw', r, ''))} for k, r in enumerate(col['reads'] or [])]"
+                },
+                {
+                  "as": "parts",
+                  "expr": "[split_text(text_replace(text_replace(c['raw'], '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n') if len(c['raw']) <= col['max_chars'] else [] for c in col['cap']]"
+                },
+                {
+                  "as": "over_total",
+                  "expr": "1 if sum([len(p) for p in col['parts']]) > col['max_total_lines'] else 0"
+                },
+                {
+                  "as": "big",
+                  "expr": "[1 if len(c['raw']) > col['max_chars'] or col['over_total'] == 1 or len(p) > col['max_lines'] or regex_match(c['raw'], col['long_line_re']) else 0 for c, p in zip(col['cap'], col['parts'])]"
+                },
+                {
+                  "as": "counts",
+                  "expr": "[0 if b == 1 else len(p) for b, p in zip(col['big'], col['parts'])]"
+                },
+                {
+                  "as": "ends",
+                  "expr": "[sum(col['counts'][:k + 1]) for k in range(len(col['counts']))]"
+                },
+                {
+                  "as": "starts",
+                  "expr": "[e - n for e, n in zip(col['ends'], col['counts'])]"
+                },
+                {
+                  "as": "flat",
+                  "expr": "[l for b, p in zip(col['big'], col['parts']) if b == 0 for l in p]"
+                },
+                {
+                  "as": "comp",
+                  "expr": "[upper_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(l, col['separators'][0], ''), col['separators'][1], ''), col['separators'][2], ''), col['separators'][3], ''), col['separators'][4], ''), col['separators'][5], ''), col['separators'][6], ''), col['separators'][7], ''), col['separators'][8], ''), col['separators'][9], ''), col['separators'][10], ''), col['separators'][11], ''), col['separators'][12], '')) for l in col['flat']]"
+                },
+                {
+                  "as": "ex_list",
+                  "expr": "list(col['ex']) if str(col['ex'])[:1] == '[' else []"
+                },
+                {
+                  "as": "vision",
+                  "expr": "[{'code': cell_text(map_value('order_code', dd, '')), 'code_st': cell_text(map_value('status', map_value('order_code', ev, {}) or {}, '')), 'err_ver': 1 if (cell_text(map_value('error_code', dd, '')) != '' and cell_text(map_value('status', map_value('error_code', ev, {}) or {}, '')) == 'verified') or (cell_text(map_value('error_message', dd, '')) != '' and cell_text(map_value('status', map_value('error_message', ev, {}) or {}, '')) == 'verified') else 0, 'err_unv': 1 if 'unverified' in [cell_text(map_value('status', map_value('error_code', ev, {}) or {}, '')), cell_text(map_value('status', map_value('error_message', ev, {}) or {}, ''))] else 0, 'ran': 1 if (cell_text(map_value('status', map_value('error_message', ev, {}) or {}, '')) != '' and cell_text(map_value('status', map_value('error_code', ev, {}) or {}, '')) != '') else 0, 'edge': (num(wd) if num(wd) >= num(ht) else num(ht)) if not_null(wd) and not_null(ht) else None} for k in range(len(col['cap'])) for x in [(col['ex_list'] + [None] * len(col['cap']))[k]] for e in [map_value('extraction', x, {}) or {}] for dd in [map_value('data', e, {}) or {}] for ev in [map_value('evidence', e, {}) or {}] for wd in [map_value('width', map_value('image', e, {}) or {})] for ht in [map_value('height', map_value('image', e, {}) or {})]]"
+                },
+                {
+                  "as": "f_so_full",
+                  "expr": "[1 if col['so_compact'] in c or regex_match(l, col['so_prefix_re']) else 0 for l, c in zip(col['flat'], col['comp'])]"
+                },
+                {
+                  "as": "f_near_0",
+                  "expr": "[1 if len(col['near_res']) > 0 and regex_match(l, col['near_res'][0]) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_near_1",
+                  "expr": "[1 if len(col['near_res']) > 1 and regex_match(l, col['near_res'][1]) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_near_2",
+                  "expr": "[1 if len(col['near_res']) > 2 and regex_match(l, col['near_res'][2]) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_near_3",
+                  "expr": "[1 if len(col['near_res']) > 3 and regex_match(l, col['near_res'][3]) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_err_a",
+                  "expr": "[1 if regex_match(l, col['strong_a_re']) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_err_b",
+                  "expr": "[1 if regex_match(l, col['strong_b_re']) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_weak",
+                  "expr": "[1 if regex_match(l, col['weak_re']) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_screen",
+                  "expr": "[1 if regex_match(l, col['screen_re']) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_table",
+                  "expr": "[1 if regex_match(l, col['table_row_re']) else 0 for l in col['flat']]"
+                },
+                {
+                  "as": "f_piece_0",
+                  "expr": "[1 if len(col['piece_res']) > 0 and (regex_match(c, col['piece_res'][0]) or (i + 1 < len(col['comp']) and regex_match(c + col['comp'][i + 1], col['piece_res'][0]))) else 0 for i, c in enumerate(col['comp'])]"
+                },
+                {
+                  "as": "f_piece_1",
+                  "expr": "[1 if len(col['piece_res']) > 1 and (regex_match(c, col['piece_res'][1]) or (i + 1 < len(col['comp']) and regex_match(c + col['comp'][i + 1], col['piece_res'][1]))) else 0 for i, c in enumerate(col['comp'])]"
+                },
+                {
+                  "as": "f_code",
+                  "expr": "[upper_text(regex_extract(l, col['code_shape_re'])) for l in col['flat']]"
+                },
+                {
+                  "as": "f_long",
+                  "expr": "[regex_extract(l, col['long_code_re']) for l in col['flat']]"
+                },
+                {
+                  "as": "f_short",
+                  "expr": "[regex_extract(l, col['short_code_re']) for l in col['flat']]"
+                },
+                {
+                  "as": "t_unread",
+                  "expr": "[1 if b == 1 or not regex_match(join_text(p, ''), col['content_re']) or (not_null(v['edge']) and v['edge'] < col['min_long_edge']) else 0 for b, p, v in zip(col['big'], col['parts'], col['vision'])]"
+                },
+                {
+                  "as": "t_refused",
+                  "expr": "[1 if n > 0 and regex_match(col['flat'][s], col['refusal_re']) and not any(col['f_table'][s:e]) else 0 for s, e, n in zip(col['starts'], col['ends'], col['counts'])]"
+                },
+                {
+                  "as": "t_so",
+                  "expr": "[1 if any(col['f_so_full'][s:e]) or any(col['f_near_0'][s:e]) or any(col['f_near_1'][s:e]) or any(col['f_near_2'][s:e]) or any(col['f_near_3'][s:e]) or (v['code_st'] == 'verified' and col['so_compact'] != '' and upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], '')) == col['so_compact']) else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
+                },
+                {
+                  "as": "t_err",
+                  "expr": "[1 if any(col['f_err_a'][s:e]) or any(col['f_err_b'][s:e]) or v['err_ver'] == 1 else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
+                },
+                {
+                  "as": "t_weak",
+                  "expr": "[1 if any(col['f_weak'][s:e]) or any(col['f_piece_0'][s:e]) or any(col['f_piece_1'][s:e]) or v['err_unv'] == 1 else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
+                },
+                {
+                  "as": "t_screen",
+                  "expr": "[1 if any(col['f_screen'][s:e]) else 0 for s, e in zip(col['starts'], col['ends'])]"
+                },
+                {
+                  "as": "classes",
+                  "expr": "['unread' if a else 'refused' if b else 'so' if c else 'err' if e else 'weak' if w else 'clear' if s and v['ran'] == 1 else 'unconfirmed' for a, b, c, e, w, s, v in zip(col['t_unread'], col['t_refused'], col['t_so'], col['t_err'], col['t_weak'], col['t_screen'], col['vision'])]"
+                },
+                {
+                  "as": "ticket_text",
+                  "expr": "cell_text(col['summary'])[:col['max_ticket_chars']] + ' ' + cell_text(col['description'])[:col['max_ticket_chars']]"
+                },
+                {
+                  "as": "ticket_pay_codes",
+                  "expr": "[upper_text(c) for c in regex_findall(col['ticket_text'], col['code_shape_re'])]"
+                },
+                {
+                  "as": "code_differs",
+                  "expr": "[1 if k == 'err' and len(col['ticket_pay_codes']) > 0 and len([c for c in col['f_code'][s:e] if c != '']) > 0 and not any([c in col['ticket_pay_codes'] for c in col['f_code'][s:e]]) else 0 for k, s, e in zip(col['classes'], col['starts'], col['ends'])]"
+                },
+                {
+                  "as": "long_codes",
+                  "expr": "[c for k, s, e in zip(col['classes'], col['starts'], col['ends']) if k == 'clear' for c in col['f_long'][s:e] if c != '']"
+                },
+                {
+                  "as": "short_codes",
+                  "expr": "[c for k, s, e in zip(col['classes'], col['starts'], col['ends']) if k == 'clear' for c in col['f_short'][s:e] if c != '']"
+                },
+                {
+                  "as": "other_pool",
+                  "expr": "col['long_codes'] if len(col['long_codes']) > 0 else col['short_codes']"
+                },
+                {
+                  "as": "other_distinct",
+                  "expr": "[c for i, c in enumerate(col['other_pool']) if c not in col['other_pool'][:i]]"
+                },
+                {
+                  "as": "other_code",
+                  "expr": "col['other_distinct'][0] if len(col['other_distinct']) == 1 else ''"
+                },
+                {
+                  "as": "read_count",
+                  "expr": "len(col['cap'])"
+                },
+                {
+                  "as": "not_read_files",
+                  "expr": "[cell_text(map_value('file', x, '')) + ': ' + cell_text(map_value('why', x, '')) for x in (col['fetch_failed'] or []) + (col['ocr_unread'] or []) + (col['not_read'] or [])]"
+                },
+                {
+                  "as": "other_media",
+                  "expr": "len(col['not_read_files']) + len(col['clips'] or []) + (1 if col['images_over'] == 1 else 0)"
+                },
+                {
+                  "as": "has_pass",
+                  "expr": "1 if 'so' in col['classes'] or 'err' in col['classes'] else 0"
+                },
+                {
+                  "as": "has_unsure",
+                  "expr": "1 if len([k for k in col['classes'] if k not in ['so', 'err', 'clear']]) > 0 else 0"
+                },
+                {
+                  "as": "verdict",
+                  "expr": "'prerequisite' if col['go'] != 1 else 'pass' if col['has_pass'] == 1 or col['has_unsure'] == 1 or col['read_count'] == 0 or col['other_media'] > 0 else 'clear'"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[] if col['verdict'] == 'clear' else col['original_lookup']"
+                },
+                {
+                  "as": "why_text",
+                  "expr": "{'unread': 'chưa đọc được chữ trên ảnh', 'refused': 'AI từ chối đọc ảnh', 'weak': 'có chữ giống thông báo lỗi hoặc dãy số gần giống mã đơn', 'unconfirmed': 'chưa nhận ra màn hình'}"
+                },
+                {
+                  "as": "class_labels",
+                  "expr": "{'so': 'có mã đơn của ticket', 'err': 'có thông báo lỗi', 'clear': 'đọc rõ, không có thông báo lỗi', 'unread': 'chưa đọc được', 'refused': 'AI từ chối đọc', 'weak': 'chữ giống lỗi hoặc dãy số gần mã đơn', 'unconfirmed': 'chưa nhận ra màn hình'}"
+                },
+                {
+                  "as": "review_parts",
+                  "expr": "[c['file'] + ': ' + map_value(k, col['why_text'], k) for c, k in zip(col['cap'], col['classes']) if k not in ['so', 'err', 'clear']] + col['not_read_files'] + [cell_text(x) + ': chưa xem được clip' for x in (col['clips'] or [])] + (['ticket có quá nhiều ảnh'] if col['images_over'] == 1 else [])"
+                },
+                {
+                  "as": "code_note",
+                  "expr": "('mã lỗi trên ảnh khác mã lỗi trên ticket (' + join_text(col['ticket_pay_codes'], ', ') + ')') if 1 in col['code_differs'] else ''"
+                },
+                {
+                  "as": "note",
+                  "expr": "'' if col['verdict'] != 'pass' else ('Xem lại ảnh đính kèm: ' + join_text(col['review_parts'] + ([col['code_note']] if col['code_note'] != '' else []), '; ')) if len(col['review_parts']) > 0 or col['code_note'] != '' else ('Xem lại ảnh đính kèm: chưa có ảnh đọc được' if col['has_pass'] == 0 else '')"
+                },
+                {
+                  "as": "class_summary",
+                  "expr": "join_text([c['file'] + ': ' + map_value(k, col['class_labels'], k) for c, k in zip(col['cap'], col['classes'])], '; ')"
+                },
+                {
+                  "as": "image_check",
+                  "expr": "map_value(col['verdict'], {'clear': 'Ảnh đọc rõ, không có thông báo lỗi và không có mã đơn của ticket', 'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')"
+                },
+                {
+                  "as": "who",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else cell_text(col['reporter'])"
+                },
+                {
+                  "as": "greeting",
+                  "expr": "'Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ','"
+                },
+                {
+                  "as": "reply_body",
+                  "expr": "col['greeting'] + ' Ảnh đính kèm chưa thấy thông báo lỗi của đơn ' + cell_text(col['order_code']) + '. Nhờ anh/chị gửi hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán).' + ((' Ảnh đang là đơn ' + col['other_code'] + '.') if col['other_code'] != '' else '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.5",
+            "title": "Cổng ảnh: có thông báo lỗi hoặc mã đơn của ticket thì tra RSA VAC; đọc rõ mà không có thì nhờ Requester gửi hình ảnh báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d_image_gate"
+            ],
+            "guard": "s00d_image_gate.rows_derived.0.verdict == 'clear'",
+            "id": "s00e_image_reply",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "keep_status": true,
+                "reply_body": "${s00d_image_gate.rows_derived.0.reply_body}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.6",
+            "title": "Bàn giao WF-W1-04 phản hồi người gửi: gửi hình ảnh báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s00d_image_gate"
+            ],
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
               "on_item_error": "continue",
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+              "over": "${s00d_image_gate.rows_derived.0.lookup}"
             },
             "id": "s01a_get_vaccine_order_by_ticket",
             "params": {
@@ -16272,12 +16980,16 @@
                   "when": "s00b_ticket_facts.rows_derived.0.go != 1"
                 },
                 {
+                  "reason": "Ảnh đính kèm chưa thấy thông báo lỗi của đơn ${order_code} — chưa tra RSA VAC, đã nhờ Requester gửi hình ảnh báo lỗi (WF-W1-04, Monitor duyệt).",
+                  "when": "s00d_image_gate.rows_derived.0.verdict == 'clear'"
+                },
+                {
                   "reason": "Chưa đọc được đơn Vaccine từ hệ thống bán hàng. AMS kiểm tra và xử lý tiếp.",
                   "when": "s00b_ticket_facts.rows_derived.0.go == 1 and s01a_get_vaccine_order_by_ticket.failed > 0"
                 },
                 {
                   "reason": "Không tìm thấy đơn ${order_code} với phiếu khám ${s00b_ticket_facts.rows_derived.0.ticket_code} trên RSA VAC tại thời điểm chạy lượt — chưa tra cổng thanh toán, chưa kết luận. AMS kiểm tra lại mã đơn và mã phiếu khám trên ticket.",
-                  "when": "s00b_ticket_facts.rows_derived.0.go == 1 and not s01a_get_vaccine_order_by_ticket.items.0.orderCode and not s01a_get_vaccine_order_by_ticket.failed"
+                  "when": "s00b_ticket_facts.rows_derived.0.go == 1 and not s01a_get_vaccine_order_by_ticket.items.0.orderCode and not s01a_get_vaccine_order_by_ticket.failed and s00d_image_gate.rows_derived.0.verdict != 'clear'"
                 }
               ],
               "reason": "Chưa tra RSA VAC: ticket chưa có ảnh/clip, Monitor hoặc mã phiếu khám, hoặc không tìm thấy đơn. AMS kiểm tra ticket rồi chạy lại."
@@ -16922,7 +17634,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.2.0"
     },
     {
       "data_classes": [
