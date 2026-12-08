@@ -110,8 +110,9 @@ def allowed_actions(row: dict[str, Any], chain: Sequence[Any], roles: Sequence[s
         if pending.granularity == GRANULARITY_PER_QUESTION and (
                 duties is None or duties(pending, target)):
             actions.append("approve")
-            if holds_final(chain, roles):   # the D-14 override is the final stage's
-                actions.append("override_gate")
+        # the D-14 override is the final stage's, on its edit as on its approve (#2749)
+        if holds_final(chain, roles) and ("edit" in actions or "approve" in actions):
+            actions.append("override_gate")
         actions.append("cancel")
         return actions
     if not may_act(chain[-1], roles):

@@ -192,15 +192,8 @@ def acknowledge(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     outcome = gate.verify_manual_claims(str(row.get("answer") or ""), text)
     if not outcome.ok:
         raise ValueError(outcome.detail)
-    section_hash = None
-    doc = gate.load_document(conn, tenant_id, int(row["source_document_id"])) \
-        if row.get("source_document_id") else None
-    if doc is not None and row.get("section_id"):
-        sections = gate.load_sections(conn, tenant_id, int(doc["id"]),
-                                      str(doc.get("content") or ""))
-        for section in sections.values():
-            if int(section["id"]) == int(row["section_id"]):
-                section_hash = section.get("content_hash")
+    # the run it was checked on; no run found ⇒ keep the old hash (NULL reads "unchanged")
+    section_hash = _core().source_hash(conn, tenant_id, row) or row.get("source_content_hash")
     faq_store.update_faq(conn, tenant_id, faq_id, needs_review=False,
                          needs_review_reason=None, source_content_hash=section_hash,
                          review_note=None, edited_by=actor, touch_edited_at=True)

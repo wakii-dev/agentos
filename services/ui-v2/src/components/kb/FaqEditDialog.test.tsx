@@ -288,6 +288,21 @@ describe("Sửa FAQ — phiên bản, row_version, 409, cổng bám văn bản",
     });
   });
 
+  it("#2749 — vượt cổng mà server vẫn chặn ⇒ có câu lỗi, không đứng im", async () => {
+    vi.mocked(kbFaqApi.patchFaq).mockRejectedValue(apiError(422, GATE));
+    renderEdit(["edit", "override_gate"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+    await screen.findByText(/Chỗ lệch/);
+    // Lần lưu thường bị chặn: khối cổng chặn đã nói đủ, không thêm câu lỗi.
+    expect(screen.queryByText(/vẫn chặn sau khi vượt cổng/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Lý do vượt cổng/), { target: { value: "OCR sai số" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vượt cổng & lưu" }));
+    await waitFor(() => expect(kbFaqApi.patchFaq).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(kbFaqApi.patchFaq).mock.calls[1][1]).toMatchObject({ override_gate: true });
+    expect(await screen.findByText(/vẫn chặn sau khi vượt cổng/)).toBeTruthy();
+  });
+
   it("422 cổng chặn + KHÔNG có `override_gate` (Cấp 1) ⇒ không có ô vượt cổng", async () => {
     vi.mocked(kbFaqApi.patchFaq).mockRejectedValue(apiError(422, GATE));
     renderEdit(["edit"]);

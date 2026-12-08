@@ -29,6 +29,7 @@ from .structure import (
     Section,
     _vn_marker,
     chunk_section_text,
+    is_nested_path,
     lead_in_line,
 )
 
@@ -56,9 +57,7 @@ def _is_dieu(section: Section) -> bool:
 
 def _is_descendant(child: Section, parent: Section) -> bool:
     """True when ``child`` sits strictly inside ``parent``'s section path."""
-    if not parent.section_path:
-        return False  # the pathless preamble heads nothing
-    return child.section_path.startswith(parent.section_path + PATH_SEPARATOR)
+    return is_nested_path(child.section_path, parent.section_path)
 
 
 def _is_bare_heading(section: Section) -> bool:

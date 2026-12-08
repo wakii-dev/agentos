@@ -78,6 +78,7 @@
     <table>
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-12-08</td><td><strong>#2780 — hình chưa đọc được (HR góp ý 3.2):</strong> D-24 thêm <code>figures_unextracted</code> + <code>unread_parts</code> (trang, mục, dòng ngay trước hình) và bước tiếp theo trên trang chi tiết; vẫn là cảnh báo "Xử lý một phần", không thêm trạng thái. Đo trên 144 văn bản thật ở dev EKS (số ở D-24), ngưỡng giữ nguyên. DOCX thiếu kích thước trang ghi cảnh báo log. Hướng dẫn sử dụng VN + EN mô tả cảnh báo, dòng vị trí, bước tiếp theo và giới hạn (lưu đồ vector, trần 200 hình).</td></tr>
+      <tr><td>2026-12-05</td><td>Góp ý HR mục 4.6 (#2749): cổng bám văn bản của đáp án viết tay đối chiếu mục nguồn <em>cùng các mục con</em> (Khoản dưới Điều), và cờ "nguồn đã đổi" theo dõi đúng phần đó; Cấp 2 được vượt cổng có lý do cả khi sửa FAQ còn trong chuỗi (R-10b, D-14).</td></tr>
       <tr><td>2026-10-27</td><td><span class="v2">v2</span> <strong>Spec v2 theo yêu cầu v2 của team HR</strong> (<code>Workflow-VanBan-FAQ_v2.html</code> = nguồn chuẩn luật nghiệp vụ; <code>mockup-kb-quan-tri_v2.html</code>; <code>ghi-chu-ban-giao-mockup.md</code>; phân tích chênh lệch <code>tmp/kb-faq-workflow/team-feedback-v2-gap-analysis.md</code>). Thêm R-25…R-53, D-16…D-25, T-13…T-27, Verification v2, OQ-9…OQ-17; ADR-0098 (sửa ADR-0078). v1 (commit <code>08ff800c</code>, đã review) giữ nguyên chỗ còn đúng; chỗ bị thay ghi <s>gạch</s> + <span class="v2">v2</span>.
         <br><strong>Quyết định B 2026-10-27:</strong>
         <ul>
@@ -192,6 +193,8 @@
       <tr><td>R-10b</td><td><strong>Vượt cổng bám văn bản có lý do</strong> (góp ý team, D-14):
         <ul>
           <li>Cổng bám văn bản chạy cho <em>mọi</em> nội dung vào thẳng Đã duyệt: bản sửa của Cấp 2 (UC9) và FAQ Cấp 2 thêm lẻ (UC13).</li>
+          <li>Cấp 2 sửa FAQ còn trong chuỗi (Mở / Chờ duyệt) mà cổng chặn cũng được vượt cổng có lý do; FAQ vẫn chờ duyệt. Duyệt thẳng từ Mở sau đó thì cổng chạy lại và hỏi lý do lần nữa. Cấp 1 không vượt cổng nên không lưu lại được đáp án Cấp 2 đã vượt cổng; Cấp 1 vẫn duyệt được, hoặc sửa đáp án cho khớp văn bản (#2749).</li>
+          <li>Mục nguồn = mục FAQ gắn vào cùng mọi mục lồng bên dưới nó, ở mọi cấp (Khoản dưới Điều; Điều và Khoản dưới Chương; tiêu đề con dưới tiêu đề). Mục ngang hàng và Điều khác không tính. Quy tắc "mục lồng" là một hàm dùng chung với cách gói chunk (<code>structure.is_nested_path</code>). Cờ "nguồn đã đổi" (R-28) theo dõi cả phần này: đổi một Khoản thì FAQ viết tay gắn vào Điều được đánh dấu cần xem lại. FAQ viết tay lưu trước #2749 trên một tiêu đề có mục lồng chỉ có hash của dòng tiêu đề, không biết Khoản có đổi hay không, nên lần đối chiếu kế tiếp đánh dấu cần xem lại một lần; sửa đáp án hoặc xác nhận thì lưu hash cả cụm và hết cờ. Lưu bản sửa có gửi đáp án là đã đối chiếu nguồn hiện tại (cùng phép kiểm với xác nhận; trong chuỗi duyệt đây là cách duy nhất để xác nhận đáp án vẫn đúng), nên lưu hash cả cụm và hết cờ (#2749).</li>
           <li>Khi cổng chặn (thường do text văn bản / OCR sai), Cấp 2 được bấm <em>vượt cổng</em>: bắt buộc nhập lý do (tối đa 500 ký tự), hiện rõ chỗ lệch trước khi xác nhận.</li>
           <li>FAQ được lưu với cờ <code>gate_override</code>, kèm người, thời điểm, lý do và kết quả cổng lúc đó; tất cả ghi audit. Cấp 1 không có quyền vượt cổng.</li>
           <li>Danh sách FAQ có bộ lọc "đã vượt cổng"; chỉ số AI đếm riêng nhóm này.</li>
@@ -474,7 +477,7 @@
         <ul>
           <li>Cổng vẫn chạy và kết quả của nó được lưu (<code>gate_override</code>: <code>{by, at, reason, verdict}</code> trên <code>kb_faq</code> + một dòng <code>kb_gate_log</code> verdict <code>overridden</code>).</li>
           <li>Chỉ người giữ bước cuối của chuỗi (<code>kb.lead</code>) được vượt; route nhận cờ <code>override_gate=true</code> + <code>override_reason</code>.</li>
-          <li>Áp dụng cho mọi đường ghi vào Đã duyệt: UC9 sửa, UC13 thêm lẻ của Cấp 2, Cấp 2 duyệt thẳng ở Mở.</li>
+          <li>Áp dụng cho mọi đường ghi vào Đã duyệt: UC9 sửa, UC13 thêm lẻ của Cấp 2, Cấp 2 duyệt thẳng ở Mở; và bản sửa của Cấp 2 khi FAQ còn trong chuỗi (#2749).</li>
         </ul></td><td>Góp ý team: text OCR sai làm cổng chặn cả bản sửa đúng. Degrade-to-resolvable: người chịu trách nhiệm quyết, có dấu vết, đo được tần suất; không lặng lẽ bỏ kiểm.</td></tr>
       <tr><td>D-15</td><td><strong><code>platform.admin</code> chỉ đọc + cấu hình.</strong> Kiểm ở <code>department_access</code>: thao tác FAQ cần vai + thành viên phòng ban; admin không là thành viên ⇒ <code>ADMIN_READ_ONLY</code>. Màn quản trị cấu hình vẫn mở cho admin.</td><td>Góp ý team: để M2–M4 chỉ phản ánh Cấp 1 / Cấp 2 thật của phòng ban.</td></tr>
     </table>
