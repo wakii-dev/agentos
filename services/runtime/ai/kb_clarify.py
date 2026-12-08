@@ -78,6 +78,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
 from . import kb_branch as branch_mod
+from . import kb_branch_rows
 from . import kb_persona as persona
 from . import metrics as ai_metrics
 from .kb_clarify_terms import (
@@ -247,8 +248,13 @@ def decide(hits: Sequence[dict[str, Any]], *, question: str) -> Clarification:
     keeps every :func:`detect` condition. Calls :func:`detect` through this
     module's namespace, so the cascade seam tests patch keeps working.
     """
-    narrowed = branch_mod.narrow_named(
-        hits, question=question, covers=covers_topic, row=is_spreadsheet_row)
+    # #2889: a whole table ROW KEY said in the question ("CBQL") is the case; only
+    # when it says none are the headings asked (their shared words — "nhân viên" of
+    # "cán bộ nhân viên văn phòng" — would otherwise narrow AWAY from the row).
+    narrowed = kb_branch_rows.narrow_named(hits, question=question)
+    if narrowed is None:
+        narrowed = branch_mod.narrow_named(
+            hits, question=question, covers=covers_topic, row=is_spreadsheet_row)
     # The ask-back runs on what is KEPT: a question can "name" several cases at once
     # (their shared words set them apart from an off-topic candidate), and those
     # cases are still a choice — narrowing alone would answer from all of them.
