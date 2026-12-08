@@ -17,7 +17,7 @@ export function AnswerText({ text }: { text: string }) {
           ) : seg.kind === "list" ? (
             <AnswerList ordered={seg.ordered} items={seg.items} />
           ) : (
-            <div className="my-2 overflow-x-auto" data-i18n="user-content">
+            <div className="my-2 overflow-x-auto scrollbar-ui" data-i18n="user-content">
               <table className="w-full whitespace-normal border-collapse text-left text-sm">
                 {seg.header && (
                   <thead>

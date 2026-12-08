@@ -190,8 +190,9 @@ def test_the_application_list_has_an_ambiguous_name_pair_and_a_deleted_row(mock)
 
 
 def test_the_roles_are_keyed_by_application_tenant_id(mock):
-    names = lambda att: [r["name"] for r in _ask(mock, "iam-catalog", "listIamRoles",
-                                                 {"applicationTenantId": att})["items"]]
+    def names(att):
+        return [r["name"] for r in _ask(mock, "iam-catalog", "listIamRoles",
+                                        {"applicationTenantId": att})["items"]]
     assert names("att-0001") == ["Mock Viewer", "Mock Editor", "Mock Admin"]
     assert names("att-0002") == ["Mock Portal User"]
     assert names("att-0003") == ["Mock Portal User", "Mock Portal Manager"]

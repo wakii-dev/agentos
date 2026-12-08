@@ -25,7 +25,12 @@ def _run(tmp_path: Path, status: str, critical: str = "None") -> tuple[subproces
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "crane").write_text(f"#!/usr/bin/env bash\necho {DIGEST}\n")
-    (bin_dir / "aws").write_text(f"#!/usr/bin/env bash\nprintf '%s\\t%s\\n' {status} {critical}\n")
+    (bin_dir / "aws").write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in *enhancedFindings*) '
+        "printf 'CVE-2099-0001\\topenssl\\t3.0.0\\nNone\\n' ;;\n"
+        f"*) printf '%s\\t%s\\n' {status} {critical} ;; esac\n"
+    )
     for tool in ("crane", "aws"):
         (bin_dir / tool).chmod(0o755)
     env = {
@@ -66,3 +71,41 @@ def test_critical_findings_still_fail(tmp_path: Path) -> None:
     done, _ = _run(tmp_path, "ACTIVE", "2")
     assert done.returncode != 0
     assert "2 CRITICAL" in done.stderr
+    # #2844: the gate names what to fix, not only how many.
+    assert "CRITICAL CVE-2099-0001\topenssl\t3.0.0" in done.stderr
+
+
+def test_every_image_is_checked_before_failing(tmp_path: Path) -> None:
+    # #2844: the api CRITICALs stopped the loop, so nobody learned whether bff could be scanned.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "crane").write_text(f"#!/usr/bin/env bash\necho {DIGEST}\n")
+    (bin_dir / "aws").write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in\n'
+        "  *enhancedFindings*) printf 'CVE-2099-0002\\tlibfoo\\t1.0\\n' ;;\n"
+        "  *agentos-api*) printf 'ACTIVE\\t2\\n' ;;\n"
+        "  *agentos-bff*) printf 'UNSUPPORTED_IMAGE\\tNone\\n' ;;\n"
+        "  *) printf 'ACTIVE\\tNone\\n' ;;\n"
+        "esac\n"
+    )
+    for tool in ("crane", "aws"):
+        (bin_dir / tool).chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "TMPDIR": str(tmp_path),
+        "PROD_CHARTS": "agentos-api agentos-bff",
+        "IMAGE_TAG": "prod-test",
+        "PROD_IMAGE_DIGESTS": f"agentos-api={DIGEST},agentos-bff={DIGEST}",
+        "PROD_ECR_PREFIX": "000000000000.dkr.ecr.ap-southeast-1.amazonaws.com/frt/agentos",
+        "PROD_SCAN_WAIT_MINUTES": "1",
+    }
+    env.pop("PROD_AWS_PROFILE", None)
+    done = subprocess.run(
+        ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=120
+    )
+    assert done.returncode != 0
+    assert "agentos-api@" in done.stderr and "2 CRITICAL" in done.stderr
+    assert "ECR scan status UNSUPPORTED_IMAGE" in done.stderr
+    assert "image chưa đạt cổng scan: agentos-api agentos-bff" in done.stderr
