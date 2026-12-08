@@ -144,7 +144,7 @@ def test_versions():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.39"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.40"
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1") == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.62.1"
@@ -210,6 +210,6 @@ def test_inc061_versions_and_table():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_06_1")["version"] == frag["workflow"]["version"] == "2.9.0"
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.52.0"
+    assert table["version"] == "1.54.0"
     rule = next(r for r in _inc061_steps()["s03a_detect"]["params"]["rules"] if r["id"] == "carrier_match")
     assert "Bước 5: PL1.1, team Shipment" in rule["reason"] and "Bước 8" not in rule["reason"]

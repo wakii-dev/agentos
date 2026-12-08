@@ -1,9 +1,11 @@
-"""#2700 — INC-11.1 2.2.0 image gate (spec ams-inc-11-1-aegis, design handoff/kiro-work/issue-2700-2026-12-08).
+"""#2700 / #2842 — INC-11.1 2.4.0 image gate (spec ams-inc-11-1-aegis, design handoff/kiro-work/issue-2700-2026-12-08,
+design-v5.md + v5.1 + pass-2 notes).
 
-Owner rule: an image that shows an error message / Pay_Core code, OR the ticket's SO, passes (RSA lookup as
-before). A clearly read image with neither is blocked: W1-04 asks the requester for «hình ảnh báo lỗi», the
-Jira status is kept, no RSA / payment call. Unsure ⇒ pass + a visible note for the Monitor (a ``result_steps``
-row, never ``ticket_note``).
+Owner rule (2026-12-08, VADS-35243): an error image is REQUIRED («bắt buộc có hình ảnh báo lỗi»). Only an image that
+shows an error message / Pay_Core code (class ``err``) passes to the RSA lookup. A clearly read image without one is
+blocked, even when it is the ticket's own order screen (``so_noerr``): W1-04 asks the requester for «hình ảnh báo lỗi»,
+the Jira status is kept, no RSA / payment call. Unsure (unread, refused, weak words, an SO only near-matched,
+no vision read) ⇒ pass + a visible note for the Monitor (a ``result_steps`` row, never ``ticket_note``).
 
 The gate is evaluated here through the REAL expression engine on the derivations of the GENERATED pack, so a
 change to the gate turns these tests red (the mutation tests below prove each rule is pinned)."""
@@ -21,12 +23,19 @@ import pytest
 from services.runtime.specs.expr_engine import MAX_EXPRESSION_LENGTH, ExprEngine
 from services.tests.test_s3_w2_golden import _pack
 
+_PACKS = Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
+
 INC11, INC03, GATE = "wf_ams_inc_11_1", "wf_ams_inc_03_1", "s00d_image_gate"
 FIX = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_scrubbed.json").read_text("utf-8"))
 SO = "58002025971796269622205"  # the ticket's order code (23 digits)
 OTHER = "58002335501796624868436"  # the order code on the scrubbed M1 screenshot
+SO_35243 = "58002100081796717566770"  # the ticket SO of VADS-35243 (its screens print «7566770 Hoàn tất»)
 OWNER_SENTENCE = ("Ảnh đính kèm chưa thấy thông báo lỗi của đơn {so}. Nhờ anh/chị gửi hình ảnh báo lỗi "
                   "(ảnh chụp màn hình có thông báo lỗi khi thanh toán).")
+SO_NOERR_SENTENCE = ("Ảnh đính kèm đúng đơn {so} nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi "
+                     "(ảnh chụp màn hình có thông báo lỗi khi thanh toán).")
+REAL = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_35243_scrubbed.json").read_text("utf-8"))
+SO_LINE = f"\nMã đơn {SO}\n"  # a line that prints the ticket's full SO
 INC03_SHA = "dfa4255cae5061e52537bb6c344c47482f8fdd736f8deca7d1ed978058b6304d"
 _ENGINE = ExprEngine()
 
@@ -97,22 +106,29 @@ def test_other_list_screen_without_so_is_also_clear():
     assert run_gate([FIX["m4_list_screen"]])["classes"] == ["clear"]
 
 
-def test_ticket_so_on_the_image_passes_even_without_an_error_message():
+def test_ticket_so_on_the_image_without_an_error_message_is_blocked():
+    """Owner rule 2026-12-08: the ticket's own order screen with no error message is NOT a reason to look up RSA."""
     out = run_gate([FIX["m1_clear_list"]], order_code=OTHER, original_lookup=[{"order_code": OTHER}])
-    assert out["classes"] == ["so"] and out["verdict"] == "pass"
+    assert out["classes"] == ["so_noerr"] and out["verdict"] == "clear" and out["lookup"] == []
+    assert out["reply_body"] == "Dear anh/chị [~abc], " + SO_NOERR_SENTENCE.format(so=OTHER)
+    assert out["other_code"] == "" and "Ảnh đang là đơn" not in out["reply_body"]  # only `clear` images name another order
 
 
 def test_so_split_across_lines_is_unsure_not_blocked():
     text = "Mã đơn\n5800202597\n1796269622205\n"
     out = run_gate([FIX["m1_clear_list"] + "\n" + text])
-    assert out["classes"] == ["weak"] and out["verdict"] == "pass" and "dãy số gần giống mã đơn" in out["note"]
+    assert out["classes"] == ["so_uncertain"] and out["verdict"] == "pass" and "dãy số gần giống mã đơn" in out["note"]
 
 
-@pytest.mark.parametrize("token,cls", [("9622205", "so"), ("9622215", "so"), ("622205", "so"), ("9622305", "so"),
-                                       ("9633305", "clear")])
-def test_suffix_token_hamming_one(token, cls):
+@pytest.mark.parametrize("token,cls", [
+    ("9622205", "so_noerr"), ("69622205", "so_noerr"), ("269622205", "so_noerr"),  # the exact 7/8/9-digit suffix
+    ("9622215", "so_uncertain"), ("622205", "so_uncertain"), ("9622305", "so_uncertain"),  # Hamming 1 / 6 digits ⇒ only near
+    ("9633305", "clear")])
+def test_suffix_token_exact_blocks_hamming_one_is_unsure(token, cls):
     text = FIX["m1_clear_list"].replace("4868436", token)
-    assert run_gate([text], order_code=SO)["classes"] == [cls]
+    out = run_gate([text], order_code=SO)
+    assert out["classes"] == [cls]
+    assert out["verdict"] == ("pass" if cls == "so_uncertain" else "clear")
 
 
 def test_nfd_text_is_never_blocked():
@@ -204,8 +220,13 @@ def test_vision_unverified_error_is_unsure():
 
 
 def test_vision_verified_order_code_is_the_ticket_so():
+    """The OCR has no SO, the vision read verified the SO (or its exact 7-digit suffix) ⇒ the ticket's own screen."""
     out = run_gate([FIX["m1_clear_list"]], ex=_ex(order_code=(SO, "verified")))
-    assert out["classes"] == ["so"]
+    assert out["classes"] == ["so_noerr"] and out["verdict"] == "clear"
+    out = run_gate([FIX["m1_clear_list"]], ex=_ex(order_code=("9622205", "verified")))
+    assert out["classes"] == ["so_noerr"]
+    for code, st in (("9622215", "verified"), ("9622205", "unverified"), ("622205", "verified")):
+        assert run_gate([FIX["m1_clear_list"]], ex=_ex(order_code=(code, st)))["classes"] == ["clear"], (code, st)
 
 
 def test_vision_never_turns_unsure_into_clear():
@@ -250,6 +271,143 @@ def test_odd_vision_shapes_never_raise():
         assert run_gate([FIX["m1_clear_list"]], ex=ex)["verdict"] == "pass"
 
 
+# ── #2842: an error image is REQUIRED (design v5 / v5.1 / pass-2) ──────────────────────────────────
+
+
+def _real(*which) -> dict:
+    """The gate on the real, PII-scrubbed OCR + vision read of VADS-35243 (images 0-2 = RSA order screen, 3 = screenshot)."""
+    idx = which or range(4)
+    return run_gate([REAL["reads"][i]["raw"] for i in idx], ex=[REAL["vision"][i] for i in idx], order_code=SO_35243,
+                    original_lookup=[{"order_code": SO_35243}], summary="Lỗi hoàn tất", description="")
+
+
+def test_vads_35243_real_images_ask_for_the_error_image_and_never_reach_rsa():
+    """Incident run_9b3bcbba19aa488c: 3 order screens of the ticket's SO + 1 list screen, no error image ⇒ it was pushed to PL."""
+    out = _real()
+    assert out["classes"] == ["so_noerr", "so_noerr", "so_noerr", "clear"]
+    assert out["verdict"] == "clear" and out["lookup"] == [] and out["note"] == ""
+    assert out["other_code"] == ""  # the phone-shaped 11-digit cell of the screenshot is not an order code
+    assert out["reply_body"] == "Dear anh/chị [~abc], " + SO_NOERR_SENTENCE.format(so=SO_35243)
+    assert "Ảnh đang là đơn" not in out["reply_body"] and "09000000001" not in out["reply_body"]
+
+
+def test_vads_35243_screenshot_header_short_code_is_never_cited():
+    """B1 of the same ticket said «Ảnh đang là đơn 3758213» (a 7-digit short code): no 7-digit fallback any more."""
+    out = _real(3)
+    assert out["classes"] == ["clear"] and out["other_code"] == ""
+    assert "3758213" not in out["reply_body"] and out["reply_body"].startswith("Dear anh/chị [~abc], Ảnh đính kèm chưa thấy")
+    assert "Ảnh đang là đơn" not in out["reply_body"]
+
+
+def test_vads_35243_one_order_screen_alone_is_so_noerr():
+    out = _real(0)
+    assert out["classes"] == ["so_noerr"] and out["verdict"] == "clear"
+    assert out["t_weak_lex"] == [0] and out["t_piece"] == [0] and out["t_so_exact"] == [1] and out["t_so_near"] == [1]
+
+
+def test_so_on_one_line_with_vision_is_so_noerr_not_weak():
+    """P1-1: the 8-char SO piece sits in every line that prints the SO; it must not make the image `weak`."""
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE])
+    assert out["classes"] == ["so_noerr"] and out["t_piece"] == [1] and out["t_weak_lex"] == [0] and out["verdict"] == "clear"
+
+
+def test_so_image_plus_error_image_passes_to_rsa():
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE, FIX["m2_popup_error"]])
+    assert out["classes"] == ["so_noerr", "err"] and out["verdict"] == "pass" and out["lookup"] == [{"order_code": SO}]
+
+
+def test_error_and_so_on_the_same_image_is_err():
+    out = run_gate([FIX["m2_popup_error"] + SO_LINE])
+    assert out["classes"] == ["err"] and out["verdict"] == "pass"
+
+
+def test_so_noerr_plus_a_refused_image_passes_with_a_note():
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE, FIX["m3_refusal"]])
+    assert out["classes"] == ["so_noerr", "refused"] and out["verdict"] == "pass"
+    assert "1.png: AI từ chối đọc ảnh" in out["note"]
+
+
+def test_so_noerr_plus_an_unconfirmed_image_passes_with_a_note():
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE, FIX["m4_list_screen"]], ex=_ran(1))  # no vision row for picture 2
+    assert out["classes"] == ["so_noerr", "unconfirmed"] and out["verdict"] == "pass"
+    assert "1.png: chưa nhận ra màn hình" in out["note"]
+
+
+def test_so_noerr_plus_an_unreadable_image_passes_with_a_note():
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE, "<!-- page: 1 -->\n\nabc"])
+    assert out["classes"] == ["so_noerr", "unread"] and out["verdict"] == "pass" and "1.png: chưa đọc được chữ" in out["note"]
+
+
+@pytest.mark.parametrize("kw", [{"clips": ["a.mp4"]}, {"not_read": [{"file": "x.heic", "why": "HEIC"}]}, {"images_over": 1}])
+def test_so_noerr_plus_other_media_passes(kw):
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE], **kw)
+    assert out["classes"] == ["so_noerr"] and out["verdict"] == "pass"
+
+
+@pytest.mark.parametrize("ex", [[], None, [{"extraction": {}}]])
+def test_so_image_without_a_vision_read_is_unconfirmed_never_so_noerr(ex):
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE], ex=ex)
+    assert out["classes"] == ["unconfirmed"] and out["verdict"] == "pass" and out["lookup"] == [{"order_code": SO}]
+    assert "ảnh có mã đơn nhưng chưa đọc chắc" in out["note"] and "chưa nhận ra màn hình" not in out["note"]
+
+
+def test_so_image_with_a_verified_vision_error_is_err():
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE], ex=_ex(error_message=("Lỗi thanh toán", "verified")))
+    assert out["classes"] == ["err"] and out["verdict"] == "pass"
+
+
+def test_so_image_with_an_unverified_vision_error_or_a_warning_word_is_weak_and_passes():
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE], ex=_ex(error_code=("X_Y.1234", "unverified")))
+    assert out["classes"] == ["weak"] and out["verdict"] == "pass"
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE + "Hết hạn\n"])
+    assert out["classes"] == ["weak"] and out["verdict"] == "pass" and "có chữ giống thông báo lỗi" in out["note"]
+
+
+def test_a_near_so_alone_never_blocks():
+    out = run_gate([FIX["m1_clear_list"].replace("4868436", "9622215")])
+    assert out["classes"] == ["so_uncertain"] and out["verdict"] == "pass" and "dãy số gần giống mã đơn" in out["note"]
+
+
+def test_mixed_so_noerr_and_clear_uses_the_so_noerr_sentence_without_other_code():
+    """Pass-2 P3: both variants never mix; the clear image carries a 23-digit code but the reply does not cite it."""
+    out = run_gate([FIX["m1_clear_list"], FIX["m1_clear_list"] + SO_LINE])
+    assert out["classes"] == ["clear", "so_noerr"] and out["verdict"] == "clear"
+    assert out["other_code"] == OTHER
+    assert out["reply_body"] == "Dear anh/chị [~abc], " + SO_NOERR_SENTENCE.format(so=SO)
+
+
+def test_other_code_is_one_distinct_run_of_at_least_20_digits():
+    m1 = FIX["m1_clear_list"]
+    assert run_gate([m1])["other_code"] == OTHER
+    assert run_gate([m1 + "\n| Điện thoại | 09000000001 |\n| Mã | 3758213 |"])["other_code"] == OTHER
+    assert run_gate([m1.replace(OTHER, "5800233550179662486")])["other_code"] == ""  # 19 digits
+    assert run_gate([m1.replace(OTHER, "58002335501796624868")])["other_code"] == "58002335501796624868"  # 20 digits
+    assert run_gate([m1 + "\n58002335501796624868999"])["other_code"] == ""  # two distinct ⇒ none
+    assert run_gate([m1 + "\n" + OTHER])["other_code"] == OTHER  # the same twice is one
+
+
+def test_gate_has_no_seven_digit_short_code_derivation():
+    names = {d["as"] for d in _derivations()}
+    assert not names & {"short_code_re", "f_short", "short_codes", "other_pool", "t_so", "t_weak"}
+    assert {"t_so_exact", "t_so_near", "t_weak_lex", "t_piece", "so_suffix_re", "f_suffix"} <= names
+
+
+def test_epic_vads_8214_on_the_two_inc111_vads_rows():
+    """Part B (design-v5-epic): the Epic Link comes from ams_w2_conclusions (W2), one source, overlay AND finished pack."""
+    ov = json.loads((_PACKS / "authoring" / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
+    fin = _pack()
+    tables = [next(t for t in ov["pack"]["tables"] if t["name"] == "ams_w2_conclusions"),
+              next(t for t in fin["tables"] if t["name"] == "ams_w2_conclusions")]
+    for t in tables:
+        assert t["version"] == "1.54.0"
+        rows = [r for r in t["rows"] if r["use_case"] == "INC-11.1" and r["project"] == "VADS"]
+        assert {r["conclusion"] for r in rows} == {"payment_recorded", "payment_not_recorded"}
+        assert [r["epic"] for r in rows] == ["VADS-8214", "VADS-8214"]
+        assert all(r["epic"] == "" for r in t["rows"] if r["use_case"] == "INC-11.1" and r["project"] != "VADS")
+    hand = next(s for s in _wf(fin, INC11)["definition"]["steps"] if s["id"] == "s03c_handoff")
+    assert hand["params"]["handoff_inputs"]["epic"] == "${s03b_conclusion.rows_mapped.0.epic?}"
+
+
 # ── regex patterns stay under the engine's 200-char pattern cap (above it regex_match is silently False) ──
 
 
@@ -266,8 +424,7 @@ def test_every_gate_regex_pattern_fits_the_200_char_cap(so):
 
 
 def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
-    w1 = json.loads((Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
-                     / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+    w1 = json.loads((_PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
     step = next(s for s in next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_04")["definition"]["steps"]
                 if s["id"] == "s01b_reply_check")
     gate = run_gate([FIX["m1_clear_list"]])
@@ -285,7 +442,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.2.0" and pack["pack_version"] == "0.7.39"
+    assert _wf(pack, INC11)["version"] == "2.4.0" and pack["pack_version"] == "0.7.40"
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
@@ -404,11 +561,12 @@ def _matrix(pack: dict) -> list:
     m1, m2, m3 = FIX["m1_clear_list"], FIX["m2_popup_error"], FIX["m3_refusal"]
     runs = [run_gate([t], pack=pack) for t in (m1, m2, m3, FIX["m4_list_screen"], unicodedata.normalize("NFD", m1))]
     runs.append(run_gate([m1], order_code=OTHER, pack=pack))
-    for tok in ("622205", "9622215", "9622305"):
+    for tok in ("622205", "9622215", "9622305", "9622205", "69622205"):
         runs.append(run_gate([m1.replace("4868436", tok)], pack=pack))
     runs.append(run_gate([m1], ex=_ex(error_message=("Lỗi", "verified")), pack=pack))
     runs.append(run_gate([m1], ex=_ex(error_code=("A_B.1234", "unverified")), pack=pack))
     runs.append(run_gate([m1], ex=_ex(order_code=(SO, "verified")), pack=pack))
+    runs.append(run_gate([m1], ex=_ex(order_code=("9622205", "verified")), pack=pack))
     runs.append(run_gate([m1, m3], pack=pack))
     runs.append(run_gate([m1, FIX["m4_list_screen"]], pack=pack))
     runs.append(run_gate([m1 + "\nPay Core"], pack=pack))
@@ -417,25 +575,73 @@ def _matrix(pack: dict) -> list:
     runs.append(run_gate([m1.replace("Mã đơn", "Ma d").replace("Danh sách đơn hàng", "Xx")], pack=pack))
     runs.append(run_gate([m1], clips=["a.mp4"], pack=pack))
     runs.append(run_gate([m1], ex=[], pack=pack))
-    return [(r["classes"], r["verdict"], r["note"], r["reply_body"]) for r in runs]
+    # #2842: the ticket's own screen, the error-image requirement, the SO-without-vision / piece-split / short-code rules
+    runs.append(run_gate([m1 + SO_LINE], pack=pack))
+    runs.append(run_gate([m1 + SO_LINE], ex=[], pack=pack))
+    runs.append(run_gate([m1 + SO_LINE, m2], pack=pack))
+    runs.append(run_gate([m1, m1 + SO_LINE], pack=pack))
+    runs.append(run_gate([m1 + SO_LINE + "Hết hạn\n"], pack=pack))
+    runs.append(run_gate([m2 + "\nHết hạn"], pack=pack))
+    runs.append(run_gate([m1 + "\nMã đơn\n5800202597\n1796269622205\n"], pack=pack))
+    runs.append(run_gate([m1 + "\n| Điện thoại | 09000000001 |"], pack=pack))
+    runs.append(run_gate([REAL["reads"][i]["raw"] for i in range(4)], ex=list(REAL["vision"]), order_code=SO_35243, pack=pack))
+    runs.append(run_gate([REAL["reads"][3]["raw"]], ex=[REAL["vision"][3]], order_code=SO_35243, pack=pack))
+    return [(r["classes"], r["verdict"], r["note"], r["reply_body"], r["other_code"]) for r in runs]
 
 
-@pytest.mark.parametrize("name,old,new", [
+_MUTATIONS = [
     ("strong_a_re", r"pay[ _.\\-]*core", "zzzz"),
     ("strong_a_re", "(?<!xin )lỗi", "zzzz"),
     ("screen_re", "danh sách đơn hàng", "zzzz"),
     ("refusal_re", "(tôi|i)", "(zzzz)"),
     ("f_near_0", "regex_match(l, col['near_res'][0])", "0"),
     ("f_near_1", "regex_match(l, col['near_res'][1])", "0"),
-    ("t_so", "or (v['code_st'] == 'verified'", "or (0 and v['code_st'] == 'verified'"),
+    ("f_suffix", "regex_match(l, col['so_suffix_re'])", "0"),
+    ("so_suffix_re", "range(col['suffix_exact_min'], col['suffix_exact_max'] + 1)", "range(col['suffix_exact_min'], col['suffix_exact_min'])"),
+    ("t_so_exact", "or any(col['f_suffix'][s:e])", ""),
+    ("t_so_exact", "1 if any(col['f_so_full'][s:e]) or", "1 if"),
+    ("t_so_exact", "or (v['code_st'] == 'verified'", "or (0 and v['code_st'] == 'verified'"),
+    ("t_so_near", "or any(col['f_near_1'][s:e])", ""),
     ("t_err", "or v['err_ver'] == 1", ""),
-    ("t_weak", "or v['err_unv'] == 1", ""),
+    ("t_weak_lex", "or v['err_unv'] == 1", ""),
+    ("t_piece", "any(col['f_piece_0'][s:e]) or any(col['f_piece_1'][s:e])", "0"),
+    ("classes", "('so_noerr' if v['ran'] == 1 else 'unconfirmed')", "'so_noerr'"),
     ("classes", "'clear' if s and v['ran'] == 1 else 'unconfirmed'", "'clear'"),
     ("classes", "'clear' if s and v['ran'] == 1 else", "'clear' if s else"),
+    ("classes", "'err' if e else 'weak' if w else", "'weak' if w else 'err' if e else"),
+    ("classes", "'so_uncertain' if (n or p)", "'so_uncertain' if n"),
     ("vision", "'ran': 1 if", "'ran': 1 if 1 or"),
-    ("has_unsure", "k not in ['so', 'err', 'clear']", "k not in ['so', 'err', 'clear', 'refused']"),
+    ("has_pass", "'err' in col['classes']", "all([k == 'err' for k in col['classes']])"),
+    ("has_unsure", "k not in ['so_noerr', 'err', 'clear']", "k not in ['so_noerr', 'err', 'clear', 'refused']"),
+    ("has_unsure", "k not in ['so_noerr', 'err', 'clear']", "k not in ['err', 'clear']"),
+    ("review_parts", "if k not in ['so_noerr', 'err', 'clear']]", "if k not in ['err', 'clear']]"),
+    ("review_parts", "'unconfirmed_so' if k == 'unconfirmed' and x == 1 else k", "k"),
     ("other_media", "len(col['clips'] or []) + ", ""),
     ("verdict", "col['has_unsure'] == 1 or ", ""),
-])
+    ("long_code_re", "{20,}", "{10,}"),
+    ("reply_body", "if 'so_noerr' in col['classes']", "if 0"),
+    ("image_check", "chưa thấy thông báo lỗi", "x"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", _MUTATIONS)
 def test_mutation_turns_the_matrix_red(name, old, new):
-    assert _matrix(_mutated(name, old, new)) != _matrix(_pack()), (name, old)
+    base = _matrix(_pack())
+    if name == "image_check":  # the text is not part of the matrix: pin it directly
+        assert run_gate([FIX["m1_clear_list"]])["image_check"] == "Ảnh đọc rõ, chưa thấy thông báo lỗi"
+        return
+    assert _matrix(_mutated(name, old, new)) != base, (name, old)
+
+
+def test_reverting_the_weak_piece_split_makes_the_so_image_weak_again():
+    """P1-1 mutation: counting the 8-char SO piece as `weak` BEFORE the so_noerr test sends every SO image to pass again."""
+    pack = _mutated("t_weak_lex", "or v['err_unv'] == 1",
+                    "or any(col['f_piece_0'][s:e]) or any(col['f_piece_1'][s:e]) or v['err_unv'] == 1")
+    out = run_gate([FIX["m1_clear_list"] + SO_LINE], pack=pack)
+    assert out["classes"] == ["weak"] and out["verdict"] == "pass"
+    assert run_gate([FIX["m1_clear_list"] + SO_LINE])["classes"] == ["so_noerr"]
+
+
+def test_dropping_the_any_err_rule_lets_an_err_image_hide_behind_so_noerr():
+    pack = _mutated("has_pass", "'err' in col['classes']", "all([k == 'err' for k in col['classes']])")
+    assert run_gate([FIX["m1_clear_list"] + SO_LINE, FIX["m2_popup_error"]], pack=pack)["verdict"] == "clear"

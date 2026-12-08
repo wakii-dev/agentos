@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2842 (2026-12-08, VADS-35243 run_9b3bcbba19aa488c): pack 0.7.40 — INC-11.1 2.4.0 + ams_w2_conclusions 1.54.0 (2.3.0 trên CI là bản publish tay lại của 2.2.0). Chủ dự án chốt «bắt buộc có hình ảnh báo lỗi»: ảnh đúng đơn của ticket mà không có thông báo lỗi (màn RSA «7566770 Hoàn tất», vision đọc xong, trường lỗi rỗng) KHÔNG còn là bằng chứng để tra RSA ⇒ so_noerr; chỉ ảnh có thông báo lỗi (err) mới tra RSA. s00d_image_gate: cờ độc lập thay cho «so trước, err sau, trúng đầu thắng» — thứ tự lớp: unread ⇒ refused ⇒ err ⇒ weak (chữ cảnh báo / vision lỗi chưa xác nhận) ⇒ so_noerr (mã đơn đúng: cả mã, hoặc token đúng 7–9 số cuối, hoặc vision xác nhận; có kết quả vision) ⇒ so_uncertain (chỉ gần mã đơn: Hamming 1 hoặc mảnh 8 ký tự ⇒ tra RSA kèm ghi chú) ⇒ clear | unconfirmed; mảnh 8 ký tự tách khỏi weak (t_piece) để ảnh có mã đơn không bị coi là weak; không có kết quả vision ⇒ không bao giờ so_noerr; has_pass = có ảnh err; bỏ mã ngắn 7 số khỏi «Ảnh đang là đơn …» (B1 «3758213»), other_code chỉ nhận đúng một dãy ≥ 20 số (không trích số điện thoại); so_noerr ⇒ câu «Ảnh đính kèm đúng đơn <SO> nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi …». ams_w2_conclusions 1.54.0: epic VADS-8214 («1.5.24.VR. Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"») cho hai hàng INC-11.1 / VADS (payment_recorded, payment_not_recorded) — W2 viết Epic Link khi bàn giao W1-02; bảng W1 ams_use_case_fields và monitor_only không đổi.",
     "#2795 (2026-12-08): pack 0.7.38 — INC-06.1 2.9.0: «Lịch sử book NVC» (đơn đã đặt lại NVC, tối đa 5 lần gần nhất / đơn; aegis !503 plannings + lc-shipment-read theo planningId).",
     "#2700 (2026-12-08): pack 0.7.37 — INC-11.1 2.2.0: không còn lấy tên tệp làm bằng chứng. Mỗi ảnh đính kèm được đọc bằng đường đọc ảnh của INC-03.1 (OCR từng dòng + vision); ảnh có thông báo lỗi hoặc mã đơn của ticket ⇒ tra RSA như cũ; ảnh đọc rõ (màn danh sách đơn RSA) mà không có thông báo lỗi và không có mã đơn của ticket ⇒ không tra RSA, WF-W1-04 nhờ Requester gửi «hình ảnh báo lỗi»; mọi trường hợp chưa chắc ⇒ tra RSA như cũ kèm ghi chú «xem lại ảnh đính kèm» cho Monitor (VADS-35171).",
     "#2791 (2026-12-08): pack 0.7.36 — INC-06.1 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1», giữ «nhờ team Shipment …» (góp ý vận hành TADS-68356); chữ «hãng» → «NVC»; ams_delivery_status_phase 1.2.0 + Xanh SM CANCELLED (TADS-68435 «chưa đọc được trạng thái» dù NVC trả CANCELLED).",
@@ -679,7 +680,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.39",
+  "pack_version": "0.7.40",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1896,7 +1897,7 @@
         {
           "assignee": "",
           "conclusion": "payment_recorded",
-          "epic": "",
+          "epic": "VADS-8214",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -1911,7 +1912,7 @@
         {
           "assignee": "",
           "conclusion": "payment_not_recorded",
-          "epic": "",
+          "epic": "VADS-8214",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -2149,7 +2150,7 @@
           "use_case": "SR-03.1"
         }
       ],
-      "version": "1.53.0"
+      "version": "1.54.0"
     },
     {
       "columns": [
@@ -16768,11 +16769,15 @@
                 },
                 {
                   "as": "long_code_re",
-                  "expr": "'(?<!\\\\d)\\\\d{10,}(?!\\\\d)'"
+                  "expr": "'(?<!\\\\d)\\\\d{20,}(?!\\\\d)'"
                 },
                 {
-                  "as": "short_code_re",
-                  "expr": "'(?<!\\\\d)\\\\d{7}(?!\\\\d)'"
+                  "as": "suffix_exact_min",
+                  "expr": "7"
+                },
+                {
+                  "as": "suffix_exact_max",
+                  "expr": "9"
                 },
                 {
                   "as": "separators",
@@ -16809,6 +16814,10 @@
                 {
                   "as": "near_res",
                   "expr": "['(?<!\\\\w)(?:' + join_text([col['so_digits'][-n:][:i] + '\\\\d' + col['so_digits'][-n:][i + 1:] for i in range(n)], '|') + ')(?!\\\\w)' for n in range(col['suffix_min'], col['suffix_max'] + 1) if len(col['so_digits']) >= n]"
+                },
+                {
+                  "as": "so_suffix_re",
+                  "expr": "'(?<!\\\\w)(?:' + join_text([col['so_digits'][-n:] for n in range(col['suffix_exact_min'], col['suffix_exact_max'] + 1) if len(col['so_digits']) >= n], '|') + ')(?!\\\\w)' if len(col['so_digits']) >= col['suffix_exact_min'] else ''"
                 },
                 {
                   "as": "cap",
@@ -16875,6 +16884,10 @@
                   "expr": "[1 if len(col['near_res']) > 3 and regex_match(l, col['near_res'][3]) else 0 for l in col['flat']]"
                 },
                 {
+                  "as": "f_suffix",
+                  "expr": "[1 if col['so_suffix_re'] != '' and regex_match(l, col['so_suffix_re']) else 0 for l in col['flat']]"
+                },
+                {
                   "as": "f_err_a",
                   "expr": "[1 if regex_match(l, col['strong_a_re']) else 0 for l in col['flat']]"
                 },
@@ -16911,10 +16924,6 @@
                   "expr": "[regex_extract(l, col['long_code_re']) for l in col['flat']]"
                 },
                 {
-                  "as": "f_short",
-                  "expr": "[regex_extract(l, col['short_code_re']) for l in col['flat']]"
-                },
-                {
                   "as": "t_unread",
                   "expr": "[1 if b == 1 or not regex_match(join_text(p, ''), col['content_re']) or (not_null(v['edge']) and v['edge'] < col['min_long_edge']) else 0 for b, p, v in zip(col['big'], col['parts'], col['vision'])]"
                 },
@@ -16923,16 +16932,24 @@
                   "expr": "[1 if n > 0 and regex_match(col['flat'][s], col['refusal_re']) and not any(col['f_table'][s:e]) else 0 for s, e, n in zip(col['starts'], col['ends'], col['counts'])]"
                 },
                 {
-                  "as": "t_so",
-                  "expr": "[1 if any(col['f_so_full'][s:e]) or any(col['f_near_0'][s:e]) or any(col['f_near_1'][s:e]) or any(col['f_near_2'][s:e]) or any(col['f_near_3'][s:e]) or (v['code_st'] == 'verified' and col['so_compact'] != '' and upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], '')) == col['so_compact']) else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
+                  "as": "t_so_exact",
+                  "expr": "[1 if any(col['f_so_full'][s:e]) or any(col['f_suffix'][s:e]) or (v['code_st'] == 'verified' and col['so_compact'] != '' and (vc == col['so_compact'] or (len(vc) >= col['suffix_exact_min'] and len(vc) <= col['suffix_exact_max'] and regex_match(vc, '^[0-9]+$') and col['so_digits'][-len(vc):] == vc))) else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision']) for vc in [upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], ''))]]"
+                },
+                {
+                  "as": "t_so_near",
+                  "expr": "[1 if any(col['f_near_0'][s:e]) or any(col['f_near_1'][s:e]) or any(col['f_near_2'][s:e]) or any(col['f_near_3'][s:e]) else 0 for s, e in zip(col['starts'], col['ends'])]"
                 },
                 {
                   "as": "t_err",
                   "expr": "[1 if any(col['f_err_a'][s:e]) or any(col['f_err_b'][s:e]) or v['err_ver'] == 1 else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
                 },
                 {
-                  "as": "t_weak",
-                  "expr": "[1 if any(col['f_weak'][s:e]) or any(col['f_piece_0'][s:e]) or any(col['f_piece_1'][s:e]) or v['err_unv'] == 1 else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
+                  "as": "t_weak_lex",
+                  "expr": "[1 if any(col['f_weak'][s:e]) or v['err_unv'] == 1 else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision'])]"
+                },
+                {
+                  "as": "t_piece",
+                  "expr": "[1 if any(col['f_piece_0'][s:e]) or any(col['f_piece_1'][s:e]) else 0 for s, e in zip(col['starts'], col['ends'])]"
                 },
                 {
                   "as": "t_screen",
@@ -16940,7 +16957,7 @@
                 },
                 {
                   "as": "classes",
-                  "expr": "['unread' if a else 'refused' if b else 'so' if c else 'err' if e else 'weak' if w else 'clear' if s and v['ran'] == 1 else 'unconfirmed' for a, b, c, e, w, s, v in zip(col['t_unread'], col['t_refused'], col['t_so'], col['t_err'], col['t_weak'], col['t_screen'], col['vision'])]"
+                  "expr": "['unread' if a else 'refused' if b else 'err' if e else 'weak' if w else ('so_noerr' if v['ran'] == 1 else 'unconfirmed') if x else 'so_uncertain' if (n or p) else 'clear' if s and v['ran'] == 1 else 'unconfirmed' for a, b, e, w, x, n, p, s, v in zip(col['t_unread'], col['t_refused'], col['t_err'], col['t_weak_lex'], col['t_so_exact'], col['t_so_near'], col['t_piece'], col['t_screen'], col['vision'])]"
                 },
                 {
                   "as": "ticket_text",
@@ -16959,16 +16976,8 @@
                   "expr": "[c for k, s, e in zip(col['classes'], col['starts'], col['ends']) if k == 'clear' for c in col['f_long'][s:e] if c != '']"
                 },
                 {
-                  "as": "short_codes",
-                  "expr": "[c for k, s, e in zip(col['classes'], col['starts'], col['ends']) if k == 'clear' for c in col['f_short'][s:e] if c != '']"
-                },
-                {
-                  "as": "other_pool",
-                  "expr": "col['long_codes'] if len(col['long_codes']) > 0 else col['short_codes']"
-                },
-                {
                   "as": "other_distinct",
-                  "expr": "[c for i, c in enumerate(col['other_pool']) if c not in col['other_pool'][:i]]"
+                  "expr": "[c for i, c in enumerate(col['long_codes']) if c not in col['long_codes'][:i]]"
                 },
                 {
                   "as": "other_code",
@@ -16988,11 +16997,11 @@
                 },
                 {
                   "as": "has_pass",
-                  "expr": "1 if 'so' in col['classes'] or 'err' in col['classes'] else 0"
+                  "expr": "1 if 'err' in col['classes'] else 0"
                 },
                 {
                   "as": "has_unsure",
-                  "expr": "1 if len([k for k in col['classes'] if k not in ['so', 'err', 'clear']]) > 0 else 0"
+                  "expr": "1 if len([k for k in col['classes'] if k not in ['so_noerr', 'err', 'clear']]) > 0 else 0"
                 },
                 {
                   "as": "verdict",
@@ -17004,15 +17013,15 @@
                 },
                 {
                   "as": "why_text",
-                  "expr": "{'unread': 'chưa đọc được chữ trên ảnh', 'refused': 'AI từ chối đọc ảnh', 'weak': 'có chữ giống thông báo lỗi hoặc dãy số gần giống mã đơn', 'unconfirmed': 'chưa nhận ra màn hình'}"
+                  "expr": "{'unread': 'chưa đọc được chữ trên ảnh', 'refused': 'AI từ chối đọc ảnh', 'weak': 'có chữ giống thông báo lỗi', 'so_uncertain': 'có dãy số gần giống mã đơn của ticket', 'unconfirmed': 'chưa nhận ra màn hình', 'unconfirmed_so': 'ảnh có mã đơn nhưng chưa đọc chắc'}"
                 },
                 {
                   "as": "class_labels",
-                  "expr": "{'so': 'có mã đơn của ticket', 'err': 'có thông báo lỗi', 'clear': 'đọc rõ, không có thông báo lỗi', 'unread': 'chưa đọc được', 'refused': 'AI từ chối đọc', 'weak': 'chữ giống lỗi hoặc dãy số gần mã đơn', 'unconfirmed': 'chưa nhận ra màn hình'}"
+                  "expr": "{'so_noerr': 'có mã đơn của ticket, chưa thấy thông báo lỗi', 'err': 'có thông báo lỗi', 'clear': 'đọc rõ, không có thông báo lỗi', 'unread': 'chưa đọc được', 'refused': 'AI từ chối đọc', 'weak': 'chữ giống thông báo lỗi', 'so_uncertain': 'dãy số gần mã đơn', 'unconfirmed': 'chưa nhận ra màn hình'}"
                 },
                 {
                   "as": "review_parts",
-                  "expr": "[c['file'] + ': ' + map_value(k, col['why_text'], k) for c, k in zip(col['cap'], col['classes']) if k not in ['so', 'err', 'clear']] + col['not_read_files'] + [cell_text(x) + ': chưa xem được clip' for x in (col['clips'] or [])] + (['ticket có quá nhiều ảnh'] if col['images_over'] == 1 else [])"
+                  "expr": "[c['file'] + ': ' + map_value('unconfirmed_so' if k == 'unconfirmed' and x == 1 else k, col['why_text'], k) for c, k, x in zip(col['cap'], col['classes'], col['t_so_exact']) if k not in ['so_noerr', 'err', 'clear']] + col['not_read_files'] + [cell_text(x) + ': chưa xem được clip' for x in (col['clips'] or [])] + (['ticket có quá nhiều ảnh'] if col['images_over'] == 1 else [])"
                 },
                 {
                   "as": "code_note",
@@ -17028,7 +17037,7 @@
                 },
                 {
                   "as": "image_check",
-                  "expr": "map_value(col['verdict'], {'clear': 'Ảnh đọc rõ, không có thông báo lỗi và không có mã đơn của ticket', 'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')"
+                  "expr": "map_value(col['verdict'], {'clear': 'Ảnh đọc rõ, chưa thấy thông báo lỗi', 'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')"
                 },
                 {
                   "as": "who",
@@ -17040,7 +17049,7 @@
                 },
                 {
                   "as": "reply_body",
-                  "expr": "col['greeting'] + ' Ảnh đính kèm chưa thấy thông báo lỗi của đơn ' + cell_text(col['order_code']) + '. Nhờ anh/chị gửi hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán).' + ((' Ảnh đang là đơn ' + col['other_code'] + '.') if col['other_code'] != '' else '')"
+                  "expr": "col['greeting'] + (' Ảnh đính kèm đúng đơn ' + cell_text(col['order_code']) + ' nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán).' if 'so_noerr' in col['classes'] else ' Ảnh đính kèm chưa thấy thông báo lỗi của đơn ' + cell_text(col['order_code']) + '. Nhờ anh/chị gửi hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán).' + ((' Ảnh đang là đơn ' + col['other_code'] + '.') if col['other_code'] != '' else ''))"
                 }
               ]
             },
@@ -17049,7 +17058,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.5",
-            "title": "Cổng ảnh: có thông báo lỗi hoặc mã đơn của ticket thì tra RSA VAC; đọc rõ mà không có thì nhờ Requester gửi hình ảnh báo lỗi",
+            "title": "Cổng ảnh: bắt buộc có hình ảnh báo lỗi. Có thông báo lỗi thì tra RSA VAC; đọc rõ mà chưa thấy thông báo lỗi (kể cả ảnh đúng đơn của ticket) thì nhờ Requester gửi hình ảnh báo lỗi",
             "type": "ai_generated"
           },
           {
@@ -17764,7 +17773,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.4.0"
     },
     {
       "data_classes": [

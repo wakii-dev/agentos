@@ -1,4 +1,4 @@
-"""Offline doubles for the INC-11.1 golden (#2700, wf 2.2.0): the OCR (``read_ref`` document mode) and the
+"""Offline doubles for the INC-11.1 golden (#2700 / #2842, wf 2.4.0): the OCR (``read_ref`` document mode) and the
 vision read (op ``extract``) have no offline stand-in in the fake engine. The pictures are synthetic file
 names; the OCR text of each is a PII-scrubbed real screen (fixtures/ams_2700/ocr_scrubbed.json) or a
 synthetic one, and the vision answer is that entry's ``error_code`` / ``error_message`` / ``order_code``.
@@ -23,7 +23,7 @@ INC11_IMAGES: dict[str, dict] = {
     "popup-loi-pay-core.png": {"text": _SCRUBBED["m2_popup_error"]},
     # the model refuses to read ⇒ unsure (passes, a note for the Monitor)
     "ai-tu-choi.png": {"text": _SCRUBBED["m3_refusal"]},
-    # the screen prints the ticket's order code ⇒ so (passes)
+    # the screen prints the ticket's order code and no error ⇒ so_noerr (blocked: an error image is required, #2842)
     "man-hinh-co-ma-don.png": {"text": "Danh sách đơn hàng\n| Mã phiếu | Mã đơn |\n| 1234567 | VAC-MOCK-1101 |\n"
                                        "Tổng 1 đơn < 1 > 10 / trang\nKhách hàng Khach Mau (đã ẩn)\n"
                                        "Trạng thái Hoàn tất Đã thu 500.000đ"},
