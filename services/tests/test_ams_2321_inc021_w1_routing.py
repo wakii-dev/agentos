@@ -61,7 +61,7 @@ def _rules() -> list:
 
 def test_the_keyword_rows_are_exactly_the_five_ad14_rows_and_fads_only():
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_use_case_keywords")
-    assert table["version"] == "1.40.3"
+    assert table["version"] == "1.41.0"
     assert [r for r in table["rows"] if r["use_case"] == UC] == AD14
     assert {r["project"] for r in table["rows"] if r["use_case"] == UC} == {"FADS"}
 
@@ -103,7 +103,7 @@ def test_the_rows_are_red_when_removed():
 def test_the_dispatcher_may_hand_over_to_inc021_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.104.5"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w101["version"] == "1.105.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))

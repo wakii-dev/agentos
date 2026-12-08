@@ -300,14 +300,16 @@ def _sr13(check_id: str) -> dict:
                if (r["use_case"], r["project"], r["conclusion"]) == ("SR-13.1", "TADS", check_id))
     return _derive(_uc_step(W2, "wf_ams_sr_13_1", "s05_text"), [{
         "assignee_row": row.get("assignee", ""), "check_id": check_id, "lines": count["lines"],
-        "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
+        "ticket_assignee": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
         "msg_count": count["msg_count"], "need_text": "Ticket chưa có SĐT khách",
         "pl_row": row["pl"], "reply_cause_row": row["requester_reply_cause"],
         "reply_result_row": row["requester_reply_result"], "sources": count["sources"],
-        "status_counts": count.get("status_counts", ""),
+        "channels": count["channels_text"], "failed_count": count["failed_count"],  # #2762 2.4.0: plain wording
         # #2627 2.3.0: epic of the row + messages dropped outside the window / epic + số tin bị loại
         "epic_row": row.get("epic", ""), "excluded_count": count.get("excluded_count", 0),
         "unchecked_count": count.get("unchecked_count", 0),
+        # #2762 2.4.0: the window in words + the «several messages in a short time» remark
+        "window_text": count["window_text"], "burst_note": count["burst_note"],
         "window_label": count["window_label"]}])[0] | {"_count": count}
 
 
@@ -462,13 +464,12 @@ def test_inc_08_1_three_orders_of_one_conclusion_state_the_cause_once():
     assert out["ticket_note"].count(_reason(row["requester_reply_cause"])) == 1
 
 
-def test_sr_13_1_system_sent_note_counts_the_messages_by_status():
+def test_sr_13_1_system_sent_note_names_the_real_channels_and_only_the_failed_ones():
     out = _sr13("system_sent")
     assert "2026-11-20 10:01 SMS từ PTT (đã tới máy khách)" in out["reply_result"]  # unchanged
-    assert out["ticket_note"] == (
-        "Tra log PTT: khung 2026-11-20 09:30 – 2026-11-20 10:30 (giờ VN) có 3 tin SMS / ZNS / OTP hệ "
-        "thống đã gửi tới số khách (nguồn gửi: PTT): 2 đã tới máy khách, 1 gửi lỗi; chi tiết ở ảnh "
-        "đính kèm.")
+    assert out["ticket_note"] == (  # #2762 2.4.0: natural wording; 1 of 3 failed ⇒ only 2 received, no remark
+        "Em đã kiểm tra log gửi tin từ 09:30 đến 10:30 ngày 20/11/2026: hệ thống đã gửi 3 tin SMS / ZNS "
+        "tới số của khách, từ PTT (1 tin gửi lỗi). Chi tiết từng tin ở ảnh đính kèm.")
 
 
 def test_sr_13_1_lines_keep_their_text_with_the_shared_status_labels():
@@ -485,7 +486,7 @@ def test_sr_13_1_lines_keep_their_text_with_the_shared_status_labels():
 def test_sr_13_1_need_info_note_says_why_nothing_was_checked():
     out = _sr13("need_info")
     assert out["reply_result"] and out["reply_cause"]
-    assert out["ticket_note"] == "Chưa tra log PTT. Ticket chưa có SĐT khách."
+    assert out["ticket_note"] == "Em chưa kiểm tra được log gửi tin: Ticket chưa có SĐT khách."  # #2762 2.4.0
     assert _sr13("not_sent")["reply_result"] == ""  # not_sent hands no reply
 
 
@@ -623,7 +624,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.1"),
-    (W2, "wf_ams_sr_13_1", "2.3.0"), (W6, "wf_ams_sr_05_1", "1.9.5")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
+    (W2, "wf_ams_sr_13_1", "2.4.0"), (W6, "wf_ams_sr_05_1", "1.9.5")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

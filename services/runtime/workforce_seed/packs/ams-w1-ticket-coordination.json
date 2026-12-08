@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2762 (2026-12-08, chủ chốt OQ-I): ams_use_case_keywords 1.41.0 thêm 1 dòng SR-13.1 (trọng số 1): ticket nêu noti / notification / thông báo đẩy / thông báo trên app / «nhận push» tự vào SR-13.1 (trước đây chỉ khớp SMS / ZNS / OTP); «push đơn / lại / lên / code» không khớp. Chỉ thêm dòng, không đổi logic W1; W1-01 1.105.0.",
+    "#2762 (SR-13.1, chủ dự án chốt 2026-12-07): W1-01 1.105.0, ams_use_case_fields 1.46.0 (ci 87e19bd7e có W1-01 1.104.5, fields 1.45.0, keywords 1.40.3) — thêm dòng TADS · SR-13.1 (pl/epic/assignee rỗng, monitor_only true, monitor_ams_required false), như VADS · INC-11.1 / VADS · SR-14.1. Trước đó SR-13.1 có route mà không có dòng ⇒ W1-01 gửi W1-02 lượt PL thường với PL rỗng («chưa có cấu hình PL/Epic»), không phải lượt chỉ gắn Monitor. PL2.2 / PL2.3 + epic TADS-2424 + Assignee gắn sau kết luận bởi wf_ams_sr_13_1 2.4.0 (ams_w2_conclusions 1.52.0). VADS giữ như cũ (không dòng). Số 1.105.0 / 1.46.0 / keywords 1.41.0 đứng sau 1.104.5 / 1.45.0 / 1.40.3 của ci.",
     "#2757 (SR-09.1 Phân quyền IAM, spec ams-sr-09-1 Stage 1 lane B, theo sheet AMS bước 2.1): W1-01 1.104.5 (trên ci 1.104.3) — ba bảng đổi, chỉ dữ liệu, không đổi bước nào. ams_required_fields 1.17.2 (trên ci 1.17.1) bỏ bốn dòng cũ của SR-09.1 (target_user, requested_role, approval_confirmation, requested_scope: pattern rỗng, chỉ khớp khi bộ trích điền sẵn) và thêm năm dòng theo sheet, đòi đủ cả năm: system (link http/https HOẶC ảnh; một dòng không diễn đạt được «chữ HOẶC ảnh đính kèm» vì skill kiểm chỉ đọc ảnh ở dòng source image_attachment và các dòng cùng use case đòi đủ, nên dòng này đọc chữ: URL, tên tệp ảnh chèn trong mô tả, hoặc nhắc tới ảnh / clip), inside_code (mã Inside 4–6 chữ số đi sau nhãn inside / user / nv / nhân viên / mã nv, để không nhầm mã chức danh), email (đuôi @fpt.com), job_title (chức danh kèm mã 5 số hoặc «chức danh: …»), purpose (có từ nêu mục đích / lý do). ams_use_case_keywords 1.40.3 (trên ci 1.40.1) viết lại bốn dòng SR-09.1 theo chữ không dấu (phân quyền, check / kiểm tra quyền, IAM; mẫu viết dạng lớp ký tự [aâ] để khớp cả ticket có dấu lẫn không dấu vì skill chỉ gập dấu khi cả ticket không dấu). ams_use_case_fields 1.45.0 (trên ci 1.44.0) thêm ba dòng SR-09.1 (TADS PL2.1 / TADS-2521, FADS PL8. Hệ thống khác / FADS-815, VADS Vaccine / VADS-604; assignee = monitor, monitor_only true như SR-04.2: lượt quét đầu chỉ gắn Monitor, PL / Epic / Assignee ghi một lần lúc kết luận). ams_use_case_routes không đổi. W1-02 1.62.1 (trên ci 1.62.0): chỉ nâng version vì W1-02 đọc ba bảng PL. Bảng PL 8.ICT: ams_assignee_by_pl 1.7.0 (trên ci 1.6.0), ams_pl_tenant 1.2.0, ams_pl_chain 1.2.0 (trên ci 1.1.0), thêm dòng FADS · «8.ICT - Hệ thống khác» (assignee rỗng).",
     "#2583 bổ sung OQ-9 (owner 08/12): ams_use_case_keywords 1.40.1, W1-01 1.104.3 — vé «nộp tiền» (FADS-51242/51426 bắt «mã GD NCC») KHÔNG được vào SR-12.1: 5 luật SR-12.1 thêm none_of «nộp tiền» ⇒ vé nộp-tiền-thật rơi về «—»/hoà cho AMS chọn, không vào UC nào khác.",
     "#2583 (2026-12-08, spec ams-w1-01-keyword-fix nháp 7c, review !1163): ams_use_case_keywords 1.40.0 (trên ci 1.39.0/#2806), W1-01 1.104.2 (trên ci 1.104.1/#2814) — siết từ khoá theo spec: xoá luật «nộp tiền ngân hàng» INC-12.2/12.4 (OQ-9), «hoàn tất đơn» hạ 0.25 cho INC-07.1/08.1/14.1 (OQ-3), chặn các luật 0.25 lộ (SR-04.1, INC-02.1 «Web/App FPT Shop», INC-01.1 «thẻ»/«voucher», SR-09.1 «role», SR-17.1 «shop»+khu-vực), UC mới INC-04.1/04.2/06.1/14.1, «đẩy LSTC lên» → SR-11.1, INC-18.1 combo RSA/POS; giữ dòng SR-18.1 «gỡ…khỏi» mới của #2806 (VADS-35223) và INC-02.3 product_ref của #2814. Sửa 5 pattern «A|(?i)B» chết trong re. Chi tiết: docs/specs/ams-w1-01-keyword-fix.html.",
@@ -2254,6 +2256,15 @@
           "project": ""
         },
         {
+          "use_case": "SR-13.1",
+          "all_of": [
+            "(?i)(?<![a-z0-9])(noti|notification|thông\\s+báo\\s+đẩy|push\\s+(thông\\s+báo|app)|app\\s+push|(nhận|thấy|có)\\s+push(?!\\s+(đơn|lại|lên|code))|thông\\s+báo\\s+(trên\\s+|của\\s+)?(app|ứng\\s+dụng))(?![a-z0-9])"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)thiếu\\ phiếu\\ thu"
@@ -3103,7 +3114,9 @@
           "all_of": [
             "(?i)ph[aâ]n\\ quy[eề]n"
           ],
-          "none_of": ["(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
           "weight": 3,
           "project": ""
         },
@@ -3112,7 +3125,9 @@
           "all_of": [
             "(?i)(?:check|ki[eể]m\\ tra)\\ (?:l[aạ]i\\ )?quy[eề]n"
           ],
-          "none_of": ["(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
           "weight": 3,
           "project": ""
         },
@@ -3122,7 +3137,9 @@
             "(?i)ph[aâ]n\\s*quy[eề]n|c[aấ]p\\s*quy[eề]n|quy[eề]n\\s+truy\\s*c[aậ]p",
             "(?i)\\bIAM\\b"
           ],
-          "none_of": ["(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
           "weight": 3,
           "project": ""
         },
@@ -3131,7 +3148,9 @@
           "all_of": [
             "(?i)permission"
           ],
-          "none_of": ["(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"],
+          "none_of": [
+            "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
+          ],
           "weight": 0.25,
           "project": ""
         },
@@ -4292,7 +4311,7 @@
           "project": "TADS"
         }
       ],
-      "version": "1.40.3"
+      "version": "1.41.0"
     },
     {
       "columns": [
@@ -4860,9 +4879,18 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-13.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.45.0"
+      "version": "1.46.0"
     },
     {
       "columns": [
@@ -8349,7 +8377,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.104.5"
+      "version": "1.105.0"
     },
     {
       "data_classes": [
