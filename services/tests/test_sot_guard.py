@@ -128,6 +128,9 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     # serving platform's config surface.
     "/services/runtime/ai/eval/kb_faq_golden_build.py",
     "/services/runtime/ai/eval/kb_faq_golden_run.py",
+    # Cowork App Center config home (#2747), in ``is_config_file`` (``*config.py``) too; the
+    # omission here blocked conformance-gate on the 2026-12-08 prod release (#2856, #2857).
+    "/services/api/cowork_appcenter_config.py",
 )
 
 # Real attribute access on the os env API (``os.environ`` / ``os.getenv`` /
