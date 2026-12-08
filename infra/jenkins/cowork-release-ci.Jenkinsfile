@@ -256,6 +256,8 @@ pipeline {
                 "COWORK_APPCENTER_URL=${params.COWORK_APPCENTER_URL}",
                 // Fixed, not a parameter (R-16b): the ci build can only go to the ci app.
                 'COWORK_APPCENTER_APP_ID=3a2519c9-0ff2-5a27-3e5d-5dcce22dd304',
+                // #2828: the same file is also registered for the ICT app of this channel (fixed, not a parameter).
+                'COWORK_APPCENTER_EXTRA_APP_IDS=3a256610-acb1-5f3f-14d0-2a0551250b99',
                 "COWORK_APPCENTER_OS_ID=${params.COWORK_APPCENTER_OS_ID}",
                 "COWORK_RELEASE_NOTES=${params.COWORK_RELEASE_NOTES}",
                 "COWORK_APPCENTER_FORCE=${params.COWORK_APPCENTER_FORCE}",

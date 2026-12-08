@@ -14,6 +14,8 @@
 #   BUILD_NUMBER              Jenkins build number = VersionCode (integer)
 #   COWORK_RELEASE_NOTES      optional, default "RAI Cowork <version> (<7-char commit>)"
 #   COWORK_APPCENTER_FORCE    0 (default) | 1  -> IsForce / isForce / isShowPopup / isShowHeader
+#   COWORK_APPCENTER_EXTRA_APP_IDS  optional, comma-separated AppIds that get THE SAME uploaded file registered too
+#                             (#2828: the ICT app next to the Long Chau one). Empty = only COWORK_APPCENTER_APP_ID.
 #   COWORK_APPCENTER_ARTIFACT macos (default) = rai-cowork-<version>-aarch64.dmg (jobs cowork-release-{ci,prod})
 #                             ios = rai-cowork-<version>-ios.ipa (jobs cowork-release-{ci,prod}-ios, #2710)
 #                             android = rai-cowork-<version>-android.apk (jobs cowork-release-{ci,prod}-android,
@@ -33,7 +35,13 @@
 #   3 POST <base>/api/v1/version  multipart File(.dmg|.exe) ReleaseNotes VersionName VersionCode OsId AppId IsForce -> {id}
 # Both modes:
 #   4 PUT  <base>/api/v1/version/status/<id>  {"isForce","isShowPopup","isShowHeader"}
-# Calls 3 and 4 are never retried (a retried POST would register a duplicate version).
+# Each extra AppId (after the main 4 succeeded), with the path of the file already stored:
+#   (file mode) 5 GET <base>/api/v1/link/dowload/<main id> -> {url}  pre-signed download URL (masked like `link`);
+#               PathFileS3 = its object key (bucket segment of a path-style URL dropped); a `pathFileS3` in the
+#               answer of 3 is used instead when present
+#   3x POST <base>/api/v2/version  multipart PathFileS3=<that path> ... AppId=<extra> -> {id}
+#   4x PUT  <base>/api/v1/version/status/<extra id>  (same booleans)
+# Calls 3 and 4 (and 3x, 4x) are never retried (a retried POST would register a duplicate version).
 # The log shows each call's request (method, URL, headers, body) and response (HTTP status, headers, body) (#2742).
 # The pre-signed `link` is a secret: it is only ever handed to curl through a process-substitution config
 # (-K <(...)), never in argv, never in a log (call 1's `link` field and call 2's URL are masked), never in the
@@ -77,6 +85,18 @@ case "$OS_ID" in *[!A-Za-z0-9_-]*) die "appcenter_os_id_unset: COWORK_APPCENTER_
 case "$CODE" in
   ''|*[!0-9]*) die "appcenter_version_invalid: BUILD_NUMBER (VersionCode) must be an integer" ;;
 esac
+EXTRA_IDS=()
+IFS=',' read -r -a _extra <<<"${COWORK_APPCENTER_EXTRA_APP_IDS:-}"
+for x in ${_extra[@]+"${_extra[@]}"}; do
+  x="${x//[[:space:]]/}"
+  [ -n "$x" ] || continue
+  case "$x" in *[!A-Za-z0-9_-]*) die "appcenter_extra_app_id_invalid: COWORK_APPCENTER_EXTRA_APP_IDS entries must match [A-Za-z0-9_-]+" ;; esac
+  [ "$x" != "$APP_ID" ] || die "appcenter_extra_app_id_invalid: $x is COWORK_APPCENTER_APP_ID itself"
+  for y in ${EXTRA_IDS[@]+"${EXTRA_IDS[@]}"}; do
+    [ "$x" != "$y" ] || die "appcenter_extra_app_id_invalid: $x is listed twice"
+  done
+  EXTRA_IDS+=("$x")
+done
 case "$FORCE" in
   0) FORCE_JSON=false ;;
   1) FORCE_JSON=true ;;
@@ -197,6 +217,14 @@ if [ "$PLAN" = 1 ]; then
     say "3 POST <COWORK_APPCENTER_URL>/api/v1/version (File=$UPFILE_NAME as $FILE_TYPE, ReleaseNotes, VersionName, VersionCode, OsId, AppId, IsForce=$FORCE_JSON)"
   fi
   say "4 PUT  <COWORK_APPCENTER_URL>/api/v1/version/status/<id> (isForce, isShowPopup, isShowHeader = $FORCE_JSON)"
+  for x in ${EXTRA_IDS[@]+"${EXTRA_IDS[@]}"}; do
+    say "extra app id $x: the same stored file, registered again"
+    if [ "$UPLOAD_MODE" = file ]; then
+      say "  5 GET  <COWORK_APPCENTER_URL>/api/v1/link/dowload/<id> -> PathFileS3 = object key of its url (url not printed)"
+    fi
+    say "  3 POST <COWORK_APPCENTER_URL>/api/v2/version (PathFileS3 of the main version, ReleaseNotes, VersionName, VersionCode, OsId, AppId=$x, IsForce=$FORCE_JSON)"
+    say "  4 PUT  <COWORK_APPCENTER_URL>/api/v1/version/status/<id> (isForce, isShowPopup, isShowHeader = $FORCE_JSON)"
+  done
   exit 0
 fi
 
@@ -223,15 +251,21 @@ except Exception:
 print("" if v is None else v)' "$1" 2>/dev/null || true
 }
 
-write_evidence() {  # write_evidence <s3 path> <version id> <status_set true|false>
+write_evidence() {  # write_evidence <s3 path> <version id> <status_set true|false>; extras from $WORK/extra.tsv
   mkdir -p "$OUT_DIR"
-  python3 -I -c 'import json,sys,datetime
+  python3 -I -c 'import json,os,sys,datetime
 a = sys.argv
+extra = []
+if os.path.exists(a[12]):
+    for ln in open(a[12]).read().splitlines():
+        app, vid, st = ln.split("\t")
+        extra.append({"app_id": app, "version_id": vid, "status_set": st == "true"})
 json.dump({"version": a[2], "version_code": int(a[3]), "app_id": a[4], "os_id": a[5], "s3_path": a[6],
            "zip": a[7], "zip_sha256": a[8], "version_id": a[9], "status_set": a[10] == "true",
-           "force": a[11] == "true", "at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
+           "force": a[11] == "true", "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+           "extra_registrations": extra},
           open(a[1], "w"), indent=2)' "$OUT_DIR/appcenter-evidence.json" "$VERSION" "$CODE" "$APP_ID" "$OS_ID" \
-    "$1" "$UPFILE_NAME" "$UPFILE_SHA" "$2" "$3" "$FORCE_JSON"
+    "$1" "$UPFILE_NAME" "$UPFILE_SHA" "$2" "$3" "$FORCE_JSON" "$WORK/extra.tsv"
 }
 
 # ── request / response log (#2742) ───────────────────────────────────────────
@@ -278,8 +312,9 @@ show_body() {  # show_body [mask-link]: the response body, the pre-signed link r
 raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 try:
     d = json.loads(raw)
-    if isinstance(d, dict) and "link" in d:
-        d["link"] = "<pre-signed link, not printed>"
+    for k in ("link", "url"):
+        if isinstance(d, dict) and k in d:
+            d[k] = "<pre-signed link, not printed>"
     print(json.dumps(d, ensure_ascii=False))
 except Exception:
     print(re.sub(r"https?://\S+", "<url not printed>", raw))' "$WORK/body"
@@ -349,6 +384,7 @@ call 0 "$BASE/$V_API" --connect-timeout 15 --max-time "$V_TIME" --request POST -
 show_body mask-link
 ok2xx || die "appcenter_version_failed: POST $V_API answered HTTP $HTTP (not retried: check the App Center before running again)"
 [ "$UPLOAD_MODE" = link ] || S3PATH="$(json_field pathFileS3 <"$WORK/body")"
+STORED_PATH="${S3PATH:-}"
 [ -n "${S3PATH:-}" ] || S3PATH="(stored by the App Center: $UPFILE_NAME)"
 VID="$(json_field id <"$WORK/body")"
 [ -n "$VID" ] || die "appcenter_version_bad_response: the response has no id (not retried: check the App Center)"
@@ -365,3 +401,64 @@ show_body
 ok2xx || die "appcenter_status_failed: PUT version/status/$VID answered HTTP $HTTP (the version $VID is registered)"
 write_evidence "$S3PATH" "$VID" true
 say "App Center: version $VERSION ($CODE) registered as version id $VID (app id $APP_ID, os id $OS_ID)"
+[ ${#EXTRA_IDS[@]} -gt 0 ] || exit 0
+
+# ── extra AppIds (#2828): the same stored file, registered again (3x, 4x never retried) ──
+if [ -z "$STORED_PATH" ]; then
+  # File mode: api/v1/version names no path; the download link of the main version does (its object key).
+  say "5 reading where the App Center stored $UPFILE_NAME (for ${#EXTRA_IDS[@]} extra app id(s))"
+  req GET "$BASE/api/v1/link/dowload/$VID" "$H1" "$H2"
+  call 0 "$BASE/api/v1/link/dowload/$VID" --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
+    -H "$H1" -H "$H2"
+  show_body mask-link
+  ok2xx || die "appcenter_extra_path_unknown: GET link/dowload/$VID answered HTTP $HTTP (version $VID of app id $APP_ID is registered; the extra app ids are not)"
+  # The url never leaves python: only the derived key (not secret) is printed.
+  STORED_PATH="$(python3 -I -c 'import json,sys,urllib.parse as u
+try:
+    url = json.load(open(sys.argv[1])).get("url") or ""
+    p = u.urlsplit(url)
+except Exception:
+    sys.exit(0)
+if p.scheme not in ("http", "https") or not p.hostname:
+    sys.exit(0)
+seg = [s for s in u.unquote(p.path).split("/") if s]
+host = p.hostname.lower()
+# Path-style URL (host s3-*/s3.*, or the bucket repeated as first segment): drop the bucket segment.
+if len(seg) > 1 and (seg[0].lower() == host or host.split(".")[0].startswith("s3")):
+    seg = seg[1:]
+print("/".join(seg))' "$WORK/body" 2>/dev/null || true)"
+fi
+case "$STORED_PATH" in
+  *[!A-Za-z0-9._/-]*|*..*|/*|'') STORED_PATH="" ;;
+  */*."${UPFILE_NAME##*.}") ;;
+  *) [ "$UPLOAD_MODE" = link ] || STORED_PATH="" ;;
+esac
+[ -n "$STORED_PATH" ] || die "appcenter_extra_path_unknown: could not derive the stored path of the .${UPFILE_NAME##*.} (version $VID of app id $APP_ID is registered; the extra app ids are not)"
+say "stored path for the extra app ids: $STORED_PATH"
+XDONE=""  # finished rows of $WORK/extra.tsv: app id, version id, status set
+for XID in ${EXTRA_IDS[@]+"${EXTRA_IDS[@]}"}; do
+  say "3/4 registering the same file for app id $XID"
+  req POST "$BASE/api/v2/version" "$H1" "$H2" 'Content-Type: multipart/form-data' -- \
+    "PathFileS3=$STORED_PATH" "ReleaseNotes=$NOTES" "VersionName=$VERSION" "VersionCode=$CODE" \
+    "OsId=$OS_ID" "AppId=$XID" "IsForce=$FORCE_JSON"
+  call 0 "$BASE/api/v2/version" --connect-timeout 15 --max-time 120 --request POST -H "$H1" -H "$H2" \
+    --form-string "PathFileS3=$STORED_PATH" --form-string "ReleaseNotes=$NOTES" \
+    --form-string "VersionName=$VERSION" --form-string "VersionCode=$CODE" \
+    --form-string "OsId=$OS_ID" --form-string "AppId=$XID" --form-string "IsForce=$FORCE_JSON"
+  show_body mask-link
+  ok2xx || die "appcenter_extra_version_failed: POST api/v2/version for app id $XID answered HTTP $HTTP (not retried; version $VID of app id $APP_ID is registered)"
+  XVID="$(json_field id <"$WORK/body")"
+  case "$XVID" in ''|*[!A-Za-z0-9_-]*) die "appcenter_extra_version_failed: the answer for app id $XID has no usable id (not retried)" ;; esac
+  printf '%s%s\t%s\tfalse\n' "$XDONE" "$XID" "$XVID" >"$WORK/extra.tsv"
+  write_evidence "$S3PATH" "$VID" true
+  say "4/4 setting the version status for app id $XID (force=$FORCE_JSON)"
+  req PUT "$BASE/api/v1/version/status/$XVID" "$H1" "$H2" 'Content-Type: application/json' -- "$STATUS_BODY"
+  call 0 "$BASE/api/v1/version/status/$XVID" --connect-timeout 15 --max-time 60 --request PUT -H "$H1" -H "$H2" \
+    -H 'Content-Type: application/json' --data "$STATUS_BODY"
+  show_body
+  ok2xx || die "appcenter_extra_status_failed: PUT version/status/$XVID for app id $XID answered HTTP $HTTP (the version $XVID is registered)"
+  XDONE="$XDONE$(printf '%s\t%s\ttrue' "$XID" "$XVID")"$'\n'
+  printf '%s' "$XDONE" >"$WORK/extra.tsv"
+  write_evidence "$S3PATH" "$VID" true
+  say "App Center: the same file registered for app id $XID as version id $XVID"
+done
