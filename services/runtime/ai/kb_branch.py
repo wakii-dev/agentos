@@ -13,6 +13,8 @@ Three consumers, one definition:
 * :func:`services.runtime.ai.kb_clarify.detect` — the question names no branch
   and two or more are score-tied ⇒ ask back (R-31; R-2 extends it ACROSS
   documents, because the branch heading is ``title › section heading``);
+  :func:`competing` then drops candidates that are not real cases of the question
+  (#2839: title off the topic across documents, or strictly less coverage);
 * :func:`narrow_named` — the question names a branch ⇒ the evidence is NARROWED
   to that branch plus neutral sections, so the composer can no longer answer
   "nhân viên bán thuốc" from the TVDVKH document (R-1, CI 2026-10-29);
@@ -36,6 +38,7 @@ from .kb_clarify_terms import (
     covers_topic,
     distinguishing_label,
     is_row,
+    passage_words,
     shared_words,
     tokens,
     topic_terms,
@@ -222,6 +225,43 @@ def branches(
         return None  # R-1 — including "no topic words at all"
     rivals = [s for s in pool[1:] if covers(s.text, _topic_for(s, pool, terms))]
     return Branches(top, tuple(rivals)) if rivals else None
+
+
+def competing(found: Branches, *, question: str) -> tuple[Branches | None, dict[str, int]]:
+    """The candidates that are really competing CASES of the question (#2839), for
+    the ask-back only — :func:`narrow_named` never calls it. Both rules only NARROW:
+
+    * C8 — across documents a case is a document, so its TITLE must carry a topic
+      word of the question (:func:`shared_words`, marks-aware: "nghỉ" ≠ "nghị"). A
+      dossier/deadline policy whose body merely cross-references the topic is not
+      a case of it. Within one document the title is shared, so C8 does not apply;
+      when NO title carries a topic word there is no anchor to compare against, so
+      C8 drops nothing (gate only on evidence — never on doubt).
+    * C9 — a candidate whose question-topic words (:func:`passage_words`) are a
+      STRICT subset of another section's OF THE SAME DOCUMENT is the same case
+      with less evidence, not a rival: it lacks the very specifier ("Khối Orion",
+      "thử việc") that picks it. Across documents a missing word may be incidental
+      ("tháng" in a per-day rate), which is doubt, not evidence — those keep
+      asking, as do equal or incomparable coverages.
+
+    Returns the kept branches (``None`` when fewer than two remain) and how many
+    candidates each rule dropped (``{"title": n, "subset": m}``) for the metric.
+    """
+    terms = topic_terms(question)
+    cases = list(found.candidates)
+    dropped = {"title": 0, "subset": 0}
+    if len({c.document_id for c in cases}) > 1:
+        kept = [c for c in cases if shared_words(question, c.document_title) & terms]
+        if kept:  # no title anchors the topic ⇒ no evidence either way: keep all
+            dropped["title"], cases = len(cases) - len(kept), kept
+    cover = {c.section_id: terms & passage_words(c.text, c.path, c.document_title)
+             for c in cases}
+    kept = [c for c in cases
+            if not any(o.document_id == c.document_id
+                       and cover[c.section_id] < cover[o.section_id] for o in cases)]
+    dropped["subset"], cases = len(cases) - len(kept), kept
+    return (Branches(cases[0], tuple(cases[1:])) if len(cases) >= MIN_SECTIONS
+            else None), dropped
 
 
 def _topic_for(
@@ -452,7 +492,7 @@ def evidence_document_ids(
 
 __all__ = [
     "HEADING_SEP", "MIN_SECTIONS", "SCORE_RATIO",
-    "Branch", "Branches", "Section", "branches", "evidence_document_ids", "group",
+    "Branch", "Branches", "Section", "branches", "competing", "evidence_document_ids", "group",
     "heading_of", "named_branch", "narrow", "narrow_named", "option_cases", "option_labels",
     "same_text",
 ]

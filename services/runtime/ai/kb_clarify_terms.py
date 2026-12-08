@@ -155,6 +155,14 @@ def tokens(text: str) -> set[str]:
     }
 
 
+def passage_words(text: str, path: str, title: str) -> set[str]:
+    """Folded words a passage OFFERS the question: its text, section path and
+    document title — what the composer is shown. The ONE definition, used by the
+    evidence coverage features and by the ask-back's coverage-dominance rule
+    (#2839), so "what a passage says" cannot drift between them."""
+    return set(words(" ".join(p or "" for p in (text, path, title))))
+
+
 def _marked(text: str) -> bool:
     """Does ``text`` carry Vietnamese tone/vowel marks (or ``đ``)?"""
     decomposed = unicodedata.normalize("NFD", text or "")
@@ -351,6 +359,7 @@ __all__ = [
     "LABEL_CHARS", "MIN_TOKEN", "SHEET_ROW_HEADING", "STRUCTURE", "STRUCTURE_LABEL",
     "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS", "TOPIC_SHORT_TERMS", "TOPIC_STOP",
     "TOPIC_STOP_WORDS",
-    "TRIM", "covers_topic", "distinguishing_label", "is_row", "shared_words", "tokens",
+    "TRIM", "covers_topic", "distinguishing_label", "is_row", "passage_words", "shared_words",
+    "tokens",
     "topic_phrase", "topic_terms", "words",
 ]

@@ -191,7 +191,8 @@ KB_SALVAGE_OUTCOME = Counter(  # owner: ai/kb_verify_salvage (claim prune, R-7)
 )
 KB_CLARIFY = Counter(  # owner: ai/kb_clarify (kb-role-clarify R-6)
     "agentos_kb_clarify_total",
-    "R-31 branch decisions: asked back (same_document | cross_document) or narrowed",
+    "R-31 branch decisions: asked back (same_document | cross_document), narrowed, or "
+    "candidates dropped as not a case (not_a_case_title | not_a_case_subset, #2839)",
     ["kind"],
 )
 KB_CONFLICT_GATE = Counter(  # owner: knowledge/conflict_gate (kb-role-clarify R-4/R-6)
