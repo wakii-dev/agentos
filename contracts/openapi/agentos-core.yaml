@@ -14929,8 +14929,8 @@ components:
               description: Section text (or the whole document when the row has no section link); '' when the source document is gone.
             answer_levels:
               type: [string, 'null']
-              enum: [full_block, single_row, over_cap, prose, partial, null]
-              description: "#2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR."
+              enum: [full_block, single_row, over_cap, prose, partial, section_levels, null]
+              description: "#2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience."
             unhelpful_in_window: { type: integer }
             retract_threshold: { type: integer }
             retract_window_days: { type: integer }

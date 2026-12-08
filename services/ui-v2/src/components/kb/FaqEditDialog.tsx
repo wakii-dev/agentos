@@ -47,6 +47,7 @@ const MSG = defineMessages({
   levelsSingleRow: { id: "kb.faq-edit-dialog.levels-single-row", defaultMessage: "Đáp án chỉ có một mức — câu hỏi chưa nêu dòng đó của bảng nguồn", description: "#2789: FAQ (cũ/nhập/sửa tay) trích một dòng của bảng mức mà câu hỏi chưa nêu tên dòng" },
   levelsPartial: { id: "kb.faq-edit-dialog.levels-partial", defaultMessage: "Đáp án chỉ có một phần các mức trong bảng nguồn — kiểm tra câu hỏi và đáp án", description: "#2789: đáp án trích một phần bảng/danh sách có các mức khác nhau nhưng bảng không đều (ô khác kiểu, trùng giá trị…)" },
   levelsOverCap: { id: "kb.faq-edit-dialog.levels-over-cap", defaultMessage: "Đáp án chỉ có một mức trong bảng nguồn (bảng quá dài để chép đủ) — câu hỏi nên nêu đúng dòng đó", description: "#2789: ghi chú khi bảng mức quá trần dòng" },
+  levelsSection: { id: "kb.faq-edit-dialog.levels-section", defaultMessage: "Mục văn bản nguồn có nhiều mức khác nhau — kiểm tra câu hỏi và đáp án đã nêu đúng, đủ đối tượng", description: "#2813: ghi chú khi mục nguồn có ≥2 con số cùng loại khác nhau mà luật bảng không đọc được dạng của nó" },
   levelsProse: { id: "kb.faq-edit-dialog.levels-prose", defaultMessage: "Đáp án chỉ có một mức trong câu nguồn nêu nhiều mức — kiểm tra câu hỏi đã nêu đúng đối tượng", description: "#2789: ghi chú khi các mức viết thành câu văn" },
   noSection: { id: "kb.faq-edit-dialog.no-section", defaultMessage: "(không lấy được nội dung mục nguồn)", description: "Khi không lấy được nội dung mục nguồn" },
   feedback: { id: "kb.faq-edit-dialog.feedback", defaultMessage: "{down}/{threshold} lượt 👎 trong {days} ngày · bản {rev}", description: "Thống kê 👎; {down}/{threshold} = số lượt/ngưỡng, {days} = số ngày, {rev} = bản" },
@@ -59,7 +60,7 @@ const MSG = defineMessages({
 /** #2789 — `KbFaqDetail.answer_levels` → its label (`faq_levels.REVIEW_STATES`). */
 const LEVELS_MSG = {
   full_block: MSG.levelsFull, single_row: MSG.levelsSingleRow, over_cap: MSG.levelsOverCap,
-  prose: MSG.levelsProse, partial: MSG.levelsPartial,
+  prose: MSG.levelsProse, partial: MSG.levelsPartial, section_levels: MSG.levelsSection,
 } as const;
 
 /** Ô "Cách hỏi khác" là một chuỗi phân tách bằng `|` — một chỗ tách, một chỗ ghép. */

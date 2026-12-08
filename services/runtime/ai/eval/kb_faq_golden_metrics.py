@@ -133,8 +133,8 @@ def missing(faq: Mapping[str, Any], doc: DocText) -> list[str]:
 
 
 def levels_note(faq: Mapping[str, Any], doc: DocText) -> str | None:
-    """#2789: the review screen's note (``over_cap`` / ``prose`` / ``partial``) — counted,
-    never failed. ``single_row`` is already ``not_self_contained`` (:func:`missing`)."""
+    """#2789: the review screen's note (``over_cap`` / ``prose`` / ``partial``; #2813
+    ``section_levels``) — counted, never failed. ``single_row`` is already ``not_self_contained`` (:func:`missing`)."""
     from services.runtime.knowledge import faq_levels
 
     text, _, _ = doc.lines(faq)

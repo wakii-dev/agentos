@@ -27,7 +27,16 @@ word list, nothing rewrites a question and nothing blocks:
   section, so condition 1 of the gate (``verify_spans``) still proves it;
 * anything else that quotes some rows of a block whose numeric values differ is NEVER
   silent: a block over :data:`MAX_BLOCK_ROWS`, levels written as prose, or a block that is
-  not a clean levels block carry a visible note for HR (:data:`REVIEW_STATES`).
+  not a clean levels block carry a visible note for HR (:data:`REVIEW_STATES`);
+* an answer that already quotes every row of a well-formed table gets the table's header
+  line + ``|---|`` (verbatim) so the chat draws the column names (``full_block``);
+* **section floor (#2813, B 2026-12-08)**: the block rules above read shapes; a shape they
+  do not parse (merged label cell, a second ``|---|``, figure in the first column, blank-line
+  or long-value lists, numbered lists without a colon …) must not be silent either. When the
+  SECTION holds ≥2 different figures of one kind (``faq_levels_section``), every
+  generated FAQ the block rules leave unmarked — or ``kept`` without every row the question
+  names quoted — carries the ``section_levels`` note. Coarse on purpose: a note, never a
+  block, never a text change.
 
 ONE function (:func:`verdict`) feeds the publish path (:func:`complete`, called by
 ``faq_publish._gate_one_faq`` and by every ``faq_revise`` retry), the FAQ golden
@@ -64,14 +73,18 @@ STATE_FULL_BLOCK = "full_block"  # the answer already quotes every row of the bl
 STATE_OVER_CAP = "over_cap"      # one row of a block over MAX_BLOCK_ROWS — note only
 STATE_PROSE = "prose"            # one level out of a sentence that lists several — note only
 STATE_PARTIAL = "partial"        # some rows of a block whose values differ, not clean levels
+STATE_SECTION_LEVELS = "section_levels"   # the section lists several levels — note only
+#: Internal: ``kept`` whose question names a row the answer does not quote (two labels
+#: named, one row quoted) — reported as ``kept`` unless the section floor applies.
+_KEPT_UNPROVEN = "_kept_unproven"
 #: ``answer_levels`` of the review screen (the FE labels each through ``t()``). A stored row
 #: the rule WOULD expand (an older / imported / hand-written FAQ) reads ``single_row``.
 REVIEW_SINGLE_ROW = "single_row"
 REVIEW_STATES = (STATE_FULL_BLOCK, REVIEW_SINGLE_ROW, STATE_OVER_CAP, STATE_PROSE,
-                 STATE_PARTIAL)
+                 STATE_PARTIAL, STATE_SECTION_LEVELS)
 _REVIEW_OF = {STATE_EXPANDED: REVIEW_SINGLE_ROW, STATE_FULL_BLOCK: STATE_FULL_BLOCK,
               STATE_OVER_CAP: STATE_OVER_CAP, STATE_PROSE: STATE_PROSE,
-              STATE_PARTIAL: STATE_PARTIAL}
+              STATE_PARTIAL: STATE_PARTIAL, STATE_SECTION_LEVELS: STATE_SECTION_LEVELS}
 
 _NUM = r"\d+(?:[.,]\d+)*"
 _MONEY_UNITS = r"triệu|nghìn|ngàn|tỷ|đồng|vnđ|vnd|usd|tr|đ"
@@ -192,16 +205,15 @@ def _table_block(lines: list[str], header_at: int | None) -> _Block:
 
 
 def _tables(run: list[str]) -> list[_Block]:
-    """A run of ``|`` lines → its tables: every ``|---|`` opens one at the line above it."""
-    seps = [i for i, ln in enumerate(run) if _is_separator(ln) and i > 0]
-    if not seps:
-        return [_table_block(run, None)]
-    starts = [s - 1 for s in seps]
-    out = [_table_block(run[:starts[0]], None)] if starts[0] > 0 else []
-    for k, start in enumerate(starts):
-        end = starts[k + 1] if k + 1 < len(starts) else len(run)
-        out.append(_table_block(run[start:end], 0))
-    return out
+    """A run of ``|`` lines → ONE table; only its first line can be the header (``|---|``
+    right below it). #2813, same rule as the chat (``kbAnswerTable.ts``): a ``|---|`` anywhere
+    else (a rule before a total, two tables glued) makes the run NOT well-formed — the row
+    above it is never taken for a header, nothing is expanded, only a note is possible."""
+    seps = {i for i, ln in enumerate(run) if _is_separator(ln)}
+    block = _table_block(run, 0 if 1 in seps else None)
+    if seps - {1}:
+        block.well_formed = False
+    return [block]
 
 
 def _list_row(line: str) -> _Row | None:
@@ -320,6 +332,16 @@ def _kept(question: str, block: _Block, quoted: Sequence[_Row]) -> bool:
     return max(named, key=lambda r: len(_n(r.label))) in quoted
 
 
+def _all_named_quoted(question: str, block: _Block, quoted: Sequence[_Row]) -> bool:
+    """Every row the question names is quoted — a label inside a longer named label
+    ("CBQL" in "CBQL cấp cao") does not count. "Phó phòng và CBNV" + one row is not."""
+    named = [r for r in block.rows if _names(question, r.label)]
+    outer = [r for r in named
+             if not any(o is not r and _n(o.label) != _n(r.label) and _names(o.label, r.label)
+                        for o in named)]
+    return all(r in quoted for r in outer)
+
+
 def _expanded(spans: Sequence[str], block: _Block) -> tuple[str, ...]:
     """``spans`` with every whole block line replaced by the block, once; any other text of
     a span is kept verbatim as its own span (a contiguous run of that span's lines)."""
@@ -363,13 +385,27 @@ def _prose(spans: Sequence[str], section_text: str) -> bool:
     return False
 
 
-def verdict(question: str, spans: Sequence[str], section_text: str) -> LevelsVerdict:
+def verdict(question: str, spans: Sequence[str], section_text: str, *,
+            generated: bool = True) -> LevelsVerdict:
     """What the levels rule says about one answer (see module docstring).
 
     Acts only when certain: an answer that quotes WHOLE lines of a well-formed levels block
     is kept or expanded; any other answer touching some rows of a block whose figures
     differ (a truncated value, a row inside a sentence, a malformed table) is a ``partial``
-    note and is never modified."""
+    note and is never modified. A ``generated`` FAQ the block rules leave unmarked in a
+    section that lists several levels reads ``section_levels`` (the section floor)."""
+    from .faq_levels_section import section_has_levels
+
+    result = _block_verdict(question, spans, section_text)
+    if (generated and result.state in (STATE_NONE, _KEPT_UNPROVEN)
+            and section_has_levels(section_text)):
+        return replace(result, state=STATE_SECTION_LEVELS)
+    if result.state == _KEPT_UNPROVEN:
+        return replace(result, state=STATE_KEPT)
+    return result
+
+
+def _block_verdict(question: str, spans: Sequence[str], section_text: str) -> LevelsVerdict:
     spans = tuple(str(s).strip() for s in spans or () if str(s).strip())
     for block in blocks(section_text):
         touched = [r for r in block.rows if _touches(spans, r)]
@@ -378,10 +414,22 @@ def verdict(question: str, spans: Sequence[str], section_text: str) -> LevelsVer
         quoted = [r for r in touched if _exact(spans, r)]
         levels = _is_levels(block)
         if len(quoted) == len(block.rows):
-            return LevelsVerdict(STATE_FULL_BLOCK if levels else STATE_NONE, spans)
+            if not levels:
+                return LevelsVerdict(STATE_NONE, spans)
+            # Every body row quoted: add what is missing of the header + |---| (verbatim,
+            # document order) so the chat draws the column names.
+            have = set(_lines(spans))
+            whole = any(_n(ln) not in have for ln in block.lines)
+            return LevelsVerdict(STATE_FULL_BLOCK, _expanded(spans, block) if whole else spans)
         label = touched[0].label
         if len(quoted) == len(touched) and _kept(question, block, quoted):
-            return LevelsVerdict(STATE_KEPT, spans, label)
+            from .faq_levels_section import label_elsewhere
+
+            # Proven only on a well-formed block (a dropped continuation row may hold the
+            # named label's other level), every named row quoted, no figure of it elsewhere.
+            proven = (block.well_formed and _all_named_quoted(question, block, quoted)
+                      and not label_elsewhere(section_text, quoted))
+            return LevelsVerdict(STATE_KEPT if proven else _KEPT_UNPROVEN, spans, label)
         if levels and len(quoted) == len(touched) == 1:
             if len(block.rows) > MAX_BLOCK_ROWS:
                 return LevelsVerdict(STATE_OVER_CAP, spans, label)
@@ -404,16 +452,19 @@ def complete(proposal: Any, section_text: str | None) -> Any:
                      tuple(getattr(proposal, "answer_spans", ()) or ()), section_text)
     if result.state not in (STATE_NONE, STATE_FULL_BLOCK):
         FAQ_LEVELS_TOTAL.labels(state=result.state).inc()
-    if result.state != STATE_EXPANDED:
+    spans = tuple(str(s).strip() for s in getattr(proposal, "answer_spans", ()) or ()
+                  if str(s).strip())
+    if result.state not in (STATE_EXPANDED, STATE_FULL_BLOCK) or result.spans == spans:
         return proposal
-    logger.info("kb_faq levels: one row of “%s” expanded to %d lines",
-                result.label[:60], len(result.spans))
+    logger.info("kb_faq levels: %s of “%s” → %d lines", result.state, result.label[:60],
+                len(result.spans))
     return replace(proposal, answer_spans=result.spans)
 
 
-def review_state(question: str, spans: Sequence[str], section_text: str) -> str | None:
+def review_state(question: str, spans: Sequence[str], section_text: str, *,
+                 generated: bool = True) -> str | None:
     """The review screen's marker / note (one of :data:`REVIEW_STATES`), else ``None``."""
-    return _REVIEW_OF.get(verdict(question, spans, section_text).state)
+    return _REVIEW_OF.get(verdict(question, spans, section_text, generated=generated).state)
 
 
 def missing(question: str, spans: Sequence[str], section_text: str) -> list[str]:
@@ -423,5 +474,5 @@ def missing(question: str, spans: Sequence[str], section_text: str) -> list[str]
 
 
 __all__ = ["COUNT_MAX_DIGITS", "LABEL_MAX_CHARS", "MAX_BLOCK_ROWS", "REVIEW_SINGLE_ROW",
-           "REVIEW_STATES", "LevelsVerdict", "blocks", "complete", "missing", "review_state",
-           "value_kind", "verdict"]
+           "REVIEW_STATES", "STATE_SECTION_LEVELS", "LevelsVerdict", "blocks", "complete",
+           "missing", "review_state", "value_kind", "verdict"]

@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pytest
 
-from services.runtime.knowledge import faq_gate, faq_levels
+from services.runtime.knowledge import faq_gate, faq_levels, faq_levels_section
 from services.runtime.knowledge.faq_gen import PROPOSER_LLM, FaqProposal
 
 HR_TABLE = """Điều 5. Hỗ trợ sinh con
@@ -242,12 +242,14 @@ def test_an_empty_cell_keeps_its_position():
     assert result.state == faq_levels.STATE_EXPANDED and len(result.spans) == 4
 
 
-def test_two_tables_without_a_blank_line_are_two_blocks():
+def test_two_tables_without_a_blank_line_are_a_note_never_expanded():
+    """#2813 (same rule as the chat): only a run's first line is a header; a glued second
+    table is not provably two blocks — a note, the text unchanged."""
     text = ("| Đối tượng | Mức |\n|---|---|\n| Phó phòng | 10 triệu đồng |\n| CBQL | 5 triệu đồng |\n"
             "| Hạng | Số ngày |\n|---|---|\n| Hạng 1 | 12 ngày |\n| Hạng 2 | 14 ngày |")
     result = _expand(GENERIC, ["| CBQL | 5 triệu đồng |"], text)
-    assert result.state == faq_levels.STATE_EXPANDED
-    assert list(result.spans) == text.splitlines()[:4]
+    assert result.state == faq_levels.STATE_PARTIAL
+    assert result.spans == ("| CBQL | 5 triệu đồng |",)
 
 
 def test_a_list_followed_by_a_colon_sentence_stops_before_it():
@@ -329,3 +331,135 @@ def test_a_truncated_value_is_a_partial_note():
     text = "Mức hỗ trợ:\n- Phó phòng: 10 triệu đồng\n- CBQL: 5 triệu đồng\n- CBNV: 2 triệu đồng"
     result = _expand(GENERIC, ["CBQL: 5 triệu"], text)
     assert result.state == faq_levels.STATE_PARTIAL and result.spans == ("CBQL: 5 triệu",)
+
+
+# ── #2813: full_block carries the header; the section floor closes the silent shapes ───
+
+def test_full_block_without_header_gets_the_header_and_separator_verbatim():
+    body = HR_ROWS[2:]                                       # the model quoted the rows only
+    result = _expand(GENERIC, body, HR_TABLE)
+    assert result.state == faq_levels.STATE_FULL_BLOCK and list(result.spans) == HR_ROWS
+    assert faq_gate.verify_spans(HR_TABLE, result.spans).ok
+    proposal = FaqProposal(section_ord=3, question=GENERIC, answer_spans=tuple(body))
+    assert faq_levels.complete(proposal, HR_TABLE).answer_spans == tuple(HR_ROWS)
+    whole = replace(proposal, answer_spans=tuple(HR_ROWS))
+    assert faq_levels.complete(whole, HR_TABLE) is whole     # already whole: untouched
+
+
+_SILENT_SHAPES = {   # the 7 shapes of #2813 — each was STATE_NONE / kept before the floor
+    "two_labels_named_one_quoted": (
+        "Mức hỗ trợ cho CBQL và CBNV là bao nhiêu?",
+        "| Đối tượng | Mức hỗ trợ |\n|---|---|\n| CBQL | 5 triệu đồng |\n| CBNV | 2 triệu đồng |",
+        ["| CBQL | 5 triệu đồng |"]),
+    "merged_label_cell": (
+        GENERIC,
+        "| Đối tượng | Thâm niên | Mức |\n|---|---|---|\n| CBQL | dưới 5 năm | 5 triệu đồng |\n"
+        "| | từ 5 năm | 7 triệu đồng |\n| CBNV | dưới 5 năm | 2 triệu đồng |",
+        ["| CBQL | dưới 5 năm | 5 triệu đồng |", "| CBNV | dưới 5 năm | 2 triệu đồng |"]),
+    "second_separator_before_total": (   # every row quoted: not levels ⇒ the floor
+        GENERIC,
+        "| Khoản | Số tiền |\n|---|---|\n| Tiền ăn | 3 triệu đồng |\n| Tiền xe | 2 triệu đồng |\n"
+        "|---|---|\n| Tổng cộng | 5 triệu đồng |",
+        ["| Tiền ăn | 3 triệu đồng |", "| Tiền xe | 2 triệu đồng |",
+         "| Tổng cộng | 5 triệu đồng |"]),
+    "figure_in_first_column": (
+        GENERIC,
+        "| Mức | Đối tượng |\n|---|---|\n| 10 triệu đồng | Phó phòng |\n| 5 triệu đồng | CBQL |",
+        ["| 5 triệu đồng | CBQL |"]),
+    "blank_line_list": (
+        GENERIC, "Mức hỗ trợ:\n\n- Phó phòng: 10 triệu đồng\n\n- CBQL: 5 triệu đồng",
+        ["- CBQL: 5 triệu đồng"]),
+    "long_bullet_values": (
+        GENERIC, "- Phó phòng: 10 triệu đồng cho mỗi lần sinh con\n"
+                 "- CBQL: 5 triệu đồng cho mỗi lần sinh con",
+        ["- CBQL: 5 triệu đồng cho mỗi lần sinh con"]),
+    "numbered_list_without_colon": (
+        GENERIC, "1. Phó phòng được 10 triệu đồng\n2. CBQL được 5 triệu đồng",
+        ["2. CBQL được 5 triệu đồng"]),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_SILENT_SHAPES))
+def test_every_silent_shape_now_carries_the_section_note(name):
+    question, text, spans = _SILENT_SHAPES[name]
+    result = _expand(question, spans, text)
+    assert result.state == faq_levels.STATE_SECTION_LEVELS
+    assert result.spans == tuple(spans)                      # a note: the text is untouched
+    assert faq_levels.review_state(question, spans, text) == "section_levels"
+    assert faq_levels.review_state(question, spans, text, generated=False) is None  # manual
+    proposal = FaqProposal(section_ord=1, question=question, answer_spans=tuple(spans))
+    assert faq_levels.complete(proposal, text) is proposal
+
+
+def test_a_section_with_one_level_carries_no_note():
+    text = "Mức hỗ trợ: 5 triệu đồng.\nHồ sơ nộp trong 30 ngày.\nNgày 15/5/2025, ngày 20/6/2025."
+    assert _expand(GENERIC, ["Mức hỗ trợ: 5 triệu đồng."], text).state == faq_levels.STATE_NONE
+    assert not faq_levels_section.section_has_levels("15 tháng 5 năm 2025\n20 tháng 6 năm 2026")
+
+
+def test_kept_naming_both_labels_without_section_levels_stays_kept():
+    text = ("| Đối tượng | Mức |\n|---|---|\n| CBQL | Theo quy định |\n"
+            "| CBNV | Theo hợp đồng |")
+    result = _expand("Mức cho CBQL và CBNV?", ["| CBQL | Theo quy định |"], text)
+    assert result.state == faq_levels.STATE_KEPT
+
+
+def test_golden_counts_the_section_note():
+    from services.runtime.ai.eval import kb_faq_golden_metrics as gm
+
+    question, text, spans = _SILENT_SHAPES["blank_line_list"]
+    sections = [{"id": "s1", "ord": 1, "path": "Điều 5", "text": text}]
+    out = gm.structure([{"id": "f1", "section": "s1", "question": question,
+                         "answer_spans": spans}], sections, min_words=1)
+    assert out["levels_notes"] == 1
+
+
+# ── review of !1180 ────────────────────────────────────────────────────────────────────
+
+TOTALS = ("| Khoản | Số tiền |\n|---|---|\n| Tiền ăn | 3 triệu đồng |\n| Tiền xe | 2 triệu đồng |\n"
+          "|---|---|\n| Tiền nhà | 4 triệu đồng |\n| Tổng cộng | 9 triệu đồng |")
+
+
+@pytest.mark.parametrize("spans", [
+    ["| Tiền ăn | 3 triệu đồng |"],                                        # one row
+    TOTALS.splitlines()[2:4] + TOTALS.splitlines()[5:],                   # every body row
+])
+def test_a_second_rule_mid_table_never_makes_a_data_row_a_header(spans):
+    """P1-a: ``|---|`` not directly under the first line ⇒ not well-formed: no expansion, no
+    header prepend ("| Tiền xe |" was copied as a header), a visible note, text unchanged."""
+    result = _expand(GENERIC, spans, TOTALS)
+    assert result.spans == tuple(spans)
+    assert result.state in (faq_levels.STATE_PARTIAL, faq_levels.STATE_SECTION_LEVELS)
+
+
+def test_kept_on_a_table_with_a_merged_label_cell_is_not_proven():
+    """P1-b: the dropped continuation row holds CBQL's other level."""
+    text = ("| Đối tượng | Thâm niên | Mức |\n|---|---|---|\n| CBQL | dưới 5 năm | 5 triệu đồng |\n"
+            "| | từ 5 năm | 7 triệu đồng |\n| CBNV | dưới 5 năm | 2 triệu đồng |")
+    span = ["| CBQL | dưới 5 năm | 5 triệu đồng |"]
+    assert _expand("Mức hỗ trợ cho CBQL?", span, text).state == faq_levels.STATE_SECTION_LEVELS
+
+
+def test_kept_with_the_label_given_another_figure_elsewhere_is_not_proven():
+    """P2: prose "Riêng CBQL vùng sâu được 8 triệu đồng" outside the quoted row ⇒ note."""
+    text = HR_TABLE + "\nRiêng CBQL vùng sâu được 8 triệu đồng."
+    span = ["| CBQL | 5 triệu đồng |"]
+    assert _expand("Mức hỗ trợ cho CBQL?", span, text).state == faq_levels.STATE_SECTION_LEVELS
+    assert _expand("Mức hỗ trợ cho CBQL?", span, HR_TABLE).state == faq_levels.STATE_KEPT
+
+
+@pytest.mark.parametrize("text", [
+    "1. Phó phòng được 3 suất\n2. CBQL được 2 suất",       # bare counts on numbered lines
+    "| Số suất | Đối tượng |\n|---|---|\n| 3 | Phó phòng |\n| 2 | CBQL |",   # first column
+])
+def test_bare_counts_in_list_lines_and_any_table_column_feed_the_floor(text):
+    """P2: counts were read only in value columns of a parsed block."""
+    assert faq_levels_section.section_has_levels(text)
+    span = [text.splitlines()[-1]]
+    assert _expand(GENERIC, span, text).state == faq_levels.STATE_SECTION_LEVELS
+
+
+def test_a_row_number_column_and_phones_do_not_feed_the_floor():
+    text = "| STT | Đối tượng | Ghi chú |\n|---|---|---|\n| 1 | CBQL | theo QĐ |\n| 2 | CBNV | theo HĐ |"
+    assert not faq_levels_section.section_has_levels(text)
+    assert not faq_levels_section.section_has_levels("- Hà Nội: 024 3933 6789\n- HCM: 028 3933 6790")

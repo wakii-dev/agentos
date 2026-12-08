@@ -268,10 +268,12 @@ export interface KbFaqDetail extends KbFaq {
   /**
    * #2789 — luật "đủ các mức" (`faq_levels.review_state`): `full_block` = đáp án chép đủ
    * mọi dòng của bảng/danh sách mức trong mục nguồn; `single_row` = chỉ một mức và câu hỏi
-   * chưa nêu dòng; `over_cap` / `prose` / `partial` = chỉ một phần các mức, ghi chú cho HR.
+   * chưa nêu dòng; `over_cap` / `prose` / `partial` = chỉ một phần các mức, ghi chú cho HR;
+   * `section_levels` (#2813) = FAQ AI sinh từ mục nguồn có nhiều mức mà luật bảng không đọc được.
    * Optional vì bản backend trước đợt này không trả khoá này.
    */
-  answer_levels?: "full_block" | "single_row" | "over_cap" | "prose" | "partial" | null;
+  answer_levels?:
+    | "full_block" | "single_row" | "over_cap" | "prose" | "partial" | "section_levels" | null;
   unhelpful_in_window: number;
   retract_threshold: number;
   retract_window_days: number;
