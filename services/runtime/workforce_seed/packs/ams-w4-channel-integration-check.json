@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2866 (2026-12-08, sheet INC-02.3 4.1–4.4 + AMS 08/12; spec ams-inc-02-3-aegis AD-35): wf_ams_inc_02_3 1.12.0 (trên ci 1.11.1), ams_w4_inc_02_3_conclusions 1.4.0 — 4.1 đúng/sai đều qua 4.2; 4.2 «không thấy lỗi như mô tả» (data_ok: sản phẩm, ảnh trên web, cấu hình ảnh CMS đều có) → Bước 8: comment «Dear anh/chị [requester], em check theo thông tin mình cung cấp thì không thấy bị lỗi. Nhờ anh/chị kiểm tra lại giúp em.», Assignee = Monitor của ticket (W1-02 input assignee), Open → Testing (W1-02 reply_to_testing → W1-04). 4.2 thấy lỗi → 4.3/4.4 CMS → Bước 5 PL ICT2.1 như cũ. Ảnh 4.2 = ảnh thông tin sản phẩm đã kiểm qua API như mọi UC AMS (không chụp màn hình thật: server bị web FPTShop chặn, đo 08/12).",
     "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): wf_ams_inc_02_3 1.11.1 (trên ci 1.10.0) — s00c_product_ref.ref_text: dòng «Tên/mã sản phẩm» trước, rồi link fptshop có ?sku=<6-12 số> ở bất kỳ đâu trong mô tả (link_slug / link_sku đọc như cũ), rồi số sau «sku». Ticket dán link sản phẩm ở đầu mô tả (không nhãn) trước ra product_unresolved. Link không kèm SKU giữ như cũ (chờ AMS chốt).",
     "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
@@ -450,9 +451,17 @@
         {
           "name": "confirmed",
           "type": "boolean"
+        },
+        {
+          "name": "to_testing",
+          "type": "boolean"
+        },
+        {
+          "name": "assignee_monitor",
+          "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -465,10 +474,12 @@
           "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
-          "requester_reply_cause": "Lỗi có thể nằm ở phần hiển thị của trang, bên em kiểm tra tiếp và phản hồi anh/chị.",
-          "requester_reply_result": "Sản phẩm, ảnh trên trang web và cấu hình ảnh trên CMS đều có, chưa thấy lỗi ở dữ liệu sản phẩm.",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại giúp em.",
+          "requester_reply_result": "Em check theo thông tin mình cung cấp thì không thấy bị lỗi.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": true,
+          "assignee_monitor": true
         },
         {
           "assignee": "",
@@ -483,7 +494,9 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS.",
           "requester_reply_result": "Sản phẩm và ảnh đã có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         },
         {
           "assignee": "",
@@ -498,7 +511,9 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm.",
           "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         },
         {
           "assignee": "",
@@ -513,10 +528,12 @@
           "requester_reply_cause": "Anh/chị kiểm tra lại giúp em link hoặc mã sản phẩm trên ticket.",
           "requester_reply_result": "Em chưa tìm thấy sản phẩm trên Web/App FPTShop theo thông tin trong ticket.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "columns": [
@@ -7163,7 +7180,9 @@
                   "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
                   "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}",
                   "web": "${s02b_facts.rows_derived.0.web_image}",
-                  "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}"
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}",
+                  "monitor_user": "${s00a_jira_get_issue.monitor_name || ''}",
+                  "assignee_monitor": "${s03b_conclusion.rows_mapped.0.assignee_monitor || false}"
                 }
               ]
             },
@@ -7213,6 +7232,10 @@
                 {
                   "as": "reply_text",
                   "expr": "(col['greeting_line'] + '\\n' + join_text([x for x in [col['reply_result_text'], col['reply_cause_text']] if x != ''], ' ')) if col['reply_result_text'] != '' else ''"
+                },
+                {
+                  "as": "assignee_user",
+                  "expr": "cell_text(col['monitor_user']) if cell_text(col['assignee_monitor']) in ['True', 'true', '1'] else ''"
                 }
               ]
             },
@@ -7383,7 +7406,9 @@
                 "reply_only": true,
                 "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-                "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}"
+                "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}",
+                "reply_to_testing": "${s03b_conclusion.rows_mapped.0.to_testing || false}",
+                "assignee": "${s03c_ticket_text.rows_derived.0.assignee_user}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -7432,7 +7457,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.1"
+      "version": "1.12.0"
     },
     {
       "data_classes": [
