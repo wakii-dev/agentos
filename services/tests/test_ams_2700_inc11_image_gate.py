@@ -399,7 +399,7 @@ def test_epic_vads_8214_on_the_two_inc111_vads_rows():
     tables = [next(t for t in ov["pack"]["tables"] if t["name"] == "ams_w2_conclusions"),
               next(t for t in fin["tables"] if t["name"] == "ams_w2_conclusions")]
     for t in tables:
-        assert t["version"] == "1.54.0"
+        assert t["version"] == "1.55.0"
         rows = [r for r in t["rows"] if r["use_case"] == "INC-11.1" and r["project"] == "VADS"]
         assert {r["conclusion"] for r in rows} == {"payment_recorded", "payment_not_recorded"}
         assert [r["epic"] for r in rows] == ["VADS-8214", "VADS-8214"]
@@ -442,7 +442,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.4.0" and pack["pack_version"] == "0.7.40"
+    assert _wf(pack, INC11)["version"] == "2.4.0" and pack["pack_version"] == "0.7.41"
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 

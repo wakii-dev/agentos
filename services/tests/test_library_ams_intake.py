@@ -50,8 +50,10 @@ CHECK = "ams_ticket_required_check"
 #: keywords score only inside the group (code is the fallback via route_keys, table canon);
 #: 1.2.1 = review of MR !1137 (requester note column, one token, two digits, table suffix);
 #: 1.2.2 = owner 07/12: leading zeros are padding, a third non-zero digit is still refused
+#: #2681 (spec ams-inc-26-1-aegis): use_case_route 1.3.0 on top of 1.2.2 - optional issue_type + variants,
+#: the chosen use case becomes variant_use_case on a matching row; 1.2.2 stays shipped (published on ci)
 VERSION = {"ams_ticket_fields_plan": "1.3.0",
-           "ams_use_case_route": "1.2.2",
+           "ams_use_case_route": "1.3.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
            # #2613: + source template_attachment / + extract field export_rule
            "ams_ticket_required_check": "1.3.0",
@@ -67,6 +69,7 @@ PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}
 #: has a route, #2357 AD-1); fields plan 1.2.0 is kept for the #2357 / #2412 comparison tests.
 KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0"),
         ("ams_use_case_route", "1.0.0"), ("ams_use_case_route", "1.1.0"),
+        ("ams_use_case_route", "1.2.2"),
         ("ams_requester_ask_text", "1.0.0"),
         # #2613: W2, its fragments and the intake block still pin these (W1-01 1.87.0 moved, T-5)
         ("ams_ticket_required_check", "1.2.0"), ("ams_use_case_detect", "1.0.0")}

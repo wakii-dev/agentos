@@ -161,7 +161,8 @@
     "INC-12.4 (#2715, spec ams-inc-12-2-aegis Nháp 12 R-18, B duyệt 03/12 item 122): W1-01 1.93.0 (trên 1.92.4) — ams_use_case_routes 1.19.0: THÊM INC-12.4 → wf_ams_inc_12_2 (concludes true, bằng dòng INC-12.2); ams_use_case_fields 1.36.0: THÊM FADS · INC-12.4 (assignee monitor, monitor_only true). Từ khoá INC-12.4 có sẵn (#2578, ams_use_case_keywords 1.31.0), s07c_action.allowed_targets đã có wf_ams_inc_12_2: không đổi.",
     "#2740 (2026-12-04, trace TADS-68219 appr_161b8d77943f4c37): W1-02 1.58.0 — năm phiếu s05_approval, s05c_conclusion_approval, s05t_confirm_approval, s05a_assign_approval, s05h_chat_approval khai approver_from = ${monitor?} (Monitor W1-01 giao cho lượt) ⇒ phiếu chỉ hiện và chỉ được duyệt bởi Monitor đó (approvals.assigned_sub, approval_assignee R-9), không còn vào hộp chung của mọi ams.approver trong tenant. Lượt không có Monitor (ticket chưa có Monitor / Monitor ngoài AMS bị W1-01 xoá trống, lượt chạy tay) ⇒ tham chiếu tuỳ chọn trống ⇒ hộp chung ams.approver như cũ để AMS chọn Monitor. Monitor có giá trị nhưng không phải người dùng AgentOS / khác tenant / thiếu vai trò ams.approver ⇒ lượt lỗi có câu nêu tên người (fail-loud của approval_assignee), không rơi về hộp chung. Không đổi guard, payload, actor_source. Sửa ở pack thành phẩm như #2226/#2259; overlay chỉ nâng version.",
     "#2743 (2026-12-05, sửa #2740; TADS-68246 / 68252 / 68256 lỗi ApproverMissing trên dev): W1-02 1.58.1 — approver_from của năm phiếu đổi từ ${monitor?} (mã nhân viên Jira, vd 105548, AgentOS không tra được) sang ${s04c_actor.rows_derived.0.monitor_email?}: email Monitor mà s04b_monitor_email (jira_get_user_access) đã tra, mọi phiếu đều chờ s04c_actor; directory_subject.subject_of đổi email ra user AgentOS. Email trống (lượt không có Monitor, hoặc tra không ra) ⇒ hộp chung ams.approver như cũ. Monitor có email nhưng không duyệt được (khác đơn vị chưa cấp quyền làm việc, chưa gán đơn vị, chưa có tài khoản) ⇒ lượt fail có câu báo nêu người — B chọn cách A 2026-12-05: sửa ở dữ liệu người dùng, không rơi về hộp chung.",
-    "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes)."
+    "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes).",
+    "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -694,9 +695,15 @@
           "workflow_id": "wf_ams_sr_20_1",
           "needs_confirmation": 1,
           "concludes": true
+        },
+        {
+          "use_case": "INC-26.1",
+          "workflow_id": "wf_ams_inc_26_1",
+          "needs_confirmation": 0,
+          "concludes": true
         }
       ],
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "name": "ams_ask_styles",
@@ -4886,6 +4893,15 @@
         },
         {
           "project": "TADS",
+          "use_case": "INC-26.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "TADS",
           "use_case": "SR-17.1",
           "pl": "",
           "epic": "",
@@ -4939,7 +4955,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.47.0"
+      "version": "1.48.0"
     },
     {
       "columns": [
@@ -6024,6 +6040,15 @@
           "tier": ""
         },
         {
+          "use_case": "INC-26.1",
+          "field": "customer_phone",
+          "label": "SĐT khách hàng",
+          "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
+          "source": "text",
+          "ask": "thiếu SĐT khách hàng",
+          "tier": ""
+        },
+        {
           "use_case": "SR-03.1",
           "field": "order_code",
           "label": "mã đơn hàng tiêm chủng",
@@ -6051,7 +6076,7 @@
           "tier": ""
         }
       ],
-      "version": "1.19.0"
+      "version": "1.20.0"
     },
     {
       "name": "ams_line_evidence",
@@ -6121,6 +6146,37 @@
           "role": "also",
           "pattern": "(?:\\b(?:ma|so) don(?: hang)?|(?m:^)[^a-z\\n]*don(?: hang)?) (?:khac|kia|thu [a-z]+|[0-9]{1,2})[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
           "note": "«đơn khác / đơn kia / đơn thứ hai / đơn 2» + số: phiếu tự nói còn một đơn khác"
+        }
+      ]
+    },
+    {
+      "name": "ams_use_case_variants",
+      "version": "1.0.0",
+      "description": "Biến thể use case theo loại ticket (#2681, spec ams-inc-26-1-aegis, AMS inc-26.1-Q-4/Q-5): sau khi s07a_project_key chọn use case như cũ (mã trên ticket hoặc từ khoá), dòng có cùng use_case, cùng issue_type (loại ticket Jira, không phân biệt hoa thường) và cùng project (trống = mọi dự án) đổi use case sang variant_use_case. Không có dòng khớp ⇒ giữ use case đã chọn. Chỉ đọc loại ticket, không đọc chữ: TADS · Incident · SR-13.1 ⇒ INC-26.1 (khách đã thao tác mà không nhận được OTP); TADS Support Request và VADS giữ SR-13.1.",
+      "columns": [
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "issue_type",
+          "type": "string"
+        },
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "variant_use_case",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "project": "TADS",
+          "issue_type": "Incident",
+          "use_case": "SR-13.1",
+          "variant_use_case": "INC-26.1"
         }
       ]
     }
@@ -6386,13 +6442,15 @@
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "kw_rules": "${table.ams_use_case_keywords}",
                   "route_keys": "${table.ams_use_case_routes}",
-                  "attachments": "${s01a_jira_get_issue.attachments?}"
+                  "attachments": "${s01a_jira_get_issue.attachments?}",
+                  "issue_type": "${s01a_jira_get_issue.issuetype || ''}",
+                  "variants": "${table.ams_use_case_variants}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_use_case_route",
-              "version": "1.2.2"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
             "title": "Chuyển sang workflow use case tương ứng (7.1)",
@@ -8135,7 +8193,8 @@
                 "wf_ams_inc_06_1",
                 "wf_ams_inc_02_3",
                 "wf_ams_inc_02_2",
-                "wf_ams_sr_20_1"
+                "wf_ams_sr_20_1",
+                "wf_ams_inc_26_1"
               ],
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
@@ -8453,7 +8512,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.106.0"
+      "version": "1.107.0"
     },
     {
       "data_classes": [

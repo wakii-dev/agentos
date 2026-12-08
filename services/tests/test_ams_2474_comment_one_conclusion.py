@@ -48,7 +48,7 @@ W6 = "ams-w6-access-config-admin"
 REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_11_1", "s03c_handoff"),
     (W2, "wf_ams_inc_08_1", "s03h_handoff"), (W2, "wf_ams_inc_21_1", "s05h_handoff"),
-    (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"),
+    (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"), (W2, "wf_ams_inc_26_1", "s06_handoff"),
     (W2, "wf_ams_sr_02_1_vac", "s03e_handoff"),  # #2086 SR-02.1 VAC
     (W2, "wf_ams_sr_02_2_vac", "s03e_handoff"),  # #2087 SR-02.2 VAC
     (W2, "wf_ams_sr_23_1", "s03e_handoff"), (W2, "wf_ams_sr_23_3", "s03e_handoff"),  # #2554
@@ -624,7 +624,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.1"),
-    (W2, "wf_ams_sr_13_1", "2.4.0"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
+    (W2, "wf_ams_sr_13_1", "2.5.0"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

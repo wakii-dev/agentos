@@ -52,7 +52,9 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     # 2.2.2 (#2562): result card for s00r_required's agent_comment_note; 2.2.1: links / Jira images
     # leave the date scan, need_info back to the reporter (live 26/11);
     # #2474 2.2.0: system_sent note counts the messages; 2.1.0: INC-08.1 standard (ticket read, one W1-02 card)
-    assert _wf()["version"] == "2.4.0"  # #2762: epic on not_sent too + «Nhờ [người nhận] kiểm tra»
+    # 2.5.0 (#2681 rebase on #2762): INC-26.01 rules merged with #2762 (noti_not_received, new SR-13.1 wording)
+    # 2.5.0 (#2681 gộp #2762): luật INC-26.01 gộp với luật mới của #2762
+    assert _wf()["version"] == "2.5.0"
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():
@@ -153,9 +155,12 @@ def test_one_w1_02_card_for_every_conclusion_with_the_reply_the_image_and_the_mo
     assert step["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}
     read = ("s04_conclusion.rows_mapped.0.check_id == 'system_sent' or "
             "s04_conclusion.rows_mapped.0.check_id == 'not_sent'")
+    # #2681: the two INC-26.01 conclusions hand the same card; #2762: noti / Hai kết luận INC-26.01 dùng cùng phiếu
+    notify = (" or s04_conclusion.rows_mapped.0.check_id == 'notify_sent'"
+              " or s04_conclusion.rows_mapped.0.check_id == 'notify_not_sent'")
     assert step["guard"] == (read + " or s04_conclusion.rows_mapped.0.check_id == 'need_info'"
-                             " or s04_conclusion.rows_mapped.0.check_id == 'noti_not_received'")  # #2762: noti
-    assert _steps()["s05h_evidence"]["guard"] == read
+                             " or s04_conclusion.rows_mapped.0.check_id == 'noti_not_received'" + notify)
+    assert _steps()["s05h_evidence"]["guard"] == read + notify
     p = step["params"]
     assert p["target_workflow"] == "wf_ams_w1_02" and p["allowed_targets"] == ["wf_ams_w1_02"]
     assert p["single_card"] is True and p["item_key"] == "${issue_key}:conclusion"
@@ -398,7 +403,10 @@ def test_a_step_that_could_not_run_says_why_and_a_ptt_error_is_never_not_sent():
 # ------------------------------------------------------------------------------- the golden (R-1…R-6)
 def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_the_two_projects():
     rows = (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()[1:]
-    cases = {c["id"]: c for c in map(json.loads, rows)}
+    # #2681: the INC-26.01 cases of the shared workflow are pinned in test_ams_2681_inc261_pack.py
+    # #2681: ca INC-26.01 (cùng workflow) được ghim ở test_ams_2681_inc261_pack.py
+    cases = {c["id"]: c for c in map(json.loads, rows)
+             if not c["id"].startswith("inc26_") and c["id"] not in ("vads_incident_stays_sr131", "incident_misrouted_still_runs_inc26")}
     assert set(cases) == {
         "with_time_window_several_messages", "date_only_whole_day_messages", "no_message_tads_route_project",
         "no_message_vads_window_crosses_midnight", "date_and_time_read_from_ticket",
