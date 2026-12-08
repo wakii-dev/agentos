@@ -11,7 +11,8 @@
     "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-30): wf_ams_inc_02_2 1.2.7 -> 1.2.8 (status 'tested' -> 'published' sau kiểm chứng 6 SKU thật trên CI): (1) PIM luôn lấy value; name chỉ là đơn vị khi unit khác rỗng và name là nhãn đơn vị hợp lệ (không số, không hex, không ':'); không bao giờ hiện mã unit; chỉ fallback name khi cả value và unit rỗng (cả SKU và UPC); (2) Web chỉ so theo chuỗi hiển thị (displayValue, rỗng mới fallback value, rồi ghép unit; giữ số 0, bool True/False -> Có/Không, mảng; đối chiếu Bit PIM 0/1 với Web bool), bỏ khớp 'value HOẶC displayValue'; (3) Nhãn PIM có đơn vị hợp lệ trong ngoặc ở cuối (vd '(tháng)'): chỉ khớp khi số bằng nhau và đơn vị ngoặc bằng đơn vị web, không coi mọi chữ trong ngoặc là đơn vị; (4) Bỏ hoàn toàn dòng both_empty (—/—) khỏi rows, bảng comment, ảnh bằng chứng, ok_summary và số tổng; ca requester hỏi đúng thông số mà cả hai đều trống ghi 1 câu ngắn, không tạo bảng rỗng; (5) Tách khớp req_norm vs syn_hit_set (bỏ nối chuỗi req_exp gây kéo nhầm 'Bộ nhớ' nhóm Đồ họa); 'Requester báo' chỉ ghi điều có trong ticket, tách mục 'Phạm vi đối chiếu (quy trình mở rộng)', số tổng không gọi là 'requester nêu'.",
     "#2389 (owner 2026-11-30, spec ams-inc-02-2-aegis AD-31): wf_ams_inc_02_2 1.2.8 → 1.2.9 — s03f_handoff truyền skip_narrative: true sang WF-W1-02 (khuôn #2488); comment ngắn gọn chỉ liệt kê dòng lệch (spec_mismatch) / mục riêng dòng chưa đối chiếu được (spec_unchecked hoặc hỗn hợp, tách khỏi dòng lệch), không liệt kê dòng khớp (kể cả ok_lines/ok_summary), giữ tổng độ dài ticket_note <= 3.900 ký tự (dưới trần 4.000 của W1-02 s02e_transform, luôn đủ đầu/tổng/Kết luận, chỉ bỏ nguyên dòng, rút gọn ô dài với «…» giữ đoạn quanh chỗ khác nhau, đếm chính xác còn N/M dòng), spec_match (W1-04) bỏ bảng và không lặp ý result/cause/kết luận (giới hạn phần đầu khi nêu nhiều thông số), chỉ nhắc «trong ảnh đính kèm» khi thật sự có ảnh; ảnh bằng chứng s03c_evidence giữ đủ mọi dòng và giá trị đầy đủ, bỏ tên server nội bộ và «aegis», chỉ nêu OCR khi chạy kênh App, thay mũi tên thiếu glyph (↔/→/⇒) bằng chữ thường. Luật so sánh, PL, Assignee, 5 mcp_server_strategies và workflow khác không đổi.",
     "#2602 (Refs #2389, #2506, #2515; owner approve spec ams-inc-02-2-aegis 2026-12-01, AD-32..AD-36): wf_ams_inc_02_2 1.2.9 → 1.3.0 + ams_w4_conclusions 1.1.0 → 1.2.0 — (1) Đưa ca khớp (spec_match, gồm cả all_named_empty) từ s03e_reply_handoff sang s03f_handoff → wf_ams_w1_02 → wf_ams_w1_04 với PL = ICT2.1 (ams_w4_conclusions 1.2.0), pl_classify_only = true, reply_only = true, reply_to_testing = true, skip_narrative = true (chuyển 3. Testing, giữ Assignee theo luật W1-02, đính 1 ảnh PNG từ W1-02, 0 ảnh ở all_named_empty); (2) Thêm match_note ngắn tất định vào ticket_note ca khớp (SKU, phạm vi, số thông số, kênh; không chứa run_id/ngẫu nhiên) để body_key/override_comment của W1-02 1.55.1 (#2589) không chỉ còn câu chung; (3) Bổ sung câu nhắc mở lại ticket (không lộ tên trạng thái Jira nội bộ, có dự phòng Monitor/AMS) cho cả ca khớp thường và all_named_empty, bỏ nhãn «Nguyên nhân:» qua reply_text → W1-04.reply_body; (4) Câu kết luận ảnh bằng chứng s02e.evidence_conclusion động theo đúng kênh & loại lệch (và s03a.spec_mismatch trung tính); lọc markup requester và kiểm chặt reporter_name. Giữ nguyên 39 ca ngoài spec_match, W1, engine, aegis, 5 mcp_server_strategies, 47 input và 6 workflow W4 khác.",
-    "#2307 (owner approve spec ams-inc-18-1-aegis nháp 14 2026-12-07, AD-39..AD-43 / T-23..T-25): wf_ams_inc_18_1 1.3.0 → 1.4.0 + ams_w4_inc_18_1_conclusions 1.0.0 → 1.1.0 — (1) Ca khớp (matched, mọi cặp canonical gồm 2↔C/3↔T/5↔W/6↔D) đi s03g_handoff → wf_ams_w1_02 với pl_classify_only = true (PL ICT1 chỉ phân loại, không «1. Confirm»), reply_only = true, reply_to_testing = true, reply_text = comment khuôn mới, assignee = Monitor của ticket (W1-02 chỉ gán khi trống), vẫn đính evidence_ref/evidence_filename; s03f_reply_handoff gỡ matched khỏi guard, thêm reply_body (khuôn *Kết quả:* / *Đã kiểm:* / bảng ||Hệ thống||Trạng thái||Thời điểm|| / *Kết luận:* như INC-12.1 2.1.7, không «Nguyên nhân:»); ticket_note ca lệch giữ khuôn mới ≤3900 ký tự (lược bậc: Đã kiểm → bảng → bằng chứng, luôn giữ *Kết luận:*). (2) rsa_not_completed chỉ còn orderStatus = 1 (đơn mới, chưa xử lý); RSA ∈ {2,3,5,6} so theo bảng ánh xạ như trạng thái thường — khớp → matched, POS found = false → pos_not_received, lệch canonical → status_mismatch; pos_not_completed vẫn chỉ RSA = 4. (3) 403 của chính hệ thống nhận theo trường code/reason/upstream_code (không còn regex thuần trên chữ): upstream_forbidden → câu «mã 403 của chính hệ thống — đơn không tồn tại hoặc đã bị ẩn», giữ lookup_error → W1-04 Monitor; forbidden của Monitor giữ câu cũ. Không đổi engine, aegis, W1, 5 mcp_server_strategies, các ca còn lại của bảng luật 12 dòng."
+    "#2307 (owner approve spec ams-inc-18-1-aegis nháp 14 2026-12-07, AD-39..AD-43 / T-23..T-25): wf_ams_inc_18_1 1.3.0 → 1.4.0 + ams_w4_inc_18_1_conclusions 1.0.0 → 1.1.0 — (1) Ca khớp (matched, mọi cặp canonical gồm 2↔C/3↔T/5↔W/6↔D) đi s03g_handoff → wf_ams_w1_02 với pl_classify_only = true (PL ICT1 chỉ phân loại, không «1. Confirm»), reply_only = true, reply_to_testing = true, reply_text = comment khuôn mới, assignee = Monitor của ticket (W1-02 chỉ gán khi trống), vẫn đính evidence_ref/evidence_filename; s03f_reply_handoff gỡ matched khỏi guard, thêm reply_body (khuôn *Kết quả:* / *Đã kiểm:* / bảng ||Hệ thống||Trạng thái||Thời điểm|| / *Kết luận:* như INC-12.1 2.1.7, không «Nguyên nhân:»); ticket_note ca lệch giữ khuôn mới ≤3900 ký tự (lược bậc: Đã kiểm → bảng → bằng chứng, luôn giữ *Kết luận:*). (2) rsa_not_completed chỉ còn orderStatus = 1 (đơn mới, chưa xử lý); RSA ∈ {2,3,5,6} so theo bảng ánh xạ như trạng thái thường — khớp → matched, POS found = false → pos_not_received, lệch canonical → status_mismatch; pos_not_completed vẫn chỉ RSA = 4. (3) 403 của chính hệ thống nhận theo trường code/reason/upstream_code (không còn regex thuần trên chữ): upstream_forbidden → câu «mã 403 của chính hệ thống — đơn không tồn tại hoặc đã bị ẩn», giữ lookup_error → W1-04 Monitor; forbidden của Monitor giữ câu cũ. Không đổi engine, aegis, W1, 5 mcp_server_strategies, các ca còn lại của bảng luật 12 dòng.",
+    "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL."
   ],
   "pack": {
     "_comment": [
@@ -4435,7 +4436,8 @@
                 "ref": "${s00c_product_ref.rows_derived.0.ref_text}",
                 "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
                 "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}",
-                "web": "${s02b_facts.rows_derived.0.web_image}"
+                "web": "${s02b_facts.rows_derived.0.web_image}",
+                "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}"
               }
             ]
           },
@@ -4468,11 +4470,23 @@
               },
               {
                 "as": "note_reason",
-                "expr": "regex_extract(cell_text(col['reply_cause_text']), '^([^;]+);', 1) or ''"
+                "expr": "cell_text(col['reply_cause_text']) if regex_match(cell_text(col['reply_cause_text']), '^Đội dự án') else ''"
               },
               {
                 "as": "ticket_note",
-                "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text'] + (('. ' + col['note_reason'] + '.') if col['note_reason'] != '' else '')"
+                "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text'] + ((' ' + col['note_reason']) if col['note_reason'] != '' else '')"
+              },
+              {
+                "as": "greet_user",
+                "expr": "regex_extract(cell_text(col['reporter_user']), '^ *([A-Za-z0-9._-]{2,64})(?:@[^ ]*)? *$', 1)"
+              },
+              {
+                "as": "greeting_line",
+                "expr": "('Dear anh/chị [~' + col['greet_user'] + '],') if col['greet_user'] != '' else 'Dear anh/chị,'"
+              },
+              {
+                "as": "reply_text",
+                "expr": "(col['greeting_line'] + '\\n' + join_text([x for x in [col['reply_result_text'], col['reply_cause_text']] if x != ''], ' ')) if col['reply_result_text'] != '' else ''"
               }
             ]
           }
@@ -4588,12 +4602,13 @@
               "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
               "reply_only": true,
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
-              "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
+              "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}"
             }
           }
         }
       },
-      "version": "1.9.2"
+      "version": "1.10.0"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [

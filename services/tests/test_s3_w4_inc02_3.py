@@ -353,7 +353,7 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
     ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
-    assert "không thấy lỗi" in ok["requester_reply_result"] and "ảnh trong ticket" in ok["requester_reply_cause"]
+    assert "chưa thấy lỗi" in ok["requester_reply_result"] and "AMS" not in ok["requester_reply_cause"]  # #2812
 
 
 def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_root_cause():

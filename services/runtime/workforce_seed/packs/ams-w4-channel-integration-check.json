@@ -355,8 +355,8 @@
           "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
-          "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
-          "requester_reply_result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
+          "requester_reply_cause": "Lỗi có thể nằm ở phần hiển thị của trang, bên em kiểm tra tiếp và phản hồi anh/chị.",
+          "requester_reply_result": "Sản phẩm, ảnh trên trang web và cấu hình ảnh trên CMS đều có, chưa thấy lỗi ở dữ liệu sản phẩm.",
           "team": "",
           "use_case": "INC-02.3"
         },
@@ -370,8 +370,8 @@
           "pl": "ICT2.1",
           "priority": 2,
           "project": "FADS",
-          "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
-          "requester_reply_result": "Sản phẩm và ảnh có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS.",
+          "requester_reply_result": "Sản phẩm và ảnh đã có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish.",
           "team": "",
           "use_case": "INC-02.3"
         },
@@ -385,8 +385,8 @@
           "pl": "ICT2.1",
           "priority": 2,
           "project": "FADS",
-          "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
-          "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm.",
+          "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào.",
           "team": "",
           "use_case": "INC-02.3"
         },
@@ -400,13 +400,13 @@
           "pl": "ICT2.1",
           "priority": 1,
           "project": "FADS",
-          "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
-          "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
+          "requester_reply_cause": "Anh/chị kiểm tra lại giúp em link hoặc mã sản phẩm trên ticket.",
+          "requester_reply_result": "Em chưa tìm thấy sản phẩm trên Web/App FPTShop theo thông tin trong ticket.",
           "team": "",
           "use_case": "INC-02.3"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.3.0"
     },
     {
       "columns": [
@@ -6561,7 +6561,8 @@
                   "ref": "${s00c_product_ref.rows_derived.0.ref_text}",
                   "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
                   "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}",
-                  "web": "${s02b_facts.rows_derived.0.web_image}"
+                  "web": "${s02b_facts.rows_derived.0.web_image}",
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}"
                 }
               ]
             },
@@ -6594,11 +6595,23 @@
                 },
                 {
                   "as": "note_reason",
-                  "expr": "regex_extract(cell_text(col['reply_cause_text']), '^([^;]+);', 1) or ''"
+                  "expr": "cell_text(col['reply_cause_text']) if regex_match(cell_text(col['reply_cause_text']), '^Đội dự án') else ''"
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text'] + (('. ' + col['note_reason'] + '.') if col['note_reason'] != '' else '')"
+                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text'] + ((' ' + col['note_reason']) if col['note_reason'] != '' else '')"
+                },
+                {
+                  "as": "greet_user",
+                  "expr": "regex_extract(cell_text(col['reporter_user']), '^ *([A-Za-z0-9._-]{2,64})(?:@[^ ]*)? *$', 1)"
+                },
+                {
+                  "as": "greeting_line",
+                  "expr": "('Dear anh/chị [~' + col['greet_user'] + '],') if col['greet_user'] != '' else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "(col['greeting_line'] + '\\n' + join_text([x for x in [col['reply_result_text'], col['reply_cause_text']] if x != ''], ' ')) if col['reply_result_text'] != '' else ''"
                 }
               ]
             },
@@ -6768,7 +6781,8 @@
                 "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
                 "reply_only": true,
                 "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
-                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
+                "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -6817,7 +6831,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.2"
+      "version": "1.10.0"
     },
     {
       "data_classes": [

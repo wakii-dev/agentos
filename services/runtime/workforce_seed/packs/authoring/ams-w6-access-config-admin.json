@@ -13,7 +13,8 @@
     "#2641 (AMS 07/12, TADS-68348 run_1da386e0c8df401d): wf_ams_sr_17_1 1.7.0 — (1) Assignee = Monitor: s02b_handoff truyền assignee_from_monitor=true (luật «Assignee = Monitor» có sẵn của W1-02): W1-01 ghi trường sớm đã chuyển ticket sang «1. Confirm» nên nhánh dự phòng Monitor của W1-02 (chỉ khi Open, #2587) không gán; vẫn một phiếu kết luận s05c, không chuyển trạng thái, trả lời qua W1-04. (2) Khu vực mới phải có căn cứ: giá trị truyền vào (W1-01 đọc nhầm «Tỉnh thành: Ninh Bình» khi «Khu vực mới:» trống) chỉ dùng khi là tên / mã Area hoặc Region trên DSMS; không thì lấy chữ trên ticket; cả hai trống ⇒ missing_info, câu trả lời nêu giá trị đã bỏ.",
     "#2641 (07/12): wf_ams_sr_17_1 1.7.1 — câu trả lời kết luận (KV đã có / chưa có tỉnh của shop: area_contains_province, area_mismatch, region_contains_province, region_mismatch) truyền reply_to_testing=true ⇒ W1-04 chuyển ticket 1. Confirm → 2. In Progress → 3. Testing, cùng khuôn SR-04.2 / INC-02.2 / INC-21.1 / SR-13.1; chưa kết luận được (missing_info, shop_not_found, region_not_found, province_unknown, no_monitor) ⇒ giữ trạng thái chờ requester.",
     "#2641 (07/12, quy ước team): wf_ams_sr_17_1 1.7.2 bỏ assignee_from_monitor — Assignee = Monitor đi đường chung: W1 ams_use_case_fields TADS · SR-17.1 monitor_only=true (W1-01 1.96.2).",
-    "#2641 (E2E TADS-68410, 08/12): wf_ams_sr_17_1 1.7.3 — s01c_get_dsms_master_data đọc danh mục Region/Area ngay khi ticket đủ dữ liệu + có Monitor (master_lookup), không chờ tìm thấy shop: shop không có trên DSMS mà «Khu vực mới:» trống thì giá trị W1-01 đọc nhầm («Ninh Bình» từ dòng Tỉnh thành) vẫn được đối chiếu và bỏ ⇒ hỏi lại requester. s01d chờ cả s01b lẫn s01c."
+    "#2641 (E2E TADS-68410, 08/12): wf_ams_sr_17_1 1.7.3 — s01c_get_dsms_master_data đọc danh mục Region/Area ngay khi ticket đủ dữ liệu + có Monitor (master_lookup), không chờ tìm thấy shop: shop không có trên DSMS mà «Khu vực mới:» trống thì giá trị W1-01 đọc nhầm («Ninh Bình» từ dòng Tỉnh thành) vẫn được đối chiếu và bỏ ⇒ hỏi lại requester. s01d chờ cả s01b lẫn s01c.",
+    "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL."
   ],
   "pack": {
     "_comment": [
@@ -3494,7 +3495,8 @@
                 "areas": "${s01c_get_dsms_master_data.items.1.items?}",
                 "shop_province_inside": "${s01b_get_dsms_shop.items.0.provinceInside?}",
                 "region_typed": "${s00b_lookup.rows_derived.0.region_typed_trimmed}",
-                "region_ticket": "${s00b_lookup.rows_derived.0.region_ticket}"
+                "region_ticket": "${s00b_lookup.rows_derived.0.region_ticket}",
+                "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}"
               }
             ]
           },
@@ -3603,7 +3605,7 @@
               },
               {
                 "as": "reply",
-                "expr": "('Ticket chưa nêu ' + missing_final + dropped_note + ' nên chưa kiểm được khu vực của shop.') if verdict == 'missing_info' else (('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).') if verdict == 'no_monitor' else (('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.') if verdict == 'shop_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “' + region_pick + '”.') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa xác định được tỉnh/thành phân cấp trên DSMS (mã ' + cell_text(shop_province_inside) + ') nên chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '” (vùng ' + area_region + ')' + (' ĐÃ CÓ' if verdict == 'area_contains_province' else ' CHƯA CÓ') + ' tỉnh/thành phân cấp ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực “' + area_name + '”: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else (('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.'))))))))"
+                "expr": "('Anh/chị bổ sung giúp em ' + missing_final + ((' của shop ' + shop_code) if shop_code != '' else '') + '.' + (' Khu vực mới ghi đúng tên khu vực trên DSMS, ví dụ Hà Nội - KV10.' if regex_match(missing_final, '(?i)khu v') else '')) if verdict == 'missing_info' else (('Em đã nhận yêu cầu thay đổi khu vực' + ((' của shop ' + shop_code) if shop_code != '' else '') + ', sẽ phản hồi anh/chị sau khi kiểm tra.') if verdict == 'no_monitor' else (('Em không tìm thấy shop ' + shop_code + ' trên DSMS, anh/chị kiểm tra lại giúp em mã shop.') if verdict == 'shop_not_found' else (('Trên DSMS không có khu vực “' + region_pick + '”, anh/chị kiểm tra lại giúp em tên khu vực mới (ví dụ Hà Nội - KV10).') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có tỉnh/thành phân cấp trên DSMS nên em chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có tỉnh trên DSMS nên em chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '”' + (' đã có' if verdict == 'area_contains_province' else ' chưa có') + ' tỉnh/thành ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực “' + area_name + '”: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else ('Vùng “' + region_name + '”' + (' có' if verdict == 'region_contains_province' else ' không có') + ' tỉnh của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Các tỉnh thuộc vùng này: ' + region_provinces + '.')))))))"
               },
               {
                 "as": "reply_result",
@@ -3611,7 +3613,19 @@
               },
               {
                 "as": "reply_cause",
-                "expr": "'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + ((' sang “' + region_pick + '”') if region_pick != '' else '') + '; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'"
+                "expr": "'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + ((' sang “' + region_pick + '”') if region_pick != '' else '') + '.'"
+              },
+              {
+                "as": "greet_user",
+                "expr": "regex_extract(cell_text(reporter_user), '^ *([A-Za-z0-9._-]{2,64})(?:@[^ ]*)? *$', 1)"
+              },
+              {
+                "as": "greeting_line",
+                "expr": "('Dear anh/chị [~' + greet_user + '],') if greet_user != '' else 'Dear anh/chị,'"
+              },
+              {
+                "as": "reply_text",
+                "expr": "greeting_line + '\\n' + reply"
               }
             ]
           }
@@ -3641,12 +3655,13 @@
               "reply_result": "${s01d_region_check.rows_derived.0.reply_result}",
               "reply_cause": "${s01d_region_check.rows_derived.0.reply_cause}",
               "reply_only": true,
-              "reply_to_testing": "${s01d_region_check.rows_derived.0.to_testing}"
+              "reply_to_testing": "${s01d_region_check.rows_derived.0.to_testing}",
+              "reply_text": "${s01d_region_check.rows_derived.0.reply_text}"
             }
           }
         }
       },
-      "version": "1.7.3",
+      "version": "1.8.0",
       "tenants": [
         "long_chau"
       ]

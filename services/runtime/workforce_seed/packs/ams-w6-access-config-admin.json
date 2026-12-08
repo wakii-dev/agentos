@@ -6820,7 +6820,7 @@
                 },
                 {
                   "as": "reply",
-                  "expr": "('Ticket chưa nêu ' + missing_final + dropped_note + ' nên chưa kiểm được khu vực của shop.') if verdict == 'missing_info' else (('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).') if verdict == 'no_monitor' else (('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.') if verdict == 'shop_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “' + region_pick + '”.') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa xác định được tỉnh/thành phân cấp trên DSMS (mã ' + cell_text(shop_province_inside) + ') nên chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '” (vùng ' + area_region + ')' + (' ĐÃ CÓ' if verdict == 'area_contains_province' else ' CHƯA CÓ') + ' tỉnh/thành phân cấp ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực “' + area_name + '”: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else (('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.'))))))))"
+                  "expr": "('Anh/chị bổ sung giúp em ' + missing_final + ((' của shop ' + shop_code) if shop_code != '' else '') + '.' + (' Khu vực mới ghi đúng tên khu vực trên DSMS, ví dụ Hà Nội - KV10.' if regex_match(missing_final, '(?i)khu v') else '')) if verdict == 'missing_info' else (('Em đã nhận yêu cầu thay đổi khu vực' + ((' của shop ' + shop_code) if shop_code != '' else '') + ', sẽ phản hồi anh/chị sau khi kiểm tra.') if verdict == 'no_monitor' else (('Em không tìm thấy shop ' + shop_code + ' trên DSMS, anh/chị kiểm tra lại giúp em mã shop.') if verdict == 'shop_not_found' else (('Trên DSMS không có khu vực “' + region_pick + '”, anh/chị kiểm tra lại giúp em tên khu vực mới (ví dụ Hà Nội - KV10).') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có tỉnh/thành phân cấp trên DSMS nên em chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có tỉnh trên DSMS nên em chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '”' + (' đã có' if verdict == 'area_contains_province' else ' chưa có') + ' tỉnh/thành ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực “' + area_name + '”: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else ('Vùng “' + region_name + '”' + (' có' if verdict == 'region_contains_province' else ' không có') + ' tỉnh của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Các tỉnh thuộc vùng này: ' + region_provinces + '.')))))))"
                 },
                 {
                   "as": "reply_result",
@@ -6828,7 +6828,19 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + ((' sang “' + region_pick + '”') if region_pick != '' else '') + '; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'"
+                  "expr": "'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + ((' sang “' + region_pick + '”') if region_pick != '' else '') + '.'"
+                },
+                {
+                  "as": "greet_user",
+                  "expr": "regex_extract(cell_text(reporter_user), '^ *([A-Za-z0-9._-]{2,64})(?:@[^ ]*)? *$', 1)"
+                },
+                {
+                  "as": "greeting_line",
+                  "expr": "('Dear anh/chị [~' + greet_user + '],') if greet_user != '' else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "greeting_line + '\\n' + reply"
                 }
               ]
             },
@@ -6855,7 +6867,8 @@
                   "areas": "${s01c_get_dsms_master_data.items.1.items?}",
                   "shop_province_inside": "${s01b_get_dsms_shop.items.0.provinceInside?}",
                   "region_typed": "${s00b_lookup.rows_derived.0.region_typed_trimmed}",
-                  "region_ticket": "${s00b_lookup.rows_derived.0.region_ticket}"
+                  "region_ticket": "${s00b_lookup.rows_derived.0.region_ticket}",
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}"
                 }
               ]
             }
@@ -6878,7 +6891,8 @@
                 "reply_result": "${s01d_region_check.rows_derived.0.reply_result}",
                 "reply_cause": "${s01d_region_check.rows_derived.0.reply_cause}",
                 "reply_only": true,
-                "reply_to_testing": "${s01d_region_check.rows_derived.0.to_testing}"
+                "reply_to_testing": "${s01d_region_check.rows_derived.0.to_testing}",
+                "reply_text": "${s01d_region_check.rows_derived.0.reply_text}"
               },
               "target_workflow": "wf_ams_w1_02",
               "single_card": true,
@@ -6932,7 +6946,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.3"
+      "version": "1.8.0"
     },
     {
       "data_classes": [
