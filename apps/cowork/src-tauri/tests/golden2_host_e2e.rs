@@ -158,7 +158,8 @@ async fn login(who: (&str, &str)) -> HostState {
         .to_string();
 
     let expected_state = state.clone();
-    let waiter = std::thread::spawn(move || redirect.wait_for_code(&expected_state));
+    let ticket = auth::LoginGate::default().begin();
+    let waiter = std::thread::spawn(move || redirect.wait_for_code(&expected_state, &ticket));
     browser_login(&authorize, who).await;
     let code = waiter
         .join()
