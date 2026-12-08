@@ -1517,18 +1517,28 @@
     "ict-pis-read": [
      "getTransactionStatusByOrderCode"
     ],
+    "ict-log-read": [
+     "searchPisPartnerCallLogs"
+    ],
     "ict-pis-portal-read": [
      "findTransactionStatusByCode"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận. · TẠM BỎ (owner 2026-11-26, spec AD-65, wf 2.1.1): bước tra log NCC (ict-log-read.searchPisPartnerCallLogs) và bảng log không sinh — tool chưa có trên aegis CI (aegis !363, xếp trên !321); dòng dữ kiện ghi 'chưa tra log lời gọi NCC'. Bật lại khi !363 merge: trả tools ict-log-read + after log_rows về binding này. · Spec ams-inc-12-pim-type-check (#2783): khi mã trên ticket không có đơn PIS, tra loại GD qua ict-pis-portal-read.findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», for_each ≤ 5, phiên Monitor, on_item_error=continue) — mã có thể là mã GD thu hộ; find_facts hợp nhất hai nguồn loại và đặt cờ chuyển wf_ams_inc_12_2. Lỗi/không quyền ở bước này chỉ bỏ qua chuyển hướng, không đổi kết luận.",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận. · BẬT LẠI (owner 2026-12-08, spec ams-inc-12-1-ncc-log, wf 2.3.0): aegis !363 merge 08/12 — tool có trên aegis CI, server ict-log-read đã cấp UC-AO-001 trên Console; bước tra log + bảng log_rows sinh lại, cửa sổ ~24h quanh lastModificationTime từng mã (contract mới ≤ 1 ngày), actor_from = email Monitor, mã GD hiển thị «…7 số cuối». · Spec ams-inc-12-pim-type-check (#2783): khi mã trên ticket không có đơn PIS, tra loại GD qua ict-pis-portal-read.findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», for_each ≤ 5, phiên Monitor, on_item_error=continue) — mã có thể là mã GD thu hộ; find_facts hợp nhất hai nguồn loại và đặt cờ chuyển wf_ams_inc_12_2. Lỗi/không quyền ở bước này chỉ bỏ qua chuyển hướng, không đổi kết luận.",
    "after": {
     "ict-pis-read.getTransactionStatusByOrderCode": [
      {
       "definition": "column_derive",
       "suffix": "pis_facts",
       "title": "PIM: kênh bán, số đơn (7 số cuối), loại dịch vụ, dịch vụ, trạng thái NCC, nhà cung cấp từng giao dịch; không có giao dịch PIS; trạng thái lệch giữa các giao dịch"
+     }
+    ],
+    "ict-log-read.searchPisPartnerCallLogs": [
+     {
+      "definition": "column_derive",
+      "suffix": "log_rows",
+      "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log"
      },
      {
       "definition": "column_derive",
@@ -1567,12 +1577,12 @@
      {
       "definition": "template_columns_select",
       "suffix": "result",
-      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + ảnh; chưa tra log NCC)"
+      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)"
      },
      {
       "definition": "table_evidence_image",
       "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3; chưa có bảng log NCC)"
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)"
      },
      {
       "definition": "column_derive",
