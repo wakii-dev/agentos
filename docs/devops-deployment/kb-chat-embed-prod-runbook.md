@@ -30,7 +30,7 @@ Bốn thứ phải khớp nhau, thiếu một là hỏng:
 | # | Quyết định | Ghi chú |
 |---|---|---|
 | D-1 | Client nào của FRT Identity được dùng chat nhúng trên PROD | Chủ từng client xác nhận. Cùng một danh sách cho AgentOS và aegis. |
-| D-2 | OQ-4: token của phiên nhúng ghi đè token portal đã lưu của cùng người trên cùng IdP | aegis PROD hiện chỉ nhận `ain-client`. Nếu không mở danh sách client của aegis PROD theo D-1, người vừa dùng chat nhúng sẽ hỏng lời gọi công ty từ portal cho tới khi đăng nhập lại. Đề xuất: mở danh sách như CI. |
+| D-2 | OQ-4: token của phiên nhúng ghi đè token portal đã lưu của cùng người trên cùng IdP | **Đã chốt 2026-12-08: aegis PROD nhận thêm các client của app chủ theo D-1, như CI.** aegis PROD hiện chỉ nhận `ain-client`; nếu bước 4 không mở danh sách này, người vừa dùng chat nhúng sẽ hỏng lời gọi công ty từ portal cho tới khi đăng nhập lại. |
 | D-3 | Cài provider tuỳ biến lên Keycloak PROD | Provider kế thừa lớp nội bộ của Keycloak 24.0.5. Cần review mã (aegis!489) và một repo riêng có tag cho từng bản jar (ITBU-13178). |
 | D-4 | Tenant nào bật | Mỗi tenant cần `tenantid` PROD và IdP portal của nó. |
 
@@ -138,7 +138,7 @@ Dùng một token FRT Identity thật cho mỗi tenant. Không ghi token ra file
 | 7 | Một tài khoản đã vào portal nhưng FRT Identity không trả email | bước 1 trả 200 |
 | 8 | Một tài khoản portal đăng nhập lại sau khi dùng chat nhúng | lời gọi công ty từ portal vẫn chạy (D-2) |
 
-Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: phép đo 1 đến 5 đạt (8 loại phép). Phép đo 6, 7, 8 và tenant FPT Shop chưa đo trên CI.
+Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: phép đo 1 đến 5 đạt (8 loại phép). Phép đo 6, 7, 8 và tenant FPT Shop chưa đo trên CI (kể cả khi IdP cũ đã bị xoá).
 
 ## 9. Bảng lỗi đã gặp trên CI
 
@@ -164,4 +164,4 @@ Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: p
 
 - **Nâng phiên bản Keycloak:** build lại provider với đúng phiên bản và chạy bộ kiểm của nó (unit test + kịch bản trên Keycloak thật trong module provider) trước khi nâng. Provider kế thừa `DefaultTokenExchangeProvider`, một lớp nội bộ không có cam kết tương thích.
 - **Thêm client hoặc tenant:** sửa đồng thời ở AgentOS (mục 6) và aegis (mục 7), rồi đo lại mục 8 cho client hoặc tenant đó.
-- **IdP `frt-identity-embed`:** chỉ tồn tại trên CI như di tích của cách làm cũ. Không tạo trên PROD.
+- **IdP `frt-identity-embed`:** IdP riêng của cách làm cũ, đã xoá khỏi CI ngày 2026-12-08. Không tạo trên PROD.
