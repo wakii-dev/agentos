@@ -164,7 +164,8 @@
     "#2743 (2026-12-05, sửa #2740; TADS-68246 / 68252 / 68256 lỗi ApproverMissing trên dev): W1-02 1.58.1 — approver_from của năm phiếu đổi từ ${monitor?} (mã nhân viên Jira, vd 105548, AgentOS không tra được) sang ${s04c_actor.rows_derived.0.monitor_email?}: email Monitor mà s04b_monitor_email (jira_get_user_access) đã tra, mọi phiếu đều chờ s04c_actor; directory_subject.subject_of đổi email ra user AgentOS. Email trống (lượt không có Monitor, hoặc tra không ra) ⇒ hộp chung ams.approver như cũ. Monitor có email nhưng không duyệt được (khác đơn vị chưa cấp quyền làm việc, chưa gán đơn vị, chưa có tài khoản) ⇒ lượt fail có câu báo nêu người — B chọn cách A 2026-12-05: sửa ở dữ liệu người dùng, không rơi về hộp chung.",
     "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes).",
     "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1.",
-    "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480)."
+    "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480).",
+    "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -10342,10 +10343,11 @@
           },
           {
             "depends_on": [
+              "s06c_jira_update_issue",
               "s06qb_jira_add_comment"
             ],
-            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
-            "id": "s06qc_jira_get_transitions",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
+            "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
             },
@@ -10353,18 +10355,18 @@
               "skill_id": "mcp_jira_jira_get_transitions",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qc",
-            "title": "#2841: đọc bước chuyển trạng thái (vòng «1. Confirm» sau comment ghi nhận)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.1",
+            "title": "Chuyển trạng thái ticket sang team dự án (7.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s06qc_jira_get_transitions"
+              "s07a_jira_get_transitions"
             ],
-            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
-            "id": "s06qcb_transition",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
+            "id": "s07b_transition",
             "inputs": {
-              "entries": "${s06qc_jira_get_transitions.items}",
+              "entries": "${s07a_jira_get_transitions.items}",
               "name": "1. Confirm"
             },
             "params": {},
@@ -10372,20 +10374,20 @@
               "skill_id": "entry_by_name",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6q.3b",
-            "title": "Câu nhận ticket: lấy bước chuyển «1. Confirm» theo tên (#2841)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.2",
+            "title": "Lấy bước chuyển trạng thái theo tên",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s06qcb_transition"
+              "s07a_jira_get_transitions"
             ],
             "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
             "id": "s06qd_confirm_target",
             "inputs": {
               "rows": [
                 {
-                  "items": "${s06qc_jira_get_transitions.items}",
+                  "items": "${s07a_jira_get_transitions.items}",
                   "target": "1. Confirm",
                   "start_status": "${s02a_jira_get_issue.status}"
                 }
@@ -10461,42 +10463,6 @@
               "on_item_error": "fail",
               "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
             }
-          },
-          {
-            "depends_on": [
-              "s06c_jira_update_issue"
-            ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
-            "id": "s07a_jira_get_transitions",
-            "params": {
-              "issue_key": "${issue_key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_jira_get_transitions",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.1",
-            "title": "Chuyển trạng thái ticket sang team dự án (7.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s07a_jira_get_transitions"
-            ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
-            "id": "s07b_transition",
-            "inputs": {
-              "entries": "${s07a_jira_get_transitions.items}",
-              "name": "1. Confirm"
-            },
-            "params": {},
-            "skill_ref": {
-              "skill_id": "entry_by_name",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.2",
-            "title": "Lấy bước chuyển trạng thái theo tên",
-            "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
@@ -12143,7 +12109,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.63.0"
+      "version": "1.63.1"
     },
     {
       "data_classes": [
