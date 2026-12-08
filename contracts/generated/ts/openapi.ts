@@ -9044,6 +9044,8 @@ export interface components {
         /** @description FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS). */
         KbDocumentFaqCounts: {
             approved: number;
+            /** @description Cổng chặn (#2769) — rejected by the gate, no human cancel. */
+            blocked: number;
             cancelled: number;
             open: number;
             pending: number;
@@ -9320,6 +9322,13 @@ export interface components {
              */
             cancel_level?: "CAP_1" | "CAP_2" | null;
             cancel_note?: string | null;
+            /** @description #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise. */
+            cancel_proposal?: {
+                detail: string;
+                /** @enum {string} */
+                kind: "proposed" | "blocked";
+                reason: string;
+            } | null;
             cancel_reason_code?: string | null;
             cancel_revision?: number | null;
             /** @description 1 = cancelled at Mở */
@@ -9655,11 +9664,12 @@ export interface components {
         };
         /**
          * @description R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-         *     (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+         *     (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+         *     Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
          *     chain (`faq_review_state.review_state`).
          * @enum {string}
          */
-        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed";
+        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed" | "blocked";
         KbFaqRevision: {
             answer: string;
             /** Format: date-time */

@@ -21,6 +21,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { FaqParaphraseSuggest } from "@/components/kb/FaqParaphraseSuggest";
 import { FaqAddDialog } from "@/components/kb/FaqAddDialog";
 import { FaqGatePanel } from "@/components/kb/FaqGatePanel";
+import { cancelProposalText } from "@/components/kb/FaqCancelProposalBadge";
 import { readWriteError, saveErrorText, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 
@@ -181,7 +182,7 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
         {detail.isError && <ErrorNote message={t(MSG.loadError)} />}
 
         {row?.needs_review && (
-          <ErrorNote message={t(MSG.needsReview)} />
+          <ErrorNote message={row.cancel_proposal ? cancelProposalText(row) : t(MSG.needsReview)} />
         )}
 
         {row && (

@@ -103,6 +103,12 @@ export interface KbFaqLifecycleFields {
   removal_note?: string | null;
   /** `{by, reason, verdict}` khi bước cuối vượt cổng bám văn bản. */
   gate_override?: Record<string, unknown> | null;
+  /**
+   * #2769 — phán quyết của cổng bám văn bản, không phải của người: `kind` = `proposed`
+   * (Đề xuất huỷ, đang chờ HR quyết) | `blocked` (Cổng chặn: `rejected`, không ai huỷ);
+   * `reason` = mã lý do của cổng (`gateReasonLabel`), `detail` = câu của cổng. `null` = không có.
+   */
+  cancel_proposal?: { kind: "proposed" | "blocked"; reason: string; detail: string } | null;
   /** R-2 — trạng thái do SERVER tính (list + hàng chờ duyệt); `null` = chuỗi không xác định. */
   review_state?: KbFaqReviewState | null;
   /** R-21 `VB-YYYY-NNNNN-Fnnn`; `null` khi văn bản chưa có mã hoặc FAQ chưa có số. */

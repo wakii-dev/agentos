@@ -33,7 +33,7 @@ vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
   return { ...actual, kbFaqApi: { ...actual.kbFaqApi, listFaq: vi.fn() } };
 });
 
-const COUNTS = { open: 1, pending: 1, approved: 3, cancelled: 0, removed: 0, unresolved: 0, served: 3, total: 5 };
+const COUNTS = { open: 1, pending: 1, approved: 3, cancelled: 0, removed: 0, blocked: 0, unresolved: 0, served: 3, total: 5 };
 
 function doc(over: Partial<KbLifecycleDocument> = {}): KbLifecycleDocument {
   return {

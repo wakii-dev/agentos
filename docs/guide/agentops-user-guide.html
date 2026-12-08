@@ -967,13 +967,15 @@ The region and the region code are looked up by the employee's <strong>ward code
 </table>
 <p>A final state has no way out. To end a document early, use <b>"Sửa ngày hiệu lực"</b> (set an expiry date) or <b>"Gỡ văn bản"</b> (remove).</p>
 <table>
-  <tr><th>FAQ (5 states)</th><th>Meaning</th></tr>
+  <tr><th>FAQ (6 states)</th><th>Meaning</th></tr>
   <tr><td><b>Mở</b> (open)</td><td>Just generated (AI) or added; nobody has approved it.</td></tr>
   <tr><td><b>Chờ duyệt</b> (pending)</td><td>Approved (or added) by Level 1, waiting for Level 2.</td></tr>
   <tr><td><b>Đã duyệt</b> (approved)</td><td>Approved by Level 2. Only these FAQs answer questions.</td></tr>
-  <tr><td><b>Huỷ</b> (cancelled)</td><td>Cancelled with a reason code. Final, history kept.</td></tr>
+  <tr><td><b>Huỷ</b> (cancelled)</td><td>Cancelled by a person, with a reason code. Final, history kept.</td></tr>
   <tr><td><b>Đã gỡ</b> (removed)</td><td>Withdrawn (removed singly with code <code>GO_LE</code>, or because the document was removed / expired / replaced / re-uploaded). Final, cannot be restored, history kept.</td></tr>
+  <tr><td><b>Cổng chặn</b> (blocked)</td><td>An AI-generated FAQ the grounding gate blocked and nobody cancelled (no approval chain, no source section, or older data). Shown with the gate's reason, not counted in the cancel rate, never used for answers.</td></tr>
 </table>
+<p><b>"Đề xuất huỷ"</b> (proposed cancel — a flag, not a state): under an approval chain, an AI-generated FAQ the grounding gate refuses waits at <b>Mở</b> with this flag and the gate's reason, not used for answers. The reviewer decides: <b>cancel</b> (with a code); <b>edit</b> — the gate re-checks the edit and the flag goes when it passes; or the final step approves (or edits) it with a gate-override reason — once is enough. A per-document release at the final step leaves these FAQs to be decided one by one.</p>
 <p>FAQs and documents are never deleted. Every state change is audited.</p>
 <p><b>"Đang tra cứu" (serving).</b> A document starts serving the first time it is <b>Effective</b>, processing is done, it has at least one active FAQ and <b>every</b> active FAQ is <b>Approved</b> (a replacement must be confirmed by the lead first). Once serving, cancelling or removing FAQs — even the last one — does <b>not</b> take it out. It stops serving only when it reaches a final state or its effective date moves into the future; then all its FAQs stop serving at once.</p>
 

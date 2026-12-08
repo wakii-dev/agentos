@@ -98,6 +98,8 @@ export interface KbDocumentFaqCounts {
   approved: number;
   cancelled: number;
   removed: number;
+  /** #2769 — Cổng chặn: `rejected` do cổng bám văn bản, không ai huỷ. */
+  blocked: number;
   /** Đang chờ duyệt nhưng chuỗi duyệt không xác định (STAGE_AMBIGUOUS). */
   unresolved: number;
   served: number;

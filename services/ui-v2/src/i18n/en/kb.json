@@ -862,6 +862,8 @@
   "kb.faq-compare-view.pristine": "The cancelled version is the unedited AI-generated version.",
   "kb.faq-compare-view.question": "Question",
   "kb.faq-compare-view.title": "Compare the original and the cancelled version",
+  "kb.faq-cancel-proposal.hint": "The grounding gate proposes cancelling it: {reason}. Not used for answers yet. Cancel it if the FAQ is wrong; an edit is re-checked by the gate; if it is right, the final approval step approves it with a gate-override reason.",
+  "kb.faq-cancel-proposal.proposed": "Proposed cancel",
   "kb.faq-dup-badge.dup-review": "Needs duplicate check",
   "kb.faq-dup-badge.partner-gone": "The matching FAQ was deleted — clear the flag if no check is needed.",
   "kb.faq-dup-badge.similar": "{score} similar",
@@ -911,6 +913,7 @@
   "kb.faq-filters.origin": "Origin",
   "kb.faq-filters.over-sla": "Review overdue (SLA)",
   "kb.faq-filters.overridden": "Gate overridden",
+  "kb.faq-filters.proposed-cancel": "Proposed cancel",
   "kb.faq-filters.search-label": "Search by code, question or answer",
   "kb.faq-filters.search-placeholder": "Enter an FAQ code (VB-2026-00015-F001) or keywords",
   "kb.faq-filters.source-doc": "Source document",
@@ -2135,5 +2138,10 @@
   "kb.gate-log-tab.reason-document-dates-edited": "Document effective dates edited",
   "kb.chat-approval-card.review": "Review and approve",
   "kb.chat-approval-card.opening": "Opening the request…",
-  "kb.chat-approval-card.gone": "This request is no longer pending approval. The status on the card is being updated."
+  "kb.chat-approval-card.gone": "This request is no longer pending approval. The status on the card is being updated.",
+  "kb.faq-cancel-proposal.blocked": "Blocked by gate",
+  "kb.faq-cancel-proposal.blocked-hint": "The grounding gate blocked this AI-generated FAQ: {reason}. Nobody cancelled it; it is not used for answers.",
+  "kb.faq-labels.lifecycle-blocked": "Blocked by gate",
+  "kb.faq-labels.error-only-cancel-proposals": "Every FAQ still waiting for this document is a cancel proposal from the gate — decide them one by one: cancel, or approve with a gate-override reason.",
+  "kb.doc-detail-stats.blocked": "{n} FAQs blocked by the grounding gate — nobody cancelled them, not counted in the cancel rate."
 }

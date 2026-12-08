@@ -227,27 +227,30 @@ def verify_answer_quality(question: str, answer_spans: Sequence[str], *,
 
 def verify_proposal(conn: Any, tenant_id: str, sections: dict[int, dict[str, Any]],
                     proposal: Any, doc_scope_ids: Sequence[int] = ()) -> GateOutcome:
-    """Conditions 1 + 1b for one generated FAQ — the publish path's single call.
-
-    Spans are verified against the section text ONLY (a span copied from the lead-in or
-    another section's heading is ``answer_not_verbatim``); the R-2 context built by
-    :mod:`faq_gen_context` — the same builder the proposer used — is what the question is
-    held to. A curated HR Q&A row (``proposer='curated'``) is approved wording and skips
-    1b, exactly as it skips the revise loop.
-
-    Business units the DOCUMENT itself applies to (``doc_scope_ids``) and their ancestors
-    are not required in the question: applicability (``kb_applicability``) already carries
-    them, so only a unit OTHER than the document's own one is a qualifier."""
+    """Conditions 1 + 1b for one generated FAQ — the publish path's single call. Spans are
+    verified against the section text ONLY (a span copied from the lead-in or another
+    section's heading is ``answer_not_verbatim``); the question is held to the R-2 context
+    of :mod:`faq_gen_context` (the proposer's own builder). A curated HR Q&A row
+    (``proposer='curated'``) is approved wording and skips 1b, as it skips the revise loop.
+    Units the DOCUMENT applies to (``doc_scope_ids``) and their ancestors are carried by
+    applicability, so only a unit OTHER than the document's own one is a qualifier."""
     from .faq_gen import PROPOSER_CURATED
-    from .faq_gen_context import build_context, heading_lines, qualifier_context
 
     section = sections.get(int(proposal.section_ord)) or {}
-    text = str(section.get("text") or "")
-    outcome = verify_spans(text, proposal.answer_spans)
+    outcome = verify_spans(str(section.get("text") or ""), proposal.answer_spans)
     if not outcome.ok or getattr(proposal, "proposer", "") == PROPOSER_CURATED:
         return outcome
-    # No document title: it is not part of what the question is held to (a title naming the
-    # business unit applies to every section — see faq_gen_context.qualifier_context).
+    return verify_in_context(conn, tenant_id, sections, proposal, doc_scope_ids)
+
+
+def verify_in_context(conn: Any, tenant_id: str, sections: dict[int, dict[str, Any]],
+                      proposal: Any, doc_scope_ids: Sequence[int] = ()) -> GateOutcome:
+    """Condition 1b alone (R-3) — also what re-judges a human edit of a gate's "Đề xuất
+    huỷ" (#2769, ``faq_gate_proposal.recheck``). No document title in the context (a
+    title naming the business unit applies to every section)."""
+    from .faq_gen_context import build_context, heading_lines, qualifier_context
+
+    text = str((sections.get(int(proposal.section_ord)) or {}).get("text") or "")
     ctx = build_context(sections, int(proposal.section_ord))
     scopes = _qualifier_scopes(conn, tenant_id, doc_scope_ids)
     return verify_answer_quality(

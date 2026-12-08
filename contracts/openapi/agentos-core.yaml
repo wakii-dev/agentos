@@ -14844,6 +14844,14 @@ components:
           type: [string, 'null']
           enum: [CAP_1, CAP_2, null]
           description: 'The FAQ''s level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.'
+        cancel_proposal:
+          type: [object, 'null']
+          description: '#2769 — the publish gate''s verdict, never a person''s (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate''s sentence. Null otherwise.'
+          required: [kind, reason, detail]
+          properties:
+            kind: { type: string, enum: [proposed, blocked] }
+            reason: { type: string }
+            detail: { type: string }
     KbFaqListItem:
       allOf:
         - $ref: '#/components/schemas/KbFaq'
@@ -16484,21 +16492,23 @@ components:
         …/ocr-text · `add_faq` POST /kb/faq with this `source_document_id`.
     KbFaqReviewState:
       type: string
-      enum: [open, pending, approved, cancelled, removed]
+      enum: [open, pending, approved, cancelled, removed, blocked]
       description: |
         R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-        (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+        (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+        Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
         chain (`faq_review_state.review_state`).
     KbDocumentFaqCounts:
       type: object
       description: FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS).
-      required: [open, pending, approved, cancelled, removed, unresolved, served, total]
+      required: [open, pending, approved, cancelled, removed, blocked, unresolved, served, total]
       properties:
         open: { type: integer }
         pending: { type: integer }
         approved: { type: integer }
         cancelled: { type: integer }
         removed: { type: integer }
+        blocked: { type: integer, description: 'Cổng chặn (#2769) — rejected by the gate, no human cancel.' }
         unresolved: { type: integer }
         served: { type: integer }
         total: { type: integer }

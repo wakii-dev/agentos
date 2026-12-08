@@ -231,13 +231,13 @@ describe("R-2 / R-36 — trạng thái, huỷ (người huỷ + cấp), gỡ GO_
     expect(within(t).getByText(/Trưởng bộ phận gỡ/)).toBeTruthy();
   });
 
-  it("ô trạng thái: Còn hoạt động (mặc định) · 5 trạng thái — không còn trạng thái cũ", async () => {
+  it("ô trạng thái: Còn hoạt động (mặc định) · 6 trạng thái (+ Cổng chặn, #2769) — không còn trạng thái cũ", async () => {
     renderTab([faq()]);
     const select = await screen.findByLabelText("Trạng thái") as HTMLSelectElement;
     expect(select.value).toBe("active");
     const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
     expect(options).toEqual([
-      "Còn hoạt động", "Mọi trạng thái", "Mở", "Chờ duyệt", "Đã duyệt", "Huỷ", "Đã gỡ",
+      "Còn hoạt động", "Mọi trạng thái", "Mở", "Chờ duyệt", "Đã duyệt", "Huỷ", "Đã gỡ", "Cổng chặn",
     ]);
   });
 

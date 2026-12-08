@@ -8,7 +8,7 @@ import {
 } from "@/lib/kbDocLabels";
 import { ApiError } from "@/lib/http";
 
-const COUNTS = { open: 0, pending: 0, approved: 2, cancelled: 0, removed: 0, unresolved: 0, served: 2, total: 2 };
+const COUNTS = { open: 0, pending: 0, approved: 2, cancelled: 0, removed: 0, blocked: 0, unresolved: 0, served: 2, total: 2 };
 
 function doc(over: Partial<KbLifecycleDocument> = {}): KbLifecycleDocument {
   return {

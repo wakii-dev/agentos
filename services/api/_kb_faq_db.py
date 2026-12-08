@@ -19,6 +19,7 @@ from services.runtime.ai import kb_citation_compact as compact
 from services.runtime.knowledge import faq_approval, faq_gate as gate, faq_levels
 from services.runtime.knowledge import department_access as access
 from services.runtime.knowledge import faq_lifecycle, faq_provenance, faq_store, kb_events
+from services.runtime.knowledge import faq_gate_proposal as gate_proposal
 from services.runtime.knowledge import section_tree
 from services.runtime.knowledge.faq_lifecycle_store import (
     allocate_display_seq, set_lifecycle_fields,
@@ -122,6 +123,7 @@ def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
     resolved_path = path or row.get("section_path") or ""
     return {
         **row,
+        "cancel_proposal": gate_proposal.proposal_of(row),   # #2769 "Đề xuất huỷ · <lý do>"
         "revisions": faq_store.list_revisions(conn, tenant_id, faq_id),
         "source_section_path": resolved_path,
         # R-5: the coordinate-free label of the RESOLVED path (same rule as the chip).
@@ -265,6 +267,16 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     # in the chain too, where ``faq_actions`` offers ``override_gate`` (#2749).
     if not verdict.ok and not override_reason:
         raise faq_approval.GateBlocked(verdict)
+    # #2769: the gate's "Đề xuất huỷ" ends only when the check owning its reason passes on
+    # the NEW text; a final-stage override on this edit decides it (no second override).
+    proposal = gate_proposal.edit_verdict(
+        row, question_changed=question != " ".join(str(row.get("question") or "").split()),
+        answer_changed=answer != str(row.get("answer") or "").strip(), grounded=verdict,
+        in_context=lambda: gate_proposal.recheck(conn, tenant_id, row, question=question,
+                                                 answer=answer),
+        rivals=lambda: gate_proposal.recheck_rivals(conn, tenant_id, row, question=question,
+                                                    answer=answer))
+    overridden = gate_proposal.override_outcome(verdict, proposal, override_reason)
     access.claim(conn, tenant_id, int(faq_id), row_version)
     faq_store.add_revision(conn, tenant_id, faq_id, note="sửa thủ công", edited_by=actor)
     fields: dict[str, Any] = {
@@ -275,6 +287,7 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
         "review_note": None if published else row.get("review_note"),
         "edited_by": actor, "bump_revision": True, "touch_edited_at": True,
     }
+    fields.update(gate_proposal.fields_after_edit(row, proposal, overridden=bool(overridden)))
     if "paraphrases" in patch:
         fields["paraphrases"] = list(patch["paraphrases"])
     for key in ("effective_from", "effective_to"):
@@ -300,10 +313,10 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     journal_stage = stage or (chain[-1] if chain and published else None)
     faq_approval.journal(conn, tenant_id, row, decision=decision, stage=journal_stage,
                          actor=actor, roles=scoped, reason=gate.REASON_MANUAL, detail=note)
-    if not verdict.ok:
+    if overridden is not None:
         faq_approval.record_gate_override(conn, tenant_id, row, actor=actor, roles=scoped,
                                           stage=journal_stage, reason=override_reason,
-                                          outcome=verdict)
+                                          outcome=overridden)
     if published:
         faq_approval.recompute_serving(conn, tenant_id, row.get("source_document_id"),
                                        actor=actor)

@@ -79,6 +79,8 @@ export interface FaqViewFilters {
   document_id?: number;
   needs_dup_review?: boolean;
   overridden?: boolean;
+  /** #2769 — chỉ FAQ cổng đề xuất huỷ (`cancel_proposal`), chờ HR quyết. */
+  proposed_cancel?: boolean;
   origin_kind?: string;
   cancel_by?: KbFaqCancelBy;
   cancel_reason_code?: string;
@@ -124,6 +126,7 @@ export function matchesViewFilters(row: KbFaq, f: FaqViewFilters, overSla: Set<n
   }
   if (!stateMatches(f.state, faqStateOf(row))) return false;
   if (f.overridden && !row.gate_override) return false;
+  if (f.proposed_cancel && row.cancel_proposal?.kind !== "proposed") return false;
   if (f.origin_kind && row.origin_kind !== f.origin_kind) return false;
   if (f.cancel_by && row.cancel_by !== f.cancel_by) return false;
   if (f.cancel_reason_code && row.cancel_reason_code !== f.cancel_reason_code) return false;
