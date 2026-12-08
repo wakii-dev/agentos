@@ -9,15 +9,17 @@
   "include_workflows": [
     "wf_ams_sr_06_1",
     "wf_ams_sr_07_1",
-    "wf_ams_sr_08_1"
+    "wf_ams_sr_08_1",
+    "wf_ams_sr_data_export_mail_result"
   ],
   "pack": {
     "_comment": [
       "W7 'Xuất dữ liệu' — FINISHED pack = draft + this overlay + fragments wf_ams_sr_06_1 / 07_1 / 08_1 (scripts/pack_from_template.py --finish). 1.1.0 (#2613, spec ams-sr-data-export Phase 1): điều phối, không tự xuất dữ liệu (bỏ data-warehouse, export_by_template, link có hạn — R-17).",
       "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (ams_title_rank, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
-      "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau."
+      "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau.",
+      "1.2.0 (#2830, spec ams-w7-mail-send): SR-06/07/08.1 2.1.0 — một lần duyệt ở wf_mail_send (Monitor), gửi có chờ phản hồi 3 ngày; bảng ams_data_export_chains 1.1.0 (+ mail_to, mail_cc, mail_subject_template, mail_body_template); + wf_ams_sr_data_export_mail_result 1.0.0 (một luồng nhận kết quả cho cả 3 SR: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý»)."
     ],
-    "pack_version": "1.1.0",
+    "pack_version": "1.2.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
@@ -37,8 +39,8 @@
     "tables": [
       {
         "name": "ams_data_export_chains",
-        "version": "1.0.0",
-        "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng).",
+        "version": "1.1.0",
+        "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid.",
         "columns": [
           {
             "name": "project",
@@ -55,6 +57,22 @@
           {
             "name": "mail_profile",
             "type": "string"
+          },
+          {
+            "name": "mail_to",
+            "type": "account_list"
+          },
+          {
+            "name": "mail_cc",
+            "type": "account_list"
+          },
+          {
+            "name": "mail_subject_template",
+            "type": "string"
+          },
+          {
+            "name": "mail_body_template",
+            "type": "string"
           }
         ],
         "rows": [
@@ -62,13 +80,21 @@
             "project": "FADS",
             "use_case": "SR-06.1",
             "extra_labels": [],
-            "mail_profile": "sr-06-1"
+            "mail_profile": "sr-06-1",
+            "mail_to": [],
+            "mail_cc": [],
+            "mail_subject_template": "[AMS] Xin duyệt xuất dữ liệu chuỗi ICT — ticket {issue_key}",
+            "mail_body_template": "Kính gửi anh/chị,\nAMS nhận yêu cầu xuất dữ liệu chuỗi ICT theo ticket {issue_link}: {summary}.\nNgười tạo ticket: {reporter}.\nRule lấy data: {export_rule}.\nTemplate đính kèm: {attachment_names}.\n{confirm_line}\nNhờ anh/chị trả lời thư này: đồng ý hoặc không đồng ý cho yêu cầu xuất dữ liệu."
           },
           {
             "project": "VADS",
             "use_case": "SR-07.1",
             "extra_labels": [],
-            "mail_profile": "sr-07-1"
+            "mail_profile": "sr-07-1",
+            "mail_to": [],
+            "mail_cc": [],
+            "mail_subject_template": "[AMS] Xin duyệt xuất dữ liệu chuỗi Vaccine — ticket {issue_key}",
+            "mail_body_template": "Kính gửi anh/chị,\nAMS nhận yêu cầu xuất dữ liệu chuỗi Vaccine theo ticket {issue_link}: {summary}.\nNgười tạo ticket: {reporter}.\nRule lấy data: {export_rule}.\nTemplate đính kèm: {attachment_names}.\n{confirm_line}\nNhờ anh/chị trả lời thư này: đồng ý hoặc không đồng ý cho yêu cầu xuất dữ liệu."
           },
           {
             "project": "TADS",
@@ -76,7 +102,11 @@
             "extra_labels": [
               "GORIC"
             ],
-            "mail_profile": "sr-08-1"
+            "mail_profile": "sr-08-1",
+            "mail_to": [],
+            "mail_cc": [],
+            "mail_subject_template": "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket {issue_key}",
+            "mail_body_template": "Kính gửi anh/chị,\nAMS nhận yêu cầu xuất dữ liệu chuỗi Nhà thuốc theo ticket {issue_link}: {summary}.\nNgười tạo ticket: {reporter}.\nRule lấy data: {export_rule}.\nTemplate đính kèm: {attachment_names}.\n{confirm_line}\nNhờ anh/chị trả lời thư này: đồng ý hoặc không đồng ý cho yêu cầu xuất dữ liệu."
           }
         ]
       },

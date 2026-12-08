@@ -29,7 +29,7 @@ import json
 
 import pytest
 
-from services.tests.test_ams_2613_w7_flow import (
+from services.tests.test_ams_2613_w7_flow import (_library_params,
     BLOCK, BOD, MONITOR, PACKS, PII_SHEET, _pack, _steps, _table, _w1, comment, outcome, reviews,
     run,
 )
@@ -43,12 +43,16 @@ def _decide(v: dict) -> dict:
 
 
 def _facts(v: dict) -> dict:
-    return v["ib_facts"]["rows_derived"][0]
+    """ib_facts + the classifier (ib_opinion, library ams_reply_opinion) + ib_people (#2830)."""
+    return {**v["ib_facts"]["rows_derived"][0], **v["ib_opinion"]["rows_derived"][0],
+            **v["ib_people"]["rows_derived"][0]}
 
 
 def _expr(step: str, name: str) -> str:
-    return next(d["expr"] for d in _steps("wf_ams_sr_06_1")[step]["params"]["derivations"]
-                if d["as"] == name)
+    s = _steps("wf_ams_sr_06_1")[step]
+    ref = s["skill_ref"]
+    params = s.get("params") or _library_params(ref["skill_id"], ref["version"])
+    return next(d["expr"] for d in params["derivations"] if d["as"] == name)
 
 
 # ── P1-1: who confirms ──────────────────────────────────────────────────────
@@ -160,9 +164,9 @@ def test_the_refusal_is_one_negation_list_times_every_confirm_word():
     built = (pats + facts["tail_patterns"] + facts["raw_finds"] + facts["cond_finds"]
              + [facts["confirm_any"], facts["header_any"], facts["ask_any"], facts["status_any"]])
     assert max(len(p) for p in built) <= 200
-    # comments and images share the ONE list built in ib_facts
+    # comments and images share the ONE list built by the classifier (ib_opinion)
     assert _steps("wf_ams_sr_06_1")["ib_template"]["inputs"]["rows"][0]["refusal_patterns"] == (
-        "${ib_facts.rows_derived.0.refusal_patterns}")
+        "${ib_opinion.rows_derived.0.refusal_patterns}")
 
 
 @pytest.mark.parametrize("text", ["Không phê duyệt xuất dữ liệu", "Chưa xác nhận yêu cầu",
@@ -215,7 +219,7 @@ def test_a_comment_over_the_regex_text_limit_goes_to_review_not_to_a_card():
     assert len(body) > _MAX_REGEX_TEXT
     v = run(reporter=STAFF, comments=[comment(TPM, body)])
     assert outcome(v) == "comment-too-long" and _facts(v)["long_comments"] == [TPM]
-    assert _facts(v)["confirmers"] == [] and v["ib_card"] == v["ib_w104"] == {"skipped": True}
+    assert _facts(v)["confirmers"] == [] and v["ib_mail_send"] == v["ib_w104"] == {"skipped": True}
     assert reviews("wf_ams_sr_06_1", v) == ["comment_too_long"]
     assert _decide(v)["long_comment_line"] == TPM
     # at the limit it is read: the refusal is seen
@@ -278,7 +282,7 @@ def test_an_image_with_a_confirm_word_and_personal_data_goes_to_review(text):
     assert reviews("wf_ams_sr_06_1", v) == ["image_role_unclear"]
     d = _decide(v)
     assert d["reply_text"] == "" and d["to_w104"] == 0 and d["role_unclear_line"] == "mail.png"
-    assert v["ib_w104"] == v["ib_card"] == {"skipped": True}
+    assert v["ib_w104"] == v["ib_mail_send"] == {"skipped": True}
 
 
 # ── R2 (pass 3): a confirm word in a table header is no confirm ────────────
@@ -391,9 +395,10 @@ def test_the_mail_names_the_class_and_a_token_never_the_ocr_line():
     assert outcome(v) == "card"
     found = v["ib_template"]["rows_derived"][0]["pii_found"]
     assert [(h["column"], h["pii"]) for h in found] == [("ho ten", "họ tên")]
-    body = v["ib_mail"]["rows_derived"][0]["mail_body"]
-    assert "Cột dữ liệu cá nhân trong template: ho ten (họ tên)." in body
-    assert "Nguyễn" not in body and "Mẫu" not in body
+    # #2830: the body is the chain's template; no OCR line reaches it, nor the card summary
+    mail = v["ib_mail"]["rows_derived"][0]
+    for text in (mail["mail_body_html"], mail["approval_summary"], mail["mail_subject"]):
+        assert "Nguyễn" not in text and "Văn Mẫu" not in text  # the OCR line, not the reporter
 
 
 def test_a_sheet_header_is_named_but_capped():
@@ -435,7 +440,7 @@ def test_a_confirm_screenshot_alone_asks_the_reporter_for_the_template():
     d = _decide(v)
     assert "chưa có template" in d["reply_text"] and d["reply_text"].startswith(
         f"Dear anh/chị [~{STAFF}], ")
-    assert v["ib_card"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
+    assert v["ib_mail_send"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
 
 
 # ── P2-3: a system fault on a template is not a file verdict ────────────────
@@ -472,7 +477,7 @@ def test_a_ticket_without_any_attachment_says_so_in_the_review_reason():
     v = run(sheets={}, attachments=[])
     assert outcome(v) == "template-unreadable"
     assert _decide(v)["unreadable_reason"] == "không có tệp đính kèm"
-    case = next(c for c in _steps("wf_ams_sr_06_1")["s09_mail_send_slot"]["degrade_when_skipped"][
+    case = next(c for c in _steps("wf_ams_sr_06_1")["s09_needs_review"]["degrade_when_skipped"][
         "cases"] if c["review"] == "template_unreadable")
     assert "${ib_decide.rows_derived.0.unreadable_reason}" in case["reason"]
 
@@ -498,12 +503,12 @@ def test_lc_employee_title_is_not_an_aegis_server():
 def test_every_review_code_and_outcome_is_labelled():
     for wf_id in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1"):
         steps = _steps(wf_id)
-        cases = steps["s09_mail_send_slot"]["degrade_when_skipped"]["cases"]
+        cases = steps["s09_needs_review"]["degrade_when_skipped"]["cases"]
         assert [c["review"] for c in cases] == [
             "monitor_missing", "ticket_unread", "chain_config_missing", "reporter_missing",
             "comment_too_long", "template_unreadable", "template_read_failed", "image_role_unclear", "title_unknown",
             "title_read_failed",
-            "mail_deferred", "mail_card_auto_approved"]
+            "mail_config_missing", "mail_template_invalid"]
         wf = next(w for w in _pack()["workflows"] if w["id"] == wf_id)
         labels = wf["definition"]["result_steps"][0]["value_labels"]["outcome"]
         assert {"template-read-failed", "template-missing", "reporter-missing",

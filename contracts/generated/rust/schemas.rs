@@ -22244,7 +22244,7 @@ pub struct WorkerPackTable {
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackTableColumnsItem {
     pub name: WorkerPackTableColumnsItemName,
-    #[doc = "array = a list of short texts (e.g. Jira labels)"]
+    #[doc = "array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)"]
     #[serde(rename = "type")]
     pub type_: WorkerPackTableColumnsItemType,
 }
@@ -22300,7 +22300,7 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackTableColumnsItemName {
             })
     }
 }
-#[doc = "array = a list of short texts (e.g. Jira labels)"]
+#[doc = "array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)"]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -22324,6 +22324,8 @@ pub enum WorkerPackTableColumnsItemType {
     Boolean,
     #[serde(rename = "array")]
     Array,
+    #[serde(rename = "account_list")]
+    AccountList,
 }
 impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -22333,6 +22335,7 @@ impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
             Self::Integer => f.write_str("integer"),
             Self::Boolean => f.write_str("boolean"),
             Self::Array => f.write_str("array"),
+            Self::AccountList => f.write_str("account_list"),
         }
     }
 }
@@ -22345,6 +22348,7 @@ impl ::std::str::FromStr for WorkerPackTableColumnsItemType {
             "integer" => Ok(Self::Integer),
             "boolean" => Ok(Self::Boolean),
             "array" => Ok(Self::Array),
+            "account_list" => Ok(Self::AccountList),
             _ => Err("invalid value".into()),
         }
     }

@@ -3148,7 +3148,7 @@ class WorkerPackSlug(RootModel[str]):
 
 class Type5(StrEnum):
     """
-    array = a list of short texts (e.g. Jira labels)
+    array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
     """
 
     string = 'string'
@@ -3156,6 +3156,7 @@ class Type5(StrEnum):
     integer = 'integer'
     boolean = 'boolean'
     array = 'array'
+    account_list = 'account_list'
 
 
 class Column2(BaseModel):
@@ -3165,7 +3166,7 @@ class Column2(BaseModel):
     name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
     type: Type5
     """
-    array = a list of short texts (e.g. Jira labels)
+    array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
     """
 
 

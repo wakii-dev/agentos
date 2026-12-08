@@ -5135,6 +5135,10 @@
     "defaultMessage": "Bảng tra cứu",
     "description": "Tiêu đề màn Bảng tra cứu"
   },
+  "admin.pack-tables.type-account-list": {
+    "defaultMessage": "account, cách nhau dấu phẩy — không nhập @fpt.com",
+    "description": "Kiểu cột: danh sách account mail (không kèm tên miền)"
+  },
   "admin.pack-tables.type-array": {
     "defaultMessage": "danh sách, cách nhau dấu phẩy",
     "description": "Kiểu cột: danh sách"

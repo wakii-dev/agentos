@@ -2,7 +2,8 @@
   "_comment": [
     "Contract cases of library-ams-intake (spec ams-w1-intake-skills): run by services/runtime/skills/contract_trial_cases.py",
     "through the same binder + interpreter a workflow uses; synthetic, PII-free data. The definitions declare no parameters, so a usage that tries to set one is refused.",
-    "#2613 (ams-sr-data-export T-3): ams_use_case_detect@1.1.0 and ams_ticket_required_check@1.3.0 reuse the 1.0.0 / 1.2.0 contract cases (same contract, additive field / source)."
+    "#2613 (ams-sr-data-export T-3): ams_use_case_detect@1.1.0 and ams_ticket_required_check@1.3.0 reuse the 1.0.0 / 1.2.0 contract cases (same contract, additive field / source).",
+    "#2830 (ams-w7-mail-send R-7): ams_reply_opinion@1.0.0 — one synthetic row, four authors: agree / refuse / question / unclear."
   ],
   "cases": [
     {
@@ -2152,6 +2153,88 @@
             "created": "2026-11-22T04:18:38.713000Z",
             "id": "1603855",
             "unresolved": 0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "ams_reply_opinion",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "comments": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A",
+                "raw": "Chào AMS. Em đồng ý xuất dữ liệu."
+              },
+              {
+                "account": "nv.mau.b",
+                "name": "NV Mẫu B",
+                "raw": "Không đồng ý."
+              },
+              {
+                "account": "nv.mau.c",
+                "name": "NV Mẫu C",
+                "raw": "Đồng ý chưa?"
+              },
+              {
+                "account": "nv.mau.d",
+                "name": "NV Mẫu D",
+                "raw": "Đã nhận."
+              }
+            ],
+            "words": [
+              {
+                "pattern": "dong y",
+                "kind": "confirm"
+              },
+              {
+                "pattern": "khong",
+                "kind": "negation"
+              },
+              {
+                "pattern": "\\?",
+                "kind": "question"
+              }
+            ],
+            "max_chars": 10000
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "confirmers": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A"
+              }
+            ],
+            "verdicts": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A",
+                "verdict": "agree"
+              },
+              {
+                "account": "nv.mau.b",
+                "name": "NV Mẫu B",
+                "verdict": "refuse"
+              },
+              {
+                "account": "nv.mau.c",
+                "name": "NV Mẫu C",
+                "verdict": "question"
+              },
+              {
+                "account": "nv.mau.d",
+                "name": "NV Mẫu D",
+                "verdict": "unclear"
+              }
+            ]
           }
         ]
       }

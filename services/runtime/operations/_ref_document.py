@@ -73,11 +73,12 @@ _MEDIA = {  # mime → (family, materialize format id)
     "image/webp": ("image", "webp"),
     "text/markdown": ("office", "markdown"),
     "text/html": ("office", "html"),
+    "text/plain": ("text", "text"),  # #2830: a mail reply (mail-send-and-reply-flows)
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ("office", "docx"),
 }
 _EXT = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
         ".jpeg": "image/jpeg", ".webp": "image/webp", ".md": "text/markdown",
-        ".html": "text/html",
+        ".html": "text/html", ".txt": "text/plain",
         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 _MAGIC = {"pdf": (b"%PDF",)}
 
@@ -117,7 +118,7 @@ def _media(ref: str, mime: str) -> tuple[str, str, str]:
         media = _EXT.get(ext, "")
     if media not in _MEDIA:
         raise OperationError(f"read_ref (document): [{IMAGE_BAD}] loại tệp không hỗ trợ "
-                             "(pdf, png, jpeg, webp, docx, html, md)", kind=KIND)
+                             "(pdf, png, jpeg, webp, docx, html, md, txt)", kind=KIND)
     family, fmt = _MEDIA[media]
     return name, media, (family if family != "image" else f"image:{fmt}")
 
@@ -261,6 +262,15 @@ def _pdf_pages(body: bytes, name: str, ctx: OpContext, tenant: str) -> list[tupl
              source if p.number in thin else "text_layer") for p in pages]
 
 
+def _plain_text(body: bytes, name: str) -> str:
+    """A text/plain file as UTF-8 text (strict: a byte that is not UTF-8 fails loud, never
+    a silent replacement character). The size cap is read_ref_bytes' MAX_REF_BYTES."""
+    try:
+        return body.decode("utf-8").removeprefix("\ufeff").strip()
+    except UnicodeDecodeError as exc:
+        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] tệp {name} không phải chữ "
+                             f"UTF-8 (byte {exc.start})", kind=KIND) from exc
+
 def _office_pages(body: bytes, name: str, fmt: str, ctx: OpContext) -> list[tuple[int, str, str]]:
     from services.runtime.document_content import materialize_document
     from services.runtime.document_transport import resolve_document
@@ -307,6 +317,8 @@ def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
         elif family.startswith("image:"):
             pdf, media = _image_pdf(body, family.split(":", 1)[1])  # real type, not the claim
             pages = _pdf_pages(pdf, name, ctx, tenant)
+        elif family == "text":
+            pages = [(1, _plain_text(body, name), "text_layer")]
         else:
             pages = _office_pages(body, name, _MEDIA[media][1], ctx)
         emit(f"<!-- attachment: {index} -->")

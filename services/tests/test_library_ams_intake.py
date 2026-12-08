@@ -109,7 +109,8 @@ def test_pack_loads_and_every_definition_validates():
     assert {(e["skill_id"], e["version"]) for e in entries
             if (e["skill_id"], e["version"]) in KEPT} == KEPT  # a pinned older version ships
     entries = [e for e in entries if (e["skill_id"], e["version"]) not in KEPT]
-    assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK, "ams_requester_version", "ticket_agent_comments"])  # #2345
+    assert sorted(e["skill_id"] for e in entries) == sorted(  # #2345; #2830 ams_reply_opinion
+        [*LIFTED, CHECK, "ams_requester_version", "ticket_agent_comments", "ams_reply_opinion"])
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
             (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]

@@ -126,7 +126,7 @@ def test_versions_and_the_re_open_table_follow_the_change():
     assert tables["ams_reopen_statuses"]["version"] == "1.0.0"
     assert tables["ams_open_statuses"]["rows"][0] == {"status": "0. OPEN"}   # untouched
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
-    assert lib["pack_version"] == "1.9.0"   # #2618: route@1.2.2 (1.8.0 = #2688); #2688: ask_text@1.1.0 (reask_after_reply); #2613: required_check@1.3.0, use_case_detect@1.1.0; #2412/#2413: route@1.1.0, fields_plan@1.3.0; #2375: ams_requester_version@1.1.0
+    assert lib["pack_version"] == "1.10.0"   # #2830: ams_reply_opinion@1.0.0 (W7 classifier); #2618: route@1.2.2 (1.8.0 = #2688); #2688: ask_text@1.1.0 (reask_after_reply); #2613: required_check@1.3.0, use_case_detect@1.1.0; #2412/#2413: route@1.1.0, fields_plan@1.3.0; #2375: ams_requester_version@1.1.0
     skill = next(s for s in lib["skills"] if s["skill_id"] == "ams_requester_version")
     assert skill["version"] == "1.1.0"
     assert [p["name"] for p in skill["parameters"]] == ["mode", "evidence_file_pattern"]

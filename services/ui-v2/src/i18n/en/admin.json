@@ -866,6 +866,7 @@
   "admin.pack-tables.table-heading": "{name} — version {version}",
   "admin.pack-tables.title": "Reference tables",
   "admin.pack-tables.type-array": "list, comma-separated",
+  "admin.pack-tables.type-account-list": "accounts, comma-separated — do not type @fpt.com",
   "admin.pack-tables.type-boolean": "true/false",
   "admin.pack-tables.type-integer": "whole number",
   "admin.pack-tables.type-number": "number",

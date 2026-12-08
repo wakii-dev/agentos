@@ -360,3 +360,73 @@ async def test_a_request_id_from_the_use_case_wins_over_the_handoff_key(pg_store
 def test_an_empty_or_non_text_request_id_is_refused(bad):
     with pytest.raises(mail_flows.ApplicationError, match="request_id"):
         mail_flows._with_request_id({**MAIL, "request_id": bad}, None)
+
+# ── ams-w7 R-1/R-2/R-6: caller's approver + summary on the ONE send approval ──────────
+import json as _json  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+from services.runtime.approval_assignee import ASSIGNEE_KEY, with_assignee  # noqa: E402
+from services.runtime.tools.option_exclusions import card_text  # noqa: E402
+from services.runtime.workflow_resolve import _resolve  # noqa: E402
+
+_PACK = _json.loads((_Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed"
+                     / "packs" / "mail-worker.json").read_text(encoding="utf-8"))
+_DEFS = {w["id"]: w["definition"] for w in _PACK["workflows"]}
+_APPROVE = _DEFS["wf_mail_send"]["steps"][0]
+W7_RESULT = "wf_ams_sr_data_export_mail_result"
+FULL = {**MAIL, "cc": ["cc@example.invalid"], "attachments": ["minio://t/a.xlsx"],
+        "approver": "monitor.a", "approval_summary": "Ticket SR-1: xuất dữ liệu."}
+
+def _card(mail):
+    vars_ = {"mail": mail}
+    return with_assignee(card_text(_APPROVE, vars_, _DEFS["wf_mail_send"], _resolve),
+                         _APPROVE, vars_, _resolve)
+
+def test_caller_approver_gets_the_one_send_approval_with_a_full_summary():
+    card = _card(FULL)
+    assert card[ASSIGNEE_KEY] == {"expr": "${mail.approver?}", "value": "monitor.a"}
+    for part in ("to@example.invalid", "cc@example.invalid", "s", "minio://t/a.xlsx",
+                 "Ticket SR-1: xuất dữ liệu."):
+        assert part in card["summary"]
+
+@pytest.mark.parametrize("approver", [None, "", "  "])
+def test_no_approver_keeps_the_role_inbox(approver):
+    mail = {**MAIL, "approver": approver} if approver is not None else MAIL
+    card = _card(mail)
+    assert ASSIGNEE_KEY not in card and "${" not in card["summary"]
+    assert _APPROVE["approver_role"] == "ams.approver"
+
+@pytest.mark.asyncio
+async def test_approval_keys_are_not_forwarded_to_the_mail_server(pg_store, monkeypatch):
+    seen = []
+
+    async def tool(ctx, tenant, name, args, *, write=False):
+        seen.append(args)
+        return SENT_META
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    await mail_flows.send_mail(_seed_run(pg_store), mail=FULL, allowed_targets=[])
+    assert not {"approver", "approval_summary", "request_id"} & set(seen[0])
+
+@pytest.mark.parametrize("key", ["approver", "approval_summary"])
+def test_non_text_approval_key_fails_loud(key):
+    with pytest.raises(mail_flows.ApplicationError, match=key):
+        mail_flows._validate({**MAIL, key: ["x"]}, [], TENANT)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", [{"status": "rejected"}, {}])
+async def test_rejected_or_missing_approval_never_sends(pg_store, monkeypatch, decision):
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    ctx = {**_seed_run(pg_store), "approval_decision": decision}
+    with pytest.raises(mail_flows.ApplicationError, match="approval"):
+        await mail_flows.send_mail(ctx, mail=FULL, allowed_targets=[])
+    assert calls == []
+
+def test_w7_result_flow_is_an_allowed_target_of_send_and_track():
+    send = _APPROVE["on_approve"]["inputs"]["allowed_targets"]
+    track = _DEFS["wf_mail_track_replies"]["steps"][0]["inputs"]["allowed_targets"]
+    for targets in (send, track):
+        assert targets == ["wf_mail_test_result", W7_RESULT]
+    # Canonical id listed; the handoff check also accepts the tenant instance id.
+    from services.runtime.activities.handoff import allowed_target
+    assert allowed_target({"allowed_targets": send}, W7_RESULT, TENANT) == W7_RESULT

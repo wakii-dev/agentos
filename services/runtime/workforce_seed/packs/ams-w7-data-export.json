@@ -2,7 +2,8 @@
   "_comment": [
     "W7 'Xuất dữ liệu' — FINISHED pack = draft + this overlay + fragments wf_ams_sr_06_1 / 07_1 / 08_1 (scripts/pack_from_template.py --finish). 1.1.0 (#2613, spec ams-sr-data-export Phase 1): điều phối, không tự xuất dữ liệu (bỏ data-warehouse, export_by_template, link có hạn — R-17).",
     "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (ams_title_rank, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
-    "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau."
+    "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau.",
+    "1.2.0 (#2830, spec ams-w7-mail-send): SR-06/07/08.1 2.1.0 — một lần duyệt ở wf_mail_send (Monitor), gửi có chờ phản hồi 3 ngày; bảng ams_data_export_chains 1.1.0 (+ mail_to, mail_cc, mail_subject_template, mail_body_template); + wf_ams_sr_data_export_mail_result 1.0.0 (một luồng nhận kết quả cho cả 3 SR: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý»)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -36,7 +37,8 @@
   "intent_labels": [
     "workflow:wf_ams_sr_06_1",
     "workflow:wf_ams_sr_07_1",
-    "workflow:wf_ams_sr_08_1"
+    "workflow:wf_ams_sr_08_1",
+    "workflow:wf_ams_sr_data_export_mail_result"
   ],
   "mcp_servers": [
     {
@@ -107,7 +109,7 @@
     }
   ],
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -128,20 +130,44 @@
         {
           "name": "mail_profile",
           "type": "string"
+        },
+        {
+          "name": "mail_to",
+          "type": "account_list"
+        },
+        {
+          "name": "mail_cc",
+          "type": "account_list"
+        },
+        {
+          "name": "mail_subject_template",
+          "type": "string"
+        },
+        {
+          "name": "mail_body_template",
+          "type": "string"
         }
       ],
-      "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng).",
+      "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid.",
       "name": "ams_data_export_chains",
       "rows": [
         {
           "extra_labels": [],
+          "mail_body_template": "Kính gửi anh/chị,\nAMS nhận yêu cầu xuất dữ liệu chuỗi ICT theo ticket {issue_link}: {summary}.\nNgười tạo ticket: {reporter}.\nRule lấy data: {export_rule}.\nTemplate đính kèm: {attachment_names}.\n{confirm_line}\nNhờ anh/chị trả lời thư này: đồng ý hoặc không đồng ý cho yêu cầu xuất dữ liệu.",
+          "mail_cc": [],
           "mail_profile": "sr-06-1",
+          "mail_subject_template": "[AMS] Xin duyệt xuất dữ liệu chuỗi ICT — ticket {issue_key}",
+          "mail_to": [],
           "project": "FADS",
           "use_case": "SR-06.1"
         },
         {
           "extra_labels": [],
+          "mail_body_template": "Kính gửi anh/chị,\nAMS nhận yêu cầu xuất dữ liệu chuỗi Vaccine theo ticket {issue_link}: {summary}.\nNgười tạo ticket: {reporter}.\nRule lấy data: {export_rule}.\nTemplate đính kèm: {attachment_names}.\n{confirm_line}\nNhờ anh/chị trả lời thư này: đồng ý hoặc không đồng ý cho yêu cầu xuất dữ liệu.",
+          "mail_cc": [],
           "mail_profile": "sr-07-1",
+          "mail_subject_template": "[AMS] Xin duyệt xuất dữ liệu chuỗi Vaccine — ticket {issue_key}",
+          "mail_to": [],
           "project": "VADS",
           "use_case": "SR-07.1"
         },
@@ -149,12 +175,16 @@
           "extra_labels": [
             "GORIC"
           ],
+          "mail_body_template": "Kính gửi anh/chị,\nAMS nhận yêu cầu xuất dữ liệu chuỗi Nhà thuốc theo ticket {issue_link}: {summary}.\nNgười tạo ticket: {reporter}.\nRule lấy data: {export_rule}.\nTemplate đính kèm: {attachment_names}.\n{confirm_line}\nNhờ anh/chị trả lời thư này: đồng ý hoặc không đồng ý cho yêu cầu xuất dữ liệu.",
+          "mail_cc": [],
           "mail_profile": "sr-08-1",
+          "mail_subject_template": "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket {issue_key}",
+          "mail_to": [],
           "project": "TADS",
           "use_case": "SR-08.1"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -591,7 +621,7 @@
         "ticket",
         "ticket_attachment"
       ],
-      "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi ICT: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn sẵn mail xin approve cho AMS duyệt; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
+      "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi ICT: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn mail xin approve từ mẫu của chuỗi, chuyển An Điều Phối Thư để Monitor duyệt một lần rồi gửi; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -1076,7 +1106,7 @@
             "step": "ib_decide",
             "value_labels": {
               "outcome": {
-                "card": "Đã soạn mail, chờ AMS duyệt",
+                "card": "Đã soạn mail, chờ Monitor duyệt gửi",
                 "chain-config-missing": "Thiếu cấu hình chuỗi",
                 "comment-too-long": "Bình luận quá dài, chưa đọc ý kiến",
                 "confirm-missing": "Thiếu confirm hợp lệ",
@@ -1095,17 +1125,24 @@
           },
           {
             "columns": [
+              "mail_state",
               "mail_subject",
-              "mail_body",
               "attachment_names"
             ],
             "columns_only": true,
             "labels": {
               "attachment_names": "Tệp đính kèm",
-              "mail_body": "Nội dung mail",
+              "mail_state": "Trạng thái mail",
               "mail_subject": "Tiêu đề mail"
             },
-            "step": "ib_mail"
+            "step": "ib_mail",
+            "value_labels": {
+              "mail_state": {
+                "mail-config-missing": "Thiếu cấu hình mail (người nhận / mẫu)",
+                "mail-template-invalid": "Mẫu mail có biến không hỗ trợ",
+                "ready": "Đã chuyển sang duyệt gửi mail"
+              }
+            }
           }
         ],
         "steps": [
@@ -1147,7 +1184,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
             "title": "Đọc ticket (chỉ đọc): tiêu đề, reporter, Monitor, bình luận, tệp đính kèm",
@@ -1180,8 +1217,7 @@
                   "reporter_name": "${ib_ticket.reporter_name?}",
                   "rule_given": "${export_rule?}",
                   "summary": "${ib_ticket.summary?}",
-                  "ticket_error": "${ib_ticket.tool_error?}",
-                  "words": "${table.ams_data_export_words}"
+                  "ticket_error": "${ib_ticket.tool_error?}"
                 }
               ]
             },
@@ -1261,94 +1297,6 @@
                   "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
                 },
                 {
-                  "as": "confirm_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'confirm' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "question_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'question' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negation_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negated_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negated' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "refuse_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'refuse' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "gap_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-gap' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negation_raw_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-raw' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "conditional_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "conditional_after_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional-after' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "header_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'header-line' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "request_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'request' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "status_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'status-line' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "gap",
-                  "expr": "('(\\\\s+(' + join_text(col['gap_words'], '|') + ')\\\\b){0,2}' if len(col['gap_words']) > 0 else '') + '\\\\s*'"
-                },
-                {
-                  "as": "confirm_any",
-                  "expr": "'(' + join_text(col['confirm_words'], '|') + ')' if len(col['confirm_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "header_any",
-                  "expr": "'(' + join_text(col['header_words'], '|') + ')' if len(col['header_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "ask_any",
-                  "expr": "'(' + join_text(col['question_words'] + col['request_words'], '|') + ')' if len(col['question_words'] + col['request_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "status_any",
-                  "expr": "'(' + join_text(col['status_words'], '|') + ')' if len(col['status_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "target_groups",
-                  "expr": "[col['confirm_any']] + ['(' + x + ')' for x in col['negated_words']]"
-                },
-                {
-                  "as": "refusal_patterns",
-                  "expr": "['(^|[^a-z])(' + n + ')' + col['gap'] + g for n in col['negation_words'] for g in col['target_groups']]"
-                },
-                {
-                  "as": "tail_patterns",
-                  "expr": "['^' + col['gap'] + g for g in col['target_groups']]"
-                },
-                {
-                  "as": "raw_finds",
-                  "expr": "['(?i)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)(.{0,200})' for n in col['negation_raw_words']]"
-                },
-                {
-                  "as": "cond_finds",
-                  "expr": "['(?i)^(.*?)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)' for n in col['conditional_after_words']]"
-                },
-                {
                   "as": "said",
                   "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
                 },
@@ -1359,42 +1307,6 @@
                 {
                   "as": "long_comments",
                   "expr": "[s['account'] for i, s in enumerate(col['said']) if len(s['raw']) > col['max_comment_chars'] and s['account'] not in [x['account'] for x in col['said'][:i] if len(x['raw']) > col['max_comment_chars']]]"
-                },
-                {
-                  "as": "said_parts",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': ([{'raw': s['raw'], 'text': fold_text(s['raw']), 'clause': 0}] + [{'raw': cl, 'text': fold_text(cl), 'clause': 1} for cl in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(s['raw'], '?', '?\\n'), '.', '\\n'), ',', '\\n'), ';', '\\n'), '!', '\\n'), '\\n')]) if len(s['raw']) <= col['max_comment_chars'] else []} for s in col['said']]"
-                },
-                {
-                  "as": "part_words",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': [{'raw': p['raw'], 'text': p['text'], 'clause': p['clause'], 'worded': 1 if regex_match(p['text'], col['confirm_any']) else 0, 'targeted': 1 if regex_match(p['text'], col['confirm_any']) or any([regex_match(p['text'], x) for x in (col['negated_words'] or [])]) else 0, 'refused': 1 if any([regex_match(p['text'], x) for x in (col['refuse_words'] or [])]) else 0, 'question': 1 if regex_match(p['text'], col['ask_any']) else 0, 'status': 1 if regex_match(p['text'], col['status_any']) else 0} for p in s['parts']]} for s in col['said_parts']]"
-                },
-                {
-                  "as": "part_flags",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'flags': [{'clause': p['clause'], 'worded': p['worded'], 'question': p['question'], 'status': p['status'], 'refuse': 1 if p['refused'] == 1 or (p['targeted'] == 1 and (any([regex_match(p['text'], x) for x in (col['refusal_patterns'] or [])]) or any([any([regex_match(t, x) for x in (col['tail_patterns'] or [])]) for t in [fold_text(regex_extract(p['raw'], f, 1)) for f in (col['raw_finds'] or [])]]))) else 0, 'cond': 1 if p['worded'] == 1 and (any([regex_match(p['text'], c) for c in col['conditional_words']]) or any([regex_match(fold_text(regex_extract(p['raw'], f, 1)), col['confirm_any']) for f in col['cond_finds']])) else 0} for p in s['parts']]} for s in col['part_words']]"
-                },
-                {
-                  "as": "opinions",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'kind': ('refuse' if any([f['refuse'] == 1 for f in s['flags']]) else ('confirm' if any([f['clause'] == 1 and f['worded'] == 1 and f['question'] == 0 and f['cond'] == 0 and f['status'] == 0 for f in s['flags']]) else ('ask' if any([f['question'] == 1 or f['cond'] == 1 for f in s['flags']]) else '')))} for s in col['part_flags']]"
-                },
-                {
-                  "as": "latest",
-                  "expr": "[o for i, o in enumerate(col['opinions']) if o['kind'] != '' and o['account'] not in [x['account'] for x in col['opinions'][i + 1:] if x['kind'] != '']]"
-                },
-                {
-                  "as": "confirmers",
-                  "expr": "[{'account': o['account'], 'name': o['name']} for o in col['latest'] if o['kind'] == 'confirm']"
-                },
-                {
-                  "as": "lookup_all",
-                  "expr": "([{'code': cell_text(col['reporter_name']), 'actor': cell_text(col['monitor_email'])}] if col['ready'] == 1 and col['reporter_bod'] == 0 and cell_text(col['reporter_name']) != '' else []) + [{'code': c['account'], 'actor': cell_text(col['monitor_email'])} for c in col['confirmers'] if c['account'] not in col['bod_accounts']]"
-                },
-                {
-                  "as": "lookup",
-                  "expr": "col['lookup_all'][:10]"
-                },
-                {
-                  "as": "lookup_count",
-                  "expr": "len(col['lookup'])"
                 },
                 {
                   "as": "who",
@@ -1408,6 +1320,71 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
             "title": "Dữ kiện ticket: Monitor, dòng cấu hình chuỗi, tệp template (cùng định nghĩa has_template của bước kiểm 4 mục W1), reporter có thuộc BOD, ý kiến MỚI NHẤT của từng người khác reporter / Monitor / tài khoản AMS (từ chối = phủ định × mọi từ confirm, tập chứa từ vựng W1-01; vế câu khẳng định thắng dấu hỏi), danh sách cần tra chức danh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_facts"
+            ],
+            "id": "ib_opinion",
+            "inputs": {
+              "rows": [
+                {
+                  "comments": "${ib_facts.rows_derived.0.said}",
+                  "max_chars": "${ib_facts.rows_derived.0.max_comment_chars}",
+                  "words": "${table.ams_data_export_words}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_reply_opinion",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
+            "title": "Ý kiến trong bình luận (tất định, bảng ams_data_export_words): đồng ý / từ chối / hỏi lại / chưa rõ theo từng người — một bộ chấm dùng chung với luồng nhận phản hồi mail",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_facts",
+              "ib_opinion"
+            ],
+            "id": "ib_people",
+            "inputs": {
+              "rows": [
+                {
+                  "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
+                  "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
+                  "monitor_email": "${ib_ticket.monitor_email?}",
+                  "ready": "${ib_facts.rows_derived.0.ready}",
+                  "reporter_bod": "${ib_facts.rows_derived.0.reporter_bod}",
+                  "reporter_name": "${ib_ticket.reporter_name?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lookup_all",
+                  "expr": "([{'code': cell_text(col['reporter_name']), 'actor': cell_text(col['monitor_email'])}] if col['ready'] == 1 and col['reporter_bod'] == 0 and cell_text(col['reporter_name']) != '' else []) + [{'code': c['account'], 'actor': cell_text(col['monitor_email'])} for c in col['confirmers'] if c['account'] not in col['bod_accounts']]"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "col['lookup_all'][:10]"
+                },
+                {
+                  "as": "lookup_count",
+                  "expr": "len(col['lookup'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
+            "title": "Danh sách cần tra chức danh: reporter (khi không phải BOD) + người confirm theo ý kiến mới nhất, tối đa 10",
             "type": "ai_generated"
           },
           {
@@ -1543,34 +1520,35 @@
             "depends_on": [
               "ib_facts",
               "ib_sheet_header",
-              "ib_image_ocr"
+              "ib_image_ocr",
+              "ib_opinion"
             ],
             "id": "ib_template",
             "inputs": {
               "rows": [
                 {
                   "aliases": "${table.ams_pii_column_aliases}",
-                  "ask_any": "${ib_facts.rows_derived.0.ask_any}",
-                  "cond_finds": "${ib_facts.rows_derived.0.cond_finds}",
-                  "conditional_words": "${ib_facts.rows_derived.0.conditional_words}",
-                  "confirm_any": "${ib_facts.rows_derived.0.confirm_any}",
-                  "header_any": "${ib_facts.rows_derived.0.header_any}",
+                  "ask_any": "${ib_opinion.rows_derived.0.ask_any}",
+                  "cond_finds": "${ib_opinion.rows_derived.0.cond_finds}",
+                  "conditional_words": "${ib_opinion.rows_derived.0.conditional_words}",
+                  "confirm_any": "${ib_opinion.rows_derived.0.confirm_any}",
+                  "header_any": "${ib_opinion.rows_derived.0.header_any}",
                   "image_fetch": "${ib_image_fetch.items?}",
                   "image_fetch_report": "${ib_image_fetch.report?}",
                   "images": "${ib_facts.rows_derived.0.image_items}",
                   "ocr": "${ib_image_ocr.items?}",
                   "ocr_report": "${ib_image_ocr.report?}",
                   "other_files": "${ib_facts.rows_derived.0.other_files}",
-                  "raw_finds": "${ib_facts.rows_derived.0.raw_finds}",
-                  "refusal_patterns": "${ib_facts.rows_derived.0.refusal_patterns}",
-                  "refuse_words": "${ib_facts.rows_derived.0.refuse_words}",
+                  "raw_finds": "${ib_opinion.rows_derived.0.raw_finds}",
+                  "refusal_patterns": "${ib_opinion.rows_derived.0.refusal_patterns}",
+                  "refuse_words": "${ib_opinion.rows_derived.0.refuse_words}",
                   "sheet_fetch": "${ib_sheet_fetch.items?}",
                   "sheet_fetch_report": "${ib_sheet_fetch.report?}",
                   "sheet_header": "${ib_sheet_header.items?}",
                   "sheet_header_report": "${ib_sheet_header.report?}",
                   "sheets": "${ib_facts.rows_derived.0.sheet_items}",
-                  "status_any": "${ib_facts.rows_derived.0.status_any}",
-                  "tail_patterns": "${ib_facts.rows_derived.0.tail_patterns}"
+                  "status_any": "${ib_opinion.rows_derived.0.status_any}",
+                  "tail_patterns": "${ib_opinion.rows_derived.0.tail_patterns}"
                 }
               ]
             },
@@ -1721,16 +1699,17 @@
           },
           {
             "depends_on": [
-              "ib_facts"
+              "ib_facts",
+              "ib_people"
             ],
             "for_each": {
               "actor_from": "${person.actor}",
               "as": "person",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${ib_facts.rows_derived.0.lookup}"
+              "over": "${ib_people.rows_derived.0.lookup}"
             },
-            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_facts.rows_derived.0.lookup_count or 0) > 0",
+            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_people.rows_derived.0.lookup_count or 0) > 0",
             "id": "ib_title_ict",
             "params": {
               "employee_code": "${person.code}"
@@ -1745,16 +1724,17 @@
           },
           {
             "depends_on": [
-              "ib_facts"
+              "ib_facts",
+              "ib_people"
             ],
             "for_each": {
               "actor_from": "${person.actor}",
               "as": "person",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${ib_facts.rows_derived.0.lookup}"
+              "over": "${ib_people.rows_derived.0.lookup}"
             },
-            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_facts.rows_derived.0.lookup_count or 0) > 0",
+            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_people.rows_derived.0.lookup_count or 0) > 0",
             "id": "ib_title_lc",
             "params": {
               "employee_code": "${person.code}"
@@ -1771,7 +1751,8 @@
             "depends_on": [
               "ib_facts",
               "ib_title_ict",
-              "ib_title_lc"
+              "ib_title_lc",
+              "ib_people"
             ],
             "id": "ib_titles",
             "inputs": {
@@ -1781,7 +1762,7 @@
                   "ict_report": "${ib_title_ict.report?}",
                   "lc": "${ib_title_lc.items?}",
                   "lc_report": "${ib_title_lc.report?}",
-                  "lookup": "${ib_facts.rows_derived.0.lookup}",
+                  "lookup": "${ib_people.rows_derived.0.lookup}",
                   "ranks": "${table.ams_title_rank}"
                 }
               ]
@@ -1835,7 +1816,8 @@
             "depends_on": [
               "ib_facts",
               "ib_template",
-              "ib_titles"
+              "ib_titles",
+              "ib_opinion"
             ],
             "id": "ib_decide",
             "inputs": {
@@ -1843,7 +1825,7 @@
                 {
                   "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
                   "confirm_images": "${ib_template.rows_derived.0.confirm_images}",
-                  "confirmers": "${ib_facts.rows_derived.0.confirmers}",
+                  "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
                   "has_pii": "${ib_template.rows_derived.0.has_pii}",
                   "long_comments": "${ib_facts.rows_derived.0.long_comments}",
                   "people": "${ib_titles.rows_derived.0.ranked}",
@@ -2023,10 +2005,12 @@
           },
           {
             "depends_on": [
+              "ib_decide",
               "ib_facts",
+              "ib_image_fetch",
               "ib_rule_extract",
-              "ib_template",
-              "ib_decide"
+              "ib_sheet_fetch",
+              "ib_template"
             ],
             "guard": "ib_decide.rows_derived.0.outcome == 'card'",
             "id": "ib_mail",
@@ -2034,16 +2018,17 @@
               "rows": [
                 {
                   "attachments": "${ib_template.rows_derived.0.attachments}",
+                  "chains": "${table.ams_data_export_chains}",
                   "confirm_line": "${ib_decide.rows_derived.0.confirm_line}",
+                  "image_fetch": "${ib_image_fetch.items?}",
                   "issue_key": "${issue_key}",
-                  "period": "${period?}",
-                  "pii_found": "${ib_template.rows_derived.0.pii_found}",
-                  "purpose": "${export_purpose?}",
+                  "project_key": "${project_key}",
+                  "reporter": "${ib_ticket.reporter?}",
                   "rule": "${export_rule?}",
                   "rule_found": "${ib_rule_extract.extraction.data.export_rule?}",
-                  "summary": "${ib_ticket.summary?}",
-                  "template_line": "${ib_template.rows_derived.0.template_line}",
-                  "unread_line": "${ib_decide.rows_derived.0.unread_line}"
+                  "self": "${ib_ticket.self?}",
+                  "sheet_fetch": "${ib_sheet_fetch.items?}",
+                  "summary": "${ib_ticket.summary?}"
                 }
               ]
             },
@@ -2055,14 +2040,6 @@
                   "expr": "cell_text(col['rule']) or cell_text(col['rule_found'])"
                 },
                 {
-                  "as": "pii_line",
-                  "expr": "('Cột dữ liệu cá nhân trong template: ' + join_text([h['column'] + ' (' + h['pii'] + ')' for h in (col['pii_found'] or [])], ', ') + '.') if len(col['pii_found'] or []) > 0 else 'Template không có cột dữ liệu cá nhân.'"
-                },
-                {
-                  "as": "mail_subject",
-                  "expr": "'[AMS] Xin duyệt xuất dữ liệu chuỗi ICT — ticket ' + cell_text(col['issue_key'])"
-                },
-                {
                   "as": "mail_attachments",
                   "expr": "col['attachments'] or []"
                 },
@@ -2071,8 +2048,96 @@
                   "expr": "join_text([a['filename'] for a in col['mail_attachments']], ', ')"
                 },
                 {
-                  "as": "mail_body",
-                  "expr": "join_text([x for x in ['Kính gửi anh/chị,', 'AMS nhận yêu cầu xuất dữ liệu chuỗi ICT theo ticket ' + cell_text(col['issue_key']) + ': ' + cell_text(col['summary']) + '.', 'Mục đích: ' + (cell_text(col['purpose']) or '(xem ticket)') + '.', 'Thời gian cần xuất: ' + (cell_text(col['period']) or '(xem ticket)') + '.', 'Rule lấy data: ' + (col['rule_text'] or '(xem ticket)') + '.', 'Template đính kèm: ' + cell_text(col['template_line']) + '.', col['pii_line'], cell_text(col['confirm_line']), ('Tệp không đọc được: ' + cell_text(col['unread_line']) + '.') if cell_text(col['unread_line']) != '' else '', 'Nhờ anh/chị phản hồi đồng ý hoặc không đồng ý cho yêu cầu này.'] if x != ''], '\\n')"
+                  "as": "chain",
+                  "expr": "([r for r in (col['chains'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('use_case', r, '')) == 'SR-06.1'] + [None])[0]"
+                },
+                {
+                  "as": "to_accounts",
+                  "expr": "[cell_text(a) for a in (map_value('mail_to', col['chain'], []) or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "cc_accounts",
+                  "expr": "[cell_text(a) for a in (map_value('mail_cc', col['chain'], []) or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "subject_tpl",
+                  "expr": "cell_text(map_value('mail_subject_template', col['chain'], ''))"
+                },
+                {
+                  "as": "body_tpl",
+                  "expr": "cell_text(map_value('mail_body_template', col['chain'], ''))"
+                },
+                {
+                  "as": "bad_vars",
+                  "expr": "[v for v in regex_findall(col['subject_tpl'] + '\\n' + col['body_tpl'], '\\\\{[^{}\\\\s]{1,40}\\\\}') if v not in ['{issue_key}', '{summary}', '{reporter}', '{confirm_line}', '{attachment_names}', '{export_rule}', '{issue_link}']]"
+                },
+                {
+                  "as": "values",
+                  "expr": "[[k, text_replace(text_replace(cell_text(v), '\\x02', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)']]]"
+                },
+                {
+                  "as": "plain_values",
+                  "expr": "[[p[0], text_replace(text_replace(p[1], '\\r', ' '), '\\n', ' ')] for p in col['values']]"
+                },
+                {
+                  "as": "jira_host",
+                  "expr": "regex_extract(cell_text(col['self']), '^(https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?)(?:/|$)', 1) or ''"
+                },
+                {
+                  "as": "ticket_href",
+                  "expr": "(col['jira_host'] + '/browse/' + cell_text(col['issue_key'])) if col['jira_host'] != '' else ''"
+                },
+                {
+                  "as": "link_html",
+                  "expr": "('<a href=\"' + text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_href'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '\">' + text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</a>') if col['ticket_href'] != '' else text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;')"
+                },
+                {
+                  "as": "body_text",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '\\x01', '{')"
+                },
+                {
+                  "as": "mail_subject",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['subject_tpl'], '{issue_link}', cell_text(col['issue_key'])), '{issue_key}', col['plain_values'][0][1]), '{summary}', col['plain_values'][1][1]), '{reporter}', col['plain_values'][2][1]), '{confirm_line}', col['plain_values'][3][1]), '{attachment_names}', col['plain_values'][4][1]), '{export_rule}', col['plain_values'][5][1]), '\\x01', '{'), '\\r', ' '), '\\n', ' ')"
+                },
+                {
+                  "as": "mail_body_html",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_text'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;'), '\\n', '<br>\\n'), '\\x02', col['link_html'])"
+                },
+                {
+                  "as": "mail_state",
+                  "expr": "'mail-config-missing' if len(col['to_accounts']) == 0 or col['subject_tpl'] == '' or col['body_tpl'] == '' else ('mail-template-invalid' if len(col['bad_vars']) > 0 else 'ready')"
+                },
+                {
+                  "as": "bad_vars_line",
+                  "expr": "join_text(col['bad_vars'], ', ')"
+                },
+                {
+                  "as": "mail_to",
+                  "expr": "[a + '@fpt.com' for a in col['to_accounts']]"
+                },
+                {
+                  "as": "mail_cc",
+                  "expr": "[a + '@fpt.com' for a in col['cc_accounts']]"
+                },
+                {
+                  "as": "approval_summary",
+                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+                },
+                {
+                  "as": "fetched",
+                  "expr": "[x for x in (col['sheet_fetch'] or []) + (col['image_fetch'] or []) if x and cell_text(map_value('filename', x, '')) in [a['filename'] for a in col['mail_attachments']]]"
+                },
+                {
+                  "as": "ref_files",
+                  "expr": "[cell_text(map_value('base64', x, '')) for x in col['fetched'] if regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+                },
+                {
+                  "as": "mail_files",
+                  "expr": "[{'filename': cell_text(map_value('filename', x, '')), 'text': map_value('text', x, None), 'base64': map_value('base64', x, None), 'mime_type': cell_text(map_value('mime_type', x, ''))} for x in col['fetched'] if not regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+                },
+                {
+                  "as": "file_count",
+                  "expr": "len(col['mail_files'])"
                 }
               ]
             },
@@ -2081,24 +2146,118 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
-            "title": "Soạn sẵn mail xin approve (tất định): tiêu đề, nội dung, tệp template đính kèm, câu người confirm hoặc lý do không cần confirm — Phase 2 dùng chính các cột này làm đối số gửi mail",
+            "title": "Soạn mail xin approve từ mẫu chữ của chuỗi (bảng ams_data_export_chains, tất định): toàn bộ chữ đã ghép được escape rồi mới thành HTML (giữ xuống dòng), link ticket {issue_link} dựng từ địa chỉ Jira của ticket (self) sau khi escape; To/CC = account + @fpt.com; thiếu người nhận ⇒ mail-config-missing, mẫu có biến lạ ⇒ mail-template-invalid (không gửi)",
             "type": "ai_generated"
           },
           {
-            "approver_from": "${monitor}",
-            "approver_role": "ams.approver",
             "depends_on": [
               "ib_mail"
             ],
-            "guard": "ib_decide.rows_derived.0.outcome == 'card'",
-            "id": "ib_card",
-            "payload": {
-              "approver_hint": "Duyệt nội dung mail; duyệt xong AMS gửi mail cho người duyệt dữ liệu bằng tay (chưa có công cụ gửi mail). Từ chối ⇒ dừng, không ghi gì lên ticket.",
-              "summary": "${issue_key} · Mail xin duyệt xuất dữ liệu chuỗi ICT\nTiêu đề: ${ib_mail.rows_derived.0.mail_subject}\nTệp đính kèm: ${ib_mail.rows_derived.0.attachment_names}\n---\n${ib_mail.rows_derived.0.mail_body}"
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_body_ref",
+            "inputs": {
+              "files": [
+                {
+                  "filename": "body.html",
+                  "mime_type": "text/html",
+                  "text": "${ib_mail.rows_derived.0.mail_body_html}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "write_ref",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
-            "title": "AMS (Monitor của ticket) duyệt nội dung mail xin approve trước khi gửi người duyệt dữ liệu",
-            "type": "approval"
+            "title": "Lưu nội dung mail (body.html) thành tệp tham chiếu trong vùng của đơn vị",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready' and ib_mail.rows_derived.0.file_count > 0",
+            "id": "ib_files_ref",
+            "inputs": {
+              "files": "${ib_mail.rows_derived.0.mail_files}"
+            },
+            "skill_ref": {
+              "skill_id": "write_ref",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
+            "title": "Lưu các template đã tải (chữ / base64) thành tệp tham chiếu để đính kèm mail; template đã là tham chiếu thì dùng lại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail",
+              "ib_files_ref"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_mail_pack",
+            "inputs": {
+              "rows": [
+                {
+                  "given": "${ib_mail.rows_derived.0.ref_files}",
+                  "written": "${ib_files_ref.refs?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "attachments",
+                  "expr": "(col['given'] or []) + [cell_text(map_value('ref', r, '')) for r in (col['written'] or []) if r]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
+            "title": "Gom tham chiếu tệp đính kèm (template đã là tham chiếu + template vừa lưu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail",
+              "ib_body_ref",
+              "ib_mail_pack"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_mail_send",
+            "params": {
+              "allowed_targets": [
+                "wf_mail_send"
+              ],
+              "handoff_inputs": {
+                "mail": {
+                  "approval_summary": "${ib_mail.rows_derived.0.approval_summary}",
+                  "approver": "${monitor}",
+                  "attachments": "${ib_mail_pack.rows_derived.0.attachments}",
+                  "body_ref": "${ib_body_ref.refs.0.ref}",
+                  "cc": "${ib_mail.rows_derived.0.mail_cc}",
+                  "correlation_id": "${issue_key}",
+                  "reply_timeout_seconds": 259200,
+                  "result_target": "wf_ams_sr_data_export_mail_result",
+                  "subject": "${ib_mail.rows_derived.0.mail_subject}",
+                  "to": "${ib_mail.rows_derived.0.mail_to}",
+                  "wait_for_reply": true
+                }
+              },
+              "item_key": "${issue_key}",
+              "target_workflow": "wf_mail_send"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
+            "title": "Chuyển mail xin approve sang An Điều Phối Thư (wf_mail_send): Monitor của ticket duyệt một lần rồi gửi, chờ phản hồi 3 ngày, kết quả về wf_ams_sr_data_export_mail_result",
+            "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
@@ -2154,30 +2313,28 @@
                   "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed'"
                 },
                 {
-                  "reason": "Đã duyệt nội dung mail — gửi mail cho người duyệt dữ liệu bằng tay rồi cập nhật ticket (nội dung đã duyệt ở trang lượt chạy).",
-                  "review": "mail_deferred",
-                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_card.status == 'approved' and (ib_card.decided_by or '') not in ['system', 'system:policy']"
+                  "reason": "Chưa có người nhận mail (mail_to) hoặc mẫu mail cho dòng (${project_key} · SR-06.1) của bảng ams_data_export_chains — Admin nhập account người duyệt và mẫu trên Portal (Bảng tra cứu) rồi chạy lại.",
+                  "review": "mail_config_missing",
+                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'mail-config-missing'"
                 },
                 {
-                  "reason": "Phiếu duyệt mail được hệ thống tự duyệt (không có người duyệt) — AMS (Monitor) đọc lại nội dung mail ở trang lượt chạy trước khi gửi tay.",
-                  "review": "mail_card_auto_approved",
-                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ((ib_card.status == 'approved' and (ib_card.decided_by or '') in ['system', 'system:policy']) or ib_card.status == 'auto_approved')"
+                  "reason": "Mẫu mail của dòng (${project_key} · SR-06.1) có biến không hỗ trợ (${ib_mail.rows_derived.0.bad_vars_line}) — sửa mẫu trên Portal (chỉ dùng {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule}) rồi chạy lại; chưa gửi mail.",
+                  "review": "mail_template_invalid",
+                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'mail-template-invalid'"
                 }
               ],
               "reason": "Yêu cầu xuất dữ liệu cần người xem.",
-              "unless": "ib_decide.rows_derived.0.to_w104 == 1 or (ib_decide.rows_derived.0.outcome == 'card' and ib_card.status == 'rejected')"
+              "unless": "ib_decide.rows_derived.0.to_w104 == 1 or (ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready')"
             },
             "depends_on": [
-              "ib_card"
+              "ib_mail_send"
             ],
             "guard": "False",
-            "id": "s09_mail_send_slot",
+            "id": "s09_needs_review",
             "inputs": {
               "rows": [
                 {
-                  "mail_attachments": "${ib_mail.rows_derived.0.mail_attachments?}",
-                  "mail_body": "${ib_mail.rows_derived.0.mail_body?}",
-                  "mail_subject": "${ib_mail.rows_derived.0.mail_subject?}"
+                  "issue_key": "${issue_key}"
                 }
               ]
             },
@@ -2185,8 +2342,8 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "mail_status",
-                  "expr": "'deferred'"
+                  "as": "needs_review",
+                  "expr": "1"
                 }
               ]
             },
@@ -2195,14 +2352,14 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
-            "title": "Gửi mail xin approve cho người duyệt dữ liệu — CHƯA có ở Phase 1 (chờ #2617): AMS gửi tay nội dung đã duyệt; lượt vào «Cần xử lý» mail_deferred",
+            "title": "Kết thúc lượt: «Cần xử lý» khi không chuyển W1-04 và không chuyển được mail sang duyệt gửi",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_06_1"
       },
-      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_06_1.jsonl",
       "id": "wf_ams_sr_06_1",
@@ -2232,7 +2389,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.1.0"
     },
     {
       "data_classes": [
@@ -2242,7 +2399,7 @@
         "ticket",
         "ticket_attachment"
       ],
-      "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi Vaccine: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn sẵn mail xin approve cho AMS duyệt; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
+      "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi Vaccine: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn mail xin approve từ mẫu của chuỗi, chuyển An Điều Phối Thư để Monitor duyệt một lần rồi gửi; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2727,7 +2884,7 @@
             "step": "ib_decide",
             "value_labels": {
               "outcome": {
-                "card": "Đã soạn mail, chờ AMS duyệt",
+                "card": "Đã soạn mail, chờ Monitor duyệt gửi",
                 "chain-config-missing": "Thiếu cấu hình chuỗi",
                 "comment-too-long": "Bình luận quá dài, chưa đọc ý kiến",
                 "confirm-missing": "Thiếu confirm hợp lệ",
@@ -2746,17 +2903,24 @@
           },
           {
             "columns": [
+              "mail_state",
               "mail_subject",
-              "mail_body",
               "attachment_names"
             ],
             "columns_only": true,
             "labels": {
               "attachment_names": "Tệp đính kèm",
-              "mail_body": "Nội dung mail",
+              "mail_state": "Trạng thái mail",
               "mail_subject": "Tiêu đề mail"
             },
-            "step": "ib_mail"
+            "step": "ib_mail",
+            "value_labels": {
+              "mail_state": {
+                "mail-config-missing": "Thiếu cấu hình mail (người nhận / mẫu)",
+                "mail-template-invalid": "Mẫu mail có biến không hỗ trợ",
+                "ready": "Đã chuyển sang duyệt gửi mail"
+              }
+            }
           }
         ],
         "steps": [
@@ -2798,7 +2962,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
             "title": "Đọc ticket (chỉ đọc): tiêu đề, reporter, Monitor, bình luận, tệp đính kèm",
@@ -2831,8 +2995,7 @@
                   "reporter_name": "${ib_ticket.reporter_name?}",
                   "rule_given": "${export_rule?}",
                   "summary": "${ib_ticket.summary?}",
-                  "ticket_error": "${ib_ticket.tool_error?}",
-                  "words": "${table.ams_data_export_words}"
+                  "ticket_error": "${ib_ticket.tool_error?}"
                 }
               ]
             },
@@ -2912,94 +3075,6 @@
                   "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
                 },
                 {
-                  "as": "confirm_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'confirm' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "question_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'question' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negation_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negated_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negated' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "refuse_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'refuse' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "gap_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-gap' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negation_raw_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-raw' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "conditional_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "conditional_after_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional-after' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "header_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'header-line' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "request_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'request' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "status_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'status-line' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "gap",
-                  "expr": "('(\\\\s+(' + join_text(col['gap_words'], '|') + ')\\\\b){0,2}' if len(col['gap_words']) > 0 else '') + '\\\\s*'"
-                },
-                {
-                  "as": "confirm_any",
-                  "expr": "'(' + join_text(col['confirm_words'], '|') + ')' if len(col['confirm_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "header_any",
-                  "expr": "'(' + join_text(col['header_words'], '|') + ')' if len(col['header_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "ask_any",
-                  "expr": "'(' + join_text(col['question_words'] + col['request_words'], '|') + ')' if len(col['question_words'] + col['request_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "status_any",
-                  "expr": "'(' + join_text(col['status_words'], '|') + ')' if len(col['status_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "target_groups",
-                  "expr": "[col['confirm_any']] + ['(' + x + ')' for x in col['negated_words']]"
-                },
-                {
-                  "as": "refusal_patterns",
-                  "expr": "['(^|[^a-z])(' + n + ')' + col['gap'] + g for n in col['negation_words'] for g in col['target_groups']]"
-                },
-                {
-                  "as": "tail_patterns",
-                  "expr": "['^' + col['gap'] + g for g in col['target_groups']]"
-                },
-                {
-                  "as": "raw_finds",
-                  "expr": "['(?i)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)(.{0,200})' for n in col['negation_raw_words']]"
-                },
-                {
-                  "as": "cond_finds",
-                  "expr": "['(?i)^(.*?)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)' for n in col['conditional_after_words']]"
-                },
-                {
                   "as": "said",
                   "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
                 },
@@ -3010,42 +3085,6 @@
                 {
                   "as": "long_comments",
                   "expr": "[s['account'] for i, s in enumerate(col['said']) if len(s['raw']) > col['max_comment_chars'] and s['account'] not in [x['account'] for x in col['said'][:i] if len(x['raw']) > col['max_comment_chars']]]"
-                },
-                {
-                  "as": "said_parts",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': ([{'raw': s['raw'], 'text': fold_text(s['raw']), 'clause': 0}] + [{'raw': cl, 'text': fold_text(cl), 'clause': 1} for cl in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(s['raw'], '?', '?\\n'), '.', '\\n'), ',', '\\n'), ';', '\\n'), '!', '\\n'), '\\n')]) if len(s['raw']) <= col['max_comment_chars'] else []} for s in col['said']]"
-                },
-                {
-                  "as": "part_words",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': [{'raw': p['raw'], 'text': p['text'], 'clause': p['clause'], 'worded': 1 if regex_match(p['text'], col['confirm_any']) else 0, 'targeted': 1 if regex_match(p['text'], col['confirm_any']) or any([regex_match(p['text'], x) for x in (col['negated_words'] or [])]) else 0, 'refused': 1 if any([regex_match(p['text'], x) for x in (col['refuse_words'] or [])]) else 0, 'question': 1 if regex_match(p['text'], col['ask_any']) else 0, 'status': 1 if regex_match(p['text'], col['status_any']) else 0} for p in s['parts']]} for s in col['said_parts']]"
-                },
-                {
-                  "as": "part_flags",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'flags': [{'clause': p['clause'], 'worded': p['worded'], 'question': p['question'], 'status': p['status'], 'refuse': 1 if p['refused'] == 1 or (p['targeted'] == 1 and (any([regex_match(p['text'], x) for x in (col['refusal_patterns'] or [])]) or any([any([regex_match(t, x) for x in (col['tail_patterns'] or [])]) for t in [fold_text(regex_extract(p['raw'], f, 1)) for f in (col['raw_finds'] or [])]]))) else 0, 'cond': 1 if p['worded'] == 1 and (any([regex_match(p['text'], c) for c in col['conditional_words']]) or any([regex_match(fold_text(regex_extract(p['raw'], f, 1)), col['confirm_any']) for f in col['cond_finds']])) else 0} for p in s['parts']]} for s in col['part_words']]"
-                },
-                {
-                  "as": "opinions",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'kind': ('refuse' if any([f['refuse'] == 1 for f in s['flags']]) else ('confirm' if any([f['clause'] == 1 and f['worded'] == 1 and f['question'] == 0 and f['cond'] == 0 and f['status'] == 0 for f in s['flags']]) else ('ask' if any([f['question'] == 1 or f['cond'] == 1 for f in s['flags']]) else '')))} for s in col['part_flags']]"
-                },
-                {
-                  "as": "latest",
-                  "expr": "[o for i, o in enumerate(col['opinions']) if o['kind'] != '' and o['account'] not in [x['account'] for x in col['opinions'][i + 1:] if x['kind'] != '']]"
-                },
-                {
-                  "as": "confirmers",
-                  "expr": "[{'account': o['account'], 'name': o['name']} for o in col['latest'] if o['kind'] == 'confirm']"
-                },
-                {
-                  "as": "lookup_all",
-                  "expr": "([{'code': cell_text(col['reporter_name']), 'actor': cell_text(col['monitor_email'])}] if col['ready'] == 1 and col['reporter_bod'] == 0 and cell_text(col['reporter_name']) != '' else []) + [{'code': c['account'], 'actor': cell_text(col['monitor_email'])} for c in col['confirmers'] if c['account'] not in col['bod_accounts']]"
-                },
-                {
-                  "as": "lookup",
-                  "expr": "col['lookup_all'][:10]"
-                },
-                {
-                  "as": "lookup_count",
-                  "expr": "len(col['lookup'])"
                 },
                 {
                   "as": "who",
@@ -3059,6 +3098,71 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
             "title": "Dữ kiện ticket: Monitor, dòng cấu hình chuỗi, tệp template (cùng định nghĩa has_template của bước kiểm 4 mục W1), reporter có thuộc BOD, ý kiến MỚI NHẤT của từng người khác reporter / Monitor / tài khoản AMS (từ chối = phủ định × mọi từ confirm, tập chứa từ vựng W1-01; vế câu khẳng định thắng dấu hỏi), danh sách cần tra chức danh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_facts"
+            ],
+            "id": "ib_opinion",
+            "inputs": {
+              "rows": [
+                {
+                  "comments": "${ib_facts.rows_derived.0.said}",
+                  "max_chars": "${ib_facts.rows_derived.0.max_comment_chars}",
+                  "words": "${table.ams_data_export_words}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_reply_opinion",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
+            "title": "Ý kiến trong bình luận (tất định, bảng ams_data_export_words): đồng ý / từ chối / hỏi lại / chưa rõ theo từng người — một bộ chấm dùng chung với luồng nhận phản hồi mail",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_facts",
+              "ib_opinion"
+            ],
+            "id": "ib_people",
+            "inputs": {
+              "rows": [
+                {
+                  "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
+                  "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
+                  "monitor_email": "${ib_ticket.monitor_email?}",
+                  "ready": "${ib_facts.rows_derived.0.ready}",
+                  "reporter_bod": "${ib_facts.rows_derived.0.reporter_bod}",
+                  "reporter_name": "${ib_ticket.reporter_name?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lookup_all",
+                  "expr": "([{'code': cell_text(col['reporter_name']), 'actor': cell_text(col['monitor_email'])}] if col['ready'] == 1 and col['reporter_bod'] == 0 and cell_text(col['reporter_name']) != '' else []) + [{'code': c['account'], 'actor': cell_text(col['monitor_email'])} for c in col['confirmers'] if c['account'] not in col['bod_accounts']]"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "col['lookup_all'][:10]"
+                },
+                {
+                  "as": "lookup_count",
+                  "expr": "len(col['lookup'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
+            "title": "Danh sách cần tra chức danh: reporter (khi không phải BOD) + người confirm theo ý kiến mới nhất, tối đa 10",
             "type": "ai_generated"
           },
           {
@@ -3194,34 +3298,35 @@
             "depends_on": [
               "ib_facts",
               "ib_sheet_header",
-              "ib_image_ocr"
+              "ib_image_ocr",
+              "ib_opinion"
             ],
             "id": "ib_template",
             "inputs": {
               "rows": [
                 {
                   "aliases": "${table.ams_pii_column_aliases}",
-                  "ask_any": "${ib_facts.rows_derived.0.ask_any}",
-                  "cond_finds": "${ib_facts.rows_derived.0.cond_finds}",
-                  "conditional_words": "${ib_facts.rows_derived.0.conditional_words}",
-                  "confirm_any": "${ib_facts.rows_derived.0.confirm_any}",
-                  "header_any": "${ib_facts.rows_derived.0.header_any}",
+                  "ask_any": "${ib_opinion.rows_derived.0.ask_any}",
+                  "cond_finds": "${ib_opinion.rows_derived.0.cond_finds}",
+                  "conditional_words": "${ib_opinion.rows_derived.0.conditional_words}",
+                  "confirm_any": "${ib_opinion.rows_derived.0.confirm_any}",
+                  "header_any": "${ib_opinion.rows_derived.0.header_any}",
                   "image_fetch": "${ib_image_fetch.items?}",
                   "image_fetch_report": "${ib_image_fetch.report?}",
                   "images": "${ib_facts.rows_derived.0.image_items}",
                   "ocr": "${ib_image_ocr.items?}",
                   "ocr_report": "${ib_image_ocr.report?}",
                   "other_files": "${ib_facts.rows_derived.0.other_files}",
-                  "raw_finds": "${ib_facts.rows_derived.0.raw_finds}",
-                  "refusal_patterns": "${ib_facts.rows_derived.0.refusal_patterns}",
-                  "refuse_words": "${ib_facts.rows_derived.0.refuse_words}",
+                  "raw_finds": "${ib_opinion.rows_derived.0.raw_finds}",
+                  "refusal_patterns": "${ib_opinion.rows_derived.0.refusal_patterns}",
+                  "refuse_words": "${ib_opinion.rows_derived.0.refuse_words}",
                   "sheet_fetch": "${ib_sheet_fetch.items?}",
                   "sheet_fetch_report": "${ib_sheet_fetch.report?}",
                   "sheet_header": "${ib_sheet_header.items?}",
                   "sheet_header_report": "${ib_sheet_header.report?}",
                   "sheets": "${ib_facts.rows_derived.0.sheet_items}",
-                  "status_any": "${ib_facts.rows_derived.0.status_any}",
-                  "tail_patterns": "${ib_facts.rows_derived.0.tail_patterns}"
+                  "status_any": "${ib_opinion.rows_derived.0.status_any}",
+                  "tail_patterns": "${ib_opinion.rows_derived.0.tail_patterns}"
                 }
               ]
             },
@@ -3372,16 +3477,17 @@
           },
           {
             "depends_on": [
-              "ib_facts"
+              "ib_facts",
+              "ib_people"
             ],
             "for_each": {
               "actor_from": "${person.actor}",
               "as": "person",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${ib_facts.rows_derived.0.lookup}"
+              "over": "${ib_people.rows_derived.0.lookup}"
             },
-            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_facts.rows_derived.0.lookup_count or 0) > 0",
+            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_people.rows_derived.0.lookup_count or 0) > 0",
             "id": "ib_title_ict",
             "params": {
               "employee_code": "${person.code}"
@@ -3396,16 +3502,17 @@
           },
           {
             "depends_on": [
-              "ib_facts"
+              "ib_facts",
+              "ib_people"
             ],
             "for_each": {
               "actor_from": "${person.actor}",
               "as": "person",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${ib_facts.rows_derived.0.lookup}"
+              "over": "${ib_people.rows_derived.0.lookup}"
             },
-            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_facts.rows_derived.0.lookup_count or 0) > 0",
+            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_people.rows_derived.0.lookup_count or 0) > 0",
             "id": "ib_title_lc",
             "params": {
               "employee_code": "${person.code}"
@@ -3422,7 +3529,8 @@
             "depends_on": [
               "ib_facts",
               "ib_title_ict",
-              "ib_title_lc"
+              "ib_title_lc",
+              "ib_people"
             ],
             "id": "ib_titles",
             "inputs": {
@@ -3432,7 +3540,7 @@
                   "ict_report": "${ib_title_ict.report?}",
                   "lc": "${ib_title_lc.items?}",
                   "lc_report": "${ib_title_lc.report?}",
-                  "lookup": "${ib_facts.rows_derived.0.lookup}",
+                  "lookup": "${ib_people.rows_derived.0.lookup}",
                   "ranks": "${table.ams_title_rank}"
                 }
               ]
@@ -3486,7 +3594,8 @@
             "depends_on": [
               "ib_facts",
               "ib_template",
-              "ib_titles"
+              "ib_titles",
+              "ib_opinion"
             ],
             "id": "ib_decide",
             "inputs": {
@@ -3494,7 +3603,7 @@
                 {
                   "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
                   "confirm_images": "${ib_template.rows_derived.0.confirm_images}",
-                  "confirmers": "${ib_facts.rows_derived.0.confirmers}",
+                  "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
                   "has_pii": "${ib_template.rows_derived.0.has_pii}",
                   "long_comments": "${ib_facts.rows_derived.0.long_comments}",
                   "people": "${ib_titles.rows_derived.0.ranked}",
@@ -3674,10 +3783,12 @@
           },
           {
             "depends_on": [
+              "ib_decide",
               "ib_facts",
+              "ib_image_fetch",
               "ib_rule_extract",
-              "ib_template",
-              "ib_decide"
+              "ib_sheet_fetch",
+              "ib_template"
             ],
             "guard": "ib_decide.rows_derived.0.outcome == 'card'",
             "id": "ib_mail",
@@ -3685,16 +3796,17 @@
               "rows": [
                 {
                   "attachments": "${ib_template.rows_derived.0.attachments}",
+                  "chains": "${table.ams_data_export_chains}",
                   "confirm_line": "${ib_decide.rows_derived.0.confirm_line}",
+                  "image_fetch": "${ib_image_fetch.items?}",
                   "issue_key": "${issue_key}",
-                  "period": "${period?}",
-                  "pii_found": "${ib_template.rows_derived.0.pii_found}",
-                  "purpose": "${export_purpose?}",
+                  "project_key": "${project_key}",
+                  "reporter": "${ib_ticket.reporter?}",
                   "rule": "${export_rule?}",
                   "rule_found": "${ib_rule_extract.extraction.data.export_rule?}",
-                  "summary": "${ib_ticket.summary?}",
-                  "template_line": "${ib_template.rows_derived.0.template_line}",
-                  "unread_line": "${ib_decide.rows_derived.0.unread_line}"
+                  "self": "${ib_ticket.self?}",
+                  "sheet_fetch": "${ib_sheet_fetch.items?}",
+                  "summary": "${ib_ticket.summary?}"
                 }
               ]
             },
@@ -3706,14 +3818,6 @@
                   "expr": "cell_text(col['rule']) or cell_text(col['rule_found'])"
                 },
                 {
-                  "as": "pii_line",
-                  "expr": "('Cột dữ liệu cá nhân trong template: ' + join_text([h['column'] + ' (' + h['pii'] + ')' for h in (col['pii_found'] or [])], ', ') + '.') if len(col['pii_found'] or []) > 0 else 'Template không có cột dữ liệu cá nhân.'"
-                },
-                {
-                  "as": "mail_subject",
-                  "expr": "'[AMS] Xin duyệt xuất dữ liệu chuỗi Vaccine — ticket ' + cell_text(col['issue_key'])"
-                },
-                {
                   "as": "mail_attachments",
                   "expr": "col['attachments'] or []"
                 },
@@ -3722,8 +3826,96 @@
                   "expr": "join_text([a['filename'] for a in col['mail_attachments']], ', ')"
                 },
                 {
-                  "as": "mail_body",
-                  "expr": "join_text([x for x in ['Kính gửi anh/chị,', 'AMS nhận yêu cầu xuất dữ liệu chuỗi Vaccine theo ticket ' + cell_text(col['issue_key']) + ': ' + cell_text(col['summary']) + '.', 'Mục đích: ' + (cell_text(col['purpose']) or '(xem ticket)') + '.', 'Thời gian cần xuất: ' + (cell_text(col['period']) or '(xem ticket)') + '.', 'Rule lấy data: ' + (col['rule_text'] or '(xem ticket)') + '.', 'Template đính kèm: ' + cell_text(col['template_line']) + '.', col['pii_line'], cell_text(col['confirm_line']), ('Tệp không đọc được: ' + cell_text(col['unread_line']) + '.') if cell_text(col['unread_line']) != '' else '', 'Nhờ anh/chị phản hồi đồng ý hoặc không đồng ý cho yêu cầu này.'] if x != ''], '\\n')"
+                  "as": "chain",
+                  "expr": "([r for r in (col['chains'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('use_case', r, '')) == 'SR-07.1'] + [None])[0]"
+                },
+                {
+                  "as": "to_accounts",
+                  "expr": "[cell_text(a) for a in (map_value('mail_to', col['chain'], []) or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "cc_accounts",
+                  "expr": "[cell_text(a) for a in (map_value('mail_cc', col['chain'], []) or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "subject_tpl",
+                  "expr": "cell_text(map_value('mail_subject_template', col['chain'], ''))"
+                },
+                {
+                  "as": "body_tpl",
+                  "expr": "cell_text(map_value('mail_body_template', col['chain'], ''))"
+                },
+                {
+                  "as": "bad_vars",
+                  "expr": "[v for v in regex_findall(col['subject_tpl'] + '\\n' + col['body_tpl'], '\\\\{[^{}\\\\s]{1,40}\\\\}') if v not in ['{issue_key}', '{summary}', '{reporter}', '{confirm_line}', '{attachment_names}', '{export_rule}', '{issue_link}']]"
+                },
+                {
+                  "as": "values",
+                  "expr": "[[k, text_replace(text_replace(cell_text(v), '\\x02', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)']]]"
+                },
+                {
+                  "as": "plain_values",
+                  "expr": "[[p[0], text_replace(text_replace(p[1], '\\r', ' '), '\\n', ' ')] for p in col['values']]"
+                },
+                {
+                  "as": "jira_host",
+                  "expr": "regex_extract(cell_text(col['self']), '^(https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?)(?:/|$)', 1) or ''"
+                },
+                {
+                  "as": "ticket_href",
+                  "expr": "(col['jira_host'] + '/browse/' + cell_text(col['issue_key'])) if col['jira_host'] != '' else ''"
+                },
+                {
+                  "as": "link_html",
+                  "expr": "('<a href=\"' + text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_href'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '\">' + text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</a>') if col['ticket_href'] != '' else text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;')"
+                },
+                {
+                  "as": "body_text",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '\\x01', '{')"
+                },
+                {
+                  "as": "mail_subject",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['subject_tpl'], '{issue_link}', cell_text(col['issue_key'])), '{issue_key}', col['plain_values'][0][1]), '{summary}', col['plain_values'][1][1]), '{reporter}', col['plain_values'][2][1]), '{confirm_line}', col['plain_values'][3][1]), '{attachment_names}', col['plain_values'][4][1]), '{export_rule}', col['plain_values'][5][1]), '\\x01', '{'), '\\r', ' '), '\\n', ' ')"
+                },
+                {
+                  "as": "mail_body_html",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_text'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;'), '\\n', '<br>\\n'), '\\x02', col['link_html'])"
+                },
+                {
+                  "as": "mail_state",
+                  "expr": "'mail-config-missing' if len(col['to_accounts']) == 0 or col['subject_tpl'] == '' or col['body_tpl'] == '' else ('mail-template-invalid' if len(col['bad_vars']) > 0 else 'ready')"
+                },
+                {
+                  "as": "bad_vars_line",
+                  "expr": "join_text(col['bad_vars'], ', ')"
+                },
+                {
+                  "as": "mail_to",
+                  "expr": "[a + '@fpt.com' for a in col['to_accounts']]"
+                },
+                {
+                  "as": "mail_cc",
+                  "expr": "[a + '@fpt.com' for a in col['cc_accounts']]"
+                },
+                {
+                  "as": "approval_summary",
+                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+                },
+                {
+                  "as": "fetched",
+                  "expr": "[x for x in (col['sheet_fetch'] or []) + (col['image_fetch'] or []) if x and cell_text(map_value('filename', x, '')) in [a['filename'] for a in col['mail_attachments']]]"
+                },
+                {
+                  "as": "ref_files",
+                  "expr": "[cell_text(map_value('base64', x, '')) for x in col['fetched'] if regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+                },
+                {
+                  "as": "mail_files",
+                  "expr": "[{'filename': cell_text(map_value('filename', x, '')), 'text': map_value('text', x, None), 'base64': map_value('base64', x, None), 'mime_type': cell_text(map_value('mime_type', x, ''))} for x in col['fetched'] if not regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+                },
+                {
+                  "as": "file_count",
+                  "expr": "len(col['mail_files'])"
                 }
               ]
             },
@@ -3732,24 +3924,118 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
-            "title": "Soạn sẵn mail xin approve (tất định): tiêu đề, nội dung, tệp template đính kèm, câu người confirm hoặc lý do không cần confirm — Phase 2 dùng chính các cột này làm đối số gửi mail",
+            "title": "Soạn mail xin approve từ mẫu chữ của chuỗi (bảng ams_data_export_chains, tất định): toàn bộ chữ đã ghép được escape rồi mới thành HTML (giữ xuống dòng), link ticket {issue_link} dựng từ địa chỉ Jira của ticket (self) sau khi escape; To/CC = account + @fpt.com; thiếu người nhận ⇒ mail-config-missing, mẫu có biến lạ ⇒ mail-template-invalid (không gửi)",
             "type": "ai_generated"
           },
           {
-            "approver_from": "${monitor}",
-            "approver_role": "ams.approver",
             "depends_on": [
               "ib_mail"
             ],
-            "guard": "ib_decide.rows_derived.0.outcome == 'card'",
-            "id": "ib_card",
-            "payload": {
-              "approver_hint": "Duyệt nội dung mail; duyệt xong AMS gửi mail cho người duyệt dữ liệu bằng tay (chưa có công cụ gửi mail). Từ chối ⇒ dừng, không ghi gì lên ticket.",
-              "summary": "${issue_key} · Mail xin duyệt xuất dữ liệu chuỗi Vaccine\nTiêu đề: ${ib_mail.rows_derived.0.mail_subject}\nTệp đính kèm: ${ib_mail.rows_derived.0.attachment_names}\n---\n${ib_mail.rows_derived.0.mail_body}"
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_body_ref",
+            "inputs": {
+              "files": [
+                {
+                  "filename": "body.html",
+                  "mime_type": "text/html",
+                  "text": "${ib_mail.rows_derived.0.mail_body_html}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "write_ref",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
-            "title": "AMS (Monitor của ticket) duyệt nội dung mail xin approve trước khi gửi người duyệt dữ liệu",
-            "type": "approval"
+            "title": "Lưu nội dung mail (body.html) thành tệp tham chiếu trong vùng của đơn vị",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready' and ib_mail.rows_derived.0.file_count > 0",
+            "id": "ib_files_ref",
+            "inputs": {
+              "files": "${ib_mail.rows_derived.0.mail_files}"
+            },
+            "skill_ref": {
+              "skill_id": "write_ref",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
+            "title": "Lưu các template đã tải (chữ / base64) thành tệp tham chiếu để đính kèm mail; template đã là tham chiếu thì dùng lại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail",
+              "ib_files_ref"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_mail_pack",
+            "inputs": {
+              "rows": [
+                {
+                  "given": "${ib_mail.rows_derived.0.ref_files}",
+                  "written": "${ib_files_ref.refs?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "attachments",
+                  "expr": "(col['given'] or []) + [cell_text(map_value('ref', r, '')) for r in (col['written'] or []) if r]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
+            "title": "Gom tham chiếu tệp đính kèm (template đã là tham chiếu + template vừa lưu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail",
+              "ib_body_ref",
+              "ib_mail_pack"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_mail_send",
+            "params": {
+              "allowed_targets": [
+                "wf_mail_send"
+              ],
+              "handoff_inputs": {
+                "mail": {
+                  "approval_summary": "${ib_mail.rows_derived.0.approval_summary}",
+                  "approver": "${monitor}",
+                  "attachments": "${ib_mail_pack.rows_derived.0.attachments}",
+                  "body_ref": "${ib_body_ref.refs.0.ref}",
+                  "cc": "${ib_mail.rows_derived.0.mail_cc}",
+                  "correlation_id": "${issue_key}",
+                  "reply_timeout_seconds": 259200,
+                  "result_target": "wf_ams_sr_data_export_mail_result",
+                  "subject": "${ib_mail.rows_derived.0.mail_subject}",
+                  "to": "${ib_mail.rows_derived.0.mail_to}",
+                  "wait_for_reply": true
+                }
+              },
+              "item_key": "${issue_key}",
+              "target_workflow": "wf_mail_send"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
+            "title": "Chuyển mail xin approve sang An Điều Phối Thư (wf_mail_send): Monitor của ticket duyệt một lần rồi gửi, chờ phản hồi 3 ngày, kết quả về wf_ams_sr_data_export_mail_result",
+            "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
@@ -3805,30 +4091,28 @@
                   "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed'"
                 },
                 {
-                  "reason": "Đã duyệt nội dung mail — gửi mail cho người duyệt dữ liệu bằng tay rồi cập nhật ticket (nội dung đã duyệt ở trang lượt chạy).",
-                  "review": "mail_deferred",
-                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_card.status == 'approved' and (ib_card.decided_by or '') not in ['system', 'system:policy']"
+                  "reason": "Chưa có người nhận mail (mail_to) hoặc mẫu mail cho dòng (${project_key} · SR-07.1) của bảng ams_data_export_chains — Admin nhập account người duyệt và mẫu trên Portal (Bảng tra cứu) rồi chạy lại.",
+                  "review": "mail_config_missing",
+                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'mail-config-missing'"
                 },
                 {
-                  "reason": "Phiếu duyệt mail được hệ thống tự duyệt (không có người duyệt) — AMS (Monitor) đọc lại nội dung mail ở trang lượt chạy trước khi gửi tay.",
-                  "review": "mail_card_auto_approved",
-                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ((ib_card.status == 'approved' and (ib_card.decided_by or '') in ['system', 'system:policy']) or ib_card.status == 'auto_approved')"
+                  "reason": "Mẫu mail của dòng (${project_key} · SR-07.1) có biến không hỗ trợ (${ib_mail.rows_derived.0.bad_vars_line}) — sửa mẫu trên Portal (chỉ dùng {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule}) rồi chạy lại; chưa gửi mail.",
+                  "review": "mail_template_invalid",
+                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'mail-template-invalid'"
                 }
               ],
               "reason": "Yêu cầu xuất dữ liệu cần người xem.",
-              "unless": "ib_decide.rows_derived.0.to_w104 == 1 or (ib_decide.rows_derived.0.outcome == 'card' and ib_card.status == 'rejected')"
+              "unless": "ib_decide.rows_derived.0.to_w104 == 1 or (ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready')"
             },
             "depends_on": [
-              "ib_card"
+              "ib_mail_send"
             ],
             "guard": "False",
-            "id": "s09_mail_send_slot",
+            "id": "s09_needs_review",
             "inputs": {
               "rows": [
                 {
-                  "mail_attachments": "${ib_mail.rows_derived.0.mail_attachments?}",
-                  "mail_body": "${ib_mail.rows_derived.0.mail_body?}",
-                  "mail_subject": "${ib_mail.rows_derived.0.mail_subject?}"
+                  "issue_key": "${issue_key}"
                 }
               ]
             },
@@ -3836,8 +4120,8 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "mail_status",
-                  "expr": "'deferred'"
+                  "as": "needs_review",
+                  "expr": "1"
                 }
               ]
             },
@@ -3846,14 +4130,14 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#6",
-            "title": "Gửi mail xin approve cho người duyệt dữ liệu — CHƯA có ở Phase 1 (chờ #2617): AMS gửi tay nội dung đã duyệt; lượt vào «Cần xử lý» mail_deferred",
+            "title": "Kết thúc lượt: «Cần xử lý» khi không chuyển W1-04 và không chuyển được mail sang duyệt gửi",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_07_1"
       },
-      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_07_1.jsonl",
       "id": "wf_ams_sr_07_1",
@@ -3883,7 +4167,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.1.0"
     },
     {
       "data_classes": [
@@ -3893,7 +4177,7 @@
         "ticket",
         "ticket_attachment"
       ],
-      "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi Nhà thuốc: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn sẵn mail xin approve cho AMS duyệt; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
+      "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi Nhà thuốc: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn mail xin approve từ mẫu của chuỗi, chuyển An Điều Phối Thư để Monitor duyệt một lần rồi gửi; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -4378,7 +4662,7 @@
             "step": "ib_decide",
             "value_labels": {
               "outcome": {
-                "card": "Đã soạn mail, chờ AMS duyệt",
+                "card": "Đã soạn mail, chờ Monitor duyệt gửi",
                 "chain-config-missing": "Thiếu cấu hình chuỗi",
                 "comment-too-long": "Bình luận quá dài, chưa đọc ý kiến",
                 "confirm-missing": "Thiếu confirm hợp lệ",
@@ -4397,17 +4681,24 @@
           },
           {
             "columns": [
+              "mail_state",
               "mail_subject",
-              "mail_body",
               "attachment_names"
             ],
             "columns_only": true,
             "labels": {
               "attachment_names": "Tệp đính kèm",
-              "mail_body": "Nội dung mail",
+              "mail_state": "Trạng thái mail",
               "mail_subject": "Tiêu đề mail"
             },
-            "step": "ib_mail"
+            "step": "ib_mail",
+            "value_labels": {
+              "mail_state": {
+                "mail-config-missing": "Thiếu cấu hình mail (người nhận / mẫu)",
+                "mail-template-invalid": "Mẫu mail có biến không hỗ trợ",
+                "ready": "Đã chuyển sang duyệt gửi mail"
+              }
+            }
           }
         ],
         "steps": [
@@ -4449,7 +4740,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
             "title": "Đọc ticket (chỉ đọc): tiêu đề, reporter, Monitor, bình luận, tệp đính kèm",
@@ -4482,8 +4773,7 @@
                   "reporter_name": "${ib_ticket.reporter_name?}",
                   "rule_given": "${export_rule?}",
                   "summary": "${ib_ticket.summary?}",
-                  "ticket_error": "${ib_ticket.tool_error?}",
-                  "words": "${table.ams_data_export_words}"
+                  "ticket_error": "${ib_ticket.tool_error?}"
                 }
               ]
             },
@@ -4563,94 +4853,6 @@
                   "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
                 },
                 {
-                  "as": "confirm_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'confirm' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "question_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'question' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negation_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negated_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negated' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "refuse_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'refuse' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "gap_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-gap' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "negation_raw_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-raw' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "conditional_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "conditional_after_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional-after' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "header_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'header-line' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "request_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'request' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "status_words",
-                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'status-line' and cell_text(map_value('pattern', r, '')) != '']"
-                },
-                {
-                  "as": "gap",
-                  "expr": "('(\\\\s+(' + join_text(col['gap_words'], '|') + ')\\\\b){0,2}' if len(col['gap_words']) > 0 else '') + '\\\\s*'"
-                },
-                {
-                  "as": "confirm_any",
-                  "expr": "'(' + join_text(col['confirm_words'], '|') + ')' if len(col['confirm_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "header_any",
-                  "expr": "'(' + join_text(col['header_words'], '|') + ')' if len(col['header_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "ask_any",
-                  "expr": "'(' + join_text(col['question_words'] + col['request_words'], '|') + ')' if len(col['question_words'] + col['request_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "status_any",
-                  "expr": "'(' + join_text(col['status_words'], '|') + ')' if len(col['status_words']) > 0 else '(?!)'"
-                },
-                {
-                  "as": "target_groups",
-                  "expr": "[col['confirm_any']] + ['(' + x + ')' for x in col['negated_words']]"
-                },
-                {
-                  "as": "refusal_patterns",
-                  "expr": "['(^|[^a-z])(' + n + ')' + col['gap'] + g for n in col['negation_words'] for g in col['target_groups']]"
-                },
-                {
-                  "as": "tail_patterns",
-                  "expr": "['^' + col['gap'] + g for g in col['target_groups']]"
-                },
-                {
-                  "as": "raw_finds",
-                  "expr": "['(?i)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)(.{0,200})' for n in col['negation_raw_words']]"
-                },
-                {
-                  "as": "cond_finds",
-                  "expr": "['(?i)^(.*?)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)' for n in col['conditional_after_words']]"
-                },
-                {
                   "as": "said",
                   "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
                 },
@@ -4661,42 +4863,6 @@
                 {
                   "as": "long_comments",
                   "expr": "[s['account'] for i, s in enumerate(col['said']) if len(s['raw']) > col['max_comment_chars'] and s['account'] not in [x['account'] for x in col['said'][:i] if len(x['raw']) > col['max_comment_chars']]]"
-                },
-                {
-                  "as": "said_parts",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': ([{'raw': s['raw'], 'text': fold_text(s['raw']), 'clause': 0}] + [{'raw': cl, 'text': fold_text(cl), 'clause': 1} for cl in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(s['raw'], '?', '?\\n'), '.', '\\n'), ',', '\\n'), ';', '\\n'), '!', '\\n'), '\\n')]) if len(s['raw']) <= col['max_comment_chars'] else []} for s in col['said']]"
-                },
-                {
-                  "as": "part_words",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': [{'raw': p['raw'], 'text': p['text'], 'clause': p['clause'], 'worded': 1 if regex_match(p['text'], col['confirm_any']) else 0, 'targeted': 1 if regex_match(p['text'], col['confirm_any']) or any([regex_match(p['text'], x) for x in (col['negated_words'] or [])]) else 0, 'refused': 1 if any([regex_match(p['text'], x) for x in (col['refuse_words'] or [])]) else 0, 'question': 1 if regex_match(p['text'], col['ask_any']) else 0, 'status': 1 if regex_match(p['text'], col['status_any']) else 0} for p in s['parts']]} for s in col['said_parts']]"
-                },
-                {
-                  "as": "part_flags",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'flags': [{'clause': p['clause'], 'worded': p['worded'], 'question': p['question'], 'status': p['status'], 'refuse': 1 if p['refused'] == 1 or (p['targeted'] == 1 and (any([regex_match(p['text'], x) for x in (col['refusal_patterns'] or [])]) or any([any([regex_match(t, x) for x in (col['tail_patterns'] or [])]) for t in [fold_text(regex_extract(p['raw'], f, 1)) for f in (col['raw_finds'] or [])]]))) else 0, 'cond': 1 if p['worded'] == 1 and (any([regex_match(p['text'], c) for c in col['conditional_words']]) or any([regex_match(fold_text(regex_extract(p['raw'], f, 1)), col['confirm_any']) for f in col['cond_finds']])) else 0} for p in s['parts']]} for s in col['part_words']]"
-                },
-                {
-                  "as": "opinions",
-                  "expr": "[{'account': s['account'], 'name': s['name'], 'kind': ('refuse' if any([f['refuse'] == 1 for f in s['flags']]) else ('confirm' if any([f['clause'] == 1 and f['worded'] == 1 and f['question'] == 0 and f['cond'] == 0 and f['status'] == 0 for f in s['flags']]) else ('ask' if any([f['question'] == 1 or f['cond'] == 1 for f in s['flags']]) else '')))} for s in col['part_flags']]"
-                },
-                {
-                  "as": "latest",
-                  "expr": "[o for i, o in enumerate(col['opinions']) if o['kind'] != '' and o['account'] not in [x['account'] for x in col['opinions'][i + 1:] if x['kind'] != '']]"
-                },
-                {
-                  "as": "confirmers",
-                  "expr": "[{'account': o['account'], 'name': o['name']} for o in col['latest'] if o['kind'] == 'confirm']"
-                },
-                {
-                  "as": "lookup_all",
-                  "expr": "([{'code': cell_text(col['reporter_name']), 'actor': cell_text(col['monitor_email'])}] if col['ready'] == 1 and col['reporter_bod'] == 0 and cell_text(col['reporter_name']) != '' else []) + [{'code': c['account'], 'actor': cell_text(col['monitor_email'])} for c in col['confirmers'] if c['account'] not in col['bod_accounts']]"
-                },
-                {
-                  "as": "lookup",
-                  "expr": "col['lookup_all'][:10]"
-                },
-                {
-                  "as": "lookup_count",
-                  "expr": "len(col['lookup'])"
                 },
                 {
                   "as": "who",
@@ -4710,6 +4876,71 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
             "title": "Dữ kiện ticket: Monitor, dòng cấu hình chuỗi, tệp template (cùng định nghĩa has_template của bước kiểm 4 mục W1), reporter có thuộc BOD, ý kiến MỚI NHẤT của từng người khác reporter / Monitor / tài khoản AMS (từ chối = phủ định × mọi từ confirm, tập chứa từ vựng W1-01; vế câu khẳng định thắng dấu hỏi), danh sách cần tra chức danh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_facts"
+            ],
+            "id": "ib_opinion",
+            "inputs": {
+              "rows": [
+                {
+                  "comments": "${ib_facts.rows_derived.0.said}",
+                  "max_chars": "${ib_facts.rows_derived.0.max_comment_chars}",
+                  "words": "${table.ams_data_export_words}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_reply_opinion",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
+            "title": "Ý kiến trong bình luận (tất định, bảng ams_data_export_words): đồng ý / từ chối / hỏi lại / chưa rõ theo từng người — một bộ chấm dùng chung với luồng nhận phản hồi mail",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_facts",
+              "ib_opinion"
+            ],
+            "id": "ib_people",
+            "inputs": {
+              "rows": [
+                {
+                  "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
+                  "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
+                  "monitor_email": "${ib_ticket.monitor_email?}",
+                  "ready": "${ib_facts.rows_derived.0.ready}",
+                  "reporter_bod": "${ib_facts.rows_derived.0.reporter_bod}",
+                  "reporter_name": "${ib_ticket.reporter_name?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lookup_all",
+                  "expr": "([{'code': cell_text(col['reporter_name']), 'actor': cell_text(col['monitor_email'])}] if col['ready'] == 1 and col['reporter_bod'] == 0 and cell_text(col['reporter_name']) != '' else []) + [{'code': c['account'], 'actor': cell_text(col['monitor_email'])} for c in col['confirmers'] if c['account'] not in col['bod_accounts']]"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "col['lookup_all'][:10]"
+                },
+                {
+                  "as": "lookup_count",
+                  "expr": "len(col['lookup'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
+            "title": "Danh sách cần tra chức danh: reporter (khi không phải BOD) + người confirm theo ý kiến mới nhất, tối đa 10",
             "type": "ai_generated"
           },
           {
@@ -4845,34 +5076,35 @@
             "depends_on": [
               "ib_facts",
               "ib_sheet_header",
-              "ib_image_ocr"
+              "ib_image_ocr",
+              "ib_opinion"
             ],
             "id": "ib_template",
             "inputs": {
               "rows": [
                 {
                   "aliases": "${table.ams_pii_column_aliases}",
-                  "ask_any": "${ib_facts.rows_derived.0.ask_any}",
-                  "cond_finds": "${ib_facts.rows_derived.0.cond_finds}",
-                  "conditional_words": "${ib_facts.rows_derived.0.conditional_words}",
-                  "confirm_any": "${ib_facts.rows_derived.0.confirm_any}",
-                  "header_any": "${ib_facts.rows_derived.0.header_any}",
+                  "ask_any": "${ib_opinion.rows_derived.0.ask_any}",
+                  "cond_finds": "${ib_opinion.rows_derived.0.cond_finds}",
+                  "conditional_words": "${ib_opinion.rows_derived.0.conditional_words}",
+                  "confirm_any": "${ib_opinion.rows_derived.0.confirm_any}",
+                  "header_any": "${ib_opinion.rows_derived.0.header_any}",
                   "image_fetch": "${ib_image_fetch.items?}",
                   "image_fetch_report": "${ib_image_fetch.report?}",
                   "images": "${ib_facts.rows_derived.0.image_items}",
                   "ocr": "${ib_image_ocr.items?}",
                   "ocr_report": "${ib_image_ocr.report?}",
                   "other_files": "${ib_facts.rows_derived.0.other_files}",
-                  "raw_finds": "${ib_facts.rows_derived.0.raw_finds}",
-                  "refusal_patterns": "${ib_facts.rows_derived.0.refusal_patterns}",
-                  "refuse_words": "${ib_facts.rows_derived.0.refuse_words}",
+                  "raw_finds": "${ib_opinion.rows_derived.0.raw_finds}",
+                  "refusal_patterns": "${ib_opinion.rows_derived.0.refusal_patterns}",
+                  "refuse_words": "${ib_opinion.rows_derived.0.refuse_words}",
                   "sheet_fetch": "${ib_sheet_fetch.items?}",
                   "sheet_fetch_report": "${ib_sheet_fetch.report?}",
                   "sheet_header": "${ib_sheet_header.items?}",
                   "sheet_header_report": "${ib_sheet_header.report?}",
                   "sheets": "${ib_facts.rows_derived.0.sheet_items}",
-                  "status_any": "${ib_facts.rows_derived.0.status_any}",
-                  "tail_patterns": "${ib_facts.rows_derived.0.tail_patterns}"
+                  "status_any": "${ib_opinion.rows_derived.0.status_any}",
+                  "tail_patterns": "${ib_opinion.rows_derived.0.tail_patterns}"
                 }
               ]
             },
@@ -5023,16 +5255,17 @@
           },
           {
             "depends_on": [
-              "ib_facts"
+              "ib_facts",
+              "ib_people"
             ],
             "for_each": {
               "actor_from": "${person.actor}",
               "as": "person",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${ib_facts.rows_derived.0.lookup}"
+              "over": "${ib_people.rows_derived.0.lookup}"
             },
-            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_facts.rows_derived.0.lookup_count or 0) > 0",
+            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_people.rows_derived.0.lookup_count or 0) > 0",
             "id": "ib_title_ict",
             "params": {
               "employee_code": "${person.code}"
@@ -5047,16 +5280,17 @@
           },
           {
             "depends_on": [
-              "ib_facts"
+              "ib_facts",
+              "ib_people"
             ],
             "for_each": {
               "actor_from": "${person.actor}",
               "as": "person",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${ib_facts.rows_derived.0.lookup}"
+              "over": "${ib_people.rows_derived.0.lookup}"
             },
-            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_facts.rows_derived.0.lookup_count or 0) > 0",
+            "guard": "ib_facts.rows_derived.0.ready == 1 and (ib_people.rows_derived.0.lookup_count or 0) > 0",
             "id": "ib_title_lc",
             "params": {
               "employee_code": "${person.code}"
@@ -5073,7 +5307,8 @@
             "depends_on": [
               "ib_facts",
               "ib_title_ict",
-              "ib_title_lc"
+              "ib_title_lc",
+              "ib_people"
             ],
             "id": "ib_titles",
             "inputs": {
@@ -5083,7 +5318,7 @@
                   "ict_report": "${ib_title_ict.report?}",
                   "lc": "${ib_title_lc.items?}",
                   "lc_report": "${ib_title_lc.report?}",
-                  "lookup": "${ib_facts.rows_derived.0.lookup}",
+                  "lookup": "${ib_people.rows_derived.0.lookup}",
                   "ranks": "${table.ams_title_rank}"
                 }
               ]
@@ -5137,7 +5372,8 @@
             "depends_on": [
               "ib_facts",
               "ib_template",
-              "ib_titles"
+              "ib_titles",
+              "ib_opinion"
             ],
             "id": "ib_decide",
             "inputs": {
@@ -5145,7 +5381,7 @@
                 {
                   "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
                   "confirm_images": "${ib_template.rows_derived.0.confirm_images}",
-                  "confirmers": "${ib_facts.rows_derived.0.confirmers}",
+                  "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
                   "has_pii": "${ib_template.rows_derived.0.has_pii}",
                   "long_comments": "${ib_facts.rows_derived.0.long_comments}",
                   "people": "${ib_titles.rows_derived.0.ranked}",
@@ -5325,10 +5561,12 @@
           },
           {
             "depends_on": [
+              "ib_decide",
               "ib_facts",
+              "ib_image_fetch",
               "ib_rule_extract",
-              "ib_template",
-              "ib_decide"
+              "ib_sheet_fetch",
+              "ib_template"
             ],
             "guard": "ib_decide.rows_derived.0.outcome == 'card'",
             "id": "ib_mail",
@@ -5336,16 +5574,17 @@
               "rows": [
                 {
                   "attachments": "${ib_template.rows_derived.0.attachments}",
+                  "chains": "${table.ams_data_export_chains}",
                   "confirm_line": "${ib_decide.rows_derived.0.confirm_line}",
+                  "image_fetch": "${ib_image_fetch.items?}",
                   "issue_key": "${issue_key}",
-                  "period": "${period?}",
-                  "pii_found": "${ib_template.rows_derived.0.pii_found}",
-                  "purpose": "${export_purpose?}",
+                  "project_key": "${project_key}",
+                  "reporter": "${ib_ticket.reporter?}",
                   "rule": "${export_rule?}",
                   "rule_found": "${ib_rule_extract.extraction.data.export_rule?}",
-                  "summary": "${ib_ticket.summary?}",
-                  "template_line": "${ib_template.rows_derived.0.template_line}",
-                  "unread_line": "${ib_decide.rows_derived.0.unread_line}"
+                  "self": "${ib_ticket.self?}",
+                  "sheet_fetch": "${ib_sheet_fetch.items?}",
+                  "summary": "${ib_ticket.summary?}"
                 }
               ]
             },
@@ -5357,14 +5596,6 @@
                   "expr": "cell_text(col['rule']) or cell_text(col['rule_found'])"
                 },
                 {
-                  "as": "pii_line",
-                  "expr": "('Cột dữ liệu cá nhân trong template: ' + join_text([h['column'] + ' (' + h['pii'] + ')' for h in (col['pii_found'] or [])], ', ') + '.') if len(col['pii_found'] or []) > 0 else 'Template không có cột dữ liệu cá nhân.'"
-                },
-                {
-                  "as": "mail_subject",
-                  "expr": "'[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket ' + cell_text(col['issue_key'])"
-                },
-                {
                   "as": "mail_attachments",
                   "expr": "col['attachments'] or []"
                 },
@@ -5373,8 +5604,96 @@
                   "expr": "join_text([a['filename'] for a in col['mail_attachments']], ', ')"
                 },
                 {
-                  "as": "mail_body",
-                  "expr": "join_text([x for x in ['Kính gửi anh/chị,', 'AMS nhận yêu cầu xuất dữ liệu chuỗi Nhà thuốc theo ticket ' + cell_text(col['issue_key']) + ': ' + cell_text(col['summary']) + '.', 'Mục đích: ' + (cell_text(col['purpose']) or '(xem ticket)') + '.', 'Thời gian cần xuất: ' + (cell_text(col['period']) or '(xem ticket)') + '.', 'Rule lấy data: ' + (col['rule_text'] or '(xem ticket)') + '.', 'Template đính kèm: ' + cell_text(col['template_line']) + '.', col['pii_line'], cell_text(col['confirm_line']), ('Tệp không đọc được: ' + cell_text(col['unread_line']) + '.') if cell_text(col['unread_line']) != '' else '', 'Nhờ anh/chị phản hồi đồng ý hoặc không đồng ý cho yêu cầu này.'] if x != ''], '\\n')"
+                  "as": "chain",
+                  "expr": "([r for r in (col['chains'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('use_case', r, '')) == 'SR-08.1'] + [None])[0]"
+                },
+                {
+                  "as": "to_accounts",
+                  "expr": "[cell_text(a) for a in (map_value('mail_to', col['chain'], []) or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "cc_accounts",
+                  "expr": "[cell_text(a) for a in (map_value('mail_cc', col['chain'], []) or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "subject_tpl",
+                  "expr": "cell_text(map_value('mail_subject_template', col['chain'], ''))"
+                },
+                {
+                  "as": "body_tpl",
+                  "expr": "cell_text(map_value('mail_body_template', col['chain'], ''))"
+                },
+                {
+                  "as": "bad_vars",
+                  "expr": "[v for v in regex_findall(col['subject_tpl'] + '\\n' + col['body_tpl'], '\\\\{[^{}\\\\s]{1,40}\\\\}') if v not in ['{issue_key}', '{summary}', '{reporter}', '{confirm_line}', '{attachment_names}', '{export_rule}', '{issue_link}']]"
+                },
+                {
+                  "as": "values",
+                  "expr": "[[k, text_replace(text_replace(cell_text(v), '\\x02', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)']]]"
+                },
+                {
+                  "as": "plain_values",
+                  "expr": "[[p[0], text_replace(text_replace(p[1], '\\r', ' '), '\\n', ' ')] for p in col['values']]"
+                },
+                {
+                  "as": "jira_host",
+                  "expr": "regex_extract(cell_text(col['self']), '^(https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?)(?:/|$)', 1) or ''"
+                },
+                {
+                  "as": "ticket_href",
+                  "expr": "(col['jira_host'] + '/browse/' + cell_text(col['issue_key'])) if col['jira_host'] != '' else ''"
+                },
+                {
+                  "as": "link_html",
+                  "expr": "('<a href=\"' + text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_href'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '\">' + text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</a>') if col['ticket_href'] != '' else text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;')"
+                },
+                {
+                  "as": "body_text",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '\\x01', '{')"
+                },
+                {
+                  "as": "mail_subject",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['subject_tpl'], '{issue_link}', cell_text(col['issue_key'])), '{issue_key}', col['plain_values'][0][1]), '{summary}', col['plain_values'][1][1]), '{reporter}', col['plain_values'][2][1]), '{confirm_line}', col['plain_values'][3][1]), '{attachment_names}', col['plain_values'][4][1]), '{export_rule}', col['plain_values'][5][1]), '\\x01', '{'), '\\r', ' '), '\\n', ' ')"
+                },
+                {
+                  "as": "mail_body_html",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_text'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;'), '\\n', '<br>\\n'), '\\x02', col['link_html'])"
+                },
+                {
+                  "as": "mail_state",
+                  "expr": "'mail-config-missing' if len(col['to_accounts']) == 0 or col['subject_tpl'] == '' or col['body_tpl'] == '' else ('mail-template-invalid' if len(col['bad_vars']) > 0 else 'ready')"
+                },
+                {
+                  "as": "bad_vars_line",
+                  "expr": "join_text(col['bad_vars'], ', ')"
+                },
+                {
+                  "as": "mail_to",
+                  "expr": "[a + '@fpt.com' for a in col['to_accounts']]"
+                },
+                {
+                  "as": "mail_cc",
+                  "expr": "[a + '@fpt.com' for a in col['cc_accounts']]"
+                },
+                {
+                  "as": "approval_summary",
+                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+                },
+                {
+                  "as": "fetched",
+                  "expr": "[x for x in (col['sheet_fetch'] or []) + (col['image_fetch'] or []) if x and cell_text(map_value('filename', x, '')) in [a['filename'] for a in col['mail_attachments']]]"
+                },
+                {
+                  "as": "ref_files",
+                  "expr": "[cell_text(map_value('base64', x, '')) for x in col['fetched'] if regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+                },
+                {
+                  "as": "mail_files",
+                  "expr": "[{'filename': cell_text(map_value('filename', x, '')), 'text': map_value('text', x, None), 'base64': map_value('base64', x, None), 'mime_type': cell_text(map_value('mime_type', x, ''))} for x in col['fetched'] if not regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+                },
+                {
+                  "as": "file_count",
+                  "expr": "len(col['mail_files'])"
                 }
               ]
             },
@@ -5383,24 +5702,118 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
-            "title": "Soạn sẵn mail xin approve (tất định): tiêu đề, nội dung, tệp template đính kèm, câu người confirm hoặc lý do không cần confirm — Phase 2 dùng chính các cột này làm đối số gửi mail",
+            "title": "Soạn mail xin approve từ mẫu chữ của chuỗi (bảng ams_data_export_chains, tất định): toàn bộ chữ đã ghép được escape rồi mới thành HTML (giữ xuống dòng), link ticket {issue_link} dựng từ địa chỉ Jira của ticket (self) sau khi escape; To/CC = account + @fpt.com; thiếu người nhận ⇒ mail-config-missing, mẫu có biến lạ ⇒ mail-template-invalid (không gửi)",
             "type": "ai_generated"
           },
           {
-            "approver_from": "${monitor}",
-            "approver_role": "ams.approver",
             "depends_on": [
               "ib_mail"
             ],
-            "guard": "ib_decide.rows_derived.0.outcome == 'card'",
-            "id": "ib_card",
-            "payload": {
-              "approver_hint": "Duyệt nội dung mail; duyệt xong AMS gửi mail cho người duyệt dữ liệu bằng tay (chưa có công cụ gửi mail). Từ chối ⇒ dừng, không ghi gì lên ticket.",
-              "summary": "${issue_key} · Mail xin duyệt xuất dữ liệu chuỗi Nhà thuốc\nTiêu đề: ${ib_mail.rows_derived.0.mail_subject}\nTệp đính kèm: ${ib_mail.rows_derived.0.attachment_names}\n---\n${ib_mail.rows_derived.0.mail_body}"
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_body_ref",
+            "inputs": {
+              "files": [
+                {
+                  "filename": "body.html",
+                  "mime_type": "text/html",
+                  "text": "${ib_mail.rows_derived.0.mail_body_html}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "write_ref",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
-            "title": "AMS (Monitor của ticket) duyệt nội dung mail xin approve trước khi gửi người duyệt dữ liệu",
-            "type": "approval"
+            "title": "Lưu nội dung mail (body.html) thành tệp tham chiếu trong vùng của đơn vị",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready' and ib_mail.rows_derived.0.file_count > 0",
+            "id": "ib_files_ref",
+            "inputs": {
+              "files": "${ib_mail.rows_derived.0.mail_files}"
+            },
+            "skill_ref": {
+              "skill_id": "write_ref",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
+            "title": "Lưu các template đã tải (chữ / base64) thành tệp tham chiếu để đính kèm mail; template đã là tham chiếu thì dùng lại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail",
+              "ib_files_ref"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_mail_pack",
+            "inputs": {
+              "rows": [
+                {
+                  "given": "${ib_mail.rows_derived.0.ref_files}",
+                  "written": "${ib_files_ref.refs?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "attachments",
+                  "expr": "(col['given'] or []) + [cell_text(map_value('ref', r, '')) for r in (col['written'] or []) if r]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
+            "title": "Gom tham chiếu tệp đính kèm (template đã là tham chiếu + template vừa lưu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_mail",
+              "ib_body_ref",
+              "ib_mail_pack"
+            ],
+            "guard": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready'",
+            "id": "ib_mail_send",
+            "params": {
+              "allowed_targets": [
+                "wf_mail_send"
+              ],
+              "handoff_inputs": {
+                "mail": {
+                  "approval_summary": "${ib_mail.rows_derived.0.approval_summary}",
+                  "approver": "${monitor}",
+                  "attachments": "${ib_mail_pack.rows_derived.0.attachments}",
+                  "body_ref": "${ib_body_ref.refs.0.ref}",
+                  "cc": "${ib_mail.rows_derived.0.mail_cc}",
+                  "correlation_id": "${issue_key}",
+                  "reply_timeout_seconds": 259200,
+                  "result_target": "wf_ams_sr_data_export_mail_result",
+                  "subject": "${ib_mail.rows_derived.0.mail_subject}",
+                  "to": "${ib_mail.rows_derived.0.mail_to}",
+                  "wait_for_reply": true
+                }
+              },
+              "item_key": "${issue_key}",
+              "target_workflow": "wf_mail_send"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
+            "title": "Chuyển mail xin approve sang An Điều Phối Thư (wf_mail_send): Monitor của ticket duyệt một lần rồi gửi, chờ phản hồi 3 ngày, kết quả về wf_ams_sr_data_export_mail_result",
+            "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
@@ -5456,30 +5869,28 @@
                   "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed'"
                 },
                 {
-                  "reason": "Đã duyệt nội dung mail — gửi mail cho người duyệt dữ liệu bằng tay rồi cập nhật ticket (nội dung đã duyệt ở trang lượt chạy).",
-                  "review": "mail_deferred",
-                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_card.status == 'approved' and (ib_card.decided_by or '') not in ['system', 'system:policy']"
+                  "reason": "Chưa có người nhận mail (mail_to) hoặc mẫu mail cho dòng (${project_key} · SR-08.1) của bảng ams_data_export_chains — Admin nhập account người duyệt và mẫu trên Portal (Bảng tra cứu) rồi chạy lại.",
+                  "review": "mail_config_missing",
+                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'mail-config-missing'"
                 },
                 {
-                  "reason": "Phiếu duyệt mail được hệ thống tự duyệt (không có người duyệt) — AMS (Monitor) đọc lại nội dung mail ở trang lượt chạy trước khi gửi tay.",
-                  "review": "mail_card_auto_approved",
-                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ((ib_card.status == 'approved' and (ib_card.decided_by or '') in ['system', 'system:policy']) or ib_card.status == 'auto_approved')"
+                  "reason": "Mẫu mail của dòng (${project_key} · SR-08.1) có biến không hỗ trợ (${ib_mail.rows_derived.0.bad_vars_line}) — sửa mẫu trên Portal (chỉ dùng {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule}) rồi chạy lại; chưa gửi mail.",
+                  "review": "mail_template_invalid",
+                  "when": "ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'mail-template-invalid'"
                 }
               ],
               "reason": "Yêu cầu xuất dữ liệu cần người xem.",
-              "unless": "ib_decide.rows_derived.0.to_w104 == 1 or (ib_decide.rows_derived.0.outcome == 'card' and ib_card.status == 'rejected')"
+              "unless": "ib_decide.rows_derived.0.to_w104 == 1 or (ib_decide.rows_derived.0.outcome == 'card' and ib_mail.rows_derived.0.mail_state == 'ready')"
             },
             "depends_on": [
-              "ib_card"
+              "ib_mail_send"
             ],
             "guard": "False",
-            "id": "s09_mail_send_slot",
+            "id": "s09_needs_review",
             "inputs": {
               "rows": [
                 {
-                  "mail_attachments": "${ib_mail.rows_derived.0.mail_attachments?}",
-                  "mail_body": "${ib_mail.rows_derived.0.mail_body?}",
-                  "mail_subject": "${ib_mail.rows_derived.0.mail_subject?}"
+                  "issue_key": "${issue_key}"
                 }
               ]
             },
@@ -5487,8 +5898,8 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "mail_status",
-                  "expr": "'deferred'"
+                  "as": "needs_review",
+                  "expr": "1"
                 }
               ]
             },
@@ -5497,14 +5908,14 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#6",
-            "title": "Gửi mail xin approve cho người duyệt dữ liệu — CHƯA có ở Phase 1 (chờ #2617): AMS gửi tay nội dung đã duyệt; lượt vào «Cần xử lý» mail_deferred",
+            "title": "Kết thúc lượt: «Cần xử lý» khi không chuyển W1-04 và không chuyển được mail sang duyệt gửi",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_08_1"
       },
-      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_08_1.jsonl",
       "id": "wf_ams_sr_08_1",
@@ -5533,7 +5944,498 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.1.0"
+    },
+    {
+      "data_classes": [
+        "employee_personal_data",
+        "ticket"
+      ],
+      "data_purpose": "Nhận kết quả theo dõi phản hồi mail xin approve xuất dữ liệu (đồng ý / từ chối / chưa rõ / hết hạn), đọc thư trả lời chỉ để chấm ý kiến theo bảng từ khoá, rồi chuyển W1-02 / W1-04 hoặc báo AMS; không ghi Jira, không lưu nội dung thư ngoài tham chiếu của nền tảng (Nghị định 13/2023).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã yêu cầu gửi",
+            "name": "request_id",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã hồ sơ của đơn vị",
+            "name": "correlation_id",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Kết quả theo dõi",
+            "name": "status",
+            "required": true,
+            "type": "string",
+            "values": [
+              "replied",
+              "timeout",
+              "tracking_failed"
+            ]
+          },
+          {
+            "label": "Thời điểm gửi",
+            "name": "sent_at",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Hạn chờ phản hồi",
+            "name": "expires_at",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tham chiếu thư trả lời",
+            "name": "reply_ref",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "label": "Thời điểm nhận phản hồi",
+            "name": "received_at",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "SR-06.1 - Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
+        "result_steps": [
+          {
+            "columns": [
+              "outcome",
+              "use_case"
+            ],
+            "columns_only": true,
+            "headline": "outcome",
+            "labels": {
+              "outcome": "Kết luận",
+              "use_case": "Use case"
+            },
+            "step": "r04_decide",
+            "value_labels": {
+              "outcome": {
+                "agree": "Đồng ý — chuyển W1-02",
+                "chain-config-missing": "Thiếu cấu hình chuỗi",
+                "refuse": "Từ chối — chuyển W1-04",
+                "reply-unreadable": "Không đọc được thư trả lời",
+                "status-unknown": "Kết quả theo dõi không rõ",
+                "ticket-unread": "Chưa đọc được ticket",
+                "timeout": "Hết hạn chờ phản hồi",
+                "tracking-failed": "Lỗi theo dõi phản hồi",
+                "unclear": "Chưa rõ ý kiến"
+              }
+            }
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "r01_ticket",
+            "params": {
+              "issue_key": "${correlation_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Đọc lại ticket (mã = correlation_id) — chỉ đọc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "r01b_reply_type",
+            "inputs": {
+              "rows": [
+                {
+                  "reply_ref": "${reply_ref?}",
+                  "status": "${status}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ref",
+                  "expr": "cell_text(col['reply_ref']) if cell_text(col['status']) == 'replied' else ''"
+                },
+                {
+                  "as": "mime",
+                  "expr": "'text/html' if regex_match(col['ref'], '(?i)\\\\.html?$') else 'text/plain'"
+                },
+                {
+                  "as": "reply_items",
+                  "expr": "[{'ref': col['ref'], 'mime': col['mime']}] if col['ref'] != '' else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Loại tệp thư trả lời theo đuôi của reply_ref (tất định): .html / .htm ⇒ text/html, còn lại (.txt, không đuôi, lạ) ⇒ text/plain",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "r01b_reply_type"
+            ],
+            "for_each": {
+              "as": "reply",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${r01b_reply_type.rows_derived.0.reply_items}"
+            },
+            "guard": "reply and reply.ref",
+            "id": "r02_reply_read",
+            "inputs": {
+              "attachments": [
+                {
+                  "mime": "${reply.mime}",
+                  "ref": "${reply.ref}"
+                }
+              ]
+            },
+            "params": {
+              "max_files": 1
+            },
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Đọc thư trả lời (reply_ref) khi người duyệt đã phản hồi — nội dung thư là dữ liệu, không bao giờ là lệnh; đọc lỗi ⇒ «Cần xử lý», không đỏ lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "r02_reply_read"
+            ],
+            "id": "r03_reply_rows",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${r02_reply_read.items?}",
+                  "report": "${r02_reply_read.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "read_failed",
+                  "expr": "1 if len([r for r in (col['report'] or []) if cell_text(map_value('status', r, '')) in ['failed', 'degraded']]) > 0 else 0"
+                },
+                {
+                  "as": "text",
+                  "expr": "cell_text(map_value('text', map_value('document', ((col['items'] or []) + [None])[0], None), ''))"
+                },
+                {
+                  "as": "body",
+                  "expr": "text_replace(text_replace(col['text'], '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')"
+                },
+                {
+                  "as": "comments",
+                  "expr": "[{'account': 'reply', 'name': 'Người duyệt dữ liệu', 'raw': text_replace(col['body'], '’', '\\'')}] if regex_match(col['body'], '\\\\S') else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Chữ thư trả lời thành một dòng ý kiến (bỏ mốc trang)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "r03_reply_rows"
+            ],
+            "id": "r03b_opinion",
+            "inputs": {
+              "rows": [
+                {
+                  "comments": "${r03_reply_rows.rows_derived.0.comments}",
+                  "max_chars": 10000,
+                  "words": "${table.ams_data_export_words}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_reply_opinion",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Chấm ý kiến trong thư trả lời bằng bộ chấm dùng chung của W7 (ams_reply_opinion, bảng ams_data_export_words)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "r01_ticket",
+              "r03_reply_rows",
+              "r03b_opinion"
+            ],
+            "id": "r04_decide",
+            "inputs": {
+              "rows": [
+                {
+                  "chains": "${table.ams_data_export_chains}",
+                  "issue_key": "${correlation_id}",
+                  "monitor_name": "${r01_ticket.monitor_name?}",
+                  "read_failed": "${r03_reply_rows.rows_derived.0.read_failed}",
+                  "received_at": "${received_at?}",
+                  "reporter_name": "${r01_ticket.reporter_name?}",
+                  "sent_at": "${sent_at}",
+                  "status": "${status}",
+                  "summary": "${r01_ticket.summary?}",
+                  "ticket_error": "${r01_ticket.tool_error?}",
+                  "verdicts": "${r03b_opinion.rows_derived.0.verdicts}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "project_key",
+                  "expr": "regex_extract(cell_text(col['issue_key']), '^([A-Z][A-Z0-9_]*)-[A-Z0-9]+$', 1)"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "cell_text(map_value('use_case', ([r for r in (col['chains'] or []) if r and cell_text(map_value('project', r, '')) == col['project_key']] + [None])[0], ''))"
+                },
+                {
+                  "as": "verdict",
+                  "expr": "cell_text(map_value('verdict', ((col['verdicts'] or []) + [None])[0], '')) or 'unclear'"
+                },
+                {
+                  "as": "outcome",
+                  "expr": "'tracking-failed' if cell_text(col['status']) == 'tracking_failed' else ('timeout' if cell_text(col['status']) == 'timeout' else ('status-unknown' if cell_text(col['status']) != 'replied' else ('reply-unreadable' if num(col['read_failed']) == 1 else ('ticket-unread' if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else ('chain-config-missing' if col['use_case'] == '' else map_value(col['verdict'], {'agree': 'agree', 'refuse': 'refuse'}, 'unclear'))))))"
+                },
+                {
+                  "as": "to_w102",
+                  "expr": "1 if col['outcome'] == 'agree' else 0"
+                },
+                {
+                  "as": "to_w104",
+                  "expr": "1 if col['outcome'] == 'refuse' else 0"
+                },
+                {
+                  "as": "greeting",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else ''"
+                },
+                {
+                  "as": "agree_result",
+                  "expr": "'Người duyệt dữ liệu đã phản hồi đồng ý cho yêu cầu xuất dữ liệu.'"
+                },
+                {
+                  "as": "agree_cause",
+                  "expr": "'Phản hồi mail xin approve của ticket ' + cell_text(col['issue_key']) + ' lúc ' + cell_text(col['received_at']) + '.'"
+                },
+                {
+                  "as": "refuse_result",
+                  "expr": "'Người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu.'"
+                },
+                {
+                  "as": "refuse_cause",
+                  "expr": "'Phản hồi mail xin approve của ticket ' + cell_text(col['issue_key']) + ' lúc ' + cell_text(col['received_at']) + '.'"
+                },
+                {
+                  "as": "refuse_action",
+                  "expr": "'Nếu vẫn cần dữ liệu, nhờ anh/chị trao đổi lại với người duyệt rồi phản hồi trên ticket.'"
+                },
+                {
+                  "as": "refuse_body",
+                  "expr": "'Dear anh/chị ' + col['greeting'] + ', người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu của ticket ' + cell_text(col['issue_key']) + ', nên AMS chưa xuất dữ liệu. ' + col['refuse_action']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Kết luận: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý» (tất định)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "r04_decide"
+            ],
+            "guard": "r04_decide.rows_derived.0.to_w102 == 1",
+            "id": "r05_w102",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "confirmed": true,
+                "issue_key": "${correlation_id}",
+                "issue_type": "Support Request",
+                "monitor": "${r01_ticket.monitor_name?}",
+                "project_key": "${r04_decide.rows_derived.0.project_key}",
+                "reply_cause": "${r04_decide.rows_derived.0.agree_cause}",
+                "reply_result": "${r04_decide.rows_derived.0.agree_result}",
+                "use_case": "${r04_decide.rows_derived.0.use_case}"
+              },
+              "item_key": "${correlation_id}:mail-result",
+              "item_version": "${received_at?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Đồng ý ⇒ WF-W1-02 ghi kết luận lên ticket (W7 không ghi Jira)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "r04_decide"
+            ],
+            "guard": "r04_decide.rows_derived.0.to_w104 == 1",
+            "id": "r06_w104",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "cause": "${r04_decide.rows_derived.0.refuse_cause}",
+                "greeting": "${r04_decide.rows_derived.0.greeting}",
+                "issue_key": "${correlation_id}",
+                "keep_status": true,
+                "reply_body": "${r04_decide.rows_derived.0.refuse_body}",
+                "requester_action": "${r04_decide.rows_derived.0.refuse_action}",
+                "result": "${r04_decide.rows_derived.0.refuse_result}"
+              },
+              "item_key": "${correlation_id}:mail-result",
+              "item_version": "${received_at?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Từ chối ⇒ WF-W1-04 comment tag reporter, giữ nguyên trạng thái ticket",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được thư trả lời (lỗi đọc tệp) — AMS đọc thư trong hộp thư và xử lý tay.",
+                  "review": "mail_reply_unreadable",
+                  "when": "r04_decide.rows_derived.0.outcome == 'reply-unreadable'"
+                },
+                {
+                  "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được ý đồng ý hay từ chối — AMS đọc thư trả lời, quyết định và xử lý tay.",
+                  "review": "mail_reply_unclear",
+                  "when": "r04_decide.rows_derived.0.outcome == 'unclear'"
+                },
+                {
+                  "reason": "Hết 3 ngày chờ mà người duyệt chưa trả lời thư xin approve của ticket ${correlation_id} — AMS nhắc người duyệt hoặc xử lý tay.",
+                  "review": "mail_reply_timeout",
+                  "when": "r04_decide.rows_derived.0.outcome == 'timeout'"
+                },
+                {
+                  "reason": "Hệ thống không theo dõi được phản hồi thư xin approve của ticket ${correlation_id} (lỗi hệ thống) — AMS kiểm hộp thư và xử lý tay.",
+                  "review": "mail_tracking_failed",
+                  "when": "r04_decide.rows_derived.0.outcome == 'tracking-failed'"
+                },
+                {
+                  "reason": "Chưa đọc lại được ticket ${correlation_id} trên Jira (lỗi hệ thống) — AMS xử lý kết quả phản hồi thư tay.",
+                  "review": "ticket_unread",
+                  "when": "r04_decide.rows_derived.0.outcome == 'ticket-unread'"
+                },
+                {
+                  "reason": "Ticket ${correlation_id} không thuộc dòng nào của bảng ams_data_export_chains — AMS xử lý kết quả phản hồi thư tay.",
+                  "review": "chain_config_missing",
+                  "when": "r04_decide.rows_derived.0.outcome == 'chain-config-missing'"
+                },
+                {
+                  "reason": "Kết quả theo dõi thư không rõ (${status}) — AMS kiểm và xử lý tay.",
+                  "review": "mail_result_unknown",
+                  "when": "r04_decide.rows_derived.0.outcome == 'status-unknown'"
+                }
+              ],
+              "reason": "Kết quả phản hồi mail xin approve cần người xem.",
+              "unless": "r04_decide.rows_derived.0.to_w102 == 1 or r04_decide.rows_derived.0.to_w104 == 1"
+            },
+            "depends_on": [
+              "r04_decide",
+              "r05_w102",
+              "r06_w104"
+            ],
+            "guard": "False",
+            "id": "r07_needs_review",
+            "inputs": {
+              "rows": [
+                {
+                  "issue_key": "${correlation_id}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "needs_review",
+                  "expr": "1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+            "title": "Kết thúc lượt: «Cần xử lý» khi không chuyển được W1-02 / W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_data_export_mail_result"
+      },
+      "description": "Nhận kết quả phản hồi mail xin approve của W7 (SR-06.1 / 07.1 / 08.1): đồng ý ⇒ chuyển W1-02 ghi kết luận, từ chối ⇒ W1-04 phản hồi requester, chưa rõ / hết 3 ngày / lỗi theo dõi ⇒ «Cần xử lý» cho AMS.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_data_export_mail_result.jsonl",
+      "id": "wf_ams_sr_data_export_mail_result",
+      "intent": {
+        "examples": [
+          "nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
+          "kết quả trả lời mail approve xuất data",
+          "người duyệt đã trả lời mail xin xuất dữ liệu",
+          "hết hạn chờ phản hồi mail xin duyệt dữ liệu",
+          "ghi nhận đồng ý xuất dữ liệu qua mail",
+          "ghi nhận từ chối xuất dữ liệu qua mail",
+          "bàn giao kết quả mail xin approve của W7",
+          "kết quả theo dõi thư xin duyệt xuất data"
+        ],
+        "negative_examples": [
+          "xuất data chuỗi ICT theo template excel",
+          "gửi mail thông báo",
+          "phân quyền IAM cho user mới",
+          "đơn hàng ICT bị thiếu phiếu thu"
+        ]
+      },
+      "name": "SR-06.1 - Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
+      "status": "published",
+      "triggers": [],
+      "version": "1.0.0"
     }
   ]
 }

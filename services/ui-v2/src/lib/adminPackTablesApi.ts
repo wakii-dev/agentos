@@ -9,7 +9,7 @@
  */
 import { call, qs } from "@/lib/http";
 
-export type PackTableColumnType = "string" | "number" | "integer" | "boolean" | "array";
+export type PackTableColumnType = "string" | "number" | "integer" | "boolean" | "array" | "account_list";
 export type PackTableCell = string | number | boolean | string[] | null;
 export type PackTableRow = Record<string, PackTableCell>;
 
