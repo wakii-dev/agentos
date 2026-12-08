@@ -162,7 +162,8 @@
     "#2740 (2026-12-04, trace TADS-68219 appr_161b8d77943f4c37): W1-02 1.58.0 — năm phiếu s05_approval, s05c_conclusion_approval, s05t_confirm_approval, s05a_assign_approval, s05h_chat_approval khai approver_from = ${monitor?} (Monitor W1-01 giao cho lượt) ⇒ phiếu chỉ hiện và chỉ được duyệt bởi Monitor đó (approvals.assigned_sub, approval_assignee R-9), không còn vào hộp chung của mọi ams.approver trong tenant. Lượt không có Monitor (ticket chưa có Monitor / Monitor ngoài AMS bị W1-01 xoá trống, lượt chạy tay) ⇒ tham chiếu tuỳ chọn trống ⇒ hộp chung ams.approver như cũ để AMS chọn Monitor. Monitor có giá trị nhưng không phải người dùng AgentOS / khác tenant / thiếu vai trò ams.approver ⇒ lượt lỗi có câu nêu tên người (fail-loud của approval_assignee), không rơi về hộp chung. Không đổi guard, payload, actor_source. Sửa ở pack thành phẩm như #2226/#2259; overlay chỉ nâng version.",
     "#2743 (2026-12-05, sửa #2740; TADS-68246 / 68252 / 68256 lỗi ApproverMissing trên dev): W1-02 1.58.1 — approver_from của năm phiếu đổi từ ${monitor?} (mã nhân viên Jira, vd 105548, AgentOS không tra được) sang ${s04c_actor.rows_derived.0.monitor_email?}: email Monitor mà s04b_monitor_email (jira_get_user_access) đã tra, mọi phiếu đều chờ s04c_actor; directory_subject.subject_of đổi email ra user AgentOS. Email trống (lượt không có Monitor, hoặc tra không ra) ⇒ hộp chung ams.approver như cũ. Monitor có email nhưng không duyệt được (khác đơn vị chưa cấp quyền làm việc, chưa gán đơn vị, chưa có tài khoản) ⇒ lượt fail có câu báo nêu người — B chọn cách A 2026-12-05: sửa ở dữ liệu người dùng, không rơi về hộp chung.",
     "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes).",
-    "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1."
+    "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1.",
+    "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4535,9 +4536,13 @@
         {
           "name": "monitor_ams_required",
           "type": "boolean"
+        },
+        {
+          "name": "ack_comment",
+          "type": "string"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348).",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458).",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -4547,7 +4552,8 @@
           "epic": "TADS-6634",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4556,7 +4562,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4565,7 +4572,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4574,7 +4582,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4583,7 +4592,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4592,7 +4602,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4601,7 +4612,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4610,7 +4622,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4619,7 +4632,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4628,7 +4642,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4637,7 +4652,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4646,7 +4662,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4655,7 +4672,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4664,7 +4682,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4673,7 +4692,8 @@
           "epic": "FADS-2740",
           "assignee": "",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4682,7 +4702,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4691,7 +4712,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4700,7 +4722,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4709,7 +4732,8 @@
           "epic": "",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4718,7 +4742,8 @@
           "epic": "",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4727,7 +4752,8 @@
           "epic": "",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4736,7 +4762,8 @@
           "epic": "",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4745,7 +4772,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4754,7 +4782,8 @@
           "epic": "TADS-5960",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "Em nhận tin hỗ trợ tạo shop."
         },
         {
           "project": "TADS",
@@ -4763,7 +4792,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4772,7 +4802,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4781,7 +4812,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4790,7 +4822,8 @@
           "epic": "TADS-59033",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4799,7 +4832,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4808,7 +4842,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4817,7 +4852,8 @@
           "epic": "FADS-2445",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4826,7 +4862,8 @@
           "epic": "VADS-597",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4835,7 +4872,8 @@
           "epic": "TADS-6550",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4844,7 +4882,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4853,7 +4892,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4862,7 +4902,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4871,7 +4912,8 @@
           "epic": "",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4880,7 +4922,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4889,7 +4932,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4898,7 +4942,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4907,7 +4952,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4916,7 +4962,8 @@
           "epic": "TADS-2521",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "FADS",
@@ -4925,7 +4972,8 @@
           "epic": "FADS-815",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4934,7 +4982,8 @@
           "epic": "VADS-604",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "TADS",
@@ -4943,7 +4992,8 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         },
         {
           "project": "VADS",
@@ -4952,10 +5002,11 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": ""
         }
       ],
-      "version": "1.48.0"
+      "version": "1.49.0"
     },
     {
       "columns": [
@@ -6511,7 +6562,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.3.0"
+              "version": "1.4.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -7976,7 +8027,8 @@
                 "ticket_note": "${s03b_ask_reasons.rows_derived.0.ask_text || ''}",
                 "assign_only": "${s07d_fields.rows_derived.0.assign_only}",
                 "chat_decided": "${s07g_chat_decided.rows_derived.0.chat_decided}",
-                "pl_classify_only": "${s07b_route.rows_mapped.0.concludes || false}"
+                "pl_classify_only": "${s07b_route.rows_mapped.0.concludes || false}",
+                "ack_comment": "${s07d_fields.rows_derived.0.ack_comment || ''}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}",
@@ -8512,7 +8564,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.107.0"
+      "version": "1.108.0"
     },
     {
       "data_classes": [
@@ -8795,6 +8847,15 @@
             "required": false,
             "type": "boolean",
             "note": "#2497 (SR-04.2): true ⇒ lượt có phản hồi requester KHÔNG ghi comment đề xuất của W1-02 (s04 / s04k tóm tắt, s06b / s06kb comment); chỉ còn comment của WF-W1-04. Ảnh bằng chứng, ghi trường, chuyển trạng thái giữ nguyên. Trống / false ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Câu ghi nhận gửi ticket sau khi AMS duyệt phiếu gắn Monitor",
+            "name": "ack_comment",
+            "required": false,
+            "type": "string",
+            "note": "#2841: W1-01 chuyển (lượt fields_only) câu ack_comment của use case trong ams_use_case_fields. Có ⇒ sau khi AMS DUYỆT phiếu gắn Monitor và ghi trường xong, W1-02 comment đúng câu này lên ticket (bỏ qua nếu ticket đã có comment trùng) rồi chuyển «1. Confirm» nếu ticket đang Open / Re-Open. Phiếu bị từ chối ⇒ không comment, không chuyển. Trống ⇒ như cũ."
           },
           {
             "advanced": true,
@@ -10179,6 +10240,218 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.3",
             "title": "Cập nhật 7 trường + comment lên ticket (6.3)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06c_jira_update_issue",
+              "s05_approval",
+              "s02a_jira_get_issue",
+              "s02h_ticket_state"
+            ],
+            "guard": "ack_comment and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
+            "id": "s06qa_ack_text",
+            "inputs": {
+              "rows": [
+                {
+                  "ack_comment": "${ack_comment?}",
+                  "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run}",
+                  "approval_status": "${s05_approval.status || ''}",
+                  "existing_comments": "${s02a_jira_get_issue.comments?}",
+                  "status_open": "${s02h_ticket_state.rows_derived.0.status_open}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "body",
+                  "expr": "regex_extract(cell_text(col['ack_comment']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "body_key",
+                  "expr": "join_text(split_text(split_text(fold_text(cell_text(col['body'])), '\\n'), ' '), ' ')"
+                },
+                {
+                  "as": "dup_comment",
+                  "expr": "len([c for c in (map_value('existing_comments', col, []) or []) if c and col['body_key'] != '' and join_text(split_text(split_text(fold_text(cell_text(map_value('body', c))), '\\n'), ' '), ' ') == col['body_key']]) > 0"
+                },
+                {
+                  "as": "approved",
+                  "expr": "cell_text(col['approval_status']) == 'approved'"
+                },
+                {
+                  "as": "lane_ok",
+                  "expr": "cell_text(map_value('fields_only_run', col, '')) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['lane_ok'] and col['body'] != '' and col['approved'] and not col['dup_comment']"
+                },
+                {
+                  "as": "status_open_run",
+                  "expr": "cell_text(map_value('status_open', col, '')) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "confirm_go",
+                  "expr": "col['go'] and col['status_open_run']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qa",
+            "title": "#2841: câu ghi nhận của use case (ack_comment) sau khi AMS duyệt phiếu gắn Monitor: chỉ lượt fields_only, phiếu đã duyệt, ticket chưa có comment trùng; chuyển «1. Confirm» chỉ khi ticket đang Open / Re-Open",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06qa_ack_text"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.go",
+            "id": "s06qb_jira_add_comment",
+            "params": {
+              "comment_body": "${s06qa_ack_text.rows_derived.0.body}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qb",
+            "title": "#2841: comment câu ghi nhận của use case lên ticket (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06qb_jira_add_comment"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
+            "id": "s06qc_jira_get_transitions",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qc",
+            "title": "#2841: đọc bước chuyển trạng thái (vòng «1. Confirm» sau comment ghi nhận)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06qc_jira_get_transitions"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
+            "id": "s06qcb_transition",
+            "inputs": {
+              "entries": "${s06qc_jira_get_transitions.items}",
+              "name": "1. Confirm"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6q.3b",
+            "title": "Câu nhận ticket: lấy bước chuyển «1. Confirm» theo tên (#2841)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06qcb_transition"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
+            "id": "s06qd_confirm_target",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${s06qc_jira_get_transitions.items}",
+                  "target": "1. Confirm",
+                  "start_status": "${s02a_jira_get_issue.status}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "target_key",
+                  "expr": "join_text(split_text(upper_text(text_replace(cell_text(col['target']), '\\u00a0', ' ')), ' '), ' ')"
+                },
+                {
+                  "as": "rows_to",
+                  "expr": "[{'id': regex_extract(cell_text(map_value('id', t, '')), '^\\\\s*([1-9][0-9]{0,9})\\\\s*$', 1) or '', 'to_key': join_text(split_text(upper_text(text_replace(cell_text(map_value('to', t, None)), '\\u00a0', ' ')), ' '), ' ')} for t in (col['items'] or [])]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[r['id'] for r in col['rows_to'] if col['target_key'] != '' and r['to_key'] == col['target_key']]"
+                },
+                {
+                  "as": "ids",
+                  "expr": "sorted(set([i for i in col['hits'] if i != '']))"
+                },
+                {
+                  "as": "transition_id",
+                  "expr": "col['ids'][0] if len(col['ids']) == 1 else ''"
+                },
+                {
+                  "as": "ambiguous_ids",
+                  "expr": "join_text(col['ids'], ', ') if len(col['ids']) > 1 else ''"
+                },
+                {
+                  "as": "start_rank",
+                  "expr": "([i for i, g in enumerate([['0. OPEN', '0. PENDING', '8. RE-OPEN'], ['1. CONFIRM'], ['2. IN PROGRESS'], ['3. TESTING'], ['9. CLOSED', '10. CANCELLED']]) if join_text(split_text(upper_text(text_replace(cell_text(col['start_status']), '\\u00a0', ' ')), ' '), ' ') in g] or [-1])[0]"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['transition_id'] != '' and col['start_rank'] < 1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qd",
+            "title": "#2841: chọn bước chuyển tới «1. Confirm» theo trạng thái đích (to), không theo tên; không lùi trạng thái",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06qd_confirm_target",
+              "s06qb_jira_add_comment"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go",
+            "id": "s06qe_jira_transition",
+            "params": {
+              "issue_key": "${item.key}",
+              "transition_id": "${s06qd_confirm_target.rows_derived.0.transition_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qe",
+            "title": "#2841: chuyển ticket sang «1. Confirm» sau comment ghi nhận (đứng tên Monitor)",
             "type": "ai_generated",
             "for_each": {
               "as": "item",
@@ -11869,7 +12142,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.62.2"
+      "version": "1.63.0"
     },
     {
       "data_classes": [
