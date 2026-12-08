@@ -8727,6 +8727,10 @@
     "defaultMessage": "Lỗi xử lý sau 3 lần thử lại — người tải lên hoặc Trưởng bộ phận gỡ rồi tải lại",
     "description": "Cảnh báo"
   },
+  "kb.doc-labels.figures-no-text": {
+    "defaultMessage": "{n} hình (lưu đồ, sơ đồ, ảnh chụp) chưa đọc được",
+    "description": "Phần xử lý thiếu: hình trong trang có chữ"
+  },
   "kb.doc-labels.forbidden": {
     "defaultMessage": "Bạn không có quyền tải văn bản lên.",
     "description": "Lỗi 403"
@@ -8779,17 +8783,49 @@
     "defaultMessage": "{n} trang không trích được chữ",
     "description": "Phần xử lý thiếu"
   },
+  "kb.doc-labels.part-after": {
+    "defaultMessage": "ngay sau dòng “{after}”",
+    "description": "Vị trí hình; {after} = dòng chữ ngay trước hình"
+  },
+  "kb.doc-labels.part-no-place": {
+    "defaultMessage": "Chưa xác định được vị trí",
+    "description": "Hình DOCX không khớp được mục"
+  },
+  "kb.doc-labels.part-page": {
+    "defaultMessage": "Trang {page}",
+    "description": "Vị trí phần chưa đọc được"
+  },
   "kb.doc-labels.partial": {
     "defaultMessage": "Xử lý một phần — {parts}",
     "description": "Cảnh báo xử lý một phần"
+  },
+  "kb.doc-labels.partial-next": {
+    "defaultMessage": "Bước tiếp theo với hình: tải lên lại bản đã chuyển nội dung hình thành chữ (ví dụ gõ lại các bước của lưu đồ), hoặc thêm FAQ thủ công cho phần này.",
+    "description": "Gợi ý xử lý hình chưa đọc được"
+  },
+  "kb.doc-labels.partial-next-page": {
+    "defaultMessage": "Bước tiếp theo với trang ảnh/scan: tải lên lại bản có chữ (ví dụ bản Word/PDF gốc thay vì bản scan, hoặc bản scan rõ hơn), hoặc thêm FAQ thủ công cho phần này.",
+    "description": "Gợi ý xử lý trang ảnh/scan chưa đọc được"
   },
   "kb.doc-labels.partial-note": {
     "defaultMessage": "Văn bản vẫn được coi là xử lý Hoàn tất; phần bị bỏ qua không dùng để trả lời.",
     "description": "Ghi chú xử lý một phần"
   },
+  "kb.doc-labels.parts-more": {
+    "defaultMessage": "… và {n} phần khác",
+    "description": "Danh sách phần chưa đọc được bị rút gọn"
+  },
   "kb.doc-labels.qms-hint": {
     "defaultMessage": "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. QMS có bản mới thì tải bản đó lên thành văn bản mới và chọn văn bản này ở ô “Thay cho văn bản”.",
     "description": "Gợi ý liên kết QMS"
+  },
+  "kb.doc-labels.reason-figure": {
+    "defaultMessage": "nội dung trong hình không được đọc thành chữ",
+    "description": "Nguyên nhân phần chưa đọc được"
+  },
+  "kb.doc-labels.reason-page": {
+    "defaultMessage": "cả trang là ảnh hoặc bản scan, không có chữ đọc được",
+    "description": "Nguyên nhân phần chưa đọc được"
   },
   "kb.doc-labels.server-down": {
     "defaultMessage": "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút.",

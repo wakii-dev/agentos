@@ -200,7 +200,7 @@ describe("R-49 — danh sách phẳng", () => {
 
   it("R-29: “Xử lý một phần” ở dòng ⚠ riêng + số bảng bị giữ + link sang Bảng bị giữ lọc theo văn bản", async () => {
     vi.mocked(kbApi.listDocuments).mockResolvedValue(page([doc({
-      processing_warning: { pages_unextracted: 0, tables_quarantined: 1 },
+      processing_warning: { pages_unextracted: 0, figures_unextracted: 0, tables_quarantined: 1 },
     })]));
     renderTab();
     const line = await screen.findByTestId("doc-partial-41");
