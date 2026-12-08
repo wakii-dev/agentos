@@ -52,10 +52,16 @@ if cfg_url.startswith("https://presigned.test"):
 elif "/api/v1/distribute/link" in cfg_url:
     code, body = ("500", '{"error": "boom"}') if env("STUB_LINK_FAIL") else (
         "200", env("STUB_LINK_BODY") or json.dumps({"link": env("STUB_LINK", ""), "path": "apps/cowork/0.2.0.zip"}))
+elif "/api/v1/link/dowload/" in cfg_url:
+    code, body = ("500", '{"error": "boom"}') if env("STUB_DOWNLOAD_FAIL") else ("200", env("STUB_DOWNLOAD_BODY", "{}"))
+elif (cfg_url.endswith("/api/v2/version") or cfg_url.endswith("/api/v1/version")) and "AppId=app-1" not in forms:
+    # #2828: the extra AppIds' registration answers its own id; STUB_EXTRA_FAIL fails it.
+    code, body = ("500", '{"error": "boom"}') if env("STUB_EXTRA_FAIL") else ("200", '{"id": 88}')
 elif cfg_url.endswith("/api/v2/version") or cfg_url.endswith("/api/v1/version"):
     code, body = ("500", '{"error": "boom"}') if env("STUB_VERSION_FAIL") else ("200", env("STUB_VERSION_BODY", '{"id": 77}'))
 elif "/api/v1/version/status/" in cfg_url:
-    code, body = ("500", '{"error": "boom"}') if env("STUB_STATUS_FAIL") else ("200", "{}")
+    fail = env("STUB_STATUS_FAIL") or (env("STUB_EXTRA_STATUS_FAIL") and cfg_url.endswith("/88"))
+    code, body = ("500", '{"error": "boom"}') if fail else ("200", "{}")
 else:
     sys.exit(99)
 if code == "000":
@@ -569,3 +575,123 @@ def test_file_mode_refuses_a_path_curl_form_would_split(tmp_path: Path) -> None:
     (odd / "rai-cowork-0.2.0-aarch64.dmg").write_bytes(DMG)
     r = e.run(env={"COWORK_OUT_DIR": str(odd)})
     assert r.returncode == 1 and "curl --form cannot send" in out(r) and e.calls() == []
+
+
+# ── #2828: the same stored file is registered for the extra AppIds (ICT) after the main one ────────────────
+ICT = "ict-1"
+DL_SECRET = "DLSIG7c1e"
+
+
+def _dl(url: str) -> dict:
+    return {"STUB_DOWNLOAD_BODY": json.dumps({"url": url, "fileName": "x"})}
+
+
+def test_link_mode_registers_the_same_path_for_the_extra_app_id_after_the_main_one(env: Env) -> None:
+    # Red if the extra AppId gets no registration, another path, or comes before the main status.
+    r = env.run(env={**ios(env), "COWORK_APPCENTER_EXTRA_APP_IDS": ICT})
+    assert r.returncode == 0, out(r)
+    c = env.calls()
+    assert route(c) == [
+        ("GET", BASE + "/api/v1/distribute/link"), ("PUT", LINK.split("?")[0]),
+        ("POST", BASE + "/api/v2/version"), ("PUT", BASE + "/api/v1/version/status/77"),
+        ("POST", BASE + "/api/v2/version"), ("PUT", BASE + "/api/v1/version/status/88"),
+    ]
+    main, extra = (dict(f.split("=", 1) for f in x["forms"]) for x in (c[2], c[4]))
+    assert extra["AppId"] == ICT and extra["PathFileS3"] == main["PathFileS3"] == "apps/cowork/0.2.0.zip"
+    assert {k: v for k, v in extra.items() if k != "AppId"} == {k: v for k, v in main.items() if k != "AppId"}
+    assert c[5]["data"] == c[3]["data"] and "--retry" not in c[4]["argv"] and "--retry" not in c[5]["argv"]
+    assert "→ POST " + BASE + "/api/v2/version" in r.stdout and "AppId=" + ICT in r.stdout
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["version_id"] == "77" and ev["app_id"] == "app-1" and ev["status_set"] is True
+    assert ev["extra_registrations"] == [{"app_id": ICT, "version_id": "88", "status_set": True}]
+
+
+@pytest.mark.parametrize("platform,url,key", [
+    ("macos", "https://s3-hn.test/download.frt.vn/lc/ci/raicowork/0.2.0/42.dmg?X-Amz-Signature=" + DL_SECRET,
+     "lc/ci/raicowork/0.2.0/42.dmg"),
+    ("macos", "https://download.frt.vn/apps/raicowork/0.2.0/42.dmg?X-Amz-Signature=" + DL_SECRET,
+     "apps/raicowork/0.2.0/42.dmg"),
+    ("windows", "https://dl.test/dl.test/apps/raicowork/0.2.0/42.exe?sig=" + DL_SECRET,
+     "apps/raicowork/0.2.0/42.exe"),
+])
+def test_file_mode_derives_the_path_from_the_download_link(env: Env, platform: str, url: str, key: str) -> None:
+    # Red if file mode registers the extra AppId without a path, or prints/sends the pre-signed download URL.
+    r = env.run(env={**_file_mode(env, platform), **_dl(url), "COWORK_APPCENTER_EXTRA_APP_IDS": ICT})
+    assert r.returncode == 0, out(r)
+    c = env.calls()
+    assert route(c) == [
+        ("POST", BASE + "/api/v1/version"), ("PUT", BASE + "/api/v1/version/status/77"),
+        ("GET", BASE + "/api/v1/link/dowload/77"),
+        ("POST", BASE + "/api/v2/version"), ("PUT", BASE + "/api/v1/version/status/88"),
+    ]
+    forms = dict(f.split("=", 1) for f in c[3]["forms"])
+    assert forms["PathFileS3"] == key and forms["AppId"] == ICT and c[3]["files"] == []
+    assert "stored path for the extra app ids: " + key in r.stdout
+    ev = (env.out / "appcenter-evidence.json").read_text()
+    for text in (out(r), ev, json.dumps([x["argv"] for x in env.calls()])):
+        assert DL_SECRET not in text
+    assert json.loads(ev)["extra_registrations"][0]["version_id"] == "88"
+
+
+def test_file_mode_uses_the_stored_path_the_version_answer_names(env: Env) -> None:
+    body = json.dumps({"id": 77, "pathFileS3": "apps/raicowork/0.2.0/42.dmg"})
+    r = env.run(env={"STUB_VERSION_BODY": body, "COWORK_APPCENTER_EXTRA_APP_IDS": ICT})
+    assert r.returncode == 0, out(r)
+    assert "/api/v1/link/dowload/" not in json.dumps(route(env.calls()))
+    assert "PathFileS3=apps/raicowork/0.2.0/42.dmg" in env.calls()[2]["forms"]
+
+
+@pytest.mark.parametrize("extra", [
+    _dl("https://download.frt.vn/apps/raicowork/0.2.0/42.apk?sig=" + DL_SECRET),  # not the .dmg sent
+    _dl("not a url"), {"STUB_DOWNLOAD_BODY": "{}"}, {"STUB_DOWNLOAD_FAIL": "1"},
+])
+def test_underivable_path_fails_named_after_the_main_registration(env: Env, extra: dict) -> None:
+    # Red if an unknown path is guessed (or the extra POST sent) instead of stopping with a named error.
+    r = env.run(env={**extra, "COWORK_APPCENTER_EXTRA_APP_IDS": ICT})
+    assert r.returncode == 1 and "appcenter_extra_path_unknown" in out(r) and "is registered" in out(r)
+    assert [x["method"] for x in env.calls()].count("POST") == 1 and DL_SECRET not in out(r)
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["status_set"] is True and ev["extra_registrations"] == []
+
+
+@pytest.mark.parametrize("flag,code,status", [
+    ("STUB_EXTRA_FAIL", "appcenter_extra_version_failed", None),
+    ("STUB_EXTRA_STATUS_FAIL", "appcenter_extra_status_failed", False),
+])
+def test_extra_failures_are_named_and_never_retried(env: Env, flag: str, code: str, status) -> None:
+    r = env.run(env={**ios(env), flag: "1", "COWORK_APPCENTER_EXTRA_APP_IDS": ICT})
+    assert r.returncode == 1 and code in out(r) and ICT in r.stderr, out(r)
+    assert [x["method"] for x in env.calls()].count("POST") == 2
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["status_set"] is True
+    assert ev["extra_registrations"] == ([] if status is None else [{"app_id": ICT, "version_id": "88",
+                                                                      "status_set": status}])
+
+
+@pytest.mark.parametrize("platform", ["ios", "macos"])
+def test_empty_extra_app_ids_change_nothing(env: Env, platform: str) -> None:
+    e = ios(env) if platform == "ios" else {}
+    assert env.run(env=e).returncode == 0
+    before = [(x["method"], x["url"], x["forms"]) for x in env.calls()]
+    (env.stub / "curl.log").unlink()
+    assert env.run(env={**e, "COWORK_APPCENTER_EXTRA_APP_IDS": " , "}).returncode == 0
+    assert [(x["method"], x["url"], x["forms"]) for x in env.calls()] == before
+
+
+@pytest.mark.parametrize("ids", ["ict 1x;", "a/b", "app-1", "x,x"])
+def test_invalid_extra_app_ids_are_refused_before_any_call(env: Env, ids: str) -> None:
+    for mode in ([], ["--plan"]):
+        r = env.run(*mode, env={"COWORK_APPCENTER_EXTRA_APP_IDS": ids})
+        assert r.returncode == 1 and "appcenter_extra_app_id_invalid" in out(r), (ids, out(r))
+    assert env.calls() == []
+
+
+def test_plan_prints_the_extra_steps(env: Env) -> None:
+    r = env.run("--plan", env={"COWORK_APPCENTER_EXTRA_APP_IDS": f"{ICT}, ict-2"})
+    assert r.returncode == 0 and env.calls() == []
+    t = out(r)
+    for x in (ICT, "ict-2"):
+        assert f"extra app id {x}" in t and f"AppId={x}," in t
+    assert t.count("/api/v1/link/dowload/<id>") == 2
+    p = env.run("--plan", env={**ios(env), "COWORK_APPCENTER_EXTRA_APP_IDS": ICT})
+    assert "link/dowload" not in out(p) and f"AppId={ICT}," in out(p)

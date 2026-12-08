@@ -193,6 +193,14 @@ qua `scripts/cowork-product-name.sh`; script build của từng nền tảng tru
 
 VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BUILD_NUMBER`). Bằng chứng: `out/appcenter-evidence.json` (không chứa link tải lên), artifact của build Jenkins.
 
+**Đăng thêm cho app ICT (#2828).** Sau khi lời gọi 4 của AppId Long Châu thành công, cùng file đã lưu được đăng thêm cho AppId ICT của kênh (env `COWORK_APPCENTER_EXTRA_APP_IDS`, cố định trong từng Jenkinsfile như `COWORK_APPCENTER_APP_ID`, không phải tham số; rỗng = như cũ): lời gọi 3' (`POST /api/v2/version`, cùng `PathFileS3`, `AppId=<ICT>`) rồi 4 với cùng cờ force. iOS/Android dùng lại `path` của lời gọi 1. macOS/Windows (gửi file, lời gọi 3 không trả path): gọi thêm `GET /api/v1/link/dowload/<id bản LC>` → `{url}` (link tải pre-signed, không bao giờ in ra log hay bằng chứng), `PathFileS3` = object key của url (bỏ `/` đầu; URL kiểu path-style — host `s3-*`/`s3.*` hoặc đoạn đầu trùng host — thì bỏ đoạn bucket), phải có đúng đuôi `.dmg`/`.exe`; nếu lời gọi 3 đã trả `pathFileS3` thì dùng luôn. Không retry 3'/4 của bản ICT. Bằng chứng có thêm `extra_registrations: [{app_id, version_id, status_set}]`. `--plan` in cả các bước này.
+
+| Kênh | AppId ICT | Job |
+|---|---|---|
+| ci | `3a256610-acb1-5f3f-14d0-2a0551250b99` | 4 job ci (macOS, iOS, Android, Windows) |
+| uat | `3a256611-5d41-445f-de43-a4a11c99925a` | chưa có job uat (chỉ ghi lại) |
+| prod | `3a256611-d787-d4ba-27d0-0e38b1381363` | 4 job prod |
+
 **Tham số của job** (mặc định; host App Center ghi sẵn theo spec OQ-28, ngoại lệ P7):
 
 | Tham số | Mặc định | Ý nghĩa |
@@ -218,6 +226,9 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 | `appcenter_upload_failed` | lời gọi 2 không trả 200 | link hết hạn hoặc App Center không nhận `.zip`; chạy lại, hỏi chủ App Center (OQ-24) |
 | `appcenter_version_failed` / `appcenter_version_bad_response` | lời gọi 3 lỗi / không có `id` | VersionCode trùng, field sai; xem log, hỏi chủ App Center |
 | `appcenter_status_failed` | lời gọi 4 lỗi | bản đã đăng nhưng chưa bật popup/force; đặt tay trên App Center hoặc chạy lại |
+| `appcenter_extra_app_id_invalid` | `COWORK_APPCENTER_EXTRA_APP_IDS` có AppId sai dạng, trùng, hoặc trùng AppId chính | sửa Jenkinsfile; chưa gọi mạng |
+| `appcenter_extra_path_unknown` | (macOS/Windows) không suy ra được path file đã lưu từ `link/dowload` | bản LC đã đăng; đăng tay bản ICT trên App Center (cùng file), hỏi chủ App Center dạng url |
+| `appcenter_extra_version_failed` / `appcenter_extra_status_failed` | lời gọi 3' / 4 của AppId ICT lỗi (không retry) | bản LC đã đăng; kiểm App Center trước khi đăng tay bản ICT, đừng chạy lại cả job (sẽ đăng trùng bản LC) |
 
 **IT/DevOps phải làm gì cho target này:** không gì thêm ngoài credential notary khi muốn notarize (`cowork-apple-notary-api`, OQ-16) và credential keychain build nếu lần chạy thật báo khoá (OQ-21). Credential khoá updater/S3 (ITBU-12920) chỉ cần khi bật `s3-feed`. Việc còn mở nằm ở chủ App Center: tạo app (AppId), cho biết có OsId macOS và có nhận `.zip` không. Tự cập nhật trong app chưa có đường qua App Center (OQ-26): app vẫn nhúng endpoint feed S3.
 
