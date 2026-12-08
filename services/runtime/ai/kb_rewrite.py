@@ -157,16 +157,19 @@ def _record(outcome: str, elapsed: float) -> None:
 # ── deterministic standalone gate ────────────────────────────────────────────
 
 
-def is_standalone_question(question: str) -> bool:
+def is_standalone_question(question: str, state: Any = None) -> bool:
     """``True`` ⇒ the question is already self-contained, so the rewrite model can
     be SKIPPED (it would resolve nothing — or return a DIFFERENT question, #36).
 
-    One rule, one home: :func:`kb_anaphora.self_contained` (no anaphoric frame +
-    a subject of at least ``MIN_SUBJECT_TOKENS`` tokens, on folded text). A false
-    negative costs one avoidable model call; the subject floor is what stops a
-    bare "Vaccine?" — which the thread really does complete — from being gated.
+    One rule, one home (#2861): :func:`kb_conversation_state.follow_up` — the same
+    function :func:`kb_conversation_state.rewrite_inputs` asks. With no settled
+    ``state`` it is the structural reading (:func:`kb_anaphora.self_contained`); on a
+    settled thread the question is gated only when it certainly names a new topic.
+    A false negative costs one avoidable model call.
     """
-    return anaphora.self_contained(question)
+    from . import kb_conversation_state as conversation_state
+
+    return not conversation_state.follow_up(question, state or conversation_state.EMPTY)
 
 
 # ── prompt contract ──────────────────────────────────────────────────────────
@@ -378,7 +381,7 @@ def rewrite_question(
     # ── Deterministic gate (R-6): a self-contained question resolves nothing
     # against the thread, so skip the model call entirely — behaves like a skip
     # (raw question used downstream), only the metric distinguishes it. ──
-    if is_standalone_question(question):
+    if is_standalone_question(question, state):
         logger.info("kb turn %s: question already standalone — rewrite gated", turn_id)
         _record(OUTCOME_GATED, time.perf_counter() - started)
         return Rewrite(question=question, outcome=OUTCOME_GATED)

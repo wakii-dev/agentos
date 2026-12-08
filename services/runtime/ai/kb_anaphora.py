@@ -59,6 +59,7 @@ Two readers, both STRUCTURAL:
 from __future__ import annotations
 
 import re
+import unicodedata
 
 #: Anaphoric OPENERS ("Vậy còn…", "Thế nếu…", "Còn…") — the thread supplies the
 #: subject, so the question is not self-contained.
@@ -159,6 +160,39 @@ def bare_deictic_in_position(folded: str) -> bool:
     ``folded`` is already :func:`kb_scope.fold`-ed; this reads position, not
     vocabulary, so it adds no word list to maintain."""
     return bool(_BARE_DEICTIC_ANAPHORIC.search(folded))
+
+
+#: A quantity asked in the CONSEQUENT of a condition — "(nếu) đi 3 ngày **thì** tổng
+#: được **bao nhiêu**?" (#2861). The condition clause supplies a case, the consequent
+#: asks "how much" and leaves out OF WHAT: the thing counted (phụ cấp lưu trú, ngày
+#: phép) is the thread's settled subject. Built only from vocabulary this module and
+#: ``kb_clarify_terms`` already own — the ``thi`` clause boundary of
+#: :data:`_CLAUSE_MARKER` and the quantity interrogatives — with no second ``thì``
+#: in between, so the quantity belongs to that consequent.
+#:
+#: Read on the text AS TYPED (NFC, lower-cased), not folded: a word typed WITH marks
+#: must match the marked form and a word typed without them matches the unmarked one
+#: (the #2818 policy of :func:`kb_clarify_terms._is_stop_word`). Folding merges
+#: "máy" (machine) onto "mấy" (how many), which read "… thì được cấp máy tính …" — a
+#: new topic — as an elided quantity. An unmarked "thi" (exam) is still ambiguous;
+#: misreading it costs one rewrite call, never a gated follow-up.
+_THI = r"\b(?:thì|thi)\b"
+_ELIDED_QUANTITY = re.compile(
+    r"%s(?:(?!%s).)*\b(?:bao (?:nhiêu|nhieu)|mấy|may)\b" % (_THI, _THI))
+
+
+def elided_quantity(question: str) -> bool:
+    """``True`` ⇒ ``question`` asks a quantity in the consequent of a condition.
+
+    Deliberately NOT part of :func:`has_frame`: on a first turn "Làm 7 năm thì được
+    mấy ngày phép?" is complete, and :func:`question_swapped` must stay armed for
+    these questions. It is read ONLY by
+    :func:`kb_conversation_state.follow_up` on a thread that has settled a subject,
+    where it means "the answer is about that subject" (measured on the multi-turn
+    golden: the 6 calc_prior follow-ups and "Khối Lyra thì bao nhiêu?", 0 new-topic
+    turns)."""
+    typed = " ".join(unicodedata.normalize("NFC", question or "").lower().split())
+    return bool(_ELIDED_QUANTITY.search(typed))
 
 
 #: A question whose own subject is this many tokens or more is SUBSTANTIAL enough
@@ -308,6 +342,6 @@ def question_swapped(
 __all__ = [
     "BARE_DEICTIC", "DEICTIC", "DEICTIC_NOUN_HEADS", "DEMONSTRATIVES", "LEAD",
     "MIN_SUBJECT_TOKENS", "SWAP_JACCARD_TAU", "TRAIL", "bare_deictic_in_position",
-    "deictic_nouns", "has_frame", "own_subject",
+    "deictic_nouns", "elided_quantity", "has_frame", "own_subject",
     "prior_user_questions", "question_swapped", "self_contained",
 ]
