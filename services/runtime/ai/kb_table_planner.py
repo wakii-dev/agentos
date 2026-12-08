@@ -330,13 +330,13 @@ def _remember_lookup(state: _Turn, result: dict[str, Any]) -> str:
 def _calc_rejected(state: _Turn, arguments: dict[str, Any], result: dict[str, Any]) -> str:
     """The claim layer's verdict on a ``kb_calc`` run, at plan time (``""`` = ok)."""
     from .kb_number_grounding import number_token
-    from .kb_number_operands import calc_verdict
+    from .kb_number_operands import calc_verdict, repair_hint
 
     lookups = [(number_token(r.result.get("value_num")),
                 str((r.citation or {}).get("evidence_span") or ""))
                for r in state.runs if r.citation and r.result.get("value_num") is not None]
-    return calc_verdict(arguments, result.get("total"), evidence=state.evidence,
-                        question=state.asked, lookups=lookups)
+    return repair_hint(calc_verdict(arguments, result.get("total"), evidence=state.evidence,
+                                    question=state.asked, lookups=lookups))
 
 
 def plan(

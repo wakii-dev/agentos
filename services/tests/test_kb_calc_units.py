@@ -31,6 +31,10 @@ from services.runtime.ai import kb_number_grounding as grounding
 from services.runtime.ai import kb_number_operands as ops
 from services.runtime.tools import kb_table_tools as kt
 
+from ._kb_calc_display import calc_display_on  # noqa: F401 - fixture, collected by name
+
+pytestmark = pytest.mark.usefixtures("calc_display_on")
+
 #: Expression + operand spans verbatim from ``done.calc_runs`` of ci-agentos
 #: (dev-c9b943f527d0, 08/12) for "làm 7 năm liên tục thì được bao nhiêu ngày phép";
 #: the rule says 12 + 1 × ⌊7 ÷ 5⌋ = 13.

@@ -304,10 +304,12 @@ def build_context_block(hits: Sequence[dict[str, Any]]) -> str:
 #: only when this turn already holds a code-computed, provenance-checked total. It
 #: tells the composer the arithmetic is not its job, so it quotes the rule instead
 #: of refusing ("never estimate") or doing the math the verifier would reject.
+#: True whether the code-built block or (display switched off, #2871) the "chưa tính
+#: được" line follows: the composer's part is the rule, never the arithmetic.
 CALC_CONTEXT_NOTE = (
-    "Hệ thống đã tự tính phần số liệu cho câu hỏi này và sẽ tự thêm phần tính toán "
-    "vào cuối câu trả lời. Chỉ cần trích các quy định liên quan kèm [c:<id>]; không "
-    "tự tính và không viết kết quả phép tính.")
+    "Phần số liệu phải tính cho câu hỏi này do hệ thống xử lý riêng ở cuối câu trả "
+    "lời. Chỉ cần trích các quy định liên quan kèm [c:<id>]; không tự tính và không "
+    "viết kết quả phép tính.")
 
 
 def build_user_prompt(

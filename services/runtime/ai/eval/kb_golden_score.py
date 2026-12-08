@@ -69,6 +69,7 @@ from . import kb_golden_chain as chain_checks, kb_golden_dialog as dialog_checks
 from . import kb_golden_passages as passages_mod
 from . import kb_golden_text as gt
 from .kb_golden_probes import GOLDEN_SINGLE_TURN as DEFAULT_GOLDEN
+from .kb_golden_computed import fact_counts
 from .kb_golden_figures import figure_check
 from .kb_golden_probes import ANSWERED, VERDICTS, cited_qa_sheet, expects_qa_sheet
 #: ``done.tier`` of an Intent Gateway card turn (= ``api/_intent_chat.TIER_INTENT``,
@@ -156,8 +157,6 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
     expected = str(expect.get("verdict") or "")
     accept = {expected, *(expect.get("accept") or [])}
 
-    facts = list(expect.get("key_facts") or [])
-    hits, missing = gt.fact_recall(facts, reply)
     # One matcher for facts and forbidden strings (#2876: "HS-01" must not match the
     # document code "GMT-HS-01"), on diacritic-folded text as before.
     leaked = [m for m in (expect.get("must_not") or [])
@@ -171,10 +170,7 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
         "verdict_ok": verdict in accept,
         "answered": verdict == ANSWERED,
         "intent_card": intent_card,
-        "key_facts_total": len(facts),
-        "key_facts_hit": hits,
-        "key_facts_recall": round(hits / len(facts), 4) if facts else None,
-        "key_facts_missing": missing[:5],
+        **fact_counts(expect, reply),   # #2871: a computed-total turn, see that module
         "citation_count": len(citations),
         "citation_present": bool(citations),
         "answered_from_qa_sheet": cited_qa_sheet(citations),

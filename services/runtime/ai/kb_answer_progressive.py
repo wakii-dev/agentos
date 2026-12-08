@@ -386,8 +386,9 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     elif calc.gap or calc.suspected:
         turn_outcome.park_calc_gap(turn, said=calc.gap, stage=(
             calc_mod.STAGE_NO_TOTAL if calc.gap else calc_mod.STAGE_INTENT_ONLY))
-    elif calc.doubts:      # #2867: the total ships, and the row says what was unchecked
+    if calc.doubts:        # #2871: a formula left in doubt is withheld; the row says why
         turn_outcome.park_calc_doubt(turn, calc.doubts)
+    turn_outcome.park_calc_withheld(turn, calc.withheld)
     if calc.block is not None:
         yield _delta("\n\n" + calc.block)
     # R-10: a PARTIAL answer says plainly what the passages do not cover — persona
@@ -434,12 +435,13 @@ def _answered(turn, hits, *, body, result, prior_replies):
 
 
 def _calc_fallback(turn, hits, *, tool_numbers, coord_labels, mock, frame, prior_replies):
-    """#2835 Q1 (a): the composer refused, yet a PROVEN ``kb_calc`` total exists.
+    """#2835 Q1 (a): the composer refused, yet a CHECKED ``kb_calc`` total exists.
 
     Part (1) is built by code (:func:`kb_answer_calc.fallback_text` — each passage
     operand quoted with its ``[c:id]``) and certified by the SAME verifier; part (2)
-    is the calculation block. The whole display passes the output guard before any
-    delta ships. Anything missing ⇒ the refusal stands (``NO_ANSWER``)."""
+    is the calculation block — or, while showing is switched off (#2871), the gap
+    line. The whole display passes the output guard before any delta ships.
+    Anything missing ⇒ the refusal stands (``NO_ANSWER``)."""
     question = turn.search_question
     no_answer = cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
     raw = calc_mod.fallback_text(turn)
@@ -448,17 +450,21 @@ def _calc_fallback(turn, hits, *, tool_numbers, coord_labels, mock, frame, prior
     result = verify_answer(raw, hits, question=question, tool_numbers=tool_numbers)
     calc = calc_mod.calc_part(turn, hits, cited_ids=result.cited_ids, question=question) \
         if result.ok else calc_mod.CalcPart()
-    if calc.block is None:
+    part_two = calc.block or calc.gap_line()
+    if not part_two:
         logger.info("kb turn %s: calc fallback not shippable (%s)", turn.turn_id,
                     result.reason)
         return no_answer
-    body = kb_display.display_body(raw, coord_labels=coord_labels) + "\n\n" + calc.block
+    body = kb_display.display_body(raw, coord_labels=coord_labels) + "\n\n" + part_two
     if not mock and check_output(question, body, conn=turn.conn, surface=SURFACE_KB_CHAT,
                                  tenant_id=turn.tenant_id,
                                  turn_id=turn.turn_id).action != "allow":
         return cache_mod.ComposeOutcome(cache_mod.GUARD_BLOCKED)
+    if calc.gap:
+        turn_outcome.park_calc_gap(turn, stage=calc_mod.STAGE_NO_TOTAL)
     if calc.doubts:
         turn_outcome.park_calc_doubt(turn, calc.doubts)
+    turn_outcome.park_calc_withheld(turn, calc.withheld)
     logger.info("kb turn %s: composer declined; code-built calculation answer",
                 turn.turn_id)
     opener, closer = frame

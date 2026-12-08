@@ -58,8 +58,10 @@ class TestRedisKeysConvention:
         # so its pointers retire with them.
         # #2877 bumps them again (v5 → v6, v4 → v5): a v5 entry may hold a condition-
         # audit line quoted from a document the answer never cited.
-        assert rk.ANSWER_SCHEMA_VERSION >= 6
-        assert rk.SEMANTIC_SCHEMA_VERSION >= 5
+        # #2871 bumps them again (v6 → v7, v5 → v6): a v6 entry may hold a kb_calc
+        # calculation block, replayed with no judge and no display switch.
+        assert rk.ANSWER_SCHEMA_VERSION >= 7
+        assert rk.SEMANTIC_SCHEMA_VERSION >= 6
         assert rk.GUARD_SCHEMA_VERSION >= 2
         assert rk.REWRITE_SCHEMA_VERSION >= 2
 

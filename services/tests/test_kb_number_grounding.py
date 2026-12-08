@@ -21,6 +21,10 @@ from services.runtime.ai.kb_answer_verify import (
     verify_answer,
 )
 
+from ._kb_calc_display import calc_display_on  # noqa: F401 - fixture, collected by name
+
+pytestmark = pytest.mark.usefixtures("calc_display_on")
+
 _PASSAGE = ("Mức khoán công tác là 150.000 đồng mỗi ngày cho nhóm 1. "
             "Nhân viên được nghỉ 12 ngày phép mỗi năm.")
 

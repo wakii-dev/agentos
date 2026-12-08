@@ -165,18 +165,20 @@ def park_calc_gap(turn: Any, *, stage: str, said: bool = True) -> str:
     return REASON_CALC_NOT_COMPUTED
 
 
-#: #2867 — an ANSWERED turn whose computed total shipped with a unit doubt.
+#: #2867/#2871 — an ANSWERED turn where a computed total was WITHHELD because its
+#: formula could not be fully checked (the gap line is what the employee saw).
 REASON_CALC_UNIT_DOUBT = "calc_unit_doubt"
 
 
 def park_calc_doubt(turn: Any, kinds: Any) -> str:
     """Count each doubt ``kind`` and park ``calc_unit_doubt:<kinds>`` for
-    :func:`recording` — the total shipped, and the row says it was not fully checked.
+    :func:`recording` — that total was NOT shown, and the row says which check
+    could not judge it.
 
-    Overwrites the turn's note (last writer wins). Safe: every other writer of that
-    slot ends its turn another way — :func:`park_verification` only before a
-    ``VERIFY_FAILED`` return (no block is built after it), and :func:`park_calc_gap`
-    sits in the other branch of the same ``if`` (a turn ships a block OR a gap)."""
+    Overwrites the turn's note (last writer wins), on purpose: it runs right after
+    :func:`park_calc_gap` and refines ``calc_not_computed`` into the reason for the
+    gap. :func:`park_verification` writes only before a ``VERIFY_FAILED`` return (no
+    block is built after it)."""
     from services.runtime.knowledge.metrics_extra import KB_CALC_UNIT_DOUBT
 
     for kind in kinds:
@@ -187,6 +189,30 @@ def park_calc_doubt(turn: Any, kinds: Any) -> str:
     note = f"{REASON_CALC_UNIT_DOUBT}:{','.join(kinds)}"[:VERIFY_NOTE_CHARS]
     setattr(turn, _VERIFY_ATTR, note)
     return note
+
+
+#: #2871 — an ANSWERED turn where a ``kb_calc`` total passed every check and was
+#: withheld ONLY because showing is switched off (``AGENTOS_KB_CALC_DISPLAY``).
+REASON_CALC_DISPLAY_OFF = "calc_display_off"
+
+
+def park_calc_withheld(turn: Any, reasons: Any) -> str:
+    """Count every ``kb_calc`` run this turn kept and did not show (bounded
+    ``reason``); when one of them is ``display_off`` park
+    :data:`REASON_CALC_DISPLAY_OFF` — the row then says "a checked total existed",
+    which is the number the owner needs before switching the display back on. Runs
+    last (after :func:`park_calc_gap` / :func:`park_calc_doubt`), so it wins the note."""
+    from services.runtime.knowledge.metrics_extra import KB_CALC_WITHHELD
+
+    for reason in reasons:
+        try:
+            KB_CALC_WITHHELD.labels(reason=reason).inc()
+        except Exception:  # noqa: BLE001 — metrics are best-effort, never fatal
+            logger.debug("kb calc withheld metric emit failed", exc_info=True)
+    if "display_off" not in reasons:
+        return ""
+    setattr(turn, _VERIFY_ATTR, REASON_CALC_DISPLAY_OFF)
+    return REASON_CALC_DISPLAY_OFF
 
 
 class InfraFailure(Exception):
@@ -463,7 +489,7 @@ def recording(
 
 __all__ = [
     "INFRA_STAGES", "OUTCOME_ABORTED", "OUTCOME_INFRA_ERROR", "REASON_ABORTED",
-    "REASON_CALC_NOT_COMPUTED", "REASON_CALC_UNIT_DOUBT", "REASON_FAILED", "park_calc_doubt", "park_calc_gap", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
+    "REASON_CALC_DISPLAY_OFF", "REASON_CALC_NOT_COMPUTED", "REASON_CALC_UNIT_DOUBT", "park_calc_withheld", "REASON_FAILED", "park_calc_doubt", "park_calc_gap", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
     "STAGE_RETRIEVAL", "TURN_OUTCOME", "TURN_OUTCOME_LOST", "VERIFY_NOTE_CHARS",
     "InfraFailure", "dimensions", "infra_reason", "infra_stage", "park_verification",
     "record", "recording", "shielding",

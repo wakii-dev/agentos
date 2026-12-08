@@ -110,12 +110,20 @@ KB_CALC_NOT_COMPUTED = Counter(
     "KB answered turns with calculation intent and no proven computed total (#2835)",
     ["stage"],
 )
-#: #2867 — a ``kb_calc`` total that SHIPPED although a sum in its formula could not
-#: be unit-checked; ``kind`` ∈ ``kb_number_operands.DOUBT_*``.
+#: #2867/#2871 — a ``kb_calc`` total WITHHELD because its formula could not be fully
+#: checked (units or structure); ``kind`` ∈ ``kb_number_operands.DOUBT_KINDS``.
 KB_CALC_UNIT_DOUBT = Counter(
     "agentos_kb_calc_unit_doubt_total",
-    "KB computed totals shipped with a sum whose units could not be checked (#2867)",
+    "KB computed totals withheld: formula not fully checkable (#2867, #2871)",
     ["kind"],
+)
+#: #2871 — one per ``kb_calc`` run a turn kept and did NOT show; ``reason`` is the
+#: verdict without its detail (``display_off`` = passed every check, withheld only by
+#: ``AGENTOS_KB_CALC_DISPLAY``; ``unproven_formula``; a ``kb_number_operands.REJECT_*``).
+KB_CALC_WITHHELD = Counter(
+    "agentos_kb_calc_withheld_total",
+    "KB kb_calc totals computed and not shown, by verdict (#2871)",
+    ["reason"],
 )
 
 # ── Rerank payload script (v2 ``rerank``) ───────────────────────────────────

@@ -56,7 +56,11 @@ import hashlib
 #: v6 (#2877): the condition audit now adds a clause only from a DOCUMENT the answer
 #: cited; v5 entries may hold a "Lưu ý thêm" line quoted from an unrelated document
 #: (GMT-HS-01 under a GMT-DL-01 answer), and a replay re-runs no audit.
-ANSWER_SCHEMA_VERSION = 6        # verified-answer cache (+ reverse index); was v5
+#: v7 (#2871): showing a ``kb_calc`` total is switched off (owner 2026-12-09) and a
+#: body carrying such a block is no longer cached at all. v6 entries may hold a
+#: calculation block — including the wrong totals this issue is about (13.4, 11) —
+#: and a replay runs neither the judge nor the display switch.
+ANSWER_SCHEMA_VERSION = 7        # verified-answer cache (+ reverse index); was v6
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
 #: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
 #: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a
@@ -79,7 +83,7 @@ REWRITE_SCHEMA_VERSION = 8       # follow-up rewrite cache; was v7
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a
 #: miss, never a wrong answer — but a pointless one).
-SEMANTIC_SCHEMA_VERSION = 5      # answer-cache semantic index; was v4
+SEMANTIC_SCHEMA_VERSION = 6      # answer-cache semantic index; was v5
 SINGLEFLIGHT_SCHEMA_VERSION = 1  # singleflight lock / result; was unversioned "sf:"
 
 # ── per-feature TTL defaults (seconds) ───────────────────────────────────────
