@@ -91,7 +91,7 @@
   <table>
     <thead><tr><th>Input</th><th>Quy tắc</th></tr></thead>
     <tbody>
-      <tr><td><code>request_id</code></td><td>Khóa ổn định cho một lần gửi logic. Mỗi mail khác nhau có khóa riêng. Retry giữ nguyên khóa.</td></tr>
+      <tr><td><code>request_id</code></td><td>Tùy chọn (#2827). Khóa ổn định cho một lần gửi logic. Mỗi mail khác nhau có khóa riêng. Retry giữ nguyên khóa. UC bỏ trống thì flow tự sinh khóa từ dấu <code>_handoff</code> của run: <code>handoff:&lt;from_workflow&gt;:&lt;step_id&gt;:&lt;item_key&gt;</code>. Khóa không chứa <code>run_id</code> nên giữ nguyên khi run mail chạy lại và khi UC chạy lại cùng hồ sơ; UC chỉ cần truyền <code>item_key</code> ổn định (mã hồ sơ) ở bước <code>handoff</code>. Bỏ trống mà run không qua <code>handoff</code> hoặc <code>item_key</code> rỗng thì lỗi cấu hình, không gửi. UC truyền <code>request_id</code> thì dùng đúng giá trị đó.</td></tr>
       <tr><td><code>to[]</code>, <code>subject</code>, <code>body_ref</code>, <code>attachments[]</code></td><td>Danh sách To và tiêu đề bắt buộc, nội dung và tệp truyền bằng tham chiếu trong tenant. Tệp đính kèm có thể để trống.</td></tr>
       <tr><td><code>cc[]</code></td><td>Tùy chọn. Danh sách địa chỉ CC do use case truyền; người nhận (To và CC) chỉ ở tên miền fpt.com (B 2026-12-07).</td></tr>
       <tr><td><code>wait_for_reply</code></td><td>Boolean, mặc định <code>false</code>.</td></tr>
@@ -157,6 +157,7 @@
 <h2>Tiêu chí nghiệm thu</h2>
 <section class="card">
   <ul>
+    <li>Bỏ trống <code>request_id</code>: run gọi qua <code>handoff</code> có <code>item_key</code> dùng khóa sinh từ <code>from_workflow</code>, <code>step_id</code>, <code>item_key</code>; run mail chạy lại và UC chạy lại cùng hồ sơ ra cùng khóa, không gửi lần hai; hai bước khác nhau ra hai khóa; không có <code>item_key</code> thì lỗi trước khi gọi MCP. UC truyền <code>request_id</code> thì giữ giá trị đó.</li>
     <li>Cờ tắt trả <code>sent</code> và tạo 0 mục chờ. Cờ bật thiếu hạn hoặc đích hợp lệ bị chặn trước khi gọi MCP.</li>
     <li>Cùng một flow gửi hai mail cần chờ tạo đúng hai mục. Reply cho mail A chỉ bàn giao về hồ sơ A, kể cả khi hai mail cùng thread. Reply mơ hồ về mail gốc giữ chờ. CC và reply đến ngoài hạn bị bỏ qua.</li>
     <li>Retry đồng thời cùng khóa chỉ thực hiện một lần gửi logic. Mất phản hồi khi gửi và lỗi lưu sau khi gửi đều khôi phục qua đối soát.</li>
