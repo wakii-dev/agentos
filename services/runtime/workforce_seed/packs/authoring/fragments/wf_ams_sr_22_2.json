@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2798 (2026-12-08, chị Ngân TADS-68422): SR-22.2 1.3.1 — Bước 8 thiếu thông tin «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin như sau: mã đơn hàng Long Châu (23 chữ số).» (chỉ thiếu CTKM ⇒ «… thông tin CTKM.»; nhãn lấy cột ask của ams_required_fields trước label); nhận câu hỏi mã đơn trong comment (#2779) nhận cả câu mới «chưa đủ cơ sở để kiểm tra».",
     "#2779 (2026-12-07, vận hành chị Ngân TADS-68406 / TADS-68407): SR-22.2 1.3.0 — (a) ô order_code chưa có mã 23 số ⇒ s00b_ticket_facts lấy mã đơn trong các comment gửi SAU câu xin «mã đơn hàng Long Châu» gần nhất của Monitor, của bất kỳ ai trừ Monitor (tiền lệ INC-19.1 #2758): đúng 1 mã ⇒ dùng (ghi chú «mã đơn Requester bổ sung trong comment»); 0 / nhiều mã ⇒ hỏi lại như cũ. W1-01 không đọc comment nhưng item_version = phiên bản nội dung (có comment) nên comment mới vẫn chuyển lại SR-22.2. (b) Đơn không tồn tại: «Dear [~reporter], check thấy đơn hàng <mã> không tồn tại, nhờ anh/chị check lại giúp em.» thay «RSA Thuốc không trả đơn …».",
     "#2758 (2026-12-07, vận hành chị Ngân TADS-68322, chat kbc_5337adfdbbf0): 1.2.0 — Tiêu đề và Description ghi mã đơn 23 số khác nhau (…576 / …577) mà WF vẫn tra một mã và qua Bước 5. Khuôn SR-22.1 #2703: s00b đọc summary + description, summary_order_codes / desc_order_codes / order_mismatch; lệch ⇒ code_valid = 0 (không tra RSA) ⇒ missing_info, ghi chú cho Monitor «Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ Requester kiểm tra lại…». Requester sửa ticket ⇒ W1 chạy lại (phiên bản nội dung #2375).",
     "SR-22.2 «Check thông tin khuyến mãi» Long Châu (spec ams-sr-22-2-lc-promotion, #2090): hand-written workflow, the LC port of wf_ams_sr_23_2 1.3.0 (same conclusions, same shared tables ams_w2_conclusions / ams_ticket_required_fields / ams_tool_error_labels / ams_oms_order_status / ams_oms_employee_steps).",
@@ -692,11 +693,11 @@
             "derivations": [
               {
                 "as": "ask_at",
-                "expr": "(sorted([cell_text(map_value('created', c)) for c in (map_value('comments', col, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c))), 'nho requester bo sung[\\\\s\\\\S]*ma don hang long chau')]) or [''])[-1]"
+                "expr": "(sorted([cell_text(map_value('created', c)) for c in (map_value('comments', col, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c))), '(nho requester bo sung|chua du co so de kiem tra)[\\\\s\\\\S]*ma don hang long chau')]) or [''])[-1]"
               },
               {
                 "as": "ask_by",
-                "expr": "([cell_text(map_value('author_name', c)) for c in (map_value('comments', col, []) or []) if c and cell_text(col['ask_at']) != '' and cell_text(map_value('created', c)) == cell_text(col['ask_at']) and regex_match(fold_text(cell_text(map_value('body', c))), 'nho requester bo sung[\\\\s\\\\S]*ma don hang long chau')] or [''])[0]"
+                "expr": "([cell_text(map_value('author_name', c)) for c in (map_value('comments', col, []) or []) if c and cell_text(col['ask_at']) != '' and cell_text(map_value('created', c)) == cell_text(col['ask_at']) and regex_match(fold_text(cell_text(map_value('body', c))), '(nho requester bo sung|chua du co so de kiem tra)[\\\\s\\\\S]*ma don hang long chau')] or [''])[0]"
               },
               {
                 "as": "comment_codes",
@@ -764,7 +765,7 @@
               },
               {
                 "as": "missing",
-                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
+                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [(cell_text(map_value('ask', r)) or cell_text(map_value('label', r))) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
               },
               {
                 "as": "complete",
@@ -1975,7 +1976,7 @@
               },
               {
                 "as": "monitor_note",
-                "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Chưa đủ cơ sở để kiểm tra, nhờ Requester bổ sung thêm thông tin như sau: ' + join_text((['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])], '; ') + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "ticket_note",
@@ -2071,7 +2072,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.3.0"
+    "version": "1.3.1"
   },
   "external_tables": [
     "ams_required_fields"

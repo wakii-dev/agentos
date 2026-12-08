@@ -34,7 +34,8 @@ def test_tads_68322_summary_and_description_with_different_order_codes_ask_inste
     assert out["handoff_assignee"] == "ngannn10" and out["handoff_confirmed"] is False and out["handoff_pl"] is None
     # không lệch nhưng thiếu mã ⇒ câu hỏi cũ giữ nguyên
     old = _derive(WF, "s03d_ticket_text", [{**row, "order_mismatch": 0, "order_code": ""}])[0]
-    assert old["ticket_note"] == "Chưa đủ cơ sở để kiểm tra, nhờ Requester bổ sung thêm thông tin như sau: mã đơn hàng Long Châu (23 chữ số)."
+    assert old["ticket_note"] == ("Dear anh/chị, chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin như sau: "
+                                  "mã đơn hàng Long Châu (23 chữ số).")  # #2798 (TADS-68422)
 
 
 def test_the_same_code_in_both_places_or_only_one_place_is_looked_up_as_before():
