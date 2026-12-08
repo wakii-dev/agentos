@@ -25,7 +25,8 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from services.runtime.skills.contract_trial import ContractTrialError, trial
+from services.runtime.skills.contract_trial import (
+    ContractTrialError, example_value, trial, trial_library_pack)
 from services.runtime.tools.mcp_wire import contract_view, hub_view
 from services.runtime.workforce_seed import load_pack
 
@@ -307,3 +308,28 @@ def test_vac_order_read_mock_publishes_the_aegis_wire():
                 {"orderCode": "VAC-MOCK-1101", "ticketcode": "TK-MOCK-1101"}):
         with pytest.raises(jsonschema.ValidationError):
             mcp_mock.validate_arguments(server, tool, bad)
+
+
+# ── #2858: the pack-sync contract trial of the WHOLE pack (the call CI makes) ─────────────────
+def test_the_whole_pack_passes_the_contract_trial_pack_sync_runs(mock):
+    """``pack_sync._contract_trial`` = ``trial_library_pack`` over every entry. #2858: the
+    reward-transaction fixture declared ``pattern ^[0-9]{6,32}$`` the stock ``example_value``
+    cannot synthesize ⇒ ``ContractTrialError`` ⇒ the pack stayed ``waiting_library`` on CI."""
+    pack = load_pack(PACK_ID)
+    done = trial_library_pack(None, pack, tenants=["fptshop"], maintainer_sub="m", mock=mock,
+                              record=False)
+    assert {r["skill_id"] for r in done} == {e["skill_id"] for e in pack["skills"]}
+
+
+def test_every_fixture_input_is_synthesizable_by_the_stock_trial(mock):
+    """The class behind #2858: a tool input whose ``pattern`` no ``PATTERN_CANDIDATES`` entry
+    satisfies cannot be trialled, and the library pack that uses it never syncs. Declare such a
+    constraint in the ``description`` instead (ict-warranty-read precedent, #2176)."""
+    unsynthesizable = []
+    for server in mock.server_keys():
+        for tool in mock.load_fixture(server)["tools"]:
+            try:
+                example_value(tool["input_schema"])
+            except ContractTrialError as exc:
+                unsynthesizable.append(f"{server}.{tool['name']}: {exc}")
+    assert not unsynthesizable
