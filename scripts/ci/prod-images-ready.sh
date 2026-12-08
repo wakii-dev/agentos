@@ -39,6 +39,12 @@ for img in $(helm_args_images); do
         say "$img@$d scan $status, 0 CRITICAL"
         break
       fi
+      # Terminal ECR statuses never turn into a result: waiting out the deadline only hides
+      # the cause (#2844: UNSUPPORTED_IMAGE for an Alpine 3.25 base cost 15 min per release).
+      case "$status" in
+        UNSUPPORTED_IMAGE|SCAN_ELIGIBILITY_EXPIRED|FINDINGS_UNAVAILABLE|FAILED)
+          die "$img@$d: ECR scan status $status sẽ không bao giờ có kết quả — không coi là sạch; đổi base image ECR scan được (UNSUPPORTED_IMAGE) hoặc push lại image rồi Retry" ;;
+      esac
       why="scan status ${status:-unknown}"
     else
       why="$(head -n 1 "$TMPDIR/scan.err")"

@@ -365,6 +365,42 @@
         "security-test"
       ],
       "required_evidence": []
+    },
+    {
+      "id": "desktop_app_cowork",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "apps/cowork/"
+        },
+        {
+          "kind": "prefix",
+          "value": "apps/cowork-extension/"
+        }
+      ],
+      "required_jobs": [
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "bff_and_edge_gateway",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "services/bff/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/edge-gateway/"
+        }
+      ],
+      "required_jobs": [
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
     }
   ],
   "docs_fallback": {
