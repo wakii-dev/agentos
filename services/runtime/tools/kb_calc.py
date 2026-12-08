@@ -55,7 +55,9 @@ CALC_INPUT: dict[str, Any] = {
                 "toán hạng hệ thống đưa, KHÔNG tự viết số. Nút: {\"op\": phép, "
                 "\"args\": [nút…]}; phép ∈ + (2-4 đối số), - , * (2-4), / , % "
                 "(phần trăm của: [cơ số, tỉ lệ]) , floor (1 đối số). Tối đa "
-                f"{expr_mod.MAX_OPS} phép."),
+                f"{expr_mod.MAX_OPS} phép. Chỉ cộng/trừ các số CÙNG đơn vị: số lần "
+                "(thương của hai số cùng đơn vị) phải NHÂN với mức của mỗi lần rồi "
+                "mới cộng, không cộng thẳng số lần vào một số có đơn vị."),
         },
         "operands": {
             "type": "object", "additionalProperties": _OPERAND,

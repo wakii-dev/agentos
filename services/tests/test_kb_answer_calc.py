@@ -148,6 +148,56 @@ class TestPartTwo:
         assert outcome.body.endswith(gap) and gap in _deltas(frames)
         assert getattr(turn, "_kb_verify_note") == turn_outcome.REASON_CALC_NOT_COMPUTED
 
+    def test_a_wrongly_structured_formula_degrades_to_the_gap(self, guard):
+        """#2867 (ci, 08/12): ``12 + (1 + ⌊7 ÷ 5⌋) = 14`` — every operand proven, the
+        total re-computes, the structure is not the rule's ⇒ no block, the gap is
+        SAID, and "14" reaches nobody. RED when the unit check is reverted."""
+        wrong = {"op": "+", "args": [{"ref": "p1"}, {"op": "+", "args": [
+            {"ref": "p3"},
+            {"op": "floor", "args": [{"op": "/", "args": [{"ref": "q1"}, {"ref": "p2"}]}]}]}]}
+        args = {"expr": wrong, "operands": OPERANDS}
+        plan = TablePlan(reason="done", results=(
+            ToolRun(tool="kb_calc", arguments=args, result=kt.kb_calc(**args)),),
+            evidence={41: RULE}, asked=ASKED, calc_attempted=True)
+        assert plan.results[0].result["total"] == 14
+        turn = _turn(plan=plan)
+        frames, outcome = _emit(turn, ANSWER)
+        assert outcome.kind == cache_mod.ANSWERED
+        assert grounding.CALC_BLOCK_HEADER not in outcome.body + _deltas(frames)
+        assert "14" not in outcome.body
+        assert outcome.body.endswith(kb_persona.partial_gap_line(kb_persona.CALC_GAP_ABOUT))
+        assert getattr(turn, "_kb_verify_note") == turn_outcome.REASON_CALC_NOT_COMPUTED
+        assert calc_mod.calc_runs(turn) == []
+
+    def test_a_total_with_an_unchecked_sum_ships_counted_and_noted(self, guard, monkeypatch):
+        """#2867: the span of 12 gives no unit ⇒ the sum cannot be unit-checked. A
+        doubt never blocks, and never passes silently: the block ships, the metric
+        counts the kind, and the turn row carries the note. RED when
+        ``park_calc_doubt`` is not called (or ``unit_doubts`` returns nothing)."""
+        from services.runtime.ai import kb_number_operands as ops
+        from services.runtime.knowledge import metrics_extra
+
+        counted: list[str] = []
+        monkeypatch.setattr(metrics_extra.KB_CALC_UNIT_DOUBT, "labels", lambda **kw: (
+            counted.append(kw["kind"]), SimpleNamespace(inc=lambda: None))[1])
+        args = {"expr": STEP, "operands": {
+            **OPERANDS, "p1": {**OPERANDS["p1"], "span": "được nghỉ 12"}}}
+        plan = TablePlan(reason="done", results=(
+            ToolRun(tool="kb_calc", arguments=args, result=kt.kb_calc(**args)),),
+            evidence={41: RULE}, asked=ASKED, calc_attempted=True)
+        turn = _turn(plan=plan)
+        frames, outcome = _emit(turn, ANSWER)
+        assert grounding.CALC_BLOCK_HEADER in outcome.body and "= 13" in outcome.body
+        assert counted == [ops.DOUBT_UNREADABLE]
+        assert getattr(turn, "_kb_verify_note") == \
+            f"{turn_outcome.REASON_CALC_UNIT_DOUBT}:{ops.DOUBT_UNREADABLE}"
+
+    def test_a_fully_checked_total_parks_no_note(self, guard):
+        turn = _turn(plan=_plan())
+        _emit(turn, ANSWER)
+        assert calc_mod.unit_doubts(turn) == ()
+        assert getattr(turn, "_kb_verify_note", None) is None
+
     @pytest.mark.parametrize("plan", [None, TablePlan(reason="done")])
     def test_a_question_that_only_looks_like_a_calculation_gets_no_gap_line(
             self, guard, monkeypatch, plan):

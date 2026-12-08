@@ -165,6 +165,30 @@ def park_calc_gap(turn: Any, *, stage: str, said: bool = True) -> str:
     return REASON_CALC_NOT_COMPUTED
 
 
+#: #2867 — an ANSWERED turn whose computed total shipped with a unit doubt.
+REASON_CALC_UNIT_DOUBT = "calc_unit_doubt"
+
+
+def park_calc_doubt(turn: Any, kinds: Any) -> str:
+    """Count each doubt ``kind`` and park ``calc_unit_doubt:<kinds>`` for
+    :func:`recording` — the total shipped, and the row says it was not fully checked.
+
+    Overwrites the turn's note (last writer wins). Safe: every other writer of that
+    slot ends its turn another way — :func:`park_verification` only before a
+    ``VERIFY_FAILED`` return (no block is built after it), and :func:`park_calc_gap`
+    sits in the other branch of the same ``if`` (a turn ships a block OR a gap)."""
+    from services.runtime.knowledge.metrics_extra import KB_CALC_UNIT_DOUBT
+
+    for kind in kinds:
+        try:
+            KB_CALC_UNIT_DOUBT.labels(kind=kind).inc()
+        except Exception:  # noqa: BLE001 — metrics are best-effort, never fatal
+            logger.debug("kb calc unit doubt metric emit failed", exc_info=True)
+    note = f"{REASON_CALC_UNIT_DOUBT}:{','.join(kinds)}"[:VERIFY_NOTE_CHARS]
+    setattr(turn, _VERIFY_ATTR, note)
+    return note
+
+
 class InfraFailure(Exception):
     """A harness LEG could not run (R-1) — raised AT the leg, so the stage is
     observed rather than guessed from a generic exception type.
@@ -427,8 +451,11 @@ def recording(
             reason = getattr(turn, _INFRA_ATTR, None)
         else:
             # R-7: a turn the verifier refused explains WHY in structure (parked by
-            # :func:`park_verification`). ``None`` for every other finished turn, so
-            # a non-NULL reason still means "this turn did not simply succeed".
+            # :func:`park_verification`). An ANSWERED turn carries a note only for its
+            # computed part: ``calc_not_computed`` (:func:`park_calc_gap`) or
+            # ``calc_unit_doubt:<kinds>`` (:func:`park_calc_doubt`, #2867 — the answer
+            # shipped). So a non-NULL reason means "read this row", not "it failed":
+            # filter on ``outcome`` for failures. ``None`` for every other turn.
             reason = getattr(turn, _VERIFY_ATTR, None)
         record(turn.conn, turn.tenant_id, message_id,
                outcome=outcome, reason=reason)
@@ -436,7 +463,7 @@ def recording(
 
 __all__ = [
     "INFRA_STAGES", "OUTCOME_ABORTED", "OUTCOME_INFRA_ERROR", "REASON_ABORTED",
-    "REASON_CALC_NOT_COMPUTED", "REASON_FAILED", "park_calc_gap", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
+    "REASON_CALC_NOT_COMPUTED", "REASON_CALC_UNIT_DOUBT", "REASON_FAILED", "park_calc_doubt", "park_calc_gap", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
     "STAGE_RETRIEVAL", "TURN_OUTCOME", "TURN_OUTCOME_LOST", "VERIFY_NOTE_CHARS",
     "InfraFailure", "dimensions", "infra_reason", "infra_stage", "park_verification",
     "record", "recording", "shielding",
