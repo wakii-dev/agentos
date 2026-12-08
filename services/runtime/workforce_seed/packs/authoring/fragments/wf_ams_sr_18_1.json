@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_18_1",
-    "version": "2.0.4",
+    "version": "2.1.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
@@ -771,7 +771,7 @@
               },
               {
                 "as": "lcv_list",
-                "expr": "[c for i, c in enumerate(col['lcv_src']) if c not in col['lcv_src'][:i]]"
+                "expr": "[c for i, c in enumerate([('lp' + fold_text(x)[3:]) if fold_text(x)[:3] == 'lcv' else x for x in col['lcv_src']]) if c not in [('lp' + fold_text(x)[3:]) if fold_text(x)[:3] == 'lcv' else x for x in col['lcv_src']][:i]]"
               },
               {
                 "as": "tcqg_list",
