@@ -68,3 +68,18 @@ def test_temporalio_pin_has_the_patched_bridge() -> None:
     found = re.search(r"^temporalio==(\d+)\.(\d+)\.(\d+)$", reqs, re.M)
     assert found, "temporalio must be pinned exactly"
     assert tuple(map(int, found.groups())) >= (1, 35, 0), "temporalio < 1.35.0 pins crate zip 8.6.0"
+
+
+@pytest.mark.parametrize("name", ("api", "worker"))
+def test_python_runtime_drops_the_build_toolchain_after_pip(name: str) -> None:
+    # #2853: build-essential kept linux-libc-dev (source package `linux`) in the runtime image; a
+    # cached 6.12.118 carried CRITICAL kernel CVEs into the prod ECR scan gate.
+    text = (DOCKER / f"{name}.Dockerfile").read_text(encoding="utf-8")
+    commands = re.sub(r"^\s*#.*\n", "", text, flags=re.M).replace("\\\n", " ")
+    purge = re.search(r"^RUN .*apt-get purge -y --auto-remove ([^&\n]*)", commands, re.M)
+    assert purge, f"{name}: the toolchain must be purged in a RUN"
+    for pkg in ("build-essential", "gcc", "libc6-dev", "linux-libc-dev", "libpq-dev"):
+        assert pkg in purge.group(1).split(), f"{name}: purge must remove {pkg}"
+    assert "apt-mark manual libpq5" in commands, f"{name}: libpq5 must survive the purge"
+    last_pip = max(m.start() for m in re.finditer(r"^RUN pip install", commands, re.M))
+    assert purge.start() > last_pip, f"{name}: purge must come after the last pip install"

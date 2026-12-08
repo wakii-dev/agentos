@@ -50,6 +50,15 @@ ENV HF_HUB_OFFLINE=1 \
 ARG SPACY_MODEL_URL=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 RUN pip install "$SPACY_MODEL_URL"
 
+# The C toolchain only served the pip installs above; the runtime never compiles, and a
+# container runs on the host kernel. Removing it drops linux-libc-dev (kernel headers, source
+# package `linux`): its CVEs held a cached 6.12.118 in the image and blocked the prod ECR scan
+# gate (#2853). libpq5 stays (libpq-dev's runtime library); psycopg[binary] ships its own.
+RUN apt-mark manual libpq5 \
+    && apt-get purge -y --auto-remove build-essential gcc g++ cpp make dpkg-dev \
+        libc6-dev linux-libc-dev libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers playwright install chromium --with-deps
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 
