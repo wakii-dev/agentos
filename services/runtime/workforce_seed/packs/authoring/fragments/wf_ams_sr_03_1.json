@@ -256,15 +256,18 @@
           "type": "ai_generated"
         },
         {
-          "actor_from": "monitor_email",
           "depends_on": [
             "s00b_ticket_facts"
           ],
-          "for_each": "${s00b_ticket_facts.rows_derived.0.order_items}",
+          "for_each": {
+            "actor_from": "${item.monitor_email}",
+            "as": "item",
+            "max_items": 5,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.order_items}"
+          },
           "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
           "id": "s01a_get_vaccine_order_check",
-          "max_items": 5,
-          "on_item_error": "continue",
           "params": {
             "order_code": "${item.order_code}"
           },
@@ -422,15 +425,18 @@
           "type": "ai_generated"
         },
         {
-          "actor_from": "monitor_email",
           "depends_on": [
             "s01b_order_facts"
           ],
-          "for_each": "${s01b_order_facts.rows_derived.0.sku_items}",
+          "for_each": {
+            "actor_from": "${item.monitor_email}",
+            "as": "item",
+            "max_items": 15,
+            "on_item_error": "continue",
+            "over": "${s01b_order_facts.rows_derived.0.sku_items}"
+          },
           "guard": "s01b_order_facts.rows_derived.0.sku_count > 0",
           "id": "s02a_get_reward_rules",
-          "max_items": 15,
-          "on_item_error": "continue",
           "params": {
             "sku": "${item.sku}"
           },
@@ -443,15 +449,18 @@
           "type": "ai_generated"
         },
         {
-          "actor_from": "monitor_email",
           "depends_on": [
             "s01b_order_facts"
           ],
-          "for_each": "${s01b_order_facts.rows_derived.0.tx_batch_items}",
+          "for_each": {
+            "actor_from": "${item.monitor_email}",
+            "as": "item",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s01b_order_facts.rows_derived.0.tx_batch_items}"
+          },
           "guard": "s01b_order_facts.rows_derived.0.completed_count > 0",
           "id": "s02b_get_reward_transactions",
-          "max_items": 1,
-          "on_item_error": "continue",
           "params": {
             "transaction_codes": "${item.transaction_codes}"
           },
@@ -989,7 +998,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   "external_tables": [
     "ams_required_fields",
