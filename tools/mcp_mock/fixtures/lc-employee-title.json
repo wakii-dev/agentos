@@ -2,8 +2,8 @@
   "server_key": "lc-employee-title",
   "display_name": "Inside Long Châu — tra chức danh nhân viên (aegis lc-employee-title)",
   "_comment": [
-    "aegis lc-employee-title — NOT on aegis yet (aegis#483; spec ams-sr-data-export R-6 / §Mock, #2613): the Long Châu twin of ict-employee-title, same tool name, argument, wire and {items: []} for an unknown code (ASSUMED like ICT — unverified until aegis#483 is called on CI). Inside LC EmployeeContactDto measured on CI 2026-12-01 adds accountName and organName; the select keeps code / account / name / job title / warehouse / department (no gender, phone, mail). No verified_against: never called through aegis.",
-    "Every field but employeeCode may be absent or null. The W7 pack server is NOT transport aegis until aegis#483 is done (an aegis base URL would rewrite it to an aegis path that does not serve it, review P1-5); move it to transport aegis then.",
+    "aegis lc-employee-title — served by aegis since aegis!466 (#2664; spec ams-sr-data-export R-6 / §Mock, #2613): the Long Châu twin of ict-employee-title, same tool name, argument, wire and {items: []} for an unknown code (ASSUMED like ICT — not yet measured through aegis). Inside LC EmployeeContactDto measured on CI 2026-12-01 adds accountName and organName; the select keeps code / account / name / job title / warehouse / department (no gender, phone, mail). No verified_against: not measured through aegis yet.",
+    "Every field but employeeCode may be absent or null. The W7 pack server is transport aegis like ict-employee-title (#2664); this mock stands in for it in golden/E2E.",
     "Keyed on employeeCode (fixture_by_argument), synthetic golden rows: NV-MOCK-2611 = Nhân viên Dược, NV-MOCK-2612 = Trưởng phòng Vận hành, NV-MOCK-2613 = Phó phòng Kế toán, NV-MOCK-2614 = Trưởng ban Tài chính, NV-MOCK-2615 = Trưởng nhóm Báo cáo, NV-MOCK-2616 = Nhân viên Báo cáo, NV-MOCK-2650 = Nhân viên Kinh doanh. NV-MOCK-2650 also has an ICT row (AD-11). Any other code answers the default {items: []}."
   ],
   "wire": {

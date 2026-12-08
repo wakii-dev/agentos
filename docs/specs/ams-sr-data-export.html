@@ -82,6 +82,10 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-08</td><td><b>#2664</b>: <code>lc-employee-title</code> có trên aegis (aegis!466, A0 PROD ok) ⇒ server W7 sang
+        <code>transport: aegis</code> + <code>base_url</code> pod mock, giống hệt <code>ict-employee-title</code>; bỏ target + luật
+        <code>lc-employee-title</code> của cổng MCP nền tảng và chỗ đổi client BFF trong <code>scripts/lib/dev-eks.sh</code>; pod mock mang nhãn
+        <code>mcp-transport: aegis</code> (AD-26, AD-34 thay bằng AD-36). Console cấp quyền theo aegis#487.</td></tr>
       <tr><td>2026-12-01</td><td><b>Review pass 2 — sửa</b>: lời từ chối = một danh sách phủ định × mọi từ confirm (AD-31, N1); ảnh vừa xác nhận vừa có
         dữ liệu cá nhân ⇒ review <code>image_role_unclear</code> (AD-32, N2); vế câu khẳng định thắng dấu hỏi (AD-33, N4); luật cổng MCP của
         <code>lc-employee-title</code> chỉ nhận token người dùng (AD-34, N3); bảng chức danh bỏ <code>\bdirector$</code>, <code>data_classes</code> thêm
@@ -148,7 +152,7 @@
       <li>Aegis <code>ict-employee-title.getEmployeeTitle</code> (đối số <code>employeeCode</code>; trả
         <code>{items:[{employeeCode, employeeName, jobTitleCode, jobTitleName, warehouseCode, warehouseName}]}</code>; mã không có ⇒
         <code>items: []</code>) có trên CI (aegis!460). aegis#484: chỉ cấp cho use case khai dataClasses có pii, mô hình tự host.</li>
-      <li><code>lc-employee-title</code> chưa có trên aegis (chờ aegis#483) ⇒ mock.</li>
+      <li><code>lc-employee-title</code> có trên aegis (aegis!466, #2664); golden / E2E offline dùng pod mock giống ICT.</li>
       <li>Gửi mail kèm tệp, đọc phản hồi trong thread: chưa có (agentos#2617); hộp thư bot chờ IT; thông tin mail chưa có ⇒ Phase 2.</li>
       <li>Jira trên aegis: <code>jira.jira_get_issue</code>, <code>jira-files.jira_get_attachment</code>, <code>jira.jira_get_transitions</code>,
         <code>jira-write.*</code>. Jira Server/DC gán assignee bằng <code>{"name": &lt;username&gt;}</code>. PL = <code>customfield_10530</code>,
@@ -608,8 +612,8 @@
     <h3>Mock (Phase 1)</h3>
     <table>
       <tr><th>Server</th><th>Vì sao</th><th>Cách</th></tr>
-      <tr><td><code>lc-employee-title</code></td><td>Chưa có trên aegis (aegis#483)</td><td>Fixture <code>tools/mcp_mock/fixtures/lc-employee-title.json</code> <span class="new">(mới)</span>
-        + Deployment/Service trong <code>infra/eks/mcp-mocks.yaml</code>; server không <code>transport: aegis</code> tới khi aegis#483 xong.</td></tr>
+      <tr><td><code>lc-employee-title</code></td><td>Có trên aegis (aegis!466)</td><td>Fixture <code>tools/mcp_mock/fixtures/lc-employee-title.json</code> <span class="new">(mới)</span>
+        + Deployment/Service trong <code>infra/eks/mcp-mocks.yaml</code>; server <code>transport: aegis</code> giống ICT (#2664).</td></tr>
       <tr><td><code>ict-employee-title</code></td><td>Có trên aegis CI; mock cho golden</td><td>Fixture <code>tools/mcp_mock/fixtures/ict-employee-title.json</code> <span class="new">(mới)</span>; <code>transport: aegis</code>.</td></tr>
       <tr><td><code>jira</code>, <code>jira-files</code></td><td>Golden offline</td><td>Bản ghi ticket giả FADS/VADS/TADS trong <code>golden_config.mock_servers</code>
         của chính tệp golden (<code>services/tests/fixtures/workflow_golden/wf_ams_sr_0{6,7,8}_1.jsonl</code>).</td></tr>
@@ -627,7 +631,7 @@
       <tr><th>Thành phần</th><th>Phiên bản</th><th>Ghi chú</th><th>Status</th></tr>
       <tr><td>Thư viện mới</td><td>—</td><td>Không thêm thư viện; op header dùng <code>pandas</code> qua <code>csv_io</code> có sẵn.</td><td><span class="ok">N/A</span></td></tr>
       <tr><td>Tool aegis <code>ict-employee-title</code></td><td>aegis!460</td><td>Orchestrator đã kiểm có trên CI</td><td><span class="ok">OK</span></td></tr>
-      <tr><td>Tool aegis <code>lc-employee-title</code></td><td>—</td><td>Chưa có; đối số giả định giống ICT</td><td><span class="muted">unverified</span></td></tr>
+      <tr><td>Tool aegis <code>lc-employee-title</code></td><td>—</td><td>aegis!466 (A0 PROD ok, #2664); đối số giống ICT, câu trả lời chưa đo qua aegis</td><td><span class="ok">OK</span></td></tr>
       <tr><td>Mail gửi kèm tệp / đọc thread</td><td>—</td><td>Phase 2, #2617</td><td><span class="muted">unverified</span></td></tr>
       <tr><td>Context7</td><td>—</td><td>Không có thư viện ngoài cần tra</td><td><span class="ok">N/A</span></td></tr>
     </table>
@@ -679,7 +683,7 @@
         (review pass 2).</li>
       <li><b>AD-25 — Dữ liệu cá nhân trên mọi ảnh (review P1-2, sửa AD-8):</b> alias dò trên chữ của mọi ảnh; ảnh có cột dữ liệu cá nhân
         không bao giờ là ảnh confirm (vẫn là template). Ảnh vừa có chữ xác nhận vừa có dữ liệu cá nhân: xem AD-32.</li>
-      <li><b>AD-26 — lc-employee-title không qua aegis (review P1-5):</b> server không <code>transport: aegis</code> và không
+      <li><b>AD-26 — lc-employee-title không qua aegis (review P1-5) — thay bởi AD-36 (#2664):</b> server không <code>transport: aegis</code> và không
         <code>base_url</code> (pack v2 chỉ nêu <code>server_key</code>) tới khi aegis#483 xong; pod mock bỏ nhãn <code>mcp-transport: aegis</code>.
         Lượt gọi đi qua cổng MCP của nền tảng ⇒ cổng cần target <code>lc-employee-title</code> trỏ pod mock (cấu hình cổng, ngoài pack) — unverified trên dev EKS.</li>
       <li><b>AD-27 — Không chép dòng OCR ra mail / phiếu (review P2-1):</b> mỗi cột dữ liệu cá nhân ghi tên cột bảng tính (tối đa 40 ký tự)
@@ -709,10 +713,14 @@
       <li><b>AD-33 — Vế câu khẳng định thắng dấu hỏi (review pass 2, N4):</b> bình luận được tách thành vế ở <code>. , ; ! ?</code>; có một vế khớp
         từ confirm mà không khớp <code>kind = question</code> ⇒ xác nhận («Đồng ý, nhờ AMS xuất sớm giúp?»); chỉ có vế hỏi ⇒ «hỏi» («Ok chưa anh?»,
         «Em cần xác nhận lại mục đích?»). Từ chối vẫn xét trước tiên trên cả bình luận.</li>
-      <li><b>AD-34 — Luật cổng MCP của lc-employee-title chỉ nhận token người dùng (review pass 2, N3):</b> thêm
+      <li><b>AD-34 — Luật cổng MCP của lc-employee-title chỉ nhận token người dùng (review pass 2, N3) — bỏ cùng AD-36:</b> thêm
         <code>jwt.azp == "agentos-bff"</code> — client cấp và làm mới phiên SSO của người dùng (<code>AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID</code>), nên danh tính
         dịch vụ <code>agentos-runtime-*</code> bị từ chối. Dev EKS thay bằng client BFF của realm CI trong <code>scripts/lib/dev-eks.sh</code>, cùng chỗ đổi
         đường claim vai trò.</li>
+      <li><b>AD-36 — lc-employee-title qua aegis như ICT (#2664, aegis!466):</b> server W7 <code>transport: aegis</code>,
+        <code>base_url</code> = pod mock <code>/mcp/lc-employee-title</code>, <code>token_strategy: user</code> — cùng khai báo với
+        <code>ict-employee-title</code>. Cổng MCP nền tảng không còn target / luật cho nó và dev EKS không còn đổi client BFF (luật đó là luật
+        <code>jwt.azp</code> duy nhất). Pod mock mang nhãn <code>mcp-transport: aegis</code>. Quyền gọi do aegis cấp (Console, aegis#487).</li>
       <li><b>AD-35 — Dọn P3 (review pass 2):</b> bảng chức danh bỏ <code>\bdirector$</code>, thêm một dòng «… director» tường minh (Sales / Finance /
         Managing …); Art / Creative Director không có dòng ⇒ <code>unknown</code>. Chữ OCR đầy đủ của ảnh template nằm trong đầu ra
         <code>ib_image_ocr</code> (đầu ra tool, không cắt được) ⇒ chọn khai <code>customer_personal_data</code> trong <code>data_classes</code> của 3 workflow
@@ -890,7 +898,7 @@
     <h3>Mock và lý do</h3>
     <table>
       <tr><th>Phần</th><th>Mock vì</th><th>Bỏ mock khi</th></tr>
-      <tr><td>Inside LC <code>lc-employee-title</code></td><td>Chờ đo A0 PROD (aegis#483)</td><td>aegis#483 xong; server sang <code>transport: aegis</code></td></tr>
+      <tr><td>Inside LC <code>lc-employee-title</code></td><td>Golden offline (server đã <code>transport: aegis</code>, #2664)</td><td>Không bỏ; E2E dùng aegis thật sau khi Console cấp quyền (aegis#487)</td></tr>
       <tr><td>Inside ICT, Jira trong golden</td><td>Golden offline</td><td>Không bỏ; E2E dùng aegis thật</td></tr>
       <tr><td>Mail</td><td>Không mock ở Phase 1 — không có bước mail</td><td>Phase 2 (P2-1)</td></tr>
     </table>
@@ -939,7 +947,7 @@
         <code>services/runtime/operations/read_ref.py</code>, <code>services/runtime/csv_io.py</code>, <code>services/runtime/workforce_seed/pack_tables.py</code>,
         <code>services/tests/test_ams_2515_pl_classification.py</code>.</li>
       <li>Governance: <code>docs/governance/responsible-ai-checklist.md</code>, <code>docs/governance/rai/ams-w7-data-export.json</code>.</li>
-      <li>Ngoài repo: aegis!460, aegis#483, aegis#484; agentos#2616, #2617.</li>
+      <li>Ngoài repo: aegis!460, aegis#483, aegis!466, aegis#484, aegis#487; agentos#2616, #2617.</li>
     </ul>
   </section>
 
