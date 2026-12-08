@@ -7325,6 +7325,8 @@
                   "ticket_raw": "${s03r_required.rows_derived.0.ticket_raw}",
                   "summary": "${s01a_jira_get_issue.summary?}",
                   "description": "${s01a_jira_get_issue.description?}",
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${s03r_required.rows_derived.0._excluded_indexes?}",
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}"
                 }
               ]
@@ -7341,14 +7343,6 @@
                   "expr": "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
                 },
                 {
-                  "as": "values",
-                  "expr": "dict([[r['field'], ((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
-                },
-                {
-                  "as": "present",
-                  "expr": "[1 if cell_text(map_value('tier', r, '')) == 'optional' else ((1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
-                },
-                {
                   "as": "summary_order_codes",
                   "expr": "sorted(set(regex_findall(cell_text(map_value('summary', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
                 },
@@ -7359,6 +7353,30 @@
                 {
                   "as": "order_mismatch",
                   "expr": "1 if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+                },
+                {
+                  "as": "human_comment_code_groups",
+                  "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+                },
+                {
+                  "as": "latest_comment_code",
+                  "expr": "(col['human_comment_code_groups'][-1][0] if len(col['human_comment_code_groups'][-1]) == 1 else '') if len(col['human_comment_code_groups']) > 0 else ''"
+                },
+                {
+                  "as": "header_order_code",
+                  "expr": "'' if col['order_mismatch'] == 1 else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 1 and col['summary_order_codes'] == col['desc_order_codes'] else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 0 else (col['desc_order_codes'][0] if len(col['desc_order_codes']) == 1 and len(col['summary_order_codes']) == 0 else '')))"
+                },
+                {
+                  "as": "sr221_order_code",
+                  "expr": "'' if cell_text(map_value('use_case', col, '')) != 'SR-22.1' or col['order_mismatch'] == 1 else (col['header_order_code'] if col['header_order_code'] != '' else (col['latest_comment_code'] if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 else ''))"
+                },
+                {
+                  "as": "values",
+                  "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+                },
+                {
+                  "as": "present",
+                  "expr": "[1 if cell_text(map_value('tier', r, '')) == 'optional' else ((1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
                 },
                 {
                   "as": "missing_text",
@@ -8566,7 +8584,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.109.0"
+      "version": "1.109.1"
     },
     {
       "data_classes": [
