@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FAQ phủ đủ văn bản, không trùng; trả lời đọc được bảng và nhất quán</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .svgd { width: 100%; height: auto; display: block; margin: 8px 0; }
+  .svgd .bx { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .svgd .bx.new { stroke: var(--ok); stroke-width: 2; }
+  .svgd .bx.chg { stroke: var(--accent); stroke-width: 2; }
+  .svgd .bx.keep { stroke: var(--muted); stroke-dasharray: 4 3; }
+  .svgd .t { fill: var(--ink); font: 600 12px -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .svgd .d { fill: var(--muted); font: 11px -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .svgd .ar { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#arw); }
+  .svgd .arh { fill: var(--muted); }
+  .hyp { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FAQ phủ đủ văn bản, không trùng; câu trả lời đọc được bảng và nhất quán</h1>
+  <div class="sub">Spec slug <code>kb-faq-generation-coverage</code> · Owner B (Builder) · Born 2026-12-08 · Nguồn: phản hồi HR đợt test 30/10 – 07/11/2026 (mục 4.1, 4.3, phần còn lại của 4.4)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-08</td><td>Bản nháp đầu, viết từ phản hồi HR và code <code>origin/ci</code> @ <code>1b2ef7be</code>. Chưa tái hiện lỗi trên CI: mọi nguyên nhân trong §Context là <span class="hyp">giả thuyết</span>, T-1 tái hiện trước khi sửa (ROOT bước R). Phần chuẩn hoá câu hỏi không dấu của 4.4 đã ở MR !1157, không thuộc spec này. <span class="gate">CHỜ <code>approve spec kb-faq-generation-coverage</code></span></td></tr>
+      <tr><td>2026-12-08</td><td>Thêm phần <strong>ngữ cảnh hội thoại nhiều lượt</strong> (#2817): §Context "Hội thoại nhiều lượt", R-13..R-17, D-8..D-13 (kèm sơ đồ lượt N → trạng thái → lượt N+1), T-12..T-18, mục ngưỡng ở §Verification, OQ-7..OQ-10. Dựa trên code <code>origin/ci</code> @ <code>1b2ef7be</code> và buổi role-play trên ci-agentos 08/12/2026. Phần này cũng chưa tái hiện có ghi nguyên văn: T-12 chạy trước mọi thay đổi code. <span class="gate">CHỜ <code>approve spec kb-faq-generation-coverage</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>HR gặp gì</h3>
+    <ul>
+      <li><strong>4.1 FAQ trùng nhau và lệch nội dung văn bản.</strong> Ví dụ HR nêu: <code>VB-2026-00063-F002</code> / <code>F005</code> / <code>F038</code>, <code>VB-2026-00071-F035</code> / <code>F041</code>. HR muốn: lọc trùng trước khi sinh, đi theo thứ tự và nội dung văn bản, không tự tóm tắt.</li>
+      <li><strong>4.3 Thiếu ý chính, thừa ý phụ, số FAQ không theo độ dài.</strong> Thủ tục BHXH 8 trang ra 3 FAQ, thiếu toàn bộ phần hồ sơ của 7 chế độ. Chính sách laptop 4 trang ra 26 FAQ. HR muốn: sinh theo Điều / Khoản / dòng bảng; ưu tiên đối tượng, điều kiện, mức hưởng, hồ sơ, thời hạn, ngoại lệ; cảnh báo khi số FAQ quá ít so với văn bản.</li>
+      <li><strong>4.4 (phần còn lại) Câu trả lời chung chung.</strong> Thiếu điều kiện / ngoại lệ; không đọc được bảng (không tính được "nghỉ việc sau 1,5 năm thì hoàn 50%"); cùng ý hỏi khác cách thì ra câu trả lời khác.</li>
+    </ul>
+
+    <h3>Code hiện có (đã đọc trên <code>origin/ci</code>)</h3>
+    <table>
+      <tr><th>Chỗ</th><th>Hiện trạng</th></tr>
+      <tr><td><code>services/runtime/activities/kb_derive.py:92-103</code></td><td>Sinh FAQ cho các mục của <code>structure.split_sections</code>, gửi tối đa <code>kb_faq_max_sections()</code> mục (<code>config_flags_extra.py:235</code>, mặc định 40).</td></tr>
+      <tr><td><code>services/runtime/knowledge/faq_gen.py:67</code></td><td><code>MAX_SECTION_CHARS = 6000</code>: mục dài hơn bị cắt trước khi gửi model. Gate kiểm trên toàn văn nên cắt chỉ làm mất recall, không sinh sai.</td></tr>
+      <tr><td><code>config_tunables.py:248-251</code>; <code>kb.faq.max_per_section</code></td><td>Tối đa 5 FAQ mỗi mục (cắt từ cuối danh sách model trả về). Số FAQ của văn bản ≈ số mục × trần, không theo lượng nội dung.</td></tr>
+      <tr><td><code>faq_aspects.py</code>, <code>faq_aspect_taxonomy.fixture.json</code>, <code>faq_aspect_gen.py:118</code></td><td>Danh sách khía cạnh (đối tượng, điều kiện, mức tiền, thời hạn, thủ tục/hồ sơ, ngoại lệ, chế tài…) là DATA, đưa vào prompt. Chế độ <code>kb.faq.generation_mode=aspect</code> sinh 2 lượt. Khía cạnh chỉ là lời nhắc cho model; không có phép đo xem văn bản đã được phủ chưa.</td></tr>
+      <tr><td><code>faq_derived.py:301</code> <code>select_batch_holds</code>, <code>:363</code> <code>hold_batch_duplicates</code></td><td>Lọc trùng SAU khi sinh, trong cùng một văn bản: cosine câu hỏi ≥ τ (<code>kb.faq.near_dup_tau</code>, 0.90) VÀ span trả lời chồng nhau VÀ không khác qualifier / chủ thể ⇒ giữ bản yếu ở <code>candidate</code> ngoài chuỗi duyệt. Khác văn bản: chỉ gắn cờ (<code>flag_near_duplicate</code>, <code>:200</code>).</td></tr>
+      <tr><td><code>faq_quality_metrics.py</code> (M1–M9)</td><td>Đo chất lượng duyệt / huỷ. Không có chỉ số "phủ văn bản".</td></tr>
+      <tr><td><code>kb_warnings.py:60-67</code></td><td>Cảnh báo văn bản dạng DATA (<code>WARNING_KINDS</code>): có "0 FAQ" nhưng không có "ít FAQ so với nội dung".</td></tr>
+      <tr><td><code>table_ingest.py:67</code> <code>read_tables</code></td><td>Chỉ PDF sinh <code>kb_table</code>. Bảng trong DOCX / MD / HTML không vào bảng có toạ độ, nên công cụ bảng không chạy với các văn bản đó.</td></tr>
+      <tr><td><code>services/runtime/tools/kb_table_tools.py:67</code>, <code>:264</code></td><td><code>tbl_lookup</code> chỉ khớp <code>exact</code> / <code>folded</code> / <code>contains</code>. <code>table_header.py:94</code> đã nhận ra trục khoảng (<code>AXIS_KIND_RANGE</code>, vd "từ 1 đến dưới 2 năm") nhưng không có phép "giá trị 1,5 rơi vào dòng nào". <code>tbl_rate_total</code> (<code>:359</code>) nhân rate × số lượng, rate phải lấy từ <code>tbl_lookup</code>.</td></tr>
+      <tr><td><code>kb_condition_audit.py</code>; <code>config_flags_extra.py:206</code></td><td>Lượt kiểm "câu trả lời bỏ sót điều kiện / ngoại lệ" đã có, mặc định BẬT. HR vẫn thấy thiếu điều kiện ⇒ cần tái hiện để biết vì sao lượt kiểm không bắt.</td></tr>
+      <tr><td><code>answer_cache.py:227</code>; <code>kb_serving_settings.py:26-27</code></td><td>Cache câu trả lời đã kiểm: khớp chính xác luôn bật; khớp ngữ nghĩa (τ 0.97) TẮT mặc định. T1 tra FAQ bằng kNN gồm cả cách hỏi khác (<code>kb_faq_variant</code>).</td></tr>
+      <tr><td><code>ai/eval/kb_faq_golden_*.py</code>, <code>thresholds.yaml:334</code></td><td>Golden sinh FAQ chạy qua ingress, đo phủ so với bộ FAQ v2-Sonnet, trùng gần, heading-only. Dữ liệu là văn bản thật ở bucket có kiểm soát, không phải fixture synthetic. Không đo phủ theo cấu trúc văn bản.</td></tr>
+      <tr><td><code>ai/eval/kb_golden_score.py</code></td><td>Golden KB có strict / lenient, overall / <code>excl_qa_sheet</code>. Không có phép đo "cùng ý hỏi ⇒ cùng câu trả lời".</td></tr>
+    </table>
+
+    <h3>Giả thuyết nguyên nhân <span class="hyp">chưa tái hiện</span></h3>
+    <ul>
+      <li><strong>H1 (4.3, BHXH 3 FAQ):</strong> văn bản không có mốc Điều / Khoản mà splitter nhận ra, nên thành ít mục rất dài; mỗi mục bị cắt ở 6 000 ký tự và chịu trần 5 FAQ. Phần hồ sơ ở cuối mục bị cắt.</li>
+      <li><strong>H2 (4.3, laptop 26 FAQ):</strong> văn bản có nhiều mục ngắn; mỗi mục được model sinh đến trần, kể cả ý phụ. Số FAQ theo số mục, không theo nội dung.</li>
+      <li><strong>H3 (4.1, trùng):</strong> các cặp HR nêu nằm ở mục khác nhau với span khác nhau (cùng ý được văn bản nhắc lại ở 2 chỗ), nên điều kiện "span chồng nhau" của <code>select_batch_holds</code> không giữ lại; hoặc cosine dưới 0.90.</li>
+      <li><strong>H4 (4.1, lệch nội dung):</strong> đáp án là span nguyên văn (gate kiểm), nên "lệch" nhiều khả năng nằm ở CÂU HỎI (hỏi rộng hơn hoặc khác ý so với span), hoặc ở FAQ đã sửa tay.</li>
+      <li><strong>H5 (4.4, bảng):</strong> văn bản laptop là DOCX (không có <code>kb_table</code>) hoặc bảng có trục khoảng mà <code>tbl_lookup</code> không khớp được.</li>
+      <li><strong>H6 (4.4, khác câu trả lời):</strong> cách hỏi thứ hai trượt T1 (dưới ngưỡng kNN) và rơi xuống T2, nơi model soạn lại từ tập đoạn khác.</li>
+    </ul>
+    <p>Spec này KHÔNG sửa dựa trên giả thuyết. T-1 tái hiện từng ca trên CI (đúng image, đúng văn bản HR), ghi lỗi nguyên văn, nhóm theo nguyên nhân; §Design được chốt lại theo kết quả trước khi Stage 1 chạy.</p>
+
+    <h3>Thành phần harness (G0)</h3>
+    <ul>
+      <li><strong>Context:</strong> mô hình phủ văn bản (đơn vị nội dung theo cấu trúc), sinh theo đúng thứ tự văn bản.</li>
+      <li><strong>Validation:</strong> lọc trùng trước và sau khi sinh, câu hỏi phải bám mục nguồn, công cụ bảng theo khoảng có kiểm số.</li>
+      <li><strong>Tool:</strong> mở rộng bộ công cụ bảng chung (không công cụ riêng cho từng chính sách).</li>
+      <li><strong>Observability:</strong> chỉ số phủ, cảnh báo phủ thấp, chỉ số nhất quán.</li>
+      <li><strong>Orchestration:</strong> T1 FAQ / cache là đường trả lời tất định cho cùng một ý.</li>
+    </ul>
+    <p><strong>Không làm:</strong> thêm câu nhắc vào prompt để "model sinh đủ hơn" hay "trả lời đầy đủ hơn". Prompt chỉ đổi khi đơn vị gửi cho model đổi (gửi một đơn vị thay vì cả mục).</p>
+
+    <h3 id="ctx-multiturn">Hội thoại nhiều lượt (#2817)</h3>
+    <p>Role-play trên ci-agentos 08/12/2026 (ghi lại bởi người test; chưa có bản ghi nguyên văn từ <code>kb_message</code>, T-12 lấy):</p>
+    <table>
+      <tr><th>Chuỗi</th><th>Kết quả</th></tr>
+      <tr><td>"Mức hỗ trợ sinh con?" → "còn CBNV văn phòng thì sao?"</td><td class="ok">Hiểu đúng: giữ chủ đề, đổi đối tượng.</td></tr>
+      <tr><td>"Nam có vợ sinh con được mấy ngày lương?" → "còn nhân viên nữ thì sao?"</td><td>Viết lại thành "Nhân viên nữ có vợ sinh con…": đối tượng mới mang theo thuộc tính chỉ hợp với đối tượng cũ ⇒ trả lời lạc đề / từ chối.</td></tr>
+      <tr><td>Hỏi tiếp một phép tính cần số của câu trả lời trước</td><td>Không hỗ trợ: lượt sau không có các con số đã trả lời làm đầu vào.</td></tr>
+    </table>
+    <p><strong>Hai lần sửa trước đã bị bác ở review (MR !1187, đã đóng):</strong> (1) xoá mệnh đề của đối tượng cũ ⇒ mất luôn chủ đề, vì chủ đề chỉ sống trong chính câu chữ được viết lại; (2) hạ về hỏi lại khi nghi ngờ ⇒ hỏi lại cả 7/15 ca viết lại vốn đúng. Cả hai sửa trên câu chữ của bản viết lại, trong khi thứ thiếu là một <em>trạng thái hội thoại có cấu trúc</em> để kiểm bản viết lại với nó.</p>
+    <h4>Code hiện có (đã đọc trên <code>origin/ci</code>)</h4>
+    <table>
+      <tr><th>Chỗ</th><th>Hiện trạng</th></tr>
+      <tr><td><code>ai/kb_answer.py:226-233</code></td><td>Bước R: <code>followup.pinned(turn)</code>, không có thì <code>stages.rewrite_phase</code>; <code>rewritten.needs_clarify</code> ⇒ <code>rewrite_unclear_frame</code>.</td></tr>
+      <tr><td><code>ai/kb_answer_stages.py:81</code> <code>_local_unit_switch</code>, <code>:111</code> <code>rewrite_phase</code></td><td>Thử đổi đơn vị tất định trước, rồi gọi <code>kb_rewrite.rewrite_question</code> với lịch sử đã redact; kết quả đi vào <code>kb_formulations.adopt</code> (<code>kb_formulations.py:87</code>, writer duy nhất).</td></tr>
+      <tr><td><code>ai/kb_rewrite.py:351</code> <code>rewrite_question</code></td><td>Thứ tự: không lịch sử ⇒ <code>skipped</code>; câu ≤ <code>SWITCH_MAX_WORDS</code> (7) ⇒ <code>_unit_switch</code> (<code>:330</code>); <code>is_standalone_question</code> ⇒ <code>gated</code>; cache Redis; gọi model tier <code>light</code>; <code>NOT_SURE_TOKEN</code> (<code>:78</code>, <code>[[KHONG_CHAC]]</code>) ⇒ <code>OUTCOME_UNSURE</code> (<code>:85</code>); <code>validate_rewrite</code> có lý do ⇒ <code>OUTCOME_INVALID</code> hoặc <code>OUTCOME_SWAP_REJECTED</code>.</td></tr>
+      <tr><td><code>ai/kb_rewrite.py:237</code> <code>validate_rewrite</code></td><td>Chỉ chặn số mới (<code>REASON_NEW_NUMBER</code>), đơn vị mới (<code>REASON_NEW_SCOPE</code>), đổi câu hỏi (<code>REASON_REWRITE_QUESTION_SWAP</code>, qua <code>kb_anaphora.question_swapped</code> <code>:250</code>). <strong>Không có kiểm "đối tượng mới mang thuộc tính của đối tượng cũ"</strong> — đây là chỗ ca #2817 lọt qua.</td></tr>
+      <tr><td><code>ai/kb_rewrite.py:294</code> <code>Rewrite.needs_clarify</code></td><td>Đúng khi <code>invalid</code> / <code>unsure</code> ⇒ câu cố định <code>REWRITE_UNCLEAR_REPLY</code> (<code>kb_persona_copy.py:195</code>, "Anh chị nhắc lại câu hỏi đầy đủ…"), không dùng chữ của người hỏi, không có lựa chọn.</td></tr>
+      <tr><td><code>ai/kb_rewrite_switch.py:62</code> <code>switch_unit_question</code></td><td>Thay span đơn vị trong câu trước bằng đơn vị vừa nêu — thay thế tất định đúng một <em>slot</em> (đơn vị). Đối tượng, điều kiện không có đường tương tự.</td></tr>
+      <tr><td><code>ai/kb_followup_topic.py:135</code> <code>Anchor</code>, <code>:190</code> <code>anchor_from_rows</code>, <code>:250</code> <code>binds</code></td><td>Neo chủ đề = <code>document_ids</code> trích dẫn của lượt <code>answered</code> gần nhất (đọc <code>kb_message.citations</code>). <code>kb_evidence_admit.py:232-243</code> giữ bằng chứng trong tài liệu đó khi điểm ≥ <code>ANCHOR_SCORE_RATIO</code> (0.75, <code>:71</code>) so với ứng viên tốt nhất.</td></tr>
+      <tr><td><code>ai/kb_followup_topic.py:401</code> <code>pinned_question</code>, <code>:434</code> <code>pinned</code></td><td>Cùng câu hỏi lặp lại trong hội thoại ⇒ phát lại <code>standalone_question</code> của lần đầu (R-9), không gọi model.</td></tr>
+      <tr><td><code>ai/kb_answer_history.py:24</code> <code>history_rows</code></td><td>Đọc transcript MỘT lần mỗi lượt (<code>FRAME_LOOKBACK</code> = 50, <code>kb_answer_store.py:43</code>); model thấy cửa sổ <code>HISTORY_WINDOW</code> = 6 dòng (<code>:33</code>).</td></tr>
+      <tr><td><code>migrations/knowledge_policy_kb_tables.py:199-221</code></td><td>Lịch sử ở <code>kb_message</code>: <code>content</code>, <code>citations</code> JSONB, <code>verdict</code>, <code>scope_id</code>, <code>standalone_question</code>, <code>clarify_options</code> JSONB. Đơn vị đang giữ của hội thoại: <code>kb_conversation.scope_id</code> (<code>:191</code>), ghi lại ở <code>scope_phase</code>. Không có cột nào giữ đối tượng / điều kiện / con số của lượt trước.</td></tr>
+      <tr><td><code>ai/kb_rewrite_cache.py:67</code> <code>key</code> → <code>redis_keys.py:201</code> <code>rewrite_key</code></td><td>Khoá <code>kbrw:v&lt;ver&gt;:&lt;tenant&gt;:sha256(lịch sử redact + câu hỏi)</code>; chỉ phục vụ outcome <code>applied</code> / <code>unchanged</code>.</td></tr>
+      <tr><td><code>ai/eval/thresholds.yaml:80</code> <code>golden_multiturn</code></td><td>Golden nhiều lượt đã có lane riêng (lấy mẫu từ corpus sinh tự động) nhưng không có chuỗi "đổi đối tượng giữ chủ đề", "hỏi tiếp hồ sơ / thời hạn", "tính từ số lượt trước"; không có chỉ số theo chuỗi hay "trả lời lạc đề".</td></tr>
+    </table>
+    <h4>Giả thuyết nguyên nhân #2817 <span class="hyp">chưa tái hiện</span></h4>
+    <ul>
+      <li><strong>H7:</strong> bản viết lại của model giữ mệnh đề "có vợ sinh con" vì đó là cách duy nhất nó mang chủ đề sang lượt sau; <code>validate_rewrite</code> không có tín hiệu nào về đối tượng nên chấp nhận (<code>applied</code>).</li>
+      <li><strong>H8:</strong> câu "còn nhân viên nữ thì sao?" ≤ 7 từ, vào <code>_unit_switch</code> trước; "nhân viên nữ" không phải đơn vị nên trả <code>None</code> và rơi xuống model — đường tất định chỉ có cho slot đơn vị.</li>
+      <li><strong>H9:</strong> truy xuất theo câu viết lại sai thì neo chủ đề (<code>binds</code>) cũng không cứu: tài liệu thai sản có, nhưng đoạn khớp "nhân viên nữ có vợ" không tồn tại ⇒ verifier từ chối.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Tái hiện trên CI trước khi sửa: 5 FAQ HR nêu (4.1), văn bản BHXH và laptop (4.3), câu hỏi hoàn tiền laptop và ít nhất 5 cặp "cùng ý, khác cách hỏi" (4.4). Với mỗi ca ghi nguyên văn: các mục từ <code>split_sections</code> (số mục, độ dài, mục nào bị cắt), đề xuất của model, nhật ký gate (<code>kb_gate_log</code>), điểm trùng gần, tầng trả lời (T1 / T2 / cache), đoạn được nhận làm bằng chứng, kết quả <code>kb_condition_audit</code> và kế hoạch bảng.</td><td>File <code>docs/_handoff/kb-faq-generation-coverage-stage-0-repro.md</code>: mỗi ca có lệnh tái hiện, đầu ra nguyên văn, nhóm nguyên nhân, đếm theo nhóm; H1–H6 được xác nhận hay bác bỏ kèm bằng chứng. §Design cập nhật theo đó trước Stage 1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Mô hình phủ tất định: hàm thuần <code>coverage_plan(sections, tables)</code> trả danh sách <em>đơn vị nội dung</em> theo thứ tự văn bản. Một đơn vị = một Khoản / một mục danh sách dưới câu dẫn / một dòng bảng / một đoạn văn có nội dung; tiêu đề trơn và câu dẫn không là đơn vị. Mỗi đơn vị có <code>unit_key</code> ổn định (<code>section_ord</code> + thứ tự trong mục) và văn bản nguồn của nó.</td><td>Test thuần trên fixture synthetic: cùng Markdown ⇒ cùng danh sách (chạy 2 lần giống hệt); văn bản không có Điều / Khoản vẫn tách theo đoạn / danh sách; bảng 7 dòng ⇒ 7 đơn vị; tiêu đề trơn ⇒ 0 đơn vị.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Sinh FAQ theo đơn vị, đúng thứ tự văn bản: proposer nhận một đơn vị (kèm chuỗi tiêu đề làm ngữ cảnh), không còn cắt mục ở 6 000 ký tự. Mỗi FAQ mang <code>unit_key</code>; thứ tự hiển thị (<code>display_seq</code>) theo thứ tự đơn vị. Trần số FAQ áp theo đơn vị, không theo mục.</td><td>Test: mục 20 000 ký tự ⇒ mọi đơn vị đều được gửi (đếm lượt gọi proposer giả); FAQ của văn bản được đánh số theo thứ tự đơn vị. Golden phủ (R-9) đạt ngưỡng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Lọc trùng TRƯỚC khi sinh: các đơn vị có nội dung trùng sau khi chuẩn hoá (văn bản nhắc lại cùng một quy định) gộp thành một đơn vị trước khi gọi model; đơn vị bị gộp ghi lại là "đã phủ bởi" đơn vị giữ lại. Lọc trùng SAU khi sinh (<code>select_batch_holds</code>) giữ nguyên làm lưới an toàn; nếu R-1 xác nhận H3, thêm tín hiệu "span của hai FAQ cùng văn bản chứa nhau" vào cùng hàm (không mở đường thứ hai).</td><td>Test: 2 đơn vị nội dung giống nhau ⇒ 1 lượt gọi model; 5 FAQ HR nêu (đã chuyển thành fixture synthetic cùng dạng) ⇒ không còn cặp trùng nào được phục vụ. Tỷ lệ trùng gần trong golden FAQ ≤ ngưỡng hiện có.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Câu hỏi phải bám đơn vị nguồn: nếu R-1 xác nhận H4, gate có thêm lý do từ chối <code>question_off_source</code> khi câu hỏi nêu chủ thể / qualifier mà đơn vị và chuỗi tiêu đề không có (dùng lại <code>faq_gate_text.missing_qualifiers</code> / <code>distinct_subjects</code>). Không cho model tóm tắt nhiều đơn vị thành một đáp án.</td><td>Test gate: câu hỏi nêu "nhân viên nhà thuốc" trên đơn vị chỉ nói "nhân viên shop" ⇒ <code>question_off_source</code>. Golden FAQ: tỷ lệ <code>self_contained</code> không giảm.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-6</td><td>Ưu tiên khía cạnh theo dữ liệu: trong một đơn vị, thứ tự khía cạnh là thứ tự trong taxonomy (đối tượng, điều kiện, mức tiền / số liệu, thủ tục / hồ sơ, thời hạn, ngoại lệ…). Khi một đơn vị bị trần cắt, khía cạnh cuối danh sách mất trước. Đổi thứ tự = sửa file fixture, không sửa code.</td><td>Test: đơn vị có 7 khía cạnh, trần 3 ⇒ giữ 3 khía cạnh đầu theo taxonomy.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>Đo và cảnh báo phủ: mỗi văn bản có <code>coverage = đơn vị có ≥1 FAQ đang phục vụ hoặc chờ duyệt / tổng đơn vị</code>, tính lại sau mỗi lần sinh và mỗi lần duyệt / huỷ. Dưới ngưỡng (DATA, cấu hình theo phòng ban như các ngưỡng khác) ⇒ cảnh báo mới <code>faq_coverage_low</code> trong <code>kb_warnings.WARNING_KINDS</code>, hiện ở chip "Cần xử lý" và dòng ⚠ dưới tên văn bản, kèm danh sách đơn vị chưa có FAQ. Metric <code>agentos_kb_faq_coverage_ratio</code>.</td><td>Test SQL / unit: văn bản 10 đơn vị, 3 có FAQ, ngưỡng 0.8 ⇒ có cảnh báo, liệt kê 7 đơn vị. Không cấu hình ngưỡng ⇒ <code>not_configured</code>, không tự đặt số. Test FE hiện cảnh báo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Câu trả lời đọc được bảng: (a) bảng trong DOCX / MD / XLSX đi qua cùng đường <code>table_explode</code> → <code>table_verify</code> → <code>kb_table</code> như PDF (nếu R-1 xác nhận H5); (b) <code>tbl_lookup</code> có thêm cách khớp <code>range</code> cho trục <code>AXIS_KIND_RANGE</code>: số người hỏi nêu rơi vào đúng một dòng, biên đọc từ nhãn dòng; không đọc được biên hoặc rơi vào 2 dòng ⇒ <code>ambiguous</code>, hỏi lại; (c) phép "tỷ lệ × số tiền" đi qua <code>tbl_rate_total</code> với rate là tỷ lệ lấy từ <code>tbl_lookup</code>, mọi số vẫn qua <code>kb_number_grounding</code>.</td><td>Test công cụ: bảng "dưới 1 năm 100% · 1 đến dưới 2 năm 50% · từ 2 năm 0%", hỏi 1,5 năm ⇒ dòng 50% kèm trích dẫn; hỏi 2 năm ⇒ dòng 0%; nhãn không đọc được ⇒ <code>ambiguous</code>. Golden KB có ca tính toán trên bảng khoảng, trả lời đúng số.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Golden phủ tất định mới: bộ văn bản synthetic, sạch PII (dạng quy trình nhiều chế độ có hồ sơ, chính sách có bảng khoảng, văn bản nhắc lại cùng quy định), mỗi văn bản có danh sách đơn vị kỳ vọng + khía cạnh ưu tiên. Bộ held-out do một agent độc lập viết (chưa đọc prompt / code sinh FAQ). Chạy qua ingress thật (đường <code>kb_faq_golden_run</code>), chấm tất định.</td><td><code>kb_faq_coverage_score</code> ra phủ đơn vị, phủ khía cạnh ưu tiên, tỷ lệ trùng, tỷ lệ FAQ / đơn vị; exit ≠ 0 khi dưới ngưỡng trong <code>thresholds.yaml</code>. Fixture ở <code>services/tests/fixtures/kb_faq_coverage/</code>, có test kiểm PII.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Nhất quán: golden KB có nhóm ý hỏi (mỗi nhóm ≥3 cách hỏi). Phép chấm mới: trong một nhóm, cùng verdict và cùng tập key_facts. Báo tỷ lệ nhất quán cùng strict / lenient. Đòn bẩy sửa chọn theo R-1 (phủ T1 qua R-2..R-4; hoặc bật cache ngữ nghĩa theo tenant sau khi đo, OQ-4).</td><td><code>kb_golden_score</code> có <code>consistency_rate</code> overall và <code>excl_qa_sheet</code>; so với lần chạy trước bằng <code>kb_golden_report --compare</code>; không giảm strict.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Điều kiện / ngoại lệ trong câu trả lời: theo kết quả R-1, sửa ở tầng làm mất điều kiện (tập đoạn được nhận, phạm vi của <code>kb_condition_audit</code>, hoặc FAQ thiếu khía cạnh). Không thêm câu nhắc "hãy nêu đủ điều kiện".</td><td>Ca HR tái hiện ở R-1 thành ca golden; ca đó trả lời có điều kiện / ngoại lệ, trích dẫn đúng đoạn.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-12</td><td>Màn quản trị + tài liệu: cột / chip phủ ở danh sách Văn bản, danh sách đơn vị chưa có FAQ ở chi tiết văn bản; chữ qua <code>t()</code> có bản EN; <code>user-guide.html</code> + <code>agentops-user-guide.html</code> cập nhật.</td><td><code>npm run check:fe</code> + <code>npm run test</code> xanh; hai file guide có mục mới.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td colspan="4"><strong>Ngữ cảnh hội thoại nhiều lượt (#2817)</strong></td></tr>
+      <tr><td>R-13</td><td>Tái hiện trên CI trước khi sửa: ba chuỗi ở §Context "Hội thoại nhiều lượt" và 19 câu role-play 08/12, chat qua ingress với tài khoản test. Mỗi lượt ghi nguyên văn: câu hỏi, <code>standalone_question</code>, outcome viết lại (metric <code>REWRITE_TOTAL</code> / log <code>kb turn … rewrite …</code>), <code>verdict</code>, <code>citations</code> (document id), trả lời. H7–H9 được xác nhận hay bác bỏ kèm bằng chứng.</td><td>File <code>docs/_handoff/kb-faq-generation-coverage-stage-0-multiturn-repro.md</code>: lệnh tái hiện, dòng <code>kb_message</code> nguyên văn (đọc chỉ-đọc), nhóm nguyên nhân + đếm; §Design D-8..D-13 sửa theo kết quả trước Stage M1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td>Lượt nối tiếp giữ chủ đề, tài liệu, đối tượng, điều kiện, đơn vị của lượt trước và CHỈ thay phần người hỏi vừa đổi. Không bao giờ trả lời với một thuộc tính không hợp với đối tượng mới (ca "nhân viên nữ có vợ sinh con").</td><td>Golden nhiều lượt (R-16): trả lời lạc đề = 0; chuỗi #2817 trả lời đúng chế độ của nhân viên nữ với trích dẫn đúng tài liệu; test hồi quy đỏ khi gỡ bản sửa (D-10).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td>Khi không chắc (dữ liệu không quyết được cách hiểu), hỏi lại MỘT câu ngắn dựng từ span nguyên văn của người hỏi và của lượt trước (vd "Anh chị hỏi về <em>&lt;chủ đề&gt;</em> cho <em>&lt;đối tượng mới&gt;</em> phải không?"), kèm lựa chọn đóng; không câu chung chung, không đoán. Chỉ hỏi lại khi kiểm tất định không quyết được — không hỏi lại vì nghi ngờ trên câu chữ.</td><td>Golden: tỷ lệ hỏi lại trên chuỗi không mơ hồ ≤ ngưỡng (OQ-10, đề xuất 10%); chuỗi mơ hồ được hỏi lại; câu hỏi lại chứa span nguyên văn (kiểm tất định trong scorer).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td>Golden nhiều lượt độc lập: ≥ 30 chuỗi 2–3 lượt — đổi đối tượng, đổi đơn vị, hỏi tiếp thời hạn / hồ sơ, tính từ số của lượt trước, câu mới không liên quan (phải thả chủ đề cũ), chuỗi mơ hồ thật (phải hỏi lại). Do một agent độc lập viết (chưa đọc prompt / code viết lại), synthetic, sạch PII. Chạy qua ingress thật bằng <code>kb_golden_run</code> / <code>kb_golden_score</code> / <code>kb_golden_report</code>.</td><td>Fixture <code>services/tests/fixtures/kb_multiturn_context/</code> cùng định dạng <code>conversations.jsonl</code> của <code>kb_golden_build</code>, có test PII + schema. <code>kb_golden_score</code> thêm chỉ số theo chuỗi: <code>chain_accuracy</code> (mọi lượt strict đúng), <code>off_topic</code> (trích dẫn ngoài tài liệu kỳ vọng hoặc dính <code>must_not</code>), <code>ask_back_rate</code> tách chuỗi mơ hồ / không mơ hồ; exit ≠ 0 dưới ngưỡng ở <code>thresholds.yaml</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td>Lượt nối tiếp ưu tiên tài liệu đã trích dẫn ở lượt trước; câu hỏi tính toán dùng được con số đã trả lời (đã qua <code>kb_number_grounding</code>) làm đầu vào cho công cụ bảng, mỗi số vẫn truy được về dòng trích dẫn của nó.</td><td>Golden: chuỗi "tính từ số lượt trước" đúng số, có trích dẫn; chuỗi "câu mới không liên quan" không bị neo vào tài liệu cũ.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sinh FAQ sau thay đổi</h3>
+    <svg class="svgd" viewBox="0 0 880 300" role="img" aria-label="Luồng sinh FAQ theo đơn vị nội dung">
+      <defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arh" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="bx keep" x="10" y="20" width="150" height="62" rx="10"/>
+      <text class="t" x="22" y="44">split_sections</text><text class="d" x="22" y="64">structure.py (giữ)</text>
+      <rect class="bx new" x="190" y="20" width="160" height="62" rx="10"/>
+      <text class="t" x="202" y="44">coverage_plan</text><text class="d" x="202" y="64">đơn vị nội dung · R-2</text>
+      <rect class="bx new" x="380" y="20" width="160" height="62" rx="10"/>
+      <text class="t" x="392" y="44">gộp đơn vị trùng</text><text class="d" x="392" y="64">trước khi gọi model · R-4</text>
+      <rect class="bx chg" x="570" y="20" width="150" height="62" rx="10"/>
+      <text class="t" x="582" y="44">proposer / đơn vị</text><text class="d" x="582" y="64">faq_gen · R-3, R-6</text>
+      <rect class="bx chg" x="570" y="130" width="150" height="62" rx="10"/>
+      <text class="t" x="582" y="154">faq_gate</text><text class="d" x="582" y="174">+ question_off_source · R-5</text>
+      <rect class="bx keep" x="380" y="130" width="160" height="62" rx="10"/>
+      <text class="t" x="392" y="154">select_batch_holds</text><text class="d" x="392" y="174">lưới an toàn sau sinh</text>
+      <rect class="bx new" x="190" y="130" width="160" height="62" rx="10"/>
+      <text class="t" x="202" y="154">coverage + cảnh báo</text><text class="d" x="202" y="174">kb_warnings · R-7</text>
+      <rect class="bx keep" x="10" y="130" width="150" height="62" rx="10"/>
+      <text class="t" x="22" y="154">Chuỗi duyệt 2 cấp</text><text class="d" x="22" y="174">không đổi</text>
+      <rect class="bx chg" x="190" y="230" width="350" height="52" rx="10"/>
+      <text class="t" x="202" y="252">Trả lời: T1 FAQ · T2 + công cụ bảng (range) · R-8, R-10</text>
+      <text class="d" x="202" y="270">kb_answer_router · kb_table_tools · kb_number_grounding</text>
+      <path class="ar" d="M160,51 L188,51"/><path class="ar" d="M350,51 L378,51"/><path class="ar" d="M540,51 L568,51"/>
+      <path class="ar" d="M645,82 L645,128"/><path class="ar" d="M570,161 L542,161"/><path class="ar" d="M380,161 L352,161"/><path class="ar" d="M190,161 L162,161"/>
+      <path class="ar" d="M85,192 L85,256 L188,256"/>
+    </svg>
+    <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Đổi</span><span>Viền đứt: giữ nguyên</span></div>
+
+    <h3>D-1 · Đơn vị nội dung (Context)</h3>
+    <p>Module mới <code>services/runtime/knowledge/faq_coverage.py</code>, hàm thuần (không LLM, không I/O), đặt cạnh <code>structure.py</code> và dùng lại <code>structure.lead_in_line</code>, <code>_LIST_ITEM_RE</code> (đọc qua hàm công khai mới nếu cần, không chép regex), <code>sheet_markdown.parse_row_block</code> cho dòng bảng dạng khối, và dòng <code>kb_table_row</code> cho bảng có toạ độ. Một mục không có mốc con được tách theo đoạn văn / mục danh sách; câu dẫn kết thúc bằng ":" đi cùng các mục con của nó làm ngữ cảnh, không thành đơn vị riêng (giống luật <code>faq_gen_context.span_lead_in</code>). <code>unit_key = "&lt;section_ord&gt;.&lt;n&gt;"</code>, ổn định khi nội dung mục không đổi (cùng khoá với <code>content_hash</code> của mục).</p>
+    <p>Lưu: cột mới <code>kb_faq.unit_key TEXT</code> (nullable cho FAQ cũ và FAQ thủ công) + bảng <code>kb_document_unit(document_id, unit_key, section_ord, ord, text_hash, covered_by)</code> ghi lúc sinh, để đếm phủ bằng SQL. Migration idempotent trong registry hiện có.</p>
+
+    <h3>D-2 · Sinh theo đơn vị (Context / Orchestration)</h3>
+    <p><code>faq_gen.propose_for_sections</code> đổi đơn vị lặp từ mục sang đơn vị của <code>coverage_plan</code>; <code>derive_payload</code> gửi văn bản đơn vị + chuỗi tiêu đề. Hằng <code>MAX_SECTION_CHARS</code> chỉ còn là trần an toàn cho MỘT đơn vị (một đơn vị dài hơn được ghi metric + cảnh báo, không im lặng cắt). <code>kb_faq_max_sections</code> đổi nghĩa thành trần số đơn vị mỗi văn bản (giữ một khoá, đổi tên trong spec lúc làm: OQ-3 quyết số). Chi phí: số lượt gọi tăng theo số đơn vị; đo ở T-10 (token ghi vào <code>ai_invocations</code> như hiện nay). Cả hai chế độ <code>single</code> / <code>aspect</code> dùng cùng vòng lặp đơn vị.</p>
+
+    <h3>D-3 · Lọc trùng hai lớp (Validation)</h3>
+    <ul>
+      <li><strong>Trước khi sinh:</strong> chuẩn hoá văn bản đơn vị (<code>faq_span_overlap.norm_text</code>, dùng lại), trùng khớp ⇒ gộp; chứa nhau ≥ <code>SPAN_TOKEN_OVERLAP_MIN</code> ⇒ gộp vào đơn vị dài hơn. Tất định, không cosine.</li>
+      <li><strong>Sau khi sinh:</strong> giữ <code>select_batch_holds</code>. Nếu R-1 cho thấy cặp trùng có span ở hai đơn vị KHÁC nhau nhưng cùng nội dung, lớp trước đã gộp chúng; nếu là trường hợp khác, sửa trong chính <code>select_batch_holds</code> (một hàm chính sách), kèm test đỏ khi gỡ.</li>
+    </ul>
+
+    <h3>D-4 · Cảnh báo phủ (Observability / Governance)</h3>
+    <p>Thêm <code>WARN_COVERAGE_LOW = "faq_coverage_low"</code> vào <code>kb_warnings.WARNING_KINDS</code>; ngưỡng đọc bằng <code>kb_warnings.lifecycle_setting</code> (theo phòng ban, DATA; không có ⇒ không cảnh báo và báo <code>not_configured</code>). Không dùng "số trang" làm thước đo chính: một trang bảng và một trang văn xuôi có lượng ý khác nhau; số trang chỉ hiện kèm để HR đối chiếu (OQ-1). Metric mới khai trong <code>knowledge/metrics_extra.py</code>.</p>
+
+    <h3>D-5 · Công cụ bảng theo khoảng (Tool / Validation)</h3>
+    <p><code>kb_table_tools.MATCH_MODES</code> thêm <code>"range"</code>. Biên khoảng được tách khỏi nhãn dòng bằng một parser tất định (từ / trên / dưới / đến / ≥ / ≤ + số + đơn vị) đặt trong <code>knowledge/table_header.py</code> (nơi đã có <code>AXIS_KIND_RANGE</code>), viết lúc nạp bảng vào <code>keys_folded</code> hoặc cột mới; không parse lúc trả lời. Không đọc được biên ⇒ dòng đó không tham gia khớp <code>range</code> và <code>tbl_lookup</code> trả <code>ambiguous</code>. Schema công cụ đổi ⇒ <code>tool_catalog_seed</code> tự đọc lại (đã như vậy). Bảng DOCX / MD: nếu R-1 xác nhận H5, thêm nguồn lưới cho <code>table_ingest.read_tables</code> (DOCX qua python-docx mà <code>source_parse.py</code> đang dùng, XLSX qua <code>sheet_markdown.sheet_grids</code> đã có), cùng <code>table_explode</code> / <code>table_verify</code>.</p>
+
+    <h3>D-6 · Nhất quán (Observability, sau đó Orchestration)</h3>
+    <p>Đo trước: thêm trường <code>intent_group</code> vào ca golden KB (<code>kb_golden_build</code> / fixture <code>kb_golden_synth/cases.yaml</code>) và phép chấm <code>consistency</code> trong <code>kb_golden_score.py</code>. Đòn bẩy sửa chọn sau R-1: (1) nếu cách hỏi thứ hai trượt T1 vì FAQ của ý đó không tồn tại ⇒ R-2..R-4 sửa; (2) nếu trượt vì ngưỡng ⇒ thêm cách hỏi vào <code>kb_faq_variant</code> qua đường hiện có; (3) bật cache ngữ nghĩa theo tenant chỉ khi golden chứng minh không giảm strict (OQ-4). Không đổi ngưỡng kNN của router mà không có bake-off.</p>
+
+    <h3>D-7 · Thành phần harness ↔ yêu cầu</h3>
+    <table>
+      <tr><th>Thành phần</th><th>R</th><th>Code home</th></tr>
+      <tr><td>Context</td><td>R-2, R-3, R-6</td><td><code>knowledge/faq_coverage.py</code> (mới), <code>faq_gen.py</code>, <code>faq_gen_context.py</code></td></tr>
+      <tr><td>Validation</td><td>R-4, R-5, R-8</td><td><code>faq_derived.py</code>, <code>faq_gate.py</code> / <code>faq_gate_text.py</code>, <code>kb_number_grounding.py</code></td></tr>
+      <tr><td>Tool</td><td>R-8</td><td><code>tools/kb_table_tools.py</code>, <code>knowledge/table_header.py</code>, <code>table_ingest.py</code></td></tr>
+      <tr><td>Observability</td><td>R-7, R-9, R-10</td><td><code>kb_warnings.py</code>, <code>metrics_extra.py</code>, <code>ai/eval/kb_faq_coverage_*.py</code> (mới), <code>kb_golden_score.py</code></td></tr>
+      <tr><td>Orchestration</td><td>R-10</td><td><code>kb_answer_router.py</code>, <code>answer_cache.py</code> (chỉ cấu hình)</td></tr>
+    </table>
+
+    <h3>Boundary contracts (G4.1.4)</h3>
+    <ul>
+      <li><code>kb_faq.unit_key</code> / <code>kb_document_unit</code> ↔ API danh sách văn bản / FAQ ↔ FE (cột phủ, danh sách đơn vị thiếu).</li>
+      <li>Schema <code>tbl_lookup</code> (thêm <code>match="range"</code>) ↔ planner ↔ <code>kb_number_grounding</code>.</li>
+      <li><code>kb_warnings</code> kind mới ↔ <code>routes_kb_warnings</code> ↔ FE chip "Cần xử lý" + <code>kb_notify</code>.</li>
+      <li>Fixture golden ↔ scorer (khoá <code>units</code>, <code>priority_aspects</code>, <code>intent_group</code>).</li>
+    </ul>
+
+    <h3>Không làm</h3>
+    <ul>
+      <li>Không câu nhắc prompt mới để "đủ hơn"; không danh sách từ khoá theo chủ đề (BHXH, laptop) trong code; không trần riêng cho một văn bản.</li>
+      <li>Không gửi văn bản ra LLM ngoài: tier giữ cấu hình hiện tại (<code>kb_derive</code> → H100; ngoại lệ ADR-0084 theo tenant giữ nguyên).</li>
+      <li>Không sửa FAQ <code>manual</code> khi sinh lại (luật ADR-0055 §6b giữ).</li>
+    </ul>
+
+    <h3 id="design-multiturn">Ngữ cảnh hội thoại nhiều lượt (R-13..R-17)</h3>
+    <p class="muted">Chốt lại sau T-12 (ROOT bước R). Thành phần harness: <strong>Context</strong> (trạng thái hội thoại), <strong>Validation</strong> (kiểm bản viết lại với trạng thái), <strong>Governance</strong> (hỏi lại khi không quyết được), <strong>Tool</strong> (con số lượt trước vào công cụ bảng), <strong>Observability</strong> (golden theo chuỗi). Không thêm câu nhắc vào prompt viết lại.</p>
+    <svg class="svgd" viewBox="0 0 880 330" role="img" aria-label="Lượt N ghi trạng thái hội thoại; lượt N+1 thay slot người hỏi đổi, giữ slot còn lại, kiểm tương thích rồi trả lời hoặc hỏi lại">
+      <defs><marker id="arw2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arh" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="bx keep" x="10" y="20" width="200" height="110" rx="10"/>
+      <text class="t" x="22" y="42">Lượt N (đã trả lời)</text>
+      <text class="d" x="22" y="62">"Nam có vợ sinh con được</text>
+      <text class="d" x="22" y="78">mấy ngày lương?"</text>
+      <text class="d" x="22" y="98">kb_message: citations, scope_id,</text>
+      <text class="d" x="22" y="114">standalone_question (giữ)</text>
+      <rect class="bx new" x="250" y="20" width="270" height="160" rx="10"/>
+      <text class="t" x="262" y="42">Trạng thái hội thoại · D-8</text>
+      <text class="d" x="262" y="62">chủ đề: chế độ khi vợ sinh con</text>
+      <text class="d" x="262" y="80">đối tượng: "nam" ← span</text>
+      <text class="d" x="262" y="98">điều kiện gắn đối tượng: "có vợ sinh con"</text>
+      <text class="d" x="262" y="116">đơn vị: kb_conversation.scope_id</text>
+      <text class="d" x="262" y="134">tài liệu: document_ids từ citations</text>
+      <text class="d" x="262" y="152">con số: đã qua kb_number_grounding</text>
+      <text class="d" x="262" y="170">một đọc: history_rows → state_from_rows</text>
+      <rect class="bx keep" x="560" y="20" width="310" height="62" rx="10"/>
+      <text class="t" x="572" y="42">Lượt N+1</text>
+      <text class="d" x="572" y="62">"còn nhân viên nữ thì sao?" → đối tượng = "nhân viên nữ"</text>
+      <rect class="bx new" x="560" y="110" width="310" height="70" rx="10"/>
+      <text class="t" x="572" y="132">Thay slot đổi, giữ slot còn lại · D-9</text>
+      <text class="d" x="572" y="152">đối tượng thay; điều kiện gắn đối tượng cũ</text>
+      <text class="d" x="572" y="168">thành "cần kiểm" (không xoá, không giữ mù)</text>
+      <rect class="bx chg" x="560" y="210" width="310" height="62" rx="10"/>
+      <text class="t" x="572" y="232">Kiểm tương thích bằng dữ liệu · D-10</text>
+      <text class="d" x="572" y="252">tài liệu đã trích có đoạn chứa cả hai?</text>
+      <rect class="bx new" x="250" y="210" width="270" height="44" rx="10"/>
+      <text class="t" x="262" y="237">Hợp ⇒ giữ điều kiện, trả lời</text>
+      <rect class="bx new" x="250" y="264" width="270" height="44" rx="10"/>
+      <text class="t" x="262" y="284">Không hợp, chủ đề vẫn bám tài liệu</text>
+      <text class="d" x="262" y="300">⇒ bỏ điều kiện đó, giữ chủ đề + tài liệu</text>
+      <rect class="bx chg" x="10" y="237" width="200" height="62" rx="10"/>
+      <text class="t" x="22" y="259">Không quyết được ⇒ hỏi lại</text>
+      <text class="d" x="22" y="279">1 câu từ span nguyên văn · D-12</text>
+      <path class="ar" style="marker-end:url(#arw2)" d="M210,75 L248,75"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M520,51 L558,51"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M715,82 L715,108"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M520,140 L558,140"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M715,180 L715,208"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M560,232 L522,232"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M560,262 L522,284"/>
+      <path class="ar" style="marker-end:url(#arw2)" d="M250,295 L212,280"/>
+    </svg>
+    <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Đổi</span><span>Viền đứt: giữ nguyên</span></div>
+
+    <h3>D-8 · Trạng thái hội thoại có cấu trúc — MỘT nguồn mỗi hội thoại (Context)</h3>
+    <p>Trạng thái là một giá trị bất biến <code>ConversationState</code> dựng bởi MỘT hàm thuần <code>state_from_rows(rows)</code> trong module mới <code>services/runtime/ai/kb_conversation_state.py</code>, đọc qua <code>kb_answer_history.history_rows</code> (đọc DUY NHẤT, đã memo mỗi lượt) và memo trên turn giống <code>kb_followup_topic.anchor</code>. Không có bảng, khoá Redis hay cờ thứ hai.</p>
+    <table>
+      <tr><th>Slot</th><th>Nguồn (nơi sống)</th><th>Ghi chú</th></tr>
+      <tr><td>Tài liệu đã trích</td><td><code>kb_message.citations</code> của lượt <code>answered</code> gần nhất (đúng như <code>anchor_from_rows</code>)</td><td>Có sẵn, không chép.</td></tr>
+      <tr><td>Chủ đề</td><td><code>kb_message.standalone_question</code> / <code>content</code> của lượt đó, trừ span đối tượng / điều kiện / đơn vị</td><td>Có sẵn.</td></tr>
+      <tr><td>Đơn vị</td><td><code>kb_conversation.scope_id</code> (+ <code>kb_message.scope_id</code> của câu trả lời)</td><td>Có sẵn; <code>scope_phase</code> vẫn là writer duy nhất.</td></tr>
+      <tr><td>Đối tượng, điều kiện</td><td>Cột mới <code>kb_message.turn_state JSONB</code> trên dòng assistant, ghi ở <code>emit_done</code> cùng dòng đó</td><td>Span nguyên văn (offset trong câu đã giải) + nhãn slot. Rút bằng từ vựng có sẵn: <code>faq_gate_text.subject_terms</code> / <code>distinct_subjects</code> (<code>knowledge/faq_gate_text.py:248</code>), <code>kb_clarify_terms</code>, <code>kb_scope.match_explicit_scopes</code>. Không danh sách từ theo chủ đề.</td></tr>
+      <tr><td>Con số</td><td>Cùng cột <code>turn_state</code>: số đã qua <code>kb_number_grounding</code> kèm document id / dòng trích dẫn</td><td>Chỉ số đã kiểm; số chưa kiểm không vào trạng thái.</td></tr>
+    </table>
+    <p>Chỉ hai slot không suy lại được từ cột có sẵn mới nằm ở cột mới, nên không có sự thật nào có hai nơi giữ. Migration idempotent trong registry hiện có (<code>ADD COLUMN IF NOT EXISTS</code>, cạnh <code>knowledge_policy_kb_tables.py:221</code>). Dòng cũ không có <code>turn_state</code> ⇒ slot đó rỗng, hành vi như hôm nay (degrade-to-resolvable). <code>turn_state</code> chỉ chứa span của câu đã redact-rồi-restore như <code>standalone_question</code>; quy tắc PII giữ nguyên.</p>
+
+    <h3>D-9 · Mang slot sang và thay slot tất định (Context)</h3>
+    <ul>
+      <li>Lượt mới được rút slot bằng cùng các hàm của D-8. Slot người hỏi nêu ⇒ THAY; slot không nêu ⇒ MANG SANG. Câu giải ra dựng từ span: câu đã giải của lượt trước, thay span của slot đổi bằng span mới — tổng quát hoá đúng cách <code>kb_rewrite_switch.switch_unit_question</code> đang làm cho slot đơn vị.</li>
+      <li>Điều kiện gắn với đối tượng cũ (rút theo cụm danh từ của đối tượng trong câu trước) không bị xoá cũng không được giữ mù khi đối tượng đổi: nó thành "cần kiểm" và đi qua D-10.</li>
+      <li>Câu đủ nghĩa (<code>is_standalone_question</code>) hoặc khác hẳn chủ đề (neo không <code>binds</code>) ⇒ không mang slot, giữ hành vi <code>gated</code> hiện có (chuỗi "câu mới không liên quan").</li>
+      <li>Khi slot không đủ để dựng câu (câu nối tiếp phức tạp), bản viết lại của model (<code>rewrite_question</code>) vẫn là bước diễn đạt, nhưng kết quả của nó phải qua D-10.</li>
+    </ul>
+
+    <h3>D-10 · Kiểm bản viết lại với trạng thái — không hợp ⇒ không xoá (Validation)</h3>
+    <p><code>validate_rewrite</code> nhận thêm <code>state</code> và trả lý do mới <code>rewrite_slot_conflict</code> khi: (a) bản viết lại thiếu span slot mới người hỏi vừa nêu; (b) còn giữ giá trị cũ của slot đã thay; (c) giữ một điều kiện "cần kiểm" mà D-10 xác định là không hợp. Lý do này KHÔNG đưa về câu gốc và KHÔNG xoá chữ; nó chuyển sang quyết định bằng dữ liệu:</p>
+    <ol>
+      <li><strong>Hợp:</strong> trong các tài liệu đã trích (slot tài liệu) có một đoạn chứa cả thuật ngữ đối tượng mới và điều kiện ⇒ giữ điều kiện.</li>
+      <li><strong>Không hợp nhưng chủ đề vẫn bám:</strong> không đoạn nào chứa cả hai, nhưng câu "chủ đề + đối tượng mới" (không điều kiện) vẫn được neo <code>binds</code> vào tài liệu cũ ⇒ bỏ điều kiện đó, giữ chủ đề + tài liệu. Khác lần sửa bị bác (xoá mệnh đề mất chủ đề): ở đây chủ đề là slot riêng, không nằm trong mệnh đề bị bỏ.</li>
+      <li><strong>Không quyết được:</strong> cả hai kiểm đều không có bằng chứng ⇒ hỏi lại (D-12). Khác lần sửa bị bác (hỏi lại vì nghi ngờ trên câu chữ, trúng 7/15 ca đúng): chỉ hỏi lại khi kiểm dữ liệu không ra kết luận, và tỷ lệ hỏi lại trên chuỗi không mơ hồ là một ngưỡng có gate (R-15).</li>
+    </ol>
+    <p>Kiểm "đoạn chứa cả hai" chạy trên chunk của tài liệu đã trích (truy vấn PG có tham số, giới hạn số tài liệu của slot), không gọi model. Có ghi metric <code>agentos_kb_rewrite_slot_total{decision=keep|drop|ask}</code>. <span class="hyp">giả thuyết thiết kế</span>: bước 1–2 có đúng cho ca #2817 hay không do T-12 / T-13 quyết; nếu dữ liệu cho thấy kiểm đồng xuất hiện không đủ, đổi cách ở tầng này (ROOT "Làm lại"), không thêm ngoại lệ.</p>
+
+    <h3>D-11 · Ưu tiên tài liệu đã trích + con số lượt trước (Context / Tool)</h3>
+    <ul>
+      <li>Ưu tiên tài liệu: dùng lại nguyên đường <code>followup.anchor</code> → <code>binds</code> → <code>restrict_to</code> / <code>on_topic</code> (<code>kb_evidence_admit.py:232-243</code>), nay đọc <code>state.document_ids</code>. Không mở cơ chế boost thứ hai. <code>ANCHOR_SCORE_RATIO</code> chưa từng được đo lại sau rerank (ghi chú trong code, <code>kb_followup_topic.py:66-70</code>) ⇒ T-13 đo trên golden mới, rerank bật / tắt, trước khi đổi số.</li>
+      <li>Con số: câu tính toán nối tiếp được cấp <code>state.figures</code> làm đầu vào cho <code>tbl_rate_total</code> / các công cụ bảng hiện có; mỗi số mang theo trích dẫn gốc nên <code>kb_number_grounding</code> kiểm được như số lấy từ đoạn. <code>validate_rewrite</code> đã coi số trong lịch sử là hợp lệ (<code>REASON_NEW_NUMBER</code> so với <code>question + history_text</code>), không đổi.</li>
+    </ul>
+
+    <h3>D-12 · Hỏi lại một câu từ span nguyên văn (Governance)</h3>
+    <p>Dùng lại <code>rewrite_unclear_frame</code> (<code>kb_answer_frames.py:347</code>) và ngân sách hỏi lại hiện có (<code>_ask_back_spent</code>, verdict <code>needs_clarify</code>). Thay câu cố định bằng một mẫu thuộc <code>kb_persona_copy</code> (nơi sở hữu giọng, P5.7) điền span: chủ đề + đối tượng mới (+ điều kiện đang hỏi), kèm tối đa 2 lựa chọn đóng ghi vào <code>kb_message.clarify_options</code> (cột có sẵn): cách hiểu đã mang slot sang, hoặc "hỏi chung cho <em>&lt;đối tượng mới&gt;</em>". Chọn một lựa chọn ⇒ lượt sau dùng câu tương ứng, không gọi model. <code>REWRITE_UNCLEAR_REPLY</code> giữ cho ca không có slot nào (vd câu chỉ có đại từ).</p>
+
+    <h3>D-13 · Gộp các đường hiện có, không mở đường song song</h3>
+    <table>
+      <tr><th>Hiện có</th><th>Sau thay đổi</th></tr>
+      <tr><td><code>kb_followup_topic.anchor</code> / <code>Anchor</code></td><td>Một phép chiếu của <code>ConversationState</code> (slot tài liệu); <code>binds</code> / <code>restrict_to</code> giữ nguyên chữ ký.</td></tr>
+      <tr><td><code>kb_followup_topic.pinned</code> (R-9)</td><td>Giữ: câu lặp lại phát lại câu đã giải; nay phát lại cả trạng thái của lần đầu (cùng dòng <code>kb_message</code>).</td></tr>
+      <tr><td><code>_unit_switch</code> / <code>_local_unit_switch</code> / <code>switch_unit_question</code></td><td>Thành một trường hợp của thay slot (D-9) cho slot đơn vị; một hàm thay slot cho mọi slot, test cũ của đổi đơn vị giữ xanh.</td></tr>
+      <tr><td><code>validate_rewrite</code></td><td>Thêm lý do <code>rewrite_slot_conflict</code> trong cùng hàm; ba lý do cũ không đổi.</td></tr>
+      <tr><td>Cache viết lại Redis</td><td>Khoá vẫn băm lịch sử redact + câu hỏi (trạng thái suy ra từ cùng các dòng); tăng phiên bản khoá trong <code>redis_keys.rewrite_key</code> để không phục vụ kết quả theo luật cũ.</td></tr>
+      <tr><td><code>kb_conversation.scope_id</code></td><td>Vẫn là nguồn duy nhất của slot đơn vị.</td></tr>
+    </table>
+    <p><strong>Boundary contracts:</strong> <code>kb_message.turn_state</code> (writer <code>emit_done</code> ↔ reader <code>state_from_rows</code>); <code>clarify_options</code> mới ↔ FE chat (hiển thị lựa chọn đã có, kiểm cả hai phía); <code>done.data.standalone_question</code> không đổi shape; fixture golden ↔ scorer (khoá <code>chain_id</code>, <code>expect.documents</code>, <code>expect.ambiguous</code>).</p>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện</td><td>—</td><td>—</td><td><span class="ok">OK</span> — dùng pgvector, PyMuPDF, openpyxl đang có. Nếu D-5 cần đọc lưới DOCX, kiểm phiên bản thư viện DOCX đang khoá trong repo bằng Context7 + <code>pip index versions</code> ở T-1 và ghi lại đây.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td colspan="5"><strong>Stage 0 — tái hiện + dữ liệu đo</strong> · exit: file repro có đủ ca + <code>pytest services/tests/test_kb_faq_coverage_fixture.py</code> xanh (PII-clean, schema)</td></tr>
+      <tr><td>T-1</td><td>R-1: tái hiện mọi ca trên CI (đọc chỉ-đọc DB + log worker, chat qua ingress với tài khoản test HR), ghi nguyên văn, nhóm nguyên nhân, chốt H1–H6, cập nhật §Design.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>R-9: viết bộ văn bản synthetic + đơn vị kỳ vọng (<code>services/tests/fixtures/kb_faq_coverage/</code>); agent độc lập viết held-out; test fixture.</td><td>M (2 agent)</td><td>—</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Stage 1 — nền tất định</strong> (song song, không chung file) · exit: <code>scripts/test-eks.sh services/tests -k "faq_coverage or kb_table_tools or kb_golden_score"</code> xanh + <code>ruff check</code></td></tr>
+      <tr><td>T-3</td><td>R-2: <code>faq_coverage.coverage_plan</code> + migration <code>unit_key</code> / <code>kb_document_unit</code> + test.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>R-8: <code>match="range"</code> + parser biên trong <code>table_header.py</code>; lưới DOCX / XLSX nếu T-1 xác nhận H5; test.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>R-10 (đo): <code>intent_group</code> + chấm <code>consistency</code> trong <code>kb_golden_score.py</code> / report.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Stage 2 — sinh theo đơn vị</strong> · exit: test-eks <code>-k "faq_gen or faq_derived or faq_gate or faq_coverage"</code> xanh</td></tr>
+      <tr><td>T-6</td><td>R-3, R-6: vòng lặp đơn vị trong <code>faq_gen</code> / <code>kb_derive</code>, <code>display_seq</code> theo đơn vị, trần theo đơn vị.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>R-4, R-5: gộp đơn vị trùng; sửa <code>select_batch_holds</code> / gate theo nhóm nguyên nhân T-1.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Stage 3 — cảnh báo + màn</strong> · exit: test-eks <code>-k kb_warnings</code> xanh + <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code> xanh</td></tr>
+      <tr><td>T-8</td><td>R-7: <code>faq_coverage_low</code>, metric, API.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>R-12: FE chip / cột / danh sách đơn vị thiếu, i18n, user-guide VN + EN.</td><td>M</td><td>T-8</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Stage 4 — đo thật + review</strong> · exit: các lệnh ở §Verification exit 0; review 0 P0–P1; scan sạch</td></tr>
+      <tr><td>T-10</td><td>R-9, R-10, R-11: deploy CI; chạy golden phủ, golden FAQ, golden KB qua ingress; so với lần trước; sinh lại các văn bản HR đã nêu (theo OQ-3) và ghi số trước / sau.</td><td>M</td><td>T-4..T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Review G8 (reviewer độc lập), quét G9, cập nhật issue + §Tasks.</td><td>M</td><td>T-10</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Ngữ cảnh nhiều lượt (#2817)</strong> — chạy song song với Stage 0–4 ở trên, không chung file trừ <code>kb_golden_score.py</code> (T-5 và T-13 đi tuần tự: T-5 trước).</td></tr>
+      <tr><td colspan="5"><strong>Stage M0 — tái hiện + đo trước</strong> · exit: <code>test -s docs/_handoff/kb-faq-generation-coverage-stage-0-multiturn-repro.md &amp;&amp; grep -c '^### Chuỗi' docs/_handoff/kb-faq-generation-coverage-stage-0-multiturn-repro.md</code> ≥ 3 + <code>bash scripts/test-eks.sh services/tests/test_kb_multiturn_context_fixture.py</code> xanh + một lần chạy baseline lưu ở <code>tmp/kb-golden-runs/multiturn-baseline/</code></td></tr>
+      <tr><td>T-12</td><td>R-13: tái hiện trên CI qua ingress (tài khoản test, đúng image đang chạy); ghi nguyên văn ba chuỗi + 19 câu role-play: câu hỏi, <code>standalone_question</code>, outcome viết lại, <code>verdict</code>, document id trích dẫn, trả lời (đọc chỉ-đọc <code>kb_message</code> + log worker). Chốt H7–H9, sửa D-8..D-12.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>R-16: agent độc lập (chưa đọc <code>kb_rewrite.py</code> / prompt) viết ≥ 30 chuỗi synthetic, sạch PII, đủ 6 loại (đổi đối tượng, đổi đơn vị, hỏi tiếp thời hạn / hồ sơ, tính từ số lượt trước, câu mới không liên quan, mơ hồ thật) + văn bản synthetic đi kèm để nạp KB; ca #2817 chuyển thành chuỗi synthetic cùng dạng. Test fixture (PII, schema). Thêm <code>chain_accuracy</code> / <code>off_topic</code> / <code>ask_back_rate</code> vào <code>kb_golden_score</code> + report. Chạy baseline qua ingress CI TRƯỚC khi đổi code; đo <code>ANCHOR_SCORE_RATIO</code> với rerank bật / tắt.</td><td>M (2 agent)</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Stage M1 — trạng thái + kiểm</strong> · exit: <code>bash scripts/test-eks.sh services/tests -k "kb_conversation_state or kb_rewrite or kb_followup_topic or kb_answer_frames"</code> xanh (so danh sách đỏ với baseline) + <code>bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''</code> + <code>ruff check</code></td></tr>
+      <tr><td>T-14</td><td>R-14, D-8: <code>kb_conversation_state.py</code> (<code>ConversationState</code>, <code>state_from_rows</code>), migration <code>kb_message.turn_state</code>, ghi ở <code>emit_done</code>; <code>anchor</code> đọc từ trạng thái. Test thuần trên dòng transcript giả.</td><td>M</td><td>T-12</td><td>⬜</td></tr>
+      <tr><td>T-15</td><td>R-14, R-15, D-9, D-10, D-12: thay slot tổng quát (gộp <code>switch_unit_question</code>), lý do <code>rewrite_slot_conflict</code>, kiểm đồng xuất hiện trên chunk, mẫu hỏi lại trong <code>kb_persona_copy</code> + <code>clarify_options</code>, metric. Test hồi quy: chuỗi #2817 synthetic đỏ khi gỡ bản sửa; 15 ca viết lại đúng của MR !1187 thành ca phải KHÔNG hỏi lại.</td><td>M</td><td>T-14</td><td>⬜</td></tr>
+      <tr><td>T-16</td><td>R-17, D-11: <code>state.figures</code> → công cụ bảng + <code>kb_number_grounding</code>; ưu tiên tài liệu qua đường neo hiện có. Test công cụ.</td><td>M</td><td>T-14</td><td>⬜</td></tr>
+      <tr><td colspan="5"><strong>Stage M2 — đo thật + review</strong> · exit: các lệnh ở §Verification "Nhiều lượt" exit 0; <code>kb_golden_report --compare</code> baseline ↔ mới lưu trong handoff; review 0 P0–P1; scan sạch</td></tr>
+      <tr><td>T-17</td><td>Deploy CI; chạy lại golden nhiều lượt (T-13), golden KB đơn lượt (không giảm strict), 19 câu role-play; so trước / sau theo nhóm nguyên nhân T-12.</td><td>M</td><td>T-15, T-16</td><td>⬜</td></tr>
+      <tr><td>T-18</td><td>Review G8 độc lập (phần chênh riêng nếu có commit sau review), quét G9, cập nhật #2817 + §Tasks; UI chat có đổi ⇒ cập nhật <code>user-guide.html</code> + <code>agentops-user-guide.html</code>.</td><td>M</td><td>T-17</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-2..R-7: pytest PG-only qua <code>bash scripts/test-eks.sh services/tests -k "faq_coverage or faq_gen or faq_derived or faq_gate or kb_warnings"</code>; migration chạy 2 lần: <code>bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''</code>.</li>
+      <li>R-8: <code>-k "kb_table_tools or kb_table_planner or kb_number_grounding"</code> + ca golden tính toán trên bảng khoảng.</li>
+      <li>R-9: <code>python -m services.runtime.ai.eval.kb_faq_golden_run --out tmp/kb-faq-golden-runs/&lt;ts&gt;/</code> rồi <code>kb_faq_golden_score</code> (gate cũ) và <code>kb_faq_coverage_score</code> (mới) — exit 0.</li>
+      <li>R-10, R-11: <code>kb_golden_run</code> qua ingress CI → <code>kb_golden_score</code> → <code>kb_golden_report --compare &lt;runA&gt; &lt;runB&gt;</code>: strict không giảm, lenient báo riêng, overall và <code>excl_qa_sheet</code>, <code>consistency_rate</code> tăng.</li>
+      <li>R-12: <code>npm run check:fe &amp;&amp; npm run test</code>; E2E trình duyệt trên CI: văn bản phủ thấp hiện ⚠ và danh sách đơn vị thiếu.</li>
+    </ul>
+    <h3>Outcome đo được (G0 inv. 5)</h3>
+    <table>
+      <tr><th>Chỉ số</th><th>Trước</th><th>Mục tiêu</th></tr>
+      <tr><td>Phủ đơn vị — văn bản BHXH HR nêu</td><td>đo ở T-1</td><td>≥ ngưỡng OQ-1, đủ phần hồ sơ của 7 chế độ</td></tr>
+      <tr><td>FAQ / đơn vị — văn bản laptop</td><td>26 FAQ, đơn vị đo ở T-1</td><td>trong khoảng OQ-2</td></tr>
+      <tr><td>Cặp trùng được phục vụ trong 2 văn bản HR nêu</td><td>≥ 2 cặp (HR)</td><td>0</td></tr>
+      <tr><td>Phủ khía cạnh ưu tiên (golden phủ)</td><td>chưa đo</td><td>ngưỡng trong <code>thresholds.yaml</code> sau lần chạy đầu (OQ-5)</td></tr>
+      <tr><td><code>consistency_rate</code> golden KB</td><td>chưa đo (T-5)</td><td>tăng, strict không giảm</td></tr>
+      <tr><td>Ca hoàn tiền laptop 1,5 năm</td><td>sai / không trả lời</td><td>đúng số, có trích dẫn dòng bảng</td></tr>
+    </table>
+
+    <h3>Nhiều lượt (R-13..R-17)</h3>
+    <ul>
+      <li>R-13: file repro T-12 có đủ chuỗi, lỗi nguyên văn, H7–H9 có kết luận.</li>
+      <li>R-14..R-17 (unit / PG): <code>bash scripts/test-eks.sh services/tests -k "kb_conversation_state or kb_rewrite or kb_followup_topic or kb_answer_frames or kb_table_tools or kb_number_grounding"</code>; migration 2 lần bằng <code>test_fresh_db_migrate_pg.py</code>.</li>
+      <li>R-16 (golden qua ingress CI): <code>python -m services.runtime.ai.eval.kb_golden_run … --out tmp/kb-golden-runs/multiturn-&lt;ts&gt;/</code> → <code>kb_golden_score --golden services/tests/fixtures/kb_multiturn_context/conversations.jsonl --run &lt;run_dir&gt;</code> → <code>kb_golden_report --compare tmp/kb-golden-runs/multiturn-baseline &lt;run_dir&gt;</code>. Strict là số chính, lenient báo riêng; overall và <code>excl_qa_sheet</code>. Golden KB đơn lượt chạy lại cùng đợt: strict không giảm.</li>
+      <li>Role-play 19 câu: chạy lại đúng kịch bản 08/12 trên CI, chấm theo thang 1–5 của HR (người chấm theo OQ-10), ghi từng câu trước / sau.</li>
+    </ul>
+    <table>
+      <tr><th>Chỉ số (đề xuất, B chốt ở OQ-10)</th><th>Trước</th><th>Mục tiêu</th></tr>
+      <tr><td><code>chain_accuracy</code> strict — golden nhiều lượt</td><td>baseline T-13</td><td>≥ 90%</td></tr>
+      <tr><td><code>off_topic</code> (trả lời ngoài tài liệu kỳ vọng / dính <code>must_not</code>)</td><td>baseline T-13; ≥ 1 ở role-play</td><td>0</td></tr>
+      <tr><td><code>ask_back_rate</code> trên chuỗi không mơ hồ</td><td>baseline T-13 (MR !1187: 7/15)</td><td>≤ 10%</td></tr>
+      <tr><td>Hỏi lại trên chuỗi mơ hồ thật</td><td>baseline T-13</td><td>100%, câu hỏi lại chứa span nguyên văn</td></tr>
+      <tr><td>Chuỗi "tính từ số lượt trước"</td><td>không hỗ trợ</td><td>đúng số, mỗi số có trích dẫn</td></tr>
+      <tr><td>Role-play 19 câu HR</td><td>đo lại ở T-12</td><td>≥ 4,5 / 5</td></tr>
+      <tr><td>Strict golden KB đơn lượt</td><td>lần chạy gần nhất</td><td>không giảm</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Cảnh báo "ít FAQ" đo theo phủ đơn vị nội dung (đề xuất) thay cho số trang — HR có đồng ý? Ngưỡng ban đầu cho phòng HR (đề xuất 0.8)?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Trần số FAQ mỗi đơn vị (đề xuất: tối đa 1 FAQ mỗi khía cạnh, tối đa 3 mỗi đơn vị). Văn bản laptop 26 FAQ: HR thấy thừa vì trùng / ý phụ, hay vì tổng số? Có cần trần theo văn bản?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Sau khi triển khai, sinh lại FAQ cho văn bản nào (chỉ 2 văn bản HR nêu / mọi văn bản HR / mọi tenant)? FAQ AI đã duyệt mà khác bộ mới thì xử lý thế nào (giữ, đưa vào chờ duyệt lại)? Trần số đơn vị mỗi văn bản (thay cho 40 mục)?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Có bật cache ngữ nghĩa (<code>AGENTOS_ANSWER_CACHE_SEMANTIC_ENABLED</code>) cho tenant HR nếu golden cho thấy tăng nhất quán mà không giảm strict?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Ngưỡng gate của golden phủ (phủ đơn vị, phủ khía cạnh ưu tiên, trùng): đặt sau lần chạy đầu trên CI, B ký?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>"Đi theo thứ tự văn bản" chỉ là thứ tự hiển thị / đánh số FAQ (F001…) theo đơn vị, hay HR cần mã FAQ đổi theo? Mã hiện có không đổi khi sinh lại là đề xuất.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Câu hỏi lại (D-12): mẫu đề xuất "Anh chị hỏi về <em>&lt;chủ đề&gt;</em> cho <em>&lt;đối tượng mới&gt;</em> phải không?" + 2 lựa chọn (cách hiểu mang sang / hỏi chung cho đối tượng mới). HR có muốn câu khác, hay số lựa chọn khác?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Có mang trạng thái sang hội thoại MỚI của cùng người không? Đề xuất: không — mỗi hội thoại một trạng thái; đơn vị vẫn lấy từ tài khoản như hôm nay.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Trạng thái nhìn bao nhiêu lượt? Đề xuất: chỉ lượt <code>answered</code> gần nhất làm trạng thái (như neo hiện tại); model viết lại vẫn thấy <code>HISTORY_WINDOW</code> = 6 dòng.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Ngưỡng nhiều lượt ở §Verification (≥ 90% chuỗi strict, 0 lạc đề, hỏi lại ≤ 10% chuỗi không mơ hồ, role-play ≥ 4,5/5) — B ký? Ai chấm role-play (HR hay đội KB, mấy người)?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Phản hồi HR: <code>Feedback-Chatbot-HR.html</code> mục 4.1, 4.3, 4.4 (ngoài repo). MR !1157 (chuẩn hoá câu không dấu).</li>
+      <li><code>docs/specs/kb-faq-admin-restore.html</code> (R-1 golden FAQ, R-4 lọc trùng cùng văn bản, R-16 sinh theo khía cạnh); <code>docs/specs/kb-doc-faq-lifecycle.html</code> (M1–M9, cảnh báo, chuỗi duyệt); <code>docs/specs/kb-learning-loop.html</code> (R-10 đọc bảng).</li>
+      <li>ADR: <code>docs/roadmap/decisions/0055-kb-multisource-ingest-derived-knowledge.md</code>, <code>0048-answer-cascade-system1-system2.md</code>, <code>0050-grounded-answer-validation-abstain.md</code>, <code>0084-kb-derive-sonnet-exception.md</code>, <code>0076-kb-table-knowledge-layer.md</code>, <code>0080-kb-table-planner-in-cascade.md</code> (công cụ bảng trong lượt trả lời).</li>
+      <li>Nhiều lượt: issue #2817, MR !1187 (đã đóng — hai cách sửa bị bác); spec <code>kb-quality-wave-2</code> (không còn trong <code>docs/specs/</code>; được dẫn từ <code>docs/specs/kb-v2-port.html</code> và docstring <code>kb_followup_topic.py</code>: R-4 neo chủ đề, R-9 phát lại câu đã giải, R-29 viết lại câu nối tiếp).</li>
+      <li>Rules: G0, G3, G4.3, G7, P1.1, P5, P6.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa review</h3>
+    <p>Chưa có.</p>
+    <h3>Pass 2 — 2026-12-08</h3>
+    <p>Thêm phần ngữ cảnh nhiều lượt (#2817). Chưa có reviewer độc lập. Tự kiểm: mọi symbol / dòng nêu trong §Context "Hội thoại nhiều lượt" và D-8..D-13 đã grep trên <code>origin/ci</code> @ <code>1b2ef7be</code>; tên mới được ghi rõ là mới (<code>kb_conversation_state.py</code>, <code>ConversationState</code>, <code>state_from_rows</code>, <code>kb_message.turn_state</code>, <code>rewrite_slot_conflict</code>, <code>agentos_kb_rewrite_slot_total</code>, <code>chain_accuracy</code> / <code>off_topic</code> / <code>ask_back_rate</code>, fixture <code>kb_multiturn_context</code>). Chưa kiểm: bằng chứng role-play 08/12 mới là ghi chép của người test, chưa có dòng <code>kb_message</code> nguyên văn (T-12); D-10 bước 1–2 là giả thuyết thiết kế.</p>
+  </section>
+
+</div>
+</body>
+</html>
