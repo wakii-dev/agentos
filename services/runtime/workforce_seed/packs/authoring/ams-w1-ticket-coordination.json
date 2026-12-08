@@ -1,5 +1,8 @@
 {
   "_comment": [
+    "#2757 (SR-09.1 Phân quyền IAM, spec ams-sr-09-1 Stage 1 lane B, theo sheet AMS bước 2.1): W1-01 1.104.5 (trên ci 1.104.3) — ba bảng đổi, chỉ dữ liệu, không đổi bước nào. ams_required_fields 1.17.2 (trên ci 1.17.1) bỏ bốn dòng cũ của SR-09.1 (target_user, requested_role, approval_confirmation, requested_scope: pattern rỗng, chỉ khớp khi bộ trích điền sẵn) và thêm năm dòng theo sheet, đòi đủ cả năm: system (link http/https HOẶC ảnh; một dòng không diễn đạt được «chữ HOẶC ảnh đính kèm» vì skill kiểm chỉ đọc ảnh ở dòng source image_attachment và các dòng cùng use case đòi đủ, nên dòng này đọc chữ: URL, tên tệp ảnh chèn trong mô tả, hoặc nhắc tới ảnh / clip), inside_code (mã Inside 4–6 chữ số đi sau nhãn inside / user / nv / nhân viên / mã nv, để không nhầm mã chức danh), email (đuôi @fpt.com), job_title (chức danh kèm mã 5 số hoặc «chức danh: …»), purpose (có từ nêu mục đích / lý do). ams_use_case_keywords 1.40.3 (trên ci 1.40.1) viết lại bốn dòng SR-09.1 theo chữ không dấu (phân quyền, check / kiểm tra quyền, IAM; mẫu viết dạng lớp ký tự [aâ] để khớp cả ticket có dấu lẫn không dấu vì skill chỉ gập dấu khi cả ticket không dấu). ams_use_case_fields 1.45.0 (trên ci 1.44.0) thêm ba dòng SR-09.1 (TADS PL2.1 / TADS-2521, FADS PL8. Hệ thống khác / FADS-815, VADS Vaccine / VADS-604; assignee = monitor, monitor_only true như SR-04.2: lượt quét đầu chỉ gắn Monitor, PL / Epic / Assignee ghi một lần lúc kết luận). ams_use_case_routes không đổi. W1-02 1.62.1 (trên ci 1.62.0): chỉ nâng version vì W1-02 đọc ba bảng PL. Bảng PL 8.ICT: ams_assignee_by_pl 1.7.0 (trên ci 1.6.0), ams_pl_tenant 1.2.0, ams_pl_chain 1.2.0 (trên ci 1.1.0), thêm dòng FADS · «8.ICT - Hệ thống khác» (assignee rỗng).",
+    "#2583 bổ sung OQ-9 (owner 08/12): W1-01 1.104.3 — keywords 1.40.1 ở finished pack (5 luật SR-12.1 thêm none_of «nộp tiền»; vé nộp-tiền rơi về AMS chọn). Overlay chỉ nâng version.",
+    "#2583 review !1163 (spec ams-w1-01-keyword-fix nháp 7c, ghép ci #2806+#2814): W1-01 1.104.2 — ams_use_case_keywords 1.40.0 ở finished pack (spec siết + review fixes trên bảng 1.39.0 của ci; giữ dòng SR-18.1 «gỡ…khỏi» của #2806 và INC-02.3 product_ref của #2814). Overlay chỉ nâng version.",
     "#2814 (FADS-53270, spec ams-inc-02-3-aegis AD-34): W1-01 1.104.1 — ams_required_fields 1.17.1 ở finished pack (INC-02.3 product_ref nhận link có ?sku= và «sku <số>» ở bất kỳ đâu). Overlay chỉ nâng version.",
     "#2746 (2026-12-08, góp ý E2E VADS-35211): W1-02 1.62.0 — thêm đầu vào handoff_only boolean skip_chain (mặc định false) ở finished pack để bỏ ghi trường Chuỗi (customfield_11408) riêng cho SR-01.2. Overlay chỉ nâng version.",
     "#2806 (2026-12-08, AMS VADS-35223 «Gỡ <mã TCQG> ra khỏi LCV004675385» route nhầm SR-17.1): ams_use_case_keywords 1.39.0 (trên ci 1.38.0), ams_required_fields 1.16.0 (dòng SR-18.1 · lcv_code nhận cả «LCV<số>», LCV = mã LC Vaccine) — dòng VADS · SR-18.1 «gỡ [mã] [TCQG] <15 số> (ra) khỏi» không còn đòi mã LP đi sau. W1-01 1.103.0 (trên ci 1.102.0) chỉ để đọc bảng mới.",
@@ -1573,7 +1576,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.104.1",
+      "version": "1.104.5",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2031,7 +2034,7 @@
         }
       },
       "status": "published",
-      "version": "1.62.0"
+      "version": "1.62.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [

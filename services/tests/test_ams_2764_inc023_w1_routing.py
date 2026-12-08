@@ -64,11 +64,14 @@ def test_the_neighbours_keep_their_route():
         assert _w1_01_route(text, rules) == _w1_01_route(text, before) == want, text
 
 
-def test_the_low_rows_were_changed_together_by_2803():
-    """#2764 kept SR-17.1 «shop» and INC-02.1 «FPTShop» (changing one alone routes tied tickets wrong); #2803
-    changes both in the same table version (test_ams_2803_w1_no_brand_tie.py)."""
+def test_the_low_rows_stay_blocked_per_spec():
+    """#2764 kept SR-17.1 «shop» and INC-02.1 «FPTShop» tied at 0.25 (changing one alone routes tied tickets
+    wrong); #2583 (keywords 1.39.0, spec OQ-1/D-1a after review !1163) blocks both instead — «shop» now
+    needs a khu-vực context word (w 0.5) and «FPTShop» only counts in the «Web/App FPT Shop» form, so the
+    reported ticket still ties (AMS picks) instead of sliding to INC-02.1."""
     rules = _rules()
-    assert {"use_case": "SR-17.1", "all_of": ["(?i)(?<![a-z0-9])shop"], "none_of": [], "weight": 0.25,
-            "project": ""} in rules
-    assert any(r["use_case"] == "INC-02.1" and r["all_of"][0] == "(?i)Web/App\\ FPTShop|\\bFPTShop\\b"
-               and len(r["all_of"]) == 2 for r in rules)
+    assert {"use_case": "SR-17.1", "all_of": ["(?i)shop",
+            "(?i)(khu\\s+vực|tỉnh\\s+thành|ASM|RSM|phụ\\s+trách|vùng\\s+miền|DSMS)"],
+            "none_of": [], "weight": 0.5, "project": ""} in rules
+    assert {"use_case": "INC-02.1", "all_of": ["(?i)Web[/\\s-]?App\\s+FPT\\s*Shop\\b"],
+            "none_of": [], "weight": 0.25, "project": "FADS"} in rules

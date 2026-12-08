@@ -219,3 +219,19 @@ def test_each_pipeline_file_refuses_to_run_in_the_other_channels_job(channel: st
         if "withCredentials" in stage:
             assert stage.index("assertReleaseBranch()") < stage.index("withCredentials"), stage[:60]
 
+
+
+# #2828: every App Center job also registers the same file for the ICT app of its channel (fixed, not a parameter).
+ICT_APP_ID = {"ci": "3a256610-acb1-5f3f-14d0-2a0551250b99", "prod": "3a256611-d787-d4ba-27d0-0e38b1381363"}
+
+
+@pytest.mark.parametrize("channel", ["ci", "prod"])
+@pytest.mark.parametrize("suffix", ["", "-ios", "-android", "-windows"])
+def test_each_job_passes_the_ict_app_id_of_its_channel(channel: str, suffix: str) -> None:
+    # Red if a job drops the ICT AppId, sends the other channel's, or makes it a parameter.
+    c = _code(f"cowork-release-{channel}{suffix}.Jenkinsfile")
+    other = ICT_APP_ID["prod" if channel == "ci" else "ci"]
+    assert c.count(f"'COWORK_APPCENTER_EXTRA_APP_IDS={ICT_APP_ID[channel]}'") == 1 and other not in c
+    main = c.index("'COWORK_APPCENTER_APP_ID=")
+    assert 0 < c.index("COWORK_APPCENTER_EXTRA_APP_IDS") - main < 200, "in the same env list as the main AppId"
+    assert not re.search(r"name:\s*'COWORK_APPCENTER_EXTRA_APP_IDS'", c)

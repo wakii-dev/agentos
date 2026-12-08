@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
     "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack.",
     "SR-10.1 1.21.0 (spec mcp-aegis-jira-confluence R-25, #1994): an account synced from LDAP exists on Confluence before its first login (s02f found) but Confluence user search does not find it, so AMS cannot grant it. s02h_confluence_find_user (aegis confluence_find_user, CQL type=user, read on the owner's connection like s02f/s02g) runs when space_key is set; every Confluence account test is now (s02f found AND s02h size). size 0 ⇒ the Confluence part is left out with its own reason + recheck; Jira is untouched. The Tailieu read moves from s02h to s02i (generator order: SR-10.1#2 tools). Pack hand-edited to match the generator (template workbook not available).",
@@ -18,6 +19,7 @@
   ],
   "pack": {
     "_comment": [
+      "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
       "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
       "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "1.0.0 = SR-09.1 only (unchanged, byte-identical in 1.1.0). 1.1.0 (factory Stage 3) adds INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 — every system step maps since Wave L (library-epayment/uservices/dsms/doc-library/outside/mrp, jira-confluence 1.3.0).",
@@ -290,7 +292,15 @@
           }
         ]
       }
-    ]
+    ],
+    "tenant_params": {
+      "fptshop": {
+        "ams_projects": "FADS"
+      },
+      "long_chau": {
+        "ams_projects": "TADS, VADS, LADS, ADS247"
+      }
+    }
   },
   "workflows": {
     "wf_ams_inc_17_1": {
@@ -2496,97 +2506,7 @@
       ]
     },
     "wf_ams_sr_09_1": {
-      "data_classes": [
-        "user_account",
-        "access_rights"
-      ],
-      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "max_length": 128,
-          "name": "username"
-        },
-        {
-          "advanced": false,
-          "label": "Vai trò IAM cần cấp",
-          "max_length": 128,
-          "name": "role"
-        },
-        {
-          "advanced": false,
-          "label": "Phạm vi cấp quyền",
-          "max_length": 256,
-          "name": "scope",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "phân quyền IAM cho user mới",
-          "cấp role trên IAM cho nhân viên",
-          "xin thêm permission IAM cho tài khoản của em",
-          "user cần được cấp quyền trên hệ thống IAM",
-          "nhờ AMS add role IAM giúp em",
-          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
-          "cập nhật role và permission trên IAM cho user",
-          "mở quyền IAM cho bạn mới vào team",
-          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
-          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
-        ],
-        "negative_examples": [
-          "phân quyền Confluence space cho user mới",
-          "cấp quyền project Jira cho nhân viên mới",
-          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
-          "ePayment không tìm thấy manager phê duyệt",
-          "xuất data chuỗi ICT theo template excel"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_get_user_permissions": {
-          "params": {
-            "username": "${username}"
-          }
-        },
-        "s02_approval": {
-          "approver_role": "ams.approver"
-        },
-        "s03_human_task": {
-          "approver_role": "platform.admin",
-          "degrade_when_skipped": {
-            "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
-          },
-          "guard": "True"
-        },
-        "s04_grant_permission": {
-          "params": {
-            "role": "${role}",
-            "scope": "${scope}",
-            "username": "${username}"
-          }
-        },
-        "s05a_jira_add_comment": {
-          "params": {
-            "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s05b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.1.7"
+      "deploy": false
     },
     "wf_ams_sr_10_1": {
       "status": "published",
@@ -4521,5 +4441,9 @@
         }
       }
     }
-  }
+  },
+  "include_workflows": [
+    "wf_ams_sr_09_1",
+    "wf_ams_sr_09_1_remind"
+  ]
 }

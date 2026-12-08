@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
     "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "1.0.0 = SR-09.1 only (unchanged, byte-identical in 1.1.0). 1.1.0 (factory Stage 3) adds INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 — every system step maps since Wave L (library-epayment/uservices/dsms/doc-library/outside/mrp, jira-confluence 1.3.0).",
@@ -68,6 +69,11 @@
         "long_chau"
       ],
       "wf_ams_sr_09_1": [
+        "fptshop",
+        "long_chau"
+      ],
+      "wf_ams_sr_09_1_remind": [
+        "fptshop",
         "long_chau"
       ],
       "wf_ams_sr_12_1": [
@@ -76,6 +82,14 @@
       "wf_ams_sr_17_1": [
         "long_chau"
       ]
+    },
+    "tenant_params": {
+      "fptshop": {
+        "ams_projects": "FADS"
+      },
+      "long_chau": {
+        "ams_projects": "TADS, VADS, LADS, ADS247"
+      }
     }
   },
   "intent_labels": [
@@ -83,6 +97,7 @@
     "workflow:wf_ams_inc_17_2",
     "workflow:wf_ams_sr_05_1",
     "workflow:wf_ams_sr_09_1",
+    "workflow:wf_ams_sr_09_1_remind",
     "workflow:wf_ams_sr_10_1",
     "workflow:wf_ams_sr_12_1",
     "workflow:wf_ams_sr_17_1"
@@ -178,13 +193,26 @@
     },
     {
       "allow_tools": [
-        "get_user_permissions",
-        "grant_permission"
+        "listIamApplications",
+        "listIamRoles"
       ],
-      "delegation_level": "L3",
-      "display_name": "IAM (phân quyền)",
-      "server_key": "iam",
-      "token_strategy": "skill_owner_secret"
+      "base_url": "http://mcp-mock-iam-catalog.agentos.svc.cluster.local:8000/mcp/iam-catalog",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — IAM: ứng dụng và role",
+      "server_key": "iam-catalog",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "findIamUserAccess"
+      ],
+      "base_url": "http://mcp-mock-iam-user-access.agentos.svc.cluster.local:8000/mcp/iam-user-access",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — IAM: role của người dùng",
+      "server_key": "iam-user-access",
+      "token_strategy": "user",
+      "transport": "aegis"
     },
     {
       "allow_tools": [
@@ -192,7 +220,8 @@
         "jira_get_project_role",
         "jira_get_user_access",
         "jira_list_groups",
-        "jira_list_project_roles"
+        "jira_list_project_roles",
+        "jira_search"
       ],
       "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
       "credential_headers": [
@@ -4171,20 +4200,70 @@
       "version": "1.9.5"
     },
     {
+      "id": "wf_ams_sr_09_1",
+      "version": "2.0.0",
+      "status": "published",
+      "domain": "ams",
+      "name": "SR-09.1 - Phân quyền IAM",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "kind": "ticket",
+          "interval_s": 180,
+          "server": "jira",
+          "tool": "jira_search",
+          "query": "project in (${tenant.ams_projects}) AND labels = \"ams-sr-09-1-awaiting-project\" AND status = \"1. Confirm\" ORDER BY updated ASC"
+        }
+      ],
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
       "data_classes": [
         "user_account",
-        "access_rights"
+        "access_rights",
+        "ticket"
       ],
-      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "data_purpose": "Đọc ticket phân quyền IAM và đọc role hiện tại của đúng người được nêu (tìm theo mã Inside) trên ứng dụng IAM mà ticket nói tới, bằng tài khoản của Monitor; đọc lại sau khi AMS cấp tay để xác minh. Không ghi IAM. Không đưa mail, tên đăng nhập hay chức danh vào mô hình, log hay ảnh bằng chứng (tối thiểu hoá, Nghị định 13/2023).",
+      "description": "Phân quyền IAM theo sheet AMS v02 (spec ams-sr-09-1): bước 2.2 đọc role hiện tại trên IAM (SSO của Monitor), 2.3 kiểm confirm của PIC theo bảng owner (không có thì phiếu AMS), 2.4 comment nhờ requester lấy confirm, 5.1 chuyển dự án cập nhật tài liệu, 6.1 phiếu AMS cấp tay rồi đọc lại, bước 8 báo requester.",
+      "intent": {
+        "examples": [
+          "phân quyền IAM cho user mới",
+          "cấp role trên IAM cho nhân viên",
+          "xin thêm permission IAM cho tài khoản của em",
+          "user cần được cấp quyền trên hệ thống IAM",
+          "nhờ AMS add role IAM giúp em",
+          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
+          "cập nhật role và permission trên IAM cho user",
+          "mở quyền IAM cho bạn mới vào team",
+          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
+          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
+        ],
+        "negative_examples": [
+          "phân quyền Confluence space cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "ePayment không tìm thấy manager phê duyệt",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
       "definition": {
         "domain": "ams",
         "inputs": [
+          {
+            "advanced": true,
+            "label": "Ticket Jira (bộ quét ticket đưa vào)",
+            "name": "ticket",
+            "required": false,
+            "type": "object",
+            "note": "Một ticket do bộ quét Jira đưa vào (nhãn chờ dự án): quy trình lấy mã ticket từ đây."
+          },
           {
             "advanced": false,
             "label": "Mã ticket Jira",
             "name": "issue_key",
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
-            "required": true,
+            "required": false,
             "type": "string",
             "x-agentos-derive": {
               "from_url": {
@@ -4199,7 +4278,7 @@
           {
             "label": "Project Jira",
             "name": "project_key",
-            "required": true,
+            "required": false,
             "type": "string",
             "x-agentos-derive": {
               "from_slot": {
@@ -4211,7 +4290,7 @@
           {
             "label": "Loại ticket",
             "name": "issue_type",
-            "required": true,
+            "required": false,
             "type": "string",
             "x-agentos-derive": {
               "from_tool": [
@@ -4225,30 +4304,6 @@
                 }
               ]
             }
-          },
-          {
-            "advanced": false,
-            "label": "Tài khoản cần phân quyền",
-            "max_length": 128,
-            "name": "username",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "advanced": false,
-            "label": "Vai trò IAM cần cấp",
-            "max_length": 128,
-            "name": "role",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "advanced": false,
-            "label": "Phạm vi cấp quyền",
-            "max_length": 256,
-            "name": "scope",
-            "required": true,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -4316,8 +4371,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4325,8 +4380,26 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "SĐT khách hàng",
-            "name": "customer_phone",
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4369,10 +4442,12 @@
           },
           {
             "advanced": true,
+            "handoff_carried": true,
             "handoff_only": true,
-            "label": "Mã KH đúng (nhận mã TCQG)",
+            "label": "Mã khách hàng (nhập khi chạy)",
+            "max_length": 64,
             "name": "customer_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng: mã LCV và mã TCQG đọc từ ticket theo mẫu của cổng ams_required_fields.",
             "required": false,
             "type": "string"
           },
@@ -4390,33 +4465,6 @@
             "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Ngày nhận tin (YYYY-MM-DD)",
-            "name": "message_date",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Kênh nhận tin",
-            "name": "channel",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Nội dung tin",
-            "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4450,6 +4498,7 @@
           },
           {
             "advanced": true,
+            "handoff_carried": true,
             "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
@@ -4591,152 +4640,2076 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Ứng dụng IAM (AMS chọn trên phiếu khi ticket chưa rõ)",
+            "name": "iam_application",
+            "required": false,
+            "type": "string",
+            "max_length": 64,
+            "note": "Chỉ dùng khi tên hệ thống trên ticket không khớp đúng một ứng dụng IAM: AMS chọn trên phiếu.",
+            "x-agentos-options-from": {
+              "server": "iam-catalog",
+              "tool": "listIamApplications",
+              "items": "/items",
+              "value": "applicationTenantId",
+              "label": "application",
+              "label_fields": [
+                "application",
+                "tenant"
+              ]
+            }
+          },
+          {
+            "advanced": false,
+            "label": "Người confirm",
+            "name": "confirmers",
+            "required": false,
+            "type": "string",
+            "max_length": 256,
+            "note": "Tên đăng nhập người cần confirm (trưởng bộ phận hoặc owner hệ thống), cách nhau bằng dấu phẩy. Điền sẵn theo bảng owner; AMS sửa hoặc thêm trên phiếu «Cần confirm của»."
+          },
+          {
+            "advanced": false,
+            "label": "Role đã cấp",
+            "name": "granted_roles",
+            "required": false,
+            "type": "string",
+            "max_length": 256,
+            "note": "Role AMS đã cấp trên IAM cho người cần quyền (chọn trên phiếu cấp quyền)."
           }
         ],
+        "mcp_server_strategies": {
+          "iam-catalog": "item_actor_sso",
+          "iam-user-access": "item_actor_sso",
+          "jira-requester-read": "skill_owner_secret"
+        },
         "name": "SR-09.1 - Phân quyền IAM",
+        "result_steps": [
+          {
+            "step": "s05a_outcome",
+            "headline": "outcome",
+            "columns": [
+              "outcome"
+            ],
+            "columns_only": true,
+            "labels": {
+              "outcome": "Kết luận"
+            },
+            "value_labels": {
+              "outcome": {
+                "has_role": "Đã có role: báo requester kiểm tra lại",
+                "to_project": "Đã có confirm: chuyển dự án cập nhật tài liệu",
+                "ask_requester": "Chưa có confirm: nhờ requester lấy confirm",
+                "waiting": "Chờ dự án trả lời",
+                "granted": "Đã cấp và đọc lại thấy role",
+                "not_granted": "Đọc lại chưa thấy đủ role",
+                "cannot_check": "Chưa kiểm tra được trên IAM",
+                "unresolved": "Phiếu confirm chưa đủ thông tin"
+              }
+            }
+          },
+          {
+            "step": "s05d_ticket_text",
+            "columns": [
+              "ticket_note"
+            ],
+            "labels": {
+              "ticket_note": "Ghi chú lên ticket"
+            }
+          }
+        ],
         "steps": [
           {
+            "id": "s00_entry",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#0",
             "depends_on": [],
-            "id": "s01_get_user_permissions",
+            "title": "Mã ticket của lượt: bàn giao hoặc chat đưa issue_key, bộ quét ticket đưa cả ticket",
+            "inputs": {
+              "rows": [
+                {
+                  "issue_key_in": "${issue_key || ''}",
+                  "ticket_key": "${ticket.key || ''}"
+                }
+              ]
+            },
             "params": {
-              "username": "${username}"
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "key",
+                  "expr": "cell_text(col['issue_key_in']) or cell_text(col['ticket_key'])"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00a_jira_get_issue",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00_entry"
+            ],
+            "params": {
+              "issue_key": "${s00_entry.rows_derived.0.key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_iam_get_user_permissions",
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#0",
+            "title": "Đọc ticket Jira: mô tả, comment, đính kèm, nhãn, Monitor (Bước 2.1 đã do W1-01 kiểm)"
+          },
+          {
+            "id": "s00v_requester_version",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "skill_ref": {
+              "skill_id": "ams_requester_version",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#0",
+            "title": "Phiên bản nội dung ticket cho bàn giao (không tính comment và ảnh AgentOS tự ghi)",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "created": "${s00a_jira_get_issue.created || ''}",
+                  "description": "${s00a_jira_get_issue.description || ''}",
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "reopen_cfg": "${table.ams_reopen_statuses}",
+                  "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                  "status": "${s00a_jira_get_issue.status || ''}",
+                  "summary": "${s00a_jira_get_issue.summary || ''}",
+                  "updated": "${s00a_jira_get_issue.updated || ''}"
+                }
+              ]
+            },
+            "params": {
+              "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+              "mode": "content"
+            }
+          },
+          {
+            "id": "s00b_ticket_facts",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#0",
+            "title": "Dữ kiện từ ticket: mã Inside, hệ thống và người confirm theo bảng owner, comment AgentOS, comment của dự án, ảnh mới",
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "labels": "${s00a_jira_get_issue.labels?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
+                  "owners": "${table.ams_system_owners}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "rules": "${table.ams_required_fields}",
+                  "status": "${s00a_jira_get_issue.status?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                  "iam_in": "${iam_application || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "cm0",
+                  "expr": "[{'i': i, 'u': cell_text(map_value('author_name', c, '')), 'a': cell_text(map_value('author', c, '')), 'body': cell_text(map_value('body', c, '')), 'f': fold_text(cell_text(map_value('body', c, ''))), 'created': cell_text(map_value('created', c, ''))} for i, c in enumerate(col['comments'] or []) if c]"
+                },
+                {
+                  "as": "cm",
+                  "expr": "[{'i': x['i'], 'u': x['u'], 'a': x['a'], 'body': x['body'], 'f': x['f'], 'created': x['created'], 'ask': 1 if regex_match(x['f'], 'lay confirm cua truong bo phan hoac owner') else 0, 'rem': 1 if regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha') and not regex_match(x['f'], 'truong bo phan') else 0, 'note': 1 if regex_match(x['f'], 'phan quyen iam: da co confirm, chuyen du an') else 0, 'bot': 1 if regex_match(x['f'], 'lay confirm cua truong bo phan hoac owner|phan quyen iam: da co confirm, chuyen du an|em da ho tro phan quyen|da nhac 3 lan') or (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha')) else 0} for x in col['cm0']]"
+                },
+                {
+                  "as": "project",
+                  "expr": "regex_extract(cell_text(col['key']), '^([A-Z][A-Z0-9_]*)-', 1) or ''"
+                },
+                {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else 0"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if regex_match(cell_text(col['monitor_email']), '^[^@\\\\s]+@[^@\\\\s]+$') and regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else 0"
+                },
+                {
+                  "as": "req_text",
+                  "expr": "fold_text(join_text([cell_text(col['summary']), cell_text(col['description'])] + [x['body'] for x in col['cm'] if x['bot'] == 0 and x['u'] != '' and x['u'] == cell_text(col['reporter_name'])], '\\n'))[:10000]"
+                },
+                {
+                  "as": "inside_pattern",
+                  "expr": "cell_text(map_value('inside_code', {cell_text(map_value('field', r, '')): cell_text(map_value('pattern', r, '')) for r in (col['rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'SR-09.1'}, ''))"
+                },
+                {
+                  "as": "inside_all",
+                  "expr": "[regex_extract(m, '([0-9]{4,6})(?![0-9])', 1) for m in regex_findall(col['req_text'], col['inside_pattern'])] if col['inside_pattern'] else []"
+                },
+                {
+                  "as": "inside_codes",
+                  "expr": "[c for i, c in enumerate(col['inside_all']) if c != '' and c not in col['inside_all'][:i]]"
+                },
+                {
+                  "as": "inside_code",
+                  "expr": "col['inside_codes'][0] if len(col['inside_codes']) == 1 else ''"
+                },
+                {
+                  "as": "titles_all",
+                  "expr": "[regex_extract(m, '([0-9]{5})(?![0-9])', 1) for m in regex_findall(col['req_text'], 'chuc\\\\s*danh[^0-9\\\\n]{0,24}[0-9]{5}(?![0-9])')]"
+                },
+                {
+                  "as": "titles",
+                  "expr": "[c for i, c in enumerate(col['titles_all']) if c not in col['titles_all'][:i]]"
+                },
+                {
+                  "as": "title_text",
+                  "expr": "('chức danh ' + join_text(col['titles'], ', ')) if len(col['titles']) > 0 else 'chức danh theo ticket'"
+                },
+                {
+                  "as": "owner_hits",
+                  "expr": "[r for r in (col['owners'] or []) if r and map_value('active', r, True) not in [False, 0, 'false', '0'] and cell_text(map_value('project', r, '')) == col['project'] and cell_text(map_value('match', r, '')) != '' and regex_match(col['req_text'], cell_text(map_value('match', r, '')))]"
+                },
+                {
+                  "as": "owner_systems",
+                  "expr": "[s for i, s in enumerate([cell_text(map_value('system', r, '')) for r in col['owner_hits']]) if s not in [cell_text(map_value('system', q, '')) for q in col['owner_hits']][:i]]"
+                },
+                {
+                  "as": "owner_rows",
+                  "expr": "[r for r in col['owner_hits'] if cell_text(map_value('system', r, '')) == col['owner_systems'][0]] if len(col['owner_systems']) == 1 else []"
+                },
+                {
+                  "as": "in_table",
+                  "expr": "1 if len(col['owner_rows']) > 0 else 0"
+                },
+                {
+                  "as": "system_name",
+                  "expr": "col['owner_systems'][0] if col['in_table'] == 1 else ''"
+                },
+                {
+                  "as": "owner_match",
+                  "expr": "cell_text(map_value('match', col['owner_rows'][0], '')) if col['in_table'] == 1 else ''"
+                },
+                {
+                  "as": "pics",
+                  "expr": "[cell_text(map_value('pic', r, '')) for r in col['owner_rows'] if cell_text(map_value('pic', r, '')) != '']"
+                },
+                {
+                  "as": "pic_line",
+                  "expr": "join_text(col['pics'], ', ')"
+                },
+                {
+                  "as": "doc_link",
+                  "expr": "first_text([cell_text(map_value('doc_link', r, '')) for r in col['owner_rows'] if cell_text(map_value('doc_link', r, '')) != ''])"
+                },
+                {
+                  "as": "ask_idx",
+                  "expr": "max([x['i'] for x in col['cm'] if x['ask'] == 1] + [-1])"
+                },
+                {
+                  "as": "ask_created",
+                  "expr": "first_text([x['created'] for x in col['cm'] if x['i'] == col['ask_idx']])"
+                },
+                {
+                  "as": "ask_names",
+                  "expr": "[n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(text_replace(regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner (.*?) confirm giúp em nha', 1) or '', ' và ', ','), ';', ','), '/', ','), ',')] if n != '']"
+                },
+                {
+                  "as": "note_idx",
+                  "expr": "min([x['i'] for x in col['cm'] if x['note'] == 1] + [100000])"
+                },
+                {
+                  "as": "conclusion_exists",
+                  "expr": "1 if col['note_idx'] < 100000 else 0"
+                },
+                {
+                  "as": "note_body",
+                  "expr": "first_text([x['body'] for x in col['cm'] if x['i'] == col['note_idx']])"
+                },
+                {
+                  "as": "note_confirmers",
+                  "expr": "regex_extract(col['note_body'], 'Người confirm: ([^\\\\n]*?)[.]?(\\\\n|$)', 1) or ''"
+                },
+                {
+                  "as": "project_hits",
+                  "expr": "[x for x in col['cm'] if col['conclusion_exists'] == 1 and x['i'] > col['note_idx'] and x['bot'] == 0 and x['u'] != '' and x['u'] != cell_text(col['reporter_name']) and x['a'] != cell_text(col['reporter']) and x['u'] != cell_text(col['monitor_name'])]"
+                },
+                {
+                  "as": "project_commented",
+                  "expr": "1 if len(col['project_hits']) > 0 else 0"
+                },
+                {
+                  "as": "project_text",
+                  "expr": "cell_text(col['project_hits'][0]['body'])[:400] if col['project_commented'] == 1 else ''"
+                },
+                {
+                  "as": "project_links",
+                  "expr": "join_text(regex_findall(col['project_text'], 'https?://[^\\\\s)\\\\]|]+'), ' ') if col['project_commented'] == 1 else ''"
+                },
+                {
+                  "as": "can_read",
+                  "expr": "1 if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['inside_code'] != '' else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'monitor_email': cell_text(col['monitor_email'])}] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['inside_code'] != '' else []"
+                },
+                {
+                  "as": "images",
+                  "expr": "[a for a in (col['attachments'] or []) if a and regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') and not regex_match(cell_text(map_value('filename', a, '')), '(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$') and cell_text(map_value('author_name', a, '')) != cell_text(col['monitor_name'])]"
+                },
+                {
+                  "as": "images_after_ask",
+                  "expr": "[a for a in col['images'] if col['ask_idx'] >= 0 and cell_text(map_value('created', a, '')) != '' and cell_text(map_value('created', a, ''))[:23] > cell_text(col['ask_created'])[:23]]"
+                },
+                {
+                  "as": "image_after_name",
+                  "expr": "cell_text(map_value('filename', col['images_after_ask'][-1], '')) if len(col['images_after_ask']) > 0 else ''"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s01a_apps",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup.0",
+            "skill_ref": {
+              "skill_id": "mcp_iam_catalog_list_iam_applications",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
-            "title": "Tra IAM: Permission, role hiện tại của user",
-            "type": "ai_generated"
+            "title": "Bước 2.2: danh sách ứng dụng IAM (chỉ đọc) bằng phiên SSO của Monitor",
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "params": {}
           },
           {
-            "approver_role": "ams.approver",
+            "id": "s01b_app_pick",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Ứng dụng IAM ứng với hệ thống trên ticket (tên đã bỏ dấu); không khớp đúng một ⇒ AMS chọn trên phiếu",
             "depends_on": [
-              "s01_get_user_permissions"
+              "s01a_apps",
+              "s00b_ticket_facts"
             ],
-            "guard": "True",
-            "id": "s02_approval",
+            "inputs": {
+              "rows": [
+                {
+                  "apps": "${s01a_apps.items.0.items?}",
+                  "count": "${s01a_apps.count || 0}",
+                  "failed": "${s01a_apps.failed || 0}",
+                  "status": "${s01a_apps.report.0.status || ''}",
+                  "tool_error": "",
+                  "req_text": "${s00b_ticket_facts.rows_derived.0.req_text}",
+                  "owner_match": "${s00b_ticket_facts.rows_derived.0.owner_match}",
+                  "picked": "${iam_application || ''}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "can_read": "${s00b_ticket_facts.rows_derived.0.can_read}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "live",
+                  "expr": "[a for a in (col['apps'] or []) if a and map_value('deleted', a, False) not in [True, 1, 'true', '1'] and cell_text(map_value('applicationTenantId', a, '')) != '']"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[a for a in col['live'] if (fold_text(cell_text(map_value('application', a, ''))) != '' and regex_match(col['req_text'], '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('application', a, ''))), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|') + '(?![a-z0-9])')) or (col['owner_match'] != '' and regex_match(fold_text(cell_text(map_value('application', a, ''))), col['owner_match']))]"
+                },
+                {
+                  "as": "picked_rows",
+                  "expr": "[a for a in col['live'] if cell_text(map_value('applicationTenantId', a, '')) == cell_text(col['picked'])]"
+                },
+                {
+                  "as": "read_ok",
+                  "expr": "1 if col['count'] >= 0 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+                },
+                {
+                  "as": "app_rows",
+                  "expr": "col['picked_rows'] if cell_text(col['picked']) != '' else (col['hits'] if len(col['hits']) == 1 else [])"
+                },
+                {
+                  "as": "app_ok",
+                  "expr": "1 if col['read_ok'] == 1 and len(col['app_rows']) == 1 else 0"
+                },
+                {
+                  "as": "need_pick",
+                  "expr": "1 if col['can_read'] == 1 and col['read_ok'] == 1 and len(col['app_rows']) != 1 else 0"
+                },
+                {
+                  "as": "att_id",
+                  "expr": "cell_text(map_value('applicationTenantId', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "app_id",
+                  "expr": "cell_text(map_value('applicationId', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "tenant_id",
+                  "expr": "cell_text(map_value('tenantId', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "app_name",
+                  "expr": "cell_text(map_value('application', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'monitor_email': col['monitor_email'], 'tenant_id': col['tenant_id'], 'application_id': col['app_id'], 'att_id': col['att_id'], 'code': col['code']}] if col['app_ok'] == 1 and col['code'] != '' else []"
+                },
+                {
+                  "as": "pick_note",
+                  "expr": "'Ticket chưa nêu đúng một ứng dụng IAM (' + str(len(col['hits'])) + ' ứng dụng khớp tên hệ thống trên ticket). Chọn ứng dụng IAM cần phân quyền.' if col['need_pick'] == 1 else ''"
+                }
+              ]
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup.0"
+          },
+          {
+            "id": "s01c_app_card",
+            "type": "approval",
+            "approver_role": "ams.approver",
+            "approver_from": "${monitor?}",
+            "depends_on": [
+              "s01b_app_pick"
+            ],
+            "guard": "s01b_app_pick.rows_derived.0.need_pick == 1",
+            "amend_recheck_guard": false,
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "AMS chọn ứng dụng IAM khi ticket chưa nêu đúng một ứng dụng",
+            "editable_inputs": [
+              {
+                "name": "iam_application",
+                "required": true,
+                "x-agentos-options-from": {
+                  "server": "iam-catalog",
+                  "tool": "listIamApplications",
+                  "items": "/items",
+                  "value": "applicationTenantId",
+                  "label": "application",
+                  "label_fields": [
+                    "application",
+                    "tenant"
+                  ]
+                }
+              }
+            ],
             "payload": {
-              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
-              "summary": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống"
+              "title": "${issue_key || ticket.key} · Chọn ứng dụng IAM cần phân quyền",
+              "summary": "${s01b_app_pick.rows_derived.0.pick_note}",
+              "why": "Chọn ứng dụng IAM ở ô «Ứng dụng IAM». Phiếu này chỉ hỏi, chưa cấp quyền gì. Duyệt xong hệ thống tra role hiện tại của người cần quyền trên ứng dụng đã chọn."
+            }
+          },
+          {
+            "id": "s01d_app_final",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Ứng dụng IAM đã chốt (tự khớp hoặc AMS chọn trên phiếu) và dòng tra user",
+            "depends_on": [
+              "s01b_app_pick",
+              "s01c_app_card"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "apps": "${s01a_apps.items.0.items?}",
+                  "count": "${s01a_apps.count || 0}",
+                  "failed": "${s01a_apps.failed || 0}",
+                  "status": "${s01a_apps.report.0.status || ''}",
+                  "tool_error": "",
+                  "req_text": "${s00b_ticket_facts.rows_derived.0.req_text}",
+                  "owner_match": "${s00b_ticket_facts.rows_derived.0.owner_match}",
+                  "picked": "${iam_application || ''}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "can_read": "${s00b_ticket_facts.rows_derived.0.can_read}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "live",
+                  "expr": "[a for a in (col['apps'] or []) if a and map_value('deleted', a, False) not in [True, 1, 'true', '1'] and cell_text(map_value('applicationTenantId', a, '')) != '']"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[a for a in col['live'] if (fold_text(cell_text(map_value('application', a, ''))) != '' and regex_match(col['req_text'], '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('application', a, ''))), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|') + '(?![a-z0-9])')) or (col['owner_match'] != '' and regex_match(fold_text(cell_text(map_value('application', a, ''))), col['owner_match']))]"
+                },
+                {
+                  "as": "picked_rows",
+                  "expr": "[a for a in col['live'] if cell_text(map_value('applicationTenantId', a, '')) == cell_text(col['picked'])]"
+                },
+                {
+                  "as": "read_ok",
+                  "expr": "1 if col['count'] >= 0 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+                },
+                {
+                  "as": "app_rows",
+                  "expr": "col['picked_rows'] if cell_text(col['picked']) != '' else (col['hits'] if len(col['hits']) == 1 else [])"
+                },
+                {
+                  "as": "app_ok",
+                  "expr": "1 if col['read_ok'] == 1 and len(col['app_rows']) == 1 else 0"
+                },
+                {
+                  "as": "need_pick",
+                  "expr": "1 if col['can_read'] == 1 and col['read_ok'] == 1 and len(col['app_rows']) != 1 else 0"
+                },
+                {
+                  "as": "att_id",
+                  "expr": "cell_text(map_value('applicationTenantId', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "app_id",
+                  "expr": "cell_text(map_value('applicationId', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "tenant_id",
+                  "expr": "cell_text(map_value('tenantId', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "app_name",
+                  "expr": "cell_text(map_value('application', col['app_rows'][0], '')) if col['app_ok'] == 1 else ''"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'monitor_email': col['monitor_email'], 'tenant_id': col['tenant_id'], 'application_id': col['app_id'], 'att_id': col['att_id'], 'code': col['code']}] if col['app_ok'] == 1 and col['code'] != '' else []"
+                },
+                {
+                  "as": "pick_note",
+                  "expr": "'Ticket chưa nêu đúng một ứng dụng IAM (' + str(len(col['hits'])) + ' ứng dụng khớp tên hệ thống trên ticket). Chọn ứng dụng IAM cần phân quyền.' if col['need_pick'] == 1 else ''"
+                }
+              ]
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup.0"
+          },
+          {
+            "id": "s01e_user",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01d_app_final"
+            ],
+            "guard": "s01d_app_final.rows_derived.0.lookup.0",
+            "skill_ref": {
+              "skill_id": "mcp_iam_user_access_find_iam_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Bước 2.2: role hiện tại của người cần quyền trên ứng dụng IAM (chỉ đọc, tìm theo mã Inside) bằng phiên SSO của Monitor",
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01d_app_final.rows_derived.0.lookup}"
+            },
+            "params": {
+              "tenant_id": "${cust.tenant_id}",
+              "application_id": "${cust.application_id}",
+              "search_text": "${cust.code}",
+              "page_index": 0
+            }
+          },
+          {
+            "id": "s03a_roles",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01d_app_final"
+            ],
+            "guard": "s01d_app_final.rows_derived.0.lookup.0 and (s00b_ticket_facts.rows_derived.0.conclusion_exists == 0 or s00b_ticket_facts.rows_derived.0.project_commented == 1)",
+            "skill_ref": {
+              "skill_id": "mcp_iam_catalog_list_iam_roles",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
+            "title": "Bước 2.2 và 6.1: role của ứng dụng IAM (tìm role người cần quyền xin trên ticket; AMS chọn role đã cấp) (chỉ đọc) bằng phiên SSO của Monitor",
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01d_app_final.rows_derived.0.lookup}"
+            },
+            "params": {
+              "application_tenant_id": "${cust.att_id}"
+            }
+          },
+          {
+            "id": "s01f_iam_state",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Kết quả 2.2: has_role / no_role / cannot_check; chỉ nhận dòng user có employeeCode đúng mã Inside",
+            "depends_on": [
+              "s01e_user",
+              "s03a_roles",
+              "s00b_ticket_facts",
+              "s01d_app_final"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "count": "${s01e_user.count || 0}",
+                  "failed": "${s01e_user.failed || 0}",
+                  "status": "${s01e_user.report.0.status || ''}",
+                  "tool_error": "",
+                  "users": "${s01e_user.items.0.users?}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "codes": "${s00b_ticket_facts.rows_derived.0.inside_codes}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
+                  "app_ok": "${s01d_app_final.rows_derived.0.app_ok || 0}",
+                  "apps_read_ok": "${s01d_app_final.rows_derived.0.read_ok || 0}",
+                  "app_name": "${s01d_app_final.rows_derived.0.app_name || ''}",
+                  "iam_roles": "${s03a_roles.items.0.items?}",
+                  "rcount": "${s03a_roles.count || 0}",
+                  "rfailed": "${s03a_roles.failed || 0}",
+                  "rstatus": "${s03a_roles.report.0.status || ''}",
+                  "rtool_error": "",
+                  "req_text": "${s00b_ticket_facts.rows_derived.0.req_text}",
+                  "conclusion_exists": "${s00b_ticket_facts.rows_derived.0.conclusion_exists}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lookup_ok",
+                  "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+                },
+                {
+                  "as": "matched",
+                  "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+                },
+                {
+                  "as": "user_found",
+                  "expr": "1 if col['lookup_ok'] == 1 and len(col['matched']) == 1 else 0"
+                },
+                {
+                  "as": "roles_now",
+                  "expr": "[cell_text(r) for r in (map_value('roles', col['matched'][0], []) or []) if cell_text(r) != ''] if col['user_found'] == 1 else []"
+                },
+                {
+                  "as": "roles_ok",
+                  "expr": "1 if col['rcount'] == 1 and col['rfailed'] == 0 and col['rstatus'] == 'succeeded' and col['rtool_error'] == '' else 0"
+                },
+                {
+                  "as": "role_names",
+                  "expr": "[cell_text(map_value('name', r, '')) for r in (col['iam_roles'] or []) if r and cell_text(map_value('name', r, '')) != ''] if col['roles_ok'] == 1 else []"
+                },
+                {
+                  "as": "req_roles",
+                  "expr": "[n for n in col['role_names'] if regex_match(col['req_text'], '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(n), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+') + '(?![a-z0-9])')]"
+                },
+                {
+                  "as": "have_nospace",
+                  "expr": "[text_replace(fold_text(r), ' ', '') for r in col['roles_now']]"
+                },
+                {
+                  "as": "roles_held",
+                  "expr": "[n for n in col['req_roles'] if text_replace(fold_text(n), ' ', '') in col['have_nospace']]"
+                },
+                {
+                  "as": "reason",
+                  "expr": "'ticket_unread' if col['ticket_unread'] == 1 else ('no_monitor' if col['has_monitor'] == 0 else ('no_code' if col['code'] == '' else ('apps_failed' if col['apps_read_ok'] == 0 else ('no_app' if col['app_ok'] == 0 else ('iam_failed' if col['lookup_ok'] == 0 else ('no_user' if col['user_found'] == 0 else ('roles_failed' if col['conclusion_exists'] == 0 and len(col['roles_now']) > 0 and col['roles_ok'] == 0 else '')))))))"
+                },
+                {
+                  "as": "iam_state",
+                  "expr": "'cannot_check' if col['reason'] != '' else ('has_role' if len(col['roles_held']) > 0 else 'no_role')"
+                },
+                {
+                  "as": "roles_show",
+                  "expr": "join_text(col['roles_now'], ', ') if len(col['roles_now']) > 0 else 'chưa có role nào'"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s02a_confirm_facts",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2",
-            "title": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống",
-            "type": "approval"
+            "title": "Bước 2.3: PIC theo bảng owner (hoặc người AMS đã nêu ở comment 2.4) đã đồng ý chưa; ai khác đã đồng ý; ảnh mới sau comment 2.4",
+            "depends_on": [
+              "s01f_iam_state",
+              "s00b_ticket_facts"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "cm": "${s00b_ticket_facts.rows_derived.0.cm}",
+                  "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name || ''}",
+                  "pics": "${s00b_ticket_facts.rows_derived.0.pics}",
+                  "pic_line": "${s00b_ticket_facts.rows_derived.0.pic_line}",
+                  "ask_names": "${s00b_ticket_facts.rows_derived.0.ask_names}",
+                  "image_after_name": "${s00b_ticket_facts.rows_derived.0.image_after_name}",
+                  "iam_state": "${s01f_iam_state.rows_derived.0.iam_state}",
+                  "conclusion_exists": "${s00b_ticket_facts.rows_derived.0.conclusion_exists}",
+                  "project_commented": "${s00b_ticket_facts.rows_derived.0.project_commented}",
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "app_name": "${s01d_app_final.rows_derived.0.app_name || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "allow_f",
+                  "expr": "[fold_text(n) for n in col['pics'] + col['ask_names']]"
+                },
+                {
+                  "as": "ops",
+                  "expr": "[{'u': x['u'], 'kind': 'refuse' if regex_match(x['f'], '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve', 'body': x['body']} for x in col['cm'] if x['u'] != '' and x['bot'] == 0 and x['u'] != cell_text(col['reporter_name']) and x['a'] != cell_text(col['reporter']) and x['u'] != cell_text(col['monitor_name']) and (regex_match(x['f'], '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or regex_match(x['body'], '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(x['f'], '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)'))]"
+                },
+                {
+                  "as": "pic_ops",
+                  "expr": "[o for o in col['ops'] if fold_text(o['u']) in col['allow_f']]"
+                },
+                {
+                  "as": "pic_latest",
+                  "expr": "col['pic_ops'][-1]['kind'] if len(col['pic_ops']) > 0 else ''"
+                },
+                {
+                  "as": "pic_agreed",
+                  "expr": "1 if col['pic_latest'] == 'approve' else 0"
+                },
+                {
+                  "as": "other_ops",
+                  "expr": "[o for o in col['ops'] if fold_text(o['u']) not in col['allow_f'] and o['kind'] == 'approve']"
+                },
+                {
+                  "as": "other_name",
+                  "expr": "col['other_ops'][-1]['u'] if len(col['other_ops']) > 0 else ''"
+                },
+                {
+                  "as": "other_quote",
+                  "expr": "cell_text(col['other_ops'][-1]['body'])[:300] if len(col['other_ops']) > 0 else ''"
+                },
+                {
+                  "as": "no_confirm",
+                  "expr": "1 if col['iam_state'] == 'no_role' and col['conclusion_exists'] == 0 and col['pic_agreed'] == 0 else 0"
+                },
+                {
+                  "as": "grant_due",
+                  "expr": "1 if col['iam_state'] != 'cannot_check' and col['conclusion_exists'] == 1 and col['project_commented'] == 1 else 0"
+                },
+                {
+                  "as": "pic_suggest",
+                  "expr": "[col['pic_line']] if col['pic_line'] != '' else []"
+                },
+                {
+                  "as": "notice",
+                  "expr": "('Cần confirm của: ' + col['pic_line']) if col['pic_line'] != '' else 'Hệ thống chưa có trong bảng owner, nhập người cần confirm'"
+                },
+                {
+                  "as": "received",
+                  "expr": "join_text([x for x in [('Đã nhận confirm của: ' + col['other_name'] + ' — «' + col['other_quote'] + '»') if col['other_name'] != '' else '', ('Đã nhận confirm qua ảnh đính kèm: ' + col['image_after_name']) if col['image_after_name'] != '' else ''] if x != ''], '. ')"
+                },
+                {
+                  "as": "need_received",
+                  "expr": "1 if col['no_confirm'] == 1 and col['received'] != '' else 0"
+                },
+                {
+                  "as": "need_ask",
+                  "expr": "1 if col['no_confirm'] == 1 and col['received'] == '' else 0"
+                },
+                {
+                  "as": "recv_title",
+                  "expr": "('Đã nhận confirm của: ' + col['other_name']) if col['other_name'] != '' else 'Đã nhận confirm qua ảnh đính kèm'"
+                },
+                {
+                  "as": "recv_summary",
+                  "expr": "col['key'] + ' · Người cần quyền (mã Inside): ' + col['code'] + ' · Ứng dụng IAM: ' + col['app_name'] + ' · ' + col['received'] + '.'"
+                },
+                {
+                  "as": "ask_summary",
+                  "expr": "col['key'] + ' · Người cần quyền (mã Inside): ' + col['code'] + ' · Ứng dụng IAM: ' + col['app_name'] + ' · ' + col['notice'] + '. Chưa thấy lời đồng ý của người có thẩm quyền trên ticket.'"
+                }
+              ]
+            }
           },
           {
-            "approver_role": "platform.admin",
-            "degrade_when_skipped": {
-              "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
-            },
+            "id": "s02c_confirm_approval",
+            "type": "approval",
+            "approver_role": "ams.approver",
+            "approver_from": "${monitor?}",
             "depends_on": [
-              "s02_approval"
+              "s02a_confirm_facts"
             ],
-            "guard": "True",
-            "id": "s03_human_task",
+            "guard": "s02a_confirm_facts.rows_derived.0.need_ask == 1",
+            "amend_recheck_guard": false,
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2",
+            "title": "Cần confirm của: AMS xác nhận người cần confirm rồi em nhờ requester lấy confirm",
+            "editable_inputs": [
+              {
+                "name": "confirmers",
+                "required": true,
+                "suggested": "${s02a_confirm_facts.rows_derived.0.pic_suggest}",
+                "prefill": true
+              }
+            ],
             "payload": {
-              "approver_hint": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
-              "summary": "Thực hiện: Tài liệu phân quyền"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#3",
-            "title": "Thực hiện: Tài liệu phân quyền",
-            "type": "approval"
+              "title": "${s02a_confirm_facts.rows_derived.0.key} · Cần confirm của",
+              "summary": "${s02a_confirm_facts.rows_derived.0.ask_summary}",
+              "why": "Ô «Người confirm» điền sẵn theo bảng owner (để trống khi hệ thống chưa có trong bảng); sửa hoặc thêm tên nếu cần. Duyệt thì em comment nhờ requester lấy confirm của đúng những người ghi ở ô này. Từ chối thì không comment gì và lượt dừng."
+            }
           },
           {
+            "id": "s02b_received_approval",
+            "type": "approval",
+            "approver_role": "ams.approver",
+            "approver_from": "${monitor?}",
             "depends_on": [
-              "s03_human_task"
+              "s02a_confirm_facts",
+              "s00v_requester_version"
             ],
-            "id": "s04_grant_permission",
-            "params": {
-              "role": "${role}",
-              "scope": "${scope}",
-              "username": "${username}"
-            },
+            "guard": "s02a_confirm_facts.rows_derived.0.need_received == 1",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2",
+            "on_reject_steps": [
+              "s05ar_outcome",
+              "s05dr_ticket_text",
+              "s06r_handoff"
+            ],
+            "title": "Đã nhận confirm của người không có trong bảng owner (hoặc qua ảnh đính kèm): AMS xác nhận rồi chuyển dự án",
+            "payload": {
+              "title": "${s02a_confirm_facts.rows_derived.0.key} · ${s02a_confirm_facts.rows_derived.0.recv_title}",
+              "summary": "${s02a_confirm_facts.rows_derived.0.recv_summary}",
+              "why": "Phiếu chỉ để xem, không có ô điền. Duyệt thì coi đã có confirm hợp lệ và chuyển dự án cập nhật tài liệu phân quyền (Bước 5.1). Từ chối thì em comment nhờ requester lấy confirm của PIC theo bảng owner (không mở phiếu thứ hai)."
+            }
+          },
+          {
+            "id": "s03b_grant_card_facts",
+            "type": "ai_generated",
             "skill_ref": {
-              "skill_id": "mcp_iam_grant_permission",
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
+            "title": "Chữ trên phiếu cấp quyền 6.1: người cần quyền, ứng dụng, role hiện có, người confirm, comment của dự án, link tài liệu",
+            "depends_on": [
+              "s03a_roles",
+              "s00b_ticket_facts",
+              "s01f_iam_state"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "app_name": "${s01d_app_final.rows_derived.0.app_name || ''}",
+                  "roles_show": "${s01f_iam_state.rows_derived.0.roles_show}",
+                  "note_confirmers": "${s00b_ticket_facts.rows_derived.0.note_confirmers}",
+                  "project_text": "${s00b_ticket_facts.rows_derived.0.project_text}",
+                  "project_links": "${s00b_ticket_facts.rows_derived.0.project_links}",
+                  "doc_link": "${s00b_ticket_facts.rows_derived.0.doc_link}",
+                  "roles": "${s03a_roles.items.0.items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "role_names",
+                  "expr": "[cell_text(map_value('name', r, '')) for r in (col['roles'] or []) if r and cell_text(map_value('name', r, '')) != '']"
+                },
+                {
+                  "as": "summary",
+                  "expr": "col['key'] + ' · Người cần quyền (mã Inside): ' + col['code'] + ' · Ứng dụng IAM: ' + col['app_name'] + ' · Role hiện có: ' + col['roles_show'] + ' · Người confirm: ' + (col['note_confirmers'] or 'xem comment chuyển dự án trên ticket') + ' · Dự án trả lời: «' + col['project_text'] + '»' + ((' · Link trong comment: ' + col['project_links']) if col['project_links'] != '' else '') + ((' · Tài liệu phân quyền: ' + col['doc_link']) if col['doc_link'] != '' else '') + '.'"
+                }
+              ]
+            },
+            "guard": "s02a_confirm_facts.rows_derived.0.grant_due == 1"
+          },
+          {
+            "id": "s04_grant_approval",
+            "type": "approval",
+            "approver_role": "ams.approver",
+            "approver_from": "${monitor?}",
+            "depends_on": [
+              "s03b_grant_card_facts"
+            ],
+            "guard": "s02a_confirm_facts.rows_derived.0.grant_due == 1",
+            "amend_recheck_guard": false,
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
+            "title": "AMS cấp role trên IAM theo tài liệu của dự án rồi bấm «Đã cấp» (việc tay, không tự duyệt)",
+            "editable_inputs": [
+              {
+                "name": "granted_roles",
+                "multiple": true,
+                "required": true,
+                "suggested": "${s03b_grant_card_facts.rows_derived.0.role_names}"
+              }
+            ],
+            "payload": {
+              "title": "${s03b_grant_card_facts.rows_derived.0.key} · Cấp quyền IAM theo tài liệu của dự án",
+              "summary": "${s03b_grant_card_facts.rows_derived.0.summary}",
+              "why": "Dự án đã cập nhật tài liệu phân quyền. Anh/chị cấp role trên IAM cho người cần quyền, chọn role đã cấp ở ô «Role đã cấp» rồi bấm «Đã cấp». Hệ thống đọc lại IAM; thấy đủ role đã chọn mới báo requester kiểm tra lại. Từ chối phiếu thì không comment gì lên ticket."
+            }
+          },
+          {
+            "id": "s04b_user_after",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04_grant_approval"
+            ],
+            "guard": "s02a_confirm_facts.rows_derived.0.grant_due == 1",
+            "skill_ref": {
+              "skill_id": "mcp_iam_user_access_find_iam_user_access",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#4",
-            "title": "Thực hiện: Phân quyền user trên IAM",
-            "type": "ai_generated"
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
+            "title": "Đọc lại IAM sau khi AMS cấp (chỉ đọc): role của người cần quyền, bằng phiên SSO của Monitor",
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01d_app_final.rows_derived.0.lookup}"
+            },
+            "params": {
+              "tenant_id": "${cust.tenant_id}",
+              "application_id": "${cust.application_id}",
+              "search_text": "${cust.code}",
+              "page_index": 0
+            }
           },
           {
-            "depends_on": [
-              "s04_grant_permission"
-            ],
-            "id": "s05a_jira_add_comment",
-            "params": {
-              "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
-              "issue_key": "${issue_key}"
-            },
+            "id": "s04c_reread_state",
+            "type": "ai_generated",
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.1",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
-            "type": "ai_generated"
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
+            "title": "Đọc lại sau cấp: granted chỉ khi thấy đủ role AMS đã khai; không thấy hoặc lỗi ⇒ không kết luận đã cấp",
+            "depends_on": [
+              "s04b_user_after",
+              "s00b_ticket_facts"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "count": "${s04b_user_after.count || 0}",
+                  "failed": "${s04b_user_after.failed || 0}",
+                  "status": "${s04b_user_after.report.0.status || ''}",
+                  "tool_error": "",
+                  "users": "${s04b_user_after.items.0.users?}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "declared": "${granted_roles || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lookup_ok",
+                  "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+                },
+                {
+                  "as": "matched",
+                  "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+                },
+                {
+                  "as": "user_found",
+                  "expr": "1 if col['lookup_ok'] == 1 and len(col['matched']) == 1 else 0"
+                },
+                {
+                  "as": "roles_now",
+                  "expr": "[cell_text(r) for r in (map_value('roles', col['matched'][0], []) or []) if cell_text(r) != ''] if col['user_found'] == 1 else []"
+                },
+                {
+                  "as": "declared_list",
+                  "expr": "[n for n in [regex_extract(t, '^\\\\s*(\\\\S.*?)\\\\s*$', 1) or '' for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n')] if n != '']"
+                },
+                {
+                  "as": "have_f",
+                  "expr": "[fold_text(r) for r in col['roles_now']]"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[t for t in col['declared_list'] if fold_text(t) not in col['have_f']]"
+                },
+                {
+                  "as": "granted",
+                  "expr": "1 if col['user_found'] == 1 and len(col['declared_list']) > 0 and len(col['missing']) == 0 else 0"
+                },
+                {
+                  "as": "reread_note",
+                  "expr": "('Đọc lại IAM không được: ' + ('lỗi hệ thống' if col['lookup_ok'] == 0 else 'không thấy người dùng')) if col['user_found'] == 0 else ('Chưa thấy đủ role đã khai: ' + join_text(col['missing'], ', ') if len(col['missing']) > 0 else '')"
+                }
+              ]
+            },
+            "guard": "s02a_confirm_facts.rows_derived.0.grant_due == 1"
           },
           {
+            "id": "s05a_outcome",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5",
+            "title": "Kết luận một lượt: has_role, to_project, ask_requester, waiting, granted hoặc dừng có lý do cho Monitor",
             "depends_on": [
-              "s05a_jira_add_comment"
+              "s04c_reread_state",
+              "s02a_confirm_facts",
+              "s02b_received_approval",
+              "s02c_confirm_approval",
+              "s01f_iam_state",
+              "s00b_ticket_facts"
             ],
-            "id": "s05b_handoff",
+            "inputs": {
+              "rows": [
+                {
+                  "iam_state": "${s01f_iam_state.rows_derived.0.iam_state}",
+                  "reason": "${s01f_iam_state.rows_derived.0.reason}",
+                  "pic_agreed": "${s02a_confirm_facts.rows_derived.0.pic_agreed}",
+                  "need_received": "${s02a_confirm_facts.rows_derived.0.need_received}",
+                  "need_ask": "${s02a_confirm_facts.rows_derived.0.need_ask}",
+                  "other_name": "${s02a_confirm_facts.rows_derived.0.other_name}",
+                  "image_after_name": "${s00b_ticket_facts.rows_derived.0.image_after_name}",
+                  "grant_due": "${s02a_confirm_facts.rows_derived.0.grant_due}",
+                  "conclusion_exists": "${s00b_ticket_facts.rows_derived.0.conclusion_exists}",
+                  "project_commented": "${s00b_ticket_facts.rows_derived.0.project_commented}",
+                  "confirmers": "${confirmers || ''}",
+                  "granted": "${s04c_reread_state.rows_derived.0.granted || 0}",
+                  "reread_note": "${s04c_reread_state.rows_derived.0.reread_note || ''}",
+                  "pic_line": "${s00b_ticket_facts.rows_derived.0.pic_line}",
+                  "note_confirmers": "${s00b_ticket_facts.rows_derived.0.note_confirmers}"
+                }
+              ]
+            },
             "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "names_in",
+                  "expr": "join_text([n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(cell_text(col['confirmers']), ';', ','), ',', '\\n'), '\\n')] if n != ''], ', ')"
+                },
+                {
+                  "as": "ask_ok",
+                  "expr": "1 if col['need_ask'] == 1 and col['names_in'] != '' else 0"
+                },
+                {
+                  "as": "confirm_names",
+                  "expr": "col['names_in'] if col['ask_ok'] == 1 else ((col['other_name'] if col['other_name'] != '' else 'ảnh đính kèm: ' + col['image_after_name']) if col['need_received'] == 1 else col['pic_line'])"
+                },
+                {
+                  "as": "outcome",
+                  "expr": "'cannot_check' if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if col['pic_agreed'] == 1 or col['need_received'] == 1 else ('ask_requester' if col['ask_ok'] == 1 else 'unresolved'))))"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s05b_evidence_job",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#8",
+            "title": "Dòng cho ảnh bằng chứng (chỉ mã Inside, ứng dụng và role; không tên, không mail)",
+            "depends_on": [
+              "s05a_outcome"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "outcome": "${s05a_outcome.rows_derived.0.outcome}",
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "app_name": "${s01d_app_final.rows_derived.0.app_name || ''}",
+                  "roles_show": "${s01f_iam_state.rows_derived.0.roles_show}",
+                  "declared": "${granted_roles || ''}",
+                  "roles_after": "${s04c_reread_state.rows_derived.0.roles_now?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "roles_text",
+                  "expr": "join_text(col['roles_after'] or [], ', ') if col['outcome'] == 'granted' else col['roles_show']"
+                },
+                {
+                  "as": "rows",
+                  "expr": "[{'user': col['code'], 'app': col['app_name'], 'roles': col['roles_text']}]"
+                },
+                {
+                  "as": "overall",
+                  "expr": "'Đã có role' if col['outcome'] == 'has_role' else 'Đã cấp role'"
+                },
+                {
+                  "as": "evidence_job",
+                  "expr": "[{'rows': col['rows'], 'header': [{'key': col['key'], 'overall': col['overall']}], 'key': col['key']}] if col['outcome'] in ['has_role', 'granted'] else []"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s05c_evidence",
+            "type": "ai_generated",
+            "depends_on": [
+              "s05b_evidence_job"
+            ],
+            "guard": "s05b_evidence_job.rows_derived.0.outcome in ['has_role', 'granted']",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#8",
+            "title": "Ảnh bằng chứng Bước 8 dựng từ kết quả đọc IAM (không phải ảnh chụp màn hình; chỉ mã Inside, ứng dụng, role); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+            "for_each": {
+              "as": "job",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s05b_evidence_job.rows_derived.0.evidence_job}"
+            },
+            "inputs": {
+              "filename": "iam-access-check-${run_id}.png",
+              "header": "${job.header}",
+              "rows": "${job.rows}",
+              "source_note": "Dữ liệu đọc từ IAM bằng phiên đăng nhập của Monitor; không phải ảnh chụp màn hình",
+              "title": "Kết quả đọc quyền IAM theo ticket ${job.key}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mã Inside",
+                  "from": "user"
+                },
+                {
+                  "as": "Ứng dụng IAM",
+                  "from": "app"
+                },
+                {
+                  "as": "Role",
+                  "from": "roles"
+                }
               ],
-              "handoff_inputs": {
-                "issue_key": "${issue_key}"
-              },
-              "target_workflow": "wf_ams_w1_04"
+              "columns": [
+                "Mã Inside",
+                "Ứng dụng IAM",
+                "Role"
+              ],
+              "info": [
+                {
+                  "from": "key",
+                  "label": "Ticket"
+                },
+                {
+                  "from": "overall",
+                  "label": "Kết luận"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s05d_ticket_text",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#8",
+            "title": "Chữ và dữ liệu của bàn giao: PL, Epic theo dòng SR-09.1 của ams_use_case_fields; nhãn; comment 2.4 theo lời sheet",
+            "depends_on": [
+              "s05b_evidence_job",
+              "s05c_evidence",
+              "s05a_outcome"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "outcome": "${s05a_outcome.rows_derived.0.outcome}",
+                  "confirm_names": "${s05a_outcome.rows_derived.0.confirm_names}",
+                  "reason": "${s01f_iam_state.rows_derived.0.reason}",
+                  "reread_note": "${s05a_outcome.rows_derived.0.reread_note}",
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "project": "${s00b_ticket_facts.rows_derived.0.project}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name || ''}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "title_text": "${s00b_ticket_facts.rows_derived.0.title_text}",
+                  "system_name": "${s00b_ticket_facts.rows_derived.0.system_name}",
+                  "doc_link": "${s00b_ticket_facts.rows_derived.0.doc_link}",
+                  "app_name": "${s01d_app_final.rows_derived.0.app_name || ''}",
+                  "roles_now": "${s01f_iam_state.rows_derived.0.roles_held}",
+                  "declared": "${granted_roles || ''}",
+                  "fields": "${table.ams_use_case_fields}",
+                  "evidence_ref": "${s05c_evidence.items.0.report.ref?}",
+                  "evidence_filename": "iam-access-check-${run_id}.png",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "who",
+                  "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "req_tag",
+                  "expr": "(' [~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "mon_tag",
+                  "expr": "('[~' + cell_text(col['monitor_name']) + ']') if regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "row",
+                  "expr": "([r for r in (col['fields'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project']) and cell_text(map_value('use_case', r, '')) == 'SR-09.1'] + [{}])[0]"
+                },
+                {
+                  "as": "concludes",
+                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project'] else 0"
+                },
+                {
+                  "as": "to_w102",
+                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester'] else 0"
+                },
+                {
+                  "as": "pl",
+                  "expr": "cell_text(map_value('pl', col['row'], '')) if col['concludes'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['row'], '')) if col['concludes'] == 1 and col['pl'] != '' else ''"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester'] else False"
+                },
+                {
+                  "as": "pl_classify_only",
+                  "expr": "True if col['outcome'] == 'ask_requester' else False"
+                },
+                {
+                  "as": "reply_to_testing",
+                  "expr": "True if col['outcome'] in ['has_role', 'granted'] else False"
+                },
+                {
+                  "as": "skip_narrative",
+                  "expr": "True if col['outcome'] == 'to_project' else False"
+                },
+                {
+                  "as": "labels",
+                  "expr": "['ams-sr-09-1-awaiting-project'] if col['outcome'] == 'to_project' else (['ams-sr-09-1-awaiting-confirm'] if col['outcome'] == 'ask_requester' else [])"
+                },
+                {
+                  "as": "role_text",
+                  "expr": "join_text(col['roles_now'], ', ') if col['outcome'] == 'has_role' else join_text([t for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n') if cell_text(t) != ''], ', ')"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.'}, '')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.'}, '')"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.'}, '')"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "col['who']"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ anh/ chị' + col['req_tag'] + ' lấy confirm của trưởng bộ phận hoặc owner ' + (col['confirm_names'] if col['confirm_names'] != '' else 'hệ thống') + ' confirm giúp em nha' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': col['who'] + ' Người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Em đã hỗ trợ phân quyền rồi, nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else ''), 'granted': col['who'] + ' Em đã hỗ trợ phân quyền rồi: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else '')}, '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Phân quyền IAM: đã có confirm, chuyển dự án cập nhật tài liệu phân quyền.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
+                },
+                {
+                  "as": "attention",
+                  "expr": "1 if col['outcome'] in ['cannot_check', 'not_granted', 'unresolved'] else 0"
+                },
+                {
+                  "as": "stop_reason",
+                  "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Ticket chưa có Monitor để tra IAM bằng tài khoản của Monitor. Gắn Monitor rồi chạy lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': 'Phiếu «Cần confirm của» chưa có tên người confirm hợp lệ. Chạy lại và điền tên.'}, '')"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s06_handoff",
+            "type": "ai_generated",
+            "depends_on": [
+              "s05d_ticket_text",
+              "s00v_requester_version",
+              "s00a_jira_get_issue"
+            ],
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
-            "type": "ai_generated"
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#8",
+            "title": "Đúng một bàn giao sang WF-W1-02: to_project (Bước 5.1), has_role / granted (Bước 8) hoặc comment nhờ requester lấy confirm (Bước 2.4, chỉ phản hồi + nhãn)",
+            "guard": "s05d_ticket_text.rows_derived.0.to_w102 == 1",
+            "degrade_when_skipped": {
+              "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
+              "unless": "s05d_ticket_text.rows_derived.0.attention == 0",
+              "cases": [
+                {
+                  "when": "s05d_ticket_text.rows_derived.0.outcome == 'cannot_check'",
+                  "reason": "${s05d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "cannot_check"
+                },
+                {
+                  "when": "s05d_ticket_text.rows_derived.0.outcome == 'not_granted'",
+                  "reason": "${s05d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "not_granted"
+                },
+                {
+                  "when": "s05d_ticket_text.rows_derived.0.outcome == 'unresolved'",
+                  "reason": "${s05d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "unresolved"
+                }
+              ]
+            },
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "pl",
+                "monitor",
+                "reply_cause",
+                "reply_result"
+              ],
+              "handoff_inputs": {
+                "epic": "${s05d_ticket_text.rows_derived.0.epic}",
+                "evidence_files": "${s05d_ticket_text.rows_derived.0.evidence_files}",
+                "issue_key": "${s00_entry.rows_derived.0.key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype}",
+                "labels": "${s05d_ticket_text.rows_derived.0.labels}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s05d_ticket_text.rows_derived.0.pl}",
+                "pl_classify_only": "${s05d_ticket_text.rows_derived.0.pl_classify_only}",
+                "project_key": "${s00b_ticket_facts.rows_derived.0.project}",
+                "reply_action": "${s05d_ticket_text.rows_derived.0.reply_action}",
+                "reply_cause": "${s05d_ticket_text.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s05d_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": "${s05d_ticket_text.rows_derived.0.reply_only}",
+                "reply_result": "${s05d_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s05d_ticket_text.rows_derived.0.reply_text}",
+                "reply_to_testing": "${s05d_ticket_text.rows_derived.0.reply_to_testing}",
+                "skip_narrative": "${s05d_ticket_text.rows_derived.0.skip_narrative}",
+                "ticket_note": "${s05d_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${s00_entry.rows_derived.0.key}:conclusion",
+              "item_version": "${s00v_requester_version.rows_derived.0.version}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            }
+          },
+          {
+            "id": "s05ar_outcome",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5",
+            "title": "Kết luận một lượt: has_role, to_project, ask_requester, waiting, granted hoặc dừng có lý do cho Monitor",
+            "depends_on": [
+              "s02a_confirm_facts",
+              "s01f_iam_state",
+              "s00b_ticket_facts",
+              "s02b_received_approval"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "iam_state": "${s01f_iam_state.rows_derived.0.iam_state}",
+                  "reason": "${s01f_iam_state.rows_derived.0.reason}",
+                  "pic_agreed": "${s02a_confirm_facts.rows_derived.0.pic_agreed}",
+                  "need_received": 0,
+                  "need_ask": 1,
+                  "other_name": "${s02a_confirm_facts.rows_derived.0.other_name}",
+                  "image_after_name": "${s00b_ticket_facts.rows_derived.0.image_after_name}",
+                  "grant_due": "${s02a_confirm_facts.rows_derived.0.grant_due}",
+                  "conclusion_exists": "${s00b_ticket_facts.rows_derived.0.conclusion_exists}",
+                  "project_commented": "${s00b_ticket_facts.rows_derived.0.project_commented}",
+                  "confirmers": "${confirmers || ''}",
+                  "granted": 0,
+                  "reread_note": "",
+                  "pic_line": "${s00b_ticket_facts.rows_derived.0.pic_line}",
+                  "note_confirmers": "${s00b_ticket_facts.rows_derived.0.note_confirmers}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "names_in",
+                  "expr": "join_text([n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(cell_text(col['confirmers']), ';', ','), ',', '\\n'), '\\n')] if n != ''], ', ')"
+                },
+                {
+                  "as": "ask_ok",
+                  "expr": "1 if col['need_ask'] == 1 and col['names_in'] != '' else 0"
+                },
+                {
+                  "as": "confirm_names",
+                  "expr": "col['names_in'] if col['ask_ok'] == 1 else ((col['other_name'] if col['other_name'] != '' else 'ảnh đính kèm: ' + col['image_after_name']) if col['need_received'] == 1 else col['pic_line'])"
+                },
+                {
+                  "as": "outcome",
+                  "expr": "'cannot_check' if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if col['pic_agreed'] == 1 or col['need_received'] == 1 else 'ask_requester')))"
+                }
+              ]
+            },
+            "guard": "s02a_confirm_facts.rows_derived.0.need_received == 1"
+          },
+          {
+            "id": "s05dr_ticket_text",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#8",
+            "title": "Chữ và dữ liệu của bàn giao: PL, Epic theo dòng SR-09.1 của ams_use_case_fields; nhãn; comment 2.4 theo lời sheet",
+            "depends_on": [
+              "s05ar_outcome"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "outcome": "${s05ar_outcome.rows_derived.0.outcome}",
+                  "confirm_names": "${s05ar_outcome.rows_derived.0.confirm_names}",
+                  "reason": "${s01f_iam_state.rows_derived.0.reason}",
+                  "reread_note": "${s05ar_outcome.rows_derived.0.reread_note}",
+                  "key": "${s00_entry.rows_derived.0.key}",
+                  "project": "${s00b_ticket_facts.rows_derived.0.project}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name || ''}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "title_text": "${s00b_ticket_facts.rows_derived.0.title_text}",
+                  "system_name": "${s00b_ticket_facts.rows_derived.0.system_name}",
+                  "doc_link": "${s00b_ticket_facts.rows_derived.0.doc_link}",
+                  "app_name": "${s01d_app_final.rows_derived.0.app_name || ''}",
+                  "roles_now": "${s01f_iam_state.rows_derived.0.roles_held}",
+                  "declared": "${granted_roles || ''}",
+                  "fields": "${table.ams_use_case_fields}",
+                  "evidence_ref": "",
+                  "evidence_filename": "iam-access-check-${run_id}.png",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "who",
+                  "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "req_tag",
+                  "expr": "(' [~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "mon_tag",
+                  "expr": "('[~' + cell_text(col['monitor_name']) + ']') if regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "row",
+                  "expr": "([r for r in (col['fields'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project']) and cell_text(map_value('use_case', r, '')) == 'SR-09.1'] + [{}])[0]"
+                },
+                {
+                  "as": "concludes",
+                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project'] else 0"
+                },
+                {
+                  "as": "to_w102",
+                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester'] else 0"
+                },
+                {
+                  "as": "pl",
+                  "expr": "cell_text(map_value('pl', col['row'], '')) if col['concludes'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['row'], '')) if col['concludes'] == 1 and col['pl'] != '' else ''"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester'] else False"
+                },
+                {
+                  "as": "pl_classify_only",
+                  "expr": "True if col['outcome'] == 'ask_requester' else False"
+                },
+                {
+                  "as": "reply_to_testing",
+                  "expr": "True if col['outcome'] in ['has_role', 'granted'] else False"
+                },
+                {
+                  "as": "skip_narrative",
+                  "expr": "True if col['outcome'] == 'to_project' else False"
+                },
+                {
+                  "as": "labels",
+                  "expr": "['ams-sr-09-1-awaiting-project'] if col['outcome'] == 'to_project' else (['ams-sr-09-1-awaiting-confirm'] if col['outcome'] == 'ask_requester' else [])"
+                },
+                {
+                  "as": "role_text",
+                  "expr": "join_text(col['roles_now'], ', ') if col['outcome'] == 'has_role' else join_text([t for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n') if cell_text(t) != ''], ', ')"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.'}, '')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.'}, '')"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.'}, '')"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "col['who']"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ anh/ chị' + col['req_tag'] + ' lấy confirm của trưởng bộ phận hoặc owner ' + (col['confirm_names'] if col['confirm_names'] != '' else 'hệ thống') + ' confirm giúp em nha' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': col['who'] + ' Người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Em đã hỗ trợ phân quyền rồi, nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else ''), 'granted': col['who'] + ' Em đã hỗ trợ phân quyền rồi: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else '')}, '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Phân quyền IAM: đã có confirm, chuyển dự án cập nhật tài liệu phân quyền.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
+                },
+                {
+                  "as": "attention",
+                  "expr": "1 if col['outcome'] in ['cannot_check', 'not_granted', 'unresolved'] else 0"
+                },
+                {
+                  "as": "stop_reason",
+                  "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Ticket chưa có Monitor để tra IAM bằng tài khoản của Monitor. Gắn Monitor rồi chạy lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': 'Phiếu «Cần confirm của» chưa có tên người confirm hợp lệ. Chạy lại và điền tên.'}, '')"
+                }
+              ]
+            },
+            "guard": "s02a_confirm_facts.rows_derived.0.need_received == 1"
+          },
+          {
+            "id": "s06r_handoff",
+            "type": "ai_generated",
+            "depends_on": [
+              "s05dr_ticket_text",
+              "s00v_requester_version",
+              "s00a_jira_get_issue"
+            ],
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#8",
+            "title": "Sau khi phiếu «Đã nhận confirm» bị từ chối: đúng một bàn giao W1-02 (comment nhờ requester lấy confirm)",
+            "guard": "s02a_confirm_facts.rows_derived.0.need_received == 1 and s05dr_ticket_text.rows_derived.0.to_w102 == 1",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "pl",
+                "monitor",
+                "reply_cause",
+                "reply_result"
+              ],
+              "handoff_inputs": {
+                "epic": "${s05dr_ticket_text.rows_derived.0.epic}",
+                "evidence_files": "${s05dr_ticket_text.rows_derived.0.evidence_files}",
+                "issue_key": "${s00_entry.rows_derived.0.key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype}",
+                "labels": "${s05dr_ticket_text.rows_derived.0.labels}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s05dr_ticket_text.rows_derived.0.pl}",
+                "pl_classify_only": "${s05dr_ticket_text.rows_derived.0.pl_classify_only}",
+                "project_key": "${s00b_ticket_facts.rows_derived.0.project}",
+                "reply_action": "${s05dr_ticket_text.rows_derived.0.reply_action}",
+                "reply_cause": "${s05dr_ticket_text.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s05dr_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": "${s05dr_ticket_text.rows_derived.0.reply_only}",
+                "reply_result": "${s05dr_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s05dr_ticket_text.rows_derived.0.reply_text}",
+                "reply_to_testing": "${s05dr_ticket_text.rows_derived.0.reply_to_testing}",
+                "skip_narrative": "${s05dr_ticket_text.rows_derived.0.skip_narrative}",
+                "ticket_note": "${s05dr_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${s00_entry.rows_derived.0.key}:conclusion",
+              "item_version": "${s00v_requester_version.rows_derived.0.version}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            }
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_09_1"
-      },
-      "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
-      "domain": "ams",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
-      "id": "wf_ams_sr_09_1",
-      "intent": {
-        "examples": [
-          "phân quyền IAM cho user mới",
-          "cấp role trên IAM cho nhân viên",
-          "xin thêm permission IAM cho tài khoản của em",
-          "user cần được cấp quyền trên hệ thống IAM",
-          "nhờ AMS add role IAM giúp em",
-          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
-          "cập nhật role và permission trên IAM cho user",
-          "mở quyền IAM cho bạn mới vào team",
-          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
-          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
-        ],
-        "negative_examples": [
-          "phân quyền Confluence space cho user mới",
-          "cấp quyền project Jira cho nhân viên mới",
-          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
-          "ePayment không tìm thấy manager phê duyệt",
-          "xuất data chuỗi ICT theo template excel"
-        ]
-      },
-      "name": "SR-09.1 - Phân quyền IAM",
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
+      }
+    },
+    {
+      "id": "wf_ams_sr_09_1_remind",
+      "version": "1.0.0",
       "status": "published",
+      "domain": "ams",
+      "name": "SR-09.1 - Nhắc requester lấy confirm phân quyền IAM",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
       "triggers": [
         {
           "kind": "chat"
+        },
+        {
+          "cron": "0 8-17 * * 1-6",
+          "kind": "schedule",
+          "test_cron": "*/5 * * * *",
+          "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.1.7"
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1_remind.jsonl",
+      "data_classes": [
+        "ticket_metadata",
+        "ticket_content"
+      ],
+      "data_purpose": "Nhắc requester lấy confirm phân quyền IAM khi ticket đã được hỏi (nhãn của SR-09.1) mà im lặng quá 24 giờ: đọc comment, đếm số lần nhắc, ghi một comment qua WF-W1-04. Không đọc IAM, không ghi gì khác.",
+      "description": "Bước 2.4 (nhắc 24 giờ, spec ams-sr-09-1 R-14): quét mỗi giờ 8-17 giờ thứ 2 đến thứ 7 ticket mang nhãn chờ confirm còn ở 0. OPEN, chọn ticket im lặng quá 24 giờ, nhắc requester lấy confirm của người đã nêu ở comment 2.4 (cc Monitor), tối đa 3 lần rồi dừng nhắc (không bàn giao, lượt chạy degraded có lý do).",
+      "intent": {
+        "examples": [
+          "nhắc requester lấy confirm phân quyền IAM",
+          "ticket phân quyền IAM đã hỏi confirm mà requester im lặng quá 24 giờ",
+          "nhắc lại các ticket phân quyền IAM đang chờ confirm",
+          "requester chưa gửi confirm phân quyền, nhắc giúp",
+          "nhắc lấy confirm của trưởng bộ phận cho ticket phân quyền IAM",
+          "ticket xin quyền IAM chờ confirm quá một ngày",
+          "chạy nhắc confirm phân quyền IAM hôm nay",
+          "nhắc requester ticket phân quyền app chưa có confirm owner"
+        ],
+        "negative_examples": [
+          "nhắc ticket im lặng quá 24 giờ",
+          "cấp quyền IAM cho user mới",
+          "kiểm tra user đã có role IAM chưa",
+          "tạo ticket phân quyền mới"
+        ]
+      },
+      "definition": {
+        "domain": "ams",
+        "name": "SR-09.1 - Nhắc requester lấy confirm phân quyền IAM",
+        "steps": [
+          {
+            "id": "s01_jira_search",
+            "type": "ai_generated",
+            "depends_on": [],
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_search",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Quét ticket đang chờ confirm (nhãn của SR-09.1, còn ở 0. OPEN)",
+            "params": {
+              "jql": "project in (${tenant.ams_projects}) AND labels = \"ams-sr-09-1-awaiting-confirm\" AND status = \"0. OPEN\" ORDER BY updated ASC",
+              "max_results": 50
+            }
+          },
+          {
+            "id": "s02_get_issue",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01_jira_search"
+            ],
+            "guard": "s01_jira_search.total > 0",
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Đọc comment và người liên quan của từng ticket",
+            "for_each": {
+              "as": "item",
+              "max_items": 50,
+              "on_item_error": "fail",
+              "over": "${s01_jira_search.issues}"
+            },
+            "params": {
+              "issue_key": "${item.key}"
+            }
+          },
+          {
+            "id": "s03_stale",
+            "type": "ai_generated",
+            "depends_on": [
+              "s02_get_issue"
+            ],
+            "guard": "s01_jira_search.total > 0",
+            "skill_ref": {
+              "skill_id": "comment_staleness",
+              "version": "1.5.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Chọn ticket im lặng quá 24 giờ theo comment hợp lệ cuối",
+            "inputs": {
+              "tickets": "${s02_get_issue.items}"
+            },
+            "params": {
+              "bot_username": "${worker.owner_sub}"
+            }
+          },
+          {
+            "id": "s04_facts",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Mỗi ticket quá hạn: số lần đã nhắc (đếm comment AgentOS), tên người cần confirm lấy từ comment 2.4; tối đa 3 lần nhắc, sau đó dừng nhắc (không bàn giao), lượt chạy degraded có lý do",
+            "depends_on": [
+              "s03_stale"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "stale": "${s03_stale.stale}",
+                  "issues": "${s02_get_issue.items}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "stale_keys",
+                  "expr": "[cell_text(map_value('key', r, '')) for r in (col['stale'] or []) if r]"
+                },
+                {
+                  "as": "per",
+                  "expr": "[{'key': cell_text(map_value('key', i, '')), 'reporter': cell_text(map_value('reporter_name', i, '')), 'monitor': cell_text(map_value('monitor_name', i, '')), 'rem_n': len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'giup em nha') and not regex_match(fold_text(cell_text(map_value('body', c, ''))), 'truong bo phan')]), 'has_note': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'da nhac 3 lan')]) > 0 else 0, 'names': ([''] + [regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner (.*?) confirm giúp em nha', 1) or '' for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua truong bo phan hoac owner')])[-1]} for i in (col['issues'] or []) if i and cell_text(map_value('key', i, '')) in col['stale_keys']]"
+                },
+                {
+                  "as": "todo",
+                  "expr": "[{'key': p['key'], 'n': p['rem_n'] + 1, 'purpose': 'remind', 'body': ('Nhờ anh/chị' + ((' [~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else '') + ' lấy confirm của ' + (p['names'] if p['names'] != 'hệ thống' else 'trưởng bộ phận') + ' giúp em nha' + (('\\ncc [~' + p['monitor'] + ']') if regex_match(p['monitor'], '^[A-Za-z0-9._-]{2,64}$') else '')), 'result': 'Ticket đang chờ confirm phân quyền.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] < 3]"
+                },
+                {
+                  "as": "count",
+                  "expr": "len(col['todo'])"
+                },
+                {
+                  "as": "stopped",
+                  "expr": "[p['key'] for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3]"
+                },
+                {
+                  "as": "stopped_count",
+                  "expr": "len(col['stopped'])"
+                },
+                {
+                  "as": "stop_reason",
+                  "expr": "'Đã nhắc ' + str(3) + ' lần, requester chưa phản hồi (ticket: ' + join_text(col['stopped'], ', ') + '). Không nhắc thêm; theo dõi tay.'"
+                }
+              ]
+            },
+            "guard": "s01_jira_search.total > 0"
+          },
+          {
+            "id": "s04b_stop_check",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Ticket đã nhắc đủ số lần: dừng nhắc, không bàn giao, không ghi chú Monitor; lượt chạy degraded có lý do",
+            "depends_on": [
+              "s04_facts"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "stopped_count": "${s04_facts.rows_derived.0.stopped_count || 0}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ok",
+                  "expr": "1"
+                }
+              ]
+            },
+            "guard": "s04_facts.rows_derived.0.stopped_count == 0",
+            "degrade_when_skipped": {
+              "reason": "Đã nhắc 3 lần, requester chưa phản hồi",
+              "unless": "s04_facts.rows_derived.0.stopped_count == 0",
+              "cases": [
+                {
+                  "when": "s04_facts.rows_derived.0.stopped_count > 0",
+                  "reason": "${s04_facts.rows_derived.0.stop_reason}",
+                  "review": "reminders_exhausted"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s05_1_remind",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04_facts"
+            ],
+            "guard": "s04_facts.rows_derived.0.todo.0.key",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Comment nhắc ticket thứ 1 qua WF-W1-04 (giữ trạng thái 0. OPEN)",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "target_workflow": "wf_ams_w1_04",
+              "handoff_inputs": {
+                "issue_key": "${s04_facts.rows_derived.0.todo.0.key}",
+                "keep_status": true,
+                "reply_body": "${s04_facts.rows_derived.0.todo.0.body}",
+                "result": "${s04_facts.rows_derived.0.todo.0.result}",
+                "cause": "${s04_facts.rows_derived.0.todo.0.cause}"
+              },
+              "item_key": "${s04_facts.rows_derived.0.todo.0.key}:${s04_facts.rows_derived.0.todo.0.purpose}",
+              "item_version": "${s04_facts.rows_derived.0.todo.0.n}"
+            }
+          },
+          {
+            "id": "s05_2_remind",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04_facts"
+            ],
+            "guard": "s04_facts.rows_derived.0.todo.1.key",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Comment nhắc ticket thứ 2 qua WF-W1-04 (giữ trạng thái 0. OPEN)",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "target_workflow": "wf_ams_w1_04",
+              "handoff_inputs": {
+                "issue_key": "${s04_facts.rows_derived.0.todo.1.key}",
+                "keep_status": true,
+                "reply_body": "${s04_facts.rows_derived.0.todo.1.body}",
+                "result": "${s04_facts.rows_derived.0.todo.1.result}",
+                "cause": "${s04_facts.rows_derived.0.todo.1.cause}"
+              },
+              "item_key": "${s04_facts.rows_derived.0.todo.1.key}:${s04_facts.rows_derived.0.todo.1.purpose}",
+              "item_version": "${s04_facts.rows_derived.0.todo.1.n}"
+            }
+          },
+          {
+            "id": "s05_3_remind",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04_facts"
+            ],
+            "guard": "s04_facts.rows_derived.0.todo.2.key",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Comment nhắc ticket thứ 3 qua WF-W1-04 (giữ trạng thái 0. OPEN)",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "target_workflow": "wf_ams_w1_04",
+              "handoff_inputs": {
+                "issue_key": "${s04_facts.rows_derived.0.todo.2.key}",
+                "keep_status": true,
+                "reply_body": "${s04_facts.rows_derived.0.todo.2.body}",
+                "result": "${s04_facts.rows_derived.0.todo.2.result}",
+                "cause": "${s04_facts.rows_derived.0.todo.2.cause}"
+              },
+              "item_key": "${s04_facts.rows_derived.0.todo.2.key}:${s04_facts.rows_derived.0.todo.2.purpose}",
+              "item_version": "${s04_facts.rows_derived.0.todo.2.n}"
+            }
+          },
+          {
+            "id": "s05_4_remind",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04_facts"
+            ],
+            "guard": "s04_facts.rows_derived.0.todo.3.key",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Comment nhắc ticket thứ 4 qua WF-W1-04 (giữ trạng thái 0. OPEN)",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "target_workflow": "wf_ams_w1_04",
+              "handoff_inputs": {
+                "issue_key": "${s04_facts.rows_derived.0.todo.3.key}",
+                "keep_status": true,
+                "reply_body": "${s04_facts.rows_derived.0.todo.3.body}",
+                "result": "${s04_facts.rows_derived.0.todo.3.result}",
+                "cause": "${s04_facts.rows_derived.0.todo.3.cause}"
+              },
+              "item_key": "${s04_facts.rows_derived.0.todo.3.key}:${s04_facts.rows_derived.0.todo.3.purpose}",
+              "item_version": "${s04_facts.rows_derived.0.todo.3.n}"
+            }
+          },
+          {
+            "id": "s05_5_remind",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04_facts"
+            ],
+            "guard": "s04_facts.rows_derived.0.todo.4.key",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2.4",
+            "title": "Comment nhắc ticket thứ 5 qua WF-W1-04 (giữ trạng thái 0. OPEN)",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "target_workflow": "wf_ams_w1_04",
+              "handoff_inputs": {
+                "issue_key": "${s04_facts.rows_derived.0.todo.4.key}",
+                "keep_status": true,
+                "reply_body": "${s04_facts.rows_derived.0.todo.4.body}",
+                "result": "${s04_facts.rows_derived.0.todo.4.result}",
+                "cause": "${s04_facts.rows_derived.0.todo.4.cause}"
+              },
+              "item_key": "${s04_facts.rows_derived.0.todo.4.key}:${s04_facts.rows_derived.0.todo.4.purpose}",
+              "item_version": "${s04_facts.rows_derived.0.todo.4.n}"
+            }
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_09_1_remind",
+        "mcp_server_strategies": {
+          "jira": "skill_owner_secret"
+        }
+      }
     },
     {
       "data_classes": [
@@ -8351,6 +10324,257 @@
         }
       ],
       "version": "1.0.0"
+    },
+    {
+      "name": "ams_system_owners",
+      "version": "1.0.0",
+      "description": "SR-09.1 — người được confirm phân quyền theo hệ thống (sheet AMS «Masterdata Onwer hệ thống», 2026-12-05; spec ams-sr-09-1 R-3, R-8). Mỗi dòng = một người (pic = tên đăng nhập, không họ tên) của một hệ thống trong một chuỗi; project là project Jira của chuỗi (LC→TADS, ICT→FADS, Vaccine→VADS; LAB→LADS ngoài phạm vi bản này). match = từ khoá đã bỏ dấu nhận ra hệ thống trong ticket; doc_link = trang tài liệu phân quyền của hệ thống (trống = chưa có). Bảng thuộc pack W6 (khuôn ams_w5_conclusions của SR-15.1, giữ W1 nguyên); sửa qua «Bảng tra cứu», không migration DB.",
+      "columns": [
+        {
+          "name": "chain",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "system",
+          "type": "string"
+        },
+        {
+          "name": "match",
+          "type": "string"
+        },
+        {
+          "name": "owner",
+          "type": "string"
+        },
+        {
+          "name": "pic",
+          "type": "string"
+        },
+        {
+          "name": "doc_link",
+          "type": "string"
+        },
+        {
+          "name": "active",
+          "type": "boolean"
+        }
+      ],
+      "rows": [
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "mRSA, RSA",
+          "match": "(?:^|[^a-z0-9])m?rsa(?:[^a-z0-9]|$)",
+          "owner": "TTVH",
+          "pic": "TuyetVTA3",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "AR",
+          "match": "(?:^|[^a-z0-9])ar(?:[^a-z0-9]|$)",
+          "owner": "KTHO",
+          "pic": "SinhTN2",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "MRP",
+          "match": "(?:^|[^a-z0-9])mrp(?:[^a-z0-9]|$)",
+          "owner": "KSNH",
+          "pic": "AnhTH33",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "MRP",
+          "match": "(?:^|[^a-z0-9])mrp(?:[^a-z0-9]|$)",
+          "owner": "KSNH",
+          "pic": "TienHTC3",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "PIM",
+          "match": "(?:^|[^a-z0-9])pim(?:[^a-z0-9]|$)",
+          "owner": "KSNH",
+          "pic": "AnhTH33",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "PIM",
+          "match": "(?:^|[^a-z0-9])pim(?:[^a-z0-9]|$)",
+          "owner": "KSNH",
+          "pic": "TienHTC3",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "Promotion",
+          "match": "promotion|(?:^|[^a-z0-9])ctkm(?:[^a-z0-9]|$)|khuyen\\s*mai",
+          "owner": "CTKM",
+          "pic": "VietNV2",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "RWA/ WMS",
+          "match": "(?:^|[^a-z0-9])(?:rwa|wms)(?:[^a-z0-9]|$)",
+          "owner": "Kho Tổng",
+          "pic": "DanhN",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LC",
+          "project": "TADS",
+          "system": "RWA/ WMS",
+          "match": "(?:^|[^a-z0-9])(?:rwa|wms)(?:[^a-z0-9]|$)",
+          "owner": "Kho Tổng",
+          "pic": "BaVV3",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "ICT",
+          "project": "FADS",
+          "system": "mRSA, RSA",
+          "match": "(?:^|[^a-z0-9])m?rsa(?:[^a-z0-9]|$)",
+          "owner": "TTVH",
+          "pic": "TrangTH21",
+          "doc_link": "https://confluence.frt.vn/spaces/EAD/pages/122951892/21+RSA+Ecom+ICT",
+          "active": true
+        },
+        {
+          "chain": "ICT",
+          "project": "FADS",
+          "system": "AR",
+          "match": "(?:^|[^a-z0-9])ar(?:[^a-z0-9]|$)",
+          "owner": "KTHO",
+          "pic": "LuyenNT17",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "ICT",
+          "project": "FADS",
+          "system": "AR",
+          "match": "(?:^|[^a-z0-9])ar(?:[^a-z0-9]|$)",
+          "owner": "KTHO",
+          "pic": "ThaoNT65",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "ICT",
+          "project": "FADS",
+          "system": "PIM",
+          "match": "(?:^|[^a-z0-9])pim(?:[^a-z0-9]|$)",
+          "owner": "CTKM",
+          "pic": "VietNV2",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "ICT",
+          "project": "FADS",
+          "system": "Promotion",
+          "match": "promotion|(?:^|[^a-z0-9])ctkm(?:[^a-z0-9]|$)|khuyen\\s*mai",
+          "owner": "CTKM",
+          "pic": "VietNV2",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "Vaccine",
+          "project": "VADS",
+          "system": "mRSA, RSA",
+          "match": "(?:^|[^a-z0-9])m?rsa(?:[^a-z0-9]|$)",
+          "owner": "TT phát triển kinh doanh mới",
+          "pic": "HuyTN20",
+          "doc_link": "https://confluence.frt.vn/spaces/EAD/pages/138838936/30.+RSA+VAC+V2",
+          "active": true
+        },
+        {
+          "chain": "Vaccine",
+          "project": "VADS",
+          "system": "Portal vaccine",
+          "match": "portal\\s*vaccine",
+          "owner": "TT phát triển kinh doanh mới",
+          "pic": "HuyTN20",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "Vaccine",
+          "project": "VADS",
+          "system": "Promotion",
+          "match": "promotion|(?:^|[^a-z0-9])ctkm(?:[^a-z0-9]|$)|khuyen\\s*mai",
+          "owner": "CTKM",
+          "pic": "VietNV2",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "Vaccine",
+          "project": "VADS",
+          "system": "Vệ tinh vaccine (Affiliate)",
+          "match": "ve\\s*tinh|affiliate",
+          "owner": "TT phát triển kinh doanh mới",
+          "pic": "HuyTN20",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LAB",
+          "project": "LADS",
+          "system": "RSA",
+          "match": "(?:^|[^a-z0-9])m?rsa(?:[^a-z0-9]|$)",
+          "owner": "TT phát triển kinh doanh mới",
+          "pic": "HuyTN20",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LAB",
+          "project": "LADS",
+          "system": "Promotion",
+          "match": "promotion|(?:^|[^a-z0-9])ctkm(?:[^a-z0-9]|$)|khuyen\\s*mai",
+          "owner": "CTKM",
+          "pic": "VietNV2",
+          "doc_link": "",
+          "active": true
+        },
+        {
+          "chain": "LAB",
+          "project": "LADS",
+          "system": "Portal Lab",
+          "match": "portal\\s*lab",
+          "owner": "TT phát triển kinh doanh mới",
+          "pic": "HuyTN20",
+          "doc_link": "",
+          "active": true
+        }
+      ]
     }
   ]
 }

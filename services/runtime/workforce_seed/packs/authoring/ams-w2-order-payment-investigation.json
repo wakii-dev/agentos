@@ -82,6 +82,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2795 (2026-12-08): pack 0.7.38 — INC-06.1 2.9.0: «Lịch sử book NVC» (đơn đã đặt lại NVC, tối đa 5 lần gần nhất / đơn; aegis !503 plannings + lc-shipment-read theo planningId).",
       "#2700 (2026-12-08): pack 0.7.37 — INC-11.1 2.2.0: không còn lấy tên tệp làm bằng chứng. Mỗi ảnh đính kèm được đọc bằng đường đọc ảnh của INC-03.1 (OCR từng dòng + vision); ảnh có thông báo lỗi hoặc mã đơn của ticket ⇒ tra RSA như cũ; ảnh đọc rõ (màn danh sách đơn RSA) mà không có thông báo lỗi và không có mã đơn của ticket ⇒ không tra RSA, WF-W1-04 nhờ Requester gửi «hình ảnh báo lỗi»; mọi trường hợp chưa chắc ⇒ tra RSA như cũ kèm ghi chú «xem lại ảnh đính kèm» cho Monitor (VADS-35171).",
       "#2791 (2026-12-08): pack 0.7.36 — INC-06.1 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1», giữ «nhờ team Shipment …» (góp ý vận hành TADS-68356); chữ «hãng» → «NVC»; ams_delivery_status_phase 1.2.0 + Xanh SM CANCELLED (TADS-68435 «chưa đọc được trạng thái» dù NVC trả CANCELLED).",
       "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 — (a) ô order_code chưa có mã 23 số ⇒ s00b_ticket_facts lấy mã đơn trong các comment gửi SAU câu «nhờ Requester bổ sung … mã đơn hàng Long Châu» gần nhất (nhận theo nội dung, không đọc Monitor của ticket), của bất kỳ ai trừ người đăng câu hỏi: đúng 1 mã ⇒ dùng (ticket ghi «mã đơn Requester bổ sung trong comment»), không có / nhiều mã ⇒ hỏi lại như cũ; mã hợp lệ trên ticket luôn ưu tiên (TADS-68406). (b) đơn RSA không trả về ⇒ «Dear [~Reporter], check thấy đơn hàng X không tồn tại, nhờ anh/chị check lại giúp em.» (TADS-68407).",
@@ -222,7 +223,7 @@
       "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.37",
+    "pack_version": "0.7.38",
     "worker": {
       "owner_sub": "khoipd"
     },

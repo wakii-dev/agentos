@@ -12,13 +12,14 @@
 // No Windows agent: every stage runs on MacStudio-iOS-Agent, one workspace. Stage 2 cross-builds with cargo-xwin and
 // signs with the SafeNet USB token plugged into that Mac (PKCS#11, jsign); scripts/ci/cowork-windows-build.sh names
 // the install command when a tool is missing.
-// Secrets: stage 2 binds only the token PIN (credential cowork-windows-token-pin-ci, Secret text). Stage 3 (App
+// Secrets: stage 2 binds only the token PIN (credential cowork-windows-token-pin-prod, Secret text). Stage 3 (App
 // Center) binds none. A wrong PIN locks the token: the build script tries it at most once per run — never re-run
 // blindly after a PIN error. Never `set -x` here; the scripts never echo a credential value.
 
 def MACOS_AGENT = 'MacStudio-iOS-Agent'
-// One token, one PIN: the ci and prod Windows jobs bind the same credential, the one IT configured (B 2026-12-07).
-def PIN_CREDENTIAL_ID = 'cowork-windows-token-pin-ci'
+// One token, one PIN, but one credential per channel like macOS (B 2026-12-08, ITBU-13214): the prod job binds
+// cowork-windows-token-pin-prod, the ci job cowork-windows-token-pin-ci; both hold the same PIN.
+def PIN_CREDENTIAL_ID = 'cowork-windows-token-pin-prod'
 
 // The branch this run builds (parameter COWORK_RELEASE_BRANCH, default `main`). Its scripts run with the token PIN,
 // so only people trusted with it may have Build rights.
@@ -65,7 +66,7 @@ pipeline {
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
            description: '1 (default until the first verified release) = stages 1-2 for real (signed installer archived); stage 3 is only a plan (cowork-appcenter.sh --plan), nothing uploaded. Set 0 on purpose to upload.')
     string(name: 'COWORK_WINDOWS_SIGN', defaultValue: '1',
-           description: '1 = Authenticode-sign with the SafeNet token (credential cowork-windows-token-pin-ci). 0 = build check only, UNSIGNED: archived, never sent to App Center (stage 3 skips).')
+           description: '1 = Authenticode-sign with the SafeNet token (credential cowork-windows-token-pin-prod). 0 = build check only, UNSIGNED: archived, never sent to App Center (stage 3 skips).')
     string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://app-center-be.lc.frt.local',
            description: 'Base URL of the App Center (http:// or https://), same as the mobile job (B 2026-11-25, exception to P7).')
     string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a0c6032-11d0-91ac-5649-a15ea6c61b05',
@@ -139,6 +140,8 @@ pipeline {
             "COWORK_APPCENTER_URL=${params.COWORK_APPCENTER_URL}",
             // Fixed, not a parameter (R-20a): the prod build can only go to the prod app.
             'COWORK_APPCENTER_APP_ID=3a2519c8-1eee-63f2-8889-cfd0dbfcae89',
+            // #2828: the same file is also registered for the ICT app of this channel (fixed, not a parameter).
+            'COWORK_APPCENTER_EXTRA_APP_IDS=3a256611-d787-d4ba-27d0-0e38b1381363',
             "COWORK_APPCENTER_OS_ID=${params.COWORK_APPCENTER_OS_ID}",
             "COWORK_RELEASE_NOTES=${params.COWORK_RELEASE_NOTES}",
             "COWORK_APPCENTER_FORCE=${params.COWORK_APPCENTER_FORCE}",

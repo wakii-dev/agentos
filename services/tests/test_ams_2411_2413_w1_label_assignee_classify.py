@@ -97,7 +97,7 @@ def test_w1_01_binds_the_new_definitions():
     # #2618: s07a ghim route 1.2.2 (nhận nhóm use case từ mã trước); 1.1.0 còn trong thư viện
     assert steps["s07a_project_key"]["skill_ref"] == {"skill_id": ROUTE, "version": "1.2.2"}
     assert steps["s07d_fields"]["skill_ref"] == {"skill_id": PLAN, "version": "1.3.0"}
-    assert _table("ams_use_case_keywords")["version"] == "1.39.0"  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0); #2486: SR-04.2 «xóa/hủy tài khoản gia đình», «TKGĐ»
+    assert _table("ams_use_case_keywords")["version"] == "1.40.3"  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0); #2486: SR-04.2 «xóa/hủy tài khoản gia đình», «TKGĐ»
 
 
 # ── R-7: classification golden on the real table ────────────────────────────────────────────
@@ -174,7 +174,7 @@ def test_every_keyword_row_carries_none_of():
     rows = _table("ams_use_case_keywords")["rows"]
     assert all(isinstance(r["none_of"], list) for r in rows)
     with_exclusions = {(r["use_case"], r["all_of"][0]) for r in rows if r["none_of"]}
-    assert {u for u, _ in with_exclusions} == {"INC-02.3", "INC-03.1", "INC-12.1", "INC-12.2", "INC-12.3", "INC-12.4", "INC-24.1", "SR-01.2", "SR-02.1-VAC", "SR-02.2-VAC", "SR-14.1", "SR-18.1", "SR-20.1", "SR-23.1", "SR-23.3"}  # #2756: SR-20.1 excludes a pending key delivery (INC-12.1); #2746: SR-01.2 «inactive» excludes bị/đang inactive & active lại KH; #2652: SR-18.1 «active lại mã KH» excludes inactive requests; #2536: INC-24.1 excludes INC-24.02 («tư vấn», «không / chưa (tự) (được) phân công»); #2578 AD-23: INC-12.1..12.4 none_of; #2389 AD-26: INC-02.3 excludes «thông số»; #2086: SR-02.1-VAC excludes promotion, e-invoice, Pay_Core and error tickets
+    assert {u for u, _ in with_exclusions} == {"INC-01.1", "INC-02.3", "INC-03.1", "INC-04.1", "INC-06.1", "INC-12.1", "INC-12.2", "INC-12.3", "INC-12.4", "INC-18.1", "INC-24.1", "SR-01.2", "SR-02.1-VAC", "SR-02.2-VAC", "SR-03.1", "SR-04.1", "SR-09.1", "SR-14.1", "SR-18.1", "SR-20.1", "SR-23.1", "SR-23.3"}  # #2583: INC-04.1 excludes delay/realtime comments, INC-06.1 & SR-03.1 & INC-18.1 (FADS) gain none_of in keywords 1.38.0; !1163 (keywords 1.39.0): SR-04.1/INC-01.1/SR-09.1 gain none_of guards on the loose 0.25 rows; #2756: SR-20.1 excludes a pending key delivery (INC-12.1); #2746: SR-01.2 «inactive» excludes bị/đang inactive & active lại KH; #2652: SR-18.1 «active lại mã KH» excludes inactive requests; #2536: INC-24.1 excludes INC-24.02 («tư vấn», «không / chưa (tự) (được) phân công»); #2578 AD-23: INC-12.1..12.4 none_of; #2389 AD-26: INC-02.3 excludes «thông số»; #2086: SR-02.1-VAC excludes promotion, e-invoice, Pay_Core and error tickets
 
 
 # ── R-4: a ticket written without diacritics ─────────────────────────────────────────────────

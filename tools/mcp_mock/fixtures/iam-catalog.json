@@ -1,0 +1,325 @@
+{
+  "server_key": "iam-catalog",
+  "display_name": "Long Châu — danh mục IAM: tenant, ứng dụng, vai trò (aegis iam-catalog)",
+  "_comment": [
+    "aegis iam-catalog (spec ams-sr-09-1 R-2, #2757; contract aegis origin/main 7973fe15 (kong-routes/apis/lc-iam-service/tools.yaml, api.yaml, openapi.yaml)): three read tools of lc-iam-service — listIamTenants (GET /api/Tenant), listIamApplications (GET /api/ApplicationTenant), listIamRoles (GET /api/Role/{applicationTenantId}). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); the upstream answers a BARE ARRAY of objects and the hub reads it as {items: [...]} (mcp_wire.hub_view), so fixtures.default is a list and output_schema is the hub view. auth lc-sso-user (tenants lc, fsh) => the call carries the caller's own SSO token (SR-09.1: the ticket Monitor's, item_actor_sso). Read only (L0). Data class internal: IAM configuration, no personal data. NOT yet called on CI: verified_against stays null (spec ams-sr-09-1 T-4).",
+    "SYNTHETIC. listIamApplications has no argument, so one answer: att-0001 Mock Billing; att-0002 Mock Portal (tenant ten-0001) and att-0003 Mock Portal (tenant ten-0002) = an AMBIGUOUS name pair; att-0004 Mock Retired App with deleted true (the tool says to skip deleted rows). listIamRoles is keyed by applicationTenantId (fixture_by_argument): att-0001 Mock Viewer (default role) / Mock Editor / Mock Admin; att-0002 one default role; att-0003 two roles; any other id answers the att-0001 roles (the default). listIamTenants answers two tenants."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/iam-catalog",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "listIamTenants",
+      "description": "Liệt kê các tenant của IAM (mã tenantId và tên). Không có tham số. Dùng để lấy tenantId cho findIamUserAccess. Chỉ đọc, không có dữ liệu cá nhân.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "tenantId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "tenantId": "ten-0001",
+            "name": "Mock Tenant LC",
+            "description": "Synthetic tenant A"
+          },
+          {
+            "tenantId": "ten-0002",
+            "name": "Mock Tenant FSH",
+            "description": null
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "listIamApplications",
+      "description": "Liệt kê các ứng dụng quản lý quyền bằng IAM, theo từng tenant: applicationTenantId, applicationId, tên và mô tả ứng dụng, tenantId, tên tenant. Không có tham số. Bỏ qua dòng deleted: true. Hỏi lại người dùng nếu tên ứng dụng khớp nhiều dòng. applicationTenantId dùng cho listIamRoles; applicationId và tenantId dùng cho findIamUserAccess. Chỉ đọc, không có dữ liệu cá nhân.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "applicationTenantId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "applicationId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "application": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deleted": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "tenantId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tenant": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "applicationTenantId": "att-0001",
+            "applicationId": "app-0001",
+            "application": "Mock Billing",
+            "description": "Synthetic application app-0001",
+            "deleted": false,
+            "tenantId": "ten-0001",
+            "tenant": "Mock Tenant LC"
+          },
+          {
+            "applicationTenantId": "att-0002",
+            "applicationId": "app-0002",
+            "application": "Mock Portal",
+            "description": "Synthetic application app-0002",
+            "deleted": false,
+            "tenantId": "ten-0001",
+            "tenant": "Mock Tenant LC"
+          },
+          {
+            "applicationTenantId": "att-0003",
+            "applicationId": "app-0003",
+            "application": "Mock Portal",
+            "description": "Synthetic application app-0003",
+            "deleted": false,
+            "tenantId": "ten-0002",
+            "tenant": "Mock Tenant FSH"
+          },
+          {
+            "applicationTenantId": "att-0004",
+            "applicationId": "app-0004",
+            "application": "Mock Retired App",
+            "description": "Synthetic application app-0004",
+            "deleted": true,
+            "tenantId": "ten-0001",
+            "tenant": "Mock Tenant LC"
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "listIamRoles",
+      "description": "Liệt kê các vai trò của một ứng dụng IAM: mã vai trò, tên, mô tả, có phải vai trò mặc định không. Truyền applicationTenantId lấy từ listIamApplications. Chỉ đọc, không có dữ liệu cá nhân.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "applicationTenantId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "applicationTenantId": {
+            "type": "string",
+            "description": "applicationTenantId lấy từ listIamApplications"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "roleId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isDefault": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "roleId": "role-0001",
+            "name": "Mock Viewer",
+            "description": "Read only",
+            "isDefault": true
+          },
+          {
+            "roleId": "role-0002",
+            "name": "Mock Editor",
+            "description": "Edit records",
+            "isDefault": false
+          },
+          {
+            "roleId": "role-0003",
+            "name": "Mock Admin",
+            "description": "Administer the application",
+            "isDefault": false
+          }
+        ]
+      },
+      "fixture_by_argument": "applicationTenantId",
+      "fixture_overrides": {
+        "att-0002": [
+          {
+            "roleId": "role-0011",
+            "name": "Mock Portal User",
+            "description": "Default portal role",
+            "isDefault": true
+          }
+        ],
+        "att-0003": [
+          {
+            "roleId": "role-0021",
+            "name": "Mock Portal User",
+            "description": "Default portal role",
+            "isDefault": true
+          },
+          {
+            "roleId": "role-0022",
+            "name": "Mock Portal Manager",
+            "description": "Manage the portal",
+            "isDefault": false
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
