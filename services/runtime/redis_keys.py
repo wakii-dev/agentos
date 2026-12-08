@@ -63,7 +63,9 @@ GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no s
 #: v4 (kb-faq-generation-coverage D-10, #2817): a stored rewrite has now passed the
 #: slot check against the cited passages; v3 entries may hold a subject switch that
 #: carried the old subject's condition (served as ``applied``, the check skipped).
-REWRITE_SCHEMA_VERSION = 4       # follow-up rewrite cache; was v3
+#: v5 (#2843): a stored rewrite has passed the referent rule; v4 entries may hold a
+#: guessed referent ("còn mức kia?" → one branch of several) served as ``applied``.
+REWRITE_SCHEMA_VERSION = 5       # follow-up rewrite cache; was v4
 #: Bumped WITH the answer version: the semantic index does not store a reply, it
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a

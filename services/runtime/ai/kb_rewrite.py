@@ -115,6 +115,7 @@ REASON_REWRITE_QUESTION_SWAP = "rewrite_question_swap"
 #: D-10 (#2817) — the rewrite carried the OLD subject's condition onto the new
 #: subject, as proven by the cited passages (:func:`kb_rewrite_slots.check`).
 REASON_SLOT_CONFLICT = "rewrite_slot_conflict"
+REASON_UNGROUNDED_REFERENT = slots.REASON_UNGROUNDED_REFERENT  # #2843: referent not in data
 #: ``Rewrite.detail`` marker: resolved by the deterministic unit switch, no model.
 DETAIL_UNIT_SWITCH = "unit_switch"
 #: A question this short that names another unit is treated as a bare switch.
@@ -246,6 +247,7 @@ def validate_rewrite(
     prior_user_turns: Sequence[str] = (),
     state: Any = None,
     passages: Sequence[str] = (),
+    last_answer: str = "",
 ) -> tuple[str, ...]:
     """Reasons the rewrite must be REJECTED; empty tuple = accepted.
 
@@ -261,9 +263,10 @@ def validate_rewrite(
     every production call site passes it and a test asserts they do.
 
     ``state`` (:class:`kb_conversation_state.ConversationState`, question in the
-    candidate's redaction state) + ``passages`` (the cited documents' text) add
-    D-10: :data:`REASON_SLOT_CONFLICT` when the data proves the candidate gave the
-    new subject a condition only the old subject has. No data ⇒ no such reason.
+    candidate's redaction state) + ``passages`` (the cited documents' text) add D-10:
+    :data:`REASON_SLOT_CONFLICT` (the data ties the condition to the old subject only)
+    and, with ``last_answer`` (newest assistant row), :data:`REASON_UNGROUNDED_REFERENT`
+    (the data does not fix a vague follow-up's referent, #2843). No data ⇒ neither.
     """
     text = (rewritten or "").strip()
     if not text:
@@ -276,20 +279,16 @@ def validate_rewrite(
         reasons.append(REASON_NEW_NUMBER)
     if scope_ids_in(text, scopes) - scope_ids_in(source, scopes):
         reasons.append(REASON_NEW_SCOPE)
-    if anaphora.question_swapped(text, question=question,
-                                 prior_user_turns=list(prior_user_turns)):
+    if anaphora.question_swapped(text, question=question, prior_user_turns=list(prior_user_turns)):
         reasons.append(REASON_REWRITE_QUESTION_SWAP)
-    slot = _slot_check(text, question, state, passages)
+    slot = slots.check_state(text, question, state, passages)
     if slot is not None and slot.decision != slots.KEEP:
         reasons.append(REASON_SLOT_CONFLICT)
+    if slots.referent_unresolved(
+            text, question=question, passages=passages, answer=last_answer, scopes=scopes,
+            prior_questions=(*prior_user_turns, str(getattr(state, "question", "") or ""))):
+        reasons.append(REASON_UNGROUNDED_REFERENT)
     return tuple(reasons)
-
-
-def _slot_check(candidate: str, question: str, state: Any,
-                passages: Sequence[str]) -> slots.SlotCheck | None:
-    prior = str(getattr(state, "question", "") or "")
-    return slots.check(candidate, question=question, prior_question=prior,
-                       passages=passages) if prior and passages else None
 
 
 # ── result ───────────────────────────────────────────────────────────────────
@@ -442,9 +441,11 @@ def rewrite_question(
     reasons = validate_rewrite(
         candidate, question=question, history_text=history_text, scopes=scopes,
         prior_user_turns=anaphora.prior_user_questions(history),
-        state=state, passages=passages)
-    slot = _slot_check(candidate, question, state, passages)
-    if slot is not None:
+        state=state, passages=passages, last_answer=slots.last_answer(history))
+    slot = slots.check_state(candidate, question, state, passages)
+    if REASON_UNGROUNDED_REFERENT in reasons:  # one observation per turn: the final ask
+        slots.record(slots.ASK_REFERENT)
+    elif slot is not None:
         slots.record(slot.decision)
     if reasons == (REASON_SLOT_CONFLICT,) and slot is not None:
         logger.info("kb turn %s: rewrite slot conflict — %s", turn_id, slot.decision)
@@ -488,13 +489,12 @@ def rewrite_question(
 
 
 __all__ = [
-    "DETAIL_UNIT_SWITCH", "MAX_REWRITE_CHARS", "MAX_TOKENS",
-    "NOT_SURE_TOKEN", "OUTCOMES", "OUTCOME_APPLIED", "OUTCOME_CACHE_HIT",
-    "OUTCOME_ERROR", "OUTCOME_GATED", "OUTCOME_INVALID", "OUTCOME_SKIPPED",
-    "OUTCOME_SWAP_REJECTED", "OUTCOME_UNCHANGED", "OUTCOME_UNSURE",
+    "DETAIL_UNIT_SWITCH", "MAX_REWRITE_CHARS", "MAX_TOKENS", "NOT_SURE_TOKEN", "OUTCOMES",
+    "OUTCOME_APPLIED", "OUTCOME_CACHE_HIT", "OUTCOME_ERROR", "OUTCOME_GATED", "OUTCOME_INVALID",
+    "OUTCOME_SKIPPED", "OUTCOME_SWAP_REJECTED", "OUTCOME_UNCHANGED", "OUTCOME_UNSURE",
     "REASON_EMPTY", "REASON_NEW_NUMBER", "REASON_NEW_SCOPE", "REASON_SLOT_CONFLICT",
-    "REASON_REWRITE_QUESTION_SWAP", "REASON_TOO_LONG", "REWRITE_ERRORS",
-    "REWRITE_FEATURE", "REWRITE_LATENCY", "REWRITE_TIER", "REWRITE_TOTAL",
-    "SYSTEM_PROMPT", "Rewrite", "build_prompt", "is_standalone_question",
-    "numbers_in", "rewrite_question", "scope_ids_in", "validate_rewrite",
+    "REASON_REWRITE_QUESTION_SWAP", "REASON_TOO_LONG", "REASON_UNGROUNDED_REFERENT",
+    "REWRITE_ERRORS", "REWRITE_FEATURE", "REWRITE_LATENCY", "REWRITE_TIER", "REWRITE_TOTAL",
+    "SYSTEM_PROMPT", "Rewrite", "build_prompt", "is_standalone_question", "numbers_in",
+    "rewrite_question", "scope_ids_in", "validate_rewrite",
 ]
