@@ -140,6 +140,13 @@ def test_lp_with_6_or_19_digits_or_a_glued_prefix_is_not_the_lcv_code(lcv):
 def test_a_15_digit_tcqg_next_to_a_7_digit_lcv_is_still_read_as_tcqg_only():
     assert _missing(_with_lcv(LP7)) == [] and _missing(_check("[58075] Gỡ mã", _form("58075", f"Mã LCV: {LP7}"))) == ["tcqg_code"]
 
+def test_the_image_ask_names_the_rsa_and_tcqg_screenshot():
+    # #2793 (AMS, VADS-35208): the generic «ảnh user gửi kèm yêu cầu» ask is replaced for SR-18.1
+    row = next(r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["field"] == "image")
+    assert row["ask"] == "Anh/chị đính kèm giúp em ảnh chụp màn hình mã khách trên RSA và mã TCQG"
+    assert _missing(_run(image=False)) == ["image"]
+
+
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
     from services.runtime.text_utils import strip_accents_vi
     for r in (r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["pattern"]):
@@ -242,8 +249,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.14.0", "1.37.0", "1.43.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.100.4"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.15.0", "1.37.0", "1.43.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.101.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
