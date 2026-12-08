@@ -1760,7 +1760,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.2.5",
+      "version": "2.2.6",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -2569,15 +2569,19 @@
                 },
                 {
                   "as": "title_desc_mismatch",
-                  "expr": "1 if col['pv_cc'] == '' and ((len(col['sum_lps']) > 0 and len(col['desc_lps']) > 0 and col['sum_lps'] != col['desc_lps']) or (len(col['sum_phones']) > 0 and len(col['desc_phones']) > 0 and col['sum_phones'] != col['desc_phones']) or (col['sum_name_norm'] != '' and col['desc_name_norm'] != '' and col['sum_name_norm'] != col['desc_name_norm'])) else 0"
+                  "expr": "1 if (len(col['sum_lps']) > 0 and len(col['desc_lps']) > 0 and col['sum_lps'] != col['desc_lps']) or (len(col['sum_phones']) > 0 and len(col['desc_phones']) > 0 and col['sum_phones'] != col['desc_phones']) or (col['sum_name_norm'] != '' and col['desc_name_norm'] != '' and col['sum_name_norm'] != col['desc_name_norm']) else 0"
                 },
                 {
                   "as": "cross_phone",
-                  "expr": "col['sum_phones'][0] if col['pv_cc'] == '' and col['title_desc_mismatch'] == 0 and len(col['sum_lps']) == 0 and len(col['sum_phones']) == 1 and len(col['desc_lps']) == 1 and len(col['desc_phones']) == 0 else (col['desc_phones'][0] if col['pv_cc'] == '' and col['title_desc_mismatch'] == 0 and len(col['desc_lps']) == 0 and len(col['desc_phones']) == 1 and len(col['sum_lps']) == 1 and len(col['sum_phones']) == 0 else '')"
+                  "expr": "col['sum_phones'][0] if col['title_desc_mismatch'] == 0 and len(col['sum_lps']) == 0 and len(col['sum_phones']) == 1 and len(col['desc_lps']) == 1 and len(col['desc_phones']) == 0 else (col['desc_phones'][0] if col['title_desc_mismatch'] == 0 and len(col['desc_lps']) == 0 and len(col['desc_phones']) == 1 and len(col['sum_lps']) == 1 and len(col['sum_phones']) == 0 else '')"
+                },
+                {
+                  "as": "cross_lp",
+                  "expr": "upper_text(col['desc_lps'][0]) if col['title_desc_mismatch'] == 0 and len(col['sum_lps']) == 0 and len(col['sum_phones']) == 1 and len(col['desc_lps']) == 1 and len(col['desc_phones']) == 0 else (upper_text(col['sum_lps'][0]) if col['title_desc_mismatch'] == 0 and len(col['desc_lps']) == 0 and len(col['desc_phones']) == 1 and len(col['sum_lps']) == 1 and len(col['sum_phones']) == 0 else '')"
                 },
                 {
                   "as": "cross_check",
-                  "expr": "1 if col['cross_phone'] != '' and col['cc_ok'] == 1 else 0"
+                  "expr": "1 if col['cross_phone'] != '' and col['cross_lp'] != '' else 0"
                 },
                 {
                   "as": "cc_idx",
@@ -2593,7 +2597,7 @@
                 },
                 {
                   "as": "complete",
-                  "expr": "1 if col['gate_complete'] == 1 and (col['cc_ok'] == 1 or col['phone_ok'] == 1) else 0"
+                  "expr": "1 if col['gate_complete'] == 1 and (col['cc_ok'] == 1 or col['phone_ok'] == 1 or col['cross_check'] == 1) else 0"
                 },
                 {
                   "as": "missing_text",
@@ -2609,7 +2613,7 @@
                 },
                 {
                   "as": "pre_stop",
-                  "expr": "'read_failed' if col['ticket_unread'] == 1 else 'title_desc_mismatch' if col['gate_complete'] == 1 and col['title_desc_mismatch'] == 1 else 'need_lp' if col['gate_complete'] == 1 and col['cc_ok'] == 0 and col['phone_ok'] == 0 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
+                  "expr": "'read_failed' if col['ticket_unread'] == 1 else 'title_desc_mismatch' if col['gate_complete'] == 1 and col['title_desc_mismatch'] == 1 else 'need_lp' if col['gate_complete'] == 1 and col['cc_ok'] == 0 and col['phone_ok'] == 0 and col['cross_check'] == 0 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
                 },
                 {
                   "as": "ready",
@@ -2688,6 +2692,7 @@
                 {
                   "cc": "${s00b_ticket_facts.rows_derived.0.cc}",
                   "cross_check": "${s00b_ticket_facts.rows_derived.0.cross_check}",
+                  "cross_lp": "${s00b_ticket_facts.rows_derived.0.cross_lp}",
                   "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                   "need_phone_lookup": "${s00b_ticket_facts.rows_derived.0.need_phone_lookup}",
                   "p_count": "${s00p_get_person_by_phone.count?}",
@@ -2728,12 +2733,16 @@
                   "expr": "1 if num(map_value('cross_check', col, 0)) == 1 else 0"
                 },
                 {
+                  "as": "cross_target_cc",
+                  "expr": "upper_text(cell_text(map_value('cross_lp', col, '')) or cell_text(col['cc']))"
+                },
+                {
                   "as": "pre_stop_resolved",
-                  "expr": "col['pre_stop'] if col['need_phone_lookup'] == 0 else ('read_failed' if col['phone_ok'] == 0 else ('title_desc_mismatch' if col['phone_found'] == 0 or upper_text(cell_text(col['cc'])) not in col['phone_lcvs'] else '') if col['is_cross'] == 1 else ('no_customer' if col['phone_found'] == 0 else 'need_lp' if len(col['phone_lcvs']) > 1 else 'read_failed' if col['phone_cc'] == '' else ''))"
+                  "expr": "col['pre_stop'] if col['need_phone_lookup'] == 0 else ('read_failed' if col['phone_ok'] == 0 else ('title_desc_mismatch' if col['phone_found'] == 0 or col['cross_target_cc'] not in col['phone_lcvs'] else '') if col['is_cross'] == 1 else ('no_customer' if col['phone_found'] == 0 else 'need_lp' if len(col['phone_lcvs']) > 1 else 'read_failed' if col['phone_cc'] == '' else ''))"
                 },
                 {
                   "as": "resolved_cc",
-                  "expr": "col['phone_cc'] if col['need_phone_lookup'] == 1 and col['is_cross'] == 0 else col['cc']"
+                  "expr": "col['cross_target_cc'] if col['is_cross'] == 1 else (col['phone_cc'] if col['need_phone_lookup'] == 1 else col['cc'])"
                 },
                 {
                   "as": "lcv_ready",
