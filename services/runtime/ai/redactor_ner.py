@@ -240,7 +240,7 @@ def run_ner(
             raise NerUnavailableError(_disabled_reason or "lớp NER không dùng được")
         return text
 
-    from .redactor import _TOKEN_PATTERN, _is_place_or_religion
+    from .redactor import _RE_VN_NAME, _TOKEN_PATTERN, _is_place_or_religion
     try:
         results = analyzer.analyze(
             text=text, language="en",
@@ -258,9 +258,13 @@ def run_ner(
             original = text[start:end]
             if _TOKEN_PATTERN.match(original):
                 continue
-            if entity_type == "PERSON" and _is_place_or_religion(original):
+            if entity_type == "PERSON" and (
+                    _is_place_or_religion(original)
+                    or _is_place_or_religion(_capitalised_run(_RE_VN_NAME, text, start, end))):
                 # T-10: a place/faith span ("Hoàng Sa" starts with surname "Hoàng")
-                # is not a person — never mask it.
+                # is not a person — never mask it. #2840: nor a PART of a run the
+                # regex layer spared by that same rule ("Hàng Polaris" in the unit
+                # name "Cửa Hàng Polaris").
                 continue
             if (entity_type == "PERSON" and gazetteer is not None
                     and gazetteer.allows(original)):
@@ -288,6 +292,18 @@ def run_ner(
         logger.warning("Presidio NER failed (non-fatal, disabling): %s", e)
 
     return text
+
+
+def _capitalised_run(pattern: Any, text: str, start: int, end: int) -> str:
+    """The capitalised run (the regex layer's NAME candidate, one line) that contains
+    ``text[start:end]``, or that slice itself when no run does."""
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    line_end = len(text) if line_end == -1 else line_end
+    for m in pattern.finditer(text, line_start, line_end):
+        if m.start() <= start and end <= m.end():
+            return m.group(0)
+    return text[start:end]
 
 
 def _parts(text: str, entity_type: str, start: int, end: int,

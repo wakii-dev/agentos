@@ -21,6 +21,17 @@ giang khuc au ung bach banh boi chau chiem chuong dam diep giap hau khuu kim lac
 nghiem ngu nong ong phung quyen sam thach thieu trieu uong vien yen
 """.split())
 
+#: Accented spelling of every :data:`VN_SURNAMES` entry (lower case). A word typed WITH
+#: diacritics is a family name only in one of these spellings: folded, "đó" collides with
+#: Đỗ, "tặng" with Tăng, "Trình"/"Thiệu" with Trịnh/Thiều. The import-time check below
+#: keeps the two sets in sync.
+ACCENTED_SURNAMES: frozenset[str] = frozenset("""
+nguyễn trần lê phạm hoàng huỳnh phan vũ võ đặng bùi đỗ hồ ngô dương lý lí trương đinh
+đoàn lâm mai trịnh cao lưu hà tạ chu kiều quách lương tô thái tăng lại la mạc tiêu hứa
+vương giang khúc âu ứng bạch bành bối châu chiêm chương đàm diệp giáp hầu khưu kim lạc
+lâu mông nghiêm ngũ nông ông phùng quyền sầm thạch thiều triệu uông viên yên
+""".split())
+
 #: Letters that only Vietnamese uses (not shared with French/Spanish accents).
 VN_ONLY_DIACRITICS = re.compile(
     "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệịỉĩọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
@@ -61,6 +72,33 @@ def is_vn_syllable(word: str) -> bool:
     return bool(w) and bool(_VN_SYLLABLE.match(w))
 
 
+def spelled_as(word: str, accented: frozenset[str]) -> bool:
+    """``word`` is one of the ``accented`` (lower-case) spellings.
+
+    Tone-exact when the word is typed WITH diacritics ("thì" is not "thị", "đó" is not
+    "đỗ"); a word typed without any ("thi", "do") cannot be told apart, so it matches
+    folded — the ambiguous case keeps masking."""
+    import unicodedata as _ud
+
+    w = _ud.normalize("NFC", word or "").lower()
+    if w != _fold(w):
+        return w in accented
+    return any(w == _fold(a) for a in accented)
+
+
+def is_surname_word(word: str) -> bool:
+    """``word`` is a Vietnamese family name by :func:`spelled_as` (#2840)."""
+    return _fold(word) in VN_SURNAMES and spelled_as(word, ACCENTED_SURNAMES)
+
+
+def _check_surname_spellings() -> None:
+    missing = VN_SURNAMES - {_fold(s) for s in ACCENTED_SURNAMES}
+    if missing:   # fail loud: a lexicon surname with no spelling here would never match
+        raise RuntimeError(f"ACCENTED_SURNAMES lacks {sorted(missing)}")
+
+
+_check_surname_spellings()
+
 #: Share of accented words above which a text is Vietnamese whatever its length.
 _DIACRITIC_WORD_RATIO = 0.25
 
@@ -88,4 +126,5 @@ def looks_vietnamese(text: str) -> bool:
     return len(words) >= 2 and shaped / len(words) >= _VN_SYLLABLE_WORD_RATIO
 
 
-__all__ = ["VN_SURNAMES", "VN_ONLY_DIACRITICS", "is_vn_syllable", "looks_vietnamese"]
+__all__ = ["ACCENTED_SURNAMES", "VN_SURNAMES", "VN_ONLY_DIACRITICS", "is_surname_word",
+           "is_vn_syllable", "looks_vietnamese", "spelled_as"]
