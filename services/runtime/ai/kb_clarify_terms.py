@@ -297,39 +297,50 @@ def topic_phrase(question: str) -> str:
     sentinel = Redactor().validate_no_leftover_tokens
     spans: list[list[str]] = [[]]
     leads: list[bool] = []  # per filled span: does it start on the question's 1st word?
+    # #2879: per span — is it bounded by a FIGURE ("nhân viên làm | 7 | năm")? A
+    # figure may sit inside a word group ("làm 7 năm"), so such a span can be half
+    # of one; it only loses a TIE (below), never to a span holding more topic words.
+    cut: list[bool] = [False]
     for at, raw in enumerate((question or "").split()):
         word = raw.strip(TRIM)
         folded = words(word)
         token = folded[0] if folded else ""
         if raw[0] in _CLAUSE_MARKS and spans[-1]:
             spans.append([])
+            cut.append(False)
         if sentinel(raw):
             # #2822: a redaction sentinel («NAME_1») stands where personal data was
             # — a phrase BOUNDARY: never quoted, never glued to its neighbours.
             if spans[-1]:
                 spans.append([])
+                cut.append(False)
             continue
         # A word carrying markup stays IN the span, so the character check below
         # rejects that span whole rather than quoting what surrounds it.
         unsafe = not all(ch.isalnum() or ch == "-" for ch in word)
-        if not token or (not unsafe and any(ch.isdigit() for ch in token)) \
-                or _is_stop_word(word):
+        figure = bool(token) and not unsafe and any(ch.isdigit() for ch in token)
+        if not token or figure or _is_stop_word(word):
             if spans[-1]:
+                cut[-1] = cut[-1] or figure
                 spans.append([])
+                cut.append(False)
+            cut[-1] = cut[-1] or figure
             continue
         if not spans[-1]:
             leads.append(at == 0)
         spans[-1].append(word)
         if raw[-1] in _CLAUSE_MARKS:
             spans.append([])
+            cut.append(False)
 
     def held(span: list[str]) -> int:
         return sum(1 for w in span if (words(w) or [""])[0] in terms)
 
     filled = [span for span in spans if span]
+    whole = [not c for span, c in zip(spans, cut) if span]
     if not filled:
         return ""
-    best_at = max(range(len(filled)), key=lambda i: held(filled[i]))
+    best_at = max(range(len(filled)), key=lambda i: (held(filled[i]), whole[i]))
     best = filled[best_at]
     if not held(best):
         return ""
