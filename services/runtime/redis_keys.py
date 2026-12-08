@@ -72,7 +72,9 @@ GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no s
 #: ("còn mức này?"); v5 entries may hold such a guess served as ``applied``.
 #: v7 (#2868): a stored rewrite has passed the stale-subject rule; v6 entries may hold
 #: a follow-up that carries a term of a subject the thread left, served as ``applied``.
-REWRITE_SCHEMA_VERSION = 7       # follow-up rewrite cache; was v6
+#: v8 (#2876): a stored rewrite has passed the answer-leak rule; v7 entries may hold a
+#: follow-up whose referent was taken from the assistant's reply, served as ``applied``.
+REWRITE_SCHEMA_VERSION = 8       # follow-up rewrite cache; was v7
 #: Bumped WITH the answer version: the semantic index does not store a reply, it
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a

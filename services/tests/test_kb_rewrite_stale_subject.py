@@ -299,7 +299,7 @@ def test_entries_cached_before_the_rule_are_never_served(monkeypatch):
     out = rw.rewrite_question(
         question=T2, history=HISTORY, scopes=[], tenant_id="fptshop",
         conversation_id="kbc_2868", turn_id="kbt_2868", state=_state(), passages=DOSSIER)
-    assert v7 != v6 and v7.startswith("kbrw:v7:")
+    assert v7 != v6 and v7.startswith(f"kbrw:v{rk.REWRITE_SCHEMA_VERSION}:")
     assert out.outcome == rw.OUTCOME_STALE_REJECTED
 
 

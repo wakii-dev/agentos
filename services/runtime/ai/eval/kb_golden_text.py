@@ -128,10 +128,23 @@ def extract_key_facts(text: str, *, limit: int = MAX_KEY_FACTS) -> list[str]:
     return facts
 
 
+def _joined_code(haystack: str, start: int, key: str) -> bool:
+    """Is the CODE-shaped ``key`` (it holds a hyphen, e.g. ``hs-01``) found at ``start``
+    the TAIL of a longer code — preceded by a hyphen glued to a letter/digit
+    ("gmt-hs-01")? Only the left side is guarded: a prefix-style marker ("sk-ant") must
+    still match the longer token it opens ("sk-ant-…"). A plain fact ("9 ngày") is never
+    code-guarded: "6-9 ngày" still states it."""
+    if "-" not in key.strip("-") or not key[0].isalnum() or start < 2:
+        return False
+    return haystack[start - 1] == "-" and haystack[start - 2].isalnum()
+
+
 def fact_in_text(fact: str, text: str) -> bool:
     """Is ``fact`` present in ``text``, ignoring grouping/spacing differences?
 
-    Digit-boundary guarded: ``12`` must not be satisfied by ``120``.
+    Digit-boundary guarded: ``12`` must not be satisfied by ``120``. Code-boundary
+    guarded too (#2876): the code ``HS-01`` is not satisfied by the longer code
+    ``GMT-HS-01`` — a hyphen joining letters/digits BEFORE it makes it another code.
     """
     key = fact_key(fact)
     if not key:
@@ -142,9 +155,11 @@ def fact_in_text(fact: str, text: str) -> bool:
     for match in re.finditer(re.escape(key), haystack):
         before = haystack[match.start() - 1] if match.start() else ""
         after = haystack[match.end()] if match.end() < len(haystack) else ""
-        if not (before.isdigit() and key[0].isdigit()) and not (
-                after.isdigit() and key[-1].isdigit()):
-            return True
+        if (before.isdigit() and key[0].isdigit()) or (after.isdigit() and key[-1].isdigit()):
+            continue
+        if _joined_code(haystack, match.start(), key):
+            continue
+        return True
     return False
 
 
