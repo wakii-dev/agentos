@@ -141,7 +141,11 @@
     "#2562 (2026-11-29): wf_ams_sr_13_1 2.2.2 — thẻ kết quả mới cho s00r_required (cột agent_comment_note, nhãn «Ghi chú lịch sử bình luận», như wf_ams_sr_23_3): cảnh báo của kỹ năng ticket_agent_comments (bản ghi lịch sử chưa đọc được thời gian; số bình luận của AgentOS đã bỏ khỏi chữ ticket) từ 2.1.0 không hiện trên thẻ nào nên Monitor không thấy. Chỉ thêm thẻ: bước, bàn giao và kết luận không đổi; pack_version giữ 0.7.13.",
     "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt.",
     "#2762 (2026-12-07, tester TADS-68345 chat kbc_197c69c5f91f; ca TADS-67998 trống người nhận): wf_ams_sr_13_1 2.3.1 → 2.4.0 + ams_w2_conclusions 1.52.0 + pack 0.7.39 — (1) epic TADS-2424 theo bảng kết luận cho cả hai kết luận có PL của SR-13.1 TADS (dòng not_sent PL2.3 thêm epic, system_sent đã có từ 1.47.0); VADS không epic (TADS-2424 là epic của TADS), need_info không PL nên không epic. (2) Ghi chú not_sent đổi «Nhờ dự án kiểm tra» thành «Nhờ [~<người nhận>] kiểm tra» (người nhận = Assignee của dòng bảng, tag Jira như W1-02); dòng bảng trống Assignee ⇒ giữ «Nhờ dự án kiểm tra», không bịa tên. Số 0.7.39 đứng sau 0.7.38 của ci, bảng 1.52.0 sau 1.51.0 của ci.",
-    "#2762 (2026-12-08, tester chạy thử): ams_w2_conclusions thêm 2 dòng SR-13.1 · noti_not_received (TADS: PL2.3 + VietHQ3 + epic TADS-2424; VADS: PL2.3 + VietHQ3, không epic), như not_sent; wf_ams_sr_13_1 2.4.0 (sửa trước merge, chưa deploy) đọc noti trên ticket. Số 1.52.0 / 0.7.39 theo ci 87e19bd7e."
+    "#2762 (2026-12-08, tester chạy thử): ams_w2_conclusions thêm 2 dòng SR-13.1 · noti_not_received (TADS: PL2.3 + VietHQ3 + epic TADS-2424; VADS: PL2.3 + VietHQ3, không epic), như not_sent; wf_ams_sr_13_1 2.4.0 (sửa trước merge, chưa deploy) đọc noti trên ticket. Số 1.52.0 / 0.7.39 theo ci 87e19bd7e.",
+    "#2681 (2026-12-03, spec ams-inc-26-1-aegis): pack 0.7.38 — wf_ams_sr_13_1 2.4.0 nhận INC-26.01 (TADS · Incident, bảng mới ams_w2_use_case_variants 1.0.0); ams_w2_conclusions 1.52.0 + 3 dòng INC-26.01 (notify_sent / notify_not_sent: PL2.3 + người nhận team Notify, epic trống; need_info chép dòng SR-13.1 TADS). Dòng SR-13.1 không đổi. 07/12 (chủ chọn (b)): + wf_ams_inc_26_1 1.0.0 (fragment authoring/fragments/wf_ams_inc_26_1.json, include_workflows) — W1 chuyển ticket TADS · Incident sang thẳng; các bước giống hệt wf_ams_sr_13_1 2.4.0 (test_ams_2681_inc261_split.py ép), sr_13_1 vẫn tự rẽ theo loại ticket; hai câu mẫu chat INC-26.01 chuyển sang wf_ams_inc_26_1. Ghi chú ticket INC-26.01 viết lại cho người đọc (s05_text: excluded_note_inc, nhánh need_info theo use case); câu SR-13.1 không đổi.",
+    "#2681 (2026-12-08, rebase lên ci e33d6b007 sau khi #2762 merge): pack 0.7.40 (trên 0.7.39 của #2762) — wf_ams_sr_13_1 2.5.0 (trên 2.4.0) gộp luật INC-26.01 với luật mới của #2762; wf_ams_inc_26_1 1.0.0 chép lại các bước đã gộp. ams_w2_conclusions 1.53.0 (trên 1.52.0): thêm dòng INC-26.01 · TADS · noti_not_received theo luật đã duyệt của INC-26.01 (spec Q-2 / R-4: mọi kết quả chuyển dự án Notification): PL2.3 + người nhận team Notify (67442), epic trống, không phản hồi Requester, giống dòng notify_not_sent; thiếu dòng này thì ticket Incident báo noti không có kết luận. ams_w2_use_case_variants 1.0.0 không đổi.",
+    "#2681 (2026-12-08, rebase lần 4 lên ci 95a66b384): pack 0.7.41, ams_w2_conclusions 1.55.0 — ci đã dùng 0.7.40 / 1.54.0 (#2837 SR-03.1 …); dòng INC-26.01 không đổi.",
+    "#2681 (2026-12-08, senior review lượt 2 P0): 5 dòng SR-03.1 · VADS của #2837 (has_reward_rule PL GORIC, no_reward_rule, order_not_completed, order_not_found, missing_info) trước chỉ có ở pack hoàn chỉnh; nay khai ở overlay, giữ nguyên từng chữ, để bộ sinh không làm mất chúng khi bảng ams_w2_conclusions được sinh lại."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -207,6 +211,9 @@
         "fptshop"
       ],
       "wf_ams_inc_24_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_26_1": [
         "long_chau"
       ],
       "wf_ams_sr_02_1": [
@@ -275,7 +282,8 @@
     "workflow:wf_ams_sr_02_1_vac",
     "workflow:wf_ams_sr_02_2_vac",
     "workflow:wf_ams_inc_24_1",
-    "workflow:wf_ams_sr_20_1"
+    "workflow:wf_ams_sr_20_1",
+    "workflow:wf_ams_inc_26_1"
   ],
   "mcp_servers": [
     {
@@ -680,7 +688,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.40",
+  "pack_version": "0.7.41",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1655,34 +1663,34 @@
           "use_case": "SR-13.1"
         },
         {
-          "use_case": "SR-13.1",
-          "project": "TADS",
+          "assignee": "VietHQ3",
           "conclusion": "noti_not_received",
-          "pl": "PL2.3",
+          "epic": "TADS-2424",
           "in_masterdata": true,
           "labels": [],
-          "team": "",
+          "pl": "PL2.3",
+          "pl_classify_only": false,
           "priority": null,
-          "assignee": "VietHQ3",
-          "epic": "TADS-2424",
-          "requester_reply_result": "",
+          "project": "TADS",
           "requester_reply_cause": "",
-          "pl_classify_only": false
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-13.1"
         },
         {
-          "use_case": "SR-13.1",
-          "project": "VADS",
+          "assignee": "VietHQ3",
           "conclusion": "noti_not_received",
-          "pl": "PL2.3",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
-          "team": "",
+          "pl": "PL2.3",
+          "pl_classify_only": false,
           "priority": null,
-          "assignee": "VietHQ3",
-          "epic": "",
-          "requester_reply_result": "",
+          "project": "VADS",
           "requester_reply_cause": "",
-          "pl_classify_only": false
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-13.1"
         },
         {
           "assignee": "",
@@ -2075,6 +2083,66 @@
           "use_case": "SR-20.1"
         },
         {
+          "assignee": "67442",
+          "conclusion": "notify_sent",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "PL2.3",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "INC-26.01"
+        },
+        {
+          "assignee": "67442",
+          "conclusion": "notify_not_sent",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "PL2.3",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "INC-26.01"
+        },
+        {
+          "assignee": "",
+          "conclusion": "need_info",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách).",
+          "requester_reply_result": "chưa đủ thông tin để kiểm tra log gửi tin SMS / ZNS / OTP.",
+          "team": "",
+          "use_case": "INC-26.01"
+        },
+        {
+          "assignee": "67442",
+          "conclusion": "noti_not_received",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "PL2.3",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "INC-26.01"
+        },
+        {
           "assignee": "",
           "conclusion": "has_reward_rule",
           "epic": "",
@@ -2150,7 +2218,7 @@
           "use_case": "SR-03.1"
         }
       ],
-      "version": "1.54.0"
+      "version": "1.55.0"
     },
     {
       "columns": [
@@ -4688,6 +4756,42 @@
         }
       ],
       "version": "1.2.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "issue_type",
+          "type": "string"
+        },
+        {
+          "name": "variant_use_case",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "name": "ok_statuses",
+          "type": "string"
+        }
+      ],
+      "description": "#2681 (spec ams-inc-26-1-aegis): use case dùng chung workflow wf_ams_sr_13_1 theo dự án + loại ticket. Dòng khớp (project, issue_type) ⇒ variant_use_case; không khớp ⇒ SR-13.1. ok_statuses = các trạng thái PTT coi là gửi thành công (chữ thường, cách nhau «, »), trạng thái khác tính là gửi lỗi (AMS: đang chờ gửi tính như gửi lỗi, OQ-1). label = chữ thẻ «Quy trình áp dụng».",
+      "name": "ams_w2_use_case_variants",
+      "rows": [
+        {
+          "issue_type": "Incident",
+          "label": "INC-26.01 (ticket loại Incident: khách đã thao tác mà không nhận được tin)",
+          "ok_statuses": "delivered, sent",
+          "project": "TADS",
+          "variant_use_case": "INC-26.01"
+        }
+      ],
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -42469,6 +42573,8 @@
               "check_id": {
                 "need_info": "Thiếu SĐT hoặc ngày nhận tin",
                 "not_sent": "Không có tin trong khung",
+                "notify_not_sent": "Không có tin, chuyển team Notify",
+                "notify_sent": "Có tin, chuyển team Notify",
                 "out_of_scope": "Ngoài phạm vi (chỉ TADS, VADS)",
                 "system_sent": "Hệ thống có gửi tin"
               }
@@ -42498,6 +42604,16 @@
               "agent_comment_note": "Ghi chú lịch sử bình luận"
             },
             "step": "s00r_required"
+          },
+          {
+            "columns": [
+              "applied_label"
+            ],
+            "columns_only": true,
+            "labels": {
+              "applied_label": "Quy trình áp dụng"
+            },
+            "step": "s00v_use_case"
           }
         ],
         "steps": [
@@ -42880,6 +42996,61 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s00d_window"
+            ],
+            "id": "s00v_use_case",
+            "inputs": {
+              "rows": [
+                {
+                  "issue_type": "${issue_type}",
+                  "project": "${project_key}",
+                  "variants": "${table.ams_w2_use_case_variants}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "hit",
+                  "expr": "[r for r in (col['variants'] or []) if map_value('project', r, '') == col['project'] and map_value('issue_type', r, '') == col['issue_type']]"
+                },
+                {
+                  "as": "first",
+                  "expr": "(col['hit'] or [{}])[0]"
+                },
+                {
+                  "as": "variant_use_case",
+                  "expr": "cell_text(map_value('variant_use_case', col['first'], ''))"
+                },
+                {
+                  "as": "variant_matched",
+                  "expr": "1 if col['variant_use_case'] != '' else 0"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "col['variant_use_case'] if col['variant_matched'] == 1 else 'SR-13.1'"
+                },
+                {
+                  "as": "ok_statuses",
+                  "expr": "[fold_text(x) for x in split_text(cell_text(map_value('ok_statuses', col['first'], '')), ',')]"
+                },
+                {
+                  "as": "applied_label",
+                  "expr": "cell_text(map_value('label', col['first'], '')) if col['variant_matched'] == 1 else 'SR-13.1 (khách không thao tác mà vẫn nhận tin)'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#0.4",
+            "title": "Quy trình áp dụng theo dự án + loại ticket (bảng ams_w2_use_case_variants); không có dòng khớp ⇒ SR-13.1",
+            "type": "ai_generated"
+          },
+          {
             "degrade_when_skipped": {
               "cases": [
                 {
@@ -42978,6 +43149,10 @@
                   "expr": "join_text(sorted(set([cell_text(m['from_sys']) for m in (col['kept'] or [])])), ', ')"
                 },
                 {
+                  "as": "status_counts",
+                  "expr": "join_text([cell_text(len([x for x in col['status_labels'] if x == s])) + ' ' + s for i, s in enumerate(col['status_labels']) if s not in col['status_labels'][:i]], ', ')"
+                },
+                {
                   "as": "burst_all",
                   "expr": "sorted([[cell_text(m['at'])[0:10], int(cell_text(m['at'])[11:13]) * 60 + int(cell_text(m['at'])[14:16]), 1 if (fold_text(cell_text(m['channel'])) == 'otp' or regex_match(fold_text(cell_text(map_value('template', m, ''))), 'otp')) else 0, cell_text(m['from_sys'])] for m in (col['kept'] or []) if regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$') and fold_text(cell_text(m['status'])) not in ['failed', 'error']])"
                 },
@@ -43021,7 +43196,40 @@
           },
           {
             "depends_on": [
-              "s02b_count"
+              "s02b_count",
+              "s00v_use_case"
+            ],
+            "guard": "s00c_ticket_fields.rows_derived.0.state == 'ready' and s00v_use_case.rows_derived.0.variant_matched == 1",
+            "id": "s02c_status_split",
+            "inputs": {
+              "rows": [
+                {
+                  "kept": "${s02b_count.rows_derived.0.kept}",
+                  "ok_statuses": "${s00v_use_case.rows_derived.0.ok_statuses}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "bad_count",
+                  "expr": "len([m for m in (col['kept'] or []) if fold_text(cell_text(map_value('status', m, ''))) not in (col['ok_statuses'] or [])])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-26.01#4.1",
+            "title": "Đếm tin trong khung gửi lỗi hoặc chưa gửi được (trạng thái ngoài danh sách thành công của bảng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_count",
+              "s00v_use_case"
             ],
             "id": "s03_detect",
             "inputs": {
@@ -43030,7 +43238,7 @@
                   "message_count": "${s02b_count.rows_derived.0.msg_count || 0}",
                   "project": "${project_key}",
                   "state": "${s00c_ticket_fields.rows_derived.0.state}",
-                  "use_case": "SR-13.1"
+                  "use_case": "${s00v_use_case.rows_derived.0.use_case}"
                 }
               ]
             },
@@ -43075,6 +43283,11 @@
                 {
                   "conditions": [
                     {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "SR-13.1"
+                    },
+                    {
                       "column": "state",
                       "op": "==",
                       "value": "ready"
@@ -43092,6 +43305,11 @@
                 {
                   "conditions": [
                     {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "SR-13.1"
+                    },
+                    {
                       "column": "state",
                       "op": "==",
                       "value": "ready"
@@ -43104,6 +43322,50 @@
                   ],
                   "id": "not_sent",
                   "reason": "Bước 4.3: hệ thống không gửi tin trong khung → Bước 5: chuyển dự án kiểm tra",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "INC-26.01"
+                    },
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    },
+                    {
+                      "column": "message_count",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "notify_sent",
+                  "reason": "Bước 4.1: PTT có tin trong khung → Bước 5: chuyển dự án Notification kiểm tra tiếp với nhà mạng",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "INC-26.01"
+                    },
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    },
+                    {
+                      "column": "message_count",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "notify_not_sent",
+                  "reason": "Bước 4.1: PTT không có tin trong khung → Bước 5: chuyển team Notify kiểm tra",
                   "severity": "info"
                 }
               ]
@@ -43148,7 +43410,9 @@
           {
             "depends_on": [
               "s04_conclusion",
-              "s02b_count"
+              "s02b_count",
+              "s02c_status_split",
+              "s00v_use_case"
             ],
             "guard": "s04_conclusion.rows_mapped.0.check_id",
             "id": "s05_text",
@@ -43156,6 +43420,7 @@
               "rows": [
                 {
                   "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
+                  "bad_count": "${s02c_status_split.rows_derived.0.bad_count || 0}",
                   "burst_note": "${s02b_count.rows_derived.0.burst_note || ''}",
                   "channels": "${s02b_count.rows_derived.0.channels_text || ''}",
                   "check_id": "${s04_conclusion.rows_mapped.0.check_id}",
@@ -43170,8 +43435,10 @@
                   "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
                   "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
                   "sources": "${s02b_count.rows_derived.0.sources || ''}",
+                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
                   "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
                   "unchecked_count": "${s02b_count.rows_derived.0.unchecked_count || 0}",
+                  "use_case": "${s00v_use_case.rows_derived.0.use_case}",
                   "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
                   "window_text": "${s02b_count.rows_derived.0.window_text || ''}"
                 }
@@ -43229,8 +43496,12 @@
                   "expr": "('[~' + cell_text(col['handoff_assignee']) + ']') if regex_match(cell_text(col['handoff_assignee']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị bên dự án'"
                 },
                 {
+                  "as": "excluded_note_inc",
+                  "expr": "((' Ngoài khoảng giờ này PTT còn ' + cell_text(col['excluded_count']) + ' tin khác, không tính.') if num(col['excluded_count']) > 0 else '') + ((' Có ' + cell_text(col['unchecked_count']) + ' tin không rõ giờ gửi, vẫn tính vào khoảng giờ trên.') if num(col['unchecked_count']) > 0 else '')"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': không có tin SMS / ZNS / OTP nào gửi tới số của khách.' + col['excluded_note'] + ' Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được tin.') if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được thông báo.') if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else (('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.') if col['check_id'] == 'need_info' else '')))"
+                  "expr": "(('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': có ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP gửi tới số khách, trong đó ' + cell_text(col['bad_count']) + ' tin gửi lỗi hoặc chưa gửi được (' + col['status_counts'] + '). Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Nhờ team Notify kiểm tra nguyên nhân tin gửi lỗi.') if num(col['bad_count']) > 0 else ('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP tới số khách (' + col['status_counts'] + '), nguồn gửi ' + col['sources'] + '. Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Khách vẫn báo không nhận được tin, nhờ team Notify kiểm tra tiếp với nhà mạng.')) if col['check_id'] == 'notify_sent' else (('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': không có tin SMS/ZNS/OTP nào gửi tới số khách.' + col['excluded_note_inc'] + ' Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notify check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này.') if col['check_id'] == 'notify_not_sent' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': không có tin SMS / ZNS / OTP nào gửi tới số của khách.' + col['excluded_note'] + ' Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được tin.') if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được thông báo.') if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else ((('Chưa kiểm tra được log PTT: ' + col['need_text'] + '.') if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else ('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.')) if col['check_id'] == 'need_info' else '')))))"
                 },
                 {
                   "as": "image_title",
@@ -43251,7 +43522,7 @@
               "s05_text",
               "s02_list_messages"
             ],
-            "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent' or s04_conclusion.rows_mapped.0.check_id == 'not_sent'",
+            "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent' or s04_conclusion.rows_mapped.0.check_id == 'not_sent' or s04_conclusion.rows_mapped.0.check_id == 'notify_sent' or s04_conclusion.rows_mapped.0.check_id == 'notify_not_sent'",
             "id": "s05h_evidence",
             "inputs": {
               "filename": "ptt-evidence-${run_id}.png",
@@ -43279,7 +43550,7 @@
             "depends_on": [
               "s05h_evidence"
             ],
-            "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent' or s04_conclusion.rows_mapped.0.check_id == 'not_sent' or s04_conclusion.rows_mapped.0.check_id == 'need_info' or s04_conclusion.rows_mapped.0.check_id == 'noti_not_received'",
+            "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent' or s04_conclusion.rows_mapped.0.check_id == 'not_sent' or s04_conclusion.rows_mapped.0.check_id == 'need_info' or s04_conclusion.rows_mapped.0.check_id == 'noti_not_received' or s04_conclusion.rows_mapped.0.check_id == 'notify_sent' or s04_conclusion.rows_mapped.0.check_id == 'notify_not_sent'",
             "id": "s06_handoff",
             "params": {
               "allowed_targets": [
@@ -43329,7 +43600,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_13_1"
       },
-      "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra.",
+      "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra. Ticket Incident TADS (INC-26.01) W1 chuyển sang wf_ams_inc_26_1; nếu vào nhầm đây vẫn chạy nhánh INC-26.01 (tra PTT rồi chuyển team Notify).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_13_1.jsonl",
       "id": "wf_ams_sr_13_1",
@@ -43358,7 +43629,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "data_classes": [
@@ -52808,6 +53079,1527 @@
         }
       ],
       "version": "1.1.0"
+    },
+    {
+      "data_classes": [
+        "customer_personal_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra log tin SMS / ZNS / OTP của PTT gửi tới SĐT khách trong khung giờ khách báo (giờ ± 2 tiếng, chỉ ngày ⇒ cả ngày) để biết hệ thống có gửi tin không và tin đến từ nguồn nào; chỉ đọc PTT. Không ghi Jira: ghi chú + ảnh + phản hồi Requester đi qua một thẻ duyệt WF-W1-02 và không chứa SĐT.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
+          },
+          {
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Tuỳ chọn. Có ⇒ dùng; không có ⇒ đọc SĐT trên ticket theo bảng dữ liệu bắt buộc của W1. SĐT không đi vào comment.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "label": "Ngày nhận tin",
+            "name": "message_date",
+            "note": "Tuỳ chọn. Có ⇒ dùng; không có ⇒ đọc ngày (dd/mm[/yyyy]) trên ticket; thiếu ⇒ chưa tra PTT.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "label": "Giờ nhận tin (HH:MM)",
+            "name": "message_time",
+            "note": "Tuỳ chọn. Có giờ ⇒ tra giờ khách báo ± 2 tiếng; không có ⇒ tra cả ngày (AMS sr-13.1-Q-1).",
+            "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập giờ dạng HH:MM theo giờ Việt Nam, ví dụ 09:33."
+          },
+          {
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+            "required": false,
+            "type": "enum",
+            "values": [
+              "sms",
+              "zns",
+              "otp"
+            ]
+          },
+          {
+            "label": "Nội dung tin",
+            "name": "message_text",
+            "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "INC-26.01 - Không nhận được OTP",
+        "result_steps": [
+          {
+            "columns": [
+              "check_id",
+              "message_count",
+              "reason"
+            ],
+            "columns_only": true,
+            "headline": "reason",
+            "key_columns": [
+              "check_id"
+            ],
+            "labels": {
+              "check_id": "Kết luận",
+              "message_count": "Số tin trong khung",
+              "reason": "Lý do"
+            },
+            "step": "s03_detect",
+            "value_labels": {
+              "check_id": {
+                "need_info": "Thiếu SĐT hoặc ngày nhận tin",
+                "not_sent": "Không có tin trong khung",
+                "notify_not_sent": "Không có tin, chuyển team Notify",
+                "notify_sent": "Có tin, chuyển team Notify",
+                "out_of_scope": "Ngoài phạm vi (chỉ TADS, VADS)",
+                "system_sent": "Hệ thống có gửi tin"
+              }
+            }
+          },
+          {
+            "columns": [
+              "window_label",
+              "msg_count",
+              "excluded_count",
+              "unchecked_count"
+            ],
+            "columns_only": true,
+            "labels": {
+              "excluded_count": "Số tin ngoài khung (đã loại)",
+              "msg_count": "Số tin trong khung",
+              "unchecked_count": "Số tin không đọc được giờ (vẫn tính)",
+              "window_label": "Khung tra PTT"
+            },
+            "step": "s02b_count"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
+          },
+          {
+            "columns": [
+              "applied_label"
+            ],
+            "columns_only": true,
+            "labels": {
+              "applied_label": "Quy trình áp dụng"
+            },
+            "step": "s00v_use_case"
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#0.1",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả, bình luận, ngày tạo, Monitor (đọc bằng tài khoản của người chạy)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {
+                    "customer_phone": "${customer_phone?}"
+                  },
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "SR-13.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Bước 4.1: SĐT khách hàng có trên ticket chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + bình luận) với W1-01",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00r_required"
+            ],
+            "id": "s00c_ticket_fields",
+            "inputs": {
+              "rows": [
+                {
+                  "channel_typed": "${channel?}",
+                  "conclusions": "${table.ams_w2_conclusions}",
+                  "created": "${s00a_jira_get_issue.created?}",
+                  "date_typed": "${message_date?}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "phone_typed": "${customer_phone?}",
+                  "project": "${project_key}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
+                  "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw?}",
+                  "time_typed": "${message_time?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "in_scope",
+                  "expr": "1 if len([r for r in (col['conclusions'] or []) if r['use_case'] == 'SR-13.1' and r['project'] == col['project']]) > 0 else 0"
+                },
+                {
+                  "as": "phone_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'customer_phone']"
+                },
+                {
+                  "as": "phone_index",
+                  "expr": "col['phone_indices'][0] if len(col['phone_indices']) == 1 else {}['Cấu hình SR-13.1 cần đúng một dòng SĐT khách hàng']"
+                },
+                {
+                  "as": "phone_pattern",
+                  "expr": "col['req_rules'][col['phone_index']]['pattern']"
+                },
+                {
+                  "as": "img_tokens",
+                  "expr": "[x for t in split_text(split_text(split_text(cell_text(col['ticket_raw']), '\\n'), '\\t'), ' ') if regex_match(t, '^![^!]+!$') for x in split_text(fold_text(text_replace(text_replace(t, '|', ' '), '*', ' ')), ' ')]"
+                },
+                {
+                  "as": "key_text",
+                  "expr": "join_text([join_text([regex_extract(t, '^(.*?)(?:!?https?://.*)?$', 1) for t in split_text(split_text(l, '\\t'), ' ') if regex_extract(t, '^![^!]*!$') == '' and t not in col['img_tokens']], ' ') for l in split_text(col['key'], '\\n')], '\\n')"
+                },
+                {
+                  "as": "phone_ticket",
+                  "expr": "regex_extract(col['key_text'], col['phone_pattern'], 0)"
+                },
+                {
+                  "as": "phone_rest_1",
+                  "expr": "text_replace(col['key_text'], col['phone_ticket'], ' ') if col['phone_ticket'] != '' else col['key_text']"
+                },
+                {
+                  "as": "phone_ticket_2",
+                  "expr": "regex_extract(col['phone_rest_1'], col['phone_pattern'], 0)"
+                },
+                {
+                  "as": "phone_rest_2",
+                  "expr": "text_replace(col['phone_rest_1'], col['phone_ticket_2'], ' ') if col['phone_ticket_2'] != '' else col['phone_rest_1']"
+                },
+                {
+                  "as": "phone_ticket_3",
+                  "expr": "regex_extract(col['phone_rest_2'], col['phone_pattern'], 0)"
+                },
+                {
+                  "as": "phone_ticket_set",
+                  "expr": "sorted(set([(('0' + text_replace(text_replace(text_replace(text_replace(p, ' ', ''), '.', ''), '-', ''), '+', '')[2:]) if text_replace(text_replace(text_replace(text_replace(p, ' ', ''), '.', ''), '-', ''), '+', '')[:2] == '84' and len(text_replace(text_replace(text_replace(text_replace(p, ' ', ''), '.', ''), '-', ''), '+', '')) == 11 else text_replace(text_replace(text_replace(text_replace(p, ' ', ''), '.', ''), '-', ''), '+', '')) for p in [col['phone_ticket'], col['phone_ticket_2'], col['phone_ticket_3']] if p != '']))"
+                },
+                {
+                  "as": "phone_typed_text",
+                  "expr": "regex_extract(cell_text(col['phone_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "phone_raw",
+                  "expr": "col['phone_typed_text'] if col['phone_typed_text'] != '' else col['phone_ticket']"
+                },
+                {
+                  "as": "phone_conflict",
+                  "expr": "1 if col['phone_typed_text'] == '' and len(col['phone_ticket_set']) > 1 else 0"
+                },
+                {
+                  "as": "phone",
+                  "expr": "'' if col['phone_conflict'] == 1 else (('0' + text_replace(text_replace(text_replace(text_replace(col['phone_raw'], ' ', ''), '.', ''), '-', ''), '+', '')[2:]) if text_replace(text_replace(text_replace(text_replace(col['phone_raw'], ' ', ''), '.', ''), '-', ''), '+', '')[:2] == '84' and len(text_replace(text_replace(text_replace(text_replace(col['phone_raw'], ' ', ''), '.', ''), '-', ''), '+', '')) == 11 else text_replace(text_replace(text_replace(text_replace(col['phone_raw'], ' ', ''), '.', ''), '-', ''), '+', ''))"
+                },
+                {
+                  "as": "key_clean",
+                  "expr": "text_replace(col['phone_rest_2'], col['phone_ticket_3'], ' ') if col['phone_ticket_3'] != '' else col['phone_rest_2']"
+                },
+                {
+                  "as": "date_pattern",
+                  "expr": "'(?<!\\\\d)(?:(?<=[Nn]gày )|(?<=[Nn]gay )|(?<=[Hh]ôm )|(?<=[Hh]om )|(?=\\\\d+ */|\\\\d+ *[.-] *\\\\d+ *[.-] *\\\\d\\\\d))(0?[1-9]|[12]\\\\d|3[01]) *[/.-] *(0?[1-9]|1[0-2])(?: *[/.-] *(\\\\d{4}|\\\\d\\\\d))?(?![\\\\dA-Za-z])'"
+                },
+                {
+                  "as": "date_typed_text",
+                  "expr": "regex_extract(cell_text(col['date_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "typed_iso",
+                  "expr": "regex_extract(col['date_typed_text'], '^(\\\\d{4}-\\\\d{2}-\\\\d{2})', 1)"
+                },
+                {
+                  "as": "date_src",
+                  "expr": "col['date_typed_text'] if col['date_typed_text'] != '' else col['key_clean']"
+                },
+                {
+                  "as": "d_txt",
+                  "expr": "regex_extract(col['date_src'], col['date_pattern'], 1)"
+                },
+                {
+                  "as": "m_txt",
+                  "expr": "regex_extract(col['date_src'], col['date_pattern'], 2)"
+                },
+                {
+                  "as": "y_txt",
+                  "expr": "regex_extract(col['date_src'], col['date_pattern'], 3)"
+                },
+                {
+                  "as": "dm_first",
+                  "expr": "(str(int(col['d_txt'])) + '/' + str(int(col['m_txt']))) if col['d_txt'] != '' else ''"
+                },
+                {
+                  "as": "rest_1",
+                  "expr": "text_replace(col['date_src'], regex_extract(col['date_src'], col['date_pattern'], 0), ' ', 1) if col['d_txt'] != '' else ''"
+                },
+                {
+                  "as": "dm_2",
+                  "expr": "(str(int(regex_extract(col['rest_1'], col['date_pattern'], 1))) + '/' + str(int(regex_extract(col['rest_1'], col['date_pattern'], 2)))) if regex_extract(col['rest_1'], col['date_pattern'], 1) != '' else ''"
+                },
+                {
+                  "as": "rest_2",
+                  "expr": "text_replace(col['rest_1'], regex_extract(col['rest_1'], col['date_pattern'], 0), ' ', 1) if col['dm_2'] == col['dm_first'] and col['dm_2'] != '' else ''"
+                },
+                {
+                  "as": "dm_3",
+                  "expr": "(str(int(regex_extract(col['rest_2'], col['date_pattern'], 1))) + '/' + str(int(regex_extract(col['rest_2'], col['date_pattern'], 2)))) if regex_extract(col['rest_2'], col['date_pattern'], 1) != '' else ''"
+                },
+                {
+                  "as": "slash_dms",
+                  "expr": "[str(int(regex_extract(a, '(?<!\\\\d)(0?[1-9]|[12]\\\\d|3[01])$', 1))) + '/' + str(int(regex_extract(b, '^(0?[1-9]|1[0-2])(?![\\\\dA-Za-z])', 1))) for a, b in zip(split_text(col['date_src'], '/'), split_text(col['date_src'], '/')[1:]) if regex_extract(a, '(?<!\\\\d)(0?[1-9]|[12]\\\\d|3[01])$', 1) != '' and regex_extract(b, '^(0?[1-9]|1[0-2])(?![\\\\dA-Za-z])', 1) != ''] if col['d_txt'] != '' else []"
+                },
+                {
+                  "as": "other_dms",
+                  "expr": "sorted(set([x for x in col['slash_dms'] + [col['dm_2'], col['dm_3']] if x != '' and x != col['dm_first']]))"
+                },
+                {
+                  "as": "dm_other",
+                  "expr": "join_text(col['other_dms'], ', ')"
+                },
+                {
+                  "as": "date_ambiguous",
+                  "expr": "1 if col['date_typed_text'] == '' and col['dm_other'] != '' else 0"
+                },
+                {
+                  "as": "y_created",
+                  "expr": "regex_extract(cell_text(col['created']), '^(\\\\d{4})-', 1)"
+                },
+                {
+                  "as": "md_created",
+                  "expr": "regex_extract(cell_text(col['created']), '^\\\\d{4}-(\\\\d{2}-\\\\d{2})', 1)"
+                },
+                {
+                  "as": "y_guess",
+                  "expr": "(str(int(col['y_created']) - 1) if (('0' + col['m_txt'])[-2:] + '-' + ('0' + col['d_txt'])[-2:]) > col['md_created'] else col['y_created']) if col['y_created'] != '' and col['md_created'] != '' and col['d_txt'] != '' else col['y_created']"
+                },
+                {
+                  "as": "y_full",
+                  "expr": "('20' + col['y_txt']) if len(col['y_txt']) == 2 else (col['y_txt'] if len(col['y_txt']) == 4 else col['y_guess'])"
+                },
+                {
+                  "as": "ticket_valid",
+                  "expr": "1 if col['d_txt'] != '' and col['y_full'] != '' and int(col['d_txt']) <= [31, 29 if (int(col['y_full']) % 4 == 0 and (int(col['y_full']) % 100 != 0 or int(col['y_full']) % 400 == 0)) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][int(col['m_txt']) - 1] else 0"
+                },
+                {
+                  "as": "ticket_iso",
+                  "expr": "(col['y_full'] + '-' + ('0' + col['m_txt'])[-2:] + '-' + ('0' + col['d_txt'])[-2:]) if col['ticket_valid'] == 1 else ''"
+                },
+                {
+                  "as": "date_iso",
+                  "expr": "col['typed_iso'] if col['typed_iso'] != '' else col['ticket_iso']"
+                },
+                {
+                  "as": "date_ok",
+                  "expr": "1 if col['date_iso'] != '' else 0"
+                },
+                {
+                  "as": "date_invalid",
+                  "expr": "1 if col['date_ok'] == 0 and col['d_txt'] != '' and col['y_full'] != '' else 0"
+                },
+                {
+                  "as": "time_pattern",
+                  "expr": "'(?i)(?<![\\\\d:])([01]?\\\\d|2[0-3])\\\\s*(?:h|:|g)\\\\s*([0-5]\\\\d)(?!\\\\d)'"
+                },
+                {
+                  "as": "time_typed_text",
+                  "expr": "cell_text(col['time_typed'])"
+                },
+                {
+                  "as": "time_1",
+                  "expr": "(str(int(regex_extract(col['key_clean'], col['time_pattern'], 1))) + ':' + regex_extract(col['key_clean'], col['time_pattern'], 2)) if regex_extract(col['key_clean'], col['time_pattern'], 1) != '' else ''"
+                },
+                {
+                  "as": "time_rest",
+                  "expr": "text_replace(col['key_clean'], regex_extract(col['key_clean'], col['time_pattern'], 0), ' ', 1) if col['time_1'] != '' else col['key_clean']"
+                },
+                {
+                  "as": "time_2",
+                  "expr": "(str(int(regex_extract(col['time_rest'], col['time_pattern'], 1))) + ':' + regex_extract(col['time_rest'], col['time_pattern'], 2)) if regex_extract(col['time_rest'], col['time_pattern'], 1) != '' else ''"
+                },
+                {
+                  "as": "bare_hour_pattern",
+                  "expr": "'(?i)(?<![\\\\d:])([01]?\\\\d|2[0-3])\\\\s*(?:giờ|gio|h|g)(?!\\\\w|\\\\s*\\\\d)'"
+                },
+                {
+                  "as": "time_unclear",
+                  "expr": "1 if (col['time_2'] != '' and col['time_2'] != col['time_1']) or regex_extract(col['key_clean'], col['bare_hour_pattern'], 0) != '' else 0"
+                },
+                {
+                  "as": "time_ticket",
+                  "expr": "'' if col['time_unclear'] == 1 else col['time_1']"
+                },
+                {
+                  "as": "time_text",
+                  "expr": "col['time_typed_text'] if regex_match(col['time_typed_text'], '^([01]?[0-9]|2[0-3]):[0-5][0-9]$') else col['time_ticket']"
+                },
+                {
+                  "as": "time_ok",
+                  "expr": "1 if col['date_ok'] == 1 and regex_match(cell_text(col['time_text']), '^([01]?[0-9]|2[0-3]):[0-5][0-9]$') else 0"
+                },
+                {
+                  "as": "noti_text",
+                  "expr": "fold_text(cell_text(col['key_text']))"
+                },
+                {
+                  "as": "noti_hit",
+                  "expr": "1 if regex_match(col['noti_text'], '(?<![a-z0-9])(noti|notifications?|push (thong bao|app)|app push|(nhan( duoc)?|thay|co) push(?! (don|lai|len|code))|thong bao day(?! (du|la|nay|do))|thong bao (tren |cua )?(app|ung dung))(?![a-z0-9])') else 0"
+                },
+                {
+                  "as": "other_hit",
+                  "expr": "1 if regex_match(col['noti_text'], '(?<![a-z0-9])(sms|zns|otp|tin nhan|ma xac thuc|email|mail|zalo|nhan (duoc )?tin)(?![a-z0-9])') or regex_match(fold_text(cell_text(col['channel_typed'])), '^(sms|zns|otp)$') else 0"
+                },
+                {
+                  "as": "noti_only",
+                  "expr": "1 if col['in_scope'] == 1 and col['noti_hit'] == 1 and col['other_hit'] == 0 else 0"
+                },
+                {
+                  "as": "state",
+                  "expr": "'out_of_scope' if col['in_scope'] == 0 else ('noti' if col['noti_only'] == 1 else ('need_info' if col['phone'] == '' or col['date_ok'] == 0 or col['date_ambiguous'] == 1 else 'ready'))"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text([x for x in ['SĐT khách hàng' if col['phone'] == '' and col['phone_conflict'] == 0 else '', 'ngày nhận tin' if col['date_ok'] == 0 and col['date_invalid'] == 0 else ''] if x != ''], ', ')"
+                },
+                {
+                  "as": "need_text",
+                  "expr": "join_text([x for x in [('Ticket chưa có ' + col['missing_text']) if col['missing_text'] != '' else '', ('Chưa rõ ngày khách nhận tin (ticket nêu nhiều ngày: ' + col['dm_first'] + ', ' + col['dm_other'] + ')') if col['date_ambiguous'] == 1 and col['date_ok'] == 1 else '', ('Ngày nhận tin không hợp lệ (' + col['d_txt'] + '/' + col['m_txt'] + ')') if col['date_invalid'] == 1 else '', 'Ticket nêu nhiều SĐT khác nhau, chưa rõ SĐT khách nhận tin' if col['phone_conflict'] == 1 else ''] if x != ''], '. ')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#0.2",
+            "title": "Phạm vi (dự án có dòng SR-13.1 trong bảng kết luận), SĐT khách + ngày + giờ nhận tin: nhập khi chạy thì dùng, không thì đọc từ tiêu đề + mô tả + bình luận ticket (bỏ đường dẫn và ảnh Jira !…! trước khi quét) (SĐT theo bảng dữ liệu bắt buộc của W1); ticket báo không nhận được thông báo (noti) trên app mà không nhắc SMS / ZNS / OTP ⇒ state noti (không cần SĐT / ngày, không tra PTT)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_ticket_fields"
+            ],
+            "id": "s00d_window",
+            "inputs": {
+              "rows": [
+                {
+                  "date": "${s00c_ticket_fields.rows_derived.0.date_iso}",
+                  "date_ok": "${s00c_ticket_fields.rows_derived.0.date_ok}",
+                  "time": "${s00c_ticket_fields.rows_derived.0.time_text}",
+                  "time_ok": "${s00c_ticket_fields.rows_derived.0.time_ok}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {
+                "date": "yyyy-MM-dd"
+              },
+              "derivations": [
+                {
+                  "as": "center",
+                  "expr": "dt_add(col['date'], hours=int(num(split_text(cell_text(col['time']), ':')[0])), minutes=int(num(split_text(cell_text(col['time']), ':')[1]))) if col['time_ok'] == 1 else None"
+                },
+                {
+                  "as": "from_dt",
+                  "expr": "dt_add(col['center'], hours=-2) if col['time_ok'] == 1 else col['date']"
+                },
+                {
+                  "as": "to_dt",
+                  "expr": "dt_add(col['center'], hours=2) if col['time_ok'] == 1 else (dt_at_time(col['date'], '23:59:59') if col['date_ok'] == 1 else None)"
+                },
+                {
+                  "as": "window_from",
+                  "expr": "dt_text(col['from_dt'], 'yyyy-MM-ddTHH:mm:ss') if col['date_ok'] == 1 else ''"
+                },
+                {
+                  "as": "window_to",
+                  "expr": "dt_text(col['to_dt'], 'yyyy-MM-ddTHH:mm:ss') if col['date_ok'] == 1 else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#0.3",
+            "title": "Khung tra PTT (giờ VN): có giờ ⇒ giờ ± 2 tiếng, chỉ ngày ⇒ cả ngày",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d_window"
+            ],
+            "id": "s00v_use_case",
+            "inputs": {
+              "rows": [
+                {
+                  "issue_type": "${issue_type}",
+                  "project": "${project_key}",
+                  "variants": "${table.ams_w2_use_case_variants}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "hit",
+                  "expr": "[r for r in (col['variants'] or []) if map_value('project', r, '') == col['project'] and map_value('issue_type', r, '') == col['issue_type']]"
+                },
+                {
+                  "as": "first",
+                  "expr": "(col['hit'] or [{}])[0]"
+                },
+                {
+                  "as": "variant_use_case",
+                  "expr": "cell_text(map_value('variant_use_case', col['first'], ''))"
+                },
+                {
+                  "as": "variant_matched",
+                  "expr": "1 if col['variant_use_case'] != '' else 0"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "col['variant_use_case'] if col['variant_matched'] == 1 else 'SR-13.1'"
+                },
+                {
+                  "as": "ok_statuses",
+                  "expr": "[fold_text(x) for x in split_text(cell_text(map_value('ok_statuses', col['first'], '')), ',')]"
+                },
+                {
+                  "as": "applied_label",
+                  "expr": "cell_text(map_value('label', col['first'], '')) if col['variant_matched'] == 1 else 'SR-13.1 (khách không thao tác mà vẫn nhận tin)'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#0.4",
+            "title": "Quy trình áp dụng theo dự án + loại ticket (bảng ams_w2_use_case_variants); không có dòng khớp ⇒ SR-13.1",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Chưa tra PTT: ${s00c_ticket_fields.rows_derived.0.need_text} — đã chuyển AMS một thẻ duyệt (WF-W1-02) nhờ Requester bổ sung trên ticket.",
+                  "when": "s00c_ticket_fields.rows_derived.0.state == 'need_info'"
+                },
+                {
+                  "reason": "Chưa tra PTT: ticket báo không nhận được thông báo trên app (không phải SMS / ZNS / OTP) — kết luận chuyển dự án, đã chuyển AMS một thẻ duyệt (WF-W1-02).",
+                  "when": "s00c_ticket_fields.rows_derived.0.state == 'noti'"
+                }
+              ],
+              "reason": "Chưa tra PTT: ticket ngoài phạm vi SR-13.1 (chỉ TADS, VADS) — xem bảng quyết định."
+            },
+            "depends_on": [
+              "s00d_window"
+            ],
+            "guard": "s00c_ticket_fields.rows_derived.0.state == 'ready'",
+            "id": "s02_list_messages",
+            "params": {
+              "date_from": "${s00d_window.rows_derived.0.window_from}",
+              "date_to": "${s00d_window.rows_derived.0.window_to}",
+              "phone": "${s00c_ticket_fields.rows_derived.0.phone}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ptt_notify_list_messages",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#2",
+            "title": "Tra PTT: log gửi tin tới SĐT khách trong khung giờ (chỉ đọc)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_list_messages"
+            ],
+            "guard": "s00c_ticket_fields.rows_derived.0.state == 'ready'",
+            "id": "s02b_count",
+            "inputs": {
+              "rows": [
+                {
+                  "messages": "${s02_list_messages.messages}",
+                  "window_from": "${s00d_window.rows_derived.0.window_from}",
+                  "window_to": "${s00d_window.rows_derived.0.window_to}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "all_count",
+                  "expr": "len(col['messages'] or [])"
+                },
+                {
+                  "as": "kept",
+                  "expr": "[m for m in (col['messages'] or []) if not regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$') or (cell_text(col['window_from'])[0:19] <= (cell_text(m['at'])[0:16] + (cell_text(m['at'])[16:19] if cell_text(m['at'])[16:17] == ':' else ':00')) and (cell_text(m['at'])[0:16] + (cell_text(m['at'])[16:19] if cell_text(m['at'])[16:17] == ':' else ':00')) <= cell_text(col['window_to'])[0:19])]"
+                },
+                {
+                  "as": "unchecked_count",
+                  "expr": "len([m for m in (col['messages'] or []) if not regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$')])"
+                },
+                {
+                  "as": "msg_count",
+                  "expr": "len(col['kept'])"
+                },
+                {
+                  "as": "excluded_count",
+                  "expr": "col['all_count'] - col['msg_count']"
+                },
+                {
+                  "as": "window_label",
+                  "expr": "text_replace(cell_text(col['window_from'])[0:16], 'T', ' ') + ' – ' + text_replace(cell_text(col['window_to'])[0:16], 'T', ' ') + ' (giờ VN)'"
+                },
+                {
+                  "as": "window_text",
+                  "expr": "('ngày ' + cell_text(col['window_from'])[8:10] + '/' + cell_text(col['window_from'])[5:7] + '/' + cell_text(col['window_from'])[0:4]) if cell_text(col['window_from'])[11:16] == '00:00' and cell_text(col['window_to'])[11:16] == '23:59' and cell_text(col['window_from'])[0:10] == cell_text(col['window_to'])[0:10] else (('từ ' + cell_text(col['window_from'])[11:16] + ' đến ' + cell_text(col['window_to'])[11:16] + ' ngày ' + cell_text(col['window_from'])[8:10] + '/' + cell_text(col['window_from'])[5:7] + '/' + cell_text(col['window_from'])[0:4]) if cell_text(col['window_from'])[0:10] == cell_text(col['window_to'])[0:10] else ('từ ' + cell_text(col['window_from'])[11:16] + ' ngày ' + cell_text(col['window_from'])[8:10] + '/' + cell_text(col['window_from'])[5:7] + ' đến ' + cell_text(col['window_to'])[11:16] + ' ngày ' + cell_text(col['window_to'])[8:10] + '/' + cell_text(col['window_to'])[5:7] + '/' + cell_text(col['window_to'])[0:4]))"
+                },
+                {
+                  "as": "status_labels",
+                  "expr": "[map_value(fold_text(cell_text(m['status'])), {'delivered': 'đã tới máy khách', 'sent': 'đã gửi', 'failed': 'gửi lỗi', 'error': 'gửi lỗi', 'pending': 'đang chờ gửi'}, cell_text(m['status'])) for m in (col['kept'] or [])]"
+                },
+                {
+                  "as": "failed_count",
+                  "expr": "len([x for x in col['status_labels'] if x == 'gửi lỗi'])"
+                },
+                {
+                  "as": "channels_text",
+                  "expr": "join_text(sorted(set([upper_text(cell_text(m['channel'])) for m in (col['kept'] or []) if cell_text(m['channel']) != ''])), ' / ')"
+                },
+                {
+                  "as": "lines",
+                  "expr": "join_text([text_replace(cell_text(m['at'])[0:16], 'T', ' ') + ' ' + upper_text(cell_text(m['channel'])) + ' từ ' + cell_text(m['from_sys']) + ' (' + col['status_labels'][i] + ')' for i, m in enumerate((col['kept'] or [])[0:20])], '; ')"
+                },
+                {
+                  "as": "sources",
+                  "expr": "join_text(sorted(set([cell_text(m['from_sys']) for m in (col['kept'] or [])])), ', ')"
+                },
+                {
+                  "as": "status_counts",
+                  "expr": "join_text([cell_text(len([x for x in col['status_labels'] if x == s])) + ' ' + s for i, s in enumerate(col['status_labels']) if s not in col['status_labels'][:i]], ', ')"
+                },
+                {
+                  "as": "burst_all",
+                  "expr": "sorted([[cell_text(m['at'])[0:10], int(cell_text(m['at'])[11:13]) * 60 + int(cell_text(m['at'])[14:16]), 1 if (fold_text(cell_text(m['channel'])) == 'otp' or regex_match(fold_text(cell_text(map_value('template', m, ''))), 'otp')) else 0, cell_text(m['from_sys'])] for m in (col['kept'] or []) if regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$') and fold_text(cell_text(m['status'])) not in ['failed', 'error']])"
+                },
+                {
+                  "as": "burst_times",
+                  "expr": "col['burst_all'] if len(col['burst_all']) <= 60 else []"
+                },
+                {
+                  "as": "burst_counts",
+                  "expr": "[len([y for y in col['burst_times'] if y[0] == x[0] and y[3] == x[3] and 0 <= y[1] - x[1] <= 15]) for x in col['burst_times']]"
+                },
+                {
+                  "as": "burst_n",
+                  "expr": "max(col['burst_counts'] or [0])"
+                },
+                {
+                  "as": "burst_start",
+                  "expr": "[x for k, x in enumerate(col['burst_times']) if col['burst_counts'][k] == col['burst_n']][0] if col['burst_n'] >= 3 else []"
+                },
+                {
+                  "as": "burst_run",
+                  "expr": "[y for y in col['burst_times'] if y[0] == col['burst_start'][0] and y[3] == col['burst_start'][3] and 0 <= y[1] - col['burst_start'][1] <= 15] if col['burst_start'] else []"
+                },
+                {
+                  "as": "burst_note",
+                  "expr": "(' Số này nhận ' + cell_text(len(col['burst_run'])) + (' tin OTP' if all([y[2] == 1 for y in col['burst_run']]) else ' tin') + ((' trong khoảng ' + cell_text(col['burst_run'][-1][1] - col['burst_run'][0][1]) + ' phút (' + ('0' + cell_text(col['burst_run'][0][1] // 60))[-2:] + ':' + ('0' + cell_text(col['burst_run'][0][1] % 60))[-2:] + '–' + ('0' + cell_text(col['burst_run'][-1][1] // 60))[-2:] + ':' + ('0' + cell_text(col['burst_run'][-1][1] % 60))[-2:] + ')') if col['burst_run'][-1][1] > col['burst_run'][0][1] else (' trong cùng một phút (lúc ' + ('0' + cell_text(col['burst_run'][0][1] // 60))[-2:] + ':' + ('0' + cell_text(col['burst_run'][0][1] % 60))[-2:] + ')')) + ', có thể người dùng đã bấm gửi lại ' + ('mã ' if all([y[2] == 1 for y in col['burst_run']]) else '') + 'nhiều lần.') if len(col['burst_run']) >= 3 else ''"
+                },
+                {
+                  "as": "evidence_rows",
+                  "expr": "[{'Thời gian': text_replace(cell_text(m['at'])[0:16], 'T', ' '), 'Kênh': upper_text(cell_text(m['channel'])), 'Nguồn gửi': cell_text(m['from_sys']), 'Trạng thái': map_value(fold_text(cell_text(m['status'])), {'delivered': 'đã tới máy khách', 'sent': 'đã gửi', 'failed': 'gửi lỗi', 'error': 'gửi lỗi', 'pending': 'đang chờ gửi'}, cell_text(m['status']))} for m in (col['kept'] or [])[0:20]] if len(col['kept'] or []) > 0 else [{'Thời gian': col['window_label'], 'Kênh': '', 'Nguồn gửi': '', 'Trạng thái': 'Không có tin trong khung'}]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#2.1",
+            "title": "Lọc tin trong khung (giờ VN), đếm tin trong khung và tin bị loại, dựng danh sách tin (giờ · kênh · nguồn · trạng thái), danh sách nguồn gửi và bảng cho ảnh; không ghi SĐT; kênh thực có và số tin gửi lỗi cho câu ghi chú",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_count",
+              "s00v_use_case"
+            ],
+            "guard": "s00c_ticket_fields.rows_derived.0.state == 'ready' and s00v_use_case.rows_derived.0.variant_matched == 1",
+            "id": "s02c_status_split",
+            "inputs": {
+              "rows": [
+                {
+                  "kept": "${s02b_count.rows_derived.0.kept}",
+                  "ok_statuses": "${s00v_use_case.rows_derived.0.ok_statuses}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "bad_count",
+                  "expr": "len([m for m in (col['kept'] or []) if fold_text(cell_text(map_value('status', m, ''))) not in (col['ok_statuses'] or [])])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-26.01#4.1",
+            "title": "Đếm tin trong khung gửi lỗi hoặc chưa gửi được (trạng thái ngoài danh sách thành công của bảng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_count",
+              "s00v_use_case"
+            ],
+            "id": "s03_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "message_count": "${s02b_count.rows_derived.0.msg_count || 0}",
+                  "project": "${project_key}",
+                  "state": "${s00c_ticket_fields.rows_derived.0.state}",
+                  "use_case": "${s00v_use_case.rows_derived.0.use_case}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "out_of_scope"
+                    }
+                  ],
+                  "id": "out_of_scope",
+                  "reason": "SR-13.1 chỉ áp dụng ticket TADS, VADS — chưa tra PTT",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "need_info"
+                    }
+                  ],
+                  "id": "need_info",
+                  "reason": "Bước 4.1: ticket chưa có SĐT khách hoặc ngày nhận tin rõ ràng — chưa tra PTT; một thẻ WF-W1-02 nhờ Requester bổ sung",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "noti"
+                    }
+                  ],
+                  "id": "noti_not_received",
+                  "reason": "Ticket báo không nhận được thông báo (noti) trên app, không phải SMS / ZNS / OTP → kết luận như không có tin: chuyển dự án kiểm tra, không tra PTT",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "SR-13.1"
+                    },
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    },
+                    {
+                      "column": "message_count",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "system_sent",
+                  "reason": "Bước 4.3: hệ thống có gửi tin trong khung → Bước 8: báo Requester tin đến từ nguồn nào (giờ, kênh, nguồn gửi)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "SR-13.1"
+                    },
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    },
+                    {
+                      "column": "message_count",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "not_sent",
+                  "reason": "Bước 4.3: hệ thống không gửi tin trong khung → Bước 5: chuyển dự án kiểm tra",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "INC-26.01"
+                    },
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    },
+                    {
+                      "column": "message_count",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "notify_sent",
+                  "reason": "Bước 4.1: PTT có tin trong khung → Bước 5: chuyển dự án Notification kiểm tra tiếp với nhà mạng",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "use_case",
+                      "op": "==",
+                      "value": "INC-26.01"
+                    },
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    },
+                    {
+                      "column": "message_count",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "notify_not_sent",
+                  "reason": "Bước 4.1: PTT không có tin trong khung → Bước 5: chuyển team Notify kiểm tra",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#3",
+            "title": "Quyết định tất định theo số tin trong khung (Bước 4.2 / 4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_detect"
+            ],
+            "id": "s04_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s03_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4",
+            "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_conclusion",
+              "s02b_count",
+              "s02c_status_split",
+              "s00v_use_case"
+            ],
+            "guard": "s04_conclusion.rows_mapped.0.check_id",
+            "id": "s05_text",
+            "inputs": {
+              "rows": [
+                {
+                  "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
+                  "bad_count": "${s02c_status_split.rows_derived.0.bad_count || 0}",
+                  "burst_note": "${s02b_count.rows_derived.0.burst_note || ''}",
+                  "channels": "${s02b_count.rows_derived.0.channels_text || ''}",
+                  "check_id": "${s04_conclusion.rows_mapped.0.check_id}",
+                  "epic_row": "${s04_conclusion.rows_mapped.0.epic?}",
+                  "excluded_count": "${s02b_count.rows_derived.0.excluded_count || 0}",
+                  "failed_count": "${s02b_count.rows_derived.0.failed_count || 0}",
+                  "lines": "${s02b_count.rows_derived.0.lines || ''}",
+                  "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
+                  "need_text": "${s00c_ticket_fields.rows_derived.0.need_text}",
+                  "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
+                  "reply_cause_row": "${s04_conclusion.rows_mapped.0.requester_reply_cause?}",
+                  "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
+                  "sources": "${s02b_count.rows_derived.0.sources || ''}",
+                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
+                  "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
+                  "unchecked_count": "${s02b_count.rows_derived.0.unchecked_count || 0}",
+                  "use_case": "${s00v_use_case.rows_derived.0.use_case}",
+                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
+                  "window_text": "${s02b_count.rows_derived.0.window_text || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "reply_result",
+                  "expr": "('Hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin tới số của khách ' + col['window_text'] + (' (dưới đây là 20 tin đầu)' if col['msg_count'] > 20 else '') + ': ' + col['lines'] + '.') if col['check_id'] == 'system_sent' else (cell_text(col['reply_result_row']) if col['check_id'] == 'need_info' else '')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "('Các tin trên được gửi từ: ' + col['sources'] + '.' + col['burst_note']) if col['check_id'] == 'system_sent' else ((col['need_text'] + '. ' + cell_text(col['reply_cause_row'])) if col['check_id'] == 'need_info' else '')"
+                },
+                {
+                  "as": "has_pl",
+                  "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "requester_user",
+                  "expr": "regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1)"
+                },
+                {
+                  "as": "handoff_assignee",
+                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None)"
+                },
+                {
+                  "as": "handoff_assignee_from_monitor",
+                  "expr": "True if col['has_pl'] == 1 and cell_text(col['assignee_row']) == '' and cell_text(col['ticket_assignee']) == '' else None"
+                },
+                {
+                  "as": "handoff_confirmed",
+                  "expr": "False if col['check_id'] == 'need_info' else None"
+                },
+                {
+                  "as": "handoff_epic",
+                  "expr": "col['epic_row'] if col['has_pl'] == 1 and cell_text(col['epic_row']) != '' else None"
+                },
+                {
+                  "as": "handoff_to_testing",
+                  "expr": "True if col['check_id'] == 'system_sent' and col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "excluded_note",
+                  "expr": "((' Ngoài khoảng thời gian này còn ' + cell_text(col['excluded_count']) + ' tin khác, em không tính.') if num(col['excluded_count']) > 0 else '') + ((' Có ' + cell_text(col['unchecked_count']) + ' tin không rõ giờ gửi, em vẫn tính vào.') if num(col['unchecked_count']) > 0 else '')"
+                },
+                {
+                  "as": "ask_who",
+                  "expr": "('[~' + cell_text(col['handoff_assignee']) + ']') if regex_match(cell_text(col['handoff_assignee']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị bên dự án'"
+                },
+                {
+                  "as": "excluded_note_inc",
+                  "expr": "((' Ngoài khoảng giờ này PTT còn ' + cell_text(col['excluded_count']) + ' tin khác, không tính.') if num(col['excluded_count']) > 0 else '') + ((' Có ' + cell_text(col['unchecked_count']) + ' tin không rõ giờ gửi, vẫn tính vào khoảng giờ trên.') if num(col['unchecked_count']) > 0 else '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "(('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': có ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP gửi tới số khách, trong đó ' + cell_text(col['bad_count']) + ' tin gửi lỗi hoặc chưa gửi được (' + col['status_counts'] + '). Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Nhờ team Notify kiểm tra nguyên nhân tin gửi lỗi.') if num(col['bad_count']) > 0 else ('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP tới số khách (' + col['status_counts'] + '), nguồn gửi ' + col['sources'] + '. Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Khách vẫn báo không nhận được tin, nhờ team Notify kiểm tra tiếp với nhà mạng.')) if col['check_id'] == 'notify_sent' else (('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': không có tin SMS/ZNS/OTP nào gửi tới số khách.' + col['excluded_note_inc'] + ' Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notify check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này.') if col['check_id'] == 'notify_not_sent' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': không có tin SMS / ZNS / OTP nào gửi tới số của khách.' + col['excluded_note'] + ' Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được tin.') if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được thông báo.') if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else ((('Chưa kiểm tra được log PTT: ' + col['need_text'] + '.') if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else ('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.')) if col['check_id'] == 'need_info' else '')))))"
+                },
+                {
+                  "as": "image_title",
+                  "expr": "'Tin SMS / ZNS / OTP đã gửi tới số của khách trong khoảng thời gian khách báo (tối đa 20 tin)'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#5",
+            "title": "Viết câu trả Requester (reply_result / reply_cause: có gửi tin, hoặc thiếu dữ liệu), ghi chú ticket (mọi kết luận chuyển WF-W1-02) và tiêu đề ảnh; không ghi SĐT; PL / epic / chuyển 3. Testing theo dòng kết luận; noti_not_received: ghi chú nhờ người nhận kiểm tra, không phản hồi Requester",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_text",
+              "s02_list_messages"
+            ],
+            "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent' or s04_conclusion.rows_mapped.0.check_id == 'not_sent' or s04_conclusion.rows_mapped.0.check_id == 'notify_sent' or s04_conclusion.rows_mapped.0.check_id == 'notify_not_sent'",
+            "id": "s05h_evidence",
+            "inputs": {
+              "filename": "ptt-evidence-${run_id}.png",
+              "rows": "${s02b_count.rows_derived.0.evidence_rows}",
+              "source_note": "Nguồn: hệ thống PTT notify",
+              "title": "${s05_text.rows_derived.0.image_title}"
+            },
+            "params": {
+              "columns": [
+                "Thời gian",
+                "Kênh",
+                "Nguồn gửi",
+                "Trạng thái"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#5.1",
+            "title": "Tạo ảnh bằng chứng: bảng tin PTT trong khung (hoặc một dòng «Không có tin trong khung») từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05h_evidence"
+            ],
+            "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent' or s04_conclusion.rows_mapped.0.check_id == 'not_sent' or s04_conclusion.rows_mapped.0.check_id == 'need_info' or s04_conclusion.rows_mapped.0.check_id == 'noti_not_received' or s04_conclusion.rows_mapped.0.check_id == 'notify_sent' or s04_conclusion.rows_mapped.0.check_id == 'notify_not_sent'",
+            "id": "s06_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor",
+                "reply_cause",
+                "reply_result",
+                "confirmed",
+                "epic",
+                "assignee_from_monitor"
+              ],
+              "handoff_inputs": {
+                "assignee": "${s05_text.rows_derived.0.handoff_assignee?}",
+                "assignee_from_monitor": "${s05_text.rows_derived.0.handoff_assignee_from_monitor?}",
+                "confirmed": "${s05_text.rows_derived.0.handoff_confirmed?}",
+                "epic": "${s05_text.rows_derived.0.handoff_epic?}",
+                "evidence_filename": "ptt-evidence-${run_id}.png",
+                "evidence_ref": "${s05h_evidence.report.ref?}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s05_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "reply_cause": "${s05_text.rows_derived.0.reply_cause}",
+                "reply_result": "${s05_text.rows_derived.0.reply_result}",
+                "reply_to_testing": "${s05_text.rows_derived.0.handoff_to_testing?}",
+                "ticket_note": "${s05_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#6",
+            "title": "Kết luận (có tin / không có tin / thiếu dữ liệu) → WF-W1-02: một thẻ duyệt; ghi chú (+ ảnh khi đã tra PTT) lên ticket và phản hồi Requester chỉ sau khi AMS duyệt",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_26_1"
+      },
+      "description": "Khách đã thao tác nhưng không nhận được OTP (ticket TADS loại Incident). Đầu vào: SĐT KH; thời gian nhận tin. Kết quả: tra log PTT trong khung giờ, ghi chú + ảnh lên ticket và chuyển team Notify (PL2.3) qua một thẻ duyệt WF-W1-02; không phản hồi Requester.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_26_1.jsonl",
+      "id": "wf_ams_inc_26_1",
+      "intent": {
+        "examples": [
+          "khách đã thao tác nhưng không nhận được OTP",
+          "khách đăng nhập không nhận được mã OTP",
+          "khách bấm gửi mã OTP mà không nhận được tin",
+          "incident khách không nhận được OTP xác nhận đơn",
+          "khách thao tác đổi mật khẩu nhưng không nhận được OTP",
+          "ticket incident OTP không về điện thoại khách",
+          "khách xác nhận thanh toán mà không có tin OTP",
+          "kiểm tra vì sao khách không nhận được mã xác thực OTP"
+        ],
+        "negative_examples": [
+          "khách nhận tin lạ, tin đến từ thao tác nào",
+          "khách không nhận được voucher ORCA",
+          "đơn huỷ nhưng điểm không hoàn"
+        ]
+      },
+      "name": "INC-26.01 - Không nhận được OTP",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-26.01",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
     }
   ]
 }

@@ -79,6 +79,7 @@
     "wf_ams_sr_02_2_vac",
     "wf_ams_inc_24_1",
     "wf_ams_sr_20_1",
+    "wf_ams_inc_26_1",
     "fragments/wf_ams_sr_03_1.json"
   ],
   "pack": {
@@ -224,10 +225,14 @@
       "#2562 (2026-11-29): wf_ams_sr_13_1 2.2.2 — thẻ kết quả mới cho s00r_required (cột agent_comment_note, nhãn «Ghi chú lịch sử bình luận», như wf_ams_sr_23_3): cảnh báo của kỹ năng ticket_agent_comments (bản ghi lịch sử chưa đọc được thời gian; số bình luận của AgentOS đã bỏ khỏi chữ ticket) từ 2.1.0 không hiện trên thẻ nào nên Monitor không thấy. Chỉ thêm thẻ: bước, bàn giao và kết luận không đổi; pack_version giữ 0.7.13.",
       "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt.",
       "#2762 (2026-12-07, tester TADS-68345 chat kbc_197c69c5f91f; ca TADS-67998 trống người nhận): wf_ams_sr_13_1 2.3.1 → 2.4.0 + ams_w2_conclusions 1.52.0 + pack 0.7.39 — (1) epic TADS-2424 theo bảng kết luận cho cả hai kết luận có PL của SR-13.1 TADS (dòng not_sent PL2.3 thêm epic, system_sent đã có từ 1.47.0); VADS không epic (TADS-2424 là epic của TADS), need_info không PL nên không epic. (2) Ghi chú not_sent đổi «Nhờ dự án kiểm tra» thành «Nhờ [~<người nhận>] kiểm tra» (người nhận = Assignee của dòng bảng, tag Jira như W1-02); dòng bảng trống Assignee ⇒ giữ «Nhờ dự án kiểm tra», không bịa tên. Số 0.7.39 đứng sau 0.7.38 của ci, bảng 1.52.0 sau 1.51.0 của ci.",
-      "#2762 (2026-12-08, tester chạy thử): ams_w2_conclusions thêm 2 dòng SR-13.1 · noti_not_received (TADS: PL2.3 + VietHQ3 + epic TADS-2424; VADS: PL2.3 + VietHQ3, không epic), như not_sent; wf_ams_sr_13_1 2.4.0 (sửa trước merge, chưa deploy) đọc noti trên ticket. Số 1.52.0 / 0.7.39 theo ci 87e19bd7e."
+      "#2762 (2026-12-08, tester chạy thử): ams_w2_conclusions thêm 2 dòng SR-13.1 · noti_not_received (TADS: PL2.3 + VietHQ3 + epic TADS-2424; VADS: PL2.3 + VietHQ3, không epic), như not_sent; wf_ams_sr_13_1 2.4.0 (sửa trước merge, chưa deploy) đọc noti trên ticket. Số 1.52.0 / 0.7.39 theo ci 87e19bd7e.",
+      "#2681 (2026-12-03, spec ams-inc-26-1-aegis): pack 0.7.38 — wf_ams_sr_13_1 2.4.0 nhận INC-26.01 (TADS · Incident, bảng mới ams_w2_use_case_variants 1.0.0); ams_w2_conclusions 1.52.0 + 3 dòng INC-26.01 (notify_sent / notify_not_sent: PL2.3 + người nhận team Notify, epic trống; need_info chép dòng SR-13.1 TADS). Dòng SR-13.1 không đổi. 07/12 (chủ chọn (b)): + wf_ams_inc_26_1 1.0.0 (fragment authoring/fragments/wf_ams_inc_26_1.json, include_workflows) — W1 chuyển ticket TADS · Incident sang thẳng; các bước giống hệt wf_ams_sr_13_1 2.4.0 (test_ams_2681_inc261_split.py ép), sr_13_1 vẫn tự rẽ theo loại ticket; hai câu mẫu chat INC-26.01 chuyển sang wf_ams_inc_26_1. Ghi chú ticket INC-26.01 viết lại cho người đọc (s05_text: excluded_note_inc, nhánh need_info theo use case); câu SR-13.1 không đổi.",
+      "#2681 (2026-12-08, rebase lên ci e33d6b007 sau khi #2762 merge): pack 0.7.40 (trên 0.7.39 của #2762) — wf_ams_sr_13_1 2.5.0 (trên 2.4.0) gộp luật INC-26.01 với luật mới của #2762; wf_ams_inc_26_1 1.0.0 chép lại các bước đã gộp. ams_w2_conclusions 1.53.0 (trên 1.52.0): thêm dòng INC-26.01 · TADS · noti_not_received theo luật đã duyệt của INC-26.01 (spec Q-2 / R-4: mọi kết quả chuyển dự án Notification): PL2.3 + người nhận team Notify (67442), epic trống, không phản hồi Requester, giống dòng notify_not_sent; thiếu dòng này thì ticket Incident báo noti không có kết luận. ams_w2_use_case_variants 1.0.0 không đổi.",
+      "#2681 (2026-12-08, rebase lần 4 lên ci 95a66b384): pack 0.7.41, ams_w2_conclusions 1.55.0 — ci đã dùng 0.7.40 / 1.54.0 (#2837 SR-03.1 …); dòng INC-26.01 không đổi.",
+      "#2681 (2026-12-08, senior review lượt 2 P0): 5 dòng SR-03.1 · VADS của #2837 (has_reward_rule PL GORIC, no_reward_rule, order_not_completed, order_not_found, missing_info) trước chỉ có ở pack hoàn chỉnh; nay khai ở overlay, giữ nguyên từng chữ, để bộ sinh không làm mất chúng khi bảng ams_w2_conclusions được sinh lại."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.40",
+    "pack_version": "0.7.41",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -330,7 +335,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.54.0",
+        "version": "1.55.0",
         "columns": [
           {
             "name": "team",
@@ -1670,6 +1675,141 @@
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-26.01",
+            "project": "TADS",
+            "conclusion": "notify_sent",
+            "pl": "PL2.3",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "67442",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-26.01",
+            "project": "TADS",
+            "conclusion": "notify_not_sent",
+            "pl": "PL2.3",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "67442",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-26.01",
+            "project": "TADS",
+            "conclusion": "need_info",
+            "pl": "",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chưa đủ thông tin để kiểm tra log gửi tin SMS / ZNS / OTP.",
+            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách).",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-26.01",
+            "project": "TADS",
+            "conclusion": "noti_not_received",
+            "pl": "PL2.3",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "67442",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "assignee": "",
+            "conclusion": "has_reward_rule",
+            "epic": "",
+            "in_masterdata": true,
+            "labels": [],
+            "pl": "GORIC",
+            "pl_classify_only": false,
+            "priority": 1,
+            "project": "VADS",
+            "requester_reply_cause": "",
+            "requester_reply_result": "",
+            "team": "goric",
+            "use_case": "SR-03.1"
+          },
+          {
+            "assignee": "",
+            "conclusion": "no_reward_rule",
+            "epic": "",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": "",
+            "pl_classify_only": false,
+            "priority": 2,
+            "project": "VADS",
+            "requester_reply_cause": "Các sản phẩm trên đơn hiện không có định nghĩa điểm thưởng hoặc định nghĩa điểm thưởng đã hết hiệu lực tại thời điểm tạo đơn.",
+            "requester_reply_result": "đã kiểm tra định nghĩa điểm thưởng từng sản phẩm trên đơn.",
+            "team": "",
+            "use_case": "SR-03.1"
+          },
+          {
+            "assignee": "",
+            "conclusion": "order_not_completed",
+            "epic": "",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": "",
+            "pl_classify_only": false,
+            "priority": 3,
+            "project": "VADS",
+            "requester_reply_cause": "Đơn hàng hiện chưa hoàn tất hoặc đã hủy nên chưa được tính điểm thưởng; nhờ anh/chị kiểm tra lại tình trạng đơn hàng.",
+            "requester_reply_result": "đơn hàng chưa hoàn tất hoặc đã hủy.",
+            "team": "",
+            "use_case": "SR-03.1"
+          },
+          {
+            "assignee": "",
+            "conclusion": "order_not_found",
+            "epic": "",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": "",
+            "pl_classify_only": false,
+            "priority": 4,
+            "project": "VADS",
+            "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn tiêm chủng (23 chữ số bắt đầu bằng 58) trên ticket.",
+            "requester_reply_result": "không tìm thấy đơn hàng trên hệ thống RSA Vaccine.",
+            "team": "",
+            "use_case": "SR-03.1"
+          },
+          {
+            "assignee": "",
+            "conclusion": "missing_info",
+            "epic": "",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": "",
+            "pl_classify_only": false,
+            "priority": 5,
+            "project": "VADS",
+            "requester_reply_cause": "Nhờ anh/chị bổ sung đủ Mã đơn hàng, Mã nhân viên tạo đơn và Link báo cáo xem điểm thưởng trên ticket.",
+            "requester_reply_result": "ticket chưa đủ thông tin bắt buộc để kiểm tra điểm thưởng.",
+            "team": "",
+            "use_case": "SR-03.1"
           }
         ]
       },
@@ -4207,6 +4347,42 @@
             "status": "RETURN",
             "sub_status": "",
             "phase": "return"
+          }
+        ]
+      },
+      {
+        "name": "ams_w2_use_case_variants",
+        "version": "1.0.0",
+        "description": "#2681 (spec ams-inc-26-1-aegis): use case dùng chung workflow wf_ams_sr_13_1 theo dự án + loại ticket. Dòng khớp (project, issue_type) ⇒ variant_use_case; không khớp ⇒ SR-13.1. ok_statuses = các trạng thái PTT coi là gửi thành công (chữ thường, cách nhau «, »), trạng thái khác tính là gửi lỗi (AMS: đang chờ gửi tính như gửi lỗi, OQ-1). label = chữ thẻ «Quy trình áp dụng».",
+        "columns": [
+          {
+            "name": "project",
+            "type": "string"
+          },
+          {
+            "name": "issue_type",
+            "type": "string"
+          },
+          {
+            "name": "variant_use_case",
+            "type": "string"
+          },
+          {
+            "name": "label",
+            "type": "string"
+          },
+          {
+            "name": "ok_statuses",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "project": "TADS",
+            "issue_type": "Incident",
+            "variant_use_case": "INC-26.01",
+            "label": "INC-26.01 (ticket loại Incident: khách đã thao tác mà không nhận được tin)",
+            "ok_statuses": "delivered, sent"
           }
         ]
       }

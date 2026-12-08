@@ -1,7 +1,7 @@
 {
   "server_key": "ptt-notify",
   "display_name": "PTT / Notify (SMS, ZNS, OTP) (mock)",
-  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders. Contract 2026-11-18 (spec ams-sr-13-1 R-5): from/to accept a date or a date-time (the window); each message carries from_sys (FROMSYS, the sending system). Modes: default (1 msg), __several__ (6 msgs, two sources), __none__ (no msg), __error__ (PTT refused the key). Per-phone answers (#2775, fixture_by_argument phone; SYNTHETIC numbers 0900000101-105, never real customers): times / channels / sources / states copied from the PTT screenshots testers attached to TADS-68385 (101: has messages), TADS-68391 (102: none), TADS-68387 (103: only messages outside the 2-hour window), TADS-68384 (104: date without time, same log as 101), TADS-68390 (105: four OTP SMS in 7 minutes). No message text, no OTP code. PTT channel Zalo is written zns, Sms is sms; PTT 'Mobile' (app push) rows are left out because list_messages covers SMS / ZNS / OTP only; PTT state 'Đã gửi đối tác' is sent, 'Đã gửi khách hàng' is delivered. Any other phone keeps the default answer.",
+  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders. Contract 2026-11-18 (spec ams-sr-13-1 R-5): from/to accept a date or a date-time (the window); each message carries from_sys (FROMSYS, the sending system). Modes: default (1 msg), __several__ (6 msgs, two sources), __none__ (no msg), __error__ (PTT refused the key), __failed__ (2 msgs 19/10, one failed — INC-26.01 #2681). Per-phone answers (#2775, fixture_by_argument phone; SYNTHETIC numbers 0900000101-105, never real customers): times / channels / sources / states copied from the PTT screenshots testers attached to TADS-68385 (101: has messages), TADS-68391 (102: none), TADS-68387 (103: only messages outside the 2-hour window), TADS-68384 (104: date without time, same log as 101), TADS-68390 (105: four OTP SMS in 7 minutes). No message text, no OTP code. PTT channel Zalo is written zns, Sms is sms; PTT 'Mobile' (app push) rows are left out because list_messages covers SMS / ZNS / OTP only; PTT state 'Đã gửi đối tác' is sent, 'Đã gửi khách hàng' is delivered. Any other phone keeps the default answer.",
   "tools": [
     {
       "name": "list_messages",
@@ -155,6 +155,22 @@
         },
         "__error__": {
           "$tool_error": "call failed, status: 401, response: {\"message\":\"Mock: PTT API key invalid or expired\"}"
+        },
+        "__failed__": {
+          "messages": [
+            {
+              "at": "2026-10-19T09:10:00+07:00",
+              "channel": "sms",
+              "from_sys": "WEBKHICT",
+              "status": "delivered"
+            },
+            {
+              "at": "2026-10-19T09:12:00+07:00",
+              "channel": "sms",
+              "from_sys": "WEBKHICT",
+              "status": "failed"
+            }
+          ]
         }
       },
       "fixture_by_argument": "phone",
