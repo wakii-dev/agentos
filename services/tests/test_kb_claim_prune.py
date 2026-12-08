@@ -493,7 +493,7 @@ class TestGroup5KillSwitchOffIsTodaysBehaviourByteForByte:
 
     def test_the_metric_label_space_is_closed(self):
         assert salvage_mod.OUTCOMES == (
-            "pruned", "refused_dependency", "refused_condition",
+            "pruned", "pruned_derived", "refused_dependency", "refused_condition",
             "refused_remainder", "refused_unsalvageable")
         salvage_mod.record("not_a_real_outcome", "not_a_real_mode")   # folds to other
 

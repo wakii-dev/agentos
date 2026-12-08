@@ -7,6 +7,7 @@ Moved verbatim out of :mod:`kb_verify_salvage` (500-LOC budget, spec
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # ── the ONE conditional/exception vocabulary (R-7 (2)) ───────────────────────
 # MEASURED, not guessed. Stage-0 T-1 ran three candidate sets over 5 890 real
@@ -51,12 +52,34 @@ def _fold(text: str) -> str:
     return scope_mod.fold(text or "")
 
 
+#: The address pronoun "chị" ("anh chị", the persona's own address — R-32) folds to
+#: the same ASCII as "chỉ" ("only"), so "anh chị được 18 ngày" read as the marker
+#: "chi duoc" (#2884). The pronoun is masked BEFORE folding; "chỉ" is untouched.
+_PRONOUN_CHI_RE = re.compile(r"(?<!\w)chị(?!\w)", re.IGNORECASE)
+
+
 def is_condition_clause(text: str) -> bool:
     """Does ``text`` state a condition, an exception or an audience restriction?
 
     The ONE reader-facing door onto :data:`CONDITION_MARKERS`. Pure, folded, and
     deliberately recall-heavy (see the measurement above)."""
-    return bool(CONDITION_RE.search(_fold(text)))
+    return bool(CONDITION_RE.search(_fold(_PRONOUN_CHI_RE.sub("chij", text or ""))))
+
+
+#: #2884 — words that NEGATE, RESTRICT or CONTRAST, read on the ACCENTED text:
+#: folding would merge "chỉ"/"chị", "dù"/"đủ", "trừ"/"trú". A VETO set like the one
+#: above (a false positive keeps today's held answer); "giảm trừ" hitting "trừ" is
+#: such a false positive and is accepted.
+_RESTRICT_RE = re.compile(
+    r"(?<!\w)(?:không|chỉ|chưa|nhưng|dù|riêng|trừ|miễn)(?!\w)", re.IGNORECASE)
+
+
+def restricts(text: str) -> bool:
+    """Does ``text`` condition, negate, restrict or contrast what it says?
+    :func:`is_condition_clause` plus :data:`_RESTRICT_RE` — removing such a
+    sentence could invert the answer, so a cut that would remove it refuses."""
+    composed = unicodedata.normalize("NFC", text or "")  # NFD input must not slip past
+    return is_condition_clause(composed) or bool(_RESTRICT_RE.search(composed))
 
 
 def opens_with_deictic(text: str) -> bool:
@@ -72,4 +95,5 @@ def opens_with_deictic(text: str) -> bool:
 
 __all__ = [
     "CONDITION_MARKERS", "CONDITION_RE", "is_condition_clause", "opens_with_deictic",
+    "restricts",
 ]

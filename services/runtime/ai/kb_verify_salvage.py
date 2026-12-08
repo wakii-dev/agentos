@@ -196,6 +196,8 @@ def claim_graph(text: str,
 
 
 OUTCOME_PRUNED = "pruned"
+#: #2884 — only DERIVED figures were ungrounded; their sentences were dropped.
+OUTCOME_PRUNED_DERIVED = "pruned_derived"
 OUTCOME_REFUSED_DEPENDENCY = "refused_dependency"
 OUTCOME_REFUSED_CONDITION = "refused_condition"
 OUTCOME_REFUSED_REMAINDER = "refused_remainder"
@@ -204,7 +206,7 @@ OUTCOME_REFUSED_UNSALVAGEABLE = "refused_unsalvageable"
 #: Closed label space (R-7's KPI ``salvage_outcome``); an unknown value folds to
 #: ``other``, the posture of ``knowledge.metrics_extra.record_infra_error``.
 OUTCOMES: tuple[str, ...] = (
-    OUTCOME_PRUNED, OUTCOME_REFUSED_DEPENDENCY, OUTCOME_REFUSED_CONDITION,
+    OUTCOME_PRUNED, OUTCOME_PRUNED_DERIVED, OUTCOME_REFUSED_DEPENDENCY, OUTCOME_REFUSED_CONDITION,
     OUTCOME_REFUSED_REMAINDER, OUTCOME_REFUSED_UNSALVAGEABLE,
 )
 
@@ -213,6 +215,8 @@ OUTCOMES: tuple[str, ...] = (
 #: measurement R-7 requires before the switch may be flipped.
 MODE_ON = "on"
 MODE_SHADOW = "shadow"
+#: #2884 — the derived-figure tail cut decided (its own path, not the R-7 switch).
+MODE_DERIVED = "derived"
 
 SALVAGE_OUTCOME = _ai_metrics.KB_SALVAGE_OUTCOME  # declared once in ai/metrics.py (T-3)
 
@@ -221,7 +225,7 @@ def record(outcome: str, mode: str) -> None:
     """Count one prune decision (bounded ``outcome``/``mode``, R-7)."""
     SALVAGE_OUTCOME.labels(
         outcome=outcome if outcome in OUTCOMES else "other",
-        mode=mode if mode in (MODE_ON, MODE_SHADOW) else "other").inc()
+        mode=mode if mode in (MODE_ON, MODE_SHADOW, MODE_DERIVED) else "other").inc()
 
 
 def enabled() -> bool:
@@ -247,6 +251,8 @@ class Salvage:
     dropped: tuple[str, ...] = ()
     outcome: str = OUTCOME_REFUSED_UNSALVAGEABLE
     shadow_outcome: str = ""
+    #: #2884 — the dropped sentences stated computed figures: the caller says the gap.
+    derived: bool = False
 
 
 def salvageable_reason(failure: VerifyResult, *, strict: bool) -> bool:
@@ -348,6 +354,14 @@ def salvage(
     in that shadow pass is logged and swallowed — a measurement never costs an
     answer."""
     subject_mod.record_offence(failure.reason)
+    from . import kb_verify_derived as derived_mod  # lazy: it builds on this module
+
+    computed = derived_mod.drop_derived(text, hits, failure, question=question,
+                                        tool_numbers=tool_numbers)
+    if computed is not None:   # #2884: the failure is an unsourced-figure one
+        record(computed.outcome, MODE_DERIVED)
+        if computed.ok:        # a computed tail was cut; a refusal decides as today
+            return computed
     strict = enabled()
     decision = _prune(text, hits, failure, question=question,
                       tool_numbers=tool_numbers, strict=strict)
@@ -457,7 +471,7 @@ def _without(text: str, sentence: str) -> str:
 
 __all__ = [
     "CONDITION_MARKERS", "CONDITION_RE", "MAX_DROPS", "MODE_ON", "MODE_SHADOW",
-    "OUTCOMES", "OUTCOME_PRUNED", "OUTCOME_REFUSED_CONDITION",
+    "OUTCOMES", "OUTCOME_PRUNED", "OUTCOME_PRUNED_DERIVED", "OUTCOME_REFUSED_CONDITION",
     "OUTCOME_REFUSED_DEPENDENCY", "OUTCOME_REFUSED_REMAINDER",
     "OUTCOME_REFUSED_UNSALVAGEABLE", "SALVAGE_OUTCOME", "ClaimGraph", "ClaimNode",
     "Salvage", "claim_graph", "enabled", "is_condition_clause", "opens_with_deictic",

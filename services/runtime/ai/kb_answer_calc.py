@@ -58,6 +58,8 @@ KB_CALC = "kb_calc"
 STAGE_NO_TOTAL = "no_total"
 STAGE_BLOCK_GUARDED = "block_guarded"
 STAGE_INTENT_ONLY = "intent_only"
+#: #2884 — the composer's own computed tail was cut (:mod:`kb_verify_derived`).
+STAGE_DERIVED_CUT = "derived_cut"
 
 
 def asks_a_calculation(question: str) -> bool:
@@ -172,15 +174,19 @@ class CalcPart:
 
 
 def calc_part(turn: Any, hits: Sequence[dict[str, Any]], *, cited_ids: Sequence[int],
-              question: str) -> CalcPart:
-    """Part (2) for a VERIFIED answer: the labelled block, or the calculation gap."""
+              question: str, derived: bool = False) -> CalcPart:
+    """Part (2) for a VERIFIED answer: the labelled block, or the calculation gap.
+
+    ``derived`` (#2884): the salvage dropped the composer's OWN computed sentences
+    (:mod:`kb_verify_derived`) — a calculation was attempted, so with no proven block
+    the gap is SAID, exactly as when the planner's run was refused."""
     plan = getattr(turn, number_grounding.TURN_ATTR, None)
     block = number_grounding.calculation_block(
         plan, source=_cited_source(hits, cited_ids), question=question)
     shadow = {"doubts": unit_doubts(turn), "withheld": withheld(turn)}
     if block is not None:
         return CalcPart(block=block, **shadow)
-    if getattr(plan, "calc_attempted", False):
+    if derived or getattr(plan, "calc_attempted", False):
         return CalcPart(gap=True, **shadow)
     return CalcPart(suspected=asks_a_calculation(question))
 
@@ -209,6 +215,6 @@ def fallback_text(turn: Any) -> str:
 
 
 __all__ = [
-    "STAGE_BLOCK_GUARDED", "STAGE_INTENT_ONLY", "STAGE_NO_TOTAL", "CalcPart", "asks_a_calculation",
+    "STAGE_BLOCK_GUARDED", "STAGE_DERIVED_CUT", "STAGE_INTENT_ONLY", "STAGE_NO_TOTAL", "CalcPart", "asks_a_calculation",
     "calc_part", "calc_runs", "checked_calcs", "fallback_text", "has_proven_calc", "proven_calcs", "unit_doubts", "withheld",
 ]
