@@ -83,6 +83,53 @@ describe("UC11 — sửa ngày (BR-07)", () => {
     expect(kbLifecycleApi.editDates).not.toHaveBeenCalled();
   });
 
+  it("#2778 — văn bản bị thay thế: chỉ sửa ngày hết hiệu lực, được chọn ngày quá khứ", async () => {
+    vi.mocked(kbLifecycleApi.editDates).mockResolvedValue({
+      result: { document_id: 7, transition: null },
+      document: doc({ lifecycle_status: "superseded", serving: false, effective_to: "2026-06-01" }),
+    } as never);
+    dates(doc({ lifecycle_status: "superseded", serving: false, effective_to: "2026-12-05" }));
+    expect(screen.getByText(/chỉ sửa được ngày hết hiệu lực/)).toBeTruthy();
+    expect((screen.getByLabelText(/^Hiệu lực từ/) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByLabelText(/Bỏ ngày hết hiệu lực/)).toBeNull();
+    expect(screen.getByText(/ngày đầu tiên văn bản không còn hiệu lực/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2026-06-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ngày" }));
+    await waitFor(() => expect(kbLifecycleApi.editDates).toHaveBeenCalledWith(7, {
+      row_version: 4, effective_to: "2026-06-01",
+    }));
+    expect(await screen.findByText("Đã lưu ngày.")).toBeTruthy();
+  });
+
+  it("#2778 — văn bản bị thay thế, bản cũ không có ngày hiệu lực ⇒ vẫn lưu được ngày hết hiệu lực", async () => {
+    vi.mocked(kbLifecycleApi.editDates).mockResolvedValue({
+      result: { document_id: 7, transition: null },
+      document: doc({ lifecycle_status: "superseded", serving: false, effective_from: null }),
+    } as never);
+    dates(doc({ lifecycle_status: "superseded", serving: false, effective_from: null, effective_to: null }));
+    expect(screen.getByRole("heading", { name: "Sửa ngày hết hiệu lực" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2026-06-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ngày" }));
+    await waitFor(() => expect(kbLifecycleApi.editDates).toHaveBeenCalledWith(7, {
+      row_version: 4, effective_to: "2026-06-01",
+    }));
+  });
+  it("#2778 — văn bản bị thay thế: xoá trống ngày hết hiệu lực bị chặn ở FE", async () => {
+    dates(doc({ lifecycle_status: "superseded", serving: false, effective_to: "2026-12-05" }));
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ngày" }));
+    expect(await screen.findByText(/không bỏ trống/)).toBeTruthy();
+    expect(kbLifecycleApi.editDates).not.toHaveBeenCalled();
+  });
+
+  it("#2778 — văn bản bị thay thế: vẫn chặn ngày hết hiệu lực không sau ngày hiệu lực", async () => {
+    dates(doc({ lifecycle_status: "superseded", serving: false, effective_to: "2026-12-05" }));
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2025-12-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ngày" }));
+    expect(await screen.findByText(/phải sau ngày hiệu lực/)).toBeTruthy();
+    expect(kbLifecycleApi.editDates).not.toHaveBeenCalled();
+  });
+
   it("403 LEAD_ONLY hiện nguyên câu server", async () => {
     vi.mocked(kbLifecycleApi.editDates).mockRejectedValue(new ApiError(403, "Forbidden", JSON.stringify({
       detail: { error: "LEAD_ONLY", message_vi: "Văn bản đang tra cứu — chỉ Cấp 2 được sửa ngày." },

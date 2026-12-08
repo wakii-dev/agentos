@@ -22,7 +22,7 @@ from typing import Any, Sequence
 
 from services.runtime.migrations import _kb_vocab as V
 
-from . import doc_lifecycle as lc
+from . import doc_end_date, doc_lifecycle as lc
 from .doc_lifecycle_rules import (  # noqa: F401 — re-exported (upload doors import here)
     MissingRequired,
     require_doc_code,
@@ -174,7 +174,10 @@ def _reason(text: str | None, *, what: str) -> str:
 
 
 def rule_dates(doc: dict[str, Any], level: int) -> None:
-    """UC11 / BR-13: open document; serving ⇒ Cấp 2."""
+    """UC11 / BR-13: open document; serving ⇒ Cấp 2. A "Bị thay thế" document takes its
+    end date only, from Cấp 2 (:mod:`doc_end_date`, #2778)."""
+    if doc_end_date.is_superseded(doc):
+        return doc_end_date.rule_end_date(doc, level, require_lead)
     lc.check_open(doc)
     if doc["serving"]:
         require_lead(level, "sửa ngày của văn bản đang tra cứu")
@@ -239,6 +242,11 @@ def edit_dates(conn: Any, tenant_id: str, document_id: int, *, actor: str,
     doc, level = prepare(conn, tenant_id, document_id, actor=actor, roles=roles,
                          row_version=row_version)
     rule_dates(doc, level)
+    if doc_end_date.is_superseded(doc):   # #2778: end date only, past allowed
+        return doc_end_date.edit_end_date(conn, tenant_id, doc, actor=actor,
+                                          effective_from=effective_from,
+                                          effective_to=effective_to,
+                                          clear_effective_to=clear_effective_to)
     new_from = effective_from if effective_from is not None else doc["effective_from"]
     new_to = None if clear_effective_to else (
         effective_to if effective_to is not None else doc["effective_to"])
@@ -257,6 +265,9 @@ def edit_dates(conn: Any, tenant_id: str, document_id: int, *, actor: str,
                       "row_version": int(doc["row_version"]) + 1,
                       "effective_from": [doc["effective_from"], new_from],
                       "effective_to": [doc["effective_to"], new_to]})
+    if new_from != doc["effective_from"]:   # #2778: the replaced document follows
+        doc_end_date.follow_successor(conn, tenant_id, doc, new_from, actor=actor,
+                                      level=level)
     moved = None
     if doc["lifecycle_status"] in lc.ACTIVE_STATES:
         target = lc.state_by_date(new_from, today)
