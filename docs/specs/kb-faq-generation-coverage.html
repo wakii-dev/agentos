@@ -396,6 +396,7 @@
       <li><strong>D-12:</strong> chưa có <code>clarify_options</code> cho hỏi lại do xung đột slot (cột gắn với section id ⇒ cần đổi hợp đồng FE); chưa ca đo nào cần. Đường pinned chưa ghi <code>turn_state</code>.</li>
       <li><strong>Migration:</strong> cột <code>kb_message.turn_state JSONB</code> (nullable, không default) đặt trong registry <code>kb_harness_hardening</code>, chạy dưới <code>lock_timeout</code> + retry (#2666) — tránh tăng version của <code>knowledge_policy_kb_tables</code>.</li>
       <li><strong>Tính toán từ số lượt trước (T-16):</strong> gốc lỗi không phải ngữ cảnh (T-12 chuỗi d hỏng cả khi hỏi đơn) ⇒ tách #2835. Baseline T-13 lộ hai gốc lỗi ở câu đầu ⇒ #2839 (hỏi lại sai, 12/34 chuỗi), #2840 (che nhầm tên đơn vị, 5/34).</li>
+          <li><strong>#2839 (hỏi lại sai ở câu đầu, 12/34 chuỗi baseline):</strong> gốc ở bộ chọn hỏi lại (<code>kb_branch.branches</code>): mục của mọi văn bản là "trường hợp" ngang hàng, không xét tiêu đề cùng chủ đề và không ưu tiên mục phủ trọn từ câu hỏi. Sửa trên đường hỏi lại (<code>kb_branch.competing</code>): C8 — khác văn bản thì giữ văn bản có tiêu đề chung từ chủ đề với câu hỏi, chỉ khi ít nhất một tiêu đề neo chủ đề; C9 — trong cùng văn bản, bỏ mục mà tập từ câu hỏi phủ được là tập con thực sự của mục khác. Giới hạn đã biết: C8 bỏ văn bản tiêu đề lạc chủ đề khi văn bản khác có tiêu đề đúng chủ đề; C9 có thể bỏ mục anh em chỉ thiếu một từ thông dụng — chỉ thấy qua metric <code>agentos_kb_clarify_total{kind=not_a_case_title|not_a_case_subset}</code>. Đo ở T-17 (hỏi lại câu rõ nghĩa ≤ 10%).</li>
     </ul>
   </section>
 
@@ -509,6 +510,8 @@
     <p>Thêm phần ngữ cảnh nhiều lượt (#2817). Chưa có reviewer độc lập. Tự kiểm: mọi symbol / dòng nêu trong §Context "Hội thoại nhiều lượt" và D-8..D-13 đã grep trên <code>origin/ci</code> @ <code>1b2ef7be</code>; tên mới được ghi rõ là mới (<code>kb_conversation_state.py</code>, <code>ConversationState</code>, <code>state_from_rows</code>, <code>kb_message.turn_state</code>, <code>rewrite_slot_conflict</code>, <code>agentos_kb_rewrite_slot_total</code>, <code>chain_accuracy</code> / <code>off_topic</code> / <code>ask_back_rate</code>, fixture <code>kb_multiturn_context</code>). Chưa kiểm: bằng chứng role-play 08/12 mới là ghi chép của người test, chưa có dòng <code>kb_message</code> nguyên văn (T-12); D-10 bước 1–2 là giả thuyết thiết kế.</p>
     <h3>Pass 3 — 2026-12-08 (G8 độc lập, code #2817)</h3>
     <p>APPROVE, 0 P0–P1. P2: đồng bộ spec với các quyết định tự chọn (đã làm ở mục Autonomous Decisions); P2 còn lại: phép cắt có thể bỏ điều kiện người hỏi muốn khi văn bản không viết liền cụm — chấp nhận, đo ở T-17. P3: docstring <code>kb_golden_chain</code> (đã sửa); <code>_slot_check</code> chạy hai lần, cache lưu khi không có đoạn trích (mở). Đã kiểm: một nguồn trạng thái, migration không viết lại bảng, hợp đồng API/SSE không đổi, metric nhãn hữu hạn, đỏ khi gỡ (4 test).</p>
+    <h3>Pass 4 — 2026-12-08 (G8 độc lập, code #2839)</h3>
+    <p>APPROVE sau vá. P1 đã sửa: C8 bỏ hết ứng viên khi không tiêu đề nào neo chủ đề (trả lời im lặng thay vì hỏi lại) ⇒ chỉ lọc khi có tiêu đề neo; C9 so khác văn bản làm mất trường hợp thật chỉ thiếu "tháng" ⇒ chỉ so trong cùng văn bản. Đỏ khi gỡ từng điều kiện đã kiểm. 12 pool thật: 11 trả lời, 1 (unrelated_new_03) vẫn hỏi lại.</p>
   </section>
 
 </div>
