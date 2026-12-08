@@ -60,8 +60,10 @@ class TestRedisKeysConvention:
         # audit line quoted from a document the answer never cited.
         # #2871 bumps them again (v6 → v7, v5 → v6): a v6 entry may hold a kb_calc
         # calculation block, replayed with no judge and no display switch.
-        assert rk.ANSWER_SCHEMA_VERSION >= 7
-        assert rk.SEMANTIC_SCHEMA_VERSION >= 6
+        # #2889 bumps them again (v7 → v8, v6 → v7): a v7 entry may hold an answer
+        # composed from another audience's document than the table row the question names.
+        assert rk.ANSWER_SCHEMA_VERSION >= 8
+        assert rk.SEMANTIC_SCHEMA_VERSION >= 7
         assert rk.GUARD_SCHEMA_VERSION >= 2
         assert rk.REWRITE_SCHEMA_VERSION >= 2
 

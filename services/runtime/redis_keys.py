@@ -60,7 +60,11 @@ import hashlib
 #: body carrying such a block is no longer cached at all. v6 entries may hold a
 #: calculation block — including the wrong totals this issue is about (13.4, 11) —
 #: and a replay runs neither the judge nor the display switch.
-ANSWER_SCHEMA_VERSION = 7        # verified-answer cache (+ reverse index); was v6
+#: v8 (#2889): a question naming a table ROW ("CBQL") is now answered from that row's
+#: document only. v7 entries hold answers composed from the whole pool (CI 2026-12-09:
+#: "CBQL hỗ trợ mỗi lần sinh con" replayed as "nhân viên nữ 3.200.000 đồng" on
+#: T2_cache) and a replay runs no verifier.
+ANSWER_SCHEMA_VERSION = 8        # verified-answer cache (+ reverse index); was v7
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
 #: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
 #: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a
@@ -83,7 +87,7 @@ REWRITE_SCHEMA_VERSION = 8       # follow-up rewrite cache; was v7
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a
 #: miss, never a wrong answer — but a pointless one).
-SEMANTIC_SCHEMA_VERSION = 6      # answer-cache semantic index; was v5
+SEMANTIC_SCHEMA_VERSION = 7      # answer-cache semantic index; was v6
 SINGLEFLIGHT_SCHEMA_VERSION = 1  # singleflight lock / result; was unversioned "sf:"
 
 # ── per-feature TTL defaults (seconds) ───────────────────────────────────────
