@@ -463,3 +463,106 @@ def test_a_row_number_column_and_phones_do_not_feed_the_floor():
     text = "| STT | Đối tượng | Ghi chú |\n|---|---|---|\n| 1 | CBQL | theo QĐ |\n| 2 | CBNV | theo HĐ |"
     assert not faq_levels_section.section_has_levels(text)
     assert not faq_levels_section.section_has_levels("- Hà Nội: 024 3933 6789\n- HCM: 028 3933 6790")
+
+
+# ── #2816: references / dates are not levels; prose levels are not silent ─────────────
+
+@pytest.mark.parametrize("text", [
+    "Căn cứ:\n- Điều 3 Quy chế lương\n- Điều 5 Nghị định 145\nMức hỗ trợ: 5 triệu đồng.",
+    "Theo Khoản 2 Điều 5 Nghị định 145/2020/NĐ-CP.\nThông tư 05/2023/TT-BLĐTBXH.\n"
+    "- Mục 1 Chương 3\nMức hỗ trợ: 5 triệu đồng.",
+    "| Văn bản | Nội dung |\n|---|---|\n| Điều 3 | lương |\n| Điều 5 | thưởng |\n"
+    "Mức hỗ trợ: 5 triệu đồng.",
+])
+def test_reference_numbers_are_not_levels(text):
+    """P2 false note: "Điều 3" / "Điều 5 Nghị định 145" were read as two different counts."""
+    assert not faq_levels_section.section_has_levels(text)
+    assert _expand(GENERIC, ["Mức hỗ trợ: 5 triệu đồng."], text).state == faq_levels.STATE_NONE
+
+
+@pytest.mark.parametrize("text,header,kind", [
+    ("15", "Ngày", "duration"), ("3", "Thâm niên (năm)", "duration"), ("Điều 3", "", "count"),
+    ("3", "", "count"), ("2024", "", "count"), ("2/năm", "", "count"),
+])
+def test_value_kind_is_unchanged_by_the_floor_reference_skip(text, header, kind):
+    assert faq_levels.value_kind(text, header) == kind
+
+
+@pytest.mark.parametrize("text", [
+    "CBNV được 1 suất.\nHồ sơ nộp tại phòng nhân sự.",                  # one figure
+    "Có 2 trường hợp.\nHồ sơ gồm 3 bước.",                               # different nouns
+    "Năm 2024 áp dụng.\nNăm 2025 áp dụng.\n2024 và 2025 đều áp dụng.",  # years
+])
+def test_prose_without_levels_stays_silent(text):
+    assert not faq_levels_section.section_has_levels(text)
+    assert _expand(GENERIC, [text.splitlines()[0]], text).state == faq_levels.STATE_NONE
+
+
+def test_kept_on_a_clean_table_stays_kept_beside_other_labels_prose_levels():
+    text = HR_TABLE + "\nPhó phòng được 3 suất.\nCBNV được 1 suất."
+    span = ["| CBQL | 5 triệu đồng |"]
+    assert _expand("Mức hỗ trợ cho CBQL?", span, text).state == faq_levels.STATE_KEPT
+
+
+# ── review of !1183 ────────────────────────────────────────────────────────────────────
+
+def test_a_day_header_alone_is_a_duration_unit_not_a_date_column():
+    """P1: header "Ngày" is a duration unit too — rows 5 / 10 are levels, as on ci."""
+    text = "| Đối tượng | Ngày |\n|---|---|\n| CBQL | 5 |\n| CBNV | 10 |"
+    result = _expand(GENERIC, ["| CBQL | 5 |"], text)
+    assert result.state == faq_levels.STATE_EXPANDED and len(result.spans) == 4
+
+
+@pytest.mark.parametrize("text", [
+    "Phó phòng được 10 triệu đồng. CBNV được 2 triệu đồng.",
+])
+def test_two_sentences_on_one_line_are_two_places(text):
+    """P1 silent: the floor read per line, prose per sentence — one line, two sentences."""
+    assert faq_levels_section.section_has_levels(text)
+    span = [text.split(". ")[1]]
+    assert _expand(GENERIC, span, text).state == faq_levels.STATE_PROSE
+    assert _expand(GENERIC, [text], text).state == faq_levels.STATE_SECTION_LEVELS
+
+
+@pytest.mark.parametrize("text", [
+    "- Nhân viên làm việc tại văn phòng: được 1 suất mỗi năm theo quy định.\n"
+    "- Nhân viên làm việc tại cửa hàng: được 2 suất mỗi năm theo quy định.",
+])
+def test_levels_behind_a_colon_lead_keep_their_note(text):
+    """Review of 51a58a65c: an enumeration rule cut at ":" silenced these (ci: a note)."""
+    assert faq_levels_section.section_has_levels(text)
+    span = [text.splitlines()[0]]
+    assert _expand(GENERIC, span, text).state == faq_levels.STATE_SECTION_LEVELS
+
+
+@pytest.mark.parametrize("text", [
+    "| Đối tượng | Mức |\n|---|---|\n| A | 2/năm |\n| B | 3/năm |",
+    "- Quản lý: 100/người\n- Nhân viên: 50/người",
+    "| Ca | Số suất |\n|---|---|\n| Ca ngày | 2/ca |\n| Ca đêm | 3/ca |",
+    "| Đối tượng | Số lượng |\n|---|---|\n| A | 2000 |\n| B | 1500 |",
+])
+def test_rates_and_four_digit_counts_stay_levels(text):
+    """Owner 08/12: only the number right after a reference word is dropped — a rate
+    ("2/năm") or a 4-digit count is a level, expanded as on ci."""
+    span = [text.splitlines()[2] if text.startswith("|") else text.splitlines()[0]]
+    assert _expand(GENERIC, span, text).state == faq_levels.STATE_EXPANDED
+
+
+def test_identical_sentences_on_two_lines_are_two_places():
+    """Review of dd9cad1c2 (P1): places keyed by text merged repeated sentences."""
+    text = ("Đợt một. CBQL 5 triệu đồng, CBNV 2 triệu đồng.\n"
+            "Đợt hai. CBQL 5 triệu đồng, CBNV 2 triệu đồng.")
+    assert faq_levels_section.section_has_levels(text)
+    span = [text.splitlines()[0]]
+    assert _expand(GENERIC, span, text).state == faq_levels.STATE_SECTION_LEVELS
+
+
+def test_reference_cells_in_a_levels_table_expand_as_on_ci():
+    """Review of dd9cad1c2 (P2): the reference skip is the floor's, never the block rules'."""
+    text = "| Đối tượng | Mức |\n|---|---|\n| CBQL | Mục 2 |\n| CBNV | Mục 3 |"
+    assert _expand(GENERIC, ["| CBQL | Mục 2 |"], text).state == faq_levels.STATE_EXPANDED
+
+
+def test_prose_ordinals_without_a_bullet_stay_as_on_ci():
+    text = "Quý 1 nộp báo cáo. Quý 2 nộp kế hoạch."
+    assert _expand(GENERIC, ["Quý 1 nộp báo cáo."], text).state == faq_levels.STATE_NONE
