@@ -10075,6 +10075,26 @@
     "defaultMessage": "{down}/{threshold} lượt 👎 trong {days} ngày · bản {rev}",
     "description": "Thống kê 👎; {down}/{threshold} = số lượt/ngưỡng, {days} = số ngày, {rev} = bản"
   },
+  "kb.faq-edit-dialog.levels-full": {
+    "defaultMessage": "Đáp án đủ các mức theo bảng nguồn",
+    "description": "#2789: đáp án chép đủ mọi dòng của bảng/danh sách mức trong mục nguồn"
+  },
+  "kb.faq-edit-dialog.levels-over-cap": {
+    "defaultMessage": "Đáp án chỉ có một mức trong bảng nguồn (bảng quá dài để chép đủ) — câu hỏi nên nêu đúng dòng đó",
+    "description": "#2789: ghi chú khi bảng mức quá trần dòng"
+  },
+  "kb.faq-edit-dialog.levels-partial": {
+    "defaultMessage": "Đáp án chỉ có một phần các mức trong bảng nguồn — kiểm tra câu hỏi và đáp án",
+    "description": "#2789: đáp án trích một phần bảng/danh sách có các mức khác nhau nhưng bảng không đều (ô khác kiểu, trùng giá trị…)"
+  },
+  "kb.faq-edit-dialog.levels-prose": {
+    "defaultMessage": "Đáp án chỉ có một mức trong câu nguồn nêu nhiều mức — kiểm tra câu hỏi đã nêu đúng đối tượng",
+    "description": "#2789: ghi chú khi các mức viết thành câu văn"
+  },
+  "kb.faq-edit-dialog.levels-single-row": {
+    "defaultMessage": "Đáp án chỉ có một mức — câu hỏi chưa nêu dòng đó của bảng nguồn",
+    "description": "#2789: FAQ (cũ/nhập/sửa tay) trích một dòng của bảng mức mà câu hỏi chưa nêu tên dòng"
+  },
   "kb.faq-edit-dialog.load-error": {
     "defaultMessage": "Không tải được FAQ này.",
     "description": "Lỗi tải FAQ"

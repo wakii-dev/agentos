@@ -145,3 +145,40 @@ def test_the_revise_retry_is_judged_by_the_full_gate_not_the_span_check_alone(mo
         assert len(report.published_faq_ids) == 1, _reasons(document_id)
         row = faq_store.get_faq(conn, TENANT, report.published_faq_ids[0])
     assert row["answer"] == clause
+
+
+SINH_CON = """Điều 5. Hỗ trợ sinh con
+| Đối tượng | Mức hỗ trợ |
+|---|---|
+| Phó phòng/ASM trở lên | 10 triệu đồng |
+| CBQL | 5 triệu đồng |
+| CBNV văn phòng | 2 triệu đồng |
+"""
+
+
+def test_publish_writes_every_level_of_the_block_one_row_was_quoted_from(monkeypatch):
+    """#2789 (HR 4.2): a generic question quoting ONE row is published with the WHOLE block
+    (verbatim lines, so the span gate still proves it); two such proposals for different
+    rows land on one answer instead of a ``kb_conflict``. Red when ``_gate_one_faq`` does
+    not call ``faq_levels.complete``."""
+    monkeypatch.setattr("services.runtime.knowledge.faq_revise.revise_proposal",
+                        lambda proposal, *a, **k: proposal)
+    ord_ = split_sections(SINH_CON)[-1].ord
+    question = "Mức hỗ trợ sinh con là bao nhiêu?"
+    proposals = tuple(FaqProposal(section_ord=ord_, question=question, answer_spans=(row,),
+                                  proposer=PROPOSER_LLM)
+                      for row in ("| CBQL | 5 triệu đồng |", "| CBNV văn phòng | 2 triệu đồng |"))
+    document_id = doc(scope_id=scope(TENANT), title="Chính sách phúc lợi", doc_code="PL-2789",
+                      body=SINH_CON)
+    with kb_connection() as conn:
+        report = faq_publish.publish_derived(conn, TENANT, document_id,
+                                             DerivedProposals(faqs=proposals,
+                                                              proposer=PROPOSER_LLM))
+        conn.commit()
+        assert len(report.published_faq_ids) == 1 and not report.conflict_ids, \
+            _reasons(document_id)
+        row = faq_store.get_faq(conn, TENANT, report.published_faq_ids[0])
+    assert row["question"] == question
+    assert row["answer"].splitlines() == [
+        "| Đối tượng | Mức hỗ trợ |", "|---|---|", "| Phó phòng/ASM trở lên | 10 triệu đồng |",
+        "| CBQL | 5 triệu đồng |", "| CBNV văn phòng | 2 triệu đồng |"]

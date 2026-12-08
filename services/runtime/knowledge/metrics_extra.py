@@ -122,6 +122,14 @@ FAQ_REVISE_TOTAL = Counter(
     "Gate-refused FAQ proposals re-asked of the model, by what the retry produced",
     ["result"],
 )
+#: #2789 — what the levels rule (``faq_levels.complete``) did to one generated proposal:
+#: ``expanded`` (one row ⇒ the whole block), ``kept`` (the question names the row),
+#: ``over_cap`` / ``prose`` / ``partial`` (a visible note, nothing changed).
+FAQ_LEVELS_TOTAL = Counter(
+    "agentos_kb_faq_levels_total",
+    "Generated FAQ proposals quoting one row of a levels block, by what the rule did",
+    ["state"],
+)
 APPROVAL_STAGE_UNACTIONABLE = Gauge(
     "agentos_kb_approval_stage_unactionable",
     "Active kb_approval_stage rows whose role is not granted kb.faq.edit, so no "

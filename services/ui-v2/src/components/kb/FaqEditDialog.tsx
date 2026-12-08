@@ -42,6 +42,11 @@ const MSG = defineMessages({
   paraphrasesHint: { id: "kb.faq-edit-dialog.paraphrases-hint", defaultMessage: "Phân tách bằng dấu |. Chỉ để tìm kiếm.", description: "Gợi ý ô cách hỏi khác" },
   paraphrasesPh: { id: "kb.faq-edit-dialog.paraphrases-ph", defaultMessage: "nghỉ phép mấy ngày | số ngày phép năm", description: "Ví dụ cách hỏi khác" },
   sourceSection: { id: "kb.faq-edit-dialog.source-section", defaultMessage: "Mục văn bản nguồn", description: "Tiêu đề khối mục nguồn" },
+  levelsFull: { id: "kb.faq-edit-dialog.levels-full", defaultMessage: "Đáp án đủ các mức theo bảng nguồn", description: "#2789: đáp án chép đủ mọi dòng của bảng/danh sách mức trong mục nguồn" },
+  levelsSingleRow: { id: "kb.faq-edit-dialog.levels-single-row", defaultMessage: "Đáp án chỉ có một mức — câu hỏi chưa nêu dòng đó của bảng nguồn", description: "#2789: FAQ (cũ/nhập/sửa tay) trích một dòng của bảng mức mà câu hỏi chưa nêu tên dòng" },
+  levelsPartial: { id: "kb.faq-edit-dialog.levels-partial", defaultMessage: "Đáp án chỉ có một phần các mức trong bảng nguồn — kiểm tra câu hỏi và đáp án", description: "#2789: đáp án trích một phần bảng/danh sách có các mức khác nhau nhưng bảng không đều (ô khác kiểu, trùng giá trị…)" },
+  levelsOverCap: { id: "kb.faq-edit-dialog.levels-over-cap", defaultMessage: "Đáp án chỉ có một mức trong bảng nguồn (bảng quá dài để chép đủ) — câu hỏi nên nêu đúng dòng đó", description: "#2789: ghi chú khi bảng mức quá trần dòng" },
+  levelsProse: { id: "kb.faq-edit-dialog.levels-prose", defaultMessage: "Đáp án chỉ có một mức trong câu nguồn nêu nhiều mức — kiểm tra câu hỏi đã nêu đúng đối tượng", description: "#2789: ghi chú khi các mức viết thành câu văn" },
   noSection: { id: "kb.faq-edit-dialog.no-section", defaultMessage: "(không lấy được nội dung mục nguồn)", description: "Khi không lấy được nội dung mục nguồn" },
   feedback: { id: "kb.faq-edit-dialog.feedback", defaultMessage: "{down}/{threshold} lượt 👎 trong {days} ngày · bản {rev}", description: "Thống kê 👎; {down}/{threshold} = số lượt/ngưỡng, {days} = số ngày, {rev} = bản" },
   saving: { id: "kb.faq-edit-dialog.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
@@ -49,6 +54,12 @@ const MSG = defineMessages({
   save: { id: "kb.faq-edit-dialog.save", defaultMessage: "Lưu", description: "Nút lưu" },
   cancel: { id: "kb.faq-edit-dialog.cancel", defaultMessage: "Huỷ", description: "Nút huỷ" },
 });
+
+/** #2789 — `KbFaqDetail.answer_levels` → its label (`faq_levels.REVIEW_STATES`). */
+const LEVELS_MSG = {
+  full_block: MSG.levelsFull, single_row: MSG.levelsSingleRow, over_cap: MSG.levelsOverCap,
+  prose: MSG.levelsProse, partial: MSG.levelsPartial,
+} as const;
 
 /** Ô "Cách hỏi khác" là một chuỗi phân tách bằng `|` — một chỗ tách, một chỗ ghép. */
 function splitParaphrases(raw: string): string[] {
@@ -203,6 +214,9 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
             <h4 className="text-xs font-semibold uppercase text-muted">
               {t(MSG.sourceSection)}{sourceSection ? ` · ${sourceSection}` : ""}
             </h4>
+            {row.answer_levels && (
+              <p className="mt-1 text-xs font-medium text-ink">{t(LEVELS_MSG[row.answer_levels])}</p>
+            )}
             <pre className="mt-2 max-h-56 scrollbar-ui overflow-auto whitespace-pre-wrap break-words text-xs text-ink" data-i18n="user-content">
               {row.source_section_text || t(MSG.noSection)}
             </pre>

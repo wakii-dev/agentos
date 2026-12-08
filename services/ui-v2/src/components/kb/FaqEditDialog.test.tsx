@@ -336,3 +336,39 @@ describe("Thêm FAQ — nghi trùng không chặn", () => {
     expect(screen.getByText("Chờ duyệt")).toBeTruthy();
   });
 });
+
+describe("Sửa FAQ — dấu hiệu 'đủ các mức' (#2789)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("answer_levels=full_block ⇒ khung mục nguồn hiện nhãn 'Đáp án đủ các mức theo bảng nguồn'", async () => {
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue({ ...FAQ, answer_levels: "full_block" });
+    renderDialog();
+    expect(await screen.findByText("Đáp án đủ các mức theo bảng nguồn")).toBeTruthy();
+  });
+
+  it("answer_levels=over_cap ⇒ ghi chú cho HR", async () => {
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue({ ...FAQ, answer_levels: "over_cap" });
+    renderDialog();
+    expect(await screen.findByText(/bảng quá dài để chép đủ/)).toBeTruthy();
+  });
+
+  it.each([
+    ["single_row", /câu hỏi chưa nêu dòng đó/],
+    ["partial", /chỉ có một phần các mức/],
+    ["prose", /câu nguồn nêu nhiều mức/],
+  ] as const)("answer_levels=%s ⇒ ghi chú riêng cho HR", async (state, text) => {
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue({ ...FAQ, answer_levels: state });
+    renderDialog();
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("answer_levels vắng ⇒ không hiện nhãn mức", async () => {
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue(FAQ);
+    renderDialog();
+    await screen.findByLabelText("Câu hỏi");
+    expect(screen.queryByText("Đáp án đủ các mức theo bảng nguồn")).toBeNull();
+    expect(screen.queryByText(/chỉ có một mức/)).toBeNull();
+  });
+});

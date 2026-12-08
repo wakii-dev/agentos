@@ -5817,6 +5817,19 @@ class KbFaqRevisionList(BaseModel):
     revisions: list[KbFaqRevision]
 
 
+class AnswerLevels(Enum):
+    """
+    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR.
+    """
+
+    full_block = 'full_block'
+    single_row = 'single_row'
+    over_cap = 'over_cap'
+    prose = 'prose'
+    partial = 'partial'
+    NoneType_None = None
+
+
 class KbFaqCreate(BaseModel):
     question: Annotated[str, Field(max_length=1000, min_length=1)]
     answer: Annotated[str, Field(max_length=20000, min_length=1)]
@@ -9495,6 +9508,10 @@ class KbFaqDetail(KbFaq):
     source_section_text: str
     """
     Section text (or the whole document when the row has no section link); '' when the source document is gone.
+    """
+    answer_levels: AnswerLevels | None = None
+    """
+    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR.
     """
     unhelpful_in_window: int
     retract_threshold: int

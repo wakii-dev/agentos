@@ -1883,7 +1883,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ol>
   <li>Chọn <b>Phạm vi áp dụng</b> nếu màn hỏi (hệ thống không tự đoán phạm vi).</li>
   <li>Gõ câu hỏi vào <b>Câu hỏi của anh chị</b> rồi bấm <b>Gửi</b>.</li>
-  <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới.</li>
+  <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới. Câu trả lời trích một bảng của văn bản (ví dụ mức hỗ trợ theo từng đối tượng) hiện thành bảng có tiêu đề cột, ô giữ nguyên văn.</li>
   <li>Bấm <b>Xem văn bản</b> để mở bản gốc; nút <b>Tải về</b> chỉ hiện khi văn bản được phép tải.</li>
 </ol>
 <h3 id="kb-chat-history">Lịch sử hội thoại: danh sách, tìm kiếm, ẩn/hiện</h3>
@@ -2072,7 +2072,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <h3 id="kb-admin-faq-actions">Thao tác trên FAQ</h3>
 <ul>
   <li><b>Duyệt</b> — Cấp 1: FAQ sang <b>Chờ duyệt</b>. Cấp 2: FAQ sang <b>Đã duyệt</b>; FAQ đang Mở thì là <b>Duyệt thẳng</b>.</li>
-  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay.</li>
+  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay. Khung <b>Mục văn bản nguồn</b> trong hộp sửa hiện nguyên văn mục nguồn. Khi văn bản cho các mức khác nhau theo từng dòng của một bảng hay danh sách (ví dụ mỗi đối tượng một mức tiền), FAQ AI sinh ra chép đủ cả bảng và mang nhãn <b>Đáp án đủ các mức theo bảng nguồn</b>; muốn tách thành FAQ riêng cho từng đối tượng thì ghi đúng tên dòng đó vào câu hỏi. Hộp sửa hiện ghi chú để HR kiểm câu hỏi khi FAQ chỉ có một mức: bảng quá dài (trên 12 dòng), các mức viết thành câu văn, bảng không đều (ô khác kiểu, trùng giá trị), hoặc FAQ cũ, nhập từ tệp hay sửa tay chỉ trích một dòng mà câu hỏi chưa nêu tên dòng đó.</li>
   <li><b>Huỷ</b> — bắt buộc chọn <b>mã lý do</b> (mặc định 9 mã: SAI_NOI_DUNG, KHONG_CO_TRONG_VB, THIEU_Y, KHONG_HUU_ICH, TRUNG_LAP, DIEN_DAT_KEM, LOI_OCR, NHAY_CAM, KHAC); mã <b>KHAC</b> (Lý do khác) phải ghi chú. Hệ thống ghi ai huỷ (Cấp 1 hay Cấp 2). Thông tin huỷ không sửa được sau khi lưu.</li>
   <li><b>Gỡ</b> — Cấp 2 gỡ một FAQ Đã duyệt, bắt buộc ghi <b>Lý do gỡ</b>. FAQ rút khỏi tra cứu ngay, ghi mã <code>GO_LE</code>, <b>không khôi phục</b>.</li>
   <li><b>Thêm FAQ</b> — chỉ cho chọn văn bản anh chị được thêm: văn bản <b>Chờ hiệu lực</b> / <b>Hiệu lực</b>, xử lý xong, thuộc phòng ban của mình. Cấp 1 thêm thì vào Chờ duyệt, Cấp 2 thêm thì vào Đã duyệt. Nghi trùng chỉ cảnh báo, không chặn.</li>
