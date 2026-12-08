@@ -73,6 +73,15 @@ _LABELS = (*DECISIONS, ASK_REFERENT)
 #: thread's DATA fixes, so any rewrite of it is a guess ⇒ ask back (D-12).
 REASON_UNGROUNDED_REFERENT = "rewrite_ungrounded_referent"
 
+#: ``validate_rewrite`` reason (#2868): the candidate carries a TERM of a subject the
+#: thread has LEFT (:func:`stale_subject`) ⇒ the hypothesis is discarded and the question
+#: is searched as typed (anchored, R-4) — never an ask-back (#2846: asking was measured
+#: wrong on correct rewrites).
+REASON_STALE_SUBJECT = "rewrite_stale_subject"
+#: A TERM is this many ADJACENT words: one stray syllable ("làm", "việc", "cách") is how
+#: a model paraphrases, two in a row is a Vietnamese term ("trưởng nhóm").
+STALE_TERM_WORDS = 2
+
 #: The demonstratives (one home: :data:`kb_anaphora.DEMONSTRATIVES`) only LOCATE the
 #: noun they follow ("mức «kia»", "người «đó»"); whether to ask is decided by counting
 #: that noun's values in the cited data, never by the word itself.
@@ -365,6 +374,62 @@ def referent_unresolved(
     return False
 
 
+def stale_subject(
+    candidate: str, *, question: str, state: Any, history: Sequence[dict[str, Any]],
+    passages: Sequence[str],
+) -> bool:
+    """``True`` ⇒ ``candidate`` carries a term of a subject the thread has LEFT (#2868,
+    class #2846 "gộp hai câu trước") — PURE, decided by DATA.
+
+    Reproduced on ci-agentos (``mt_followup_dossier_03``): t0 asked the lodging
+    allowance of a team lead, t1 "đi về thì phải quyết toán trong bao lâu?" was ANSWERED
+    from the dossier document, t2 "có được tạm ứng trước không?" came back as "… tạm ứng
+    trước phụ cấp lưu trú của trưởng nhóm …" ⇒ ask-back / abstain (typed, it answered).
+
+    The newest ANSWERED turn is the thread's subject (``state``, the R-4 rule); its user
+    row is located in ``history`` (model-view rows) by position. The rule speaks only
+    when discarding the rewrite is SAFE — the typed question stands on its own there:
+
+    1. it has no anaphoric frame (:func:`kb_anaphora.has_frame`): "còn nhân viên thì
+       sao?" takes its predicate from SOME earlier question, and no data says which;
+    2. its own topic is the settled turn's (:func:`kb_clarify_terms.covers_topic`, the
+       KB's one topic bar, over that turn's rows + the documents it cited): "quay lại
+       câu đầu, …" is not, so going back to an older subject stays the model's call.
+
+    Then a word of the candidate is STALE when the employee did not type it now, an
+    OLDER question (before the settled one) holds it, and NOTHING of the settled turn
+    holds it — not its question as typed (a stored rewrite is itself a hypothesis), not
+    its answer or any later row, not one passage of its documents.
+    :data:`STALE_TERM_WORDS` adjacent stale words are a term of the older subject ⇒
+    fire. No documents, or the settled question outside the model's window ⇒ no verdict
+    (gate only when certain). Measured on the real rewritten turns of ci (spec,
+    Autonomous Decisions #2868): that chain only.
+    """
+    from .kb_anaphora import has_frame
+    from .kb_clarify_terms import covers_topic, topic_terms, words
+    from .kb_scope import fold
+
+    asked = fold(str(getattr(state, "asked_question", "") or "")).strip()
+    rows = [(str(r.get("role")) == "user", str(r.get("content") or "")) for r in history or ()]
+    at = next((i for i in range(len(rows) - 1, -1, -1)
+               if rows[i][0] and fold(rows[i][1]).strip() == asked), -1)
+    if not (candidate and passages and asked and at > 0) or has_frame(question):
+        return False
+    older = {w for user, text in rows[:at] if user for w in words(text)}
+    settled = {w for _user, text in rows[at:] for w in words(text)}
+    settled.update(w for p in passages for w in words(p))
+    own = topic_terms(question)
+    if not older or not covers_topic(" ".join(own & settled), own):
+        return False
+    typed, topic, run = set(words(question)), topic_terms(candidate), 0
+    for word in words(candidate):
+        stale = word in topic and word in older and word not in settled and word not in typed
+        run = run + 1 if stale else 0
+        if run >= STALE_TERM_WORDS:
+            return True
+    return False
+
+
 def evidence_passages(conn: Any, tenant_id: str, document_ids: Sequence[int]) -> tuple[str, ...]:
     """Texts of the servable chunks of the documents the thread cited — tenant-scoped,
     parameterised, bounded (:data:`MAX_DOCUMENTS`, :data:`MAX_PASSAGES`).
@@ -400,7 +465,8 @@ def evidence_passages(conn: Any, tenant_id: str, document_ids: Sequence[int]) ->
 
 __all__ = [
     "ASK", "ASK_REFERENT", "DECISIONS", "DEMONSTRATIVES", "DETAIL_SLOT_DROP", "DROP",
-    "KEEP", "MAX_DOCUMENTS", "MAX_PASSAGES", "REASON_UNGROUNDED_REFERENT", "SLOT_TOTAL",
-    "SlotCheck", "VALUE_WINDOW", "check", "check_state", "evidence_passages",
-    "last_answer", "record", "referent_unresolved",
+    "KEEP", "MAX_DOCUMENTS", "MAX_PASSAGES", "REASON_STALE_SUBJECT",
+    "REASON_UNGROUNDED_REFERENT", "SLOT_TOTAL", "STALE_TERM_WORDS", "SlotCheck",
+    "VALUE_WINDOW", "check", "check_state", "evidence_passages", "last_answer", "record",
+    "referent_unresolved", "stale_subject",
 ]

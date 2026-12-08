@@ -251,7 +251,8 @@ def record_rewrite(turn: Any, result: Any) -> None:
     elif outcome == rw.OUTCOME_GATED:
         source = SOURCE_GATED
     elif outcome in (rw.OUTCOME_APPLIED, rw.OUTCOME_UNCHANGED, rw.OUTCOME_INVALID,
-                     rw.OUTCOME_UNSURE, rw.OUTCOME_SWAP_REJECTED, rw.OUTCOME_CACHE_HIT):
+                     rw.OUTCOME_UNSURE, rw.OUTCOME_SWAP_REJECTED, rw.OUTCOME_STALE_REJECTED,
+                     rw.OUTCOME_CACHE_HIT):
         source = SOURCE_MODEL
     else:
         source = SOURCE_NONE
