@@ -67,6 +67,7 @@
   "kb.audience-editor.kind": "Audience type {n}",
   "kb.audience-editor.legend": "View access",
   "kb.audience-editor.limited": "Limit by group / role",
+  "kb.audience-editor.none": "Nobody can view: this document has no view access row, so nobody can read it right now. Choose “Everyone in the legal entity” or limit it by group / role.",
   "kb.audience-editor.loading": "Loading the group / role directory…",
   "kb.audience-editor.no-match": "No matching entry",
   "kb.audience-editor.remove-aria": "Remove view access row {n}",

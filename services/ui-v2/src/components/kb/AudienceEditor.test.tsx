@@ -112,3 +112,30 @@ describe("AudienceEditor — chọn từ danh bạ (#2737)", () => {
     expect(screen.getByRole("button", { name: "Xóa dòng quyền xem 1" })).toBeTruthy();
   });
 });
+
+describe("AudienceEditor — quyền xem rỗng là \"Chưa ai được xem\" (#2751)", () => {
+  beforeEach(() => {
+    vi.mocked(kbAudienceApi.audienceOptions).mockReset();
+    vi.mocked(kbAudienceApi.audienceOptions).mockResolvedValue(OPTIONS);
+  });
+
+  it("[] ⇒ cảnh báo không ai đọc được, không chọn sẵn Tất cả hay Giới hạn", () => {
+    renderEditor([]);
+    expect(screen.getByRole("alert").textContent).toMatch(/Chưa ai được xem/);
+    expect(screen.getByLabelText(/^Tất cả trong tenant/)).toHaveProperty("checked", false);
+    expect(screen.getByLabelText("Giới hạn theo nhóm / vai trò")).toHaveProperty("checked", false);
+    expect(kbAudienceApi.audienceOptions).not.toHaveBeenCalled();
+  });
+
+  it("[] ⇒ người dùng chọn Tất cả thì onChange nhận [{kind:all}]", () => {
+    const { onChange } = renderEditor([]);
+    fireEvent.click(screen.getByLabelText(/^Tất cả trong tenant/));
+    expect(onChange).toHaveBeenCalledWith([{ kind: "all" }]);
+  });
+
+  it("Tất cả trong tenant ⇒ không hiện cảnh báo rỗng", () => {
+    renderEditor([{ kind: "all" }]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText(/^Tất cả trong tenant/)).toHaveProperty("checked", true);
+  });
+});
