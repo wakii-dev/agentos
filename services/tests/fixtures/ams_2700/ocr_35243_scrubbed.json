@@ -1,0 +1,144 @@
+{
+ "_comment": "PII-scrubbed OCR + vision read of the 4 images of VADS-35243 (run_9b3bcbba19aa488c): names, phones (same shape), staff codes, LCV/TCQG codes replaced; order digits kept. Ticket SO = 58002100081796717566770.",
+ "ticket_so": "58002100081796717566770",
+ "reads": [
+  {
+   "file": "anh-1.png",
+   "raw": "<!-- attachment: 1 -->\n<!-- page: 1 -->\n7566770 Hoàn tất\n\nKHÁCH TIỀM\nKhách Mẫu A 01/01/2000 (26 Tuổi 0 Tháng 0 Ngày)\n\nMã LCV: LP0000001\nPhiếu khám: 7000001\n\nChi tiết sản phẩm | Ghi chú đơn\n--- | ---\nPhòng bệnh | Vắc xin | Đơn vị bán | Tiền sản phẩm | Giảm trực tiếp | Giảm giá tay | Phí quản lý | SL | Thành tiền\nMũi tiêm đợt 1 | | | | | | | | \nVIÊM GAN B | HEBERBIOVAC 1ML - Cuba 00038230 | Lọ | 200.100đ | 0đ | 0đ | 0đ | 1 | 200.100đ\n\n| | | | | | | | | |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| | | | | | | | | |\n\nNgành thanh toán: Dx Tiêm App Mob\nSố điện thoại: 0900000001\nNgày mua: 08/12/2023 15:12\nNgày hoàn tất đơn: 08/12/2023 15:14\nCửa hàng: 58002 - VX HCM 224A Lê Văn Lương, P. Tân Hưng\nWeb bán hàng RSA: Đơn hàng dịch vụ: Tiêm mắt\nHóa đơn điện tử: Chi tiết >\nNhân viên tạo đơn: 40001 - DX Team Nhân Viên Mẫu\nNhân viên hoàn tất đơn: 40001 - DX Team Nhân Viên Mẫu\n\nTổng tiền sản phẩm: 200.100đ\nTổng giảm giá: 0đ\nGiảm giá trực tiếp: 0đ\nGiảm giá voucher: 0đ\nGiảm giá tay: 0đ\n\nTHÀNH TIỀN: 200.100đ\nĐơn giảm phí F-sell >\nXem chi tiết thanh toán >"
+  },
+  {
+   "file": "anh-2.png",
+   "raw": "<!-- attachment: 1 -->\n<!-- page: 1 -->\n7566770 Hoàn tất\n\nKHÁCH TIỀM\nKhách Mẫu A 01/01/2000 (26 Tuổi 0 Tháng 0 Ngày)\n\nMã LCV: LP0000001\nPhiếu khám: 7000001\n\nChi tiết sản phẩm Ghi chú đơn\n\n| Phòng bệnh | Viêm gan B | Vắc xin | HEBERBIOVAC 1ML - Cuba 00038230 | Đơn vị bán | Lọ | Tiền sản phẩm | 200.100đ | Giảm trực tiếp | 0đ | Giảm giá tay | 0đ | Phí quản lý | 0đ | SL | 1 | Thành tiền | 200.100đ |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n\n| | | | | | | | | | | | | | | | | | |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n\nNgành thanh toán Dx Tiềm App Mob\nSố điện thoại 0900000001\nNgày mua 08/12/2016 15:12\nNgày hoàn tất đơn 08/12/2016 15:14\nCửa hàng 58002 - VX HCM 224A Lê Văn Lương, P. Tân Hưng\nWeb bán hàng RSA\nLoại đơn hàng Đơn dịch vụ: Tiêm mất\nPhương thức thanh toán Hóa đơn điện tử Chi tiết >\nHóa đơn điện tử 200.100đ\nNhân viên tạo đơn 40001 - DX Team Nhân Viên Mẫu\nNhân viên hoàn tất đơn 40001 - DX Team Nhân Viên Mẫu\n\nTổng tiền sản phẩm 200.100đ\nTổng giảm giá 0đ\nGiảm giá trực tiếp 0đ\nGiảm giá voucher 0đ\nGiảm giá tay 0đ\n\nTHÀNH TIỀN 200.100đ\n( 200đ Điểm F-sell )\nXem chi tiết thanh toán >"
+  },
+  {
+   "file": "anh-3.png",
+   "raw": "<!-- attachment: 1 -->\n<!-- page: 1 -->\n7566770 Hoàn tất\n\nKHÁCH TIỀM\nKhách Mẫu A 01/01/2000 (26 Tuổi 0 Tháng 0 Ngày)\n\nMã LCV: LP0000001\nPhiếu khám: 7000001\n\nChi tiết sản phẩm Ghi chú đơn\n\n| Phòng bệnh | Viêm gan B | Vắc xin | HEBERBIOVAC 1ML - Cuba 00038230 | Đơn vị bán | Lọ | Tiền sản phẩm | 200.100đ | Giảm trực tiếp | 0đ | Giảm giá tay | 0đ | Phí quản lý | 0đ | SL | 1 | Thành tiền | 200.100đ |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n\n| | | | | | | | | | | | | | | | | | |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n\nNgành thanh toán Dx Tiềm App Mob\nSố điện thoại 0900000001\nNgày mua 08/12/2016 15:12\nNgày hoàn tất đơn 08/12/2016 15:14\nCửa hàng 58002 - VX HCM 224A Lê Văn Lương, P. Tân Hưng\nWeb bán hàng RSA\nLoại đơn hàng Đơn dịch vụ: Tiêm mất\nPhương thức thanh toán Hóa đơn điện tử Chi tiết >\nHóa đơn điện tử 200.100đ\nNhân viên tạo đơn 40001 - DX Team Nhân Viên Mẫu\nNhân viên hoàn tất đơn 40001 - DX Team Nhân Viên Mẫu\n\nTổng tiền sản phẩm 200.100đ\nTổng giảm giá 0đ\nGiảm giá trực tiếp 0đ\nGiảm giá voucher 0đ\nGiảm giá tay 0đ\n\nTHÀNH TIỀN 200.100đ\n( 200đ Điểm F-sell )\nXem chi tiết thanh toán >"
+  },
+  {
+   "file": "screenshot-1.png",
+   "raw": "<!-- attachment: 1 -->\n<!-- page: 1 -->\n| 40002 - Nhân Viên Mẫu B | 58002 - VX HCM 224A Lê Văn Lương, P. Tân Định | [biểu tượng tin nhắn] | [biểu tượng chuông] | [biểu tượng người dùng] |\n| :--- | :--- | :--- | :--- | :--- |\n| Trang chủ / Danh sách đơn hàng / Chi tiết phiếu | | | | |\n| [biểu tượng mũi tên] 3758213 | Hoàn tất | | | |\n\n**KHÁCH TIÊM**\n\n| Chi tiết sản phẩm | Ghi chú |\n| :--- | :--- |\n| **Phòng bệnh** | **Vắc xin** | **Đơn vị bán** | **Tiền sản phẩm** | **Giảm trực tiếp** | **Giảm giá tay** | **Phí quản lý** | **SL** | **Thành tiền** |\n| Mũi tiêm đợt 1 | | | | | | | | |\n| VIÊM GAN B | HEBERBIOVAC 1M2L - Cuba [biểu tượng mã vạch] 00038230 | Lọ | 200.100đ | 0đ | 0đ | | 1 | 200.100đ |\n\n**Thông tin thanh toán**\n| | |\n| :--- | :--- |\n| Mã TCQG: | LP0000002 |\n| Số điện thoại: | |\n| Của hàng: | |\n| | |\n| Mã LCV: | |\n| Xem bill | |\n| In bill | |\n| Gửi hóa đơn | |\n| | |\n| Người thanh toán | |\n| Số điện thoại | 3000001 |\n| Phiếu giảm: | |\n| Ngày mua | 08/12/2020 14:09 |\n| Ngày hoàn tất | 08/12/2020 14:10 |\n| Hóa đơn điện tử | 58002 - VX HCM 224A Lê Văn Lương, P. Tân Định |\n| Nhân viên tiếp đón | |\n| Nhân viên hoàn tất đơn | 40001 - Dx Team Nhân Viên Mẫu |\n| Nhân viên hoàn tất đơn | 40001 - Dx Team Nhân Viên Mẫu |\n\n**Thông tin ứng dụng**\n| | |\n| :--- | :--- |\n| Dx Tiêm App Mật | 09000000001 |\n| | |\n| Website bán hàng | |\n| Đơn hàng dịch vụ | Chi tiết > |\n\n| | |\n| :--- | :--- |\n| **Tổng tiền sản phẩm** | **200.100đ** |\n| **Tổng giảm giá** | **0đ** |\n| Giảm giá trực tiếp | 0đ |\n| Giảm giá voucher | 0đ |\n| Giảm giá tay | |\n| **THÀNH TIỀN** | **200.100đ** |\n| | [biểu tượng thông báo] Nhận 200 điểm F-sell |\n| | Xem chi tiết thanh toán > |"
+  }
+ ],
+ "vision": [
+  {
+   "extraction": {
+    "data": {
+     "error_code": null,
+     "order_code": "7566770",
+     "error_message": null
+    },
+    "image": {
+     "width": 1600,
+     "height": 640
+    },
+    "evidence": {
+     "error_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "order_code": {
+      "status": "verified",
+      "source_span": {
+       "end": 9,
+       "quote": "7566770",
+       "start": 2
+      }
+     },
+     "error_message": {
+      "status": "empty",
+      "source_span": null
+     }
+    }
+   }
+  },
+  {
+   "extraction": {
+    "data": {
+     "error_code": null,
+     "order_code": "7566770",
+     "error_message": null
+    },
+    "image": {
+     "width": 1600,
+     "height": 640
+    },
+    "evidence": {
+     "error_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "order_code": {
+      "status": "verified",
+      "source_span": {
+       "end": 9,
+       "quote": "7566770",
+       "start": 2
+      }
+     },
+     "error_message": {
+      "status": "empty",
+      "source_span": null
+     }
+    }
+   }
+  },
+  {
+   "extraction": {
+    "data": {
+     "error_code": null,
+     "order_code": "7566770",
+     "error_message": null
+    },
+    "image": {
+     "width": 1600,
+     "height": 640
+    },
+    "evidence": {
+     "error_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "order_code": {
+      "status": "verified",
+      "source_span": {
+       "end": 9,
+       "quote": "7566770",
+       "start": 2
+      }
+     },
+     "error_message": {
+      "status": "empty",
+      "source_span": null
+     }
+    }
+   }
+  },
+  {
+   "extraction": {
+    "data": {
+     "error_code": null,
+     "order_code": null,
+     "error_message": null
+    },
+    "image": {
+     "width": 1600,
+     "height": 870
+    },
+    "evidence": {
+     "error_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "order_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "error_message": {
+      "status": "empty",
+      "source_span": null
+     }
+    }
+   }
+  }
+ ]
+}
