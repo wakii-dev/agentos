@@ -82,7 +82,7 @@ def _grounded(ids: set[int], by_id: dict[int, dict[str, Any]] | None) -> set[str
     if not by_id:
         return set()
     ids = ids & set(by_id)
-    return numbers.claim_set(" \n ".join(str(by_id[c].get("text") or "") for c in ids))
+    return numbers.passage_claim_set(" \n ".join(str(by_id[c].get("text") or "") for c in ids))
 
 
 def is_list_lead_in(line: str, following: list[str],
