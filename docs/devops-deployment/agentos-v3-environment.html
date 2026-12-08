@@ -441,7 +441,7 @@
 <rect class="b" x="290" y="18" width="226" height="90" rx="9" stroke="var(--bad)"/>
 <text class="bt" x="304" y="42">Cổng tạo pipeline</text>
 <text class="bm" x="304" y="60">workflow: RUN_CI == "true"</text>
-<text class="bs" x="304" y="78">không opt-in ⇒ chỉ MR vào ci có be-tests-mr</text>
+<text class="bs" x="304" y="78">không opt-in ⇒ MR không có pipeline</text>
 <text class="bs" x="304" y="96">công ty không có shared runner</text>
 
 <path class="ar" d="M516,63 L574,63" marker-end="url(#a2)"/>
@@ -559,7 +559,7 @@
 <text class="bs" x="1148" y="458">ESO → Vault</text>
 
 <rect class="cbad" x="44" y="486" width="1212" height="34" rx="8"/>
-<text class="ctbad" x="58" y="508">Nhớ: bộ job đầy đủ chỉ tồn tại khi RUN_CI=true (MR vào ci chỉ có be-tests-mr; MR vào main không có pipeline), và merge không bị chặn ⇒ "không có job" KHÔNG đồng nghĩa "job xanh". Chỉ tính job đã chạy ở đúng commit được review.</text>
+<text class="ctbad" x="58" y="508">Nhớ: bộ job đầy đủ chỉ tồn tại khi RUN_CI=true (MR không có pipeline), và merge không bị chặn ⇒ "không có job" KHÔNG đồng nghĩa "job xanh". Chỉ tính job đã chạy ở đúng commit được review.</text>
 </svg>
 <figcaption><b>Sơ đồ 2 — Luồng CI.</b> Năm stage theo đúng thứ tự trong <code>.gitlab-ci.yml</code>. Hai khoảng trống cần biết: <b>chưa có job Playwright E2E</b> cho <code>ui-v2</code> (nợ TD-0411) và <b>chưa có job deploy app</b> — việc build/push image và cập nhật <code>env.ci</code> hiện làm ngoài pipeline này.</figcaption>
 </figure>
@@ -1040,7 +1040,7 @@
 <h3>9.1 Cổng tạo pipeline — opt-in</h3>
 <div class="alert">
 <ul style="margin:0">
-  <li><code>workflow.rules</code> tạo bộ pipeline đầy đủ khi biến <b><code>RUN_CI == "true"</code></b>. <b>Push vào nhánh default KHÔNG tự tạo pipeline.</b> Hai ngoại lệ: một MR vào <code>ci</code> (<code>merge_request_event</code>, target <code>ci</code>; MR vào <code>main</code> không tạo pipeline) tự tạo pipeline chỉ gồm job <code>be-tests-mr</code> (#2671 R-3: test của chính MR, chặn khi có test đỏ mới), và push vào <code>ci</code> tạo pipeline hậu-merge (<code>close-merged-issues</code>, <code>deploy-eks</code> thủ công).</li>
+  <li><code>workflow.rules</code> tạo bộ pipeline đầy đủ khi biến <b><code>RUN_CI == "true"</code></b>. <b>Push vào nhánh default KHÔNG tự tạo pipeline.</b> MR không tạo pipeline (job <code>be-tests-mr</code> của #2671 R-3 đã bỏ, chủ dự án 2026-12-08). Ngoại lệ: push vào <code>ci</code> tạo pipeline hậu-merge (<code>close-merged-issues</code>, <code>deploy-eks</code> thủ công).</li>
   <li>GitLab công ty <b>không có shared runner</b> → pipeline chạy trên <b>runner docker đăng ký riêng cho project</b>, bật thủ công khi cần.</li>
   <li>Merge <b>không</b> bị chặn bởi pipeline (<code>only_allow_merge_if_pipeline_succeeds</code> tắt) ⇒ <b>job không tồn tại ≠ job xanh</b>. Chỉ tính job đã thực sự chạy ở đúng commit được review.</li>
   <li>Nhánh tích hợp của repo là <b><code>ci</code></b> (tách nhánh từ <code>ci</code>, mở MR vào <code>ci</code>).</li>
@@ -1351,7 +1351,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
   <li>Runner có: Docker+BuildKit · Python 3.12 · Node 20 <b>và</b> Node 22 (contracts), Node 24 (bff-checks) · Rust stable (≥1.90 nếu build Cowork) · k6 · helm/kubectl</li>
   <li>Cho phép service container <code>pgvector/pgvector:pg16</code> và <code>temporalio/auto-setup:1.25.0</code></li>
   <li>Đặt biến CI/CD của <code>keycloak-provision</code> (§10.4), masked + protected</li>
-  <li>Biết rằng bộ pipeline đầy đủ <b>chỉ chạy khi <code>RUN_CI=true</code></b> (MR vào <code>ci</code> chỉ tự có <code>be-tests-mr</code>) và <b>vắng job ≠ job xanh</b></li>
+  <li>Biết rằng bộ pipeline đầy đủ <b>chỉ chạy khi <code>RUN_CI=true</code></b> (MR không có pipeline) và <b>vắng job ≠ job xanh</b></li>
   <li>(nợ) thêm job Playwright cho <code>ui-v2</code> (<b>TD-0411</b>) + job build/ký Cowork (<b>TD-0423</b>, <b>OQ-39</b>)</li>
 </ul>
 
