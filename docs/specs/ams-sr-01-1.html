@@ -154,14 +154,15 @@
     <h3>Tasks (Draft 4)</h3>
     <table>
       <tr><th>ID</th><th>Việc</th><th>Trạng thái</th></tr>
-      <tr><td>T4-1</td><td>MR aegis: server + tool <code>vac-person-search</code> (openapi.yaml + tools.yaml + test của repo aegis)</td><td>⬜</td></tr>
-      <tr><td>T4-2</td><td>Fragment 2.2.0 + bảng kết luận + overlay/pack W5 + mock fixture</td><td>⬜</td></tr>
-      <tr><td>T4-3</td><td>W1 <code>ams_required_fields</code> + version pins</td><td>⬜</td></tr>
-      <tr><td>T4-4</td><td>Golden (matched, member_matched, mismatch_name, not_found, ambiguous, read_failed, need_info ×2, PII không lộ) + broken; test pack</td><td>⬜</td></tr>
-      <tr><td>T4-5</td><td>Review G8, scan G9, MR AgentOS vào <code>ci</code></td><td>⬜</td></tr>
+      <tr><td>T4-1</td><td>MR aegis: server + tool <code>vac-person-search</code> (openapi.yaml + tools.yaml + test của repo aegis)</td><td>🔄 aegis MR !512 mở, chờ review chủ API team-vac; test kong-routes của API xanh, build ci sinh đúng server</td></tr>
+      <tr><td>T4-2</td><td>Fragment 2.3.0 (ci #2860 đã lấy 2.2.0 cho bản cũ) + bảng kết luận 2.0.0 + overlay/pack W5 + skill thư viện + mock fixture + pod mock</td><td>✅ pack_lint W5 0 finding</td></tr>
+      <tr><td>T4-3</td><td>W1 <code>ams_required_fields</code> (customer_code LP/LCV hoặc TCQG; full_name) + version pins</td><td>✅ bảng 1.23.0, wf_ams_w1_01 1.109.3; chạy cổng thật trên chữ 3 ticket mẫu AMS (VADS-34865/34866/34832): đủ mã + họ tên</td></tr>
+      <tr><td>T4-4</td><td>Golden (matched, member_matched, mismatch_name, not_found, ambiguous, read_failed, need_info ×2, PII không lộ) + broken; test pack</td><td>✅ golden 14 ca strict 1.0, broken 3 ca đỏ; test_ams_2724_sr011_pack 85 test xanh</td></tr>
+      <tr><td>T4-5</td><td>Review G8, scan G9, MR AgentOS vào <code>ci</code></td><td>🔄 scan G9 sạch (không mã khách / token / tài khoản thật trong diff); MR mở; review chờ reviewer</td></tr>
       <tr><td>T4-6</td><td>Sau khi hai MR merge: aegis deliver CI, đổi server sang aegis trên CI, gắn kết nối SSO, publish, chạy thật trên khách test + ticket thử</td><td>⬜</td></tr>
     </table>
 
+    <h3>Verification (Draft 4, 2026-12-09)</h3><ul><li>Offline, so DANH SÁCH đỏ với nền sạch cùng commit <code>ci</code> (46 file test liên quan): nhánh không thêm test đỏ nào; một test đỏ trên nền được nhánh sửa xanh. EKS / PG: chưa chạy (máy Windows).</li><li><code>check_pack_versions.py --base origin/ci</code> exit 0; <code>pack_lint</code> W5, library-vac-sales 0 finding; W1 2 finding <code>user_text</code> có sẵn trên <code>ci</code>.</li><li>RSA thật CI (tài khoản thử chủ API): 3 khách có mã TCQG, mỗi mã ra đúng 1 hồ sơ; mã của thành viên gia đình trả hồ sơ chủ hộ (golden <code>member_matched</code> phủ ca này); mã lạ 200 totalCount 0.</li><li>Chưa: aegis deliver CI (sau !512), gắn kết nối SSO, publish, chạy thật trên ticket VADS thử (T4-6).</li></ul>
     <h3>Open Questions (Draft 4)</h3>
     <table>
       <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th></tr>
