@@ -47,7 +47,7 @@ def test_inc_26_1_is_its_own_published_fragment_and_equals_the_generator():
     assert [w["id"] for w in pack["workflows"]].count(INC) == 1
     assert f"workflow:{INC}" in pack["intent_labels"]
     me = _wf(pack, INC)
-    assert (me["version"], me["status"], me["definition"]["workflow_id"]) == ("1.0.0", "published", INC)
+    assert (me["version"], me["status"], me["definition"]["workflow_id"]) == ("1.0.1", "published", INC)
     assert me["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:INC-26.01"
     assert me["golden"] == f"services/tests/fixtures/workflow_golden/{INC}.jsonl"
 
@@ -97,7 +97,7 @@ def test_only_the_identity_and_the_chat_examples_differ():
     sr, inc = _wf(pack, SR), _wf(pack, INC)
     assert set(sr["intent"]["examples"]).isdisjoint(inc["intent"]["examples"])
     assert set(inc["intent"]["examples"]).isdisjoint(sr["intent"]["negative_examples"])
-    assert sr["version"] == "2.5.0" and sr["name"] != inc["name"]
+    assert sr["version"] == "2.5.1" and sr["name"] != inc["name"]
 
 
 def test_each_workflow_has_its_golden_and_a_broken_one():

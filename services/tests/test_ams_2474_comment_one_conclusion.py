@@ -300,7 +300,7 @@ def _sr13(check_id: str) -> dict:
                if (r["use_case"], r["project"], r["conclusion"]) == ("SR-13.1", "TADS", check_id))
     return _derive(_uc_step(W2, "wf_ams_sr_13_1", "s05_text"), [{
         "assignee_row": row.get("assignee", ""), "check_id": check_id, "lines": count["lines"],
-        "ticket_assignee": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
+        "ticket_assignee": "", "monitor_name": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
         "msg_count": count["msg_count"], "need_text": "Ticket chưa có SĐT khách",
         "pl_row": row["pl"], "reply_cause_row": row["requester_reply_cause"],
         "reply_result_row": row["requester_reply_result"], "sources": count["sources"],
@@ -624,7 +624,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.1"),
-    (W2, "wf_ams_sr_13_1", "2.5.0"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
+    (W2, "wf_ams_sr_13_1", "2.5.1"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

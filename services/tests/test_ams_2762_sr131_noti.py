@@ -293,7 +293,7 @@ def test_the_requester_reply_is_unchanged_by_the_shorter_note():
 
 
 def test_the_workflow_is_one_version_and_the_noti_comment_is_recorded():
-    assert _wf()["version"] == "2.5.0"
+    assert _wf()["version"] == "2.5.1"
     assert any("noti" in c and "2026-12-08" in c for c in _pack()["_comment"])
 
 
@@ -320,10 +320,11 @@ def test_a_ticket_that_already_has_an_assignee_keeps_that_person_on_system_sent(
     for out in (free, taken):  # nothing else changes: PL, epic, Testing, no table Assignee
         assert (out["handoff_pl"], out["handoff_epic"], out["handoff_to_testing"], out["handoff_assignee"]) == (
             "PL2.2", "TADS-2424", True, None)
-    # rows with a table Assignee never use the Monitor, taken or not
-    ns = next(r for r in tab["rows"] if (r["use_case"], r["project"], r["conclusion"]) == ("SR-13.1", "TADS", "not_sent"))
+    # noti rows with a table Assignee never use the Monitor, taken or not (not_sent follows the ticket since 2.5.1:
+    # test_ams_2762_sr131_not_sent_note.py)
+    ns = next(r for r in tab["rows"] if (r["use_case"], r["project"], r["conclusion"]) == ("SR-13.1", "TADS", "noti_not_received"))
     out, = _derive_step("s05_text", [{
-        "check_id": "not_sent", "pl_row": ns["pl"], "assignee_row": ns["assignee"], "epic_row": ns["epic"],
+        "check_id": "noti_not_received", "pl_row": ns["pl"], "assignee_row": ns["assignee"], "epic_row": ns["epic"],
         "msg_count": 0, "window_label": "", "lines": "", "sources": "", "need_text": "", "reply_result_row": "",
         "reply_cause_row": "", "channels": "", "failed_count": 0, "ticket_assignee": "tran.van.a",
         "reporter_user": "nv.mau13", "excluded_count": 0, "unchecked_count": 0, "window_text": "ngày 07/12/2026",
