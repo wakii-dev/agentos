@@ -268,7 +268,8 @@ def restrict_to(
     other document, so the look-alike policy that produced #16 cannot be cited,
     cannot leak a figure into the reply and cannot become an ask-back option.
     NARROWING only: this never adds a passage from a document the thread did not
-    establish and never widens the ACL (retrieval already applied
+    establish (a document its own text refers to by code counts as established,
+    #2883 below) and never widens the ACL (retrieval already applied
     tenant/audience/effectivity in SQL). Call it only when :func:`binds` said yes,
     which also guarantees the result is non-empty.
 
@@ -286,11 +287,21 @@ def restrict_to(
     is below the floor only when the document contributed a single admitted
     passage — in which case there are no same-document siblings to add, so the
     result stays that one passage and the floor can never cross into another
-    document (the #16 guarantee). Order is the pool's own, so ``hits[0]`` is
-    unchanged.
+    document (the #16 guarantee). The anchored document's passages come first, in
+    the pool's own order, so ``result[0]`` is the anchored document's best passage.
+
+    #2883: a document the anchored document's own passages name by code ("xem văn
+    bản GMT-HS-01") is part of the thread's subject and is kept too, AFTER the
+    anchored passages (:func:`kb_followup_referral.widen` — one hop, pool-only,
+    identifier codes).
     """
+    from .kb_followup_referral import widen
+
     pool = list(hits or ())
+    wide = widen(pool, found)
     kept = [hit for hit in pool if found.holds(hit)]
+    kept += [hit for hit in pool if not found.holds(hit) and wide.holds(hit)]
+    found = wide
     if len(kept) >= MIN_ANCHORED_PASSAGES:
         return kept
     kept_ids = {id(h) for h in kept}
