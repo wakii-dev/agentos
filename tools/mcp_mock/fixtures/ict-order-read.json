@@ -6487,7 +6487,7 @@
           "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000070?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 119100000000000000000070 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
         },
         "119100000000000000000071": {
-          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000071?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00999\",\"message\":\"OrderCode 119100000000000000000071 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000071?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00999\",\"message\":\"từ chối (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
         },
         "119100000000000000000072": {
           "orderCode": "119100000000000000000072",
