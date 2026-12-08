@@ -258,8 +258,8 @@ def test_w1_has_exactly_the_customer_code_and_full_name_rows_and_the_versions_ar
         assert not re.search(row["pattern"], _fold(row["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["customer_code"]["pattern"]).groups == 0  # one match = the code (LP or 15 digits)
     assert re.compile(rows["full_name"]["pattern"]).groups == 2  # (name before LP) | (name after a «họ tên» label)
-    assert table["version"] == "1.20.0"
-    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.106.1"
+    assert table["version"] == "1.23.0"
+    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.109.3"
     assert "lp" in rows["customer_code"]["pattern"] and r"\d{15}" in rows["customer_code"]["pattern"]
 
 
