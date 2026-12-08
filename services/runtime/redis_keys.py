@@ -53,7 +53,10 @@ import hashlib
 #: v4 entries hold answers composed from the whole pool (CI 2026-10-29: "nhân viên
 #: bán thuốc" answered from the TVDVKH document) and a replay runs no verifier, so
 #: without the rotation the fix would be silently undone on every hit for the TTL.
-ANSWER_SCHEMA_VERSION = 5        # verified-answer cache (+ reverse index); was v4
+#: v6 (#2877): the condition audit now adds a clause only from a DOCUMENT the answer
+#: cited; v5 entries may hold a "Lưu ý thêm" line quoted from an unrelated document
+#: (GMT-HS-01 under a GMT-DL-01 answer), and a replay re-runs no audit.
+ANSWER_SCHEMA_VERSION = 6        # verified-answer cache (+ reverse index); was v5
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
 #: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
 #: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a
@@ -74,7 +77,7 @@ REWRITE_SCHEMA_VERSION = 7       # follow-up rewrite cache; was v6
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a
 #: miss, never a wrong answer — but a pointless one).
-SEMANTIC_SCHEMA_VERSION = 4      # answer-cache semantic index; was v3
+SEMANTIC_SCHEMA_VERSION = 5      # answer-cache semantic index; was v4
 SINGLEFLIGHT_SCHEMA_VERSION = 1  # singleflight lock / result; was unversioned "sf:"
 
 # ── per-feature TTL defaults (seconds) ───────────────────────────────────────
