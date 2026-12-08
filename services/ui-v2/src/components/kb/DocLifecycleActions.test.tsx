@@ -88,8 +88,22 @@ describe("DocumentLifecycleActions — chỉ hiện khi văn bản theo vòng đ
   });
 
   it("trạng thái cuối ⇒ không có nút (không có lối ra)", () => {
-    renderActions(lifecycleDoc({ lifecycle_status: "superseded" }));
+    renderActions(lifecycleDoc({ lifecycle_status: "expired" }));
     expect(screen.queryByRole("button", { name: /Gỡ văn bản/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sửa ngày/ })).toBeNull();
+  });
+
+  it("#2778 — “Bị thay thế” + server trao `dates` ⇒ CHỈ nút sửa ngày hết hiệu lực", () => {
+    renderActions(lifecycleDoc({ lifecycle_status: "superseded", allowed_actions: ["dates"] }));
+    expect(screen.getByRole("button", { name: /^Sửa ngày hết hiệu lực:/ }).textContent).toContain(
+      "Sửa ngày hết hiệu lực");
+    expect(screen.queryByRole("button", { name: /Gỡ văn bản/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Tải lại tệp/ })).toBeNull();
+  });
+
+  it("#2778 — “Bị thay thế” mà server không trao `dates` (Cấp 1) ⇒ không có nút", () => {
+    renderActions(lifecycleDoc({ lifecycle_status: "superseded", allowed_actions: [] }));
+    expect(screen.queryByRole("button", { name: /Sửa ngày/ })).toBeNull();
   });
 
   it("nút = allowed_actions của server: Cấp 1 chỉ có `dates` ⇒ chỉ Sửa ngày", () => {

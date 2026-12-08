@@ -8579,6 +8579,18 @@
     "defaultMessage": "Ngày hiệu lực bắt buộc — được chọn ngày quá khứ nhưng không để trống.",
     "description": "Lỗi"
   },
+  "kb.doc-dates-dialog.replaced-empty": {
+    "defaultMessage": "Văn bản bị thay thế phải có ngày hết hiệu lực — không bỏ trống.",
+    "description": "Lỗi: bỏ trống ngày hết hiệu lực của văn bản bị thay thế"
+  },
+  "kb.doc-dates-dialog.replaced-hint": {
+    "defaultMessage": "Được chọn ngày quá khứ. Phải sau ngày hiệu lực và không sau ngày hiệu lực của văn bản thay thế.",
+    "description": "Gợi ý ngày hết hiệu lực của văn bản bị thay thế"
+  },
+  "kb.doc-dates-dialog.replaced-note": {
+    "defaultMessage": "Văn bản đã bị thay thế: chỉ sửa được ngày hết hiệu lực, không đổi trạng thái.",
+    "description": "Ghi chú văn bản bị thay thế"
+  },
   "kb.doc-dates-dialog.save": {
     "defaultMessage": "Lưu ngày",
     "description": "Nút"
@@ -8603,6 +8615,10 @@
     "defaultMessage": "Sửa ngày hiệu lực",
     "description": "Tiêu đề"
   },
+  "kb.doc-dates-dialog.title-end": {
+    "defaultMessage": "Sửa ngày hết hiệu lực",
+    "description": "Tiêu đề khi văn bản đã bị thay thế"
+  },
   "kb.doc-dates-dialog.to": {
     "defaultMessage": "Hết hiệu lực",
     "description": "Nhãn"
@@ -8610,6 +8626,10 @@
   "kb.doc-dates-dialog.to-hint": {
     "defaultMessage": "Phải sau hôm nay và sau ngày hiệu lực.",
     "description": "Gợi ý"
+  },
+  "kb.doc-dates-dialog.to-meaning": {
+    "defaultMessage": "Là ngày đầu tiên văn bản không còn hiệu lực.",
+    "description": "Gợi ý: nghĩa của ngày hết hiệu lực (BR-07)"
   },
   "kb.doc-detail-stats.approved": {
     "defaultMessage": "Đã duyệt",
@@ -8873,6 +8893,14 @@
   },
   "kb.doc-lifecycle-actions.dates-aria": {
     "defaultMessage": "Sửa ngày hiệu lực: {title}",
+    "description": "aria-label"
+  },
+  "kb.doc-lifecycle-actions.end-date": {
+    "defaultMessage": "Sửa ngày hết hiệu lực",
+    "description": "Nút: sửa ngày hết hiệu lực của văn bản bị thay thế"
+  },
+  "kb.doc-lifecycle-actions.end-date-aria": {
+    "defaultMessage": "Sửa ngày hết hiệu lực: {title}",
     "description": "aria-label"
   },
   "kb.doc-lifecycle-actions.ocr": {
