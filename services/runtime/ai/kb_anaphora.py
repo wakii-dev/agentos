@@ -90,6 +90,28 @@ DEICTIC = re.compile(
     r"cho (do|nay|ay)|ben (do|nay|ay)|o (do|day)|nhu vay|nhu the(?! nao)|"
     r"tuong tu|cung vay|cung the)\b")
 
+#: Vietnamese demonstrative determiners, accented — the ONE home of the bare set
+#: (``kb_rewrite_slots`` locates "mức «kia»", "người «đó»" with it). :data:`DEICTIC`
+#: spells the fixed head+demonstrative phrases folded and stays its own literal.
+DEMONSTRATIVES = ("đó", "kia", "này", "ấy", "đấy")
+#: The DEICTIC heads that are NOUNS — they name a thing the documents enumerate
+#: ("mức tháng", "trường hợp sinh đôi"), so the data can say how many there are
+#: (#2850). The other heads ("cái", "điều", "việc", "chỗ", "bên", "ở") are
+#: pronominal: they point at the thread's settled subject, not at a value.
+DEICTIC_NOUN_HEADS = ("muc", "truong hop", "phan", "loai")
+_DEICTIC_NOUN = re.compile(r"\b(%s) \w+$" % "|".join(DEICTIC_NOUN_HEADS))
+
+
+def deictic_nouns(question: str) -> tuple[str, ...]:
+    """Folded noun heads of the :data:`DEICTIC` phrases in ``question`` ("còn mức
+    này?" → ``("muc",)``) — what :func:`own_subject` strips as frame, exposed so the
+    referent rule can still count that noun's values in the data (#2850)."""
+    from . import kb_scope as scope_mod
+
+    folded = " ".join(scope_mod.fold(question or "").split())
+    return tuple(m.group(1) for d in DEICTIC.finditer(folded)
+                 if (m := _DEICTIC_NOUN.search(d.group(0))))
+
 #: The single-token bare pronouns "nó" / "họ" / "chúng" (folded ``no``/``ho``/
 #: ``chung``). After :func:`kb_scope.fold` drops diacritics each of these is ALSO
 #: the first syllable of a common domain noun — "nợ (bằng)", "hồ (sơ)", "chứng
@@ -284,7 +306,8 @@ def question_swapped(
 
 
 __all__ = [
-    "BARE_DEICTIC", "DEICTIC", "LEAD", "MIN_SUBJECT_TOKENS", "SWAP_JACCARD_TAU",
-    "TRAIL", "bare_deictic_in_position", "has_frame", "own_subject",
+    "BARE_DEICTIC", "DEICTIC", "DEICTIC_NOUN_HEADS", "DEMONSTRATIVES", "LEAD",
+    "MIN_SUBJECT_TOKENS", "SWAP_JACCARD_TAU", "TRAIL", "bare_deictic_in_position",
+    "deictic_nouns", "has_frame", "own_subject",
     "prior_user_questions", "question_swapped", "self_contained",
 ]
