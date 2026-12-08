@@ -29,7 +29,7 @@ function doc(over: Partial<KbLifecycleDocumentDetail> = {}): KbLifecycleDocument
     updated_at: null, collection_name: "policy", audience: [{ kind: "all" }], scopes: [], chunk_count: 7,
     category_label: "Nhân sự", lifecycle_status: "effective", serving: true, display_code: "VB-2026-00041",
     row_version: 2, allowed_actions: ["dates", "remove", "add_faq"],
-    faq_counts: { open: 1, pending: 0, approved: 2, cancelled: 3, removed: 0, unresolved: 0, served: 2, total: 6 },
+    faq_counts: { open: 1, pending: 0, approved: 2, cancelled: 3, removed: 0, blocked: 0, unresolved: 0, served: 2, total: 6 },
     processing: { chunk_count: 7, section_count: 2, provenance: null, status: "ready", faq_total: 6, faq_published: 2, faq_candidate: 1 },
     ...over,
   };

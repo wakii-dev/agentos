@@ -5801,6 +5801,21 @@ class CancelLevel(Enum):
     NoneType_None = None
 
 
+class Kind12(StrEnum):
+    proposed = 'proposed'
+    blocked = 'blocked'
+
+
+class CancelProposal(BaseModel):
+    """
+    #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise.
+    """
+
+    kind: Kind12
+    reason: str
+    detail: str
+
+
 class KbFaqRevision(BaseModel):
     id: int
     revision: int
@@ -6231,13 +6246,13 @@ class KbWarningPendingFaq(BaseModel):
     question: str
 
 
-class Kind12(StrEnum):
+class Kind13(StrEnum):
     group = 'group'
     role = 'role'
 
 
 class KbWarningUnmatched(BaseModel):
-    kind: Kind12
+    kind: Kind13
     value: str
 
 
@@ -6364,7 +6379,7 @@ class KbQualityDocumentPage(BaseModel):
     """
 
 
-class Kind13(StrEnum):
+class Kind14(StrEnum):
     breach = 'breach'
     not_configured = 'not_configured'
     not_supported = 'not_supported'
@@ -6384,7 +6399,7 @@ class KbQualityBreach(BaseModel):
 
     """
 
-    kind: Kind13
+    kind: Kind14
     metric: str
     period: Period
     department: str | None = None
@@ -6714,7 +6729,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind14(StrEnum):
+class Kind15(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -6730,7 +6745,7 @@ class Status24(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind14
+    kind: Kind15
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -7208,14 +7223,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind15(StrEnum):
+class Kind16(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind15
+    kind: Kind16
     value: str
     """
     Empty string when `kind` is `all`.
@@ -7269,7 +7284,8 @@ class KbDocumentAction(StrEnum):
 class KbFaqReviewState(StrEnum):
     """
     R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-    (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+    (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+    Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
     chain (`faq_review_state.review_state`).
 
     """
@@ -7279,6 +7295,7 @@ class KbFaqReviewState(StrEnum):
     approved = 'approved'
     cancelled = 'cancelled'
     removed = 'removed'
+    blocked = 'blocked'
 
 
 class KbDocumentFaqCounts(BaseModel):
@@ -7291,6 +7308,10 @@ class KbDocumentFaqCounts(BaseModel):
     approved: int
     cancelled: int
     removed: int
+    blocked: int
+    """
+    Cổng chặn (#2769) — rejected by the gate, no human cancel.
+    """
     unresolved: int
     served: int
     total: int
@@ -7952,7 +7973,7 @@ class Status30(Enum):
     NoneType_None = None
 
 
-class Kind16(StrEnum):
+class Kind17(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7974,7 +7995,7 @@ class KbShorthandCreate(BaseModel):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
-    kind: Kind16 | None = 'abbreviation'
+    kind: Kind17 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7988,7 +8009,7 @@ class Status31(Enum):
     NoneType_None = None
 
 
-class Kind17(Enum):
+class Kind18(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -8004,7 +8025,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind17 | None = None
+    kind: Kind18 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -8577,7 +8598,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind18(StrEnum):
+class Kind19(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8592,7 +8613,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind18 | None = 'connector'
+    kind: Kind19 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8700,7 +8721,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind19(StrEnum):
+class Kind20(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -8734,7 +8755,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind19
+    kind: Kind20
     value: KbSettingValue
     source: Source8
     seed_value: KbSettingValue
@@ -9462,6 +9483,10 @@ class KbFaq(BaseModel):
     cancel_level: CancelLevel | None = None
     """
     The FAQ's level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.
+    """
+    cancel_proposal: CancelProposal | None = None
+    """
+    #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise.
     """
 
 

@@ -46,6 +46,7 @@ const MSG = defineMessages({
   anyCancelCode: { id: "kb.faq-filters.any-cancel-code", defaultMessage: "Mọi mã lý do", description: "Lựa chọn lọc: mọi mã lý do" },
   dupOnly: { id: "kb.faq-filters.dup-only", defaultMessage: "Chỉ FAQ cần kiểm trùng", description: "Ô chọn: chỉ FAQ nghi trùng" },
   overridden: { id: "kb.faq-filters.overridden", defaultMessage: "Đã vượt cổng", description: "Ô chọn: FAQ đã vượt cổng" },
+  proposedCancel: { id: "kb.faq-filters.proposed-cancel", defaultMessage: "Đề xuất huỷ", description: "Ô chọn: FAQ cổng đề xuất huỷ, chờ HR quyết" },
   overSla: { id: "kb.faq-filters.over-sla", defaultMessage: "Quá hạn duyệt (SLA)", description: "Ô chọn: quá hạn duyệt" },
 });
 
@@ -179,6 +180,10 @@ export function FaqFilters({
           </Check>
           <Check checked={value.overridden === true} onChange={(v) => set({ overridden: v || undefined })}>
             {t(MSG.overridden)}
+          </Check>
+          <Check checked={value.proposed_cancel === true}
+            onChange={(v) => set({ proposed_cancel: v || undefined })}>
+            {t(MSG.proposedCancel)}
           </Check>
           <Check checked={value.over_sla === true} onChange={(v) => set({ over_sla: v || undefined })}>
             {t(MSG.overSla)}

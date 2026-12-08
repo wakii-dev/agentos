@@ -2002,15 +2002,17 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </table>
 <p>Trạng thái cuối không quay lại được. Muốn kết thúc hiệu lực sớm thì <b>Sửa ngày hiệu lực</b> (đặt ngày hết hiệu lực) hoặc <b>Gỡ văn bản</b>.</p>
 <table class="ref">
-  <thead><tr><th>FAQ (5 trạng thái)</th><th>Nghĩa</th></tr></thead>
+  <thead><tr><th>FAQ (6 trạng thái)</th><th>Nghĩa</th></tr></thead>
   <tbody>
     <tr><td><b>Mở</b></td><td>Mới sinh (AI) hoặc mới thêm, chưa ai duyệt.</td></tr>
     <tr><td><b>Chờ duyệt</b></td><td>Cấp 1 đã duyệt (hoặc Cấp 1 thêm lẻ), chờ Cấp 2.</td></tr>
     <tr><td><b>Đã duyệt</b></td><td>Cấp 2 đã duyệt. Chỉ FAQ này mới được dùng để trả lời.</td></tr>
-    <tr><td><b>Huỷ</b></td><td>Bị huỷ kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
+    <tr><td><b>Huỷ</b></td><td>Một người huỷ, kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
     <tr><td><b>Đã gỡ</b></td><td>Rút khỏi tra cứu (gỡ lẻ mã <code>GO_LE</code>, hoặc do văn bản bị gỡ / hết hiệu lực / bị thay / tải lại file). Trạng thái cuối, không khôi phục, giữ lịch sử.</td></tr>
+    <tr><td><b>Cổng chặn</b></td><td>Cổng bám văn bản chặn FAQ AI sinh mà không ai huỷ (pháp nhân chưa có chuỗi duyệt, không tìm thấy mục nguồn, hoặc dữ liệu cũ). Hiện kèm lý do của cổng, không tính vào tỷ lệ huỷ, không dùng để trả lời.</td></tr>
   </tbody>
 </table>
+<p><b>Đề xuất huỷ</b> (không phải trạng thái): khi có chuỗi duyệt, FAQ AI sinh mà cổng bám văn bản không chấp nhận vào <b>Mở</b> kèm nhãn "Đề xuất huỷ" và lý do của cổng, chưa dùng để trả lời. Người duyệt quyết: <b>Huỷ</b> (có mã lý do); <b>Sửa</b> — cổng kiểm lại bản sửa, đạt thì nhãn mất; hoặc bước duyệt cuối duyệt (hay sửa) kèm lý do vượt cổng — chỉ cần một lần. Duyệt cả văn bản ở bước cuối để lại các FAQ này cho duyệt từng câu.</p>
 <p>Không có thao tác xoá FAQ hay xoá văn bản. Mọi chuyển trạng thái được ghi nhật ký.</p>
 <p><b>Đang tra cứu.</b> Văn bản vào tra cứu lần đầu khi đủ cả: đang <b>Hiệu lực</b>, xử lý xong, có ít nhất 1 FAQ còn hoạt động và <b>mọi</b> FAQ còn hoạt động đã <b>Đã duyệt</b> (văn bản thay thế thì Cấp 2 phải xác nhận trước). Đã vào rồi thì huỷ hay gỡ FAQ — kể cả câu cuối — <b>không</b> làm văn bản rời tra cứu. Văn bản chỉ rời tra cứu khi vào trạng thái cuối, hoặc khi ngày hiệu lực bị dời sang tương lai; khi đó mọi FAQ của nó thôi phục vụ cùng lúc.</p>
 

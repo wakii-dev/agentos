@@ -41,8 +41,15 @@ def seed_actor(name: str) -> str:
 
 
 def _pending(conn: Any, tenant_id: str, faq_ids: Sequence[int]) -> list[dict[str, Any]]:
+    """Rows the seed releases. A gate's "Đề xuất huỷ" (#2769) never triggers a seed release
+    and is not "stuck"; the final release always leaves it waiting (``approve_document``
+    holds it back, ``approve`` needs an override). A per-document NON-final step still
+    passes the whole document on, flagged rows included, as for any decision there."""
+    from .faq_gate_proposal import is_proposed_cancel
+
     rows = (faq_store.get_faq(conn, tenant_id, int(i)) for i in faq_ids)
-    return [r for r in rows if r is not None and faq_approval.is_pending(r)]
+    return [r for r in rows if r is not None and faq_approval.is_pending(r)
+            and not is_proposed_cancel(r)]
 
 
 def release_through_chain(conn: Any, tenant_id: str, document_id: int,

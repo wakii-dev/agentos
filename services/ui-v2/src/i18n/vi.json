@@ -8639,6 +8639,10 @@
     "defaultMessage": "FAQ Đã duyệt",
     "description": "Ô số liệu"
   },
+  "kb.doc-detail-stats.blocked": {
+    "defaultMessage": "{n} FAQ bị cổng bám văn bản chặn — không ai huỷ, không tính vào tỷ lệ huỷ.",
+    "description": "Số FAQ Cổng chặn (#2769)"
+  },
   "kb.doc-detail-stats.cap1": {
     "defaultMessage": "Huỷ bởi Cấp 1",
     "description": "Ô số liệu"
@@ -9999,6 +10003,22 @@
     "defaultMessage": "Huỷ {code}",
     "description": "Tiêu đề hộp thoại huỷ; {code} = mã FAQ"
   },
+  "kb.faq-cancel-proposal.blocked": {
+    "defaultMessage": "Cổng chặn",
+    "description": "Badge: cổng chặn FAQ AI sinh, không ai huỷ"
+  },
+  "kb.faq-cancel-proposal.blocked-hint": {
+    "defaultMessage": "Cổng bám văn bản đã chặn FAQ AI sinh này: {reason}. Không ai huỷ; FAQ không được dùng để trả lời.",
+    "description": "Giải thích Cổng chặn; {reason} = lý do của cổng"
+  },
+  "kb.faq-cancel-proposal.hint": {
+    "defaultMessage": "Cổng bám văn bản đề xuất huỷ: {reason}. Chưa dùng để trả lời. Huỷ nếu FAQ sai; sửa thì cổng kiểm lại bản sửa; nếu FAQ đúng, bước duyệt cuối duyệt kèm lý do vượt cổng.",
+    "description": "Giải thích đề xuất huỷ; {reason} = lý do của cổng"
+  },
+  "kb.faq-cancel-proposal.proposed": {
+    "defaultMessage": "Đề xuất huỷ",
+    "description": "Badge: cổng đề xuất huỷ FAQ, chờ HR quyết"
+  },
   "kb.faq-compare-view.answer": {
     "defaultMessage": "Câu trả lời",
     "description": "Nhãn cột câu trả lời"
@@ -10226,6 +10246,10 @@
   "kb.faq-filters.overridden": {
     "defaultMessage": "Đã vượt cổng",
     "description": "Ô chọn: FAQ đã vượt cổng"
+  },
+  "kb.faq-filters.proposed-cancel": {
+    "defaultMessage": "Đề xuất huỷ",
+    "description": "Ô chọn: FAQ cổng đề xuất huỷ, chờ HR quyết"
   },
   "kb.faq-filters.search-label": {
     "defaultMessage": "Tìm theo mã, câu hỏi hoặc đáp án",
@@ -11043,6 +11067,10 @@
     "defaultMessage": "Không còn câu nào của văn bản này chờ ở bước duyệt đó.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `NOTHING_PENDING`"
   },
+  "kb.faq-labels.error-only-cancel-proposals": {
+    "defaultMessage": "Các FAQ còn chờ của văn bản này đều là đề xuất huỷ của cổng — quyết từng câu: huỷ, hoặc duyệt kèm lý do vượt cổng.",
+    "description": "Câu lỗi khi backend không kèm message_vi, mã `ONLY_CANCEL_PROPOSALS`"
+  },
   "kb.faq-labels.error-override-forbidden": {
     "defaultMessage": "Chỉ người ở bước duyệt cuối được vượt cổng bám văn bản.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `OVERRIDE_FORBIDDEN`"
@@ -11178,6 +11206,10 @@
   "kb.faq-labels.lifecycle-approved": {
     "defaultMessage": "Đã duyệt",
     "description": "Trạng thái FAQ `approved`"
+  },
+  "kb.faq-labels.lifecycle-blocked": {
+    "defaultMessage": "Cổng chặn",
+    "description": "Trạng thái FAQ `blocked`: cổng bám văn bản chặn, không ai huỷ (#2769)"
   },
   "kb.faq-labels.lifecycle-cancelled": {
     "defaultMessage": "Huỷ",

@@ -16,6 +16,7 @@ import { faqSectionLabel } from "@/lib/kbFaqApi";
 import { fmtDateTime, fmtVersion } from "@/lib/format";
 import { Linkify } from "@/components/kb/Linkify";
 import { FaqDupBadge } from "@/components/kb/FaqDupBadge";
+import { FaqCancelProposalBadge } from "@/components/kb/FaqCancelProposalBadge";
 import { FaqRowActions } from "@/components/kb/FaqRowActions";
 import { FaqStateBadge } from "@/components/kb/DocTreeFaqBits";
 import { defineMessages, t } from "@/lib/i18n";
@@ -70,6 +71,7 @@ function Outcome({ row, labels }: { row: KbFaq; labels: FaqRoleLabels }) {
   return (
     <div className="mt-1 flex flex-col gap-1 text-xs">
       <FaqDupBadge row={row} />
+      <FaqCancelProposalBadge row={row} />
       {row.cancel_reason_code && (
         <p className="text-status-err" data-testid={`faq-cancel-${row.id}`}>
           {t(MSG.cancelledBy, { who: cancelByText(row.cancel_by, labels) })}

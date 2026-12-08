@@ -25,9 +25,9 @@ import logging
 import re
 from typing import Any, Sequence
 
-from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_levels,
-               faq_regen, faq_provenance, faq_revise, faq_store, fact_conflict_rules as fcr,
-               section_tree)
+from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_gate_proposal,
+               faq_levels, faq_regen, faq_provenance, faq_revise, faq_store,
+               fact_conflict_rules as fcr, section_tree)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -233,7 +233,8 @@ def _publish_faq(
             section_id=int(section["id"]),
             section_path=str(section.get("section_path") or ""),
             source_content_hash=section.get("content_hash"),
-            embedding=faq_store.embed_question(proposal.question), bump_revision=True)
+            embedding=faq_store.embed_question(proposal.question), bump_revision=True,
+            **faq_gate_proposal.cleared_fields(existing))   # the gate passes it now
     faq_store.write_applicability(conn, tenant_id, faq_id, scope_ids)
     faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
                        decision=(gate.DECISION_PUBLISHED if stage_id is None
@@ -248,32 +249,16 @@ def _publish_faq(
 def _reject_faq(
     conn: Any, tenant_id: str, doc: dict[str, Any], proposal: Any,
     outcome: gate.GateOutcome, existing: dict[str, Any] | None, section_path: str,
-    *, actor: str, version: str,
+    *, actor: str, version: str, section: dict[str, Any] | None = None,
+    scope_ids: Sequence[int] = (),
 ) -> int:
-    """Quarantine a failed proposal as ``rejected`` (visible to KB admins, R-24).
-
-    Written WITHOUT an embedding so it can never be served even if its status were flipped
-    by mistake — ``find_faq`` requires ``embedding IS NOT NULL``."""
-    answer = faq_store.answer_from_spans(proposal.answer_spans)
-    if existing is not None and existing["origin"] == "generated":
-        faq_id = int(existing["id"])
-        faq_store.add_revision(conn, tenant_id, faq_id, note=f"reject: {outcome.reason}",
-                               edited_by=actor)
-        faq_store.update_faq(conn, tenant_id, faq_id, status="rejected",
-                             reject_reason=f"{outcome.reason}: {outcome.detail}"[:500],
-                             embedding=None, bump_revision=True)
-    else:
-        faq_id = faq_provenance.insert_generated(
-            conn, tenant_id, proposal, question=proposal.question, answer=answer,
-            answer_spans=proposal.answer_spans, paraphrases=proposal.paraphrases,
-            document_id=int(doc["id"]), section_path=section_path, origin="generated",
-            status="rejected", reject_reason=f"{outcome.reason}: {outcome.detail}"[:500])
-    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=gate.DECISION_REJECTED, subject_id=faq_id,
-                       document_id=int(doc["id"]), section_path=section_path,
-                       reason_code=outcome.reason, detail=outcome.detail,
-                       gate_version=version, actor=actor)
-    return faq_id
+    """A proposal the gate refused. Under a chain it is a PROPOSAL to cancel that HR
+    decides (Mở + "Đề xuất huỷ", #2769), never a "Huỷ" nobody made; without a chain it is
+    quarantined as ``rejected``. One writer: :func:`faq_gate_proposal.write_refused`."""
+    return faq_gate_proposal.write_refused(conn, tenant_id, doc, proposal, outcome,
+                                           existing, section_path, actor=actor,
+                                           version=version, section=section,
+                                           scope_ids=scope_ids)
 
 
 def _gate_one_faq(
@@ -322,7 +307,7 @@ def _gate_one_faq(
     if not outcome.ok:
         report.rejected_faq_ids.append(_reject_faq(
             conn, tenant_id, doc, proposal, outcome, existing, section_path,
-            actor=actor, version=version))
+            actor=actor, version=version, section=section, scope_ids=scope_ids))
         return
 
     answer = faq_store.answer_from_spans(proposal.answer_spans)
@@ -348,7 +333,7 @@ def _gate_one_faq(
             "mâu thuẫn với FAQ đang xuất bản cùng phạm vi")
         report.rejected_faq_ids.append(_reject_faq(
             conn, tenant_id, doc, proposal, conflict_outcome, existing, section_path,
-            actor=actor, version=version))
+            actor=actor, version=version, section=section, scope_ids=scope_ids))
         return
 
     # An unchanged answer leaves the row ALONE. "Unchanged" now also covers a row still

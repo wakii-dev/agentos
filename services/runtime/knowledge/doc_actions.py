@@ -46,7 +46,7 @@ DOC_ACTIONS: tuple[str, ...] = (
     "dates", "remove", "reupload", "replacement_confirm", "replacement_reject",
     "ocr_approve", "ocr_reject", "ocr_edit", "add_faq",
 )
-#: ``faq_counts`` keys: the five review states + served + total (+ ``unresolved``: in
+#: ``faq_counts`` keys: the review states (``blocked`` = the gate's, #2769) + served + total (+ ``unresolved``: in
 #: flight under a chain that cannot be resolved — STAGE_AMBIGUOUS, shown, never guessed).
 FAQ_COUNT_KEYS: tuple[str, ...] = (*REVIEW_STATES, "unresolved", "served", "total")
 CODE_DOCUMENT_NOT_ELIGIBLE = "DOCUMENT_NOT_ELIGIBLE"
@@ -77,11 +77,11 @@ def _counts_sql() -> str:
 
     return f"""
 SELECT f.source_document_id AS document_id, f.status, f.approval_stage_id,
-       count(*) AS n,
+       f.cancel_reason_code, count(*) AS n,
        count(*) FILTER (WHERE f.status = 'published' AND {document_serving('d')}) AS served
   FROM kb_faq f JOIN kb_document d ON d.id = f.source_document_id
  WHERE f.tenant_id = %(t)s AND f.source_document_id = ANY(%(ids)s::bigint[])
- GROUP BY 1, 2, 3
+ GROUP BY 1, 2, 3, 4
 """
 
 
@@ -196,8 +196,8 @@ def _chain_of(conn: Any, tenant_id: str, category_id: Any) -> tuple | None:
 
 
 def faq_counts(conn: Any, tenant_id: str, docs: dict[int, dict[str, Any]]) -> dict[int, dict]:
-    """``{document_id: {open, pending, approved, cancelled, removed, unresolved, served,
-    total}}`` for every id of ``docs`` (rows carrying ``category_id``) — ONE query."""
+    """``{document_id: {open, pending, approved, cancelled, removed, blocked, unresolved,
+    served, total}}`` for every id of ``docs`` (rows carrying ``category_id``) — ONE query."""
     out = {i: dict.fromkeys(FAQ_COUNT_KEYS, 0) for i in docs}
     if not docs:
         return out
@@ -210,8 +210,8 @@ def faq_counts(conn: Any, tenant_id: str, docs: dict[int, dict[str, Any]]) -> di
         cat = docs[doc_id].get("category_id")
         if cat not in chains:
             chains[cat] = _chain_of(conn, tenant_id, cat)
-        state = review_state({"status": g["status"], "approval_stage_id":
-                              g["approval_stage_id"]}, chains[cat])
+        state = review_state({"status": g["status"], "approval_stage_id": g["approval_stage_id"],
+                              "cancel_reason_code": g["cancel_reason_code"]}, chains[cat])
         bucket = out[doc_id]
         bucket[state or "unresolved"] += int(g["n"])
         bucket["served"] += int(g["served"])

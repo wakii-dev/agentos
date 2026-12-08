@@ -91,6 +91,7 @@ export const ERROR_CODE_MSG = defineMessages({
   NOT_IN_CHAIN: { id: "kb.faq-labels.error-not-in-chain", defaultMessage: "FAQ này không còn chờ ở bước duyệt nào (đã phát hành hoặc đã từ chối).", description: "Câu lỗi khi backend không kèm message_vi, mã `NOT_IN_CHAIN`" },
   WRONG_GRANULARITY: { id: "kb.faq-labels.error-wrong-granularity", defaultMessage: "Bước duyệt này không nhận thao tác đó — kiểm lại duyệt từng câu hay theo văn bản.", description: "Câu lỗi khi backend không kèm message_vi, mã `WRONG_GRANULARITY`" },
   NOTHING_PENDING: { id: "kb.faq-labels.error-nothing-pending", defaultMessage: "Không còn câu nào của văn bản này chờ ở bước duyệt đó.", description: "Câu lỗi khi backend không kèm message_vi, mã `NOTHING_PENDING`" },
+  ONLY_CANCEL_PROPOSALS: { id: "kb.faq-labels.error-only-cancel-proposals", defaultMessage: "Các FAQ còn chờ của văn bản này đều là đề xuất huỷ của cổng — quyết từng câu: huỷ, hoặc duyệt kèm lý do vượt cổng.", description: "Câu lỗi khi backend không kèm message_vi, mã `ONLY_CANCEL_PROPOSALS`" },
   STAGE_NOT_FOUND: { id: "kb.faq-labels.error-stage-not-found", defaultMessage: "Không có bước duyệt này đang hoạt động.", description: "Câu lỗi khi backend không kèm message_vi, mã `STAGE_NOT_FOUND`" },
   ALREADY_PUBLISHED: { id: "kb.faq-labels.error-already-published", defaultMessage: "FAQ đang được dùng để trả lời — hãy gỡ hoặc yêu cầu chỉnh sửa trước.", description: "Câu lỗi khi backend không kèm message_vi, mã `ALREADY_PUBLISHED`" },
   NO_CHAIN: { id: "kb.faq-labels.error-no-chain", defaultMessage: "Pháp nhân chưa cấu hình chuỗi phê duyệt FAQ.", description: "Câu lỗi khi backend không kèm message_vi, mã `NO_CHAIN`" },
@@ -175,6 +176,7 @@ export const FAQ_LIFECYCLE_MSG = defineMessages({
   approved: { id: "kb.faq-labels.lifecycle-approved", defaultMessage: "Đã duyệt", description: "Trạng thái FAQ `approved`" },
   cancelled: { id: "kb.faq-labels.lifecycle-cancelled", defaultMessage: "Huỷ", description: "Trạng thái FAQ `cancelled`" },
   removed: { id: "kb.faq-labels.lifecycle-removed", defaultMessage: "Đã gỡ", description: "Trạng thái FAQ `removed`" },
+  blocked: { id: "kb.faq-labels.lifecycle-blocked", defaultMessage: "Cổng chặn", description: "Trạng thái FAQ `blocked`: cổng bám văn bản chặn, không ai huỷ (#2769)" },
 });
 export const KB_LEVEL_MSG = defineMessages({
   author: { id: "kb.faq-labels.level-author", defaultMessage: "Nhân viên soạn (Cấp 1)", description: "Cấp trong phòng ban: author" },

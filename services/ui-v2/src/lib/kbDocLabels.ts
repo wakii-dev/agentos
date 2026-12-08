@@ -153,6 +153,8 @@ export interface DocFaqStats {
   /** Huỷ nhưng server không trả cấp (dữ liệu cũ) — vẫn đếm, không gán bừa cấp. */
   cancelledOther: number;
   removed: number;
+  /** #2769 — Cổng chặn: không ai huỷ, nên không tính vào tỷ lệ huỷ. */
+  blocked: number;
   /** FAQ thêm lẻ (`origin_kind` MANUAL_AUTHOR / MANUAL_LEAD). */
   manual: number;
   /** Huỷ / (Đã duyệt + Huỷ), làm tròn %; `null` khi chưa có quyết định. */
@@ -163,7 +165,7 @@ export interface DocFaqStats {
 export function docFaqStats(rows: KbFaq[]): DocFaqStats {
   const s: DocFaqStats = {
     open: 0, pending: 0, approved: 0, cancelledCap1: 0, cancelledCap2: 0, cancelledOther: 0,
-    removed: 0, manual: 0, cancelRate: null,
+    removed: 0, blocked: 0, manual: 0, cancelRate: null,
   };
   for (const r of rows) {
     const st = r.review_state;
@@ -171,6 +173,7 @@ export function docFaqStats(rows: KbFaq[]): DocFaqStats {
     else if (st === "pending") s.pending += 1;
     else if (st === "approved") s.approved += 1;
     else if (st === "removed") s.removed += 1;
+    else if (st === "blocked") s.blocked += 1;
     else if (st === "cancelled") {
       if (r.cancel_level === "CAP_1") s.cancelledCap1 += 1;
       else if (r.cancel_level === "CAP_2") s.cancelledCap2 += 1;
