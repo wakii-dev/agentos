@@ -5,6 +5,8 @@
  *  - **link bản gốc ngoài** (AD-2) — chỗ gắn URL QMS khi có, backend buộc `http(s)://`;
  *  - **Quyền xem** (#2737 R-8) — chọn nhóm / vai trò từ danh bạ; chỉ gửi khi KHÁC giá trị
  *    ban đầu (so không phụ thuộc thứ tự), 422 `fields.audience` hiện ngay dưới khối này.
+ *    #2751: văn bản chưa có dòng quyền xem nào (`[]` ⇒ không ai đọc được) hiện đúng là
+ *    "Chưa ai được xem" và CHẶN lưu tới khi người dùng chọn — không tự đổi thành "Tất cả".
  *
  * Gửi đúng những field người dùng đổi, dùng `clear_*` cho "bỏ giá trị" — JSON không
  * phân biệt "không gửi" với "set null", nên không có cờ đó thì không bỏ được danh
@@ -18,12 +20,14 @@ import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbAudienceEntry, KbDocument } from "@/lib/kbTypes";
 import type { KbCategory, KbDocumentPatch } from "@/lib/kbDocTypes";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
-import { AUDIENCE_ALL, AudienceEditor } from "@/components/kb/AudienceEditor";
+import { AudienceEditor, audienceMode } from "@/components/kb/AudienceEditor";
+import { DLM } from "@/lib/kbDocLabels.messages";
 import { defineMessages, t } from "@/lib/i18n";
 
-/** Dạng chuẩn để so hai quyền xem: rỗng / có `all` ⇒ "all"; còn lại sắp theo kind:value. */
+/** Dạng chuẩn để so hai quyền xem: rỗng ⇒ "none"; có `all` ⇒ "all"; còn lại sắp theo kind:value. */
 function audienceSig(rows: KbAudienceEntry[]): string {
-  if (rows.length === 0 || rows.some((r) => r.kind === "all")) return "all";
+  const mode = audienceMode(rows);
+  if (mode !== "limited") return mode;
   return rows.map((r) => `${r.kind}:${r.value ?? ""}`).sort().join("|");
 }
 
@@ -51,7 +55,8 @@ export function DocumentMetaForm({
   const [categoryId, setCategoryId] = useState(doc.category_id ? String(doc.category_id) : "");
   const [allowDownload, setAllowDownload] = useState(!!doc.allow_download);
   const [externalUrl, setExternalUrl] = useState(doc.external_url ?? "");
-  const initialAudience = doc.audience ?? AUDIENCE_ALL;
+  // Thiếu `audience` = không có dòng nào ⇒ không ai đọc được (cùng nghĩa với backend), không phải "Tất cả".
+  const initialAudience = doc.audience ?? [];
   const initialSig = audienceSig(initialAudience);
   const [audience, setAudience] = useState<KbAudienceEntry[]>(initialAudience);
   const [audienceError, setAudienceError] = useState("");
@@ -63,7 +68,7 @@ export function DocumentMetaForm({
     setCategoryId(doc.category_id ? String(doc.category_id) : "");
     setAllowDownload(!!doc.allow_download);
     setExternalUrl(doc.external_url ?? "");
-    setAudience(doc.audience ?? AUDIENCE_ALL);
+    setAudience(doc.audience ?? []);
     setSaved(false);
     setError("");
     setAudienceError("");
@@ -109,8 +114,14 @@ export function DocumentMetaForm({
       setError(t(MSG.urlFormat));
       return;
     }
+    // Chưa có dòng quyền xem nào ⇒ người dùng phải chọn trước khi lưu (#2751), không gửi ngầm `[]`
+    // hay tự đổi thành "Tất cả".
+    if (audienceMode(audience) === "none") {
+      setAudienceError(t(DLM.needAudience));
+      return;
+    }
     // Dòng giới hạn chưa chọn gì ⇒ server sẽ 422; chặn sớm cho đỡ một vòng.
-    const incomplete = audienceSig(audience) !== "all" && audience.some((r) => !r.value);
+    const incomplete = audienceMode(audience) === "limited" && audience.some((r) => !r.value);
     if (incomplete) {
       setAudienceError(t(MSG.audienceIncomplete));
       return;

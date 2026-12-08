@@ -7071,6 +7071,10 @@
     "defaultMessage": "Không có mục nào khớp",
     "description": "Danh sách lọc rỗng"
   },
+  "kb.audience-editor.none": {
+    "defaultMessage": "Chưa ai được xem: văn bản này chưa có dòng quyền xem nào nên hiện không ai đọc được. Chọn “Tất cả trong tenant” hoặc giới hạn theo nhóm / vai trò.",
+    "description": "Cảnh báo khi quyền xem rỗng (không ai đọc được)"
+  },
   "kb.audience-editor.remove-aria": {
     "defaultMessage": "Xóa dòng quyền xem {n}",
     "description": "aria-label"
