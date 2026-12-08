@@ -25,8 +25,8 @@ import logging
 import re
 from typing import Any, Sequence
 
-from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_regen,
-               faq_provenance, faq_revise, faq_store, fact_conflict_rules as fcr,
+from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_levels,
+               faq_regen, faq_provenance, faq_revise, faq_store, fact_conflict_rules as fcr,
                section_tree)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
@@ -287,8 +287,8 @@ def _gate_one_faq(
     # dedupe, conflict detection and the written row all see the SAME text. Cleaning at write
     # time only would make dedupe compare an uncleaned candidate against a cleaned row and
     # republish on every run. Cleaning cuts a prefix/suffix only, so condition 1 (R-24) holds.
-    proposal = faq_clean.clean_proposal(proposal)
-    section = sections.get(int(proposal.section_ord))
+    section = sections.get(int(proposal.section_ord))  # #2789: one row ⇒ every level
+    proposal = faq_levels.complete(faq_clean.clean_proposal(proposal), section and section["text"])
     if section is None:
         outcome = gate.GateOutcome(False, gate.REASON_SECTION_MISSING,
                                    f"không tìm thấy mục ord={proposal.section_ord}")

@@ -16,7 +16,7 @@ import logging
 from typing import Any, Sequence
 
 from services.runtime.ai import kb_citation_compact as compact
-from services.runtime.knowledge import faq_approval, faq_gate as gate
+from services.runtime.knowledge import faq_approval, faq_gate as gate, faq_levels
 from services.runtime.knowledge import department_access as access
 from services.runtime.knowledge import faq_lifecycle, faq_provenance, faq_store, kb_events
 from services.runtime.knowledge import section_tree
@@ -127,6 +127,10 @@ def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
         # R-5: the coordinate-free label of the RESOLVED path (same rule as the chip).
         "source_section_label": compact.section_label(str(resolved_path)),
         "source_section_text": text,
+        # #2789: "đủ các mức theo bảng nguồn" / a note for HR — the publish path's own rule.
+        "answer_levels": faq_levels.review_state(
+            str(row.get("question") or ""),
+            [s for s in row.get("answer_spans") or [] if isinstance(s, str)], text),
         "unhelpful_in_window": faq_lifecycle.unhelpful_in_window(
             conn, tenant_id, faq_id, window),
         "retract_threshold": threshold,

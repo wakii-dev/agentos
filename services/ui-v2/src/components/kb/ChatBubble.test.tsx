@@ -92,3 +92,23 @@ describe("ChatBubble — lượt tạm dừng (v2 R-41, OQ-20 / TD-2169)", () =>
     expect(screen.queryAllByRole("button").length).toBeGreaterThan(0);
   });
 });
+
+describe("ChatBubble — đáp án chép đủ các mức theo bảng nguồn (#2789)", () => {
+  it("dòng | … | nguyên văn ⇒ <table> có tiêu đề cột, chữ khác giữ nguyên", () => {
+    render(wrap(
+      <ChatBubble role="assistant" verdict="answered"
+        text={"Mức hỗ trợ:\n| Đối tượng | Mức hỗ trợ |\n|---|---|\n| CBQL | 5 triệu đồng |\n| CBNV | 2 triệu đồng |"} />,
+    ));
+    const table = screen.getByRole("table");
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Đối tượng", "Mức hỗ trợ"]);
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "5 triệu đồng" })).toBeTruthy();
+    expect(screen.getByText("Mức hỗ trợ:")).toBeTruthy();
+    expect(screen.queryByText(/---/)).toBeNull();
+  });
+
+  it("đối chứng: câu trả lời không có bảng ⇒ không có <table>", () => {
+    render(wrap(<ChatBubble role="assistant" verdict="answered" text={REPLY} />));
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
