@@ -23785,7 +23785,7 @@
   },
   "work.cowork.error.link-rejected": {
     "defaultMessage": "Link tải không nằm trong danh sách cho phép nên đã bị chặn — liên hệ quản trị.",
-    "description": "Lỗi 502 cowork_release_link_rejected, hoặc link có scheme lạ"
+    "description": "Lỗi 503 cowork_release_link_rejected, hoặc link có scheme lạ"
   },
   "work.cowork.error.not-configured": {
     "defaultMessage": "Môi trường này chưa cấu hình nguồn phát hành RAI Cowork — liên hệ quản trị.",
@@ -23793,7 +23793,7 @@
   },
   "work.cowork.error.source-failed": {
     "defaultMessage": "Chưa đọc được thông tin bản phát hành lúc này — thử lại sau ít phút.",
-    "description": "Lỗi 502 cowork_release_source_failed (nguồn phát hành không trả lời / trả sai)"
+    "description": "Lỗi 503 cowork_release_source_failed (nguồn phát hành không trả lời / trả sai)"
   },
   "work.cowork.error.version-not-latest": {
     "defaultMessage": "Vừa có bản mới hơn — thông tin bản đã được tải lại, bấm tải lần nữa.",

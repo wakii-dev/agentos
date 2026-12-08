@@ -168,14 +168,14 @@
           <li>Đòi quyền <code>devices.link</code>.</li>
           <li>Gọi qua <code>http_gateway</code> (timeout, retry có jitter, metric).</li>
           <li>Thiếu cấu hình ⇒ 503 <code>cowork_release_not_configured</code>.</li>
-          <li>App Center không tới được hoặc trả sai shape ⇒ 502 <code>cowork_release_source_failed</code>. Không bao giờ trả số cũ một cách âm thầm.</li>
+          <li>App Center không tới được hoặc trả sai shape ⇒ 503 <code>cowork_release_source_failed</code>. Không bao giờ trả số cũ một cách âm thầm.</li>
         </ul>
       </td><td><span class="pill p1">Must</span></td></tr>
       <tr id="R-5"><td>R-5</td><td>Link tải được lấy lúc người dùng bấm, không cache, có kiểm tra host.</td><td>
         <ul>
           <li><code>GET /cowork/releases/{version_id}/download-link?platform=…</code> trả <code>{url}</code>.</li>
           <li>Chỉ chấp nhận <code>https</code> tới host trong allowlist cấu hình. Riêng iOS là <code>itms-services://</code> có tham số <code>url=https://&lt;host trong allowlist&gt;</code>.</li>
-          <li>Host lạ ⇒ 502 <code>cowork_release_link_rejected</code>.</li>
+          <li>Host lạ ⇒ 503 <code>cowork_release_link_rejected</code>.</li>
           <li>Link không vào log hay metric label.</li>
         </ul>
       </td><td><span class="pill p1">Must</span></td></tr>
@@ -273,13 +273,13 @@
   200 {"platform":"macos","version_id":"3a25…","version":"1.0.3","version_code":9,
        "release_notes":"…","is_force":false,"show_popup":false,"update_available":true}
   200 {"platform":"windows","version_id":null,…,"update_available":false}  # App Center chưa có bản nào
-  400 cowork_release_bad_platform · 503 cowork_release_not_configured · 502 cowork_release_source_failed
+  400 cowork_release_bad_platform · 503 cowork_release_not_configured · 503 cowork_release_source_failed
 
 GET /cowork/releases/{version_id}/download-link?platform=macos
   auth: require_permission(DEVICES_LINK)
   200 {"url":"https://download.frt.vn/…"}           # iOS: "itms-services://?action=download-manifest&amp;url=https://…"
   409 cowork_release_version_not_latest              # version_id không phải bản mới nhất của AppId/OsId này (AD-6)
-  502 cowork_release_link_rejected                   # host ngoài allowlist / scheme lạ
+  503 cowork_release_link_rejected                   # host ngoài allowlist / scheme lạ
   Cache-Control: no-store</pre>
     <p><b><code>update_available</code></b> tính ở core, deterministic:</p>
     <ul>
@@ -368,6 +368,7 @@ GET /cowork/releases/{version_id}/download-link?platform=macos
       <li><b>AD-2 (2026-12-07): R-1 phần lớn đã xong ở #2462.</b> <code>cowork-appcenter.sh</code> đã nhận <code>windows</code>, job Windows ci/prod đã có App Center (MR của #2462). T-4 chỉ còn kiểm lại bằng test; phần zip macOS lấy version từ <code>tauri.conf.json</code> đi cùng T-7.</li>
       <li><b>AD-4 (2026-12-07, T-1):</b> cấu hình App Center đặt ở module riêng <code>services/api/cowork_appcenter_config.py</code> (khớp allowlist <code>*config.py</code>) và router mount ở <code>_app_bootstrap.py</code>, vì <code>app.py</code> (500) và <code>config_integrations.py</code> (499) đã chạm trần dòng, còn <code>config_infra.py</code> phải giữ ≤ 400 dòng cho package 4A (<code>test_config_owner_split_4p</code>, bắt ở be-tests-mr pipeline 70481). Cache <code>latest</code> theo (AppId, OsId, version gửi, code gửi), vì App Center tính <code>isLatest</code> theo version client gửi. Thêm <code>400 cowork_release_bad_version_id</code> khi <code>version_id</code> không phải UUID (kiểm trước khi gọi ra).</li>
       <li><b>AD-5 (2026-12-07, T-3):</b> app kiểm lại trong vòng một phút sau khi đăng nhập nếu lần trước chưa có phiên. Build code đọc <code>COWORK_BUILD_CODE</code> → <code>TAURI_COWORK_BUILD_CODE</code> → <code>BUILD_NUMBER</code>; job iOS/Android export <code>TAURI_COWORK_BUILD_CODE</code>. <code>cowork-release.sh</code> bỏ kiểm "tauri-plugin-updater trong Cargo.toml" (các kiểm feed khác giữ theo AD-1).</li>
+      <li><b>AD-7 (2026-12-08):</b> lỗi nguồn App Center và link bị chặn trả <b>503</b> thay vì 502. Trên <code>ci-agentos.frt.vn</code>, lớp proxy phía trước thay thân phản hồi 502 bằng trang HTML lỗi của nó, nên Portal và app mất mã lỗi; 503 đi qua nguyên vẹn (đã thấy với <code>cowork_release_not_configured</code>).</li>
       <li><b>AD-3 (2026-12-07): thêm Android.</b> Cấu hình OsId và endpoint nhận <code>platform=android</code> (OsId <code>3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6</code>), vì job Android đã đăng App Center (#2748).</li>
       <li><b>AD-6 (2026-12-07, review Pass 3): link chỉ cho bản mới nhất.</b> <code>link/dowload/{id}</code> của App Center chỉ nhận id, không auth, không gắn AppId, nên route R-5 phải kiểm <code>version_id</code> đúng là bản mới nhất của AppId/OsId môi trường này (đọc <code>version/latest</code>, cache 60 giây) trước khi gọi; lệch hoặc chưa có bản ⇒ <b>409 <code>cowork_release_version_not_latest</code></b>. Không kiểm thì mọi người có <code>devices.link</code> lấy được link ký sẵn của bản bất kỳ app nào trên App Center qua core. Portal gặp 409 thì đọc lại bản mới nhất; app Cowork kiểm lại ngay để banner/lớp chặn nêu bản mới. iOS: core kiểm cùng hình dạng <code>itms-services</code> như host (không host, không path, không fragment, đúng <code>action</code> + <code>url</code>).</li>
     </ul>
@@ -421,7 +422,7 @@ GET /cowork/releases/{version_id}/download-link?platform=macos
         <ul>
           <li>Pytest trên EKS (<code>scripts/test-eks.sh services/tests -k cowork_releases</code>).</li>
           <li>Qua ingress: <code>/api/cowork/releases/latest?platform=ios</code> không token ⇒ 401; có token ⇒ 200 với version 1.0.2 code 8 (khớp bản đã đăng 2026-12-04).</li>
-          <li>Host link lạ ⇒ 502.</li>
+          <li>Host link lạ ⇒ 503.</li>
           <li>Metric <code>agentos_cowork_appcenter_requests_total</code> tăng.</li>
         </ul>
       </li>
