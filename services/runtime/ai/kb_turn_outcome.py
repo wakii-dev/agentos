@@ -148,11 +148,11 @@ def park_verification(turn: Any, *, reason: str, offences: Any = (),
 REASON_CALC_NOT_COMPUTED = "calc_not_computed"
 
 
-def park_calc_gap(turn: Any, *, stage: str, said: bool = True) -> str:
+def park_calc_gap(turn: Any, *, stage: str, said: bool = True, detail: str = "") -> str:
     """Count the missing total; when it was SAID to the employee (``said``), also
-    park :data:`REASON_CALC_NOT_COMPUTED` for :func:`recording`. A question that
-    only looks like a calculation (``said=False``) is counted and nothing else —
-    its turn is a plain ``answered``."""
+    park :data:`REASON_CALC_NOT_COMPUTED` (+ ``:detail``, #2884) for :func:`recording`.
+    A question that only looks like a calculation (``said=False``) is counted and
+    nothing else — its turn is a plain ``answered``."""
     from services.runtime.knowledge.metrics_extra import KB_CALC_NOT_COMPUTED
 
     try:
@@ -161,8 +161,9 @@ def park_calc_gap(turn: Any, *, stage: str, said: bool = True) -> str:
         logger.debug("kb calc gap metric emit failed", exc_info=True)
     if not said:
         return ""
-    setattr(turn, _VERIFY_ATTR, REASON_CALC_NOT_COMPUTED)
-    return REASON_CALC_NOT_COMPUTED
+    note = f"{REASON_CALC_NOT_COMPUTED}:{detail}" if detail else REASON_CALC_NOT_COMPUTED
+    setattr(turn, _VERIFY_ATTR, note[:VERIFY_NOTE_CHARS])
+    return note[:VERIFY_NOTE_CHARS]
 
 
 #: #2867/#2871 — an ANSWERED turn where a computed total was WITHHELD because its

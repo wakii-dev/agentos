@@ -313,6 +313,7 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     # Whole-answer verifier (cross-sentence) runs at the end as today — and gives
     # the authoritative cited ids for the citations list + cache write.
     result = verify_answer(answer, hits, question=question, tool_numbers=tool_numbers)
+    derived = 0   # #2884: sentences of a computed tail the salvage cut ⇒ say the gap
     if not result.ok:
         # R-7: one unprovable claim must not discard an answer whose OTHER
         # sentences are each proven (E-17: 10 of 17 verify_failed turns; wave 3:
@@ -343,6 +344,15 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
         logger.info("kb turn %s: pruned answer, dropped %d sentence(s) (%s)",
                     turn.turn_id, len(rescue.dropped), rescue.outcome)
         answer, result = rescue.text, rescue.result
+        derived = len(rescue.dropped) if rescue.derived else 0
+        # G6/#2884: text that changed after a prune is guarded before it can ship.
+        body = kb_display.display_body(answer, coord_labels=coord_labels)
+        seen = emitted_display if body.startswith(emitted_display) else ""
+        if not mock and body[len(seen):].strip() and check_output(
+                question, body[len(seen):], conn=turn.conn, surface=SURFACE_KB_CHAT,
+                tenant_id=turn.tenant_id, turn_id=turn.turn_id, shown=seen).action != "allow":
+            logger.warning("kb turn %s: output guard blocked a pruned body", turn.turn_id)
+            return cache_mod.ComposeOutcome(cache_mod.GUARD_BLOCKED)
     # R-10: the frame is CODE's to write, not the model's. When this thread is
     # getting an opener and the model wrote its own frame-shaped line in front of
     # the answer, the reply would greet twice (the dialog gate's
@@ -378,7 +388,8 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     # ships, the R-10 gap line + reason ``calc_not_computed`` (never silent).
     # #2878: the block is judged IN the answer it is appended to (``shown``) — alone,
     # a bare arithmetic block reads to the guard model as noise and is false-blocked.
-    calc = calc_mod.calc_part(turn, hits, cited_ids=result.cited_ids, question=question)
+    calc = calc_mod.calc_part(turn, hits, cited_ids=result.cited_ids, question=question,
+                              derived=bool(derived))
     if calc.block is not None and not mock and check_output(
             question, calc.block, conn=turn.conn, surface=SURFACE_KB_CHAT,
             tenant_id=turn.tenant_id, turn_id=turn.turn_id,
@@ -387,12 +398,15 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
         logger.warning("kb turn %s: output guard held the calculation block", turn.turn_id)
         calc = calc_mod.CalcPart(gap=True)
         turn_outcome.park_calc_gap(turn, stage=calc_mod.STAGE_BLOCK_GUARDED)
-    elif calc.gap or calc.suspected:
+    elif (calc.gap or calc.suspected) and not derived:
         turn_outcome.park_calc_gap(turn, said=calc.gap, stage=(
             calc_mod.STAGE_NO_TOTAL if calc.gap else calc_mod.STAGE_INTENT_ONLY))
     if calc.doubts:        # #2871: a formula left in doubt is withheld; the row says why
         turn_outcome.park_calc_doubt(turn, calc.doubts)
     turn_outcome.park_calc_withheld(turn, calc.withheld)
+    if derived:  # #2884: parked last, so the row names the cut tail in any case
+        turn_outcome.park_calc_gap(turn, said=calc.gap, stage=calc_mod.STAGE_DERIVED_CUT,
+                                   detail=f"{salvage.OUTCOME_PRUNED_DERIVED};cut={derived}")
     if calc.block is not None:
         yield _delta("\n\n" + calc.block)
     # R-10: a PARTIAL answer says plainly what the passages do not cover — persona
