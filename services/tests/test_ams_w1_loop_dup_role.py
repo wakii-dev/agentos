@@ -132,7 +132,8 @@ def test_generic_words_weigh_low_and_combos_need_no_adjacency():
     name anywhere in the text is a strong SR-10.1 combo."""
     rules = _rules()
     low = {r["all_of"][0] for r in rules if r["weight"] == 0.25}
-    assert {"(?i)space", "(?i)project", "(?i)role", r"(?i)\bPO\b", "(?i)shop"} <= low
+    # #2803: «shop» only as a whole word, so «FPTShop» / «fptshop.com.vn» no longer score SR-17.1
+    assert {"(?i)space", "(?i)project", "(?i)role", r"(?i)\bPO\b", "(?i)(?<![a-z0-9])shop"} <= low
     for text in ("Phân quyền user vào user vào conflu", "Phân quyền user vào jira",
                  "Phân quyền JIRA cho user 42113"):
         assert _route(text)["use_case"] == "SR-10.1", text

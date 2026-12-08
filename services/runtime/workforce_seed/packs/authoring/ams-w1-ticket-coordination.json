@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2803 (FADS-53247 / 53248 / 53257, spec ams-inc-02-3-aegis AD-33): W1-01 1.102.0 — ams_use_case_keywords 1.38.0 + ams_use_case_fields 1.44.0 ở finished pack (hết hoà «mơ hồ», từ khoá UI chung, INC-02.3 monitor_only). Overlay chỉ nâng version.",
     "#2805 (2026-12-08, vận hành VADS-35171): W1-01 1.101.1 — chỉ đổi câu `ask` của dòng INC-11.1 / media ở finished pack (ams_required_fields 1.15.1); overlay chỉ nâng version.",
     "#2793 (2026-12-08, góp ý AMS VADS-35208): ams_required_fields 1.15.0 — câu hỏi lại ảnh của SR-18.1 hỏi đúng «ảnh chụp màn hình mã khách trên RSA và mã TCQG» thay câu chung. W1-01 1.101.0 chỉ để đọc bảng mới.",
     "#2774 (2026-12-07, góp ý vận hành TADS-68366): W1-02 1.61.0 — comment Jira không còn dòng «Kết luận không cần chuyển đội dự án: …» / «Kết luận này chưa giao PL/đội…» (s04e_comment_text.comment_body chỉ nối uc_note khi lượt không ra kết luận; s05cz_actor.override_comment = base_body, post_uc_note chỉ còn để đọc trên AgentOS). Ghi chú vẫn hiện trên thẻ duyệt. Không đổi Assignee / trạng thái. Bước chỉ sửa ở finished pack (như #2756); overlay chỉ nâng version.",
@@ -1569,7 +1570,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.101.1",
+      "version": "1.102.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
