@@ -236,6 +236,7 @@ for img in $(helm_args_images); do
     elif ! [[ "$crit" =~ ^[0-9]+$ ]]; then
       check scan WARN "$img:$IMAGE_TAG unreadable CRITICAL count '$crit' — not gated"
     elif [ "$crit" -gt 0 ]; then
+      prod_ecr_critical_findings "$img" "$digest" | sed 's/^/    CRITICAL /' >&2 || true
       check scan FAIL "$img:$IMAGE_TAG@$digest has $crit CRITICAL finding(s) in the ECR scan"
     else
       check scan PASS "$img:$IMAGE_TAG@$digest 0 CRITICAL ($status)"

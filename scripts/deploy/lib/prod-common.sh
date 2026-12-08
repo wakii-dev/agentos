@@ -83,6 +83,20 @@ prod_ecr_scan_counts() {
   printf '%s' "$out" | head -n 1
 }
 
+# prod_ecr_critical_findings <image> <digest> — one line per CRITICAL finding of that image
+# ("<CVE id> <package> <version>", enhanced scanning; basic scanning gives the CVE id only), so a
+# blocked release names what to fix instead of a bare count (#2844). Read-only, best effort: prints
+# nothing and returns 1 when the findings cannot be read (the caller still fails on the count).
+prod_ecr_critical_findings() {
+  local host="${PROD_ECR_PREFIX%%/*}" path="${PROD_ECR_PREFIX#*/}" region
+  region="$(printf '%s' "$host" | sed -nE 's/^[0-9]{12}\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com$/\1/p')"
+  [ -n "$region" ] && [ -n "${2:-}" ] || return 1
+  aws ecr describe-image-scan-findings ${PROD_AWS_PROFILE:+--profile "$PROD_AWS_PROFILE"} \
+    --region "$region" --repository-name "$path/$1" --image-id "imageDigest=$2" \
+    --query 'imageScanFindings.[enhancedFindings[?severity==`CRITICAL`].[packageVulnerabilityDetails.vulnerabilityId, packageVulnerabilityDetails.vulnerablePackages[0].name, packageVulnerabilityDetails.vulnerablePackages[0].version], findings[?severity==`CRITICAL`].[name]]' \
+    --output text 2>/dev/null | grep -v '^None$' | sort -u
+}
+
 # prod_context_guard — refuse unless PROD_KUBE_CONTEXT resolves to the prod cluster. Reads the
 # local kubeconfig only (config view --minify); no API call happens before this passes.
 prod_context_guard() {

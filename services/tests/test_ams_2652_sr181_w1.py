@@ -43,7 +43,7 @@ def _form(shop, mota, so=None, oa=OA19):
 
 
 SAMPLES = {
-    "34844": (f"[58271] Kiểm tra thông tin giám hộ không hiện đúng tên khách",
+    "34844": ("[58271] Kiểm tra thông tin giám hộ không hiện đúng tên khách",
               _form("58271", f"Shop bấm đẩy thông tin của khách lên cổng thành công nhưng thông tin giám hộ không hiện đúng tên khách {T1}")),
     "34855": ("[58075] Đẩy LSTC lên cho khách", _form("58075", f"{LP} - {T1} Nhờ anh chị đẩy LSTC lên cho khách")),
     "34879": (f"[58264] Gỡ mã {T1} trên profile do KH có mã trùng",

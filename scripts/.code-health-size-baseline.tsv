@@ -37,7 +37,6 @@ services/tests/test_expr_engine_pentest.py	800	1073
 services/tests/test_intake_builder.py	800	1761
 services/tests/test_intake_extractor.py	800	964
 services/tests/test_routes_intake.py	800	2286
-apps/cowork/src-tauri/src/auth.rs	500	535
 apps/cowork/src-tauri/src/channel.rs	500	509
 apps/cowork/src-tauri/src/edge.rs	500	531
 apps/cowork/src-tauri/src/http.rs	500	551
