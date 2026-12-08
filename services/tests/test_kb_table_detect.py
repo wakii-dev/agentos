@@ -128,7 +128,7 @@ def _turn(**over):
     from services.runtime.ai.gateway import capture_spec_policy
 
     base = dict(search_question="35 ngày nhóm 3 tổng bao nhiêu", conn=object(),
-                tenant_id="t1", turn_id="kbt_1",
+                tenant_id="t1", turn_id="kbt_1", conversation_id="kbc_1",
                 red=TurnRedaction(capture_spec_policy(), "t1"))
     base.update(over)
     return types.SimpleNamespace(**base)
@@ -169,6 +169,9 @@ class TestWiring:
         assert grounding.from_turn(turn) == ()          # empty plan ⇒ grounds nothing
         assert seen["table_hint"] == "tbl-326-p5-2"
         assert seen["scope_ids"] == [7] and seen["tenant_id"] == "t1"
+        # #2859: the turn's metadata travels, or the M1 dataset gate refuses the call.
+        assert seen["metadata"]["dataset_kind"] == "synthetic"
+        assert seen["metadata"]["turn_id"] == "kbt_1"
 
     def test_a_planner_fault_degrades_and_sets_no_attribute(self, monkeypatch):
         _patch_served(monkeypatch, [{"table_key": "tbl-1-p1-0"}])

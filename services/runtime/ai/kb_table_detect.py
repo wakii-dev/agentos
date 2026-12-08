@@ -44,6 +44,9 @@ import logging
 import re
 from typing import Any, Sequence
 
+from ..knowledge.metrics_extra import KB_TOOL_PLANNER  # declared once (T-3)
+from .kb_llm_metadata import turn_llm_metadata
+
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: Generic Vietnamese quantity / aggregation INTERROGATIVES — grammar, not a
@@ -65,6 +68,9 @@ _HAS_DIGIT = re.compile(r"\d")
 MENU_LIMIT = 24
 SPAN_BEFORE = 40
 SPAN_AFTER = 30
+#: #2859 — the ``agentos_kb_tool_planner_total`` reason of a planner call that
+#: RAISED (the planner's own terminal reasons never raise); one bounded value.
+REASON_PLANNER_ERROR = "planner_error"
 
 
 def question_asks_a_figure(question: str) -> bool:
@@ -262,13 +268,22 @@ def wire_table_plan(
         plan = kb_table_planner.plan(
             red.redact_text(question), conn=conn, tenant_id=tenant_id,
             scope_ids=scope_ids, table_hint=hint, unredact=red.unredact_obj,
+            # #2859: the turn's metadata (dataset_kind, tenant, turn/conversation ids)
+            # — without it the M1 dataset gate refused EVERY planner call on ci.
+            metadata=turn_llm_metadata(turn),
             operands=operand_menu(question, hits, redact=red.redact_text),
             evidence={int(h["chunk_id"]): str(h.get("text") or "")
                       for h in hits or () if h.get("chunk_id") is not None},
             asked=question)
-    except Exception:  # noqa: BLE001 — a planner fault degrades to the prose path
-        logger.warning("kb turn %s: table planner failed; answering without it",
-                       getattr(turn, "turn_id", "?"), exc_info=True)
+    except Exception as exc:  # noqa: BLE001 — a planner fault degrades to the prose path
+        # Degrade, never silently (#2859): counted on the planner's own metric with
+        # ONE bounded reason; the exception class goes to the log, not a label.
+        logger.warning("kb turn %s: table planner failed (%s); answering without it",
+                       getattr(turn, "turn_id", "?"), type(exc).__name__, exc_info=True)
+        try:  # best-effort, as the planner's own ``_count``: a metric never fails a turn
+            KB_TOOL_PLANNER.labels(reason=REASON_PLANNER_ERROR).inc()
+        except Exception:  # noqa: BLE001 — observability only
+            logger.debug("kb tool planner metric emit failed", exc_info=True)
         return None
     # The one door the composer's verifier reads (ADR-0074 §Decision 3). Set even
     # when the plan abstained: ``from_turn`` of an empty plan is ``()``, identical
@@ -281,6 +296,6 @@ def wire_table_plan(
 
 
 __all__ = [
-    "MENU_LIMIT", "available_table", "operand_menu", "question_asks_a_figure",
-    "should_plan", "wire_table_plan",
+    "MENU_LIMIT", "REASON_PLANNER_ERROR", "available_table", "operand_menu",
+    "question_asks_a_figure", "should_plan", "wire_table_plan",
 ]
