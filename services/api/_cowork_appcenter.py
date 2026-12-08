@@ -13,7 +13,8 @@ AgentOS keeps no version list. This module is the only place that talks to it:
   ``agentos_cowork_appcenter_request_seconds{endpoint}`` per call (closed label sets).
 
 Fail-loud: a missing config is :class:`NotConfigured` (503), an unreachable source or a
-wrong shape is :class:`SourceFailed` (502), never a stale or guessed number. The
+wrong shape is :class:`SourceFailed` (503: the edge proxy replaces a 502 body with its own
+page), never a stale or guessed number. The
 download link is never cached, logged or used as a metric label.
 """
 from __future__ import annotations
@@ -98,11 +99,11 @@ class NotConfigured(CoworkReleaseError):
 
 
 class SourceFailed(CoworkReleaseError):
-    code, status = "cowork_release_source_failed", 502
+    code, status = "cowork_release_source_failed", 503
 
 
 class LinkRejected(CoworkReleaseError):
-    code, status = "cowork_release_link_rejected", 502
+    code, status = "cowork_release_link_rejected", 503
 
 
 class VersionNotLatest(CoworkReleaseError):

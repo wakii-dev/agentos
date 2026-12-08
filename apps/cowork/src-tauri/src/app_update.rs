@@ -67,7 +67,7 @@ pub enum UpdateError {
     #[error("update_unsupported_platform")]
     UnsupportedPlatform,
     /// The core could not answer (`status_503:cowork_release_not_configured`,
-    /// `status_502:cowork_release_source_failed`, `transport:…`).
+    /// `status_503:cowork_release_source_failed`, `transport:…`).
     #[error("update_check_failed:{0}")]
     Check(String),
     /// The core answered 2xx with a body that breaks the contract.

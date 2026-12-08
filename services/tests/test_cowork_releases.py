@@ -197,24 +197,24 @@ def test_malformed_os_ids_raise_when_read_and_endpoint_says_503(client, monkeypa
     assert r.json()["detail"]["code"] == "cowork_release_not_configured"
 
 
-# ── Source failures (502), retry ─────────────────────────────────────────────
+# ── Source failures (503), retry ─────────────────────────────────────────────
 
-def test_unreachable_source_is_502_after_retries(client, fake):
+def test_unreachable_source_is_503_after_retries(client, fake):
     c, h = client
     before = _counter("latest", "unreachable")
     fake.responses = [ApiFetchError("Không phân giải được host")]
     r = _latest(c, h, platform="macos")
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert r.json()["detail"]["code"] == "cowork_release_source_failed"
     assert len(fake.calls) == appcenter.ATTEMPTS
     assert _counter("latest", "unreachable") == before + 1
 
 
-def test_5xx_is_retried_then_502(client, fake):
+def test_5xx_is_retried_then_503(client, fake):
     c, h = client
     fake.responses = [HttpFetchResult(status_code=503, body=b"")]
     r = _latest(c, h, platform="macos")
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert len(fake.calls) == appcenter.ATTEMPTS
 
 
@@ -233,7 +233,7 @@ def test_transient_5xx_then_success_recovers(client, fake):
 def test_final_failures_are_not_retried(client, fake, error):
     c, h = client
     fake.responses = [error]
-    assert _latest(c, h, platform="macos").status_code == 502
+    assert _latest(c, h, platform="macos").status_code == 503
     assert len(fake.calls) == 1
 
 
@@ -247,12 +247,12 @@ def test_final_failures_are_not_retried(client, fake, error):
     _ok(_version(isForce="yes")),
     _ok(_version(releaseNotes=7)),
 ])
-def test_wrong_shape_is_502_never_a_guess(client, fake, result):
+def test_wrong_shape_is_503_never_a_guess(client, fake, result):
     c, h = client
     before = _counter("latest", "bad_shape")
     fake.responses = [result]
     r = _latest(c, h, platform="macos")
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert r.json()["detail"]["code"] == "cowork_release_source_failed"
     assert _counter("latest", "bad_shape") == before + 1
 
@@ -296,7 +296,7 @@ def test_semver_compare_fails_loud_on_a_non_semver_source(client, fake):
     assert _latest(c, h, platform="macos", current_code=8).status_code == 200
     appcenter.clear_cache()
     r = _latest(c, h, platform="macos", current_version="1.0.2")
-    assert r.status_code == 502
+    assert r.status_code == 503
 
 
 @pytest.mark.parametrize("is_latest, is_show_popup, expected", [
@@ -344,7 +344,7 @@ def test_cache_does_not_serve_one_clients_is_latest_to_another(client, fake):
 def test_failures_are_not_cached(client, fake):
     c, h = client
     fake.responses = [HttpFetchResult(status_code=404, body=b""), _ok(_version())]
-    assert _latest(c, h, platform="macos").status_code == 502
+    assert _latest(c, h, platform="macos").status_code == 503
     assert _latest(c, h, platform="macos").status_code == 200
 
 
@@ -387,7 +387,7 @@ def test_link_outside_allowlist_is_rejected(client, fake, url):
     before = _counter("link", "rejected")
     fake.responses = [_ok({"url": url})]
     r = _link(c, h, platform="macos")
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert r.json()["detail"]["code"] == "cowork_release_link_rejected"
     assert _counter("link", "rejected") == before + 1
 
@@ -415,7 +415,7 @@ def test_link_ios_manifest_with_bad_inner_url_is_rejected(client, fake, manifest
     fake.latest = _ok(_version())
     fake.responses = [_ok({"url": manifest})]
     r = _link(c, h, platform="ios")
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert r.json()["detail"]["code"] == "cowork_release_link_rejected"
 
 
@@ -440,12 +440,12 @@ def test_link_without_download_hosts_is_503(client, fake, monkeypatch):
     assert fake.calls == []
 
 
-def test_link_source_down_is_502(client, fake):
+def test_link_source_down_is_503(client, fake):
     c, h = client
     fake.latest = _ok(_version())
     fake.responses = [ApiFetchError("down")]
     r = _link(c, h)
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert r.json()["detail"]["code"] == "cowork_release_source_failed"
 
 
@@ -459,7 +459,7 @@ def test_link_never_reaches_logs_or_metric_labels(client, fake, caplog):
     assert _link(c, h).status_code == 200
     rejected = "https://evil.example.org/x.zip?sig=SECRETSIG123"
     fake.responses = [_ok({"url": rejected})]
-    assert _link(c, h).status_code == 502
+    assert _link(c, h).status_code == 503
     assert "SECRETSIG123" not in caplog.text
     for metric in REGISTRY.collect():
         for sample in metric.samples:
@@ -492,7 +492,7 @@ def test_link_ios_manifest_shape_matches_the_host_check(client, fake, manifest):
     fake.latest = _ok(_version())
     fake.responses = [_ok({"url": manifest})]
     r = _link(c, h, platform="ios")
-    assert r.status_code == 502
+    assert r.status_code == 503
     assert r.json()["detail"]["code"] == "cowork_release_link_rejected"
 
 
