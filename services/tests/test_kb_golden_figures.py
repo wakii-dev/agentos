@@ -178,3 +178,100 @@ def test_calc_runs_ship_only_the_operands_the_expression_uses():
     runs = calc_mod.calc_runs(turn)
     assert runs and "x9" not in runs[0]["operands"]
     assert set(runs[0]["operands"]) == set(OPERANDS)
+
+
+# ── #2869: figures are judged against the cited PASSAGE, not only its snippet window ──
+
+FIXTURE_DIR = (Path(__file__).parent / "fixtures" / "kb_multiturn_context")
+BIRTH = "[GOLDEN MT] Chế độ khi sinh con theo giới tính"
+# The window the run saved for chunk 5039 (Điều 2) — it ends before "11 ngày" / "45 ngày".
+WINDOW = ("Điều 2. Nhân viên nam có vợ sinh con 1. Vợ sinh thường: nhân viên nam được "
+          "nghỉ 6 ngày làm việc hưởng nguyên lương. 2. Vợ sinh phẫu thuật: nhân viên nam "
+          "được nghỉ 9 ngày làm việc hưởng nguyên lương. 3. Vợ sinh đôi:…")
+WINDOW_CITE = [{"chunk_id": 5039, "title": BIRTH, "snippet": WINDOW}]
+OUT_OF_WINDOW = "Vợ sinh đôi: nghỉ 11 ngày làm việc, dùng trong vòng 45 ngày kể từ ngày vợ sinh."
+
+
+def _corpus():
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    return passages.load_passages(FIXTURE_DIR / "conversations.jsonl")
+
+
+def test_a_figure_beyond_the_window_but_in_the_cited_passage_is_not_fabricated():
+    """Red when :func:`kb_golden_passages.expand` is not applied: ``11`` and ``45`` are
+    in Điều 2 (what chunk 5039 is) but past the 215-char window, so the window-only
+    check calls the correct answer fabricated."""
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    assert figure_check(OUT_OF_WINDOW, WINDOW_CITE)[0] == ("11", "45")
+    cited = passages.expand(WINDOW_CITE, _corpus())
+    assert "11 ngày" in cited[0]["passage"]
+    assert figure_check(OUT_OF_WINDOW, cited) == ((), 2)
+
+
+def test_a_figure_in_no_cited_passage_is_still_fabricated():
+    """The widening is the cited section only: 12 (Điều 1) and 3.200.000 (Điều 1) are
+    in the SAME document but not in the passage this citation is, and 99 is nowhere."""
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    cited = passages.expand(WINDOW_CITE, _corpus())
+    bad, stated = figure_check("Nghỉ 12 ngày, hỗ trợ 3.200.000 đồng, tối đa 99 ngày.", cited)
+    assert bad == ("12", "3200000", "99") and stated == 3
+
+
+def test_an_unresolvable_citation_keeps_the_snippet_as_its_only_evidence():
+    """Unknown title, or a snippet that is in no section ⇒ no ``passage`` ⇒ the old,
+    stricter check (a false flag is visible; a false pass is not)."""
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    other_title = [{**WINDOW_CITE[0], "title": "[GOLDEN MT] không có"}]
+    edited = [{**WINDOW_CITE[0], "snippet": "Vợ sinh thường được nghỉ 600 ngày."}]
+    for cites in (other_title, edited):
+        out = passages.expand(cites, _corpus())
+        assert "passage" not in out[0]
+        assert figure_check(OUT_OF_WINDOW, out)[0] == ("11", "45")
+
+
+def test_no_corpus_changes_nothing():
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    assert passages.expand(WINDOW_CITE, None) == WINDOW_CITE
+    assert passages.load_passages(Path("/nonexistent/conversations.jsonl")) is None
+
+
+def test_a_list_ordinal_in_the_cited_section_is_not_a_grounded_figure():
+    """Red when the passage is stored collapsed (newlines lost): ``strip_list_ordinals``
+    only strips line-leading ordinals, so "4." of Điều 2's list would ground a bare 4."""
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    cited = passages.expand(WINDOW_CITE, _corpus())
+    assert "\n" in cited[0]["passage"]
+    assert figure_check("Vợ sinh đôi được nghỉ 4 ngày.", cited) == (("4",), 1)
+
+
+def test_a_section_wider_than_one_chunk_is_not_resolved(tmp_path):
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    body = "## Điều 1. Dài\n" + " ".join(f"câu số {i} nghỉ {i} ngày." for i in range(200))
+    (tmp_path / "d.md").write_text(body, encoding="utf-8")
+    (tmp_path / "documents.yaml").write_text(
+        "documents:\n  - {title: T, file: d.md}\n", encoding="utf-8")
+    corpus = passages.load_passages(tmp_path / "c.jsonl")
+    cite = [{"title": "T", "section_label": "Điều 1", "snippet": "câu số 3 nghỉ 3 ngày."}]
+    assert "passage" not in passages.expand(cite, corpus)[0]
+
+
+def test_section_label_must_match_and_a_bad_corpus_fails_loud(tmp_path):
+    import pytest
+
+    from services.runtime.ai.eval import kb_golden_passages as passages
+
+    wrong = [{**WINDOW_CITE[0], "section_label": "Điều 1"}]  # snippet is Điều 2's
+    assert "passage" not in passages.expand(wrong, _corpus())[0]
+    (tmp_path / "documents.yaml").write_text(
+        "documents:\n  - {title: T, file: a.md}\n  - {title: T, file: a.md}\n",
+        encoding="utf-8")
+    (tmp_path / "a.md").write_text("## Điều 1\nx", encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate"):
+        passages.load_passages(tmp_path / "c.jsonl")

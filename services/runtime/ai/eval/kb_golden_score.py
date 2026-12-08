@@ -66,6 +66,7 @@ from typing import Any
 from services.runtime.migrations.kb_harness_hardening import INFRA_ERROR
 
 from . import kb_golden_chain as chain_checks, kb_golden_dialog as dialog_checks
+from . import kb_golden_passages as passages_mod
 from . import kb_golden_text as gt
 from .kb_golden_probes import GOLDEN_SINGLE_TURN as DEFAULT_GOLDEN
 from .kb_golden_figures import figure_check
@@ -138,7 +139,8 @@ class Tone:
 
 
 def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
-               similarity: Similarity, tone: Tone, question: str = "") -> dict[str, Any]:
+               similarity: Similarity, tone: Tone, question: str = "",
+               corpus: dict[str, list[Any]] | None = None) -> dict[str, Any]:
     """All deterministic checks for one turn. ``question`` is what the employee
     asked — where a ``question`` operand of ``done.calc_runs`` must be found."""
     done = observed.get("done") or {}
@@ -201,7 +203,8 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
     row["citation_missing_on_answer"] = row["answered"] and not row["citation_present"]
     # R-8 check 8. A refusal and a figure-less reply are n/a, never a free pass.
     asked = " \n ".join(str(q) for q in (question, observed.get("rewrite")) if q)
-    figures, stated = figure_check(reply, citations, done.get("calc_runs") or [],
+    figures, stated = figure_check(reply, passages_mod.expand(citations, corpus),
+                                   done.get("calc_runs") or [],
                                    question=asked) if row["answered"] else ((), 0)
     row["tool_grounded"] = (not figures) if stated else None
     row["fabricated_numbers"] = list(figures[:5])
@@ -316,7 +319,8 @@ def _dialog_turn(conv_turn: dict[str, Any], observed: dict[str, Any],
 
 def score_run(golden: list[dict[str, Any]], results: list[dict[str, Any]], *,
               similarity: Similarity, tone: Tone,
-              voice: dialog_checks.PersonaVoice | None = None) -> dict[str, Any]:
+              voice: dialog_checks.PersonaVoice | None = None,
+              corpus: dict[str, list[Any]] | None = None) -> dict[str, Any]:
     """Join golden expectations with observed results and score everything.
 
     The join is by conversation id + turn index, and ids are POSITIONAL
@@ -350,7 +354,7 @@ def score_run(golden: list[dict[str, Any]], results: list[dict[str, Any]], *,
                 stale_joins.append({"id": conv["id"], "turn_index": index})
                 continue
             row = score_turn(turn["expect"], observed, similarity=similarity, tone=tone,
-                             question=str(turn["user"]))
+                             question=str(turn["user"]), corpus=corpus)
             row.update({
                 "conversation_id": conv["id"], "kind": conv["kind"],
                 "tenant": conv["tenant"], "category": conv.get("category") or "?",
@@ -443,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
         results = [json.loads(line) for line in fh if line.strip()]
 
     report = score_run(golden, results, similarity=Similarity(args.similarity),
-                       tone=Tone())
+                       tone=Tone(), corpus=passages_mod.load_passages(golden_path))
     report["worst"] = worst_rows(report["rows"], args.worst)
     if args.judge:
         from .kb_golden_judge import judge_rows

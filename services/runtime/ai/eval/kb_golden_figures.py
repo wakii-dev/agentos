@@ -11,7 +11,9 @@ the scorer and the gate cannot disagree on either.
 :data:`~..kb_number_grounding.CALC_BLOCK_HEADER` and its ``•`` lines, up to the
 first blank line (what follows — a gap line, the closer — is prose again).
 
-* Prose: every figure must trace to a cited snippet, as before.
+* Prose: every figure must trace to a cited passage — the whole passage when the
+  golden ships its corpus (:mod:`.kb_golden_passages`, the unit the product verifier
+  grounds on), else the saved snippet window (#2869).
 * Block: a figure traces to a snippet OR to a run of ``done.calc_runs`` (the
   proven ``kb_calc`` runs the server shipped) that RE-PROVES here — the same
   :func:`calc_verdict` over the snippets of the turn's citations and the question
@@ -42,10 +44,16 @@ def split_reply(reply: str) -> tuple[str, str]:
     return "\n\n".join(p for p in (head, after) if p), sep + block
 
 
+def cited_text(cite: Mapping[str, Any]) -> str:
+    """What a citation grounds: its full ``passage`` when the scorer resolved one
+    (:mod:`.kb_golden_passages`), else the ``snippet`` window the run saved."""
+    return str(cite.get("passage") or cite.get("snippet") or "")
+
+
 def proven_tokens(calc_runs: Any, citations: list[dict[str, Any]] | None,
                   question: str) -> set[str]:
     """Claim tokens of the ``calc_runs`` that re-prove against this turn's record."""
-    evidence = {int(c["chunk_id"]): str(c.get("snippet") or "")
+    evidence = {int(c["chunk_id"]): cited_text(c)
                 for c in citations or [] if isinstance(c, dict)
                 and isinstance(c.get("chunk_id"), int)}
     tokens: set[str] = set()
@@ -70,8 +78,7 @@ def figure_check(reply: str, citations: list[dict[str, Any]] | None,
     ``calc_runs`` is ``done.calc_runs``; ``question`` the text the employee asked
     (and the recorded rewrite), where a ``question`` operand's span must occur.
     """
-    source = " \n ".join(str(c.get("snippet") or "")
-                         for c in citations or [] if isinstance(c, dict))
+    source = " \n ".join(cited_text(c) for c in citations or [] if isinstance(c, dict))
     stated = grounding.claim_set(grounding.strip_list_ordinals(reply))
     prose, block = split_reply(reply)
     bad = set(grounding.ungrounded_numbers(prose, source))
@@ -81,4 +88,4 @@ def figure_check(reply: str, citations: list[dict[str, Any]] | None,
     return tuple(sorted(bad)), len(stated)
 
 
-__all__ = ["figure_check", "proven_tokens", "split_reply"]
+__all__ = ["cited_text", "figure_check", "proven_tokens", "split_reply"]
