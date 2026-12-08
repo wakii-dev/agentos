@@ -287,7 +287,7 @@ def test_the_rewrite_cache_keyspace_rotated_with_the_contract(monkeypatch):
     monkeypatch.setattr(rk, "REWRITE_SCHEMA_VERSION", 2)
     old_key = rwcache.key("fptshop", history, question)
 
-    assert new_key.startswith("kbrw:v7:")  # #2868 v6 → v7 (#2850 v5 → v6, #2843 v4 → v5)
+    assert new_key.startswith("kbrw:v8:")  # #2876 v7 → v8 (#2868 v6 → v7, #2850 v5 → v6)
     assert new_key != old_key
 
 

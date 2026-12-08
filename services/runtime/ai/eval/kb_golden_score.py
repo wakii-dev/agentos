@@ -158,8 +158,10 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
 
     facts = list(expect.get("key_facts") or [])
     hits, missing = gt.fact_recall(facts, reply)
+    # One matcher for facts and forbidden strings (#2876: "HS-01" must not match the
+    # document code "GMT-HS-01"), on diacritic-folded text as before.
     leaked = [m for m in (expect.get("must_not") or [])
-              if gt.strip_diacritics(m).lower() in gt.strip_diacritics(reply).lower()]
+              if gt.fact_in_text(gt.strip_diacritics(m), gt.strip_diacritics(reply))]
     reference = str(expect.get("reference_answer") or "")
 
     row: dict[str, Any] = {
