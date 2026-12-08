@@ -30,6 +30,15 @@ JIRA_BROWSE_BASE=$(_sanitize "${AGENTOS_JIRA_BROWSE_BASE:-}")
 # The FE re-validates it (src/embed/embedApiBase.ts: https only, no userinfo/query).
 EMBED_API_BASE=$(_sanitize "${AGENTOS_EMBED_API_BASE:-}")
 
+# Embed page frame-ancestors (spec kb-chat-mobile-embed §3c, R-9, AD-30, #2849), validated ONCE by
+# embed-csp.sh (image path /docker-embed-csp.sh, ui-v2.Dockerfile): 'none', or a list of https:,
+# https://host[:port], http://localhost[:port|:*], http://127.0.0.1[:port|:*]. Empty or any other
+# value fails CLOSED to 'none' with one log line (stderr), never a wider policy. The SAME validated
+# value goes into the CSP header below and into /config.js (embedFrameAncestors), where the FE's
+# iframeHost reads it to accept a localhost http parent only when the list has a matching item.
+. /docker-embed-csp.sh
+EMBED_FRAME_ANCESTORS=$(_sanitize "$(embed_frame_ancestors "${AGENTOS_EMBED_FRAME_ANCESTORS:-}")")
+
 # The web root is read-only (#2327 H-1): the file lives under /tmp and nginx serves it at
 # /config.js by alias (ui-v2-nginx.conf).
 CONFIG_DIR=/tmp/ui-runtime
@@ -39,18 +48,15 @@ window.__APP_CONFIG__ = {
   apiBase: "${API_BASE}",
   wsBase: "${WS_BASE}",
   jiraBrowseBase: "${JIRA_BROWSE_BASE}",
-  embedApiBase: "${EMBED_API_BASE}"
+  embedApiBase: "${EMBED_API_BASE}",
+  embedFrameAncestors: "${EMBED_FRAME_ANCESTORS}"
 };
 EOF
 
-# CSP of the embed page (nginx `include`s this inside `location = /embed-kb-chat.html`), built by
-# embed-csp.sh (image path /docker-embed-csp.sh, ui-v2.Dockerfile): connect-src = 'self' (+ the relay
-# origin of EMBED_API_BASE when it is a strict https URL); frame-ancestors = AGENTOS_EMBED_FRAME_ANCESTORS
-# when it is 'none', https: or a list of https://host[:port] (spec kb-chat-mobile-embed §3c, #2849).
-# Any other value fails CLOSED ('self' / 'none' + one log line), never a wider policy.
-. /docker-embed-csp.sh
-EMBED_FRAME_ANCESTORS=$(embed_frame_ancestors "${AGENTOS_EMBED_FRAME_ANCESTORS:-}" 2>/dev/null)
-embed_csp_conf "$EMBED_API_BASE" "${AGENTOS_EMBED_FRAME_ANCESTORS:-}" > "$CONFIG_DIR/embed-csp.conf"
+# CSP of the embed page (nginx `include`s this inside `location = /embed-kb-chat.html`):
+# connect-src = 'self' (+ the relay origin of EMBED_API_BASE when it is a strict https URL);
+# frame-ancestors = the value validated above (re-checking it is a silent no-op).
+embed_csp_conf "$EMBED_API_BASE" "$EMBED_FRAME_ANCESTORS" > "$CONFIG_DIR/embed-csp.conf"
 
 echo "ui-entrypoint: wrote /config.js (apiBase='${API_BASE}' wsBase='${WS_BASE}' jiraBrowseBase='${JIRA_BROWSE_BASE}' embedApiBase='${EMBED_API_BASE}' embedFrameAncestors=${EMBED_FRAME_ANCESTORS})"
 exec nginx -g 'daemon off;'
