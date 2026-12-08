@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2807 (2026-12-08, chị Ngân): W1-02 1.64.0 — thẻ duyệt cho sửa Epic (editable_inputs + epic): use case gợi ý Epic (vd INC-06.1 TADS-47652) điền sẵn, AMS vẫn sửa được trước khi duyệt.",
     "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; W2 wf_ams_inc_11_1 2.5.0, pack 0.7.43; rebase lần 2 lên ci cf38a9adc — ci dùng ams_required_fields 1.20.0 / W1-01 1.107.0 (#2681) và pack W2 0.7.42 (#2862), nên bump một bước): ams_required_fields 1.21.0 — dòng INC-11.1 · ticket_code đổi cột `tier` từ rỗng sang `optional` (một giá trị mới của cột đã có; dòng KHÔNG bị xoá: pattern và việc trích mã giữ nguyên nên ticket CÓ mã phiếu khám vẫn chuyển mã sang W2 và W2 tra theo phiếu như 2.4.0). W1-01 1.109.0: bước s03r_required_values, cột `present` = 1 cho luật `tier == 'optional'` (không bao giờ vào missing_text / s03b_ask_reasons ⇒ không hỏi lại Requester mã phiếu khám); `values.ticket_code` vẫn được trích (hai mã khác nhau ⇒ '' ⇒ W2 đi đường không phiếu). s07c_exam_action không đổi (truyền values.ticket_code?). Không đổi bảng khác, không đổi use case khác.",
     "#2824 (2026-12-08, AMS VADS-35232: RSA lưu mã LC Vaccine dạng LCV675385): ams_required_fields 1.18.0 — dòng SR-18.1 · lcv_code nhận «LP<số>» hoặc «LCV<số>», không giới hạn số chữ số; wf_ams_sr_18_1 2.2.0 tra RSA bằng đúng mã ticket ghi (bỏ đổi LCV→LP của #2806). Cùng MR: câu hỏi lại của SR-18.1 theo AMS duyệt (ams_required_fields 1.19.0) và ams_ask_styles 1.2.0 + SR-18.1 «dear» (mở đầu «Dear anh/chị [reporter], …»). W1-01 1.106.0 chỉ để đọc bảng mới.",
     "#2762 (2026-12-08, chủ chốt OQ-I): ams_use_case_keywords 1.41.0 thêm 1 dòng SR-13.1 (trọng số 1): ticket nêu noti / notification / thông báo đẩy / thông báo trên app / «nhận push» tự vào SR-13.1 (trước đây chỉ khớp SMS / ZNS / OTP); «push đơn / lại / lên / code» không khớp. Chỉ thêm dòng, không đổi logic W1; W1-01 1.105.0.",
@@ -9951,6 +9952,9 @@
                   "value": "value",
                   "label": "value"
                 }
+              },
+              {
+                "name": "epic"
               }
             ],
             "visible_to_roles": [
@@ -12127,7 +12131,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.63.1"
+      "version": "1.64.0"
     },
     {
       "data_classes": [

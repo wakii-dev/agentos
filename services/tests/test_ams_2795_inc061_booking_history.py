@@ -125,5 +125,5 @@ def test_the_comment_and_the_evidence_carry_the_history():
 def test_versions():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_inc_06_1")
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
-    assert wf["version"] == frag["workflow"]["version"] == "2.9.0"
-    assert _pack()["pack_version"] == "0.7.44"
+    assert wf["version"] == frag["workflow"]["version"] == "2.10.0"
+    assert _pack()["pack_version"] == "0.7.45"
