@@ -175,7 +175,6 @@ def ingest_payload(
     title: str,
     collection_name: str,
     doc_code: str | None,
-    content_type: str | None,
     effective_from: Any,
     effective_to: Any,
     audience: list[dict[str, Any]],
@@ -191,6 +190,10 @@ def ingest_payload(
     validate_lifecycle_upload(tenant_id, job_id, effective_from, effective_to,
                               supersedes_id, doc_code=doc_code, category_id=category_id,
                               file_sha256=file_sha256)
+    from services.runtime.knowledge import media_type
+
+    # #2777: the type comes from the (allowlisted) file name, never the client header.
+    mime = media_type.detect(filename)
     return {
         "job_id": job_id,
         "tenant_id": tenant_id,
@@ -199,8 +202,8 @@ def ingest_payload(
         "title": title,
         "collection_name": collection_name,
         "doc_code": doc_code or None,
-        "content_type": content_type or None,
-        "mime_type": content_type or None,
+        "content_type": mime,
+        "mime_type": mime,
         "effective_from": effective_from.isoformat() if effective_from else None,
         "effective_to": effective_to.isoformat() if effective_to else None,
         "audience": audience,
@@ -448,18 +451,27 @@ def presign_source_url(
     view link cannot be edited into a download link — the signature covers the
     override, so changing it invalidates the URL.
 
-    ``content_type`` is passed through as ``ResponseContentType`` because an inline
-    view depends on it: MinIO serves an object whose stored content-type is missing
-    or ``application/octet-stream`` as a download no matter what the disposition
-    says, which is precisely the "phải tải văn bản mới xem được" complaint (#1).
+    The signed ``ResponseContentType`` is ``media_type.serving(object_key,
+    content_type)`` — derived from the key with the SAME detector the upload uses, so
+    a row stored as ``application/octet-stream`` still renders inline as a PDF (an
+    octet-stream object is a download whatever the disposition says), and
+    ``content_type`` (the stored value) is only a hint for an extensionless key.
+    ``inline`` is honoured ONLY for ``media_type.INLINE_SAFE``; HTML, SVG, XML and
+    anything else is forced to ``attachment`` so a document can never run as a page
+    on the object-store host (#2777).
     """
     from services.infra.s3_client import get_s3_presign_client
+    from services.runtime.knowledge import media_type
 
+    serve_type, inline_ok = media_type.serving(object_key, content_type)
+    if disposition == "inline" and not inline_ok:
+        disposition = "attachment"
+    if serve_type == "text/plain":
+        serve_type = "text/plain; charset=utf-8"
     params: dict[str, Any] = {"Bucket": settings.s3_bucket, "Key": object_key,
                               "ResponseContentDisposition":
-                                  _content_disposition(disposition, filename)}
-    if (content_type or "").strip():
-        params["ResponseContentType"] = content_type.strip()
+                                  _content_disposition(disposition, filename),
+                              "ResponseContentType": serve_type}
     try:
         return get_s3_presign_client().generate_presigned_url(
             "get_object", Params=params, ExpiresIn=SOURCE_URL_TTL_SECONDS,
