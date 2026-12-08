@@ -9691,13 +9691,13 @@
     "defaultMessage": "Không lấy được link xem bản gốc — có thể bạn không thuộc nhóm được xem văn bản này.",
     "description": "Lỗi"
   },
-  "kb.document-source-preview.expires": {
-    "defaultMessage": "{type} · link hết hạn sau {min} phút",
-    "description": "Định dạng + hạn link"
-  },
   "kb.document-source-preview.frame-title": {
     "defaultMessage": "Bản gốc: {title}",
     "description": "title iframe"
+  },
+  "kb.document-source-preview.link-error": {
+    "defaultMessage": "Không lấy được link mới cho bản gốc. Thử lại sau ít phút.",
+    "description": "Lỗi khi lấy link mới lúc bấm mở / tải"
   },
   "kb.document-source-preview.loading": {
     "defaultMessage": "Đang lấy link xem văn bản…",
@@ -9718,6 +9718,14 @@
   "kb.document-source-preview.open-aria": {
     "defaultMessage": "Mở bản gốc trong tab mới: {title}",
     "description": "aria-label"
+  },
+  "kb.document-source-preview.plain-text": {
+    "defaultMessage": "Văn bản thuần",
+    "description": "Tên định dạng text/plain"
+  },
+  "kb.document-source-preview.popup-blocked": {
+    "defaultMessage": "Trình duyệt chặn cửa sổ mới. Hãy cho phép cửa sổ bật lên cho trang này rồi bấm lại.",
+    "description": "Trình duyệt chặn tab mới"
   },
   "kb.document-source-preview.unknown-type": {
     "defaultMessage": "không rõ định dạng",
