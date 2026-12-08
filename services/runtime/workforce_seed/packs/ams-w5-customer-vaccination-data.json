@@ -1832,7 +1832,7 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['check_id'], {'updated': 'Hệ thống đã cập nhật sau khi được duyệt và đọc lại hai hồ sơ xác nhận mã TCQG nằm đúng hồ sơ. Ảnh kết quả đính kèm ticket.', 'nothing_to_do': 'Hồ sơ khách hàng đúng đã mang mã TCQG này và hồ sơ còn lại không còn mang mã. Ảnh kiểm tra đính kèm ticket.', 'need_info': (cell_text(col['need_text']) + '. ' + cell_text(col['reply_cause_row'])) if cell_text(col['need_text']) != '' else cell_text(col['reply_cause_row'])}, '')"
+                  "expr": "map_value(col['check_id'], {'updated': 'Hai hồ sơ đã được đọc lại sau khi cập nhật, mã TCQG nằm đúng hồ sơ.', 'nothing_to_do': 'Hồ sơ khách hàng đúng đã mang mã TCQG này và hồ sơ còn lại không còn mang mã.', 'need_info': (cell_text(col['need_text']) + '. ' + cell_text(col['reply_cause_row'])) if cell_text(col['need_text']) != '' else cell_text(col['reply_cause_row'])}, '')"
                 },
                 {
                   "as": "evidence_files",
@@ -1840,11 +1840,19 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "map_value(col['check_id'], {'updated': join_text(['SR-01.1 — Chuyển mã TCQG theo ticket: đã gỡ mã TCQG khỏi mã khách hàng còn lại rồi gắn vào mã khách hàng đúng sau khi được duyệt; đọc lại hai hồ sơ xác nhận.', 'Chi tiết mã ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else 'Không dựng được ảnh kết quả; xem lịch sử lượt chạy.'], ' '), 'nothing_to_do': join_text(['SR-01.1 — Mã TCQG trên ticket đã nằm đúng hồ sơ khách hàng, không cần cập nhật.', 'Chi tiết ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''], ' '), 'need_info': 'SR-01.1 — Chưa chuyển mã TCQG. ' + cell_text(col['need_text']) + '.', 'not_found': 'SR-01.1 — Chưa chuyển mã TCQG: không tìm thấy hồ sơ của một trong hai mã khách hàng trên ticket. Nhờ dự án kiểm tra lại mã với requester.', 'different_customer': 'SR-01.1 — Chưa chuyển mã TCQG: hai mã khách hàng trên ticket không phải cùng một khách (họ tên đã che hoặc năm sinh khác nhau). Nhờ dự án kiểm tra lại với requester.', 'conflict': join_text(['SR-01.1 — Chưa chuyển mã TCQG: hồ sơ trên hệ thống không khớp mô tả ticket (mã TCQG đang nằm ở hồ sơ khác, hoặc chưa nằm ở mã khách hàng còn lại). Nhờ dự án kiểm tra.', 'Mã đang có trên hai hồ sơ ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''], ' ')}, '')"
+                  "expr": "map_value(col['check_id'], {'updated': 'Đã gỡ mã TCQG khỏi mã khách hàng còn lại và gắn vào mã khách hàng đúng.', 'nothing_to_do': 'Mã TCQG trên ticket đã nằm đúng hồ sơ khách hàng, không cần cập nhật.', 'need_info': 'Chưa chuyển mã TCQG. ' + cell_text(col['need_text']) + '.', 'not_found': 'Chưa chuyển mã TCQG: không tìm thấy hồ sơ của một trong hai mã khách hàng trên ticket. Nhờ dự án kiểm tra lại mã với requester.', 'different_customer': 'Chưa chuyển mã TCQG: hai mã khách hàng trên ticket không phải cùng một khách (họ tên hoặc năm sinh khác nhau). Nhờ dự án kiểm tra lại với requester.', 'conflict': 'Chưa chuyển mã TCQG: hồ sơ khách hàng không khớp mô tả ticket (mã TCQG đang nằm ở hồ sơ khác, hoặc chưa nằm ở mã khách hàng còn lại). Nhờ dự án kiểm tra.'}, '')"
                 },
                 {
                   "as": "stop_reason",
                   "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['check_id'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['check_id'], {'read_failed': 'Chưa đọc được hồ sơ khách hàng trên RSA Vaccine (lỗi hệ thống). Không kết luận gì về khách và chưa ghi gì; kiểm tra rồi chạy lại.', 'write_failed': ('Đã gỡ mã TCQG khỏi mã KH còn lại nhưng CHƯA gắn được vào mã KH đúng: mã TCQG hiện chưa nằm ở hồ sơ nào. Cần người xử lý ngay trên RSA Vaccine.' if col['partial'] == 1 else 'Lệnh cập nhật mã TCQG trên RSA Vaccine chưa thành công, chưa có thay đổi nào được xác nhận. Kiểm tra hai hồ sơ rồi xử lý.'), 'not_verified': 'Đã gửi lệnh cập nhật nhưng đọc lại hai hồ sơ chưa thấy mã TCQG nằm đúng chỗ. Kiểm tra trên RSA Vaccine rồi xử lý.', 'out_of_scope': 'Ticket ngoài phạm vi SR-01.1 (chỉ VADS) — không xử lý.', 'rejected_no_write': 'AMS đã từ chối thẻ duyệt — không ghi gì lên RSA Vaccine.'}, '')"
+                },
+                {
+                  "as": "greeting_line",
+                  "expr": "('Dear anh/chị [~' + col['requester_user'] + '],') if cell_text(col['requester_user']) != '' else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "(col['greeting_line'] + '\\n' + (('Ticket ' + cell_text(col['reply_result']) + ' ' + cell_text(col['reply_cause'])) if col['check_id'] == 'need_info' else cell_text(col['reply_result']))) if cell_text(col['reply_result']) != '' else ''"
                 }
               ]
             },
@@ -1917,7 +1925,8 @@
                 "project_key": "${project_key}",
                 "reply_cause": "${s08_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s08_text.rows_derived.0.reply_result}",
-                "ticket_note": "${s08_text.rows_derived.0.ticket_note}"
+                "ticket_note": "${s08_text.rows_derived.0.ticket_note}",
+                "reply_text": "${s08_text.rows_derived.0.reply_text}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00v_requester_version.rows_derived.0.version}",
@@ -1966,7 +1975,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "id": "wf_ams_sr_01_2",
@@ -7041,11 +7050,11 @@
               "derivations": [
                 {
                   "as": "reply_result",
-                  "expr": "((('Hệ thống PTT đã gửi ' + cell_text(col['msg_count']) + ' tin tới số khách trong khung ' + col['window_label'] + (' (hiển thị 20 tin đầu)' if col['msg_count'] > 20 else '') + ': ' + col['msg_lines'] + '.') if col['msg_count'] > 0 else ('Hệ thống PTT không có tin SMS / ZNS nào gửi tới số khách trong khung ' + col['window_label'] + '.')) + ((' Hệ thống ghi nhận ' + cell_text(col['call_count']) + ' cuộc gọi tới số khách trong khung' + (' (hiển thị 20 cuộc đầu)' if col['call_count'] > 20 else '') + ': ' + col['call_lines'] + '.') if col['call_count'] > 0 else '')) if col['check_id'] == 'system_sent' else (cell_text(col['reply_result_row']) if col['check_id'] == 'need_info' else '')"
+                  "expr": "((('Trong khung ' + col['window_label'] + ', số khách đã nhận ' + cell_text(col['msg_count']) + ' tin SMS / ZNS' + (' (liệt kê 20 tin đầu)' if col['msg_count'] > 20 else '') + ': ' + col['msg_lines'] + '.') if col['msg_count'] > 0 else ('Trong khung ' + col['window_label'] + ' không có tin SMS / ZNS nào gửi tới số khách.')) + ((' Có ' + cell_text(col['call_count']) + ' cuộc gọi tới số khách' + (' (liệt kê 20 cuộc đầu)' if col['call_count'] > 20 else '') + ': ' + col['call_lines'] + '.') if col['call_count'] > 0 else '')) if col['check_id'] == 'system_sent' else (cell_text(col['reply_result_row']) if col['check_id'] == 'need_info' else '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((('Hệ thống phát tin đã gửi các tin trên tới số khách; nguồn gửi: ' + col['sources'] + '.') if col['msg_count'] > 0 else '') + (('Cuộc gọi do hệ thống gọi ghi nhận tới số khách.' if col['msg_count'] == 0 else ' Ngoài ra có cuộc gọi tới số khách.') if col['call_count'] > 0 else '')) if col['check_id'] == 'system_sent' else ((col['need_text'] + '. ' + cell_text(col['reply_cause_row'])) if col['check_id'] == 'need_info' else '')"
+                  "expr": "'' if col['check_id'] == 'system_sent' else ((col['need_text'] + '. ' + cell_text(col['reply_cause_row'])) if col['check_id'] == 'need_info' else '')"
                 },
                 {
                   "as": "has_pl",
@@ -7081,11 +7090,19 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "('Tra log PTT và log cuộc gọi: khung ' + col['window_label'] + ' không có tin SMS / ZNS nào và không có cuộc gọi nào tới số khách.' + col['excluded_note'] + ' Nhờ dự án kiểm tra log hệ thống' + ((' (' + cell_text(col['handoff_pl']) + ')') if col['has_pl'] == 1 else '') + '.') if col['check_id'] == 'not_sent' else (('Tra log PTT và log cuộc gọi: khung ' + col['window_label'] + ' có ' + join_text([x for x in [(cell_text(col['msg_count']) + ' tin SMS / ZNS hệ thống đã gửi tới số khách (nguồn gửi: ' + col['sources'] + '): ' + col['status_counts']) if col['msg_count'] > 0 else '', (cell_text(col['call_count']) + ' cuộc gọi tới số khách') if col['call_count'] > 0 else ''] if x != ''], ' và ') + '; chi tiết ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else (('Chưa tra log PTT và log cuộc gọi. ' + col['need_text'] + '.') if col['check_id'] == 'need_info' else ''))"
+                  "expr": "('Trong khung ' + col['window_label'] + ' không có tin SMS / ZNS và cuộc gọi nào tới số khách. Nhờ dự án kiểm tra log hệ thống.') if col['check_id'] == 'not_sent' else (('Trong khung ' + col['window_label'] + ' có ' + join_text([x for x in [(cell_text(col['msg_count']) + ' tin SMS / ZNS đã gửi tới số khách (' + col['status_counts'] + ')') if col['msg_count'] > 0 else '', (cell_text(col['call_count']) + ' cuộc gọi tới số khách') if col['call_count'] > 0 else ''] if x != ''], ' và ') + '.') if col['check_id'] == 'system_sent' else (('Chưa kiểm tra được. ' + col['need_text'] + '.') if col['check_id'] == 'need_info' else ''))"
                 },
                 {
                   "as": "image_title",
                   "expr": "'Log gửi tin PTT và log cuộc gọi trong khung giờ khách báo (tối đa 20 dòng)'"
+                },
+                {
+                  "as": "greeting_line",
+                  "expr": "('Dear anh/chị [~' + col['requester_user'] + '],') if cell_text(col['requester_user']) != '' else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "(col['greeting_line'] + '\\n' + (('Ticket ' + cell_text(col['reply_result']) + ' ' + cell_text(col['reply_cause'])) if col['check_id'] == 'need_info' else cell_text(col['reply_result']))) if cell_text(col['reply_result']) != '' else ''"
                 }
               ]
             },
@@ -7159,7 +7176,8 @@
                 "reply_cause": "${s05_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s05_text.rows_derived.0.reply_result}",
                 "reply_to_testing": "${s05_text.rows_derived.0.handoff_to_testing?}",
-                "ticket_note": "${s05_text.rows_derived.0.ticket_note}"
+                "ticket_note": "${s05_text.rows_derived.0.ticket_note}",
+                "reply_text": "${s05_text.rows_derived.0.reply_text}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -7208,7 +7226,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "data_classes": [

@@ -43,7 +43,8 @@ def _check(typed: str, ticket: str, *, shop_found: bool = True, areas=AREAS, reg
     row = {"shop_code": "99001", "new_region": typed or ticket, "region_typed": typed, "region_ticket": ticket,
            "find_total": 1 if shop_found else 0, "find_code": "99001" if shop_found else None, "shop_name": "LC mẫu",
            "shop_province": HOA_BINH_SHOP["province"], "shop_province_inside": HOA_BINH_SHOP["inside"],
-           "shop_reg_province": "", "regions": regions, "areas": areas, "has_monitor": 1, "missing_text": ""}
+           "shop_reg_province": "", "regions": regions, "areas": areas, "has_monitor": 1, "missing_text": "",
+           "reporter_user": "AnhHH30@fpt.com"}  # #2812: an e-mail reporter is greeted by its username
     out = asyncio.run(derive_column.execute(_steps()["s01d_region_check"]["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")[0]
@@ -84,8 +85,9 @@ def test_a_conclusive_answer_goes_to_testing_and_an_open_question_keeps_the_stat
 def test_tads_68348_a_province_handed_in_as_the_new_area_is_dropped_and_asked_back():
     got = _check("Ninh Bình", "", shop_found=False)  # the real ticket: «Khu vực mới:» empty, shop not on DSMS
     assert (got["region_pick"], got["region_dropped"], got["verdict"]) == ("", 1, "missing_info")
-    assert got["reply"] == ("Ticket chưa nêu khu vực mới (“Ninh Bình” không phải tên khu vực (KV) hay vùng miền trên DSMS) "
-                            "nên chưa kiểm được khu vực của shop.")
+    assert got["reply"] == ("Anh/chị bổ sung giúp em khu vực mới của shop 99001. "
+                            "Khu vực mới ghi đúng tên khu vực trên DSMS, ví dụ Hà Nội - KV10.")  # #2812: plain request
+    assert got["reply_text"].startswith("Dear anh/chị [~AnhHH30],\n")
     assert "Ninh Bình" not in got["reply_cause"]  # the cause no longer says «sang “Ninh Bình”»
 
 

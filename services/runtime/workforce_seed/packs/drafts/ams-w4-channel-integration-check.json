@@ -309,8 +309,8 @@
           "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
-          "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
-          "requester_reply_result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
+          "requester_reply_cause": "Lỗi có thể nằm ở phần hiển thị của trang, bên em kiểm tra tiếp và phản hồi anh/chị.",
+          "requester_reply_result": "Sản phẩm, ảnh trên trang web và cấu hình ảnh trên CMS đều có, chưa thấy lỗi ở dữ liệu sản phẩm.",
           "team": "",
           "use_case": "INC-02.3"
         },
@@ -324,8 +324,8 @@
           "pl": "ICT2.1",
           "priority": 2,
           "project": "FADS",
-          "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
-          "requester_reply_result": "Sản phẩm và ảnh có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS.",
+          "requester_reply_result": "Sản phẩm và ảnh đã có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish.",
           "team": "",
           "use_case": "INC-02.3"
         },
@@ -339,8 +339,8 @@
           "pl": "ICT2.1",
           "priority": 2,
           "project": "FADS",
-          "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
-          "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm.",
+          "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào.",
           "team": "",
           "use_case": "INC-02.3"
         },
@@ -354,13 +354,13 @@
           "pl": "ICT2.1",
           "priority": 1,
           "project": "FADS",
-          "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
-          "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
+          "requester_reply_cause": "Anh/chị kiểm tra lại giúp em link hoặc mã sản phẩm trên ticket.",
+          "requester_reply_result": "Em chưa tìm thấy sản phẩm trên Web/App FPTShop theo thông tin trong ticket.",
           "team": "",
           "use_case": "INC-02.3"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.3.0"
     }
   ],
   "worker": {

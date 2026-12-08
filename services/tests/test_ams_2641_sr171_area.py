@@ -63,7 +63,8 @@ def _check(new_region: str, shop: dict | None = None, *, areas=AREAS) -> dict:
     row = {"shop_code": "99001", "new_region": new_region, "find_total": 1, "find_code": "99001", "shop_name": "LC mẫu",
            "shop_province": shop["province"], "shop_province_inside": shop["inside"], "shop_reg_province": "",
            "regions": REGIONS, "areas": areas, "has_monitor": 1, "missing_text": "",
-           "region_typed": "", "region_ticket": new_region}  # the name as written on the ticket (1.7.0 inputs)
+           "region_typed": "", "region_ticket": new_region,  # the name as written on the ticket (1.7.0 inputs)
+           "reporter_user": "nv.mau01"}  # #2812: the requester, greeted in the reply
     out = asyncio.run(derive_column.execute(_steps()["s01d_region_check"]["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")[0]
@@ -96,8 +97,9 @@ def test_the_shops_province_is_its_tinh_thanh_phan_cap_not_its_cadastral_provinc
     (1.6.1 compared the cadastral Hòa Bình ⇒ wrongly CHƯA CÓ)."""
     got = _check("Miền Bắc 1 - KV20")
     assert (got["shop_inside_name"], got["shop_province_label"], int(got["match_area"])) == ("Phú Thọ", "Phú Thọ", 1)
-    assert got["reply"] == ("Khu vực “Miền Bắc 1 - KV20” (vùng Miền Bắc 1) ĐÃ CÓ tỉnh/thành phân cấp Phú Thọ của shop 99001 "
+    assert got["reply"] == ("Khu vực “Miền Bắc 1 - KV20” đã có tỉnh/thành Phú Thọ của shop 99001 "
                             "(LC mẫu). Tỉnh/thành phân cấp của khu vực “Miền Bắc 1 - KV20”: Phú Thọ.")
+    assert got["reply_text"] == "Dear anh/chị [~nv.mau01],\n" + got["reply"]  # #2812: no «Kết quả: / Nguyên nhân:»
     assert "Hòa Bình" not in got["reply"]
     # TADS-63255: a shop in Bình Dương, phân cấp Hồ Chí Minh ⇒ «Hồ Chí Minh 2 - KV8» has Hồ Chí Minh ⇒ ĐÃ CÓ
     assert _check("Hồ Chí Minh 2 - KV8", BINH_DUONG_SHOP)["verdict"] == "area_contains_province"
@@ -105,7 +107,7 @@ def test_the_shops_province_is_its_tinh_thanh_phan_cap_not_its_cadastral_provinc
 
 def test_an_area_without_the_shops_tinh_phan_cap_is_a_mismatch_and_names_its_list():
     got = _check("Hồ Chí Minh 2 - KV 9", BINH_DUONG_SHOP)
-    assert got["verdict"] == "area_mismatch" and " CHƯA CÓ tỉnh/thành phân cấp Hồ Chí Minh của shop " in got["reply"]
+    assert got["verdict"] == "area_mismatch" and " chưa có tỉnh/thành Hồ Chí Minh của shop " in got["reply"]
     assert got["reply"].endswith("Tỉnh/thành phân cấp của khu vực “Hồ Chí Minh 2 - KV 9”: Bà Rịa-Vũng Tàu.")
     empty = _check("Miền Bắc 1 - KV21")  # only Default ⇒ no internal province at all
     assert empty["verdict"] == "area_mismatch" and empty["reply"].endswith("Tỉnh/thành phân cấp của khu vực “Miền Bắc 1 - KV21”: chưa có tỉnh nào.")
@@ -117,7 +119,7 @@ def test_a_shop_whose_tinh_phan_cap_is_unknown_is_province_unknown_not_a_mismatc
     for inside in ("P99", "", "10000"):
         got = _check("Miền Bắc 1 - KV20", {"province": "22", "inside": inside})
         assert got["verdict"] == "province_unknown", inside
-        assert "chưa xác định được tỉnh/thành phân cấp trên DSMS" in got["reply"] and "“Miền Bắc 1 - KV20”" in got["reply"]
+        assert "chưa có tỉnh/thành phân cấp trên DSMS" in got["reply"] and "“Miền Bắc 1 - KV20”" in got["reply"]
 
 
 def test_a_region_name_keeps_the_1_5_region_check():
@@ -130,7 +132,7 @@ def test_a_region_name_keeps_the_1_5_region_check():
 def test_a_name_that_is_neither_an_area_nor_a_region_is_not_found():
     got = _check("Miền Tây - KV35")  # DSMS names it «Miền Tây Nam Bộ - KV35» (TADS-67416): no guessing
     assert got["verdict"] == "region_not_found"
-    assert "DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “Miền Tây - KV35”." in got["reply"]
+    assert "Trên DSMS không có khu vực “Miền Tây - KV35”" in got["reply"]
 
 
 def test_w1_01_counts_the_extracted_new_area_of_a_jira_table_ticket(lib):
@@ -144,4 +146,4 @@ def test_w1_01_counts_the_extracted_new_area_of_a_jira_table_ticket(lib):
 
 
 def test_versions():
-    assert _workflow(WF)["version"] == "1.7.3"
+    assert _workflow(WF)["version"] == "1.8.0"
