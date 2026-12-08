@@ -38,11 +38,18 @@ module checks its output against the conversation state (D-8) and the cited data
 
 Every edit is a span CUT through :func:`kb_rewrite_switch.replace_span`, so the
 resolved question only ever holds words the conversation already contained.
+
+D-10 also owns the REFERENT rule (#2843, :func:`referent_unresolved`): a vague
+follow-up ("còn mức kia?", "vậy người đó thì sao?") whose referent the cited data does
+not fix is asked back (:data:`REASON_UNGROUNDED_REFERENT`) instead of being rewritten
+by the model's guess — reproduced on ci-agentos (6/6 runs of ``mt_ambiguous_03/05``
+rewritten confidently, ``validate_rewrite`` returned ``()``).
 """
 from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -57,6 +64,23 @@ KEEP = "keep"
 DROP = "drop"
 ASK = "ask"
 DECISIONS = (KEEP, DROP, ASK)
+#: :data:`SLOT_TOTAL` label of a turn asked back by :func:`referent_unresolved` (#2843).
+ASK_REFERENT = "ask_referent"
+_LABELS = (*DECISIONS, ASK_REFERENT)
+
+#: ``validate_rewrite`` reason (#2843): the follow-up's own subject names nothing the
+#: thread's DATA fixes, so any rewrite of it is a guess ⇒ ask back (D-12).
+REASON_UNGROUNDED_REFERENT = "rewrite_ungrounded_referent"
+
+#: Vietnamese demonstrative determiners. They only LOCATE the noun they follow ("mức
+#: «kia»", "người «đó»"); whether to ask is decided by counting that noun's values in
+#: the cited data, never by the word itself. :data:`kb_anaphora.DEICTIC` holds only
+#: fixed head+demonstrative phrases (no open head slot), so the bare set lives here once.
+DEMONSTRATIVES = ("đó", "kia", "này", "ấy", "đấy")
+_DEMONSTRATIVE_HEAD = re.compile(r"(?<!\w)(\w+)\s+(?:%s)(?!\w)" % "|".join(DEMONSTRATIVES))
+#: A head noun's VALUE is the first topic word within this many words after it
+#: ("mức «tháng»", "mức theo «ngày» công") — the measured rule of the #2843 replay.
+VALUE_WINDOW = 3
 
 #: ``Rewrite.detail`` marker of a candidate repaired by :data:`DROP`.
 DETAIL_SLOT_DROP = "slot_drop"
@@ -73,7 +97,8 @@ STATEMENT_WINDOW = 6
 
 SLOT_TOTAL = Counter(
     "agentos_kb_rewrite_slot_total",
-    "Follow-up rewrite slot check (D-10) decisions, by decision",
+    "Follow-up rewrite slot check (D-10) decisions, by decision "
+    "(keep|drop|ask; ask_referent = vague referent asked back, #2843)",
     ["decision"],
 )
 
@@ -99,7 +124,7 @@ class SlotCheck:
 
 def record(decision: str) -> None:
     """One observation per checked turn; unknown labels fold into ``other``."""
-    SLOT_TOTAL.labels(decision=decision if decision in DECISIONS else "other").inc()
+    SLOT_TOTAL.labels(decision=decision if decision in _LABELS else "other").inc()
 
 
 def _is_frame_word(word: str) -> bool:
@@ -224,6 +249,108 @@ def check(
     return SlotCheck(DROP, replace_span(candidate, first[1], cut_to, ""), subject, condition)
 
 
+def check_state(candidate: str, question: str, state: Any,
+                passages: Sequence[str]) -> SlotCheck | None:
+    """:func:`check` against a :class:`ConversationState` — ``None`` without one."""
+    prior = str(getattr(state, "question", "") or "")
+    return check(candidate, question=question, prior_question=prior,
+                 passages=passages) if prior and passages else None
+
+
+def last_answer(history: Sequence[dict[str, Any]]) -> str:
+    """The newest assistant row of a model-view ``history`` (``""`` when none)."""
+    return next((str(r.get("content") or "") for r in reversed(list(history or ()))
+                 if str(r.get("role")) != "user"), "")
+
+
+def _own_terms(question: str) -> set[str]:
+    """The follow-up's OWN subject words: its non-frame part
+    (:func:`kb_anaphora.own_subject`) minus question-template words and numbers (the
+    shared ``faq_gate_text`` vocabulary), folded by the one splitter
+    (:func:`kb_clarify_terms.words`)."""
+    from services.runtime.knowledge.faq_gate_text import _is_selector, subject_terms
+
+    from .kb_anaphora import own_subject
+    from .kb_clarify_terms import words
+    from .kb_scope import fold
+
+    named = {fold(w) for w in subject_terms(question) if not _is_selector(w)}
+    return {w for w in words(own_subject(question)) if w in named}
+
+
+def _heads(question: str) -> set[str]:
+    """Folded nouns a demonstrative points at in ``question`` ("mức kia" → ``muc``).
+
+    A calendar unit ("tháng này", "năm đó") is a TIME phrase: it points at the clock,
+    not back into the thread, so it is no referent. The units are the shared period
+    grammar's (:data:`_period_grammar._UNIT`, one source), not a list kept here."""
+    from ._period_grammar import _UNIT
+    from .kb_scope import fold
+
+    text = unicodedata.normalize("NFC", question or "").casefold()
+    return {fold(m.group(1)) for m in _DEMONSTRATIVE_HEAD.finditer(text)
+            if m.group(1) not in _UNIT}
+
+
+def _values(head: str, texts: Sequence[Sequence[str]]) -> set[str]:
+    """Distinct values ``head`` takes in ``texts`` (word lists): the first topic word
+    after each occurrence within :data:`VALUE_WINDOW`, ``""`` when there is none."""
+    from .kb_clarify_terms import TOPIC_STOP
+
+    found: set[str] = set()
+    for ws in texts:
+        for i, word in enumerate(ws):
+            if word == head:
+                found.add(next((w for w in ws[i + 1:i + 1 + VALUE_WINDOW]
+                                if w not in TOPIC_STOP), ""))
+    return found
+
+
+def referent_unresolved(
+    candidate: str, *, question: str, passages: Sequence[str],
+    prior_questions: Sequence[str], answer: str, scopes: Sequence[Any] = (),
+) -> bool:
+    """``True`` ⇒ the thread's DATA does not fix what the follow-up refers to, so the
+    candidate is a guess ⇒ ask back (#2843, rule R6 of the replay) — PURE.
+
+    Runs only with ``passages`` (the cited documents of an ANSWERED turn — no data,
+    no verdict: gate only when certain) and when the follow-up POINTS BACK — a noun
+    pinned by a demonstrative ("mức kia") — and has own subject words. A follow-up
+    that names its subject outright ("còn ASM?") has no referent to resolve: a subject
+    the documents lack is the evidence gate's abstain, not an ask-back.
+
+    (a) none of them occurs in the cited passages or the employee's earlier questions
+        (``prior_questions``, the settled question included), and the follow-up names
+        no business unit (``scopes``) ⇒ unresolved;
+    (b) they are ONLY demonstrative-headed nouns ("mức kia") ⇒ count each noun's
+        values in the last ``answer`` + passages: 0 or ≥ 2 ⇒ unresolved (the data
+        offers several, any pick is a guess); exactly 1 ⇒ the candidate must say it.
+
+    A named noun next to a demonstrative ("lương tháng này") is not (b): the own
+    subject holds more than the demonstrative's head.
+    """
+    from .kb_clarify_terms import words
+    from .kb_scope import match_explicit_scopes
+
+    heads = _heads(question) if passages and candidate else set()
+    own = _own_terms(question) if heads else set()
+    if not own:
+        return False
+    texts = [words(p) for p in passages]
+    ground = {w for ws in texts for w in ws}
+    ground.update(w for q in prior_questions for w in words(q))
+    if not own & ground and not (scopes and match_explicit_scopes(question, scopes)):
+        return True
+    if not own <= heads:
+        return False
+    said = set(words(candidate))
+    for head in own:
+        values = _values(head, [words(answer), *texts])
+        if len(values) != 1 or (next(iter(values)) or head) not in said:
+            return True
+    return False
+
+
 def evidence_passages(conn: Any, tenant_id: str, document_ids: Sequence[int]) -> tuple[str, ...]:
     """Texts of the servable chunks of the documents the thread cited — tenant-scoped,
     parameterised, bounded (:data:`MAX_DOCUMENTS`, :data:`MAX_PASSAGES`).
@@ -258,6 +385,8 @@ def evidence_passages(conn: Any, tenant_id: str, document_ids: Sequence[int]) ->
 
 
 __all__ = [
-    "ASK", "DECISIONS", "DETAIL_SLOT_DROP", "DROP", "KEEP", "MAX_DOCUMENTS",
-    "MAX_PASSAGES", "SLOT_TOTAL", "SlotCheck", "check", "evidence_passages", "record",
+    "ASK", "ASK_REFERENT", "DECISIONS", "DEMONSTRATIVES", "DETAIL_SLOT_DROP", "DROP",
+    "KEEP", "MAX_DOCUMENTS", "MAX_PASSAGES", "REASON_UNGROUNDED_REFERENT", "SLOT_TOTAL",
+    "SlotCheck", "VALUE_WINDOW", "check", "check_state", "evidence_passages",
+    "last_answer", "record", "referent_unresolved",
 ]
