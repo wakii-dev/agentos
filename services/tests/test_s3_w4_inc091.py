@@ -271,7 +271,7 @@ def test_the_requester_reply_of_c12_has_no_markup_and_a_greeting():
 # ── the rest of the pack is unchanged ─────────────────────────────────────────────────────────────────────────
 #: origin/ci merged into the INC-09.1 branch (#2176). A fixed commit, not HEAD / origin/ci: once the change
 #: is committed (or merged) those refs already hold it and the diff below would be empty.
-BASE_SHA = "257d1707385a77bb4300838ae341b50b84b69e16"
+BASE_SHA = "0aeeeb1bae277c860043ce83b28805164746dc1b"
 
 
 def _base() -> dict:

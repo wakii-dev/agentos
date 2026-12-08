@@ -9,7 +9,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-import { authLogin, authProviders } from "./ipc";
+import { authLogin, authLoginCancel, authProviders, isLoginCancelled } from "./ipc";
 
 afterEach(() => invoke.mockReset());
 
@@ -35,5 +35,17 @@ describe("company SSO over IPC", () => {
     invoke.mockResolvedValue([{ alias: "frt-identity", label: "FPTShop" }]);
     await expect(authProviders()).resolves.toEqual([{ alias: "frt-identity", label: "FPTShop" }]);
     expect(invoke).toHaveBeenCalledWith("auth_providers");
+  });
+
+  it("cancels a waiting login through auth_login_cancel", async () => {
+    invoke.mockResolvedValue(null);
+    await authLoginCancel();
+    expect(invoke).toHaveBeenCalledWith("auth_login_cancel");
+  });
+
+  it("tells a cancelled login from a failed one", () => {
+    expect(isLoginCancelled("login_cancelled")).toBe(true);
+    expect(isLoginCancelled("callback_timeout")).toBe(false);
+    expect(isLoginCancelled("authorization_denied:login_cancelled")).toBe(false);
   });
 });

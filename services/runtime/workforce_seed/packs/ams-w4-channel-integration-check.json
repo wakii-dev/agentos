@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): wf_ams_inc_02_3 1.11.1 (trên ci 1.10.0) — s00c_product_ref.ref_text: dòng «Tên/mã sản phẩm» trước, rồi link fptshop có ?sku=<6-12 số> ở bất kỳ đâu trong mô tả (link_slug / link_sku đọc như cũ), rồi số sau «sku». Ticket dán link sản phẩm ở đầu mô tả (không nhãn) trước ra product_unresolved. Link không kèm SKU giữ như cũ (chờ AMS chốt).",
     "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
     "Every 'khớp' branch hands back to WF-W1-04 (reply to the requester, generator reply_handback); the other branch to WF-W1-02 with the decision id when AMS gave no PL.",
@@ -6782,7 +6783,7 @@
               "derivations": [
                 {
                   "as": "ref_text",
-                  "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1)"
+                  "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else (regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1) or regex_extract(cell_text(col['desc']), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s?#|\\\\]]+\\\\?(?:[^\\\\s|\\\\]]*&)?sku=[0-9]{6,12})(?![0-9])', 1) or regex_extract(cell_text(col['desc']), '(?i)(?<![a-z0-9])sku[ \\\\t]*[:#=]?[ \\\\t]*([0-9]{6,12})(?![0-9])', 1) or regex_extract(cell_text(col['desc']), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[a-z0-9-]+/[^\\\\s|\\\\]?#]+)', 1))"
                 },
                 {
                   "as": "link_slug",
@@ -7431,7 +7432,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.11.1"
     },
     {
       "data_classes": [

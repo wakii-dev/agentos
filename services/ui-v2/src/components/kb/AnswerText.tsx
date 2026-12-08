@@ -1,6 +1,7 @@
 /**
  * Chữ câu trả lời trong bóng chat: đoạn chữ qua `Linkify` (R-14), bảng `| … |` nguyên văn (#2789,
- * `lib/kbAnswerTable.ts`) thành `<table>` đơn giản — ô chỉ là chữ nguyên văn, không HTML thô.
+ * `lib/kbAnswerTable.ts`) thành `<table>` đơn giản, dãy `- ` / `1. ` (#2820) thành `<ul>`/`<ol>` — ô và mục
+ * chỉ là chữ nguyên văn, không HTML thô.
  */
 import { Fragment } from "react";
 import { Linkify } from "@/components/kb/Linkify";
@@ -13,6 +14,8 @@ export function AnswerText({ text }: { text: string }) {
         <Fragment key={i}>
           {seg.kind === "text" ? (
             <span data-i18n="user-content"><Linkify text={seg.text} /></span>
+          ) : seg.kind === "list" ? (
+            <AnswerList ordered={seg.ordered} items={seg.items} />
           ) : (
             <div className="my-2 overflow-x-auto" data-i18n="user-content">
               <table className="w-full whitespace-normal border-collapse text-left text-sm">
@@ -44,5 +47,19 @@ export function AnswerText({ text }: { text: string }) {
         </Fragment>
       ))}
     </>
+  );
+}
+
+function AnswerList({ ordered, items }: { ordered: boolean; items: string[] }) {
+  const Tag = ordered ? "ol" : "ul";
+  return (
+    <Tag
+      className={`my-1 whitespace-normal pl-5 ${ordered ? "list-decimal" : "list-disc"}`}
+      data-i18n="user-content"
+    >
+      {items.map((item, j) => (
+        <li key={j}><Linkify text={item} /></li>
+      ))}
+    </Tag>
   );
 }

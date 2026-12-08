@@ -220,15 +220,10 @@ impl HostState {
             *self.refresh_cache.lock().expect("refresh cache poisoned") = Some(refresh.clone());
             self.credential_present.store(true, Ordering::Release);
         }
-        {
-            let mut session = self.session.lock().expect("session lock poisoned");
-            session.set(
-                tokens.access,
-                tokens.username,
-                tokens.subject,
-                tokens.expires_in,
-            );
-        }
+        self.session
+            .lock()
+            .expect("session lock poisoned")
+            .adopt(tokens);
         Ok(self.status())
     }
 
@@ -496,6 +491,7 @@ pub fn run() {
             ipc_conversations::cowork_my_work_list,
             ipc_auth::auth_providers,
             ipc_auth::auth_login,
+            ipc_auth::auth_login_cancel,
             ipc_auth::auth_status,
             ipc_auth::auth_sign_out,
             ipc::chat_send,
@@ -548,6 +544,7 @@ mod tests {
             expires_in: Some(300),
             username: Some("finance.lead".into()),
             subject: Some("sub-finance-lead".into()),
+            id_token: None,
         })
         .expect("adopt");
 
@@ -561,6 +558,7 @@ mod tests {
             expires_in: Some(45),
             username: None,
             subject: None,
+            id_token: None,
         })
         .expect("adopt");
         assert!(host.needs_renewal(), "45s < 60s lead must be due");
@@ -577,6 +575,7 @@ mod tests {
             expires_in: Some(1),
             username: None,
             subject: None,
+            id_token: None,
         })
         .expect("adopt");
         assert!(!host.status().authenticated, "1s is inside the expiry skew");
@@ -631,6 +630,7 @@ mod tests {
             expires_in: Some(300),
             username: None,
             subject: None,
+            id_token: None,
         };
         host.adopt(tokens("refresh-1")).unwrap();
         // Same refresh token re-issued by the realm: no second write.
@@ -661,6 +661,7 @@ mod tests {
             expires_in: Some(300),
             username: Some("finance.lead".into()),
             subject: Some("sub-finance-lead".into()),
+            id_token: None,
         })
         .expect("adopt");
         assert_eq!(
@@ -681,6 +682,7 @@ mod tests {
             expires_in: Some(10),
             username: None,
             subject: None,
+            id_token: None,
         })
         .expect("adopt");
         assert!(host.needs_renewal());
@@ -705,6 +707,7 @@ mod tests {
             expires_in: Some(300),
             username: Some("finance.lead".into()),
             subject: Some("sub-finance-lead".into()),
+            id_token: None,
         })
         .expect("adopt");
 
@@ -739,6 +742,7 @@ mod tests {
             expires_in: Some(300),
             username: Some("finance.lead".into()),
             subject: Some("sub-finance-lead".into()),
+            id_token: None,
         })
         .expect("adopt");
         let event = AuthEvent {

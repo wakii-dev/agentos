@@ -27,7 +27,7 @@ use crate::HostState;
 use crate::auth::{self, AuthError, LoopbackRedirect, PkcePair};
 use crate::http::HttpError;
 use crate::ipc::IpcError;
-use crate::keychain::AuthStatus;
+use crate::keychain::{AuthStatus, Secret};
 
 /// Event carrying session changes the user did not ask for: a renewal that
 /// happened in the background, or a session that ended.
@@ -143,11 +143,58 @@ pub fn auth_status(state: tauri::State<'_, HostState>) -> AuthStatus {
     state.status()
 }
 
-/// `auth_sign_out` — forget the session in memory and in the keychain.
+/// `auth_sign_out` — forget the session in memory and in the keychain, then end
+/// the Keycloak SSO session of the system browser (GitLab #2804).
+///
+/// The local sign-out never depends on the browser: offline, or with no browser
+/// to open, the host still forgets the person and only a log line is left.
 #[tauri::command]
-pub fn auth_sign_out(state: tauri::State<'_, HostState>) -> Result<AuthStatus, IpcError> {
-    state.sign_out()?;
+pub fn auth_sign_out(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, HostState>,
+) -> Result<AuthStatus, IpcError> {
+    let id_token = state.take_id_token();
+    let local = state.sign_out();
+    end_sso_session(&app, id_token.as_ref());
+    local?;
     Ok(state.status())
+}
+
+impl HostState {
+    /// The id_token of the live session, taken out (memory only) for the logout.
+    fn take_id_token(&self) -> Option<Secret> {
+        self.session
+            .lock()
+            .expect("session lock poisoned")
+            .take_id_token()
+    }
+}
+
+/// Opens the realm's logout page from the HOST, never via the webview. Best
+/// effort by design: a failure is logged by code only — the opener's message
+/// could echo the URL, and the URL carries the `id_token_hint`.
+fn end_sso_session(app: &tauri::AppHandle, id_token: Option<&Secret>) {
+    let opened = auth::OidcConfig::from_env()
+        .and_then(|config| auth::logout_url(&config, id_token))
+        .and_then(|url| {
+            app.opener()
+                .open_url(url.as_str(), None::<&str>)
+                .map_err(|e| AuthError::BrowserOpen(e.to_string()))
+        });
+    if let Err(err) = opened {
+        eprintln!(
+            "agentos_cowork_auth event=sso_logout_skipped detail={}",
+            err.code()
+        );
+    }
+}
+
+/// `auth_login_cancel` — ends a login still waiting for the browser. The wait
+/// returns `login_cancelled` within a tick and closes its loopback listener; a
+/// no-op when nothing is waiting.
+#[tauri::command]
+pub fn auth_login_cancel() {
+    auth::LOGIN_GATE.cancel();
 }
 
 /// `auth_login` — Authorization Code + PKCE (S256) in the system browser.
@@ -163,6 +210,9 @@ pub async fn auth_login(
     state: tauri::State<'_, HostState>,
     idp: Option<String>,
 ) -> Result<AuthStatus, IpcError> {
+    // Supersedes a login still waiting (its wait ends as cancelled); this
+    // ticket in turn goes stale on "Huỷ" or on the next login.
+    let ticket = auth::LOGIN_GATE.begin();
     if let Some(alias) = idp.as_deref() {
         require_listed(alias, &fetch_providers(&state).await?)?;
     }
@@ -198,17 +248,25 @@ pub async fn auth_login(
         url = with_idp_hint(url, alias);
     }
 
+    ticket.check()?;
     app.opener()
         .open_url(url.as_str(), None::<&str>)
         .map_err(|e| AuthError::BrowserOpen(e.to_string()))?;
 
-    // tiny_http blocks; keep it off the async runtime's worker threads.
-    let code = tokio::task::spawn_blocking(move || redirect.wait_for_code(&expected_state))
-        .await
-        .map_err(|e| IpcError::Host(format!("callback_task:{e}")))??;
+    // tiny_http blocks; keep it off the async runtime's worker threads. The
+    // wait checks the ticket every tick, so "Huỷ" ends it within a second.
+    let (code, ticket) = tokio::task::spawn_blocking(move || {
+        redirect
+            .wait_for_code(&expected_state, &ticket)
+            .map(|code| (code, ticket))
+    })
+    .await
+    .map_err(|e| IpcError::Host(format!("callback_task:{e}")))??;
 
     let tokens =
         auth::exchange_code(&client, &config, &code, &pkce.verifier, &redirect_uri).await?;
+    // Cancelled or superseded during the exchange: these tokens are not adopted.
+    ticket.check()?;
     state.adopt(tokens)
 }
 
@@ -279,6 +337,17 @@ mod tests {
         }
         // An empty allow-list accepts nothing.
         assert!(require_listed("frt-identity", &[]).is_err());
+    }
+
+    #[test]
+    fn a_cancelled_login_reaches_the_webview_as_login_cancelled() {
+        // The webview tells "Huỷ" from a failure by this exact string.
+        let err = IpcError::from(AuthError::Cancelled);
+        assert_eq!(err.code(), "login_cancelled");
+        assert_eq!(
+            serde_json::to_value(&err).unwrap(),
+            serde_json::json!("login_cancelled")
+        );
     }
 
     #[test]

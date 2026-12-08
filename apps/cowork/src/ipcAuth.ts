@@ -45,6 +45,23 @@ export async function authLogin(idp?: string): Promise<AuthStatus> {
   return await invoke<AuthStatus>("auth_login", { idp: idp ?? null });
 }
 
+/** What `auth_login` rejects with when the wait was cancelled ("Huỷ" or a newer login). */
+export const LOGIN_CANCELLED = "login_cancelled";
+
+/** `true` for a login the person cancelled — not a failure, so no error is shown. */
+export function isLoginCancelled(error: unknown): boolean {
+  return String(error) === LOGIN_CANCELLED;
+}
+
+/**
+ * Ends a login still waiting for the browser (the tab was closed, or Keycloak
+ * showed an error page). The pending [`authLogin`] then rejects with
+ * [`LOGIN_CANCELLED`] and the host closes its loopback listener.
+ */
+export async function authLoginCancel(): Promise<void> {
+  await invoke<null>("auth_login_cancel");
+}
+
 /** Company-SSO buttons: the core's public `GET /auth/providers`, fetched by the host. */
 export async function authProviders(): Promise<readonly SsoProvider[]> {
   return await invoke<SsoProvider[]>("auth_providers");
@@ -54,6 +71,11 @@ export async function authStatus(): Promise<AuthStatus> {
   return await invoke<AuthStatus>("auth_status");
 }
 
+/**
+ * Forgets the session on this machine, then the host opens the realm's logout
+ * page in the system browser so the next sign-in can be someone else. Offline,
+ * the local sign-out still happens.
+ */
 export async function authSignOut(): Promise<AuthStatus> {
   return await invoke<AuthStatus>("auth_sign_out");
 }

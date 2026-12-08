@@ -178,6 +178,7 @@ export const IPC_COMMANDS = [
   "cowork_my_work_list",
   "auth_providers",
   "auth_login",
+  "auth_login_cancel",
   "auth_status",
   "auth_sign_out",
   "chat_send",

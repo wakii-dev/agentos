@@ -61,3 +61,39 @@ describe("answerSegments — chỉ vẽ bảng khi chắc chắn (#2789 vòng 3)
     ]);
   });
 });
+
+describe("answerSegments — danh sách nguyên văn (#2820)", () => {
+  it("dãy '- ' / '• ' ⇒ một danh sách không đánh số, mục = chữ nguyên văn bỏ dấu đầu dòng", () => {
+    expect(answerSegments("Hồ sơ gồm:\n- Đơn đề nghị\n- Bản sao CCCD\n\nNộp trong 30 ngày.")).toEqual([
+      { kind: "text", text: "Hồ sơ gồm:" },
+      { kind: "list", ordered: false, items: ["Đơn đề nghị", "Bản sao CCCD"] },
+      { kind: "text", text: "Nộp trong 30 ngày." },
+    ]);
+    expect(answerSegments("• A - 1\n• B")).toEqual([{ kind: "list", ordered: false, items: ["A - 1", "B"] }]);
+  });
+
+  it("dãy '1. 2. 3.' chạy đúng 1..n ⇒ danh sách đánh số", () => {
+    expect(answerSegments("1. Nộp đơn\n2. Chờ duyệt\n3. Nhận tiền")).toEqual([
+      { kind: "list", ordered: true, items: ["Nộp đơn", "Chờ duyệt", "Nhận tiền"] }]);
+  });
+
+  it("không chắc chắn ⇒ giữ nguyên chữ: trộn dấu, số nhảy/không từ 1, một mục, mục rỗng, lồng", () => {
+    for (const t of [
+      "- A\n• B", "- A\n1. B", "1. A\n3. B", "2. A\n3. B", "1. A\n1. B",
+      "- Chỉ một mục", "- A\n- ", "- A\n  - A1\n- B",
+    ]) {
+      expect(answerSegments(t), t).toEqual([{ kind: "text", text: t }]);
+    }
+  });
+
+  it("danh sách cạnh bảng: mỗi khối tách riêng, bảng giữ hành vi cũ", () => {
+    expect(answerSegments("- A\n- B\n| X | 1 |\n| Y | 2 |")).toEqual([
+      { kind: "list", ordered: false, items: ["A", "B"] },
+      { kind: "table", header: null, rows: [["X", "1"], ["Y", "2"]] },
+    ]);
+  });
+  it("#2820: số có 0 đứng đầu (01., 02.) giữ nguyên chữ, không đánh số lại", () => {
+    expect(answerSegments("01. Nộp đơn\n02. Nhận kết quả")).toEqual([
+      { kind: "text", text: "01. Nộp đơn\n02. Nhận kết quả" }]);
+  });
+});

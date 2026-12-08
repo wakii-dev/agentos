@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): W1-01 1.104.1 (trên ci 1.103.1), ams_required_fields 1.17.1 (trên ci 1.16.0) — INC-02.3 product_ref nhận thêm link fptshop có ≥ 2 đoạn đường dẫn (/danh-mục/sản-phẩm, có hay không ?sku=) và «sku <6-12 số>» ở BẤT KỲ đâu trong ticket (trang chủ, category 1 đoạn vẫn hỏi lại; collection / landing 2 đoạn để INC-02.3 hỏi API — chờ AMS chốt nhánh trang không phải sản phẩm; mẫu giữ ≤ 200 ký tự — regex_match trả false với mẫu dài hơn) (trước: chỉ trong dòng «Tên/mã sản phẩm», nên ticket dán link sản phẩm ở đầu mô tả bị hỏi lại). Dòng «Tên/mã sản phẩm» vẫn khớp như cũ. Link không kèm SKU (trang chủ, collection, category…) vẫn hỏi lại, chờ AMS chốt. Cùng đợt wf_ams_inc_02_3 1.11.0 đọc đúng chỗ đó (s00c_product_ref). Không đổi bước nào của W1-01.",
     "#2746 (2026-12-08, góp ý E2E VADS-35211): W1-02 1.62.0 — thêm đầu vào handoff_only boolean skip_chain (mặc định false): true ⇒ s02e_transform bỏ ghi trường Chuỗi (customfield_11408) và không sinh ghi chú thiếu ánh xạ Chuỗi (SR-01.2 bật true để bỏ «Chuỗi: Digital Space» mà không ảnh hưởng các use case VADS khác). Trống / false ⇒ giữ nguyên như cũ.",
     "#2806 (2026-12-08, AMS VADS-35223 «Gỡ <mã TCQG> ra khỏi LCV004675385» route nhầm SR-17.1): ams_use_case_keywords 1.39.0 (trên ci 1.38.0), ams_required_fields 1.16.0 (dòng SR-18.1 · lcv_code nhận cả «LCV<số>», LCV = mã LC Vaccine) — dòng VADS · SR-18.1 «gỡ [mã] [TCQG] <15 số> (ra) khỏi» không còn đòi mã LP đi sau. W1-01 1.103.0 (trên ci 1.102.0) chỉ để đọc bảng mới.",
     "#2803 (2026-12-08, mentor test FADS-53247 / 53248 / 53257; spec ams-inc-02-3-aegis AD-33): W1-01 1.102.0 (trên ci 1.101.1), ams_use_case_keywords 1.38.0 (trên ci 1.37.0), ams_use_case_fields 1.44.0 (trên ci 1.43.0) — (1) hết hoà điểm «mơ hồ INC-02.1 / SR-17.1» ở mọi ticket FADS: SR-17.1 «shop» chỉ khớp nguyên chữ ((?<![a-z0-9])shop, không khớp bên trong «FPTShop» / «fptshop.com.vn»); INC-02.1 «FPTShop» (AD-14) chỉ tính khi đi kèm giỏ hàng / thanh toán / khuyến mãi / KM. (2) INC-02.3 thêm 7 dòng UI chung (FADS, trọng số 1, none_of «thông số»): UI, icon, chồng chéo / đè lên, nhảy xuống / lên / dòng, tràn khung / màn / viền, bị méo / mờ / che khuất, sai vị trí. (3) ams_use_case_fields thêm FADS · INC-02.3 monitor_only = true (như INC-02.1 / INC-02.2, quy ước 07/12 của #2641): lượt quét / hỏi lại chỉ gắn Monitor và W1-02 ghi Assignee = Monitor (s02e_transform.assignee_final), không gắn PL, không chuyển trạng thái; PL ICT2.1 + người phụ trách theo PL do W1-02 gắn sau kết luận. Trước đó không có dòng ⇒ FADS-53248 hỏi lại mà không có Assignee. Quét 1056 nội dung ticket golden trước/sau: 0 ticket đổi quy trình. Không đổi bước nào của W1-01.",
@@ -5331,7 +5332,7 @@
           "use_case": "INC-02.3",
           "field": "product_ref",
           "label": "link trang sản phẩm hoặc mã SKU trong dòng «Tên/mã sản phẩm»",
-          "pattern": "ten/ma\\s*san\\s*pham[^a-z0-9\\n]{0,12}(?:https?://(?:[a-z0-9-]+\\.)*fptshop\\.com\\.vn/[^\\s?#]+(?:[?#]\\S*)?|[0-9]{6,12})[ \\t]*(?:\\n|$)",
+          "pattern": "(?:ten/ma\\s*san\\s*pham[^a-z0-9\\n]{0,12}(?:https?://\\S*fptshop\\.com\\.vn/\\S+|[0-9]{6,12})[ \\t]*(?:\\n|$)|https?://\\S*fptshop\\.com\\.vn/[a-z0-9-]+/[a-z0-9]|(?<![a-z0-9])sku\\W{0,3}[0-9]{6,12}(?![0-9]))",
           "source": "text",
           "ask": "thiếu link trang sản phẩm hoặc mã SKU",
           "tier": ""
@@ -5652,7 +5653,7 @@
           "tier": ""
         }
       ],
-      "version": "1.16.0"
+      "version": "1.17.1"
     },
     {
       "name": "ams_line_evidence",
@@ -8054,7 +8055,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.103.1"
+      "version": "1.104.1"
     },
     {
       "data_classes": [

@@ -101,9 +101,9 @@ _TOPIC_AWARE: dict[str, tuple[str, str]] = {
 #: Words a quoted topic phrase may not END on (R-3 secondary, BUG-1).
 #:
 #: The refusal and the ask-back quote the employee's own words back
-#: (:func:`with_topic`). The phrase itself is built upstream as the longest run of
-#: topic words in the question (``kb_clarify.topic_phrase``), and a run breaks on
-#: a question word and on any token carrying a digit — so a question ending
+#: (:func:`with_topic`). The phrase itself is built upstream as one whole span of
+#: the question between phrase boundaries (``kb_clarify.topic_phrase``), and a span
+#: breaks on a question word and on any token carrying a digit — so a question ending
 #: "… đi công tác ở tỉnh khác **khoảng 3 ngày**" breaks at "3" and leaves the run
 #: hanging on "khoảng". The CI check of 2026-10-16 caught exactly that: *"Tím …
 #: chưa thấy chỗ nào nói rõ về công tác ở tỉnh khác khoảng 🥲"*.
