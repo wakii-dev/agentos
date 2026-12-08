@@ -81,6 +81,9 @@ def _turn(**over):
                 tenant_id="t1", turn_id="kbt_1", conversation_id="kbc_1",
                 security_events=[], red=TurnRedaction(capture_spec_policy(), "t1"))
     base.update(over)
+    # mirrors KbTurn.redacted_search_question (#2822): the turn's one redactor
+    base.setdefault("redacted_search_question",
+                    base["red"].redact_text(base["search_question"]))
     return types.SimpleNamespace(**base)
 
 

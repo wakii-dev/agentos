@@ -26,6 +26,7 @@ from typing import Collection
 from services.runtime.knowledge import sheet_markdown
 
 from . import kb_scope as scope_mod
+from .redactor import Redactor
 
 #: Folded Vietnamese document-structure words + generic filler. Carrying no case
 #: information, they must never make two headings look "different".
@@ -291,13 +292,21 @@ def topic_phrase(question: str) -> str:
     terms = topic_terms(question)
     if not terms or not _marked(question):
         return ""
+    sentinel = Redactor().validate_no_leftover_tokens
     spans: list[list[str]] = [[]]
-    for raw in (question or "").split():
+    leads: list[bool] = []  # per filled span: does it start on the question's 1st word?
+    for at, raw in enumerate((question or "").split()):
         word = raw.strip(TRIM)
         folded = words(word)
         token = folded[0] if folded else ""
         if raw[0] in _CLAUSE_MARKS and spans[-1]:
             spans.append([])
+        if sentinel(raw):
+            # #2822: a redaction sentinel («NAME_1») stands where personal data was
+            # — a phrase BOUNDARY: never quoted, never glued to its neighbours.
+            if spans[-1]:
+                spans.append([])
+            continue
         # A word carrying markup stays IN the span, so the character check below
         # rejects that span whole rather than quoting what surrounds it.
         unsafe = not all(ch.isalnum() or ch == "-" for ch in word)
@@ -306,6 +315,8 @@ def topic_phrase(question: str) -> str:
             if spans[-1]:
                 spans.append([])
             continue
+        if not spans[-1]:
+            leads.append(at == 0)
         spans[-1].append(word)
         if raw[-1] in _CLAUSE_MARKS:
             spans.append([])
@@ -313,7 +324,11 @@ def topic_phrase(question: str) -> str:
     def held(span: list[str]) -> int:
         return sum(1 for w in span if (words(w) or [""])[0] in terms)
 
-    best = max(spans, key=held)
+    filled = [span for span in spans if span]
+    if not filled:
+        return ""
+    best_at = max(range(len(filled)), key=lambda i: held(filled[i]))
+    best = filled[best_at]
     if not held(best):
         return ""
     phrase = " ".join(best).strip()
@@ -322,9 +337,11 @@ def topic_phrase(question: str) -> str:
     if not all(ch.isalnum() or ch in " -" for ch in phrase):
         return ""
     head = best[0]
-    if head.isalpha() and head[1:].islower():
+    if leads[best_at] and head.isalpha() and head[1:].islower():
         # Mid-sentence in the refusal copy, so "Nghỉ phép năm" → "nghỉ phép năm";
-        # an acronym ("FPT Care", "PC") keeps its own casing.
+        # an acronym ("FPT Care", "PC") keeps its own casing, and so does a capital
+        # the employee typed MID-sentence — that is a proper noun, not sentence case
+        # (#2822: "Anh Trần …" was quoted as "trần …").
         phrase = phrase[0].lower() + phrase[1:]
     return phrase
 

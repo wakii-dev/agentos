@@ -64,10 +64,11 @@ def _turn(question=ASKED, plan=None):
     from services.runtime.ai.chat_turn_redaction import TurnRedaction
     from services.runtime.ai.gateway import capture_spec_policy
 
+    red = TurnRedaction(capture_spec_policy(), "t1")
     turn = SimpleNamespace(search_question=question, turn_id="kbt_calc", tenant_id="t1",
                            conversation_id="conv_calc",
                            conn=SimpleNamespace(commit=lambda: None), security_events=[],
-                           red=TurnRedaction(capture_spec_policy(), "t1"))
+                           red=red, redacted_search_question=red.redact_text(question))
     if plan is not None:
         setattr(turn, grounding.TURN_ATTR, plan)
     return turn

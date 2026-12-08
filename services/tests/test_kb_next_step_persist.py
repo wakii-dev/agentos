@@ -91,6 +91,7 @@ def _turn(conn, conversation_id: str):
         conversation_id=conversation_id, intent="policy_question",
         standalone_question="", search_question=LEAVE_QUESTION,
         clean_question=LEAVE_QUESTION, redacted_question=LEAVE_QUESTION,
+        redacted_search_question=LEAVE_QUESTION,
         elapsed=lambda: 0.01,
     )
 

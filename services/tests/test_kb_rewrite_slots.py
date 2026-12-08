@@ -183,7 +183,9 @@ def test_when_the_drop_leaves_nothing_to_ask_the_turn_asks_back(monkeypatch):
 def test_the_ask_back_quotes_the_spans_in_tims_voice(monkeypatch):
     out = _rewrite("Nhân viên nữ sinh con?", REV_Q2, "Nhân viên nam sinh con?", monkeypatch)
     turn = type("T", (), {})()
-    turn.red = type("R", (), {"unredact_obj": lambda s, o: o, "leftover": lambda s, o: []})()
+    turn.red = type("R", (), {"unredact_obj": lambda s, o: o, "leftover": lambda s, o: [],
+                              "redact_text": lambda s, t: t,  # no PII in these spans
+                              "token_map": type("M", (), {"items": lambda s: []})()})()
     cs.record_rewrite(turn, out)
     sent = []
     monkeypatch.setattr(frames, "_ask_back_spent", lambda t: False)
