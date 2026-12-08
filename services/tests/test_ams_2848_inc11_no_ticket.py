@@ -545,7 +545,7 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     overlay = json.loads((w1.W2.parent / "authoring" / w1.W2.name).read_text("utf-8"))
     assert (wf["version"], overlay["workflows"][INC11]["version"], pack["pack_version"], overlay["pack"]["pack_version"]) == (
         "2.5.0", "2.5.0", "0.7.46", "0.7.46")
-    assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and pack["_comment"][0].startswith("#2848")
+    assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and any(c.startswith("#2848") for c in pack["_comment"])  # MR sau chèn dòng mới lên đầu (#2807)
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
