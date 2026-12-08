@@ -75,4 +75,4 @@ def test_sr232_tells_w1_02_to_skip_its_own_summary():
 
 def test_versions():
     assert _wf("ams-w2-order-payment-investigation", "wf_ams_sr_23_2")["version"] == "1.4.0"
-    assert _wf("ams-w4-channel-integration-check", "wf_ams_inc_02_3")["version"] == "1.10.0"  # #2812; #2575 on top
+    assert _wf("ams-w4-channel-integration-check", "wf_ams_inc_02_3")["version"] == "1.11.1"  # #2812; #2575 on top
