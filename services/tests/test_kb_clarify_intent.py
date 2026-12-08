@@ -376,6 +376,34 @@ def test_an_unsafe_or_empty_topic_degrades_to_the_generic_refusal(question):
     assert clarify.topic_phrase(question) == ""
 
 
+# ── #2818: the quoted topic is a whole span, never a fragment ──────────────
+
+
+@pytest.mark.parametrize("question, phrase", [
+    # The two CI refusals of 2026-12-08, verbatim (the second as the turn's
+    # normalised search_question, which is what ``kb_answer_frames.refuse`` reads).
+    # Before: "đi lại nộp" (short edge syllables "PC" / "hồ sơ" trimmed) and
+    # "tính xách tay lap top" ("máy" folded onto the stop word "mấy").
+    ("PC đi lại nộp hồ sơ mấy ngày?", "PC đi lại nộp hồ sơ"),
+    ("Mua máy tính xách tay (lap top) có được hỗ trợ?", "mua máy tính xách tay"),
+    ("Mua MTXT (lap top) có được hỗ trợ?", "mua MTXT"),
+    # The same fold trap on other content words that collide with a stop word.
+    ("Thẻ nhân viên bị mất thì làm sao?", "thẻ nhân viên bị mất"),
+])
+def test_the_topic_is_a_whole_span_between_sentence_boundaries(question, phrase):
+    assert clarify.topic_phrase(question) == phrase
+    reply = kb_persona.with_topic(kb_persona.REFUSAL_NO_EVIDENCE, phrase)
+    assert f"về {phrase} " in reply
+    assert kb_tone.lint(reply) == []
+
+
+def test_an_unmarked_question_is_not_quoted_back():
+    """Without marks "may" (how many) and "máy" (machine) are one token, so a span
+    boundary there is a guess — the generic refusal is the safe copy."""
+    assert clarify.topic_phrase("nghi phep nam duoc may ngay") == ""
+    assert clarify.topic_phrase("mua may tinh xach tay co duoc ho tro") == ""
+
+
 # ── R-8: a greeting is a greeting ───────────────────────────────────────────
 
 
