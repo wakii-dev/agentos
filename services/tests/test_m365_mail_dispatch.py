@@ -182,7 +182,7 @@ def test_find_dispatch_error_is_not_masked_as_not_found():
     conn, _ = _make(_res(403, {"error": {"code": "ErrorAccessDenied"}}))
     with pytest.raises(M365Error) as ei:
         _run(conn.find_dispatch("d-1"))
-    assert ei.value.reason == "consent" and "Mail.Read" in ei.value.scopes_hint
+    assert ei.value.reason == "consent" and ei.value.scopes_hint == ("Mail.ReadWrite",)
 
 
 # ── list_conversation ──────────────────────────────────────────────────────
@@ -364,3 +364,13 @@ def test_mock_list_conversation_pages():
     assert [r.id for r in rows] == ["r0", "r1"] and cur
     rows2, cur2 = _run(conn.list_conversation(cid, T0, T1, cursor=cur))
     assert [r.id for r in rows2] == ["r2"] and cur2 is None
+
+
+def test_dispatch_reads_use_the_consented_read_write_scope():
+    """The mail app is consented for Mail.ReadWrite + Mail.Send; Entra refuses a Mail.Read
+    request (AADSTS65001), so no dispatch operation may ask for a scope outside that set."""
+    from services.runtime.m365_connector.graph_mail_dispatch import DISPATCH_SCOPES
+    assert DISPATCH_SCOPES["find_dispatch"] == ("Mail.ReadWrite",)
+    assert DISPATCH_SCOPES["list_conversation"] == ("Mail.ReadWrite",)
+    used = {s for scopes in DISPATCH_SCOPES.values() for s in scopes}
+    assert used <= {"Mail.ReadWrite", "Mail.Send"}
