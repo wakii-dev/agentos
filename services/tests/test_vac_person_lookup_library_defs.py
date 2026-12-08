@@ -95,7 +95,7 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels():
     assert t["fixture_by_argument"] == "lcvId"
 def test_the_pack_version_moved_and_the_definition_is_present():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.8.0"  # #2848 (1.8.0): + vac-order-read getVaccineOrderByCode; SR-03.1 VAC (1.7.0): + vac-reward-rule-read, vac-reward-transaction-read; #2746: + vac-person-lookup 1.1.0 (status V2); 1.5.0 = #2731; 1.4.0 = #2746 by-phone
+    assert pack["pack_version"] == "1.9.0"  # #2724 (1.9.0): + vac-person-search; #2848 (1.8.0): + vac-order-read getVaccineOrderByCode; SR-03.1 VAC (1.7.0): + vac-reward-rule-read, vac-reward-transaction-read; #2746: + vac-person-lookup 1.1.0 (status V2); 1.5.0 = #2731; 1.4.0 = #2746 by-phone
     ids = [s["skill_id"] for s in pack["skills"]]
     assert SKILL_ID in ids
     i = ids.index(SKILL_ID)

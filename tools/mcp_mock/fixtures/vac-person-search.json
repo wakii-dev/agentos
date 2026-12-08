@@ -1,0 +1,213 @@
+{
+  "server_key": "vac-person-search",
+  "display_name": "Long Châu — tìm người tiêm chủng theo mã",
+  "_comment": [
+    "aegis vac-person-search (kong-routes/apis/vac-rsa-be-v2-health, aegis branch feat/vac-person-search, MR !512; CI only): ONE tool used here, searchVaccinePersonByCode(keyword), upstream RSA VAC GET /api/v1/customers?keyword=<code>&pageNumber=1&pageSize=2. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-01.1: the ticket Monitor's, item_actor_sso). Read only (L0). dataClass pii: the ONLY aegis tool of this API that answers a person NAME (spec ams-sr-01-1 OQ4-1); no phone, birthday, ID card, address or guardian.",
+    "output_schema = the aegis response.select: {totalCount:data.totalCount,items:data.items.#.{lcvId,name,nationalVaccineCode,members:familyProfileDetails.#.{lcvId,name,nationalVaccineCode,isHost}}}. A family member's TCQG code returns the HOST's profile with the member in members (measured 07/12/2026): the caller matches the item AND its members. totalCount 0 = no person with the code; totalCount >= 2 = a data error (the workflow stops for a human). NOT yet called with a real employee token by this mock: verified_against stays null until the live check (spec ams-sr-01-1 T4-6).",
+    "SYNTHETIC (PII-free), keyed by the keyword (the default answer is one complete person, like vac-person-lookup): LP900000000000000011 an LP person with TCQG 790000000000011 and no family; 790000000000012 a TCQG keyword answering that person (LP900000000000000012); 790000000000023 a FAMILY MEMBER's TCQG code answering the HOST profile (LP900000000000000020) with the member in members; LP900000000000000008 and 790000000000008 not found (totalCount 0); LP900000000000000007 ambiguous (totalCount 2, two profiles); LP900000000000000009 an upstream failure (500). All names are invented."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-person-search",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "searchVaccinePersonByCode",
+      "description": "Tìm khách tiêm chủng Long Châu theo MỘT mã: mã LP… (lcvId, «LP» + 18 chữ số) hoặc mã tiêm chủng quốc gia (nationalVaccineCode), như ô tìm khách của RSA VAC. Trả totalCount (số hồ sơ khớp) và items: mỗi hồ sơ có lcvId, name (họ tên), nationalVaccineCode và members (thành viên gia đình: lcvId, name, nationalVaccineCode, isHost). Mã TCQG của một thành viên gia đình trả về hồ sơ của chủ hộ, người cần tìm nằm trong members: đối chiếu cả hồ sơ lẫn members. totalCount 0 nghĩa là không có khách với mã này; từ 2 trở lên là lỗi dữ liệu: KHÔNG tự chọn người, báo lại cho người xem, không kết luận gì về khách. Chỉ gọi với mã ghi trên ticket; không dò hàng loạt. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "keyword"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "Mã LP… (lcvId) hoặc mã TCQG ghi trên ticket, viết liền, không dấu cách"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "totalCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "lcvId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "nationalVaccineCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "members": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "lcvId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "nationalVaccineCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "isHost": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000000",
+              "name": "Phạm Văn Mẫu",
+              "nationalVaccineCode": "790000000000000",
+              "members": []
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "keyword",
+      "fixture_overrides": {
+        "LP900000000000000011": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000011",
+              "name": "Nguyễn Văn Thử",
+              "nationalVaccineCode": "790000000000011",
+              "members": []
+            }
+          ]
+        },
+        "790000000000012": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000012",
+              "name": "Trần Thị Mẫu",
+              "nationalVaccineCode": "790000000000012",
+              "members": []
+            }
+          ]
+        },
+        "790000000000023": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000020",
+              "name": "Lê Văn Chủ",
+              "nationalVaccineCode": "790000000000020",
+              "members": [
+                {
+                  "lcvId": "LP900000000000000020",
+                  "name": "Lê Văn Chủ",
+                  "nationalVaccineCode": "790000000000020",
+                  "isHost": true
+                },
+                {
+                  "lcvId": "LP900000000000000023",
+                  "name": "Lê Thị Con",
+                  "nationalVaccineCode": "790000000000023",
+                  "isHost": false
+                }
+              ]
+            }
+          ]
+        },
+        "LP900000000000000008": {
+          "totalCount": 0,
+          "items": []
+        },
+        "790000000000008": {
+          "totalCount": 0,
+          "items": []
+        },
+        "LP900000000000000007": {
+          "totalCount": 2,
+          "items": [
+            {
+              "lcvId": "LP900000000000000007",
+              "name": "Võ Văn Trùng",
+              "nationalVaccineCode": "790000000000007",
+              "members": []
+            },
+            {
+              "lcvId": "LP900000000000000017",
+              "name": "Võ Văn Trùng",
+              "nationalVaccineCode": "790000000000017",
+              "members": []
+            }
+          ]
+        },
+        "LP900000000000000009": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
