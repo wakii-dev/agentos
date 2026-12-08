@@ -163,7 +163,7 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
             overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.16.1", "2.15.1")  # #2500; #2489; #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259; #2253; #2252
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.37"  # 0.7.30: + SR-20.1 (#2756); 0.7.21: + INC-24.1 (#2536); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.38"  # 0.7.30: + SR-20.1 (#2756); 0.7.21: + INC-24.1 (#2536); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
     assert _load(W1)["pack_version"] == "0.1.0"
     w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"
     for path in (W1, W2, W2_OVERLAY, LIBRARY, w1_overlay):
