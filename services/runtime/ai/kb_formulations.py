@@ -75,13 +75,14 @@ MAX_SECOND_FORMULATION_HITS = 3
 def asked_question(turn: Any) -> str:
     """What the EMPLOYEE typed, normalised the way retrieval expects it.
 
-    The same expression T1 uses (``normalize_query(turn.clean_question)``) so the
+    The same expression T1 uses (``normalize_query(turn.clean_question, tenant_id=…)``) so the
     two tiers cannot disagree about "the employee's wording": chat shorthand is
     expanded, nothing else is changed, and no history is grafted on.
     """
     from .kb_query_norm import normalize_query
 
-    return normalize_query(str(getattr(turn, "clean_question", "") or ""))
+    return normalize_query(str(getattr(turn, "clean_question", "") or ""),
+                           tenant_id=getattr(turn, "tenant_id", None) or None)
 
 
 def adopt(turn: Any, resolved: str) -> None:
@@ -121,7 +122,8 @@ def adopt(turn: Any, resolved: str) -> None:
     from .kb_query_norm import normalize_query
 
     turn.standalone_question = resolved
-    turn.search_question = normalize_query(resolved)
+    turn.search_question = normalize_query(resolved,
+                                           tenant_id=getattr(turn, "tenant_id", None) or None)
 
 
 def resolved_question(turn: Any) -> str:
