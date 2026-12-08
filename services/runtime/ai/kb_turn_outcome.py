@@ -142,6 +142,29 @@ def park_verification(turn: Any, *, reason: str, offences: Any = (),
     return note
 
 
+#: #2835 — an ANSWERED turn where a calculation was attempted and no proven total
+#: shipped: the verdict stays ``answered`` (owner Q2: no new verdict), the gap line is
+#: shown, and this reason makes the gap measurable on ``kb_message.outcome_reason``.
+REASON_CALC_NOT_COMPUTED = "calc_not_computed"
+
+
+def park_calc_gap(turn: Any, *, stage: str, said: bool = True) -> str:
+    """Count the missing total; when it was SAID to the employee (``said``), also
+    park :data:`REASON_CALC_NOT_COMPUTED` for :func:`recording`. A question that
+    only looks like a calculation (``said=False``) is counted and nothing else —
+    its turn is a plain ``answered``."""
+    from services.runtime.knowledge.metrics_extra import KB_CALC_NOT_COMPUTED
+
+    try:
+        KB_CALC_NOT_COMPUTED.labels(stage=stage).inc()
+    except Exception:  # noqa: BLE001 — metrics are best-effort, never fatal
+        logger.debug("kb calc gap metric emit failed", exc_info=True)
+    if not said:
+        return ""
+    setattr(turn, _VERIFY_ATTR, REASON_CALC_NOT_COMPUTED)
+    return REASON_CALC_NOT_COMPUTED
+
+
 class InfraFailure(Exception):
     """A harness LEG could not run (R-1) — raised AT the leg, so the stage is
     observed rather than guessed from a generic exception type.
@@ -413,7 +436,7 @@ def recording(
 
 __all__ = [
     "INFRA_STAGES", "OUTCOME_ABORTED", "OUTCOME_INFRA_ERROR", "REASON_ABORTED",
-    "REASON_FAILED", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
+    "REASON_CALC_NOT_COMPUTED", "REASON_FAILED", "park_calc_gap", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
     "STAGE_RETRIEVAL", "TURN_OUTCOME", "TURN_OUTCOME_LOST", "VERIFY_NOTE_CHARS",
     "InfraFailure", "dimensions", "infra_reason", "infra_stage", "park_verification",
     "record", "recording", "shielding",

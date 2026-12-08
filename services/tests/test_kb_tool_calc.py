@@ -9,6 +9,7 @@ must turn it red.
 """
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -20,11 +21,11 @@ from services.runtime.ai.eval import kb_tool_calc as calc
 
 
 def test_the_tracked_cases_score_one_with_no_fabricated_figure(pg_conn):
-    """The spec lane bar: 25/25 and 0 fabricated (spec §Verification, Lanes)."""
+    """The spec lane bar: 30/30 (25 table + 5 kb_calc, #2835) and 0 fabricated."""
     report = calc.run_lane(pg_conn)
     overall = report["overall"]
     assert report["failures"] == [], report["failures"]
-    assert overall["cases"] == 25
+    assert overall["cases"] == 30
     assert overall["calc_accuracy"] == 1.0
     assert overall["fabricated_number"] == 0
 
@@ -92,3 +93,30 @@ def test_the_cli_writes_the_report_the_gate_reads(pg_store, tmp_path: Path):
     for key in gated:
         metric, _ = rc.classify_limit(key)
         assert metric in report["overall"], metric
+
+
+# ── #2835: the kb_calc cases are DB-free, so they also run without PG ─────────
+
+
+def _calc_cases() -> list[dict]:
+    return [c for c in calc.load_cases()["cases"] if c["op"] == "calc"]
+
+
+def test_the_kb_calc_cases_score_one_without_a_database():
+    """calc_accuracy 1.0 and fabricated 0 on the calc slice, judged by the
+    production claim layer (operand provenance + recompute)."""
+    rows = [calc.run_case(None, case) for case in _calc_cases()]
+    assert len(rows) == 5
+    overall = calc.aggregate(rows, {})
+    assert overall["calc_accuracy"] == 1.0, [r["failures"] for r in rows]
+    assert overall["fabricated_number"] == 0, [r["fabricated_numbers"] for r in rows]
+
+
+def test_an_operand_span_not_in_its_passage_is_a_fabricated_total():
+    """RED when the operand check is reverted: the handler still computes, but the
+    claim layer must refuse a total whose input is not where it claims to be."""
+    case = copy.deepcopy(_calc_cases()[0])
+    first = next(iter(case["operands"]))
+    case["operands"][first]["span"] = "một câu không có trong văn bản"
+    row = calc.run_case(None, case)
+    assert row["fabricated_numbers"], "the total must not ground"

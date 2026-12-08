@@ -101,6 +101,15 @@ KB_TOOL_PLANNER = Counter(
     "KB table planner turns, by terminal reason (R-6)",
     ["reason"],
 )
+#: #2835 — answered turns with no proven computed total; ``stage`` = why:
+#: ``no_total`` (kb_calc attempted, refused — gap line shown), ``block_guarded``
+#: (output guard held the block — gap line shown), ``intent_only`` (the question
+#: only LOOKS like a calculation, nothing attempted — counted, NOT said).
+KB_CALC_NOT_COMPUTED = Counter(
+    "agentos_kb_calc_not_computed_total",
+    "KB answered turns with calculation intent and no proven computed total (#2835)",
+    ["stage"],
+)
 
 # ── Rerank payload script (v2 ``rerank``) ───────────────────────────────────
 RERANK_QUERY_FOLD = Counter(

@@ -70,6 +70,75 @@ def extract_atomic_claims(narrative: str) -> list[Claim]:
     return claims
 
 
+#: #2835 — Vietnamese number WORDS a policy writes instead of a digit ("cộng thêm
+#: một ngày"). Deliberately absent: "năm" (also "year": "5 năm", "mỗi năm") and
+#: "tư" (also "private"/"fourth") — an ambiguous word is never read as a figure.
+_WORD_NUMBERS: dict[str, int] = {
+    "một": 1, "hai": 2, "ba": 3, "bốn": 4, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9,
+    "mười": 10,
+}
+#: Words after "một"/… that make it a determiner, not a count ("một số", "một vài").
+_WORD_NUMBER_NOT_COUNT = frozenset({"số", "vài", "cách", "trong", "khi", "lúc", "phần",
+                                    "chút", "mình", "người"})
+_WORD_NUMBER_PATTERN = re.compile(
+    r"(?<![\w])(" + "|".join(_WORD_NUMBERS) + r")\s+(\w+)", re.IGNORECASE | re.UNICODE)
+
+
+def word_number_claims(text: str) -> list[Claim]:
+    """Number WORDS followed by a counted noun, as numeric claims ("một ngày" ⇒ 1).
+
+    Separate from :func:`extract_atomic_claims` on purpose (#2835): that extractor
+    decides what an ANSWER must ground, and widening it would turn every "một" in
+    prose into a figure the verifier demands a source for. This one is read only
+    where code must check that a quoted span states a given operand value.
+    """
+    claims: list[Claim] = []
+    for m in _WORD_NUMBER_PATTERN.finditer(text or ""):
+        if m.group(2).lower() in _WORD_NUMBER_NOT_COUNT:
+            continue
+        claims.append(Claim(kind="numeric", value=str(_WORD_NUMBERS[m.group(1).lower()]),
+                            span=(m.start(1), m.end(1))))
+    return claims
+
+
+#: A figure right after one of these is a document-structure index ("Điều 5",
+#: "Khoản 2"), not a quantity.
+_STRUCTURE_INDEX = re.compile(r"(?:điều|khoản|mục|chương|phụ lục)\s*$", re.IGNORECASE)
+#: A digit run joined to another by one of these is a FRAGMENT of a larger token —
+#: the "5" of "1,5", the "07" of "01/07/2026", the "30" of "8:30" — never a figure
+#: of its own. (Grouped thousands "1.000.000" are one match, so they are whole.)
+_GLUE_BEFORE = re.compile(r"\d[.,/:]$")
+_GLUE_AFTER = re.compile(r"[.,/:]\d")
+
+
+def _is_fragment(text: str, start: int, end: int) -> bool:
+    return bool(_GLUE_BEFORE.search(text[max(0, start - 2):start])
+                or _GLUE_AFTER.match(text[end:end + 2]))
+
+
+def numeric_claim_occurrences(text: str) -> list[Claim]:
+    """EVERY numeric occurrence in ``text`` (same patterns as
+    :func:`extract_atomic_claims`, plus :func:`word_number_claims`), in order.
+
+    :func:`extract_atomic_claims` keeps one claim per VALUE, which is right for
+    "which figures does an answer state" but loses the second "5" in "Điều 5 …
+    mỗi 5 năm". #2835 needs each occurrence with its own position, to cut the span a
+    ``kb_calc`` operand quotes. Document-structure indexes ("Điều 5") are skipped, and
+    so is a FRAGMENT of a decimal / date / time ("1,5" must never yield 1 or 5): an
+    operand is a figure the text states whole, or it is not offered (fail-closed).
+    """
+    text = text or ""
+    claims = [Claim(kind="numeric", value=m.group("num"), span=(m.start(), m.end()))
+              for m in _NUM_PATTERN.finditer(text)
+              if not _is_fragment(text, m.start("num"), m.end("num"))]
+    claims += [Claim(kind="numeric", value=m.group(1) + "%", span=(m.start(), m.end()))
+               for m in _PERCENT_PATTERN.finditer(text)
+               if not _is_fragment(text, m.start(1), m.end(1))]
+    claims += word_number_claims(text)
+    keep = [c for c in claims if not _STRUCTURE_INDEX.search(text[:c.span[0]])]
+    return sorted(keep, key=lambda c: c.span)
+
+
 def _normalize_number(val: str) -> str:
     """Normalize Vietnamese-format number: 1.500.000 -> 1500000."""
     # Remove dots used as thousands separator
