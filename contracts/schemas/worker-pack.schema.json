@@ -802,9 +802,10 @@
                   "number",
                   "integer",
                   "boolean",
-                  "array"
+                  "array",
+                  "account_list"
                 ],
-                "description": "array = a list of short texts (e.g. Jira labels)"
+                "description": "array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)"
               }
             }
           }

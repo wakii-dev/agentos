@@ -17,6 +17,7 @@ const MSG = defineMessages({
   typeInteger: { id: "admin.pack-tables.type-integer", defaultMessage: "số nguyên", description: "Kiểu cột: số nguyên" },
   typeBoolean: { id: "admin.pack-tables.type-boolean", defaultMessage: "đúng/sai", description: "Kiểu cột: đúng/sai" },
   typeArray: { id: "admin.pack-tables.type-array", defaultMessage: "danh sách, cách nhau dấu phẩy", description: "Kiểu cột: danh sách" },
+  typeAccountList: { id: "admin.pack-tables.type-account-list", defaultMessage: "account, cách nhau dấu phẩy — không nhập @fpt.com", description: "Kiểu cột: danh sách account mail (không kèm tên miền)" },
   problem: { id: "admin.pack-tables.cell-problem", defaultMessage: "Dòng {row}, cột “{column}”: cần {type}.", description: "Lỗi ô không đọc được; {row} = số dòng, {column} = tên cột, {type} = kiểu cột (chữ thường)" },
   caption: { id: "admin.pack-tables.rows-caption", defaultMessage: "Các dòng của bảng {name}", description: "Caption lưới sửa bảng" },
   colHeader: { id: "admin.pack-tables.column-header", defaultMessage: "{column} ({type})", description: "Tiêu đề cột kèm kiểu" },
@@ -41,11 +42,18 @@ function toDraft(columns: PackTableColumn[], row: PackTableRow): Draft {
   return out;
 }
 
+/** Giống `pack_tables.py` (kiểu `account_list`): chỉ account, không '@'; quy trình tự thêm tên miền. */
+const ACCOUNT_RE = /^[a-z0-9._-]{1,64}$/;
+
 /** Ô nháp → giá trị gửi server. `undefined` = không đọc được (số sai) ⇒ chặn lưu sớm. */
 export function cellValue(type: PackTableColumn["type"], raw: string | boolean): PackTableCell | undefined {
   if (type === "boolean") return raw === true;
   const text = String(raw).trim();
-  if (type === "array") return text ? text.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  if (type === "array" || type === "account_list") {
+    const list = text ? text.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    if (type === "account_list" && (list.length > 20 || !list.every((a) => ACCOUNT_RE.test(a)))) return undefined;
+    return list;
+  }
   if (type === "number" || type === "integer") {
     if (!text) return null;
     const n = Number(text.replace(",", "."));
@@ -57,6 +65,7 @@ export function cellValue(type: PackTableColumn["type"], raw: string | boolean):
 
 const TYPE_HINT: Record<PackTableColumn["type"], MessageDescriptor> = {
   string: MSG.typeString, number: MSG.typeNumber, integer: MSG.typeInteger, boolean: MSG.typeBoolean, array: MSG.typeArray,
+  account_list: MSG.typeAccountList,
 };
 
 export function PackTableEditor({

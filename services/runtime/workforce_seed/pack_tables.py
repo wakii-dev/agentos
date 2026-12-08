@@ -32,10 +32,15 @@ from typing import Any
 TABLE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 #: Root of a binding that names a pack table (resolved at install, never at run).
 TABLE_REF_ROOT = "table"
-COLUMN_TYPES = ("string", "number", "integer", "boolean", "array")
+COLUMN_TYPES = ("string", "number", "integer", "boolean", "array", "account_list")
 #: An ``array`` cell (S1e TD-1977) is a list of short texts (e.g. Jira labels) — the shape a
 #: list-typed workflow input expects, never a nested table.
 MAX_ARRAY_ITEMS = 20
+#: An ``account_list`` cell (spec ams-w7-mail-send R-4, ADR adr-pack-table-account-list) is a
+#: list (≤ MAX_ARRAY_ITEMS, may be empty) of company ACCOUNT names used as mail To/CC — never
+#: an address: the workflow joins ``<account>@<company domain>`` later. Each item must match
+#: ACCOUNT_NAME_RE; these cells are the ONLY ones exempt from :func:`person_like`.
+ACCOUNT_NAME_RE = re.compile(r"^[a-z0-9._-]{1,64}$")
 #: "Small" is part of the contract: a reference table, not a dataset.
 MAX_ROWS = 500
 MAX_COLUMNS = 30
@@ -82,6 +87,9 @@ def _type_ok(kind: str, value: Any) -> bool:
         return isinstance(value, int)
     if kind == "number":
         return isinstance(value, (int, float))
+    if kind == "account_list":
+        return (isinstance(value, list) and len(value) <= MAX_ARRAY_ITEMS
+                and all(isinstance(v, str) and ACCOUNT_NAME_RE.match(v) for v in value))
     if kind == "array":
         return (isinstance(value, list) and len(value) <= MAX_ARRAY_ITEMS
                 and all(isinstance(v, str) for v in value))
@@ -119,13 +127,17 @@ def _one_table(table: Any, i: int) -> list[str]:
             continue
         for cname, value in row.items():
             if not _type_ok(kinds[cname], value):
-                want = ("list of ≤ %d texts" % MAX_ARRAY_ITEMS if kinds[cname] == "array"
-                        else kinds[cname])
+                want = {"array": "list of ≤ %d texts" % MAX_ARRAY_ITEMS,
+                        "account_list": "list of ≤ %d account names (%s)"
+                        % (MAX_ARRAY_ITEMS, ACCOUNT_NAME_RE.pattern)}.get(kinds[cname],
+                                                                          kinds[cname])
                 out.append(f"{where}: row {r}.{cname} = {value!r} is not a {want}")
             elif isinstance(value, (str, list)):
                 text = value if isinstance(value, str) else "\n".join(value)
                 if len(text) > MAX_CELL_CHARS:
                     out.append(f"{where}: row {r}.{cname} is longer than {MAX_CELL_CHARS}")
+                if kinds[cname] == "account_list":
+                    continue  # account names are allowed identifiers; the regex already held
                 hits = [h for v in ([value] if isinstance(value, str) else value)
                         for h in person_like(v)]
                 if hits:

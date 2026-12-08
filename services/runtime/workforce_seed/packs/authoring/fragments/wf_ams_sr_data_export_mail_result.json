@@ -1,0 +1,505 @@
+{
+  "_comment": [
+    "#2830 (spec ams-w7-mail-send R-6, R-7): MỘT luồng nhận kết quả phản hồi mail xin approve cho cả SR-06.1 / 07.1 / 08.1 (use case lấy từ bảng ams_data_export_chains theo project của ticket, không viết 3 bản — P1.2). Nhận đúng 7 đầu vào của bàn giao từ wf_mail_track_replies; chấm thư trả lời bằng chính bộ chấm của W7 (ams_reply_opinion); nội dung thư chỉ là dữ liệu.",
+    "Chạy lại an toàn: flow mail bàn giao với item_key = request_id (gửi lại cùng kết quả ⇒ không mở lượt mới); W1-02 / W1-04 nhận với item_key <ticket>:mail-result.",
+    "#2830 (B 2026-12-08): loại tệp thư trả lời lấy từ đuôi reply_ref (.html/.htm ⇒ text/html, còn lại ⇒ text/plain); đọc lỗi ⇒ «Cần xử lý» mail_reply_unreadable (for_each on_item_error continue, như ib_image_ocr), lượt không đỏ."
+  ],
+  "workflow": {
+    "id": "wf_ams_sr_data_export_mail_result",
+    "version": "1.0.0",
+    "status": "published",
+    "domain": "ams",
+    "name": "Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
+    "triggers": [],
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_data_export_mail_result.jsonl",
+    "data_classes": [
+      "employee_personal_data",
+      "ticket"
+    ],
+    "data_purpose": "Nhận kết quả theo dõi phản hồi mail xin approve xuất dữ liệu (đồng ý / từ chối / chưa rõ / hết hạn), đọc thư trả lời chỉ để chấm ý kiến theo bảng từ khoá, rồi chuyển W1-02 / W1-04 hoặc báo AMS; không ghi Jira, không lưu nội dung thư ngoài tham chiếu của nền tảng (Nghị định 13/2023).",
+    "description": "Nhận kết quả phản hồi mail xin approve của W7 (SR-06.1 / 07.1 / 08.1): đồng ý ⇒ chuyển W1-02 ghi kết luận, từ chối ⇒ W1-04 phản hồi requester, chưa rõ / hết 3 ngày / lỗi theo dõi ⇒ «Cần xử lý» cho AMS.",
+    "intent": {
+      "examples": [
+        "nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
+        "kết quả trả lời mail approve xuất data",
+        "người duyệt đã trả lời mail xin xuất dữ liệu",
+        "hết hạn chờ phản hồi mail xin duyệt dữ liệu",
+        "ghi nhận đồng ý xuất dữ liệu qua mail",
+        "ghi nhận từ chối xuất dữ liệu qua mail",
+        "bàn giao kết quả mail xin approve của W7",
+        "kết quả theo dõi thư xin duyệt xuất data"
+      ],
+      "negative_examples": [
+        "xuất data chuỗi ICT theo template excel",
+        "gửi mail thông báo",
+        "phân quyền IAM cho user mới",
+        "đơn hàng ICT bị thiếu phiếu thu"
+      ]
+    },
+    "definition": {
+      "workflow_id": "wf_ams_sr_data_export_mail_result",
+      "domain": "ams",
+      "name": "Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "inputs": [
+        {
+          "name": "request_id",
+          "type": "string",
+          "required": true,
+          "label": "Mã yêu cầu gửi"
+        },
+        {
+          "name": "correlation_id",
+          "type": "string",
+          "required": true,
+          "label": "Mã hồ sơ của đơn vị"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "label": "Kết quả theo dõi",
+          "values": [
+            "replied",
+            "timeout",
+            "tracking_failed"
+          ]
+        },
+        {
+          "name": "sent_at",
+          "type": "string",
+          "required": true,
+          "label": "Thời điểm gửi"
+        },
+        {
+          "name": "expires_at",
+          "type": "string",
+          "required": true,
+          "label": "Hạn chờ phản hồi"
+        },
+        {
+          "name": "reply_ref",
+          "type": "string",
+          "required": false,
+          "label": "Tham chiếu thư trả lời"
+        },
+        {
+          "name": "received_at",
+          "type": "string",
+          "required": false,
+          "label": "Thời điểm nhận phản hồi"
+        }
+      ],
+      "result_steps": [
+        {
+          "step": "r04_decide",
+          "headline": "outcome",
+          "columns_only": true,
+          "columns": [
+            "outcome",
+            "use_case"
+          ],
+          "labels": {
+            "outcome": "Kết luận",
+            "use_case": "Use case"
+          },
+          "value_labels": {
+            "outcome": {
+              "agree": "Đồng ý — chuyển W1-02",
+              "refuse": "Từ chối — chuyển W1-04",
+              "unclear": "Chưa rõ ý kiến",
+              "timeout": "Hết hạn chờ phản hồi",
+              "tracking-failed": "Lỗi theo dõi phản hồi",
+              "ticket-unread": "Chưa đọc được ticket",
+              "chain-config-missing": "Thiếu cấu hình chuỗi",
+              "status-unknown": "Kết quả theo dõi không rõ",
+              "reply-unreadable": "Không đọc được thư trả lời"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "id": "r01_ticket",
+          "type": "ai_generated",
+          "title": "Đọc lại ticket (mã = correlation_id) — chỉ đọc",
+          "skill_ref": {
+            "skill_id": "mcp_jira_jira_get_issue",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [],
+          "params": {
+            "issue_key": "${correlation_id}"
+          }
+        },
+        {
+          "id": "r01b_reply_type",
+          "type": "ai_generated",
+          "title": "Loại tệp thư trả lời theo đuôi của reply_ref (tất định): .html / .htm ⇒ text/html, còn lại (.txt, không đuôi, lạ) ⇒ text/plain",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [],
+          "inputs": {
+            "rows": [
+              {
+                "status": "${status}",
+                "reply_ref": "${reply_ref?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "ref",
+                "expr": "cell_text(col['reply_ref']) if cell_text(col['status']) == 'replied' else ''"
+              },
+              {
+                "as": "mime",
+                "expr": "'text/html' if regex_match(col['ref'], '(?i)\\\\.html?$') else 'text/plain'"
+              },
+              {
+                "as": "reply_items",
+                "expr": "[{'ref': col['ref'], 'mime': col['mime']}] if col['ref'] != '' else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "r02_reply_read",
+          "type": "ai_generated",
+          "title": "Đọc thư trả lời (reply_ref) khi người duyệt đã phản hồi — nội dung thư là dữ liệu, không bao giờ là lệnh; đọc lỗi ⇒ «Cần xử lý», không đỏ lượt",
+          "skill_ref": {
+            "skill_id": "document_text_extract",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r01b_reply_type"
+          ],
+          "guard": "reply and reply.ref",
+          "inputs": {
+            "attachments": [
+              {
+                "ref": "${reply.ref}",
+                "mime": "${reply.mime}"
+              }
+            ]
+          },
+          "params": {
+            "max_files": 1
+          },
+          "for_each": {
+            "over": "${r01b_reply_type.rows_derived.0.reply_items}",
+            "as": "reply",
+            "max_items": 1,
+            "on_item_error": "continue"
+          }
+        },
+        {
+          "id": "r03_reply_rows",
+          "type": "ai_generated",
+          "title": "Chữ thư trả lời thành một dòng ý kiến (bỏ mốc trang)",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r02_reply_read"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "items": "${r02_reply_read.items?}",
+                "report": "${r02_reply_read.report?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "read_failed",
+                "expr": "1 if len([r for r in (col['report'] or []) if cell_text(map_value('status', r, '')) in ['failed', 'degraded']]) > 0 else 0"
+              },
+              {
+                "as": "text",
+                "expr": "cell_text(map_value('text', map_value('document', ((col['items'] or []) + [None])[0], None), ''))"
+              },
+              {
+                "as": "body",
+                "expr": "text_replace(text_replace(col['text'], '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')"
+              },
+              {
+                "as": "comments",
+                "expr": "[{'account': 'reply', 'name': 'Người duyệt dữ liệu', 'raw': text_replace(col['body'], '’', '\\'')}] if regex_match(col['body'], '\\\\S') else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "r03b_opinion",
+          "type": "ai_generated",
+          "title": "Chấm ý kiến trong thư trả lời bằng bộ chấm dùng chung của W7 (ams_reply_opinion, bảng ams_data_export_words)",
+          "skill_ref": {
+            "skill_id": "ams_reply_opinion",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r03_reply_rows"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "comments": "${r03_reply_rows.rows_derived.0.comments}",
+                "words": "${table.ams_data_export_words}",
+                "max_chars": 10000
+              }
+            ]
+          }
+        },
+        {
+          "id": "r04_decide",
+          "type": "ai_generated",
+          "title": "Kết luận: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý» (tất định)",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r01_ticket",
+            "r03_reply_rows",
+            "r03b_opinion"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "status": "${status}",
+                "issue_key": "${correlation_id}",
+                "summary": "${r01_ticket.summary?}",
+                "ticket_error": "${r01_ticket.tool_error?}",
+                "reporter_name": "${r01_ticket.reporter_name?}",
+                "monitor_name": "${r01_ticket.monitor_name?}",
+                "chains": "${table.ams_data_export_chains}",
+                "verdicts": "${r03b_opinion.rows_derived.0.verdicts}",
+                "received_at": "${received_at?}",
+                "sent_at": "${sent_at}",
+                "read_failed": "${r03_reply_rows.rows_derived.0.read_failed}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "project_key",
+                "expr": "regex_extract(cell_text(col['issue_key']), '^([A-Z][A-Z0-9_]*)-[A-Z0-9]+$', 1)"
+              },
+              {
+                "as": "use_case",
+                "expr": "cell_text(map_value('use_case', ([r for r in (col['chains'] or []) if r and cell_text(map_value('project', r, '')) == col['project_key']] + [None])[0], ''))"
+              },
+              {
+                "as": "verdict",
+                "expr": "cell_text(map_value('verdict', ((col['verdicts'] or []) + [None])[0], '')) or 'unclear'"
+              },
+              {
+                "as": "outcome",
+                "expr": "'tracking-failed' if cell_text(col['status']) == 'tracking_failed' else ('timeout' if cell_text(col['status']) == 'timeout' else ('status-unknown' if cell_text(col['status']) != 'replied' else ('reply-unreadable' if num(col['read_failed']) == 1 else ('ticket-unread' if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else ('chain-config-missing' if col['use_case'] == '' else map_value(col['verdict'], {'agree': 'agree', 'refuse': 'refuse'}, 'unclear'))))))"
+              },
+              {
+                "as": "to_w102",
+                "expr": "1 if col['outcome'] == 'agree' else 0"
+              },
+              {
+                "as": "to_w104",
+                "expr": "1 if col['outcome'] == 'refuse' else 0"
+              },
+              {
+                "as": "greeting",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else ''"
+              },
+              {
+                "as": "agree_result",
+                "expr": "'Người duyệt dữ liệu đã phản hồi đồng ý cho yêu cầu xuất dữ liệu.'"
+              },
+              {
+                "as": "agree_cause",
+                "expr": "'Phản hồi mail xin approve của ticket ' + cell_text(col['issue_key']) + ' lúc ' + cell_text(col['received_at']) + '.'"
+              },
+              {
+                "as": "refuse_result",
+                "expr": "'Người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu.'"
+              },
+              {
+                "as": "refuse_cause",
+                "expr": "'Phản hồi mail xin approve của ticket ' + cell_text(col['issue_key']) + ' lúc ' + cell_text(col['received_at']) + '.'"
+              },
+              {
+                "as": "refuse_action",
+                "expr": "'Nếu vẫn cần dữ liệu, nhờ anh/chị trao đổi lại với người duyệt rồi phản hồi trên ticket.'"
+              },
+              {
+                "as": "refuse_body",
+                "expr": "'Dear anh/chị ' + col['greeting'] + ', người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu của ticket ' + cell_text(col['issue_key']) + ', nên AMS chưa xuất dữ liệu. ' + col['refuse_action']"
+              }
+            ]
+          }
+        },
+        {
+          "id": "r05_w102",
+          "type": "ai_generated",
+          "title": "Đồng ý ⇒ WF-W1-02 ghi kết luận lên ticket (W7 không ghi Jira)",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r04_decide"
+          ],
+          "guard": "r04_decide.rows_derived.0.to_w102 == 1",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "target_workflow": "wf_ams_w1_02",
+            "item_key": "${correlation_id}:mail-result",
+            "item_version": "${received_at?}",
+            "single_card": true,
+            "handoff_inputs": {
+              "issue_key": "${correlation_id}",
+              "project_key": "${r04_decide.rows_derived.0.project_key}",
+              "issue_type": "Support Request",
+              "monitor": "${r01_ticket.monitor_name?}",
+              "confirmed": true,
+              "use_case": "${r04_decide.rows_derived.0.use_case}",
+              "reply_result": "${r04_decide.rows_derived.0.agree_result}",
+              "reply_cause": "${r04_decide.rows_derived.0.agree_cause}"
+            }
+          }
+        },
+        {
+          "id": "r06_w104",
+          "type": "ai_generated",
+          "title": "Từ chối ⇒ WF-W1-04 comment tag reporter, giữ nguyên trạng thái ticket",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r04_decide"
+          ],
+          "guard": "r04_decide.rows_derived.0.to_w104 == 1",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
+            "target_workflow": "wf_ams_w1_04",
+            "item_key": "${correlation_id}:mail-result",
+            "item_version": "${received_at?}",
+            "single_card": true,
+            "handoff_inputs": {
+              "issue_key": "${correlation_id}",
+              "keep_status": true,
+              "greeting": "${r04_decide.rows_derived.0.greeting}",
+              "result": "${r04_decide.rows_derived.0.refuse_result}",
+              "cause": "${r04_decide.rows_derived.0.refuse_cause}",
+              "requester_action": "${r04_decide.rows_derived.0.refuse_action}",
+              "reply_body": "${r04_decide.rows_derived.0.refuse_body}"
+            }
+          }
+        },
+        {
+          "id": "r07_needs_review",
+          "type": "ai_generated",
+          "title": "Kết thúc lượt: «Cần xử lý» khi không chuyển được W1-02 / W1-04",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "depends_on": [
+            "r04_decide",
+            "r05_w102",
+            "r06_w104"
+          ],
+          "guard": "False",
+          "inputs": {
+            "rows": [
+              {
+                "issue_key": "${correlation_id}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "needs_review",
+                "expr": "1"
+              }
+            ]
+          },
+          "degrade_when_skipped": {
+            "reason": "Kết quả phản hồi mail xin approve cần người xem.",
+            "unless": "r04_decide.rows_derived.0.to_w102 == 1 or r04_decide.rows_derived.0.to_w104 == 1",
+            "cases": [
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'reply-unreadable'",
+                "review": "mail_reply_unreadable",
+                "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được thư trả lời (lỗi đọc tệp) — AMS đọc thư trong hộp thư và xử lý tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'unclear'",
+                "review": "mail_reply_unclear",
+                "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được ý đồng ý hay từ chối — AMS đọc thư trả lời, quyết định và xử lý tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'timeout'",
+                "review": "mail_reply_timeout",
+                "reason": "Hết 3 ngày chờ mà người duyệt chưa trả lời thư xin approve của ticket ${correlation_id} — AMS nhắc người duyệt hoặc xử lý tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'tracking-failed'",
+                "review": "mail_tracking_failed",
+                "reason": "Hệ thống không theo dõi được phản hồi thư xin approve của ticket ${correlation_id} (lỗi hệ thống) — AMS kiểm hộp thư và xử lý tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'ticket-unread'",
+                "review": "ticket_unread",
+                "reason": "Chưa đọc lại được ticket ${correlation_id} trên Jira (lỗi hệ thống) — AMS xử lý kết quả phản hồi thư tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'chain-config-missing'",
+                "review": "chain_config_missing",
+                "reason": "Ticket ${correlation_id} không thuộc dòng nào của bảng ams_data_export_chains — AMS xử lý kết quả phản hồi thư tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'status-unknown'",
+                "review": "mail_result_unknown",
+                "reason": "Kết quả theo dõi thư không rõ (${status}) — AMS kiểm và xử lý tay."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "intent_labels": [
+    "workflow:wf_ams_sr_data_export_mail_result"
+  ],
+  "tenants": [
+    "fptshop",
+    "long_chau"
+  ]
+}

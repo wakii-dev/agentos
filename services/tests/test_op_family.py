@@ -49,7 +49,7 @@ def test_action_owns_exactly_the_mcp_write_op():
     assert _OP_KIND_TO_SKILL_TYPE["tool_call"] == "action"
     # the MCP read side stays fetch; ``read_ref`` (factory S2b) reads only the PLATFORM's
     # own object store (a ref a tool returned) — not an MCP op, never a second MCP kind.
-    assert at.op_family("fetch") == frozenset({"fetch", "read_ref"})
+    assert at.op_family("fetch") == frozenset({"fetch", "read_ref", "write_ref"})  # + #2830
     owners = [st for st, fam in at.SKILL_TYPE_OP_FAMILY.items() if "tool_call" in fam]
     assert owners == ["action"]
 

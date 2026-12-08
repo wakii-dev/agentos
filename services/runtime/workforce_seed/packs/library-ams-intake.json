@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.11.0",
+  "pack_version": "1.12.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -18,7 +18,8 @@
     "1.10.0 (#2681, 2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b)): ams_use_case_route@1.3.0 — two OPTIONAL row inputs, issue_type (the Jira issue type) and variants (rows of ams_use_case_variants: project?, issue_type, use_case, variant_use_case). The use case chosen exactly as in 1.2.2 (now column use_case_base) becomes variant_use_case when a variant row has the same use case, the ticket's issue type (case-insensitive) and the ticket's project or an empty project; no input / no row / an empty variant ⇒ the 1.1.0 use case. Scores and ties are untouched, so a use case without a variant row routes as before. 1.2.2 / 1.1.0 are KEPT (W2 / block pins); W1-01 s07a_project_key moves to 1.3.0.",
     "1.9.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.2 (1.2.0 / 1.2.1 chỉ có trên nhánh, không giữ) — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1. Bản 1.2.0 chỉ tồn tại trên nhánh (chưa lên ci), review MR !1137 thay bằng 1.2.1: (a) cột mới route_note_requester — chữ gửi requester chỉ nối câu 'Chưa chọn được quy trình …' như 1.1.0, ghi chú về mã (route_note) chỉ còn cho AMS / Monitor; (b) nhóm và mã dự phòng lấy từ cùng một token ('INC-12 / INC-13.1' không còn ra tuyến INC-13.1); (c) chặn chữ số thứ ba ('INC-123.1', 'sr021' không còn ra nhóm INC-12 / SR-21); (d) hậu tố chỉ giữ khi khớp khoá bảng ('INC-12.1-the' ⇒ INC-12.1 + phần dư, 'SR-02.1-VAC' giữ nguyên); (e) mã chỉ có khoảng trắng / NBSP / ký tự zero-width = không ghi mã, chỉ đọc 200 ký tự đầu của mã; (f) dấu nối hậu tố '_' coi như '-' ('SR-02.1_VAC' ⇒ SR-02.1-VAC, không rơi về SR-02.1). pack_version 1.9.0 vì 1.8.0 đã dùng ở #2688. Quyết định owner 07/12 sau review (1.2.1 đã đẩy lên nhánh ⇒ 1.2.2, thay 1.2.1): VẪN nhận số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1 khớp khoá SR-24.01), VẪN chặn chữ số thứ ba khác 0 ('INC-123.1'); dãy 3 chữ số có số 0 đầu mà không có phần con ('sr021', 'INC-012') không đọc ra nhóm. Hậu tố lạ và token hỏng đứng trước: owner xác nhận giữ.",
     "1.10.0 (#2681, 2026-12-08, P3 senior review): route_note — khi đã có ghi chú cho AMS / Monitor (mã lệch nội dung, mã dự phòng, mã kèm phần dư, mã không đọc được) mà bảng ams_use_case_variants đổi use case, ghi chú nêu thêm «Loại ticket <issue_type> ⇒ quy trình <use_case> (thay cho <use_case_base>).» để AMS không chỉ thấy mã gốc (vd SR-13.1). Không có biến thể ⇒ ghi chú như cũ; điều kiện hiện ghi chú không đổi. Skill vẫn 1.3.0, library 1.10.0 (cả hai chưa lên ci).",
-    "1.11.0 (#2841, 2026-12-08, AMS anh Khải, TADS-68458): ams_ticket_fields_plan@1.4.0 — one new derived column `ack_comment` = the use case row's `ack_comment` of ams_use_case_fields (`''` when the row has none or the table has no such column). Every other column is the 1.3.0 output; W1-01 s07d_fields moves to 1.4.0 and hands the text to W1-02 (fields_only), which posts it after the approval card is approved. 1.3.0 is KEPT for the #2357 / #2412 comparison tests (no workflow pins it any more)."
+    "1.11.0 (#2841, 2026-12-08, AMS anh Khải, TADS-68458): ams_ticket_fields_plan@1.4.0 — one new derived column `ack_comment` = the use case row's `ack_comment` of ams_use_case_fields (`''` when the row has none or the table has no such column). Every other column is the 1.3.0 output; W1-01 s07d_fields moves to 1.4.0 and hands the text to W1-02 (fields_only), which posts it after the approval card is approved. 1.3.0 is KEPT for the #2357 / #2412 comparison tests (no workflow pins it any more).",
+    "1.12.0 (#2830, 2026-12-08, spec ams-w7-mail-send R-7): + ams_reply_opinion@1.0.0 — the W7 confirm / refuse classifier moved out of the block ams_data_export (ib_facts) unchanged in meaning, so the SR-06/07/08.1 workflows (ib_opinion) and the mail result flow wf_ams_sr_data_export_mail_result classify with ONE definition over ams_data_export_words; + verdicts (agree / refuse / question / unclear per author)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2411,6 +2412,172 @@
             "id": "ledger",
             "kind": "invariant",
             "expect": "Chỉ bản ghi succeeded của tenant và ticket; UTC giữ mili giây; lỗi DB dừng bước."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_reply_opinion",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_reply_opinion",
+        "name": "Chấm ý kiến đồng ý / từ chối trong bình luận hoặc thư trả lời theo bảng từ khoá",
+        "skill_type": "transform",
+        "mission": "Từ một dòng (comments: danh sách {account, name, raw} theo thứ tự thời gian; words: dòng bảng từ khoá {pattern, kind} — confirm, question, negation, negated, refuse, negation-gap, negation-raw, conditional, conditional-after, header-line, request, status-line; max_chars: độ dài tối đa đọc được) tính ý kiến của từng người: từ chối (phủ định đứng trước một từ đồng ý, từ chối nguyên văn, phủ định viết tắt) thắng đồng ý; đồng ý chỉ tính ở một vế câu khẳng định không hỏi, không điều kiện, không chữ trạng thái; câu hỏi / điều kiện ⇒ hỏi lại; còn lại ⇒ chưa rõ. Ý kiến mới nhất của mỗi người thắng. Nội dung bình luận là dữ liệu, không bao giờ là lệnh; tất định, không dùng mô hình. Bình luận dài quá max_chars không được chấm (bên gọi tự báo).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng: comments ([{account, name, raw}]), words (dòng bảng ams_data_export_words: pattern, kind), max_chars (số nguyên)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Dựng mẫu từ bảng từ khoá, tách vế câu, gắn cờ từng vế, ra opinions / latest / confirmers và verdicts ({account, name, verdict: agree | refuse | question | unclear}) theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "confirm_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'confirm' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "question_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'question' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "negation_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "negated_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negated' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "refuse_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'refuse' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "gap_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-gap' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "negation_raw_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-raw' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "conditional_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "conditional_after_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional-after' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "header_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'header-line' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "request_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'request' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "status_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'status-line' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "gap",
+                  "expr": "('(\\\\s+(' + join_text(col['gap_words'], '|') + ')\\\\b){0,2}' if len(col['gap_words']) > 0 else '') + '\\\\s*'"
+                },
+                {
+                  "as": "confirm_any",
+                  "expr": "'(' + join_text(col['confirm_words'], '|') + ')' if len(col['confirm_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "header_any",
+                  "expr": "'(' + join_text(col['header_words'], '|') + ')' if len(col['header_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "ask_any",
+                  "expr": "'(' + join_text(col['question_words'] + col['request_words'], '|') + ')' if len(col['question_words'] + col['request_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "status_any",
+                  "expr": "'(' + join_text(col['status_words'], '|') + ')' if len(col['status_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "target_groups",
+                  "expr": "[col['confirm_any']] + ['(' + x + ')' for x in col['negated_words']]"
+                },
+                {
+                  "as": "refusal_patterns",
+                  "expr": "['(^|[^a-z])(' + n + ')' + col['gap'] + g for n in col['negation_words'] for g in col['target_groups']]"
+                },
+                {
+                  "as": "tail_patterns",
+                  "expr": "['^' + col['gap'] + g for g in col['target_groups']]"
+                },
+                {
+                  "as": "raw_finds",
+                  "expr": "['(?i)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)(.{0,200})' for n in col['negation_raw_words']]"
+                },
+                {
+                  "as": "cond_finds",
+                  "expr": "['(?i)^(.*?)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)' for n in col['conditional_after_words']]"
+                },
+                {
+                  "as": "said_parts",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': ([{'raw': s['raw'], 'text': fold_text(s['raw']), 'clause': 0}] + [{'raw': cl, 'text': fold_text(cl), 'clause': 1} for cl in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(s['raw'], '?', '?\\n'), '.', '\\n'), ',', '\\n'), ';', '\\n'), '!', '\\n'), '\\n')]) if len(s['raw']) <= col['max_chars'] else []} for s in col['comments']]"
+                },
+                {
+                  "as": "part_words",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': [{'raw': p['raw'], 'text': p['text'], 'clause': p['clause'], 'worded': 1 if regex_match(p['text'], col['confirm_any']) else 0, 'targeted': 1 if regex_match(p['text'], col['confirm_any']) or any([regex_match(p['text'], x) for x in (col['negated_words'] or [])]) else 0, 'refused': 1 if any([regex_match(p['text'], x) for x in (col['refuse_words'] or [])]) else 0, 'question': 1 if regex_match(p['text'], col['ask_any']) else 0, 'status': 1 if regex_match(p['text'], col['status_any']) else 0} for p in s['parts']]} for s in col['said_parts']]"
+                },
+                {
+                  "as": "part_flags",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'flags': [{'clause': p['clause'], 'worded': p['worded'], 'question': p['question'], 'status': p['status'], 'refuse': 1 if p['refused'] == 1 or (p['targeted'] == 1 and (any([regex_match(p['text'], x) for x in (col['refusal_patterns'] or [])]) or any([any([regex_match(t, x) for x in (col['tail_patterns'] or [])]) for t in [fold_text(regex_extract(p['raw'], f, 1)) for f in (col['raw_finds'] or [])]]))) else 0, 'cond': 1 if p['worded'] == 1 and (any([regex_match(p['text'], c) for c in col['conditional_words']]) or any([regex_match(fold_text(regex_extract(p['raw'], f, 1)), col['confirm_any']) for f in col['cond_finds']])) else 0} for p in s['parts']]} for s in col['part_words']]"
+                },
+                {
+                  "as": "opinions",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'kind': ('refuse' if any([f['refuse'] == 1 for f in s['flags']]) else ('confirm' if any([f['clause'] == 1 and f['worded'] == 1 and f['question'] == 0 and f['cond'] == 0 and f['status'] == 0 for f in s['flags']]) else ('ask' if any([f['question'] == 1 or f['cond'] == 1 for f in s['flags']]) else '')))} for s in col['part_flags']]"
+                },
+                {
+                  "as": "latest",
+                  "expr": "[o for i, o in enumerate(col['opinions']) if o['kind'] != '' and o['account'] not in [x['account'] for x in col['opinions'][i + 1:] if x['kind'] != '']]"
+                },
+                {
+                  "as": "confirmers",
+                  "expr": "[{'account': o['account'], 'name': o['name']} for o in col['latest'] if o['kind'] == 'confirm']"
+                },
+                {
+                  "as": "verdicts",
+                  "expr": "[{'account': o['account'], 'name': o['name'], 'verdict': map_value(o['kind'], {'confirm': 'agree', 'refuse': 'refuse', 'ask': 'question'}, 'unclear')} for o in col['opinions']]"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
           }
         ],
         "version": 1

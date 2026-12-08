@@ -2668,6 +2668,88 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "ams_reply_opinion",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "comments": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A",
+                "raw": "Chào AMS. Em đồng ý xuất dữ liệu."
+              },
+              {
+                "account": "nv.mau.b",
+                "name": "NV Mẫu B",
+                "raw": "Không đồng ý."
+              },
+              {
+                "account": "nv.mau.c",
+                "name": "NV Mẫu C",
+                "raw": "Đồng ý chưa?"
+              },
+              {
+                "account": "nv.mau.d",
+                "name": "NV Mẫu D",
+                "raw": "Đã nhận."
+              }
+            ],
+            "words": [
+              {
+                "pattern": "dong y",
+                "kind": "confirm"
+              },
+              {
+                "pattern": "khong",
+                "kind": "negation"
+              },
+              {
+                "pattern": "\\?",
+                "kind": "question"
+              }
+            ],
+            "max_chars": 10000
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "confirmers": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A"
+              }
+            ],
+            "verdicts": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A",
+                "verdict": "agree"
+              },
+              {
+                "account": "nv.mau.b",
+                "name": "NV Mẫu B",
+                "verdict": "refuse"
+              },
+              {
+                "account": "nv.mau.c",
+                "name": "NV Mẫu C",
+                "verdict": "question"
+              },
+              {
+                "account": "nv.mau.d",
+                "name": "NV Mẫu D",
+                "verdict": "unclear"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

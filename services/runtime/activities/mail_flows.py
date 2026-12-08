@@ -97,6 +97,10 @@ def _validate(payload: dict, targets: list[str], tenant: str) -> None:
         isinstance(value, str) and value.strip() for value in cc
     )):
         raise ApplicationError("Invalid mail cc", non_retryable=True)
+    # Approval-card only (ams-w7 R-1): read by approve_send, never sent to the mail server.
+    for key in ("approver", "approval_summary"):
+        if payload.get(key) is not None and not isinstance(payload[key], str):
+            raise ApplicationError(f"Invalid mail input {key}", non_retryable=True)
     wait = payload.get("wait_for_reply", False)
     if not isinstance(wait, bool):
         raise ApplicationError("Invalid wait_for_reply", non_retryable=True)
