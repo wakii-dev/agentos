@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "pack_id": "mail-worker",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "requested_by": "110199",
   "deployment": {
     "kind": "ho_shared",
@@ -24,7 +24,7 @@
     {
       "id": "wf_mail_send",
       "name": "Gửi mail",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "tested",
       "triggers": [],
       "definition": {
@@ -43,26 +43,31 @@
           {
             "id": "approve_send",
             "type": "approval",
-            "on_approve": {
-              "activity": "mail_send",
-              "inputs": {
-                "mail": "${mail}",
-                "allowed_targets": [
-                  "wf_mail_test_result",
-                  "wf_ams_sr_data_export_mail_result"
-                ]
-              }
-            },
             "title": "Duyệt gửi thư",
             "approver_role": "ams.approver",
             "approver_from": "${mail.approver?}",
             "payload": {
               "summary": "Duyệt yêu cầu gửi thư công việc. Gửi tới: ${mail.to}. CC: ${mail.cc || 'không có'}. Tiêu đề: ${mail.subject}. Tệp đính kèm: ${mail.attachments || 'không có'}. ${mail.approval_summary?}"
             }
+          },
+          {
+            "id": "send",
+            "type": "activity",
+            "activity": "mail_send",
+            "depends_on": [
+              "approve_send"
+            ],
+            "inputs": {
+              "mail": "${mail}",
+              "allowed_targets": [
+                "wf_mail_test_result",
+                "wf_ams_sr_data_export_mail_result"
+              ]
+            }
           }
         ],
         "result_steps": [
-          "approve_send"
+          "send"
         ]
       },
       "data_purpose": "Gửi thư công việc và chuyển phản hồi về đúng hồ sơ của đơn vị.",
@@ -255,7 +260,7 @@
       "display_name": "Outlook / Mail công ty",
       "transport": "aegis",
       "aegis_server": "mail",
-      "token_strategy": "client_credentials",
+      "token_strategy": "approver_sso",
       "delegation_level": "L2",
       "allow_tools": [
         "send_tracked_mail"
