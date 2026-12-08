@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Sequence
 
 from . import metrics as _ai_metrics
 
@@ -277,7 +278,33 @@ def first_line(raw: str) -> str:
     return text.strip().strip('"\u201c\u201d\u2018\u2019\'')
 
 
+# ── what a rewrite NAMES (read by :func:`kb_rewrite.validate_rewrite`; moved here from
+# :mod:`kb_rewrite` for its 500-LOC budget, #2868 — re-exported there, one definition) ──
+
+#: Digit runs, with grouping separators between digits folded away first, so
+#: "450.000" is ONE number (450000) and "12/05/2026" is three (12, 05, 2026).
+_GROUPED = re.compile(r"(?<=\d)[.,](?=\d)")
+_DIGITS = re.compile(r"\d+")
+
+
+def numbers_in(text: str) -> set[str]:
+    """Every number/date component in ``text``, normalised for comparison.
+
+    Leading zeros are kept ("05" ≠ "5") on purpose: a rewrite that turns a date
+    component into a different literal is still a changed question.
+    """
+    return set(_DIGITS.findall(_GROUPED.sub("", text or "")))
+
+
+def scope_ids_in(text: str, scopes: Sequence[scope_mod.ScopeRow]) -> set[int]:
+    """Business units NAMED in ``text`` — the same dictionary lookup the scope
+    protocol uses, so "the rewrite added a BU" means exactly what stage S would
+    act on (one definition, two readers)."""
+    return {s.id for s in scope_mod.match_explicit_scopes(text or "", scopes)}
+
+
 __all__ = [
     "ASKS", "CONTRAST", "MAX_PARTICLES", "PARTICLE", "PLAIN_INTERROGATIVE",
-    "REWRITE_STANDALONE", "TEMPERATURE", "first_line", "framed", "repair",
+    "REWRITE_STANDALONE", "TEMPERATURE", "first_line", "framed", "numbers_in", "repair",
+    "scope_ids_in",
 ]

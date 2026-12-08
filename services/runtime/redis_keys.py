@@ -67,7 +67,9 @@ GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no s
 #: guessed referent ("còn mức kia?" → one branch of several) served as ``applied``.
 #: v6 (#2850): the referent rule now also reads the noun of a fixed deictic phrase
 #: ("còn mức này?"); v5 entries may hold such a guess served as ``applied``.
-REWRITE_SCHEMA_VERSION = 6       # follow-up rewrite cache; was v5
+#: v7 (#2868): a stored rewrite has passed the stale-subject rule; v6 entries may hold
+#: a follow-up that carries a term of a subject the thread left, served as ``applied``.
+REWRITE_SCHEMA_VERSION = 7       # follow-up rewrite cache; was v6
 #: Bumped WITH the answer version: the semantic index does not store a reply, it
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a
