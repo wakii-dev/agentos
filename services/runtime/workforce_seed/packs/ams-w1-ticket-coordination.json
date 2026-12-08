@@ -428,7 +428,7 @@
           "use_case": "SR-03.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_sr_03_1",
-          "concludes": false
+          "concludes": true
         },
         {
           "use_case": "SR-13.1",
@@ -695,7 +695,7 @@
           "concludes": true
         }
       ],
-      "version": "1.20.0"
+      "version": "1.21.0"
     },
     {
       "name": "ams_ask_styles",
@@ -1432,9 +1432,15 @@
           "assignee_role": "Dev phụ trách PTT/BApp – VADS",
           "project": "VADS",
           "team": "ptt_bapp"
+        },
+        {
+          "assignee": "AnhLND4",
+          "assignee_role": "Phụ trách Data vaccine/Report (GORIC) – VADS",
+          "project": "VADS",
+          "team": "goric"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -2181,24 +2187,6 @@
           "none_of": [],
           "weight": 2,
           "project": "FADS"
-        },
-        {
-          "use_case": "SR-03.1",
-          "all_of": [
-            "(?i)điểm\\ thưởng"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-03.1",
-          "all_of": [
-            "(?i)incentive\\ nhân\\ viên"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
         },
         {
           "use_case": "SR-13.1",
@@ -4309,9 +4297,56 @@
           "none_of": [],
           "weight": 2,
           "project": "TADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)INC\\s+nhân\\s+viên"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)điểm\\s+thưởng"
+          ],
+          "none_of": [],
+          "weight": 1.5,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)incentive\\s+nhân\\s+viên"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)\\bINC\\b"
+          ],
+          "none_of": [
+            "(?i)incident"
+          ],
+          "weight": 0.5,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)\\bKPI\\b"
+          ],
+          "none_of": [],
+          "weight": 0.5,
+          "project": "VADS"
         }
       ],
-      "version": "1.41.0"
+      "version": "1.42.0"
     },
     {
       "columns": [
@@ -4888,9 +4923,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "VADS",
+          "use_case": "SR-03.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.46.0"
+      "version": "1.47.0"
     },
     {
       "columns": [
@@ -5973,9 +6017,36 @@
           "source": "text",
           "ask": "lấy giúp em xác nhận của anh NhaNT4 (GĐ ngành hàng Dịch vụ): anh comment trực tiếp trên ticket, hoặc anh/chị đính kèm ảnh mail / ảnh chat xác nhận",
           "tier": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "field": "order_code",
+          "label": "mã đơn hàng tiêm chủng",
+          "pattern": "(?<![0-9])58[0-9]{21}(?![0-9])",
+          "source": "text",
+          "ask": "mã đơn hàng tiêm chủng (23 chữ số bắt đầu bằng 58)",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "field": "employee_code",
+          "label": "mã nhân viên tạo đơn",
+          "pattern": "\\b(?:ma\\s*nv|nv\\s*tao|nhan\\s*vien|user|sale)[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
+          "source": "text",
+          "ask": "mã nhân viên tạo đơn",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-03.1",
+          "field": "report_link",
+          "label": "link báo cáo xem điểm thưởng",
+          "pattern": "https?://\\S+|link\\s*bao\\s*cao[ \\t\\xa0]*[:=-][ \\t\\xa0]*\\S+",
+          "source": "text",
+          "ask": "link báo cáo để xem điểm thưởng",
+          "tier": ""
         }
       ],
-      "version": "1.17.2"
+      "version": "1.18.0"
     },
     {
       "name": "ams_line_evidence",
@@ -8377,7 +8448,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.105.0"
+      "version": "1.105.1"
     },
     {
       "data_classes": [
@@ -11734,7 +11805,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.62.1"
+      "version": "1.62.2"
     },
     {
       "data_classes": [

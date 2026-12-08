@@ -654,6 +654,28 @@
       "server_key": "lc-rsa-ecom-assignment-read",
       "token_strategy": "user",
       "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getVaccineRewardRulesBySku"
+      ],
+      "base_url": "http://mcp-mock-vac-reward-rule-read.agentos.svc.cluster.local:8000/mcp/vac-reward-rule-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — cơ cấu điểm thưởng tiêm chủng theo SKU",
+      "server_key": "vac-reward-rule-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getVaccineRewardTransactionsByOrderCodes"
+      ],
+      "base_url": "http://mcp-mock-vac-reward-transaction-read.agentos.svc.cluster.local:8000/mcp/vac-reward-transaction-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — giao dịch điểm thưởng tiêm chủng theo mã đơn",
+      "server_key": "vac-reward-transaction-read",
+      "token_strategy": "user",
+      "transport": "aegis"
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
@@ -2050,9 +2072,84 @@
           "requester_reply_result": "",
           "team": "",
           "use_case": "SR-20.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "has_reward_rule",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "GORIC",
+          "pl_classify_only": false,
+          "priority": 1,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "goric",
+          "use_case": "SR-03.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "no_reward_rule",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": 2,
+          "project": "VADS",
+          "requester_reply_cause": "Các sản phẩm trên đơn hiện không có định nghĩa điểm thưởng hoặc định nghĩa điểm thưởng đã hết hiệu lực tại thời điểm tạo đơn.",
+          "requester_reply_result": "đã kiểm tra định nghĩa điểm thưởng từng sản phẩm trên đơn.",
+          "team": "",
+          "use_case": "SR-03.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "order_not_completed",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": 3,
+          "project": "VADS",
+          "requester_reply_cause": "Đơn hàng hiện chưa hoàn tất hoặc đã hủy nên chưa được tính điểm thưởng; nhờ anh/chị kiểm tra lại tình trạng đơn hàng.",
+          "requester_reply_result": "đơn hàng chưa hoàn tất hoặc đã hủy.",
+          "team": "",
+          "use_case": "SR-03.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "order_not_found",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": 4,
+          "project": "VADS",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn tiêm chủng (23 chữ số bắt đầu bằng 58) trên ticket.",
+          "requester_reply_result": "không tìm thấy đơn hàng trên hệ thống RSA Vaccine.",
+          "team": "",
+          "use_case": "SR-03.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "missing_info",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": 5,
+          "project": "VADS",
+          "requester_reply_cause": "Nhờ anh/chị bổ sung đủ Mã đơn hàng, Mã nhân viên tạo đơn và Link báo cáo xem điểm thưởng trên ticket.",
+          "requester_reply_result": "ticket chưa đủ thông tin bắt buộc để kiểm tra điểm thưởng.",
+          "team": "",
+          "use_case": "SR-03.1"
         }
       ],
-      "version": "1.52.0"
+      "version": "1.53.0"
     },
     {
       "columns": [
@@ -27400,9 +27497,11 @@
     {
       "data_classes": [
         "order",
-        "sales_data"
+        "employee_identifier",
+        "ticket_content",
+        "health_data"
       ],
-      "data_purpose": "Đọc dòng hàng của một đơn để báo điểm thưởng (INC) của sản phẩm tại thời điểm bán; chỉ đọc, mã nhân viên không gửi tới hệ thống nào.",
+      "data_purpose": "Đọc phiếu Jira (kết nối Jira của chủ nhân viên số), tra từng đơn tiêm chủng Long Châu trên RSA Vaccine (vac-order-check-read), cơ cấu điểm thưởng theo SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế theo mã đơn (vac-reward-transaction-read) qua aegis bằng phiên SSO của Monitor phiếu để kiểm tra định nghĩa điểm thưởng còn hiệu lực tại ngày tạo đơn. Chỉ đọc, không sửa đơn hay cơ cấu; không đọc tên nhân viên, không dữ liệu khách hàng. Kết quả và ảnh bằng chứng chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -27420,7 +27519,7 @@
                 ]
               }
             },
-            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ VADS-31515)."
           },
           {
             "label": "Project Jira",
@@ -27455,16 +27554,27 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
+            "note": "Mã đơn tiêm chủng 23 chữ số bắt đầu bằng 58 (tùy chọn khi chạy từ chat; phiếu có nhiều mã đơn thì quy trình tự đọc tối đa 5 mã từ nội dung phiếu).",
+            "pattern": "^58[0-9]{21}$",
+            "required": false,
             "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
+            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
           },
           {
             "advanced": true,
-            "label": "PL do AMS kết luận",
-            "name": "pl",
-            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình tự đọc danh sách SKU từ đơn hàng.",
             "required": false,
             "type": "string"
           },
@@ -27579,15 +27689,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Monitor (AMS)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -27620,15 +27721,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "date"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã sản phẩm",
-            "name": "sku",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -27838,54 +27930,569 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "jira-requester-read": "skill_owner_secret",
+          "vac-order-check-read": "item_actor_sso",
+          "vac-reward-rule-read": "item_actor_sso",
+          "vac-reward-transaction-read": "item_actor_sso"
+        },
         "name": "SR-03.1 - Hỗ trợ kiểm tra INC của user",
+        "result_steps": [
+          {
+            "columns": [
+              "order_codes_text",
+              "check_id",
+              "reason"
+            ],
+            "columns_only": true,
+            "headline": "reason",
+            "key_columns": [
+              "check_id"
+            ],
+            "labels": {
+              "check_id": "Kết luận",
+              "order_codes_text": "Mã đơn đã kiểm",
+              "reason": "Lý do"
+            },
+            "step": "s03a_detect"
+          }
+        ],
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order_lines",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "order_code": "${order_code}"
+              "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order_lines",
-              "version": "1.0.1"
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
-            "title": "Tra RSA/mRSA: Điểm thưởng của sản phẩm tại thời điểm bán",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#0",
+            "title": "Đọc ticket Jira để lấy danh sách mã đơn, mã NV tạo đơn, link báo cáo và Monitor",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order_lines"
+              "s00a_jira_get_issue"
             ],
-            "id": "s02a_detect",
+            "id": "s00r_required_agent_comments",
             "inputs": {
-              "facts": "${s01_get_order_lines.lines}"
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#0",
+            "title": "Đọc sổ bình luận AgentOS để loại comment của bot khi kiểm dữ liệu bắt buộc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_note": "${s00r_required_agent_comments.rows.0.note?}",
+                  "agent_comment_times": "${s00r_required_agent_comments.rows.0.times?}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {
+                    "order_code": "${order_code?}"
+                  },
+                  "rules": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "SR-03.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#0",
+            "title": "Kiểm 3 thông tin bắt buộc trên ticket (Mã đơn hàng, Mã NV tạo đơn, Link báo cáo)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required"
+            ],
+            "id": "s00b_ticket_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "issue_key": "${issue_key}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
+                  "order_code_in": "${order_code?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "ticket_complete": "${s00r_required.rows_derived.0.complete?}",
+                  "ticket_missing": "${s00r_required.rows_derived.0.missing_list?}",
+                  "ticket_text": "${s00r_required.rows_derived.0.text?}",
+                  "ticket_unread": "${s00a_jira_get_issue.tool_error?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "raw_codes",
+                  "expr": "([cell_text(col['order_code_in'])] if regex_match(cell_text(col['order_code_in']), '^58[0-9]{21}$') else []) + regex_findall(cell_text(col['ticket_text'])[:10000], '(?<![0-9])58[0-9]{21}(?![0-9])')"
+                },
+                {
+                  "as": "all_codes",
+                  "expr": "[c for i, c in enumerate(col['raw_codes']) if c not in col['raw_codes'][:i]]"
+                },
+                {
+                  "as": "order_codes",
+                  "expr": "col['all_codes'][:5]"
+                },
+                {
+                  "as": "extra_orders_count",
+                  "expr": "len(col['all_codes']) - len(col['order_codes'])"
+                },
+                {
+                  "as": "missing_list",
+                  "expr": "[cell_text(x) for x in (col['ticket_missing'] or []) if cell_text(x) != '']"
+                },
+                {
+                  "as": "has_missing",
+                  "expr": "1 if (len(col['order_codes']) == 0 or len(col['missing_list']) > 0) else 0"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if cell_text(col['monitor_email']) != '' else 0"
+                },
+                {
+                  "as": "ticket_read_failed",
+                  "expr": "1 if cell_text(col['ticket_unread']) != '' else 0"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if col['ticket_read_failed'] == 0 and col['has_missing'] == 0 and col['has_monitor'] == 1 else 0"
+                },
+                {
+                  "as": "order_items",
+                  "expr": "[{'order_code': c, 'monitor_email': cell_text(col['monitor_email'])} for c in col['order_codes']] if col['ready'] == 1 else []"
+                },
+                {
+                  "as": "order_codes_text",
+                  "expr": "join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else '(chưa có mã đơn)'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#0",
+            "title": "Trích danh sách mã đơn tiêm chủng (tối đa 5 đơn) và kiểm điều kiện sẵn sàng tra cứu",
+            "type": "ai_generated"
+          },
+          {
+            "actor_from": "monitor_email",
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": "${s00b_ticket_facts.rows_derived.0.order_items}",
+            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+            "id": "s01a_get_vaccine_order_check",
+            "max_items": 5,
+            "on_item_error": "continue",
+            "params": {
+              "order_code": "${item.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_order_check_read_get_vaccine_order_check",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
+            "title": "Tra từng đơn tiêm chủng trên RSA Vaccine (trạng thái, ngày tạo, NV tạo, danh sách SKU)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s01a_get_vaccine_order_check"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+            "id": "s01b_order_list",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${s01a_get_vaccine_order_check.items?}",
+                  "lookup": "${s00b_ticket_facts.rows_derived.0.order_items}",
+                  "report": "${s01a_get_vaccine_order_check.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "orders",
+                  "expr": "[{'order_code': l['order_code'], 'status': cell_text(map_value('status', rep, '')), 'reason': cell_text(map_value('reason', rep, '')), 'upstream_code': cell_text(map_value('upstream_code', rep, '')), 'found_code': cell_text(map_value('orderCode', it, '')), 'order_status': map_value('orderStatus', it, None), 'status_name': cell_text(map_value('orderStatusName', it, '')), 'reason_cancel': cell_text(map_value('reasonCancel', it, '')), 'created': map_value('createdDate', it, None), 'created_raw': map_value('createdDate', it, None), 'created_by': cell_text(map_value('createdBy', it, '')), 'shop_code': cell_text(map_value('shopCode', it, '')), 'lines': map_value('lines', it, []) or []} for i, l in enumerate(col['lookup'] or []) for it in [col['items'][i] if col['items'] and i < len(col['items']) else None] for rep in [col['report'][i] if col['report'] and i < len(col['report']) else None]]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
+            "title": "Gom kết quả tra từng mã đơn (items + report) thành từng dòng để đổi múi giờ VN",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_order_list"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+            "id": "s01b_order_dates",
+            "inputs": {
+              "rows": "${s01b_order_list.rows_derived.0.orders}"
+            },
+            "params": {
+              "column_formats": {
+                "created": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "not_found",
+                  "expr": "1 if ((col['status'] == 'failed' and col['upstream_code'] == 'OMSAPI:00602') or (col['status'] == 'succeeded' and col['found_code'] == '')) else 0"
+                },
+                {
+                  "as": "read_error",
+                  "expr": "1 if (col['status'] == 'failed' and col['upstream_code'] != 'OMSAPI:00602') else 0"
+                },
+                {
+                  "as": "is_completed",
+                  "expr": "1 if (col['not_found'] == 0 and col['read_error'] == 0 and col['order_status'] == 4 and col['reason_cancel'] == '') else 0"
+                },
+                {
+                  "as": "created_day",
+                  "expr": "dt_text(dt_in_zone(col['created'], run_zone), 'yyyy-MM-dd') if regex_match(cell_text(col['created_raw']), '(?:Z|[+-][0-9]{2}:?[0-9]{2})$') else cell_text(col['created_raw'])[:10]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
+            "title": "Đổi ngày tạo đơn UTC sang ngày Việt Nam (Asia/Ho_Chi_Minh) và phân loại từng đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s01b_order_dates"
+            ],
+            "id": "s01b_order_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email?}",
+                  "parsed_orders": "${s01b_order_dates.rows_derived?}",
+                  "ready": "${s00b_ticket_facts.rows_derived.0.ready}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "order_read_errors",
+                  "expr": "[o for o in (col['parsed_orders'] or []) if o['read_error'] == 1]"
+                },
+                {
+                  "as": "completed_orders",
+                  "expr": "[o for o in (col['parsed_orders'] or []) if o['not_found'] == 0 and o['read_error'] == 0 and o['is_completed'] == 1]"
+                },
+                {
+                  "as": "not_completed_orders",
+                  "expr": "[o for o in (col['parsed_orders'] or []) if o['not_found'] == 0 and o['read_error'] == 0 and o['is_completed'] == 0]"
+                },
+                {
+                  "as": "not_found_orders",
+                  "expr": "[o for o in (col['parsed_orders'] or []) if o['not_found'] == 1]"
+                },
+                {
+                  "as": "raw_skus",
+                  "expr": "[cell_text(map_value('itemCode', ln, '')) for o in col['completed_orders'] for ln in (o['lines'] or []) if cell_text(map_value('itemCode', ln, '')) != '']"
+                },
+                {
+                  "as": "unique_skus",
+                  "expr": "[s for i, s in enumerate(col['raw_skus']) if s not in col['raw_skus'][:i]][:15]"
+                },
+                {
+                  "as": "sku_items",
+                  "expr": "[{'sku': s, 'monitor_email': cell_text(col['monitor_email'])} for s in col['unique_skus']] if len(col['order_read_errors']) == 0 else []"
+                },
+                {
+                  "as": "sku_count",
+                  "expr": "len(col['sku_items'])"
+                },
+                {
+                  "as": "completed_codes",
+                  "expr": "[o['order_code'] for o in col['completed_orders']]"
+                },
+                {
+                  "as": "completed_count",
+                  "expr": "len(col['completed_codes']) if len(col['order_read_errors']) == 0 else 0"
+                },
+                {
+                  "as": "tx_batch_items",
+                  "expr": "[{'transaction_codes': col['completed_codes'], 'monitor_email': cell_text(col['monitor_email'])}] if col['completed_count'] > 0 else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
+            "title": "Gom danh sách SKU duy nhất và danh sách mã đơn hoàn tất để tra điểm thưởng",
+            "type": "ai_generated"
+          },
+          {
+            "actor_from": "monitor_email",
+            "depends_on": [
+              "s01b_order_facts"
+            ],
+            "for_each": "${s01b_order_facts.rows_derived.0.sku_items}",
+            "guard": "s01b_order_facts.rows_derived.0.sku_count > 0",
+            "id": "s02a_get_reward_rules",
+            "max_items": 15,
+            "on_item_error": "continue",
+            "params": {
+              "sku": "${item.sku}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
+            "title": "Tra toàn bộ cơ cấu điểm thưởng tiêm chủng theo từng SKU (aegis vac-reward-rule-read)",
+            "type": "ai_generated"
+          },
+          {
+            "actor_from": "monitor_email",
+            "depends_on": [
+              "s01b_order_facts"
+            ],
+            "for_each": "${s01b_order_facts.rows_derived.0.tx_batch_items}",
+            "guard": "s01b_order_facts.rows_derived.0.completed_count > 0",
+            "id": "s02b_get_reward_transactions",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "params": {
+              "transaction_codes": "${item.transaction_codes}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
+            "title": "Tra giao dịch điểm thưởng thực tế đã ghi nhận theo mã đơn (aegis vac-reward-transaction-read)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s01b_order_facts",
+              "s02a_get_reward_rules",
+              "s02b_get_reward_transactions"
+            ],
+            "id": "s02c_evaluate",
+            "inputs": {
+              "rows": [
+                {
+                  "completed_orders": "${s01b_order_facts.rows_derived.0.completed_orders?}",
+                  "has_missing": "${s00b_ticket_facts.rows_derived.0.has_missing}",
+                  "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
+                  "issue_key": "${issue_key}",
+                  "missing_list": "${s00b_ticket_facts.rows_derived.0.missing_list?}",
+                  "not_completed_orders": "${s01b_order_facts.rows_derived.0.not_completed_orders?}",
+                  "not_found_orders": "${s01b_order_facts.rows_derived.0.not_found_orders?}",
+                  "order_codes_text": "${s00b_ticket_facts.rows_derived.0.order_codes_text}",
+                  "order_read_errors": "${s01b_order_facts.rows_derived.0.order_read_errors?}",
+                  "project_key": "${project_key}",
+                  "rule_items": "${s02a_get_reward_rules.items?}",
+                  "rule_lookup": "${s01b_order_facts.rows_derived.0.sku_items?}",
+                  "rule_report": "${s02a_get_reward_rules.report?}",
+                  "ticket_read_failed": "${s00b_ticket_facts.rows_derived.0.ticket_read_failed}",
+                  "tx_items": "${s02b_get_reward_transactions.items?}",
+                  "tx_report": "${s02b_get_reward_transactions.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rule_read_errors",
+                  "expr": "[rep for rep in (col['rule_report'] or []) if cell_text(map_value('status', rep, '')) == 'failed']"
+                },
+                {
+                  "as": "system_error",
+                  "expr": "1 if (col['ticket_read_failed'] == 1 or (col['has_missing'] == 0 and col['has_monitor'] == 0) or len(col['order_read_errors'] or []) > 0 or len(col['rule_read_errors']) > 0) else 0"
+                },
+                {
+                  "as": "rules_flat",
+                  "expr": "[{'sku': l['sku'], 'rule': rl} for i, l in enumerate(col['rule_lookup'] or []) for it in [col['rule_items'][i] if col['rule_items'] and i < len(col['rule_items']) else None] for rep in [col['rule_report'][i] if col['rule_report'] and i < len(col['rule_report']) else None] if cell_text(map_value('status', rep, '')) == 'succeeded' for rl in (map_value('items', it, []) or []) if cell_text(map_value('tenantCode', rl, '')) in ['', 'FVAC']]"
+                },
+                {
+                  "as": "tx_details_flat",
+                  "expr": "[{'order_code': cell_text(map_value('transactionCode', tx, '')), 'sku': cell_text(map_value('sku', d, '')), 'rule_code': cell_text(map_value('rewardRuleCode', d, '')), 'employee_code': cell_text(map_value('employeeCode', d, '')), 'reward_value': map_value('rewardValue', d, None)} for i, it in enumerate(col['tx_items'] or []) for rep in [col['tx_report'][i] if col['tx_report'] and i < len(col['tx_report']) else None] if cell_text(map_value('status', rep, '')) == 'succeeded' for tx in (map_value('items', it, []) or []) for d in (map_value('details', tx, []) or [])]"
+                },
+                {
+                  "as": "line_checks",
+                  "expr": "[{'order_code': o['order_code'], 'sku': cell_text(map_value('itemCode', ln, '')), 'sku_name': cell_text(map_value('itemName', ln, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == cell_text(map_value('itemCode', ln, ''))], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == cell_text(map_value('itemCode', ln, '')) and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == cell_text(map_value('itemCode', ln, ''))]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) if cell_text(map_value('itemCode', ln, '')) != '']"
+                },
+                {
+                  "as": "grid_rows",
+                  "expr": "[{'order_code': c['order_code'], 'sku': c['sku'], 'sku_name': c['sku_name'], 'created_by': c['created_by'], 'created_day': c['created_day'], 'rule_summary': join_text([cell_text(map_value('rewardRuleCode', rl, '')) + ' (' + cell_text(map_value('validFromDate', rl, ''))[:10] + '..' + (cell_text(map_value('validToDate', rl, ''))[:10] or 'không giới hạn') + ')' for rl in c['effective_rules']], '; ') if len(c['effective_rules']) > 0 else ('Hết hiệu lực lúc tạo đơn' if len(c['all_rules']) > 0 else 'Chưa có định nghĩa'), 'rule_points': join_text([cell_text(map_value('rewardValue', rl, '')) for rl in c['effective_rules']], '; ') if len(c['effective_rules']) > 0 else '0', 'recorded_points': join_text([cell_text(d['reward_value']) + ' (NV ' + cell_text(d['employee_code']) + ')' for d in c['recorded_tx']], '; ') if len(c['recorded_tx']) > 0 else 'Chưa ghi nhận', 'verdict': 'Có định nghĩa còn hiệu lực (Bước 5)' if len(c['effective_rules']) > 0 else ('Hết hiệu lực tại ngày tạo đơn' if len(c['all_rules']) > 0 else 'Không có định nghĩa điểm thưởng')} for c in col['line_checks']]"
+                },
+                {
+                  "as": "has_grid",
+                  "expr": "1 if len(col['grid_rows']) > 0 else 0"
+                },
+                {
+                  "as": "effective_line_count",
+                  "expr": "len([c for c in col['line_checks'] if len(c['effective_rules']) > 0])"
+                },
+                {
+                  "as": "has_effective_rule",
+                  "expr": "1 if col['system_error'] == 0 and col['has_missing'] == 0 and col['effective_line_count'] > 0 else 0"
+                },
+                {
+                  "as": "all_no_effective_rule",
+                  "expr": "1 if col['system_error'] == 0 and col['has_missing'] == 0 and len(col['completed_orders'] or []) > 0 and col['effective_line_count'] == 0 else 0"
+                },
+                {
+                  "as": "all_not_completed",
+                  "expr": "1 if col['system_error'] == 0 and col['has_missing'] == 0 and len(col['completed_orders'] or []) == 0 and len(col['not_completed_orders'] or []) > 0 else 0"
+                },
+                {
+                  "as": "all_not_found",
+                  "expr": "1 if col['system_error'] == 0 and col['has_missing'] == 0 and len(col['completed_orders'] or []) == 0 and len(col['not_completed_orders'] or []) == 0 and len(col['not_found_orders'] or []) > 0 else 0"
+                },
+                {
+                  "as": "not_completed_summary",
+                  "expr": "join_text(['Đơn ' + o['order_code'] + ': trạng thái ' + (o['status_name'] or 'chưa hoàn tất') + ((' (lý do hủy: ' + o['reason_cancel'] + ')') if o['reason_cancel'] != '' else '') for o in (col['not_completed_orders'] or [])], '; ')"
+                },
+                {
+                  "as": "not_found_summary",
+                  "expr": "('Không tìm thấy trên hệ thống RSA Vaccine: ' + join_text([o['order_code'] for o in (col['not_found_orders'] or [])], ', ')) if len(col['not_found_orders'] or []) > 0 else ''"
+                },
+                {
+                  "as": "extra_orders_note",
+                  "expr": "join_text([x for x in [('Các đơn chưa hoàn tất / đã hủy: ' + col['not_completed_summary']) if col['not_completed_summary'] != '' else '', col['not_found_summary']] if x != ''], '\\n')"
+                },
+                {
+                  "as": "line_summary_text",
+                  "expr": "join_text(['- Đơn ' + r['order_code'] + ' | SKU ' + r['sku'] + ' (' + r['sku_name'] + ') | NV tạo: ' + r['created_by'] + ' | Ngày tạo (VN): ' + r['created_day'] + ' | Cơ cấu: ' + r['rule_summary'] + ' | Điểm quy định: ' + r['rule_points'] + ' | Điểm đã ghi nhận: ' + r['recorded_points'] + ' => ' + r['verdict'] for r in col['grid_rows']], '\\n')"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "'SR-03.1'"
+                },
+                {
+                  "as": "project",
+                  "expr": "col['project_key']"
+                },
+                {
+                  "as": "ready_for_decision",
+                  "expr": "1 if col['system_error'] == 0 else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.1",
+            "title": "Đối chiếu định nghĩa điểm thưởng còn hiệu lực theo ngày tạo đơn (giờ VN) và giao dịch thực tế",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_evaluate"
+            ],
+            "guard": "s02c_evaluate.rows_derived.0.ready_for_decision == 1",
+            "id": "s03a_detect",
+            "inputs": {
+              "facts": "${s02c_evaluate.rows_derived}"
             },
             "params": {
               "rules": [
                 {
                   "conditions": [
                     {
-                      "column": "reward_points",
-                      "op": "!=",
-                      "value": null
+                      "column": "has_missing",
+                      "op": "==",
+                      "value": 1
                     }
                   ],
-                  "id": "line_reward_points",
-                  "reason": "Điểm thưởng của sản phẩm tại thời điểm bán → Bước 8: phản hồi Requester",
+                  "id": "missing_info",
+                  "reason": "Ticket còn thiếu thông tin bắt buộc (Mã đơn hàng / Mã NV tạo đơn / Link báo cáo)",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
-                      "column": "reward_points",
+                      "column": "all_not_found",
                       "op": "==",
-                      "value": null
+                      "value": 1
                     }
                   ],
-                  "id": "line_no_reward_points",
-                  "reason": "Dòng hàng không có điểm thưởng tại thời điểm bán → Bước 8: phản hồi Requester",
+                  "id": "order_not_found",
+                  "reason": "Không tìm thấy mã đơn tiêm chủng trên hệ thống RSA Vaccine",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "all_not_completed",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "order_not_completed",
+                  "reason": "Đơn hàng chưa hoàn tất hoặc đã hủy — phản hồi tình trạng hiện tại cho Requester kiểm tra lại",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "has_effective_rule",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "has_reward_rule",
+                  "reason": "Có sản phẩm có định nghĩa điểm thưởng còn hiệu lực trong thời gian nhân viên tạo đơn — chuyển GORIC kiểm tra",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "all_no_effective_rule",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "no_reward_rule",
+                  "reason": "Sản phẩm không có định nghĩa điểm thưởng hoặc định nghĩa điểm thưởng đã hết hiệu lực tại thời điểm tạo đơn",
                   "severity": "info"
                 }
               ]
@@ -27895,32 +28502,290 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.1)",
+            "title": "Kết luận tất định theo trạng thái đơn và hiệu lực cơ cấu điểm thưởng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "guard": "s02c_evaluate.rows_derived.0.ready_for_decision == 1",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s03a_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
+            "title": "Tra PL / đội phụ trách theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s03b_conclusion.rows_mapped.0.team",
+            "id": "s03ba_team_pic",
+            "inputs": {
+              "reference": "${table.ams_team_pic}",
+              "rows": [
+                {
+                  "project": "${project_key}",
+                  "team": "${s03b_conclusion.rows_mapped.0.team?}"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "project",
+                "team"
+              ],
+              "right_on": [
+                "project",
+                "team"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
+            "title": "Tra username Assignee theo Project + đội (ams_team_pic) để tag vào comment Bước 5",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s02c_evaluate.rows_derived.0.has_grid == 1",
+            "id": "s03c_evidence",
+            "inputs": {
+              "filename": "vac-inc-evidence-${run_id}.png",
+              "header": "${s02c_evaluate.rows_derived}",
+              "rows": "${s02c_evaluate.rows_derived.0.grid_rows}",
+              "source_note": "",
+              "title": "Kết quả kiểm tra điểm thưởng (INC) trên đơn tiêm chủng — ${issue_key}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mã đơn",
+                  "from": "order_code"
+                },
+                {
+                  "as": "SKU",
+                  "from": "sku"
+                },
+                {
+                  "as": "Sản phẩm",
+                  "from": "sku_name"
+                },
+                {
+                  "as": "NV tạo",
+                  "from": "created_by"
+                },
+                {
+                  "as": "Ngày tạo (VN)",
+                  "from": "created_day"
+                },
+                {
+                  "as": "Cơ cấu hiệu lực",
+                  "from": "rule_summary"
+                },
+                {
+                  "as": "Điểm quy định",
+                  "from": "rule_points"
+                },
+                {
+                  "as": "Điểm đã ghi nhận",
+                  "from": "recorded_points"
+                },
+                {
+                  "as": "Kết luận",
+                  "from": "verdict"
+                }
+              ],
+              "columns": [
+                "Mã đơn",
+                "SKU",
+                "Sản phẩm",
+                "NV tạo",
+                "Ngày tạo (VN)",
+                "Cơ cấu hiệu lực",
+                "Điểm quy định",
+                "Điểm đã ghi nhận",
+                "Kết luận"
+              ],
+              "info": [
+                {
+                  "from": "issue_key",
+                  "label": "Mã ticket"
+                },
+                {
+                  "from": "order_codes_text",
+                  "label": "Mã đơn đã kiểm"
+                }
+              ],
+              "show_source_line": false
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
+            "title": "Tạo ảnh bằng chứng kết quả tra điểm thưởng từng sản phẩm trên đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_evidence",
+              "s03ba_team_pic"
+            ],
+            "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "id": "s03d_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                  "assignee_username": "${s03ba_team_pic.rows_mapped.0.assignee?}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "evidence_filename": "vac-inc-evidence-${run_id}.png",
+                  "evidence_ref": "${s03c_evidence.report.ref?}",
+                  "extra_orders_note": "${s02c_evaluate.rows_derived.0.extra_orders_note?}",
+                  "issue_key": "${issue_key}",
+                  "line_summary_text": "${s02c_evaluate.rows_derived.0.line_summary_text?}",
+                  "missing_list": "${s00b_ticket_facts.rows_derived.0.missing_list?}",
+                  "monitor": "${s00a_jira_get_issue.monitor_name || monitor || ''}",
+                  "not_completed_summary": "${s02c_evaluate.rows_derived.0.not_completed_summary?}",
+                  "not_found_summary": "${s02c_evaluate.rows_derived.0.not_found_summary?}",
+                  "order_codes_text": "${s00b_ticket_facts.rows_derived.0.order_codes_text}",
+                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
+                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "has_pl",
+                  "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "handoff_assignee",
+                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                },
+                {
+                  "as": "handoff_team",
+                  "expr": "cell_text(col['team_row']) if col['has_pl'] == 1 and cell_text(col['team_row']) != '' else None"
+                },
+                {
+                  "as": "reporter_tag",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+                },
+                {
+                  "as": "assignee_tag",
+                  "expr": "'[~' + (cell_text(col['assignee_username']) or cell_text(col['assignee_row']) or cell_text(col['monitor'])) + ']'"
+                },
+                {
+                  "as": "step5_note",
+                  "expr": "join_text([x for x in ['Dear ' + col['assignee_tag'] + ', nhờ anh/chị kiểm tra điểm thưởng (INC) các đơn tiêm chủng sau (có sản phẩm có định nghĩa điểm thưởng còn hiệu lực tại thời điểm tạo đơn):', 'Mã đơn: ' + cell_text(col['order_codes_text']), cell_text(col['line_summary_text']), cell_text(col['extra_orders_note']), 'Ảnh chi tiết đính kèm trên ticket.'] if cell_text(x) != ''], '\\n') if col['check_id'] == 'has_reward_rule' else ''"
+                },
+                {
+                  "as": "handoff_reply_only",
+                  "expr": "True if col['check_id'] in ['missing_info', 'order_not_found', 'order_not_completed', 'no_reward_rule'] else False"
+                },
+                {
+                  "as": "handoff_reply_text",
+                  "expr": "('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu để AMS kiểm tra điểm thưởng: ' + join_text(col['missing_list'] or ['Mã đơn hàng'], ', ') + '.') if col['check_id'] == 'missing_info' else (('Dear ' + col['reporter_tag'] + ', AMS không tìm thấy đơn tiêm chủng ' + cell_text(col['order_codes_text']) + ' trên hệ thống. Nhờ anh/chị kiểm tra lại mã đơn giúp AMS.') if col['check_id'] == 'order_not_found' else ((join_text([x for x in ['Dear ' + col['reporter_tag'] + ', đơn hàng hiện chưa hoàn tất hoặc đã hủy nên chưa được tính điểm thưởng (' + cell_text(col['not_completed_summary']) + '). Nhờ anh/chị kiểm tra lại giúp AMS.', cell_text(col['not_found_summary'])] if cell_text(x) != ''], '\\n')) if col['check_id'] == 'order_not_completed' else ((join_text([x for x in ['Dear ' + col['reporter_tag'] + ', AMS đã kiểm tra điểm thưởng (INC) trên đơn ' + cell_text(col['order_codes_text']) + '. Các sản phẩm trên đơn hiện không có định nghĩa điểm thưởng hoặc định nghĩa điểm thưởng đã hết hiệu lực tại thời điểm tạo đơn:', cell_text(col['line_summary_text']), cell_text(col['extra_orders_note'])] if cell_text(x) != ''], '\\n')) if col['check_id'] == 'no_reward_rule' else '')))"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "col['step5_note'] if col['step5_note'] != '' else col['handoff_reply_text']"
+                },
+                {
+                  "as": "handoff_skip_narrative",
+                  "expr": "True if col['check_id'] == 'has_reward_rule' else None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
+            "title": "Soạn ghi chú Bước 5 (tag Assignee GORIC) hoặc câu phản hồi Bước 8 (tag Reporter)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
-              "reason": "Hỗ trợ kiểm tra INC: kết quả để AMS phản hồi Requester (Bước 8); chỉ chuyển WF-W1-02 khi AMS khai PL."
+              "cases": [
+                {
+                  "reason": "Chưa kiểm được đầy đủ đơn hàng / cơ cấu điểm thưởng (thiếu Monitor trên ticket hoặc lỗi kết nối hệ thống) — chưa kết luận, AMS kiểm tra lại.",
+                  "when": "s02c_evaluate.rows_derived.0.ready_for_decision == 0"
+                },
+                {
+                  "reason": "Không tra được kết luận ${s03b_conclusion.rows_mapped.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02.",
+                  "when": "s03b_conclusion.rows_mapped.0.check_id and not s03b_conclusion.rows_mapped.0.conclusion"
+                }
+              ],
+              "reason": "Chưa chuyển WF-W1-02: lượt kiểm tra chưa ra kết luận đầy đủ."
             },
             "depends_on": [
-              "s02a_detect"
+              "s03d_ticket_text"
             ],
-            "guard": "pl",
-            "id": "s02b_handoff",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id and s03b_conclusion.rows_mapped.0.conclusion",
+            "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "business_keys": [
-                "pl"
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor",
+                "reply_only",
+                "reply_text"
               ],
               "handoff_inputs": {
+                "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
+                "evidence_filename": "vac-inc-evidence-${run_id}.png",
+                "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "pl": "${pl}",
-                "project_key": "${project_key}"
+                "monitor": "${s03d_ticket_text.rows_derived.0.monitor?}",
+                "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "reply_only": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
+                "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}",
+                "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
@@ -27929,49 +28794,27 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02b_handoff"
-            ],
-            "guard": "not pl",
-            "id": "s02c_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${issue_key}"
-              },
-              "target_workflow": "wf_ams_w1_04"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.3)",
+            "title": "Chuyển kết luận + ảnh bằng chứng sang WF-W1-02 (Bước 5 GORIC / Bước 8 phản hồi Requester)",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_sr_03_1"
+        "workflow_id": "wf_ams_sr_03_1",
+        "version": "2.0.0"
       },
-      "description": "Check INC của Nhân viên, INC đơn hàng – INC, điểm thưởng, incentive nhân viên. Đầu vào: Mã đơn hàng; mã nhân viên. Kết quả: Bước 8: phản hồi điểm thưởng tại thời điểm bán.",
+      "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL GORIC (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_03_1.jsonl",
       "id": "wf_ams_sr_03_1",
       "intent": {
         "examples": [
-          "check INC của nhân viên trên đơn hàng",
-          "kiểm tra điểm thưởng incentive của nhân viên bán đơn này",
-          "điểm thưởng sản phẩm tại thời điểm bán là bao nhiêu",
-          "nhân viên hỏi INC đơn hàng chưa được tính",
-          "xem incentive của sản phẩm trong đơn",
+          "check INC của nhân viên trên đơn hàng tiêm chủng",
+          "kiểm tra điểm thưởng incentive của nhân viên bán đơn vaccine này",
+          "điểm thưởng sản phẩm tiêm chủng tại thời điểm bán là bao nhiêu",
+          "nhân viên hỏi INC đơn hàng VADS chưa được tính",
+          "xem incentive của sản phẩm trong đơn tiêm chủng",
           "hỗ trợ kiểm tra INC của user bán hàng",
-          "điểm INC của đơn này có đúng không",
+          "điểm INC / KPI của đơn này có đúng không",
           "tra điểm thưởng của từng sản phẩm trên đơn"
         ],
         "negative_examples": [
@@ -27988,7 +28831,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.8"
+      "version": "2.0.0"
     },
     {
       "data_classes": [
