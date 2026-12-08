@@ -17,6 +17,7 @@
  */
 import { LOCALES, setLocale, type Locale } from "@/lib/i18n";
 import { createIframeChannel, isFramed } from "@/embed/iframeHost";
+import { getEmbedFrameAncestors } from "@/lib/runtimeConfig";
 
 /** Thông điệp trang gửi cho host. */
 export type HostMessage =
@@ -240,7 +241,10 @@ export function installWindowBridge(
   kind: HostChannelKind = selectHostChannel(win),
 ): HostBridge {
   const host = win as unknown as HostWindow;
-  const iframe = kind === "iframe" ? createIframeChannel({ win, isDev: import.meta.env.DEV }) : null;
+  // Trang cha localhost http chỉ được nhận khi `frame-ancestors` của môi trường liệt kê nó (spec AD-30).
+  const iframe = kind === "iframe"
+    ? createIframeChannel({ win, isDev: import.meta.env.DEV, frameAncestors: getEmbedFrameAncestors() })
+    : null;
   const bridge = createHostBridge({
     post: (message) => (iframe ? iframe.post(message) : postToHost(host, message)),
   });

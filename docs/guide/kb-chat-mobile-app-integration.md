@@ -444,10 +444,14 @@ không ảnh hưởng.
 | Web đăng nhập người dùng bằng `keycloak-js` (hoặc thư viện OIDC bất kỳ) trên **realm Keycloak của AgentOS**, bằng client riêng của web (public client, standard flow + PKCE, redirect URI và web origins của web) | Đội web tạo client trên realm | Không có token để đưa: trang báo "Không nhận được phiên đăng nhập" |
 | Client của web **đã được AgentOS cấu hình** bằng `infra/keycloak/provision-iframe-host-client.py` (spec §3d): thêm audience `agentos-api` và bộ mapper người của `agentos-bff` (group tenant, …). Đây là danh sách web được phép (R-14) | Đội AgentOS, sau review: gửi đội AgentOS `client_id` của web trên từng realm (CI, PROD) | API trả 401 (token không có `aud` `agentos-api`): trang báo lỗi phiên |
 | Người dùng thuộc đúng một group tenant trên realm | Quản trị Keycloak / AgentOS | API trả 403 `NO_TENANT` |
-| Web chạy trên `https://` | Đội web | Trình duyệt từ chối hiện trang trong khung |
+| Web chạy trên `https://`. Ngoại lệ duy nhất: `http://localhost` / `http://127.0.0.1` khi web chạy trên máy dev, **chỉ** ở môi trường liệt kê nó trong `frame-ancestors` (CI: `http://localhost:*`; PROD không bao giờ) | Đội web | Trình duyệt từ chối hiện trang trong khung; với localhost ở môi trường không liệt kê, trang còn bỏ qua `set_token` |
 | Môi trường cho phép khung trang nhúng (`frame-ancestors`) | Đội AgentOS, DevOps | Trình duyệt từ chối hiện trang trong khung |
 
-Về môi trường: CI (`https://ci-agentos.frt.vn`, realm `ain-dev`) cho **mọi** web dùng `https` nhúng trang. PROD hiện chưa cho nhúng bằng
+Về môi trường: CI (`https://ci-agentos.frt.vn`, realm `ain-dev`) cho **mọi** web dùng `https` nhúng trang, và cho thêm
+web chạy trên máy dev ở `http://localhost` (mọi cổng) để đội web thử khi phát triển. `http://127.0.0.1` chưa được liệt kê trên CI:
+mở web bằng `http://localhost:<cổng>`. Trang nhận trang cha `http://localhost` chỉ khi đúng danh sách `frame-ancestors` của môi
+trường đó có mục khớp (spec AD-30): cùng một giá trị nginx trả trong header khung và trang đọc ở `/config.js`, nên trình duyệt và
+trang luôn cùng một quyết định. Mọi origin `http://` khác (IP nội bộ, tên máy) không bao giờ được nhận. PROD hiện chưa cho nhúng bằng
 iframe; việc bật và danh sách domain được phép đang chờ quyết định (spec OQ-9). Không cần đăng ký origin của web với trang; ranh giới tin cậy
 là `aud` `agentos-api` mà chỉ client đã qua §3d mới có, do API kiểm.
 
@@ -602,6 +606,7 @@ Nếu web là SPA, `open_portal` có thể chuyển trong SPA của web thay cho
 | Chat báo lỗi quyền; tab Network thấy 403 `NO_TENANT` | Người dùng không thuộc group tenant nào (hoặc thuộc hơn một) trên realm | Báo quản trị Keycloak / đội AgentOS gán đúng một group tenant |
 | Ngôn ngữ không đổi | `set_locale` gửi trước `set_token` nên bị bỏ qua | Gửi `set_token` trước (mục 14.5) |
 | Bấm nguồn trích dẫn, tải file, "Mở lượt chạy" không có phản ứng | Web chưa xử lý `open_url` / `open_portal`, hoặc trình duyệt chặn pop-up | Thêm xử lý ở mục 14.5; mở tab trong cùng lượt xử lý thông điệp |
+| Web chạy ở `http://localhost:<cổng>`: khung trống (trình duyệt từ chối khung), hoặc trang hiện nhưng sau 10 giây báo "Không nhận được phiên đăng nhập" | Môi trường không liệt kê `http://localhost` trong `frame-ancestors` (PROD không bao giờ liệt kê; CI có `http://localhost:*`), hoặc web mở bằng `http://127.0.0.1` trong khi môi trường chỉ liệt kê `localhost` | Trên CI mở web bằng `http://localhost:<cổng>`; trên môi trường khác chạy web trên `https`. Kiểm giá trị `embedFrameAncestors` trong `<portal>/config.js` |
 | Hai khung chat trên cùng trang lẫn thông điệp | Thiếu kiểm `event.source` | Kiểm `event.source === iframe.contentWindow` cho từng khung |
 
 Chữ không hiện dần và lỗi giao diện khác giống bản WebView, xem mục 12. Các lỗi của bước đổi token ở mục 12 (`account_conflict`,

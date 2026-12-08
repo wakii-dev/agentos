@@ -127,3 +127,38 @@ Fixes review finding **R2-P1-1** (R-13, AD-26): in the iframe channel the host t
 **Tests:** before 147 (8 files) → after 157 (9 files), all pass. Mutation check (each restored, file compared with `cmp`): iframe branch removed ⇒ 3 iframe tests RED (session created, `/embed/session` fetched); `onAuthFailed` no-op ⇒ auth_failed test RED; `refreshToken` → `null` ⇒ 2 RED; webview/none without session ⇒ 2 RED.
 
 **Exit gate:** `npm run check:fe` exit 0; `npx vitest run src/embed src/lib/authTransport.test.ts` ⇒ 9 files, 157 passed. `scripts/secret-scan.sh` on the 3 files ⇒ CLEAN.
+
+## infra (T-16)
+
+Trang cha `http://localhost` trên dev/CI (R-9 lần 3, §3c, §4.1, AD-30). Không commit, không deploy, không gọi cluster.
+
+**Files changed** (only these): `infra/docker/embed-csp.sh`, `infra/docker/ui-entrypoint.sh`, `infra/helm/agentos-ui-v2/values-dev-eks.yaml`, `services/tests/test_ui_entrypoint_embed_csp.py`.
+
+**Validation — `embed_frame_ancestors <raw>`** (embed-csp.sh; this is the one function that returns the validated value): accepts `'none'` alone, or a single-space-separated list whose items are each `https:` | `https://[*.]host[:port]` | `http://localhost[:<1-5 digits>|:*]` | `http://127.0.0.1[:<1-5 digits>|:*]`. Anything else in the list (or empty) ⇒ `'none'` + one stderr line (fail-closed). Change from before: `https:` may now be combined with other items (`https: https://a.example.com` used to be rejected; it is now accepted, as the design lists `https:` as a list item). A valid output is a fixpoint (re-validating gives the same string, no log) — tested.
+
+**Entrypoint:** validates ONCE (`EMBED_FRAME_ANCESTORS=$(_sanitize "$(embed_frame_ancestors "${AGENTOS_EMBED_FRAME_ANCESTORS:-}")")`, stderr now goes to the pod log instead of `/dev/null`), then `embed_csp_conf "$EMBED_API_BASE" "$EMBED_FRAME_ANCESTORS"` (its re-check is a silent no-op) and writes the same value into `/config.js`. The accepted alphabet never contains `"`, `\`, `<`, CR or LF (only `[A-Za-z0-9.:*' -]` and `/` in `://`), so `_sanitize` is a no-op on it; kept as defense in depth.
+
+**Contract with FE — `/config.js`** (new last key; `embedApiBase` line now ends with a comma):
+```
+window.__APP_CONFIG__ = {
+  apiBase: "…",
+  wsBase: "…",
+  jiraBrowseBase: "…",
+  embedApiBase: "…",
+  embedFrameAncestors: "https: http://localhost:*"
+};
+```
+Value = exactly the string in the CSP `frame-ancestors`; `'none'` (with the single quotes) when unset/empty/rejected.
+
+**values-dev-eks.yaml:** `endpoints.embedFrameAncestors: "https: http://localhost:*"`; chart default `values.yaml` stays `'none'`.
+
+**Tests:** `services/tests/test_ui_entrypoint_embed_csp.py` 42 → 105 tests (each shell-sourcing test runs under dash + busybox): localhost valid forms (each port style, combined with `https:`/https hosts); rejects `http://localhost.evil.com`, `http://*`, `http://*:*`, `http://10.0.0.1`, `http://127.0.0.2`, `http://localhost/x`, `http://localhost:*x`, `http://localhost:123456`, `https://localhost:*`, `'none' https:`, quotes, `;`, CR/LF, double/leading/trailing spaces, `ws://`; fixpoint test; new end-to-end test runs the REAL `ui-entrypoint.sh` (only 3 asserted literal substitutions: library path, config dir → tmp, `exec nginx` → `exit 0`) and checks the `/config.js` line, the CSP header and the number of log lines. Mutation: item regex widened to `http://[^ ]*` ⇒ 20 RED.
+
+**Exit gate:** `pytest services/tests/test_ui_entrypoint_embed_csp.py services/tests/test_public_route_render.py` ⇒ 162 passed; `sh -n` + `busybox sh -n` on both scripts OK; `helm template … -f values-dev-eks.yaml | grep -A1 EMBED_FRAME` ⇒ `value: "https: http://localhost:*"` (without overlay ⇒ `"'none'"`); ruff clean; `scripts/secret-scan.sh` on the 4 files ⇒ CLEAN.
+
+## fe (T-16)
+
+- Files: `services/ui-v2/src/lib/runtimeConfig.ts` (`AppConfig.embedFrameAncestors`, `getEmbedFrameAncestors()` — runtime only, trống nếu không đặt) · `src/embed/iframeHost.ts` (`parseLocalhostSources`, `OriginPolicy`, `acceptableOrigin(origin, policy)`; option mới `frameAncestors`, parse một lần lúc `createIframeChannel`) · `src/embed/hostBridge.ts` (`installWindowBridge` truyền `frameAncestors: getEmbedFrameAncestors()`) · `src/embed/iframeHost.test.ts` · `docs/guide/kb-chat-mobile-app-integration.md` §14.2 + §14.7.
+- Contract: `/config.js` `window.__APP_CONFIG__.embedFrameAncestors` (string, cùng giá trị header CSP; khớp `infra/docker/ui-entrypoint.sh`). Chỉ mục khớp `^http://(localhost|127\.0\.0\.1)(:(\d{1,5}|\*))?$` được giữ; origin localhost nhận khi cùng host và cổng `*` / bằng cổng / cùng không ghi cổng. https không đổi; vite dev (`isDev`) vẫn nhận localhost. Mọi origin http khác không bao giờ nhận.
+- Tests: `iframeHost.test.ts` 33 pass (+9 ca AD-30, gồm wiring `installWindowBridge` ← `__APP_CONFIG__` với `vi.stubEnv("DEV", false)`). Mutation: bỏ kiểm danh sách / cổng / host / neo regex mục / neo regex origin / nhánh isDev / wiring channel / wiring hostBridge ⇒ mỗi lần đỏ (8/2/2/1/1/1/5/1 ca).
+- Exit gate: `npm run check:fe` exit 0; `npx vitest run src/embed src/lib/authTransport.test.ts src/lib` 1068/1069 pass — 1 đỏ có sẵn, không do nhánh: `src/lib/auditEventCatalog.test.ts` (event BE `object.ref.written` của `services/runtime/operations/write_ref.py`, commit 56a7e5be0, thiếu nhãn FE).

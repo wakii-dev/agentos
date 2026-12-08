@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHostBridge, installWindowBridge, selectHostChannel, type HostBridge } from "@/embed/hostBridge";
 import { installExternalOpen, installLinkInterceptor } from "@/embed/hostLinks";
-import { IFRAME_CHANNEL, acceptableOrigin, createIframeChannel, isFramed } from "@/embed/iframeHost";
+import {
+  IFRAME_CHANNEL, acceptableOrigin, createIframeChannel, isFramed, parseLocalhostSources,
+} from "@/embed/iframeHost";
 
 const TOKEN = "eyJhbGciOiJSUzI1NiJ9.payload-part.sig-part";
 const TOKEN_2 = "eyJhbGciOiJSUzI1NiJ9.payload-two.sig-two";
@@ -37,9 +39,11 @@ const setToken = (token: unknown = TOKEN, extra: Record<string, unknown> = {}) =
 });
 
 /** Kênh iframe + bridge thật (bộ kiểm token thật) + listener ngôn ngữ giả. */
-function setup(opts: { isDev?: boolean } = {}) {
+function setup(opts: { isDev?: boolean; frameAncestors?: string } = {}) {
   const frame = framedWindow();
-  const channel = createIframeChannel({ win: frame.win, isDev: opts.isDev ?? false });
+  const channel = createIframeChannel({
+    win: frame.win, isDev: opts.isDev ?? false, frameAncestors: opts.frameAncestors,
+  });
   const bridge: HostBridge = createHostBridge({ post: channel.post, waitMs: 1_000 });
   const onLocale = vi.fn();
   const detach = channel.attach(bridge, onLocale);
@@ -207,10 +211,12 @@ describe("kênh iframe — nhận set_token, buộc origin (AD-23)", () => {
   });
 
   it("vite dev nhận thêm http://localhost / 127.0.0.1; bản build thì không", () => {
-    expect(acceptableOrigin("http://localhost:5173", true)).toBe(true);
-    expect(acceptableOrigin("http://127.0.0.1", true)).toBe(true);
-    expect(acceptableOrigin("http://localhost.evil.example", true)).toBe(false);
-    expect(acceptableOrigin("http://localhost:5173", false)).toBe(false);
+    const dev = { isDev: true, localhostSources: [] };
+    const build = { isDev: false, localhostSources: [] };
+    expect(acceptableOrigin("http://localhost:5173", dev)).toBe(true);
+    expect(acceptableOrigin("http://127.0.0.1", dev)).toBe(true);
+    expect(acceptableOrigin("http://localhost.evil.example", dev)).toBe(false);
+    expect(acceptableOrigin("http://localhost:5173", build)).toBe(false);
     const { channel, send } = setup({ isDev: true });
     send({ data: setToken(), origin: "http://localhost:5173" });
     expect(channel.boundOrigin()).toBe("http://localhost:5173");
@@ -221,6 +227,90 @@ describe("kênh iframe — nhận set_token, buộc origin (AD-23)", () => {
     detach();
     send({ data: setToken() });
     expect(bridge.getToken()).toBeNull();
+  });
+});
+
+describe("kênh iframe — trang cha localhost theo frame-ancestors (AD-30)", () => {
+  /** Gửi `set_token` từ `origin` trên kênh build (không dev) với danh sách đã cho; trả origin đã buộc. */
+  function bindFrom(frameAncestors: string | undefined, origin: string): string | null {
+    const { channel, send } = setup({ frameAncestors });
+    send({ data: setToken(), origin });
+    return channel.boundOrigin();
+  }
+
+  it("danh sách không có localhost (hoặc thiếu) ⇒ http://localhost bị từ chối, không buộc", () => {
+    for (const list of [undefined, "", "'none'", "https:", "https://a.example"]) {
+      expect(bindFrom(list, "http://localhost:3000")).toBeNull();
+      expect(bindFrom(list, "http://127.0.0.1:3000")).toBeNull();
+    }
+  });
+
+  it("\"https: http://localhost:*\" ⇒ localhost mọi cổng được nhận và buộc; 127.0.0.1 thì không", () => {
+    const list = "https: http://localhost:*";
+    expect(bindFrom(list, "http://localhost:3000")).toBe("http://localhost:3000");
+    expect(bindFrom(list, "http://localhost:5173")).toBe("http://localhost:5173");
+    expect(bindFrom(list, "http://127.0.0.1:3000")).toBeNull();
+  });
+
+  it("cổng cố định ⇒ chỉ đúng cổng đó; mục không cổng chỉ khớp origin không cổng", () => {
+    expect(bindFrom("http://localhost:3000", "http://localhost:3000")).toBe("http://localhost:3000");
+    expect(bindFrom("http://localhost:3000", "http://localhost:3001")).toBeNull();
+    expect(bindFrom("http://localhost:3000", "http://localhost")).toBeNull();
+    expect(bindFrom("http://localhost", "http://localhost")).toBe("http://localhost");
+    expect(bindFrom("http://localhost", "http://localhost:3000")).toBeNull();
+  });
+
+  it("127.0.0.1 tương tự localhost", () => {
+    const list = "https://a.example http://localhost:3000 http://127.0.0.1:*";
+    expect(bindFrom(list, "http://127.0.0.1:8080")).toBe("http://127.0.0.1:8080");
+    expect(bindFrom("http://127.0.0.1:3000", "http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000");
+    expect(bindFrom("http://127.0.0.1:3000", "http://127.0.0.1:3001")).toBeNull();
+    expect(bindFrom("http://127.0.0.1:3000", "http://localhost:3000")).toBeNull();
+  });
+
+  it("mục độc trong danh sách bị bỏ: http://localhost.evil.com, http://*, http://10.0.0.1, http:", () => {
+    expect(parseLocalhostSources("https: http://localhost.evil.com http://* http://10.0.0.1:* http:")).toEqual([]);
+    expect(parseLocalhostSources("http://localhost:*/path http://localhost:3000x")).toEqual([]);
+    const list = "http://localhost.evil.com:* http://* http://10.0.0.1:* http:";
+    expect(bindFrom(list, "http://localhost.evil.com")).toBeNull();
+    expect(bindFrom(list, "http://10.0.0.1")).toBeNull();
+    expect(bindFrom(list, "http://localhost:3000")).toBeNull();
+  });
+
+  it("origin http://localhost.evil.com bị từ chối dù danh sách có localhost:*", () => {
+    expect(bindFrom("http://localhost:*", "http://localhost.evil.com")).toBeNull();
+    expect(bindFrom("http://localhost:*", "http://localhost.evil.com:3000")).toBeNull();
+  });
+
+  it("https không đổi: nhận với mọi danh sách, kể cả 'none'", () => {
+    expect(bindFrom("'none'", HOST)).toBe(HOST);
+    expect(bindFrom(undefined, HOST)).toBe(HOST);
+  });
+
+  it("installWindowBridge đọc embedFrameAncestors từ /config.js (window.__APP_CONFIG__)", () => {
+    const g = window as unknown as { __APP_CONFIG__?: Record<string, unknown> };
+    const prev = g.__APP_CONFIG__;
+    vi.stubEnv("DEV", false); // vitest chạy như vite dev: tắt để chỉ danh sách quyết định
+    try {
+      for (const [list, bound] of [["https: http://localhost:*", true], ["https:", false]] as const) {
+        g.__APP_CONFIG__ = { embedFrameAncestors: list };
+        const { win, send } = framedWindow();
+        const bridge = installWindowBridge(win as unknown as Window & typeof globalThis, "iframe");
+        send({ data: setToken(), origin: "http://localhost:3000" });
+        expect(bridge.getToken()).toBe(bound ? TOKEN : null);
+      }
+    } finally {
+      g.__APP_CONFIG__ = prev;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("đã buộc localhost ⇒ origin localhost cổng khác bị bỏ qua", () => {
+    const { bridge, channel, send } = setup({ frameAncestors: "http://localhost:*" });
+    send({ data: setToken(TOKEN), origin: "http://localhost:3000" });
+    send({ data: setToken(TOKEN_2), origin: "http://localhost:3001" });
+    expect(channel.boundOrigin()).toBe("http://localhost:3000");
+    expect(bridge.getToken()).toBe(TOKEN);
   });
 });
 

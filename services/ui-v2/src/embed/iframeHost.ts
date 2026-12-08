@@ -15,9 +15,9 @@
  * event.origin`; từ đó origin khác bị bỏ qua, kể cả `set_locale`. Thông điệp rác đến trước không chiếm chỗ.
  * `boundOrigin` chỉ sống trong bộ nhớ của một lần tải trang.
  *
- * Mọi thông điệp sai hình (nguồn không phải `window.parent`, thiếu `channel`, `type` lạ, origin không https)
- * bị bỏ qua lặng lẽ: đây là ranh giới nhận dữ liệu không tin cậy, không phải lỗi người dùng. Giá trị token
- * vẫn qua đúng bộ kiểm của `hostBridge.receiveToken` — không có đường token thứ hai.
+ * Mọi thông điệp sai hình (nguồn không phải `window.parent`, thiếu `channel`, `type` lạ, origin bị
+ * `acceptableOrigin` từ chối) bị bỏ qua lặng lẽ: đây là ranh giới nhận dữ liệu không tin cậy, không phải lỗi
+ * người dùng. Giá trị token vẫn qua đúng bộ kiểm của `hostBridge.receiveToken` — không có đường token thứ hai.
  */
 import type { HostBridge, HostMessage } from "@/embed/hostBridge";
 
@@ -38,6 +38,11 @@ export interface IframeChannelOptions {
   readonly win: IframeWindow;
   /** `import.meta.env.DEV`: nhận thêm `http://localhost` / `http://127.0.0.1` (mọi cổng). */
   readonly isDev?: boolean;
+  /**
+   * Giá trị `frame-ancestors` đã kiểm của môi trường (`runtimeConfig.getEmbedFrameAncestors`, spec AD-30). Chỉ
+   * các mục localhost http trong đó được dùng (`parseLocalhostSources`); trống/thiếu ⇒ không nhận localhost.
+   */
+  readonly frameAncestors?: string;
 }
 
 export interface IframeChannel {
@@ -59,12 +64,53 @@ export function isFramed(win: { readonly parent?: unknown }): boolean {
 }
 
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+/** Một mục localhost http hợp lệ trong `frame-ancestors`: host đúng chữ, cổng là số hoặc `*`, không path. */
+const LOCALHOST_SOURCE = /^http:\/\/(localhost|127\.0\.0\.1)(?::(\d{1,5}|\*))?$/;
 
-/** Origin của trang cha có được nhận không: `https://…`; bản vite dev nhận thêm localhost http. */
-export function acceptableOrigin(origin: unknown, isDev: boolean): origin is string {
+/** Một nguồn localhost được phép: `port` = `"*"` (mọi cổng), số dạng chuỗi, hoặc `null` (không ghi cổng). */
+export interface LocalhostSource {
+  readonly host: "localhost" | "127.0.0.1";
+  readonly port: string | null;
+}
+
+/** Chính sách origin của kênh, dựng MỘT lần khi tạo kênh. */
+export interface OriginPolicy {
+  readonly isDev: boolean;
+  readonly localhostSources: readonly LocalhostSource[];
+}
+
+/**
+ * Lấy các mục localhost http từ chuỗi `frame-ancestors`. Mọi mục khác (`https:`, `'none'`, host lạ như
+ * `http://localhost.evil.com` hay `http://10.0.0.1`) bị bỏ: chúng không bao giờ mở thêm origin http nào.
+ */
+export function parseLocalhostSources(frameAncestors: unknown): LocalhostSource[] {
+  if (typeof frameAncestors !== "string") return [];
+  const out: LocalhostSource[] = [];
+  for (const item of frameAncestors.split(/\s+/)) {
+    const m = LOCALHOST_SOURCE.exec(item);
+    if (m) out.push({ host: m[1] as LocalhostSource["host"], port: m[2] ?? null });
+  }
+  return out;
+}
+
+/** Origin localhost http có khớp một mục không: cùng host, và cổng `*` / bằng cổng / cùng không ghi cổng. */
+function matchesLocalhost(origin: string, sources: readonly LocalhostSource[]): boolean {
+  const m = DEV_ORIGIN.exec(origin);
+  if (!m) return false;
+  const host = m[1];
+  const port = m[2] ? m[2].slice(1) : null;
+  return sources.some((s) => s.host === host && (s.port === "*" || s.port === port));
+}
+
+/**
+ * Origin của trang cha có được nhận không: `https://…`; `http://localhost` / `http://127.0.0.1` chỉ khi là
+ * bản vite dev, hoặc khi `frame-ancestors` của môi trường có mục khớp (spec AD-30).
+ */
+export function acceptableOrigin(origin: unknown, policy: OriginPolicy): origin is string {
   if (typeof origin !== "string") return false;
   if (origin.startsWith("https://") && origin.length > "https://".length) return true;
-  return isDev && DEV_ORIGIN.test(origin);
+  if (policy.isDev && DEV_ORIGIN.test(origin)) return true;
+  return matchesLocalhost(origin, policy.localhostSources);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -73,7 +119,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function createIframeChannel(options: IframeChannelOptions): IframeChannel {
   const { win } = options;
-  const isDev = options.isDev ?? false;
+  const policy: OriginPolicy = {
+    isDev: options.isDev ?? false,
+    localhostSources: parseLocalhostSources(options.frameAncestors),
+  };
   let bound: string | null = null;
 
   function post(message: HostMessage): boolean {
@@ -98,7 +147,7 @@ export function createIframeChannel(options: IframeChannelOptions): IframeChanne
       if (!isFramed(win) || event.source !== win.parent) return;
       const data: unknown = event.data;
       if (!isRecord(data) || data.channel !== IFRAME_CHANNEL) return;
-      if (!acceptableOrigin(event.origin, isDev)) return;
+      if (!acceptableOrigin(event.origin, policy)) return;
       if (bound !== null && event.origin !== bound) return;
       if (data.type === "set_token") {
         if (bridge.receiveToken(data.token, data.expiresAt) && bound === null) bound = event.origin;
