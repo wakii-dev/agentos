@@ -276,6 +276,12 @@ def get_kb_claim_prune_enabled() -> bool:
     return False
 
 
+def get_kb_calc_display_enabled() -> bool:
+    """Whether a ``kb_calc`` total may be SHOWN (``AGENTOS_KB_CALC_DISPLAY``, **default
+    OFF** — owner 2026-12-09, #2871/#2882). OFF ⇒ the gap line; the checks run in shadow."""
+    return (os.environ.get("AGENTOS_KB_CALC_DISPLAY") or "").strip().lower() in ("1", "true")
+
+
 # ── KB OCR for scanned PDFs (v2 spec kb-ocr-scanned-pdf T-2, R-1/R-5) ───────
 # A scanned policy PDF carries no text layer, so ingest refuses it (``scanned_pdf``).
 # The OCR path renders each page (PyMuPDF) and reads it with the ``vision`` tier;

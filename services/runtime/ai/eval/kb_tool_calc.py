@@ -168,14 +168,21 @@ def _figures(statement: str, citations: Sequence[dict[str, Any]],
     :func:`kb_number_grounding.from_plan` through the duck-typed contract that
     function documents — the field-walking rules (which result keys may ground a
     figure, and the read-vs-calculator split) stay owned by that module.
+
+    #2871: showing a ``kb_calc`` total is switched off in the product; this lane
+    measures whether the JUDGE proves the arithmetic, so it reads the judge's own
+    verdict (:func:`kb_number_operands.judge_only`) — its bar does not move.
     """
+    from ..kb_number_operands import judge_only
+
     source = " \n ".join([*(str((c or {}).get("evidence_span") or "") for c in citations),
                           *(passages or {}).values()])
     plan = SimpleNamespace(results=[
         SimpleNamespace(tool=tool, arguments=arguments, result=result)
         for tool, arguments, result in runs], evidence=dict(passages or {}), asked=question)
-    return grounding.ungrounded_numbers(statement, source,
-                                        tool_numbers=grounding.from_plan(plan))
+    with judge_only():
+        return grounding.ungrounded_numbers(statement, source,
+                                            tool_numbers=grounding.from_plan(plan))
 
 
 def _graded(case: dict[str, Any], observed: dict[str, Any]) -> list[str]:

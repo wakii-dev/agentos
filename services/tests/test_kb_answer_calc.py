@@ -35,6 +35,10 @@ from services.runtime.ai import kb_turn_outcome as turn_outcome
 from services.runtime.ai.kb_table_planner import TablePlan, ToolRun
 from services.runtime.tools import kb_table_tools as kt
 
+from ._kb_calc_display import calc_display_on  # noqa: F401 - fixture, collected by name
+
+pytestmark = pytest.mark.usefixtures("calc_display_on")
+
 RULE = ("Nhân viên chính thức được nghỉ 12 ngày phép mỗi năm, cộng thêm một ngày cho "
         "mỗi 5 năm làm việc liên tục.")
 ASKED = "Tôi làm 7 năm thì được mấy ngày phép?"
@@ -169,28 +173,46 @@ class TestPartTwo:
         assert getattr(turn, "_kb_verify_note") == turn_outcome.REASON_CALC_NOT_COMPUTED
         assert calc_mod.calc_runs(turn) == []
 
-    def test_a_total_with_an_unchecked_sum_ships_counted_and_noted(self, guard, monkeypatch):
-        """#2867: the span of 12 gives no unit ⇒ the sum cannot be unit-checked. A
-        doubt never blocks, and never passes silently: the block ships, the metric
-        counts the kind, and the turn row carries the note. RED when
-        ``park_calc_doubt`` is not called (or ``unit_doubts`` returns nothing)."""
-        from services.runtime.ai import kb_number_operands as ops
+    @pytest.mark.parametrize("kind, expr, operands, evidence, total", [
+        # 12 + 1 × 7 = 19: the period division is gone, ngày × năm has no name
+        ("unit_product", {"op": "+", "args": [{"ref": "p1"}, {"op": "*", "args": [
+            {"ref": "p3"}, {"ref": "q1"}]}]}, OPERANDS, RULE, "19"),
+        # the span of 12 gives no unit ⇒ the sum cannot be unit-checked
+        ("unreadable_unit", STEP,
+         {**OPERANDS, "p1": {**OPERANDS["p1"], "span": "được nghỉ 12"}}, RULE, "13"),
+        # a per-day rate added to a bare amount: the "per" may or may not be implied
+        ("rate_beside_amount", {"op": "+", "args": [{"ref": "r"}, {"ref": "f"}]},
+         {"r": {"value": 170000, "source": "passage", "chunk_id": 41,
+                "span": "170.000 đồng mỗi ngày"},
+          "f": {"value": 200000, "source": "passage", "chunk_id": 41,
+                "span": "thêm 200.000 đồng"}},
+         "Phụ cấp 170.000 đồng mỗi ngày, thêm 200.000 đồng.", "370000")])
+    def test_a_formula_left_in_doubt_never_shows_its_total(
+            self, guard, monkeypatch, kind, expr, operands, evidence, total):
+        """#2871 (decision on !1258): a formula the checks could not fully judge is
+        not proven — the employee sees the gap line, never the number; the metric
+        counts the kind and the turn row says why. RED when ``calc_verdict`` admits
+        a doubted formula again (the block ships) or the kinds are not recorded."""
         from services.runtime.knowledge import metrics_extra
 
         counted: list[str] = []
         monkeypatch.setattr(metrics_extra.KB_CALC_UNIT_DOUBT, "labels", lambda **kw: (
             counted.append(kw["kind"]), SimpleNamespace(inc=lambda: None))[1])
-        args = {"expr": STEP, "operands": {
-            **OPERANDS, "p1": {**OPERANDS["p1"], "span": "được nghỉ 12"}}}
+        args = {"expr": expr, "operands": operands}
         plan = TablePlan(reason="done", results=(
             ToolRun(tool="kb_calc", arguments=args, result=kt.kb_calc(**args)),),
-            evidence={41: RULE}, asked=ASKED, calc_attempted=True)
+            evidence={41: evidence}, asked=ASKED, calc_attempted=True)
+        assert grounding.number_token(plan.results[0].result["total"]) == total
         turn = _turn(plan=plan)
         frames, outcome = _emit(turn, ANSWER)
-        assert grounding.CALC_BLOCK_HEADER in outcome.body and "= 13" in outcome.body
-        assert counted == [ops.DOUBT_UNREADABLE]
+        assert outcome.kind == cache_mod.ANSWERED
+        shown = outcome.body + _deltas(frames)
+        assert grounding.CALC_BLOCK_HEADER not in shown and f"= {total}" not in shown
+        assert outcome.body.endswith(kb_persona.partial_gap_line(kb_persona.CALC_GAP_ABOUT))
+        assert counted == [kind]
         assert getattr(turn, "_kb_verify_note") == \
-            f"{turn_outcome.REASON_CALC_UNIT_DOUBT}:{ops.DOUBT_UNREADABLE}"
+            f"{turn_outcome.REASON_CALC_UNIT_DOUBT}:{kind}"
+        assert calc_mod.calc_runs(turn) == [], "an unproven run is not re-provable either"
 
     def test_a_fully_checked_total_parks_no_note(self, guard):
         turn = _turn(plan=_plan())

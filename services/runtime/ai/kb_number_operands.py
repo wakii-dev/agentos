@@ -7,7 +7,7 @@ the one door (:func:`~kb_number_grounding.from_plan` calls :func:`calc_verdict`,
 
 A ``kb_calc`` total has NO numeric top-level argument, so the R-8 rule "a
 calculator grounds when its numeric arguments do" would ground it vacuously. It is
-judged on its operands instead, and admitted only when ALL THREE hold:
+judged on its operands instead, and admitted only when ALL FIVE hold:
 
 1. **every referenced operand is proven where it claims to come from** —
 
@@ -24,14 +24,34 @@ judged on its operands instead, and admitted only when ALL THREE hold:
    where the rule says 13. Units are read with one closed vocabulary
    (:func:`eval.grounding.claim_unit`); a ratio of two same-unit figures, a percent
    or a count of times is a pure count, which may scale a quantity (``×``) but
-   never be an addend beside one. Blocks ONLY when both units are KNOWN and differ;
-   a sum with an unknown unit is a doubt — counted and noted on the turn, never
-   blocked and never silent (ROOT). This is a necessary condition, not a proof the
+   never be an addend beside one. :data:`REJECT_UNITS` ONLY when both units are
+   KNOWN and differ; a sum with an unknown unit is a doubt (condition 4), never
+   silent (ROOT). This is a necessary condition, not a proof the
    formula is the rule's (a missing ``⌊⌋`` or a wrong sign is unit-consistent);
 
-3. **the total re-computes** — the SAME evaluator
+3. **the formula has the structure the quoted text states** (#2871,
+   :func:`kb_calc_structure.structure_check`) — periods the span counts whole are
+   inside ``⌊⌋``, an accrued "cộng thêm" figure is not subtracted, and the result
+   has the unit the question asks for. Certain ⇒ refused; unsure ⇒ a doubt;
+
+4. **nothing is left in doubt** (#2871, owner 2026-12-09) — a formula the unit or
+   structure check could NOT judge is not proven, so its total is never shown: the
+   verdict is :data:`REJECT_DOUBT` with the doubt kinds
+   (``unproven_formula:unit_product``). The employee sees the "chưa tính được" gap
+   line; the kinds are counted and noted on the turn (:func:`doubt_kinds`). No
+   repair turn is spent on a doubt (:func:`repair_hint`);
+
+5. **the total re-computes** — the SAME evaluator
    (:func:`kb_calc_expr.evaluate`) run on the recorded arguments gives the recorded
    total. A tampered or drifted result is refused.
+
+**Showing is switched OFF (owner 2026-12-09, #2871).** Three rounds of checks still
+admitted wrong totals (``12 × ⌊7 ÷ 12⌋ = 0``) and withheld right ones, so until rule
+templates built by code replace model-built formulas (#2882), NO ``kb_calc`` total is
+shown: :func:`display_verdict` — the one door the answer path reads
+(:func:`kb_number_grounding.from_plan`) — turns an admitted total into
+:data:`REJECT_DISPLAY_OFF` unless ``AGENTOS_KB_CALC_DISPLAY`` is on. :func:`calc_verdict`
+itself keeps judging (shadow), so the turn still records what WOULD have shipped.
 
 Provenance proves a figure EXISTS where it says; it does not prove it APPLIES to
 the asker (RC #2835 §7). That is why the answer shows the formula with every
@@ -39,8 +59,10 @@ input's source (:func:`calc_line`) and the condition audit stays in the path.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any, Sequence
 
 from . import kb_calc_expr as expr_mod
@@ -62,6 +84,70 @@ REJECT_UNITS = "adds_figures_of_different_units"
 DOUBT_UNREADABLE = "unreadable_unit"      # an addend whose unit the span does not give
 DOUBT_PRODUCT = "unit_product"            # an addend that is an unnamed product
 DOUBT_RATE = "rate_beside_amount"         # "đ mỗi ngày" added to "đ"
+#: #2871 — the formula is unit-consistent but NOT the structure the text states.
+REJECT_STEPS = "whole_periods_need_floor"            # "mỗi 5 năm": 7 ÷ 5 outside ⌊⌋
+REJECT_SIGN = "subtracts_an_accrued_increment"       # "cộng thêm …" × periods, subtracted
+REJECT_ASKED_UNIT = "result_unit_is_not_the_asked_unit"   # days asked, a count computed
+DOUBT_FRACTION = "fractional_count"       # a non-whole count, no step word in the span
+DOUBT_SIGN = "sign_against_wording"       # "thêm" subtracted / "trừ" added, not accrued
+#: #2871 — the formula could not be fully judged: ``unproven_formula:<kind>,<kind>``.
+REJECT_DOUBT = "unproven_formula"
+DOUBT_KINDS = (DOUBT_FRACTION, DOUBT_PRODUCT, DOUBT_RATE, DOUBT_SIGN, DOUBT_UNREADABLE)
+#: An ADMITTED total the answer path must still not show: display is switched off.
+REJECT_DISPLAY_OFF = "display_off"
+#: What the planner hands back for ONE repair turn — CERTAIN rejects only. A doubt
+#: gets none: a hint written from a doubt ("dùng floor") steered the model into
+#: ``12 × ⌊7 ÷ 12⌋ = 0``, a formula every check then admitted (review of !1258).
+_HINTS = {
+    REJECT_UNITS: "chỉ cộng/trừ các số cùng đơn vị; số lần phải nhân với mức mỗi lần",
+    REJECT_STEPS: "số chu kỳ trọn (\"cho mỗi N…\") phải làm tròn xuống: floor(a / N)",
+    REJECT_SIGN: "văn bản ghi \"cộng thêm/tăng\" thì phải cộng, không trừ",
+    REJECT_ASKED_UNIT: "kết quả phải có đúng đơn vị câu hỏi đang hỏi (vd số ngày), "
+                       "không phải số lần hay đơn vị khác",
+}
+
+
+def doubt_kinds(verdict: Any) -> tuple[str, ...]:
+    """The doubt kinds a :data:`REJECT_DOUBT` verdict names; any other verdict ⇒ ``()``."""
+    head, _sep, tail = str(verdict or "").partition(":")
+    named = tail.split(",") if head == REJECT_DOUBT else ()
+    return tuple(kind for kind in DOUBT_KINDS if kind in named)
+
+
+def repair_hint(verdict: str) -> str:
+    """What the planner hands back for its ONE repair turn, or ``""`` when there is
+    nothing to repair: an admitted run, and a run left in DOUBT (kept in the plan so
+    the answer path can record the kinds — it is never shown)."""
+    if not verdict or doubt_kinds(verdict):
+        return ""
+    return f"{verdict} — {_HINTS[verdict]}" if verdict in _HINTS else verdict
+
+
+_JUDGE_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("kb_calc_judge", default=False)
+
+
+@contextlib.contextmanager
+def judge_only() -> Iterator[None]:
+    """For an EVAL lane that measures the judge, not what an employee is shown
+    (``eval.kb_tool_calc``): inside, :func:`display_verdict` is :func:`calc_verdict`.
+    Never used on the answer path."""
+    token = _JUDGE_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _JUDGE_ONLY.reset(token)
+
+
+def display_verdict(arguments: Mapping[str, Any], total: Any, **proof: Any) -> str:
+    """:func:`calc_verdict` as the ANSWER path reads it: ``""`` only when the total is
+    proven AND showing is switched on; a proven total with the switch off is
+    :data:`REJECT_DISPLAY_OFF`, so nothing downstream builds a block from it, grounds
+    prose on it or ships it in ``done.calc_runs``."""
+    from services.api.config_tunables import get_kb_calc_display_enabled
+
+    verdict = calc_verdict(arguments, total, **proof)
+    shown = _JUDGE_ONLY.get() or get_kb_calc_display_enabled()
+    return verdict if verdict or shown else REJECT_DISPLAY_OFF
 
 
 def _fold(text: Any) -> str:
@@ -168,14 +254,24 @@ def unit_check(expr: Any, operands: Mapping[str, Any]) -> tuple[str, tuple[str, 
     """``(reject, doubts)`` for a well-formed expression: ``reject`` is
     :data:`REJECT_UNITS` when a sum adds figures of two different known units, else
     ``""``; ``doubts`` are the sums it could NOT judge (sorted ``DOUBT_*``). A doubt
-    never blocks — the caller counts it and notes it on the turn
-    (:func:`kb_turn_outcome.park_calc_doubt`), so it is never silent either."""
+    is not a proof: :func:`calc_verdict` withholds the total (:data:`REJECT_DOUBT`)
+    and the turn counts and notes the kinds (:func:`kb_turn_outcome.park_calc_doubt`)."""
     doubts: set[str] = set()
     try:
         _node_unit(expr, operands, doubts)
     except ValueError:
         return REJECT_UNITS, ()
     return "", tuple(sorted(doubts))
+
+
+def node_unit(node: Any, operands: Mapping[str, Any]) -> str | None:
+    """The KNOWN unit of a sub-expression, else ``None`` (unknown, an unnamed
+    product, or a sum the unit check refuses)."""
+    try:
+        unit = _node_unit(node, operands, set())
+    except ValueError:
+        return None
+    return None if unit == _PRODUCT else unit
 
 
 def unit_problem(expr: Any, operands: Mapping[str, Any]) -> str:
@@ -228,9 +324,15 @@ def calc_verdict(arguments: Mapping[str, Any], total: Any, *,
             return reason
     if unit_problem(arguments.get("expr"), operands):
         return REJECT_UNITS
+    from .kb_calc_structure import structure_check
+
+    structure, doubts = structure_check(arguments.get("expr"), operands, question)
+    if structure:
+        return structure
     if number_token(expr_mod.as_number(recomputed)) != number_token(total):
         return REJECT_RECOMPUTE
-    return ""
+    doubts = sorted({*doubts, *unit_check(arguments.get("expr"), operands)[1]})
+    return f"{REJECT_DOUBT}:{','.join(doubts)}" if doubts else ""
 
 
 def calc_line(formula: str, arguments: Mapping[str, Any]) -> str:
@@ -286,8 +388,10 @@ def formula_of(plan: Any, tool: str, field_name: str, value: Any) -> str:
 
 
 __all__ = [
-    "DOUBT_PRODUCT", "DOUBT_RATE", "DOUBT_UNREADABLE", "KB_CALC", "REJECT_INVALID", "REJECT_RECOMPUTE",
-    "REJECT_SPAN", "REJECT_UNITS", "REJECT_VALUE", "UNIT_COUNT", "calc_line",
-    "calc_verdict", "formula_of", "input_source", "operand_unit", "readable_values",
+    "DOUBT_FRACTION", "DOUBT_KINDS", "DOUBT_PRODUCT", "DOUBT_RATE", "DOUBT_SIGN",
+    "DOUBT_UNREADABLE", "KB_CALC", "REJECT_ASKED_UNIT", "REJECT_DISPLAY_OFF", "REJECT_DOUBT",
+    "REJECT_INVALID", "display_verdict", "judge_only", "repair_hint", "REJECT_RECOMPUTE", "REJECT_SIGN", "REJECT_SPAN",
+    "REJECT_STEPS", "REJECT_UNITS", "REJECT_VALUE", "UNIT_COUNT", "calc_line", "calc_verdict",
+    "doubt_kinds", "formula_of", "input_source", "node_unit", "operand_unit", "readable_values",
     "unit_check", "unit_problem",
 ]

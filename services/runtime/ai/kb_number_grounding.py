@@ -286,7 +286,7 @@ def from_plan(plan: Any) -> tuple[ToolNumber, ...]:
             continue
         tool = str(getattr(run, "tool", "") or "")
         arguments = getattr(run, "arguments", None) or {}
-        reject = None if tool != operands_mod.KB_CALC else operands_mod.calc_verdict(
+        reject = None if tool != operands_mod.KB_CALC else operands_mod.display_verdict(
             arguments, result.get("total"), evidence=getattr(plan, "evidence", None) or {},
             question=str(getattr(plan, "asked", "") or ""), lookups=tuple(lookups))
         citation = result.get("citation")

@@ -36,6 +36,7 @@ from services.runtime.ai import kb_number_grounding as grounding
 from services.runtime.tools import kb_table_tools as kt
 from services.runtime.tools.builtin_tools import register_builtin_tools
 from services.runtime.tools.registry import ToolRegistry
+from ._kb_calc_display import calc_display_on  # noqa: F401 - fixture, collected by name
 
 TABLE = "tbl_t14_plan"
 
@@ -439,6 +440,7 @@ def _calc_plan(turns, registry):
                         asked="Tôi làm 7 năm được mấy ngày phép?")
 
 
+@pytest.mark.usefixtures("calc_display_on")   # #2871: default OFF; these read behind it
 class TestKbCalcOperands:
     """RED when op_id resolution / plan-time verdict is reverted. The REAL kb_calc
     handler runs; only the result-schema check reads the process registry, which
@@ -490,6 +492,34 @@ class TestKbCalcOperands:
         fed = json.loads(llm.calls[1]["history"][-1]["content"])
         assert fed["op_id"] == "t1", "the lookup result names its op_id"
         assert grounding.from_plan(out)[-1].calc_reject == ""
+
+    def test_a_doubted_formula_spends_no_repair_turn_and_is_kept_unproven(self, registry):
+        """#2871: ``12 + 1 × 7`` cannot be fully checked. No hint goes back (a hint
+        written from a doubt steered the model into ``12 × ⌊7 ÷ 12⌋ = 0``); the run
+        stays in the plan so the answer path can record the doubt — its verdict is
+        a reject, so it is never shown. RED when a doubt is repaired again."""
+        doubted = {"op": "+", "args": [{"ref": "p1"}, {"op": "*", "args": [
+            {"ref": "p3"}, {"ref": "q1"}]}]}
+        llm = _StubLLM([_Resp(tool="kb_calc", arguments={"expr": doubted}), _Resp(text="xong")])
+        out = planner.plan("Tôi làm 7 năm được mấy ngày phép?", llm=llm, registry=registry,
+                           operands=_MENU, evidence={9: _RULE},
+                           asked="Tôi làm 7 năm được mấy ngày phép?")
+        fed = json.loads(llm.calls[1]["history"][-1]["content"])
+        assert "error" not in fed and fed["total"] == 19
+        assert out.calc_attempted and [r.result["total"] for r in out.results] == [19]
+        assert grounding.from_plan(out)[0].calc_reject == "unproven_formula:unit_product"
+
+    def test_a_certain_reject_still_gets_its_one_repair_turn(self, registry):
+        wrong = {"op": "+", "args": [{"ref": "p1"}, {"op": "floor", "args": [
+            {"op": "/", "args": [{"ref": "q1"}, {"ref": "p2"}]}]}]}
+        llm = _StubLLM([_Resp(tool="kb_calc", arguments={"expr": wrong}),
+                        _Resp(tool="kb_calc", arguments={"expr": _STEP}), _Resp(text="xong")])
+        out = planner.plan("Tôi làm 7 năm được mấy ngày phép?", llm=llm, registry=registry,
+                           operands=_MENU, evidence={9: _RULE},
+                           asked="Tôi làm 7 năm được mấy ngày phép?")
+        fed = json.loads(llm.calls[1]["history"][-1]["content"])
+        assert "adds_figures_of_different_units — " in fed["error"]
+        assert [r.result["total"] for r in out.results] == [13]
 
     def test_a_calc_the_claim_layer_refuses_never_enters_the_results(self, registry):
         """Provenance re-checked at plan time: the menu span is not in the evidence."""

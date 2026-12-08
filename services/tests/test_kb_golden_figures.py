@@ -22,11 +22,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from services.runtime.ai.eval import kb_golden_score as scorer
 from services.runtime.ai.eval.kb_golden_figures import figure_check, split_reply
 from services.runtime.ai.kb_number_grounding import CALC_BLOCK_HEADER
+
+from ._kb_calc_display import calc_display_on  # noqa: F401 - fixture, collected by name
+
+pytestmark = pytest.mark.usefixtures("calc_display_on")
 
 SNIPPET = ("…sản, nhân viên nữ được nghỉ thêm 12 ngày dưỡng sức hưởng nguyên lương. "
            "3. Công ty hỗ trợ nhân viên nữ 3.200.000 đồng cho mỗi lần sinh. 4. Trường hợp "

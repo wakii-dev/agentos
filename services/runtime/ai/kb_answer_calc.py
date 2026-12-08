@@ -8,8 +8,15 @@ the turn says about the arithmetic:
   admits — for ``kb_calc``: operands proven + total re-computed) ⇒
   :func:`calc_part` returns the labelled :func:`kb_number_grounding.calculation_block`
   (the caller guards it with ``check_output`` before it ships);
+* **showing is switched OFF** (owner 2026-12-09, #2871; ``AGENTOS_KB_CALC_DISPLAY``,
+  default off, until #2882): every ``kb_calc`` run reaches this module refused
+  (:func:`kb_number_operands.display_verdict`), so no block is built, no prose figure
+  is grounded on it and ``done.calc_runs`` is empty. The turn falls into the next
+  case — rule + sources + the gap line — and :attr:`CalcPart.withheld` says, for
+  us, what each run's verdict was (``display_off`` = it would have shipped);
 * **a calculation was ATTEMPTED and no proven total ships** (the planner called
-  ``kb_calc`` and every run was refused, or the output guard held the block) ⇒ the
+  ``kb_calc`` and every run was refused — a formula left in DOUBT counts as refused,
+  #2871 — or the output guard held the block) ⇒ the
   R-10 gap line (:func:`kb_persona.partial_gap_line` with
   :data:`kb_persona.CALC_GAP_ABOUT`) and the turn's reason ``calc_not_computed``
   (verdict stays ``answered`` — owner Q2; never a silent "answered");
@@ -20,12 +27,13 @@ the turn says about the arithmetic:
   "chưa tính được" on a correct answer (ROOT: a gate fires only when certain);
 * otherwise nothing changes.
 
-Owner Q1 — the composer refuses although a proven ``kb_calc`` total exists:
+Owner Q1 — the composer refuses although a proven ``kb_calc`` total exists (shown,
+or withheld only by the switch — :func:`checked_calcs`):
 (b) :func:`has_proven_calc` makes the composer prompt carry
 ``kb_answer_prompt.CALC_CONTEXT_NOTE`` up front; (a) if it still refuses,
 :func:`fallback_text` builds part 1 from CODE — each passage operand's span quoted
 with its ``[c:id]`` — which the caller re-verifies with the one verifier before it
-ships with the block.
+ships with the block (or, switched off, with the gap line).
 
 "Looks like a calculation" is STRUCTURE, not topic (ADR-0080 §Decision 2): a
 quantity interrogative ("bao nhiêu", "mấy") together with a stated number or a
@@ -66,6 +74,23 @@ def proven_calcs(turn: Any) -> tuple[number_grounding.ToolNumber, ...]:
                  if n.tool == KB_CALC and n.calc_reject == "")
 
 
+def checked_calcs(turn: Any) -> tuple[number_grounding.ToolNumber, ...]:
+    """The ``kb_calc`` runs that passed EVERY check: shown (:func:`proven_calcs`) or
+    withheld only because showing is switched off."""
+    from .kb_number_operands import REJECT_DISPLAY_OFF
+
+    return tuple(n for n in number_grounding.from_turn(turn)
+                 if n.tool == KB_CALC and n.calc_reject in ("", REJECT_DISPLAY_OFF))
+
+
+def withheld(turn: Any) -> tuple[str, ...]:
+    """Why each ``kb_calc`` run the plan kept is NOT shown — the verdict without its
+    detail (``display_off``, ``unproven_formula``, a ``REJECT_*``), in plan order."""
+    return tuple(str(n.calc_reject).partition(":")[0]
+                 for n in number_grounding.from_turn(turn)
+                 if n.tool == KB_CALC and n.calc_reject)
+
+
 #: The operand keys a ``done.calc_runs`` entry carries — exactly the provenance
 #: :func:`kb_number_operands.calc_verdict` re-checks, nothing else.
 _RUN_OPERAND_KEYS = ("value", "source", "chunk_id", "span")
@@ -103,20 +128,24 @@ def calc_runs(turn: Any) -> list[dict[str, Any]]:
 
 
 def unit_doubts(turn: Any) -> tuple[str, ...]:
-    """#2867: what the unit check could NOT judge in this turn's proven ``kb_calc``
-    formulas (sorted ``kb_number_operands.DOUBT_*``) — a doubt ships, visibly."""
-    from .kb_number_operands import unit_check
+    """#2867/#2871: what the unit and structure checks could NOT judge in this
+    turn's ``kb_calc`` formulas (sorted ``kb_number_operands.DOUBT_*``). Such a
+    total is never shown (:data:`kb_number_operands.REJECT_DOUBT`); the kinds are
+    read off the verdict of the run (the planner keeps a doubted run in the plan),
+    so the turn can count and note them."""
+    from .kb_number_operands import doubt_kinds
 
     kinds: set[str] = set()
-    for number in proven_calcs(turn):
-        arguments = number.arguments or {}
-        kinds.update(unit_check(arguments.get("expr"), arguments.get("operands") or {})[1])
+    for number in number_grounding.from_turn(turn):
+        kinds.update(doubt_kinds(number.calc_reject) if number.tool == KB_CALC else ())
     return tuple(sorted(kinds))
 
 
 def has_proven_calc(turn: Any) -> bool:
-    """Q1 (b): should the composer prompt carry the "system computes" context line?"""
-    return bool(proven_calcs(turn))
+    """Q1 (b): should the composer prompt carry the "system handles the figures, do
+    not compute" context line? Also when the total is withheld by the switch: the
+    composer must still not do the arithmetic itself."""
+    return bool(checked_calcs(turn))
 
 
 def _cited_source(hits: Sequence[dict[str, Any]], cited_ids: Sequence[int]) -> str:
@@ -133,8 +162,10 @@ class CalcPart:
     block: str | None = None
     gap: bool = False
     suspected: bool = False
-    #: #2867 — sums of the shipped formulas whose units could not be checked.
+    #: #2867/#2871 — why a formula of this turn was withheld as unproven (doubt kinds).
     doubts: tuple[str, ...] = ()
+    #: #2871 — the verdict of every kept ``kb_calc`` run that is not shown (shadow).
+    withheld: tuple[str, ...] = ()
 
     def gap_line(self) -> str:
         return kb_persona.partial_gap_line(kb_persona.CALC_GAP_ABOUT) if self.gap else ""
@@ -146,17 +177,18 @@ def calc_part(turn: Any, hits: Sequence[dict[str, Any]], *, cited_ids: Sequence[
     plan = getattr(turn, number_grounding.TURN_ATTR, None)
     block = number_grounding.calculation_block(
         plan, source=_cited_source(hits, cited_ids), question=question)
+    shadow = {"doubts": unit_doubts(turn), "withheld": withheld(turn)}
     if block is not None:
-        return CalcPart(block=block, doubts=unit_doubts(turn))
+        return CalcPart(block=block, **shadow)
     if getattr(plan, "calc_attempted", False):
-        return CalcPart(gap=True)
+        return CalcPart(gap=True, **shadow)
     return CalcPart(suspected=asks_a_calculation(question))
 
 
 def fallback_text(turn: Any) -> str:
     """Q1 (a): part (1) built by CODE from the proven operands — or ``""``.
 
-    One quoted line per PASSAGE operand of a proven ``kb_calc`` run (de-duplicated,
+    One quoted line per PASSAGE operand of a checked ``kb_calc`` run (de-duplicated,
     plan order), each carrying its chunk's ``[c:id]`` marker: the span is a verbatim
     window of an admitted chunk (proven by the claim layer), so the caller's
     ``verify_answer`` can certify it like any composed sentence. A total whose
@@ -164,7 +196,7 @@ def fallback_text(turn: Any) -> str:
     the turn stays a refusal.
     """
     lines: list[str] = []
-    for number in proven_calcs(turn):
+    for number in checked_calcs(turn):
         operands = (number.arguments or {}).get("operands") or {}
         for operand in operands.values():
             if operand.get("source") != "passage":
@@ -178,5 +210,5 @@ def fallback_text(turn: Any) -> str:
 
 __all__ = [
     "STAGE_BLOCK_GUARDED", "STAGE_INTENT_ONLY", "STAGE_NO_TOTAL", "CalcPart", "asks_a_calculation",
-    "calc_part", "calc_runs", "fallback_text", "has_proven_calc", "proven_calcs", "unit_doubts",
+    "calc_part", "calc_runs", "checked_calcs", "fallback_text", "has_proven_calc", "proven_calcs", "unit_doubts", "withheld",
 ]
