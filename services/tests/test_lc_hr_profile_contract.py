@@ -39,6 +39,10 @@ UC03_FIELDS = (
 #: AD-37 (B 25/11): the position salary Inside adds to this endpoint — OPTIONAL, default null
 #: (aegis's select does not pass it yet: an answer without it reads as null, never fails).
 OPTIONAL = ("positionSalary",)
+#: #2855 (prod 08/12): aegis Long Châu does not send companyStartDate yet (MR !441 not live);
+#: WF-HR-07a reads longChauStartDate, so companyStartDate is declared but NOT required,
+#: default null — an answer without it reads as null and never stops the run.
+NOT_REQUIRED = ("companyStartDate",)
 #: The synthetic position salary of each row: the HR list's Mức lương HĐ, except 0703 (null:
 #: Inside has none) and 0706 (5200000 against 5000000: the mismatch warning).
 SALARY = {1: 4812000, 2: 4812000, 3: None, 4: 5560000, 5: 5560000, 6: 5200000, 16: 4812000,
@@ -177,7 +181,8 @@ def test_the_answer_is_items_of_the_18_fields_and_declares_no_absent_status(tool
     assert ABSENT_KEY not in json.dumps(tool)  # 404 is an error, nowhere an absent answer
     assert "totalEmployee" not in json.dumps(out)
     row = out["properties"]["items"]["items"]
-    assert (row["required"], row["additionalProperties"]) == (list(UC03_FIELDS), False)
+    assert (row["required"], row["additionalProperties"]) == (
+        [f for f in UC03_FIELDS if f not in NOT_REQUIRED], False)
     assert set(row["properties"]) == set(UC03_FIELDS + OPTIONAL) and len(UC03_FIELDS) == 19
     assert list(row["properties"]) == list(UC03_FIELDS + OPTIONAL)  # Inside's order
     assert row["properties"]["positionSalary"] == {"type": ["number", "null"], "default": None}
@@ -188,7 +193,9 @@ def test_the_answer_is_items_of_the_18_fields_and_declares_no_absent_status(tool
     assert row["properties"]["employeeCode"] == {"type": "string", "minLength": 1}
     assert row["properties"]["employeeName"] == {"type": "string"}
     for name in DATE_FIELDS:
-        assert row["properties"][name] == {"type": ["string", "null"], "pattern": DATE}, name
+        default = {"default": None} if name in NOT_REQUIRED else {}
+        assert row["properties"][name] == {
+            "type": ["string", "null"], "pattern": DATE, **default}, name
     for name in DATE_TIME_FIELDS:
         assert row["properties"][name] == {"type": ["string", "null"], "pattern": DATE_TIME}, name
     assert row["properties"]["hasTwoConsecutiveFixedTermContracts"] == {
@@ -218,6 +225,18 @@ def test_the_hub_gate_takes_the_datetimes_inside_ci_sends(mock, tool, field, val
     first = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0702"})["items"][1]
     view = _hub_view(tool, {"items": [{**first, field: value}]})
     assert view["items"][0][field] == value
+
+
+def test_an_answer_without_company_start_date_reads_it_as_null(mock, tool):
+    """#2855 (prod 08/12): aegis Long Châu does not send companyStartDate yet (aegis MR !441
+    not live). WF-HR-07a reads longChauStartDate only, so a row without the key must pass
+    the hub gate with companyStartDate = null (the declared default), never stop the run
+    ('companyStartDate' is a required property). Red when the field is required again."""
+    first = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0702"})["items"][1]
+    without = {k: v for k, v in first.items() if k != "companyStartDate"}
+    view = _hub_view(tool, {"items": [without]})
+    assert view["items"][0]["companyStartDate"] is None
+    assert view["items"][0]["longChauStartDate"] == first["longChauStartDate"]
 
 
 def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
@@ -419,7 +438,10 @@ def test_the_fpt_shop_twin_is_the_same_contract_without_the_long_chau_name(mock,
         tool["input_schema"], tool["effects"], tool["delegation_level"])
     row = twin["output_schema"]["properties"]["items"]["items"]
     lc_row = tool["output_schema"]["properties"]["items"]["items"]
-    assert row["required"] == [f for f in lc_row["required"] if f != "longChauStartDate"]
+    # FPT Shop reads companyStartDate (its only start date), so the twin REQUIRES it where the
+    # LC contract requires longChauStartDate; LC declares companyStartDate optional (#2855).
+    assert row["required"] == [
+        "companyStartDate" if f == "longChauStartDate" else f for f in lc_row["required"]]
     assert "longChauStartDate" not in row["properties"]
     assert row["properties"]["companyStartDate"] == lc_row["properties"]["longChauStartDate"]
     drop = [{k: v for k, v in r.items() if k != "longChauStartDate"}
