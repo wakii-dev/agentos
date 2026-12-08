@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.10.0",
+  "pack_version": "1.11.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -17,7 +17,8 @@
     "1.7.0 (#2613, 2026-12-01, spec ams-sr-data-export R-3 / T-3): ams_ticket_required_check@1.3.0 — + source template_attachment = the ticket has at least one template file attached: xlsx / xls / csv or PNG / JPEG, by file-name extension or mime type (the mime list is the spreadsheet / csv / png / jpeg subset of mcp_file_ingest.ALLOWED_CONTENT_TYPES, so a file that counts as a template is one the hub can bring in); new column has_template; every other source gives the 1.2.0 output. ams_use_case_detect@1.1.0 — + extracted field export_rule (the data rule written verbatim, empty when absent), after export_period. Minor: an added optional source / field, existing inputs and outputs unchanged. 1.2.0 (required check) and 1.0.0 (detect) are KEPT: W1-01, W2 and the authoring fragments / block still pin them; W1-01 moves to the new versions in T-5.",
     "1.10.0 (#2681, 2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b)): ams_use_case_route@1.3.0 — two OPTIONAL row inputs, issue_type (the Jira issue type) and variants (rows of ams_use_case_variants: project?, issue_type, use_case, variant_use_case). The use case chosen exactly as in 1.2.2 (now column use_case_base) becomes variant_use_case when a variant row has the same use case, the ticket's issue type (case-insensitive) and the ticket's project or an empty project; no input / no row / an empty variant ⇒ the 1.1.0 use case. Scores and ties are untouched, so a use case without a variant row routes as before. 1.2.2 / 1.1.0 are KEPT (W2 / block pins); W1-01 s07a_project_key moves to 1.3.0.",
     "1.9.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.2 (1.2.0 / 1.2.1 chỉ có trên nhánh, không giữ) — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1. Bản 1.2.0 chỉ tồn tại trên nhánh (chưa lên ci), review MR !1137 thay bằng 1.2.1: (a) cột mới route_note_requester — chữ gửi requester chỉ nối câu 'Chưa chọn được quy trình …' như 1.1.0, ghi chú về mã (route_note) chỉ còn cho AMS / Monitor; (b) nhóm và mã dự phòng lấy từ cùng một token ('INC-12 / INC-13.1' không còn ra tuyến INC-13.1); (c) chặn chữ số thứ ba ('INC-123.1', 'sr021' không còn ra nhóm INC-12 / SR-21); (d) hậu tố chỉ giữ khi khớp khoá bảng ('INC-12.1-the' ⇒ INC-12.1 + phần dư, 'SR-02.1-VAC' giữ nguyên); (e) mã chỉ có khoảng trắng / NBSP / ký tự zero-width = không ghi mã, chỉ đọc 200 ký tự đầu của mã; (f) dấu nối hậu tố '_' coi như '-' ('SR-02.1_VAC' ⇒ SR-02.1-VAC, không rơi về SR-02.1). pack_version 1.9.0 vì 1.8.0 đã dùng ở #2688. Quyết định owner 07/12 sau review (1.2.1 đã đẩy lên nhánh ⇒ 1.2.2, thay 1.2.1): VẪN nhận số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1 khớp khoá SR-24.01), VẪN chặn chữ số thứ ba khác 0 ('INC-123.1'); dãy 3 chữ số có số 0 đầu mà không có phần con ('sr021', 'INC-012') không đọc ra nhóm. Hậu tố lạ và token hỏng đứng trước: owner xác nhận giữ.",
-    "1.10.0 (#2681, 2026-12-08, P3 senior review): route_note — khi đã có ghi chú cho AMS / Monitor (mã lệch nội dung, mã dự phòng, mã kèm phần dư, mã không đọc được) mà bảng ams_use_case_variants đổi use case, ghi chú nêu thêm «Loại ticket <issue_type> ⇒ quy trình <use_case> (thay cho <use_case_base>).» để AMS không chỉ thấy mã gốc (vd SR-13.1). Không có biến thể ⇒ ghi chú như cũ; điều kiện hiện ghi chú không đổi. Skill vẫn 1.3.0, library 1.10.0 (cả hai chưa lên ci)."
+    "1.10.0 (#2681, 2026-12-08, P3 senior review): route_note — khi đã có ghi chú cho AMS / Monitor (mã lệch nội dung, mã dự phòng, mã kèm phần dư, mã không đọc được) mà bảng ams_use_case_variants đổi use case, ghi chú nêu thêm «Loại ticket <issue_type> ⇒ quy trình <use_case> (thay cho <use_case_base>).» để AMS không chỉ thấy mã gốc (vd SR-13.1). Không có biến thể ⇒ ghi chú như cũ; điều kiện hiện ghi chú không đổi. Skill vẫn 1.3.0, library 1.10.0 (cả hai chưa lên ci).",
+    "1.11.0 (#2841, 2026-12-08, AMS anh Khải, TADS-68458): ams_ticket_fields_plan@1.4.0 — one new derived column `ack_comment` = the use case row's `ack_comment` of ams_use_case_fields (`''` when the row has none or the table has no such column). Every other column is the 1.3.0 output; W1-01 s07d_fields moves to 1.4.0 and hands the text to W1-02 (fields_only), which posts it after the approval card is approved. 1.3.0 is KEPT for the #2357 / #2412 comparison tests (no workflow pins it any more)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1535,6 +1536,148 @@
                 {
                   "as": "epic",
                   "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "fields_note",
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if col['applies'] == 1 and cell_text(col['route']) != '' and not col['cfg'] else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.4.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_fields_plan",
+        "name": "Lập đề xuất Monitor, Assignee, PL, Epic cho ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ use case đã định tuyến và các bảng cấu hình (trường theo use case, đội Monitor AMS, trạng thái mở, PL giữ chỗ) đề xuất Monitor, Assignee, PL, Epic cho ticket và lý do của từng giá trị — giữ giá trị đang có trên ticket khi hợp lệ, không ghi Jira (bước gắn trường làm việc đó sau khi AMS duyệt). Ticket chưa nhận diện được use case: Assignee = Monitor AMS gắn ở phiếu.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, project_key, use_case, route, ticket_monitor, ticket_pl, ticket_assignee, status, fields_cfg (ams_use_case_fields), ams_team (ams_monitors), open_cfg (ams_open_statuses), pl_hold_cfg (ams_pl_placeholders)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính applies, monitor, monitor_source, handoff_monitor, assignee, assign_only, pl, pl_source, epic, fields_note theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "uc_rows",
+                  "expr": "[r for r in (col['fields_cfg'] or []) if cell_text(col['route']) != '' and cell_text(r['use_case']) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "cfg",
+                  "expr": "([r for r in col['uc_rows'] if cell_text(r['project']) == cell_text(col['project_key'])] or [None])[0]"
+                },
+                {
+                  "as": "applies",
+                  "expr": "1 if cell_text(col['project_key']) != '' else 0"
+                },
+                {
+                  "as": "monitor_only",
+                  "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
+                },
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_ams_required",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if map_value('monitor_ams_required', r, False) in [True, 'true', 'True']]) > 0"
+                },
+                {
+                  "as": "monitor_reassign",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and (col['status_open'] or col['monitor_ams_required'])"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_prev",
+                  "expr": "cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''"
+                },
+                {
+                  "as": "monitor_source",
+                  "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_monitor",
+                  "expr": "col['monitor'] if col['monitor_ams_required'] else None"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "col['monitor'] if not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
+                },
+                {
+                  "as": "assignee_from_monitor",
+                  "expr": "not col['monitor_only'] and col['applies'] == 1 and (cell_text(col['route']) == '' or len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0)"
+                },
+                {
+                  "as": "assign_pending",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
+                },
+                {
+                  "as": "assign_only",
+                  "expr": "bool(col['assign_pending']) and bool(col['monitor_in_ams'])"
+                },
+                {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "ticket_pl_real",
+                  "expr": "[p for p in split_text(col['ticket_pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                },
+                {
+                  "as": "pl",
+                  "expr": "'' if col['monitor_only'] else (join_text(col['ticket_pl_real'], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
+                },
+                {
+                  "as": "pl_source",
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text(col['ticket_pl_real'], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "ack_comment",
+                  "expr": "cell_text(map_value('ack_comment', col['cfg'], ''))"
                 },
                 {
                   "as": "fields_note",
