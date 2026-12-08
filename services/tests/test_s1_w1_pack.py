@@ -621,7 +621,7 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
         "x-agentos-options-from": {"server": "jira", "tool": "jira_get_edit_fields",
                                    "arguments": {"issue_key": "${issue_key}"},
                                    "items": "/items/[id=customfield_10530]/allowed_values",
-                                   "value": "value", "label": "value"}}]
+                                   "value": "value", "label": "value"}}, {"name": "epic"}]  # #2807: Epic sửa được
     assert s05["visible_to_roles"] == ["ams.lead", "ams.operator", "ams.approver",
                                        "ams.auditor"]
 
