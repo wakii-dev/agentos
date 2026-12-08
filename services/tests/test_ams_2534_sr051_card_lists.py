@@ -18,10 +18,11 @@ ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "services/runtime/workforce_seed/packs/ams-w6-access-config-admin.json"
 WF = "wf_ams_sr_05_1"
 WANT = {"shop_type": "ShopType", "area": "Area", "region": "Region",
-        # #2566 (bản 4, R-13)
-        "legal_entity": "LegalEntity", "province": "MapProvince", "district": "MapDistrict",
-        "ward": "MapWard", "regulated_province": "MapRegulatedProvince",
-        "regulated_ward": "MapRegulatedWard", "province_inside": "ProvinceInside"}
+        # #2566 (bản 4, R-13); #2792: the standard catalogs, not the Map* old ↔ new mapping tables
+        # (DSMS CI 08/12/2026: MapRegulatedProvince 7 rows, RegulatedProvince 34)
+        "legal_entity": "LegalEntity", "province": "Province", "district": "District",
+        "ward": "Ward", "regulated_province": "RegulatedProvince",
+        "regulated_ward": "RegulatedWard", "province_inside": "ProvinceInside"}
 #: #2580 (aegis#465): card input → (filter tool argument, parent run input)
 PARENT = {"district": ("province", "province"), "ward": ("district", "district"),
           "regulated_ward": ("regulatedProvince", "regulated_province")}
@@ -79,4 +80,4 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.9.3"  # 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow()["version"] == "1.9.4"  # 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
