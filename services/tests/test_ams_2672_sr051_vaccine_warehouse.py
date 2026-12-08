@@ -48,7 +48,7 @@ def _derive(step_id: str, row: dict) -> dict:
 
 def test_version_table_card_and_write_arguments():
     pack = _pack()
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.5"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.6"
     table = next(t for t in pack["tables"] if t["name"] == "dsms_warehouse_ho_vaccine")
     assert [(r["code"], r["name"]) for r in table["rows"]] == [
         ("57000", "Kho tổng Vaccine Miền Nam"), ("57002", "Kho tổng Vaccine Hà Nội")]
@@ -105,7 +105,10 @@ def test_the_read_back_image_shows_it_only_when_dsms_has_one():
            "wh_text": "Đã tạo kho", "wh_new_id": "w1", "wh_new_code": "58991", "wh_new_name": "VX991"}
 
     def rows(rb: dict) -> list:
-        return _derive("s07b_evidence_rows", {"recs": [rec], "rbs": [rb]})["evidence_all"]
+        # #2834: the name lists of the evidence (none read here ⇒ every row prints its code)
+        names = dict.fromkeys(("wards", "rwards", "areas", "types", "legals", "t_bill", "t_scope", "t_rins",
+                               "t_ho", "t_hov"))
+        return _derive("s07b_evidence_rows", {"recs": [rec], "rbs": [rb], **names})["evidence_all"]
 
     with_vx = rows({"code": "58991", "wareHouseHOMRP": "80002", F: "57002"})
     items = [r["item"] for r in with_vx]
