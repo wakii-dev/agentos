@@ -353,7 +353,9 @@ def test_channel_must_be_ci_or_prod_and_match_the_job(win: Win, args: tuple, env
     assert "npx" not in win.ctx.log()
 
 
-def test_the_pin_error_names_the_one_shared_credential(win: Win) -> None:
-    r = win.run("--channel", "prod")
+@pytest.mark.parametrize("channel", ["ci", "prod"])
+def test_the_pin_error_names_the_channel_credential(win: Win, channel: str) -> None:
+    # B 2026-12-08 (ITBU-13214): one credential per channel, like macOS.
+    r = win.run("--channel", channel)
     fails(r, "windows_token_pin_missing")
-    assert "cowork-windows-token-pin-ci" in r.stderr  # prod job too: one PIN, one credential
+    assert f"cowork-windows-token-pin-{channel}" in r.stderr

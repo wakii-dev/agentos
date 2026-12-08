@@ -47,10 +47,10 @@ def test_fix_the_conclusion_names_no_pl_move():
     steps = {s["id"]: s for s in _wf()["definition"]["steps"]}
     sentence = next(d for d in steps["s03c_ticket_text"]["params"]["derivations"] if d["as"] == "conclusion_sentence")
     assert "⇒ chuyển" not in sentence["expr"]
-    assert "', nhờ team dự án'" in sentence["expr"]  # no team ⇒ still a whole sentence
+    assert "Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé." in sentence["expr"]  # #2807: câu chào Assignee thay câu kết luận
 
 
 def test_versions():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
-    assert _wf()["version"] == frag["workflow"]["version"] == "2.9.0"
-    assert _pack()["pack_version"] == "0.7.38"
+    assert _wf()["version"] == frag["workflow"]["version"] == "2.10.0"
+    assert _pack()["pack_version"] == "0.7.46"

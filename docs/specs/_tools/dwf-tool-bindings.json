@@ -1517,18 +1517,28 @@
     "ict-pis-read": [
      "getTransactionStatusByOrderCode"
     ],
+    "ict-log-read": [
+     "searchPisPartnerCallLogs"
+    ],
     "ict-pis-portal-read": [
      "findTransactionStatusByCode"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận. · TẠM BỎ (owner 2026-11-26, spec AD-65, wf 2.1.1): bước tra log NCC (ict-log-read.searchPisPartnerCallLogs) và bảng log không sinh — tool chưa có trên aegis CI (aegis !363, xếp trên !321); dòng dữ kiện ghi 'chưa tra log lời gọi NCC'. Bật lại khi !363 merge: trả tools ict-log-read + after log_rows về binding này. · Spec ams-inc-12-pim-type-check (#2783): khi mã trên ticket không có đơn PIS, tra loại GD qua ict-pis-portal-read.findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», for_each ≤ 5, phiên Monitor, on_item_error=continue) — mã có thể là mã GD thu hộ; find_facts hợp nhất hai nguồn loại và đặt cờ chuyển wf_ams_inc_12_2. Lỗi/không quyền ở bước này chỉ bỏ qua chuyển hướng, không đổi kết luận.",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận. · BẬT LẠI (owner 2026-12-08, spec ams-inc-12-1-ncc-log, wf 2.3.0): aegis !363 merge 08/12 — tool có trên aegis CI, server ict-log-read đã cấp UC-AO-001 trên Console; bước tra log + bảng log_rows sinh lại, cửa sổ ~24h quanh lastModificationTime từng mã (contract mới ≤ 1 ngày), actor_from = email Monitor, mã GD hiển thị «…7 số cuối». · Spec ams-inc-12-pim-type-check (#2783): khi mã trên ticket không có đơn PIS, tra loại GD qua ict-pis-portal-read.findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», for_each ≤ 5, phiên Monitor, on_item_error=continue) — mã có thể là mã GD thu hộ; find_facts hợp nhất hai nguồn loại và đặt cờ chuyển wf_ams_inc_12_2. Lỗi/không quyền ở bước này chỉ bỏ qua chuyển hướng, không đổi kết luận.",
    "after": {
     "ict-pis-read.getTransactionStatusByOrderCode": [
      {
       "definition": "column_derive",
       "suffix": "pis_facts",
       "title": "PIM: kênh bán, số đơn (7 số cuối), loại dịch vụ, dịch vụ, trạng thái NCC, nhà cung cấp từng giao dịch; không có giao dịch PIS; trạng thái lệch giữa các giao dịch"
+     }
+    ],
+    "ict-log-read.searchPisPartnerCallLogs": [
+     {
+      "definition": "column_derive",
+      "suffix": "log_rows",
+      "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log"
      },
      {
       "definition": "column_derive",
@@ -1567,12 +1577,12 @@
      {
       "definition": "template_columns_select",
       "suffix": "result",
-      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + ảnh; chưa tra log NCC)"
+      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)"
      },
      {
       "definition": "table_evidence_image",
       "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3; chưa có bảng log NCC)"
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)"
      },
      {
       "definition": "column_derive",
@@ -2100,36 +2110,97 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-09.1#0": {
+   "skill": "Đọc ticket Jira: mã đơn hàng, tệp đính kèm, Monitor",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176) (mẫu INC-08.1#0 / INC-02.2#0): đọc ticket bằng kết nối Jira của chủ quy trình (jira-requester-read, đọc cứng: ticket không đọc được ⇒ lượt failed — A1). Các bước sau, tất định: ảnh / clip lỗi + Monitor + cửa chạy (W1-01 hay chạy tay); mã đơn của lượt (mã nhập / W1-01 thắng, kiểm ^[0-9]{20,25}, sai thì dừng không lấy mã ticket; không có thì đúng một mã 20–25 chữ số trong tiêu đề + mô tả); hằng chờ ICT đọc một lần từ bảng ams_w4_inc_09_1_constants (AD-76); phiên bản nội dung ticket (ams_requester_version, chống chạy lặp); phạm vi tra (scope_items = mã đơn + email Monitor, cổng Nhóm A). Workbook cần thêm dòng TT 0 của INC-09.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi chưa, Monitor của ticket, cửa chạy (W1-01 hay chạy tay)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "order_code",
+      "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, không có thì đúng 1 mã trong tiêu đề + mô tả"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "constants",
+      "title": "Đọc một lần các hằng chờ ICT xác nhận (bảng ams_w4_inc_09_1_constants), kiểm kiểu"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "scope",
+      "title": "Cổng đầu vào (Nhóm A) và danh sách tra bằng danh tính Monitor (mã đơn + email Monitor)"
+     }
+    ]
+   }
+  },
   "INC-09.1#1": {
    "skill": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech",
    "tools": {
-    "rsa-ict": [
-     "get_order",
-     "get_order_lines"
+    "ict-order-read": [
+     "getOrderTraceByOrderCode"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Line sản phẩm Bảo hành Boltech không có trong get_order out"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176) (R-45, AD-69, AD-74): đơn hàng đọc bằng tool aegis MỚI ict-order-read.getOrderTraceByOrderCode (cùng API GET /api/v1/order/{orderCode}, allowlist nhỏ nhất; getOrderByOrderCode / getOrderCheckSnapshot không đổi vì use case khác dùng), đọc cứng, for_each một mục với actor_from = Monitor. Bước sau: truy vết tách nợ khuyến mãi theo orderIdBase (đọc TỐI ĐA một đơn B — cùng định nghĩa, cũng đọc cứng), kiểm cặp hai chiều + orderType so hằng, chọn đơn gốc; trạng thái đơn và tên phương thức thanh toán chỉ làm bằng chứng (e2623). Lỗi đọc nghiệp vụ ⇒ B2 (W1-04 Monitor); lỗi hệ thống / hết phiên ⇒ nền tảng giữ chuyển giao (SystemFaultHeld).",
+   "after": {
+    "ict-order-read.getOrderTraceByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "trace",
+      "title": "Truy vết đơn trên ticket: loại đơn, mã đơn liên kết (orderIdBase), có cần đọc đơn liên kết không"
+     },
+     {
+      "definition": "mcp_ict_order_read_get_order_trace_by_order_code",
+      "suffix": "get_linked_order",
+      "title": "Đọc đơn liên kết (đơn gốc / đơn tách nợ khuyến mãi) — tối đa một đơn, bằng Monitor"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "origin",
+      "title": "Kiểm cặp đơn hai chiều, chọn đơn gốc để tra bảo hành và đơn trả (B3 / B7)"
+     }
+    ]
+   }
   },
   "INC-09.1#2": {
    "skill": "Tra mRSA ICT: Mã đơn hàng trả",
-   "tools": {
-    "rsa-ict": [
-     "get_return_order"
-    ]
-   },
+   "tools": {},
    "verdict_pass1": "extra_tool",
-   "note": "Tra đơn trả/sản phẩm trên đơn trả; get_order thừa"
+   "verdict_pass2": "fixed",
+   "no_step": true,
+   "note": "Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176): không sinh bước — đơn trả đọc ở dòng #5 (ict-return-read.getReturnOrdersByOrderCode theo MÃ ĐƠN GỐC) sau khi đã có hợp đồng bảo hành; bản đầu không đọc log (R-41, 11.A)."
   },
   "INC-09.1#3": {
    "skill": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
    "tools": {
-    "rsa-ict": [
-     "get_return_order"
+    "ict-warranty-read": [
+     "getWarrantyTransactionsByOrderCode"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Tra đơn trả/sản phẩm trên đơn trả; get_order thừa"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176) (R-46, R-47, 11.L-a): hợp đồng bảo hành của ĐƠN GỐC qua aegis ict-warranty-read (service ict-return-warranty: 10 khoá, hasProviderContract thay số hợp đồng), đọc cứng, actor_from = Monitor. Bước sau: cổng B4a / B5 / B6 / B8 / B9 (nhận diện gói: cùng mã ở dòng hàng, warrantyDetails và hợp đồng; số lượng khớp; transType so hằng) và danh sách gói.",
+   "after": {
+    "ict-warranty-read.getWarrantyTransactionsByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "contracts",
+      "title": "Hợp đồng bảo hành của đơn gốc: cổng dữ liệu (B4a/B5/B6/B8/B9) và danh sách gói"
+     }
+    ]
+   }
   },
   "INC-09.1#4": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
@@ -2140,18 +2211,68 @@
   "INC-09.1#5": {
    "skill": "Thực hiện: Thao tác Trả hàng; thông báo lỗi",
    "tools": {
-    "rsa-ict": [
-     "check_return"
+    "ict-return-read": [
+     "getReturnOrdersByOrderCode"
     ]
    },
    "verdict_pass1": "wrong_tool",
-   "note": "Bấm Trả hàng chỉ để xem lỗi; submit_return tạo giao dịch thật"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176) (R-21, R-42): KHÔNG bấm Trả hàng (thao tác ghi, R-7); đọc đơn trả của ĐƠN GỐC qua aegis ict-return-read (service ict-return-warranty, Search-Return-By-OrderCode-Status), đọc mềm (on_tool_error degrade ⇒ C14), actor_from = Monitor. Bước sau: trạng thái đơn trả chứa từng gói (B4b), mỗi gói một dòng, ô quyết định từng gói (Nhóm C 11.B, hằng từ bảng).",
+   "after": {
+    "ict-return-read.getReturnOrdersByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "package_rows",
+      "title": "Đơn trả chứa từng gói (mới nhất, không tính đơn hủy), đơn trả lẫn đơn khác (B4b)"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "packages",
+      "title": "Mỗi gói bảo hành một dòng (hoặc một dòng cổng dừng)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "cells",
+      "title": "Ô quyết định từng gói theo đơn trả × hợp đồng (hằng từ bảng ams_w4_inc_09_1_constants)"
+     }
+    ]
+   }
   },
   "INC-09.1#6": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "verdict_pass2": "fixed",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176) (R-42, R-43, R-47, 11.B, 11.D): một luật mỗi mã (rule_table_decision); chọn mã cả đơn (priority nhỏ thắng, C18 thắng khi trùng mã khác kết quả), PL / đội / câu chữ là dữ liệu của bảng ams_w4_conclusions + ams_w4_inc_09_1_guidance; ảnh bằng chứng (allowlist cột), ghi chú ticket ≤ 3.900 ký tự sạch markup, ĐÚNG MỘT chuyển giao: WF-W1-02 (ICT5, hoặc C12 chỉ phân loại → W1-04 3. Testing) hoặc WF-W1-04 (Monitor / requester, giữ trạng thái).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "column_derive",
+      "suffix": "pick",
+      "title": "Chọn kết luận cả đơn (priority nhỏ thắng, C18), PL / đội / hướng xử lý theo bảng"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết luận từng gói bảo hành (cột cho ảnh bằng chứng)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng kết luận từng gói từ dữ liệu của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Ghi chú ticket, câu phản hồi requester / Monitor, ảnh bằng chứng"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Phản hồi requester hoặc Monitor → WF-W1-04 (giữ trạng thái ticket)"
+     }
+    ]
+   }
   },
   "INC-18.1#0": {
    "skill": "Đọc ticket Jira: tiêu đề, mô tả (mã đơn, mã shop), tệp đính kèm, Monitor",

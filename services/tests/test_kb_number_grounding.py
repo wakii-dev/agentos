@@ -366,16 +366,16 @@ class TestTheEighthGoldenCheck:
             [{"snippet": "Mức khoán là 150.000 đồng."}])
         assert figures == ("999000",) and stated == 2
 
-    def test_a_recorded_tool_number_counts_as_a_source(self):
-        """Forward contract: once a run records ``tool_numbers`` for a turn, the
-        same narrow rule applies in the scorer as in the gate."""
+    def test_the_calc_block_is_judged_on_done_calc_runs_not_tool_numbers(self):
+        """#2863: the dead ``tool_numbers`` forward contract (nothing on the wire
+        filled it) is replaced by ``done.calc_runs``, re-proved by the production
+        ``calc_verdict`` (``test_kb_golden_figures.py``). Prose stays snippet-only."""
         from services.runtime.ai.eval import kb_golden_score as scorer
 
         figures, _stated = scorer.figure_check(
             "Đơn giá là 150.000 đồng.",
-            [{"snippet": "Mức khoán công tác được quy định tại Phụ lục 02."}],
-            [_lookup()])
-        assert figures == ()
+            [{"snippet": "Mức khoán công tác được quy định tại Phụ lục 02."}])
+        assert figures == ("150000",)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -492,3 +492,201 @@ class TestTheCalculationBlockIsCodeBuilt:
 
     def test_no_plan_builds_no_block(self):
         assert grounding.calculation_block(None) is None
+
+
+# ── #2835: kb_calc is judged on operand PROVENANCE + a re-computed total ─────
+
+_RULE = ("Nhân viên chính thức được nghỉ 12 ngày phép mỗi năm, cộng thêm một ngày "
+         "cho mỗi 5 năm làm việc liên tục.")
+_ASKED = "Tôi làm 7 năm thì được mấy ngày phép?"
+_STEP = {"op": "+", "args": [{"ref": "p1"}, {"op": "*", "args": [
+    {"op": "floor", "args": [{"op": "/", "args": [{"ref": "q1"}, {"ref": "p2"}]}]},
+    {"ref": "p3"}]}]}
+
+
+def _calc_plan(*, operands=None, total=13, evidence=None, asked=_ASKED, before=()):
+    """A duck-typed plan exactly as ``from_plan`` reads it (results + evidence + asked)."""
+    from types import SimpleNamespace
+
+    ops = operands if operands is not None else {
+        "p1": {"value": 12, "source": "passage", "chunk_id": 7, "span": "nghỉ 12 ngày phép"},
+        "q1": {"value": 7, "source": "question", "chunk_id": None, "span": "làm 7 năm"},
+        "p2": {"value": 5, "source": "passage", "chunk_id": 7, "span": "mỗi 5 năm"},
+        "p3": {"value": 1, "source": "passage", "chunk_id": 7, "span": "thêm một ngày"},
+    }
+    run = SimpleNamespace(tool="kb_calc", arguments={"expr": _STEP, "operands": ops},
+                          result={"total": total, "formula": f"12 + ⌊7 ÷ 5⌋ × 1 = {total}"})
+    return SimpleNamespace(results=[*before, run],
+                           evidence={7: _RULE} if evidence is None else evidence, asked=asked)
+
+
+def _calc_ungrounded(answer: str, plan) -> tuple[str, ...]:
+    return grounding.ungrounded_numbers(answer, _RULE, tool_numbers=grounding.from_plan(plan),
+                                        question=_ASKED)
+
+
+class TestKbCalcOperandProvenance:
+    """RED when the operand check or the recompute is reverted: a kb_calc total has
+    no numeric top-level argument, so without them it would ground vacuously."""
+
+    def test_a_proven_step_rule_grounds_its_total(self):
+        numbers = grounding.from_plan(_calc_plan())
+        assert numbers[0].calc_reject == ""
+        assert _calc_ungrounded("Anh chị được 13 ngày phép.", _calc_plan()) == ()
+
+    def test_a_number_word_reads_as_its_value(self):
+        from services.runtime.ai import kb_number_operands as ops
+
+        assert "1" in ops.readable_values("cộng thêm một ngày")
+        assert "1" not in ops.readable_values("một số nhân viên"), "a determiner is no count"
+
+    def test_a_fragment_of_a_decimal_is_not_a_value_the_span_states(self):
+        """The re-check reads a span with the menu's own occurrence rule, so "5"
+        cannot be proven by "hệ số 1,5" even if an operand claimed it."""
+        from services.runtime.ai import kb_number_operands as ops
+
+        assert ops.readable_values("hệ số 1,5 trên 40 điểm") == {"40"}
+        args = {"expr": {"op": "+", "args": [{"ref": "p1"}, {"ref": "p2"}]}, "operands": {
+            "p1": {"value": 5, "source": "passage", "chunk_id": 7, "span": "hệ số 1,5"},
+            "p2": {"value": 12, "source": "passage", "chunk_id": 7, "span": "12"}}}
+        assert ops.calc_verdict(args, 17, evidence={7: "hệ số 1,5 và 12"}, question="",
+                                lookups=()) == ops.REJECT_VALUE
+
+    def test_a_span_absent_from_its_chunk_is_rejected(self):
+        plan = _calc_plan(operands={
+            "p1": {"value": 15, "source": "passage", "chunk_id": 7, "span": "nghỉ 15 ngày"},
+            "q1": {"value": 7, "source": "question", "chunk_id": None, "span": "làm 7 năm"},
+            "p2": {"value": 5, "source": "passage", "chunk_id": 7, "span": "mỗi 5 năm"},
+            "p3": {"value": 1, "source": "passage", "chunk_id": 7, "span": "thêm một ngày"},
+        }, total=16)
+        assert grounding.from_plan(plan)[0].calc_reject == "operand_span_not_in_source"
+        assert _calc_ungrounded("Anh chị được 16 ngày phép.", plan) == ("16",)
+
+    def test_a_chunk_that_was_not_admitted_proves_nothing(self):
+        plan = _calc_plan(evidence={8: _RULE})
+        assert grounding.from_plan(plan)[0].calc_reject == "operand_span_not_in_source"
+
+    def test_a_span_that_does_not_state_the_value_is_rejected(self):
+        plan = _calc_plan()
+        plan.results[-1].arguments["operands"]["p2"]["value"] = 6
+        plan.results[-1].result["total"] = 13
+        assert grounding.from_plan(plan)[0].calc_reject in (
+            "operand_value_not_in_span", "total_does_not_recompute")
+        plan.results[-1].arguments["operands"]["p2"]["span"] = "mỗi 5 năm"
+        assert grounding.from_plan(plan)[0].calc_reject == "operand_value_not_in_span"
+
+    def test_a_tampered_total_is_rejected(self):
+        plan = _calc_plan(total=14)
+        assert grounding.from_plan(plan)[0].calc_reject == "total_does_not_recompute"
+        assert _calc_ungrounded("Anh chị được 14 ngày phép.", plan) == ("14",)
+
+    def test_a_question_operand_must_be_in_the_question(self):
+        plan = _calc_plan(asked="Tôi làm 9 năm thì được mấy ngày phép?")
+        assert grounding.from_plan(plan)[0].calc_reject == "operand_span_not_in_source"
+
+    def test_a_lookup_operand_needs_an_earlier_quotable_row(self):
+        from types import SimpleNamespace
+
+        expr = {"op": "*", "args": [{"ref": "t1"}, {"ref": "q1"}]}
+        ops = {"t1": {"value": 150000, "source": "lookup", "chunk_id": None,
+                      "span": "150.000"},
+               "q1": {"value": 3, "source": "question", "chunk_id": None, "span": "3 ngày"}}
+        calc = SimpleNamespace(tool="kb_calc", arguments={"expr": expr, "operands": ops},
+                               result={"total": 450000, "formula": "150000 × 3 = 450000"})
+        row = SimpleNamespace(tool="tbl_lookup", arguments={},
+                              result={"value_num": 150000.0, "value_text": "150.000",
+                                      "citation": _row_citation()})
+        alone = SimpleNamespace(results=[calc], evidence={}, asked="đi 3 ngày")
+        assert grounding.from_plan(alone)[0].calc_reject == "operand_span_not_in_source"
+        after = SimpleNamespace(results=[row, calc], evidence={}, asked="đi 3 ngày")
+        assert grounding.from_plan(after)[-1].calc_reject == ""
+
+    def test_a_kb_calc_number_without_a_verdict_grounds_nothing(self):
+        bare = grounding.ToolNumber(tool="kb_calc", field_name="total", value=13,
+                                    arguments={"expr": _STEP})
+        assert grounding.tool_claims([bare], passage_claims=set()) == set()
+
+    def test_the_block_labels_each_input_by_its_proven_source(self):
+        block = grounding.calculation_block(_calc_plan(), source=_RULE, question=_ASKED)
+        assert block is not None and block.startswith(grounding.CALC_BLOCK_HEADER)
+        assert "12 + ⌊7 ÷ 5⌋ × 1 = 13" in block
+        assert f"7 ({grounding.SOURCE_ASKED})" in block
+        assert f"12 ({grounding.SOURCE_PASSAGE})" in block
+        assert "= 13 = 13" not in block, "the total is printed once"
+
+    def test_a_rejected_kb_calc_builds_no_block(self):
+        assert grounding.calculation_block(_calc_plan(total=14), source=_RULE,
+                                           question=_ASKED) is None
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# #2835 (V) — list numbering is layout on the SOURCE side too
+# ══════════════════════════════════════════════════════════════════════════════
+
+#: The RC s4 shape: three numbered items; the figures are 6, 9 and 11, and the "3."
+#: is only the number of the third item.
+_NUMBERED = ("Điều 2. Nhân viên nam có vợ sinh con\n"
+             "1. Vợ sinh thường: nghỉ 6 ngày làm việc hưởng nguyên lương.\n"
+             "2. Vợ sinh phẫu thuật: nghỉ 9 ngày làm việc hưởng nguyên lương.\n"
+             "3. Vợ sinh đôi: nghỉ 11 ngày làm việc hưởng nguyên lương.")
+
+
+class TestSourceListOrdinals:
+    def test_a_source_ordinal_does_not_ground_a_derived_figure(self):
+        """9 − 6 = 3 was "grounded" by the third item's number, not by any source."""
+        assert grounding.ungrounded_numbers(
+            "Sinh mổ được nghỉ nhiều hơn sinh thường 3 ngày", _NUMBERED) == ("3",)
+        result = verify_answer(
+            "Sinh mổ được nghỉ nhiều hơn sinh thường 3 ngày [c:1].", _hits(_NUMBERED))
+        assert (result.ok, result.reason) == (False, REASON_UNGROUNDED_CLAIM)
+        assert result.detail == ("3",)
+
+    @pytest.mark.parametrize("ordinal", ["3.", "3)", "**3.", "  3."])
+    def test_every_ordinal_shape_the_answer_side_strips_is_stripped(self, ordinal):
+        source = f"Các bước:\n{ordinal} Nộp đơn cho quản lý trực tiếp."
+        assert grounding.ungrounded_numbers("Cần 3 chữ ký", source) == ("3",)
+
+    def test_the_figures_of_a_numbered_item_still_ground(self):
+        assert grounding.ungrounded_numbers(
+            "Vợ sinh phẫu thuật được nghỉ 9 ngày, sinh đôi 11 ngày", _NUMBERED) == ()
+        assert verify_answer(
+            "- Vợ sinh đôi: nghỉ 11 ngày làm việc hưởng nguyên lương [c:1].",
+            _hits(_NUMBERED)).ok
+
+    @pytest.mark.parametrize("label", ["Điều 3", "mục 3", "khoản 3", "Phụ lục 3"])
+    def test_a_copied_reference_number_still_grounds(self, label):
+        """A reference the passage WRITES ("Điều 3") is mid-line text, not numbering."""
+        source = f"1. Hồ sơ nộp theo quy định tại {label} của quy chế này.\n2. Thời hạn 12 ngày."
+        assert grounding.ungrounded_numbers(
+            f"Hồ sơ nộp theo {label}, thời hạn 12 ngày", source) == ()
+
+    def test_a_heading_number_at_line_start_after_its_label_still_grounds(self):
+        assert grounding.ungrounded_numbers(
+            "Theo Điều 3, nghỉ 12 ngày", "Điều 3. Nghỉ phép\n1. Được nghỉ 12 ngày.") == ()
+
+    def test_a_mid_line_number_before_a_full_stop_is_not_an_ordinal(self):
+        assert grounding.ungrounded_numbers(
+            "Được nghỉ 12 ngày", "Số ngày nghỉ là 12. Áp dụng từ năm sau.") == ()
+
+    def test_a_calculator_argument_is_not_grounded_by_a_source_ordinal(self):
+        """The same passage set feeds ``tool_claims``: an ordinal must not make a
+        ``tbl_rate_total`` argument look passage-grounded."""
+        assert "3" not in grounding.passage_claim_set(_NUMBERED)
+        assert {"6", "9", "11", "2"} <= grounding.passage_claim_set(_NUMBERED)
+
+    def test_a_calculation_input_is_not_labelled_by_a_source_ordinal(self):
+        """``calculation_block`` reads the same passage set: a quantity 3 that only the
+        third item's number "states" leaves the input unlabelled ⇒ no block."""
+        plan = TestTheCalculationBlockIsCodeBuilt()._plan(quantity=3)
+        assert grounding.calculation_block(plan, source=_NUMBERED) is None
+        assert grounding.calculation_block(plan, source="Đi công tác 3 ngày.") is not None
+
+    def test_a_lead_in_figure_is_not_grounded_by_a_source_ordinal(self):
+        """``kb_verify_leadin._grounded`` reads the same passage set too."""
+        from services.runtime.ai import kb_verify_leadin as leadin
+
+        items = ["- Vợ sinh thường: 6 ngày [c:1]", "- Vợ sinh phẫu thuật: 9 ngày [c:1]"]
+        assert not leadin.is_list_lead_in("Có 3 trường hợp:", items,
+                                          by_id={1: {"text": _NUMBERED}})
+        assert leadin.is_list_lead_in("Có 3 trường hợp:", items,
+                                      by_id={1: {"text": "Có 3 trường hợp. " + _NUMBERED}})

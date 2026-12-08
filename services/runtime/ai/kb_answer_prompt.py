@@ -300,15 +300,29 @@ def build_context_block(hits: Sequence[dict[str, Any]]) -> str:
     )
 
 
+#: #2835 / owner decision Q1 (b): a CONTEXT line (never a BASE_RULES change), sent
+#: only when this turn already holds a code-computed, provenance-checked total. It
+#: tells the composer the arithmetic is not its job, so it quotes the rule instead
+#: of refusing ("never estimate") or doing the math the verifier would reject.
+CALC_CONTEXT_NOTE = (
+    "Hệ thống đã tự tính phần số liệu cho câu hỏi này và sẽ tự thêm phần tính toán "
+    "vào cuối câu trả lời. Chỉ cần trích các quy định liên quan kèm [c:<id>]; không "
+    "tự tính và không viết kết quả phép tính.")
+
+
 def build_user_prompt(
     question: str, hits: Sequence[dict[str, Any]], *, scope_label: str = "",
+    calc_note: bool = False,
 ) -> str:
     """Per-turn envelope: inert passages, then the (already sanitised + redacted)
     question. The scope label is informational — it tells the model which
-    applicability the passages belong to so the wording stays consistent."""
+    applicability the passages belong to so the wording stays consistent.
+    ``calc_note`` adds :data:`CALC_CONTEXT_NOTE` (#2835 Q1 b)."""
     parts = [build_context_block(hits)]
     if scope_label:
         parts.append(f"<kb_scope>{scope_label}</kb_scope>")
+    if calc_note:
+        parts.append(f"<kb_calc>{CALC_CONTEXT_NOTE}</kb_calc>")
     parts.append(f"<question>\n{question}\n</question>")
     parts.append(
         "Trả lời câu hỏi trên, chỉ dựa vào các đoạn trong <kb_context>, và gắn "
@@ -318,7 +332,7 @@ def build_user_prompt(
 
 
 __all__ = [
-    "ACTION_NOT_SUPPORTED_REPLY", "ASK_BACK_LIMIT_REPLY", "BASE_RULES",
+    "ACTION_NOT_SUPPORTED_REPLY", "ASK_BACK_LIMIT_REPLY", "BASE_RULES", "CALC_CONTEXT_NOTE",
     "CONTACT_PREFIX", "GAP_MARKER_FORMAT", "KB_FEATURE", "MAX_CHUNK_CHARS", "MAX_CONTEXT_CHARS",
     "MAX_CONTEXT_CHUNKS",
     "MAX_TOKENS", "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY", "NO_ANSWER_TOKEN",

@@ -55,6 +55,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from . import kb_answer_cache as cache_mod
+from . import kb_answer_calc as calc_mod
 from . import kb_answer_partial as partial_mod
 from . import kb_answer_prompt as copy
 from . import kb_answer_store as store
@@ -77,6 +78,7 @@ from .kb_answer_verify import (
     stable_boundary,
     verify_answer,
 )
+from .kb_llm_metadata import turn_llm_metadata
 from .llm_service import LLMService
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -136,7 +138,8 @@ def stream_compose(turn, hits, *, resolution, mock):
     scope_label = (resolution.scope.label if resolution.scope
                    else ", ".join(s.label for s in resolution.options))
     user_prompt = copy.build_user_prompt(
-        turn.red.redact_text(turn.search_question), hits, scope_label=scope_label)
+        turn.redacted_search_question, hits, scope_label=scope_label,
+        calc_note=calc_mod.has_proven_calc(turn))  # #2835 Q1 (b)
     final_system, wrapped_user, events = defended_prompt(copy.SYSTEM_PROMPT, user_prompt)
     turn.security_events.extend(events)
     # Prior turns give the model the thread (R-09 bounded window), redacted.
@@ -149,14 +152,7 @@ def stream_compose(turn, hits, *, resolution, mock):
         feature=copy.KB_FEATURE,
         system_prompt=final_system,
         user_prompt=wrapped_user,
-        metadata={
-            "tenant_id": turn.tenant_id or "__default__",
-            "dataset_kind": "synthetic",
-            "turn_id": turn.turn_id,
-            "conversation_id": turn.conversation_id,
-            "redaction_applied": bool(turn.red.token_map.items()),
-            "redaction_policy_key": "finance/p2_capture_spec_gen",
-        },
+        metadata=turn_llm_metadata(turn),  # #2859: the one per-turn metadata builder
         history=history or None,
         max_tokens=copy.MAX_TOKENS,
         temperature=copy.TEMPERATURE,
@@ -232,9 +228,14 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
             if clean:
                 raw += clean
                 if copy.NO_ANSWER_TOKEN in raw:
-                    # Evidence-based abstain (contract token) — no delta ever shipped.
-                    return cache_mod.ComposeOutcome(
-                        cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+                    # Evidence-based abstain (contract token). #2835 Q1 (a): with a
+                    # proven computed total and nothing shown yet, code answers.
+                    if emitted_display:
+                        return cache_mod.ComposeOutcome(
+                            cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+                    return (yield from _calc_fallback(
+                        turn, hits, tool_numbers=tool_numbers, coord_labels=coord_labels,
+                        mock=mock, frame=(opener, closer), prior_replies=prior_replies))
             # R-10: the partial-answer gap marker is never verified nor shown as
             # model text — the body without it is what every check below judges.
             body = partial_mod.body_of(raw, final=done)
@@ -302,8 +303,13 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     part = partial_mod.split(raw, question=question)
     answer = part.body
     if not answer or (part.gap is not None and not count_content_sentences(answer)):
-        # A gap marker with nothing answered is the binary abstain (backlog row kept).
-        return cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+        # A gap marker with nothing answered is the binary abstain (backlog row kept)
+        # — unless a proven computed total lets code answer (#2835 Q1 (a)).
+        if emitted_display:
+            return cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+        return (yield from _calc_fallback(
+            turn, hits, tool_numbers=tool_numbers, coord_labels=coord_labels,
+            mock=mock, frame=(opener, closer), prior_replies=prior_replies))
     # Whole-answer verifier (cross-sentence) runs at the end as today — and gives
     # the authoritative cited ids for the citations list + cache write.
     result = verify_answer(answer, hits, question=question, tool_numbers=tool_numbers)
@@ -367,9 +373,24 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     if audit is not None:
         yield _delta(audit.delta)
         answer, result = audit.answer, audit.result
+    # #2835: part (2) — the code-built calculation block, guarded like every batch
+    # BEFORE it ships; or, when a calculation was attempted and no proven total
+    # ships, the R-10 gap line + reason ``calc_not_computed`` (never silent).
+    calc = calc_mod.calc_part(turn, hits, cited_ids=result.cited_ids, question=question)
+    if calc.block is not None and not mock and check_output(
+            question, calc.block, conn=turn.conn, surface=SURFACE_KB_CHAT,
+            tenant_id=turn.tenant_id, turn_id=turn.turn_id).action != "allow":
+        logger.warning("kb turn %s: output guard held the calculation block", turn.turn_id)
+        calc = calc_mod.CalcPart(gap=True)
+        turn_outcome.park_calc_gap(turn, stage=calc_mod.STAGE_BLOCK_GUARDED)
+    elif calc.gap or calc.suspected:
+        turn_outcome.park_calc_gap(turn, said=calc.gap, stage=(
+            calc_mod.STAGE_NO_TOTAL if calc.gap else calc_mod.STAGE_INTENT_ONLY))
+    if calc.block is not None:
+        yield _delta("\n\n" + calc.block)
     # R-10: a PARTIAL answer says plainly what the passages do not cover — persona
     # copy appended by code AFTER verification (the phrase was proven fact-free).
-    gap_line = part.gap_line()
+    gap_line = part.gap_line() or calc.gap_line()
     if gap_line:
         yield _delta("\n\n" + gap_line)
     if closer:
@@ -384,7 +405,14 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     # kb_answer_cache.cache_write). Not re-split from ``display``: one value,
     # computed once, so the two can never drift.
     body = kb_display.display_body(answer, coord_labels=coord_labels)
-    body = f"{body}\n\n{gap_line}" if gap_line else body
+    body = "\n\n".join(p for p in (body, calc.block, gap_line) if p)
+    return _answered(turn, hits, body=body, result=result, prior_replies=prior_replies)
+
+
+def _answered(turn, hits, *, body, result, prior_replies):
+    """The ONE answered tail: frame, citations, contact, tone — for the composed
+    answer and for the #2835 code-built fallback alike."""
+    question = turn.search_question
     display = kb_display.display_reply(
         body, turn_id=turn.turn_id, question=question, prior_replies=prior_replies)
     by_id = {int(h["chunk_id"]): h for h in hits if h.get("chunk_id") is not None}
@@ -401,6 +429,41 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
         cited_chunk_ids=tuple(
             int(c["chunk_id"]) for c in citations if c.get("chunk_id") is not None),
     )
+
+
+def _calc_fallback(turn, hits, *, tool_numbers, coord_labels, mock, frame, prior_replies):
+    """#2835 Q1 (a): the composer refused, yet a PROVEN ``kb_calc`` total exists.
+
+    Part (1) is built by code (:func:`kb_answer_calc.fallback_text` — each passage
+    operand quoted with its ``[c:id]``) and certified by the SAME verifier; part (2)
+    is the calculation block. The whole display passes the output guard before any
+    delta ships. Anything missing ⇒ the refusal stands (``NO_ANSWER``)."""
+    question = turn.search_question
+    no_answer = cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+    raw = calc_mod.fallback_text(turn)
+    if not raw:
+        return no_answer
+    result = verify_answer(raw, hits, question=question, tool_numbers=tool_numbers)
+    calc = calc_mod.calc_part(turn, hits, cited_ids=result.cited_ids, question=question) \
+        if result.ok else calc_mod.CalcPart()
+    if calc.block is None:
+        logger.info("kb turn %s: calc fallback not shippable (%s)", turn.turn_id,
+                    result.reason)
+        return no_answer
+    body = kb_display.display_body(raw, coord_labels=coord_labels) + "\n\n" + calc.block
+    if not mock and check_output(question, body, conn=turn.conn, surface=SURFACE_KB_CHAT,
+                                 tenant_id=turn.tenant_id,
+                                 turn_id=turn.turn_id).action != "allow":
+        return cache_mod.ComposeOutcome(cache_mod.GUARD_BLOCKED)
+    logger.info("kb turn %s: composer declined; code-built calculation answer",
+                turn.turn_id)
+    opener, closer = frame
+    if opener:
+        yield _delta(opener + "\n\n")
+    yield _delta(body)
+    if closer:
+        yield _delta("\n\n" + closer)
+    return _answered(turn, hits, body=body, result=result, prior_replies=prior_replies)
 
 
 __all__ = [

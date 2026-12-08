@@ -93,12 +93,12 @@ def test_the_pack_only_fills_the_generated_draft():
         assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # #2302: INC-12.1 2.0.0 reads through aegis (ticket, images, order, PIS); the provider-call
-    # log (ict-log-read) is off since 2.1.1 until its tool is on aegis (spec AD-65);
+    # log (ict-log-read) is back in 2.3.0 (spec ams-inc-12-1-ncc-log, owner 2026-12-08);
     # pim / rsa-ecom (mocks only INC-12.1 1.0.x used) are gone; ar left with INC-19.1 (#2219),
     # mail with INC-13.1 (#2293)
     assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence",
                             "jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read",
-                            "ict-pis-portal-read"}  # #2579: INC-12.2 reads the PIM list
+                            "ict-pis-portal-read", "ict-log-read"}  # #2579: INC-12.2 reads the PIM list
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])

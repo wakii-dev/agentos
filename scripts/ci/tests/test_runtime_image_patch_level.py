@@ -19,7 +19,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 DOCKER = REPO / "infra" / "docker"
 
-ALPINE_RUNTIME_IMAGES = ("ui-v2", "bff", "edge-gateway")
+ALPINE_RUNTIME_IMAGES = ("ui-v2", "edge-gateway")
 
 
 def final_stage(name: str) -> str:
@@ -34,10 +34,25 @@ def test_alpine_runtime_stage_upgrades_os_packages(name: str) -> None:
     )
 
 
+def test_bff_runtime_stage_upgrades_os_packages() -> None:
+    assert re.search(r"^RUN apt-get update\b", final_stage("bff"), re.M), (
+        "bff: the runtime stage must run `apt-get update` + `apt-get upgrade`"
+    )
+    assert "apt-get upgrade -y" in final_stage("bff"), "bff: the runtime stage must apt-get upgrade"
+
+
 def test_bff_runs_on_a_supported_node_line() -> None:
     text = (DOCKER / "bff.Dockerfile").read_text(encoding="utf-8")
-    majors = {int(m) for m in re.findall(r"^FROM \S+/node:(\d+)-alpine", text, re.M)}
+    majors = {int(m) for m in re.findall(r"^FROM \S+/node:(\d+)-slim\b", text, re.M)}
     assert majors and min(majors) >= 24, f"bff builds/runs on Node {sorted(majors)}; need >= 24"
+
+
+def test_bff_base_is_one_ecr_can_scan() -> None:
+    # #2844: ECR enhanced scanning returned UNSUPPORTED_IMAGE for node:24-alpine (Alpine 3.25),
+    # so prod-images-ready never got a result. Every stage stays on the Debian slim base.
+    text = (DOCKER / "bff.Dockerfile").read_text(encoding="utf-8")
+    bases = re.findall(r"^FROM (\S+)", text, re.M)
+    assert bases and all(b.endswith("-slim") for b in bases), f"bff stages: {bases}"
 
 
 def test_bff_runtime_ships_no_package_manager() -> None:
@@ -53,3 +68,18 @@ def test_temporalio_pin_has_the_patched_bridge() -> None:
     found = re.search(r"^temporalio==(\d+)\.(\d+)\.(\d+)$", reqs, re.M)
     assert found, "temporalio must be pinned exactly"
     assert tuple(map(int, found.groups())) >= (1, 35, 0), "temporalio < 1.35.0 pins crate zip 8.6.0"
+
+
+@pytest.mark.parametrize("name", ("api", "worker"))
+def test_python_runtime_drops_the_build_toolchain_after_pip(name: str) -> None:
+    # #2853: build-essential kept linux-libc-dev (source package `linux`) in the runtime image; a
+    # cached 6.12.118 carried CRITICAL kernel CVEs into the prod ECR scan gate.
+    text = (DOCKER / f"{name}.Dockerfile").read_text(encoding="utf-8")
+    commands = re.sub(r"^\s*#.*\n", "", text, flags=re.M).replace("\\\n", " ")
+    purge = re.search(r"^RUN .*apt-get purge -y --auto-remove ([^&\n]*)", commands, re.M)
+    assert purge, f"{name}: the toolchain must be purged in a RUN"
+    for pkg in ("build-essential", "gcc", "libc6-dev", "linux-libc-dev", "libpq-dev"):
+        assert pkg in purge.group(1).split(), f"{name}: purge must remove {pkg}"
+    assert "apt-mark manual libpq5" in commands, f"{name}: libpq5 must survive the purge"
+    last_pip = max(m.start() for m in re.finditer(r"^RUN pip install", commands, re.M))
+    assert purge.start() > last_pip, f"{name}: purge must come after the last pip install"

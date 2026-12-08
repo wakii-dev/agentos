@@ -16,15 +16,25 @@ named, the same unit as before, no base turn) — the caller then keeps its norm
 "ask back" path. The result is still passed through
 :func:`kb_rewrite.validate_rewrite` by the caller, so this is a candidate
 generator, not a bypass of the checker.
+
+D-13 (spec ``kb-faq-generation-coverage``, #2817): the unit is ONE slot of the
+conversation state. The span primitives here (:func:`token_spans`,
+:func:`replace_span`) are the ONE way a resolved question is edited — the unit
+switch below and the subject-slot check (:mod:`kb_rewrite_slots`) both cut text
+through them, so an edit only ever moves words the conversation already holds.
 """
 from __future__ import annotations
 
+import logging
 import re
+import time
 import unicodedata
-from typing import Sequence
+from typing import Any, Sequence
 
 from . import kb_scope as scope_mod
 
+logger = logging.getLogger("agentos.runtime.ai.kb_rewrite")
+_WORD = re.compile(r"\w+")
 #: The same extra folds as :func:`kb_scope.fold` that NFD cannot decompose.
 _EXTRA = str.maketrans({"đ": "d", "Đ": "D"})
 
@@ -39,6 +49,19 @@ def _aligned_fold(text: str) -> str:
         base = "".join(c for c in base if not unicodedata.combining(c)).lower()
         out.append(base[:1] if base else " ")
     return "".join(out)
+
+
+def token_spans(text: str) -> list[tuple[str, int, int]]:
+    """``(folded token, start, end)`` per word of the NFC ``text`` — offsets index
+    the ORIGINAL text, so a slot can be cut out with its own spelling intact."""
+    return [(m.group(), m.start(), m.end())
+            for m in _WORD.finditer(_aligned_fold(unicodedata.normalize("NFC", text or "")))]
+
+
+def replace_span(text: str, start: int, end: int, new: str) -> str:
+    """``text`` with ``[start, end)`` replaced by ``new``, whitespace re-collapsed."""
+    text = unicodedata.normalize("NFC", text or "")
+    return " ".join((text[:start] + new + text[end:]).split())
 
 
 def _span(text: str, scope: scope_mod.ScopeRow) -> tuple[int, int] | None:
@@ -87,8 +110,32 @@ def switch_unit_question(
         old_span = _span(base, old)
         if old_span is None:
             return None
-        return (base[:old_span[0]] + new_text + base[old_span[1]:]).strip()
+        return replace_span(base, old_span[0], old_span[1], new_text)
     return None
 
 
-__all__ = ["switch_unit_question"]
+def unit_switch(
+    question: str, history: Sequence[dict[str, str]], scopes: Sequence[scope_mod.ScopeRow],
+    *, turn_id: str, started: float,
+) -> Any | None:
+    """Deterministic fallback for "Còn <ngành khác> thì sao?" inside the rewrite stage
+    (moved from ``kb_rewrite._unit_switch``, behaviour unchanged). The candidate is
+    validated like any model output."""
+    from . import kb_anaphora as anaphora
+    from . import kb_rewrite as rw
+
+    candidate = switch_unit_question(question, history, scopes)
+    if not candidate:
+        return None
+    history_text = "\n".join(str(r.get("content") or "") for r in history)
+    if rw.validate_rewrite(candidate, question=question, history_text=history_text,
+                           scopes=scopes,
+                           prior_user_turns=anaphora.prior_user_questions(history)):
+        return None
+    logger.info("kb turn %s: follow-up resolved by unit switch", turn_id)
+    rw._record(rw.OUTCOME_APPLIED, time.perf_counter() - started)
+    return rw.Rewrite(question=candidate, standalone_question=candidate,
+                      outcome=rw.OUTCOME_APPLIED, detail=(rw.DETAIL_UNIT_SWITCH,))
+
+
+__all__ = ["replace_span", "switch_unit_question", "token_spans", "unit_switch"]

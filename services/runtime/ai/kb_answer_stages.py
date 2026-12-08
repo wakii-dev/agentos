@@ -45,6 +45,7 @@ from . import kb_answer_progressive
 from . import kb_anaphora as anaphora
 from . import kb_branch_family as branch_family
 from . import kb_contact
+from . import kb_conversation_state as conversation_state
 from . import kb_display
 from . import kb_faq_evidence as faq_evidence
 from . import kb_faq_grounding as faq_grounding
@@ -125,12 +126,14 @@ def rewrite_phase(
         # model call — a turn must not hold a DB slot during the LLM wait (re-leases at
         # stage S). rewrite_question touches no DB; the user message is already committed.
         history = model_history(turn)
+        settled, passages = conversation_state.rewrite_inputs(turn)  # D-8/D-10 (#2817)
         turn.conn.commit()
         result = rewrite_mod.rewrite_question(
             question=turn.redacted_question, history=history, scopes=visible,
             tenant_id=turn.tenant_id, conversation_id=turn.conversation_id,
             turn_id=turn.turn_id, redaction_applied=bool(turn.red.token_map.items()),
-            mock=mock, security_events=turn.security_events)
+            mock=mock, security_events=turn.security_events,
+            state=settled, passages=passages)
     if result.standalone_question:
         # The rewrite is built from REDACTED text, so it may echo sentinels. The
         # RESTORED form is what retrieval and the user must see; a sentinel the
@@ -142,14 +145,16 @@ def rewrite_phase(
         if leftover:
             logger.warning("kb turn %s: rewrite had %d unrestorable sentinel(s)",
                            turn.turn_id, len(leftover))
-            return rewrite_mod.Rewrite(
+            result = rewrite_mod.Rewrite(
                 question=turn.clean_question, outcome=rewrite_mod.OUTCOME_INVALID,
-                detail=(REASON_REWRITE_SENTINEL,),
-            )
+                detail=(REASON_REWRITE_SENTINEL,))
+            conversation_state.record_rewrite(turn, result)
+            return result
         formulations_mod.adopt(turn, restored)
         logger.info("kb turn %s: rewrote follow-up (%s)", turn.turn_id, result.outcome)
     elif result.outcome != rewrite_mod.OUTCOME_SKIPPED:
         logger.info("kb turn %s: rewrite %s", turn.turn_id, result.outcome)
+    conversation_state.record_rewrite(turn, result)
     return result
 
 

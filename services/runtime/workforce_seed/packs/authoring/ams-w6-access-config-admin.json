@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
     "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack.",
     "SR-10.1 1.21.0 (spec mcp-aegis-jira-confluence R-25, #1994): an account synced from LDAP exists on Confluence before its first login (s02f found) but Confluence user search does not find it, so AMS cannot grant it. s02h_confluence_find_user (aegis confluence_find_user, CQL type=user, read on the owner's connection like s02f/s02g) runs when space_key is set; every Confluence account test is now (s02f found AND s02h size). size 0 ⇒ the Confluence part is left out with its own reason + recheck; Jira is untouched. The Tailieu read moves from s02h to s02i (generator order: SR-10.1#2 tools). Pack hand-edited to match the generator (template workbook not available).",
@@ -18,6 +19,7 @@
   ],
   "pack": {
     "_comment": [
+      "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
       "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
       "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "1.0.0 = SR-09.1 only (unchanged, byte-identical in 1.1.0). 1.1.0 (factory Stage 3) adds INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 — every system step maps since Wave L (library-epayment/uservices/dsms/doc-library/outside/mrp, jira-confluence 1.3.0).",
@@ -66,7 +68,8 @@
       "#2672 tiếp (2026-12-03, AMS anh Khải, TADS-68161): wf_ams_sr_05_1 1.9.2 — requester chỉ ghi địa chỉ 2 cấp nên cột «Địa chỉ» / «Địa chỉ viết tắt» của bảng KSNH vào regulatedAddress / regulatedShortAddress (trước: address / shortAddress); địa chỉ 3 cấp (address, shortAddress, province, district, ward) AMS nhập trên phiếu. Phiếu xếp nhóm «Địa chỉ cũ (3 cấp)» (+ Vùng) rồi nhóm «Địa chỉ mới (2 cấp)» (Tỉnh phân cấp, địa chỉ / tỉnh / phường hành chính), thêm ô Địa chỉ hành chính mới viết tắt (regulated_short_address).",
       "#2672 tiếp (2026-12-04, owner 75981 + AMS anh Khải, ảnh form Shop trên DSMS): wf_ams_sr_05_1 1.9.3 — nhãn ô trên phiếu duyệt và trong tóm tắt «Còn thiếu» = đúng nhãn của form DSMS kèm tên trường, vd «Phạm vi cửa hàng (shopScope)». Ô chọn hiện tên của mã đề xuất (nền tảng: merge_suggested lấy tên nguồn cho đề xuất chỉ có mã).",
       "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội).",
-      "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct."
+      "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct.",
+      "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -290,7 +293,15 @@
           }
         ]
       }
-    ]
+    ],
+    "tenant_params": {
+      "fptshop": {
+        "ams_projects": "FADS"
+      },
+      "long_chau": {
+        "ams_projects": "TADS, VADS, LADS, ADS247"
+      }
+    }
   },
   "workflows": {
     "wf_ams_inc_17_1": {
@@ -2180,7 +2191,7 @@
             "shop_id": "${item.rb_id}"
           }
         },
-        "s07b_evidence_rows": {
+        "s07e_geo_in": {
           "inputs": {
             "rows": [
               {
@@ -2193,12 +2204,135 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "rbl",
+                "expr": "[(col['rbs'][i] if i < len(col['rbs'] or []) else {}) or {} for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "geo",
+                "expr": "[{'i': i, 'monitor_email': cell_text(map_value('monitor_email', x, None)), 'district': (cell_text(map_value('district', col['rbl'][i], '')) if x['written'] == 1 else ''), 'regulatedProvince': (cell_text(map_value('regulatedProvince', col['rbl'][i], '')) if x['written'] == 1 else '')} for i, x in enumerate(col['recs'])]"
+              }
+            ]
+          }
+        },
+        "s07f_find_wards": {
+          "guard": "item.district != ''",
+          "for_each": {
+            "over": "${s07e_geo_in.rows_derived.0.geo}",
+            "as": "item",
+            "max_items": 200,
+            "on_item_error": "continue",
+            "actor_from": "${item.monitor_email}"
+          },
+          "params": {
+            "tenant_name": "${s01c_lookup.rows_derived.0.opt_tenant}",
+            "template_code": "${s01c_lookup.rows_derived.0.opt_tpl_ward}",
+            "district": "${item.district}"
+          }
+        },
+        "s07g_find_regulated_wards": {
+          "guard": "item.regulatedProvince != ''",
+          "for_each": {
+            "over": "${s07e_geo_in.rows_derived.0.geo}",
+            "as": "item",
+            "max_items": 200,
+            "on_item_error": "continue",
+            "actor_from": "${item.monitor_email}"
+          },
+          "params": {
+            "tenant_name": "${s01c_lookup.rows_derived.0.opt_tenant}",
+            "template_code": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_ward}",
+            "regulated_province": "${item.regulatedProvince}"
+          }
+        },
+        "s07b_evidence_rows": {
+          "inputs": {
+            "rows": [
+              {
+                "recs": "${s06e_result.rows_derived.records}",
+                "rbs": "${s07a_get_dsms_shop.items?}",
+                "wards": "${s07f_find_wards.items?}",
+                "rwards": "${s07g_find_regulated_wards.items?}",
+                "areas": "${s01d_get_dsms_master_data.items.0.items?}",
+                "types": "${s01d_get_dsms_master_data.items.1.items?}",
+                "legals": "${s01d_get_dsms_master_data.items.2.items?}",
+                "t_bill": "${table.dsms_name_on_bill}",
+                "t_scope": "${table.dsms_shop_scope}",
+                "t_rins": "${table.dsms_region_insurance}",
+                "t_ho": "${table.dsms_warehouse_ho}",
+                "t_hov": "${table.dsms_warehouse_ho_vaccine}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
                 "as": "n_written",
                 "expr": "len([x for x in col['recs'] if x['written'] == 1])"
               },
               {
+                "as": "m_type",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in (col['types'] or [])])"
+              },
+              {
+                "as": "m_legal",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in (col['legals'] or [])])"
+              },
+              {
+                "as": "m_area",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in (col['areas'] or [])])"
+              },
+              {
+                "as": "m_region",
+                "expr": "dict([[cell_text(map_value('code', map_value('region', t, None) or {}, '')), cell_text(map_value('name', map_value('region', t, None) or {}, ''))] for t in (col['areas'] or [])])"
+              },
+              {
+                "as": "m_bill",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in (col['t_bill'] or [])])"
+              },
+              {
+                "as": "m_scope",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in (col['t_scope'] or [])])"
+              },
+              {
+                "as": "m_rins",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in (col['t_rins'] or [])])"
+              },
+              {
+                "as": "m_ho",
+                "expr": "dict([[cell_text(map_value('code', t, '')), cell_text(map_value('name', t, ''))] for t in ((col['t_ho'] or []) + (col['t_hov'] or []))])"
+              },
+              {
+                "as": "rbl",
+                "expr": "[(col['rbs'][i] if i < len(col['rbs'] or []) else {}) or {} for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "wl",
+                "expr": "[map_value('items', (col['wards'][i] if i < len(col['wards'] or []) else {}) or {}, None) or [] for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "rwl",
+                "expr": "[map_value('items', (col['rwards'][i] if i < len(col['rwards'] or []) else {}) or {}, None) or [] for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "ward_hits",
+                "expr": "[([y for y in col['wl'][i] if cell_text(map_value('code', y, '')) == cell_text(map_value('ward', col['rbl'][i], ''))] or [{}])[0] for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "rward_hits",
+                "expr": "[([y for y in col['rwl'][i] if cell_text(map_value('code', y, '')) == cell_text(map_value('regulatedWard', col['rbl'][i], ''))] or [{}])[0] for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "rprov_hits",
+                "expr": "[([y for y in col['rwl'][i] if cell_text(map_value('code', map_value('regulatedProvince', y, None) or {}, '')) == cell_text(map_value('regulatedProvince', col['rbl'][i], ''))] or [{}])[0] for i, x in enumerate(col['recs'])]"
+              },
+              {
+                "as": "names",
+                "expr": "[{'w': cell_text(map_value('name', col['ward_hits'][i], '')), 'd': cell_text(map_value('name', map_value('district', col['ward_hits'][i], None) or {}, '')), 'p': cell_text(map_value('name', map_value('province', col['ward_hits'][i], None) or {}, '')), 'rw': cell_text(map_value('name', col['rward_hits'][i], '')), 'rp': cell_text(map_value('name', map_value('regulatedProvince', col['rprov_hits'][i], None) or {}, ''))} for i, x in enumerate(col['recs'])]"
+              },
+              {
                 "as": "evidence_all",
-                "expr": "[{'item': l, 'value': v} for i, x in enumerate(col['recs']) if x['written'] == 1 for r in [(col['rbs'][i] if i < len(col['rbs'] or []) else {}) or {}] for l, v in ([['Shop ' + cell_text(map_value('shop_code', x, None)), '']] if col['n_written'] > 1 else []) + [['Mã shop', cell_text(map_value('code', r, ''))], ['Tên', cell_text(map_value('name', r, ''))], ['Trạng thái', 'Đang hoạt động' if cell_text(map_value('status', r, '')) == 'True' else ('Ngừng hoạt động' if cell_text(map_value('status', r, '')) == 'False' else '')], ['Loại cửa hàng', join_text(map_value('shopType', r, []) or [], ', ')], ['Pháp nhân', cell_text(map_value('legalEntity', r, ''))], ['Vùng', cell_text(map_value('region', r, ''))], ['Khu vực', cell_text(map_value('area', r, ''))], ['Tỉnh', cell_text(map_value('province', r, ''))], ['Quận / huyện', cell_text(map_value('district', r, ''))], ['Phường / xã', cell_text(map_value('ward', r, ''))], ['Địa chỉ', cell_text(map_value('address', r, ''))], ['Tên in bill', cell_text(map_value('nameOnBill', r, ''))], ['Phạm vi shop', cell_text(map_value('shopScope', r, ''))], ['Vùng BH', cell_text(map_value('regionInsurance', r, ''))], ['Kho tổng', cell_text(map_value('wareHouseHO', r, ''))], ['Kho tổng MRP', cell_text(map_value('wareHouseHOMRP', r, ''))]] + ([['Kho tổng Vaccine', cell_text(map_value('wareHouseHOVaccine', r, ''))]] if cell_text(map_value('wareHouseHOVaccine', r, '')) != '' else []) + [['Tên viết tắt', cell_text(map_value('shortName', r, ''))], ['Địa chỉ viết tắt', cell_text(map_value('shortAddress', r, ''))], ['Bản ghi kho (mã shop)', first_text([cell_text(map_value('wh_new_code', x, None)), cell_text(map_value('wh_code', x, None))])], ['Mã kết nối kho', first_text([cell_text(map_value('wh_new_name', x, None)), cell_text(map_value('wh_name', x, None))])], ['Kho con', '010, 020, 030, 040, 050, 060, 073, 077, 090' if cell_text(map_value('wh_new_id', x, None)) != '' else 'đã có từ trước, không tạo lại'], ['Kết quả', map_value('shop_text', x, None) + '. ' + map_value('wh_text', x, None) + '.']]]"
+                "expr": "[{'item': l, 'value': (c if (nm == '' or nm == c or c == '') else nm + ' (' + c + ')')} for i, x in enumerate(col['recs']) if x['written'] == 1 for r in [col['rbl'][i]] for g in [col['names'][i]] for l, c, nm in ([['Shop ' + cell_text(map_value('shop_code', x, None)), '', '']] if col['n_written'] > 1 else []) + [['Mã shop', cell_text(map_value('code', r, '')), ''], ['Tên', cell_text(map_value('name', r, '')), ''], ['Trạng thái', 'Đang hoạt động' if cell_text(map_value('status', r, '')) == 'True' else ('Ngừng hoạt động' if cell_text(map_value('status', r, '')) == 'False' else ''), ''], ['Loại cửa hàng', join_text([(map_value(cell_text(t), col['m_type'], '') + ' (' + cell_text(t) + ')') if map_value(cell_text(t), col['m_type'], '') not in ['', cell_text(t)] else cell_text(t) for t in (map_value('shopType', r, []) or [])], ', '), ''], ['Pháp nhân', cell_text(map_value('legalEntity', r, '')), cell_text(map_value(cell_text(map_value('legalEntity', r, '')), col['m_legal'], ''))], ['Vùng', cell_text(map_value('region', r, '')), cell_text(map_value(cell_text(map_value('region', r, '')), col['m_region'], ''))], ['Khu vực', cell_text(map_value('area', r, '')), cell_text(map_value(cell_text(map_value('area', r, '')), col['m_area'], ''))], ['Tỉnh', cell_text(map_value('province', r, '')), g['p']], ['Quận / huyện', cell_text(map_value('district', r, '')), g['d']], ['Phường / xã', cell_text(map_value('ward', r, '')), g['w']], ['Địa chỉ', cell_text(map_value('address', r, '')), ''], ['Tên in bill', cell_text(map_value('nameOnBill', r, '')), cell_text(map_value(cell_text(map_value('nameOnBill', r, '')), col['m_bill'], ''))], ['Phạm vi shop', cell_text(map_value('shopScope', r, '')), cell_text(map_value(cell_text(map_value('shopScope', r, '')), col['m_scope'], ''))], ['Vùng BH', cell_text(map_value('regionInsurance', r, '')), cell_text(map_value(cell_text(map_value('regionInsurance', r, '')), col['m_rins'], ''))], ['Kho tổng', cell_text(map_value('wareHouseHO', r, '')), cell_text(map_value(cell_text(map_value('wareHouseHO', r, '')), col['m_ho'], ''))], ['Kho tổng MRP', cell_text(map_value('wareHouseHOMRP', r, '')), cell_text(map_value(cell_text(map_value('wareHouseHOMRP', r, '')), col['m_ho'], ''))]] + ([['Kho tổng Vaccine', cell_text(map_value('wareHouseHOVaccine', r, '')), cell_text(map_value(cell_text(map_value('wareHouseHOVaccine', r, '')), col['m_ho'], ''))]] if cell_text(map_value('wareHouseHOVaccine', r, '')) != '' else []) + [['Tên viết tắt', cell_text(map_value('shortName', r, '')), ''], ['Địa chỉ viết tắt', cell_text(map_value('shortAddress', r, '')), ''], ['Tỉnh/Thành hành chính', cell_text(map_value('regulatedProvince', r, '')), g['rp']], ['Phường/xã hành chính', cell_text(map_value('regulatedWard', r, '')), g['rw']], ['Địa chỉ hành chính', cell_text(map_value('regulatedAddress', r, '')), ''], ['Bản ghi kho (mã shop)', first_text([cell_text(map_value('wh_new_code', x, None)), cell_text(map_value('wh_code', x, None))]), ''], ['Mã kết nối kho', first_text([cell_text(map_value('wh_new_name', x, None)), cell_text(map_value('wh_name', x, None))]), ''], ['Kho con', '010, 020, 030, 040, 050, 060, 073, 077, 090' if cell_text(map_value('wh_new_id', x, None)) != '' else 'đã có từ trước, không tạo lại', ''], ['Kết quả', map_value('shop_text', x, None) + '. ' + map_value('wh_text', x, None) + '.', '']]]"
               },
               {
                 "as": "codes_text",
@@ -2272,7 +2406,8 @@
                 "recs": "${s06e_result.rows_derived.records}",
                 "rbs": "${s07a_get_dsms_shop.items?}",
                 "evidence_ref_raw": "${s07c_evidence.report.ref?}",
-                "evidence_filename_raw": "sr-05-1-${issue_key}-${run_id}.png"
+                "evidence_filename_raw": "sr-05-1-${issue_key}-${run_id}.png",
+                "reporter_name": "${s01a_jira_get_issue.reporter_name?}"
               }
             ]
           },
@@ -2281,7 +2416,7 @@
             "derivations": [
               {
                 "as": "shops_list",
-                "expr": "[{'code': map_value('shop_code', x, None), 'state': map_value('shop_state', x, None), 'shop_text': map_value('shop_text', x, None), 'wh_text': map_value('wh_text', x, None), 'shop_reason': map_value('shop_reason', x, None), 'wh_reason': map_value('wh_reason', x, None), 'rb': cell_text(map_value('code', (col['rbs'][i] if i < len(col['rbs'] or []) else {}) or {}, ''))} for i, x in enumerate(col['recs'])]"
+                "expr": "[{'code': map_value('shop_code', x, None), 'state': map_value('shop_state', x, None), 'shop_text': map_value('shop_text', x, None), 'wh_text': map_value('wh_text', x, None), 'shop_reason': map_value('shop_reason', x, None), 'wh_reason': map_value('wh_reason', x, None), 'connector': map_value('connector_code', x, None), 'wh_state': map_value('wh_state', x, None), 'rb': cell_text(map_value('code', (col['rbs'][i] if i < len(col['rbs'] or []) else {}) or {}, ''))} for i, x in enumerate(col['recs'])]"
               },
               {
                 "as": "multi",
@@ -2368,6 +2503,26 @@
                 "expr": "col['ticket_note_1'] if col['multi'] == 0 else col['ticket_note_n']"
               },
               {
+                "as": "reporter_tag",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+              },
+              {
+                "as": "done_lines",
+                "expr": "[(('Em đã hỗ trợ tạo shop mới ' + cell_text(x['code']) + ((' và kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn')) if x['state'] == 'created' else ('Shop ' + cell_text(x['code']) + ' đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu' + ((' và tạo kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn'))) if (x['state'] in ['created', 'updated'] and x['wh_state'] in ['created', 'exists'] and x['rb'] == x['code']) else '' for x in col['shops_list']]"
+              },
+              {
+                "as": "all_done",
+                "expr": "True if len(col['shops_list']) > 0 and len([l for l in col['done_lines'] if l != '']) == len(col['shops_list']) else False"
+              },
+              {
+                "as": "done_text",
+                "expr": "(join_text([l + '.' for l in col['done_lines']], '\\n') + '\\nNhờ ' + col['reporter_tag'] + ' check lại giúp em nhé') if col['all_done'] else ''"
+              },
+              {
+                "as": "to_testing",
+                "expr": "True if col['all_done'] else False"
+              },
+              {
                 "as": "evidence_ref",
                 "expr": "cell_text(evidence_ref_raw)"
               },
@@ -2408,7 +2563,10 @@
               "reply_cause": "${s07d_ticket_text.rows_derived.0.reply_cause}",
               "ticket_note": "${s07d_ticket_text.rows_derived.0.ticket_note}",
               "evidence_ref": "${s07d_ticket_text.rows_derived.0.evidence_ref}",
-              "evidence_filename": "${s07d_ticket_text.rows_derived.0.evidence_filename}"
+              "evidence_filename": "${s07d_ticket_text.rows_derived.0.evidence_filename}",
+              "reply_text": "${s07d_ticket_text.rows_derived.0.done_text}",
+              "reply_only": "${s07d_ticket_text.rows_derived.0.to_testing}",
+              "reply_to_testing": "${s07d_ticket_text.rows_derived.0.to_testing}"
             }
           }
         },
@@ -2490,103 +2648,13 @@
           }
         }
       },
-      "version": "1.9.5",
+      "version": "1.9.6",
       "tenants": [
         "long_chau"
       ]
     },
     "wf_ams_sr_09_1": {
-      "data_classes": [
-        "user_account",
-        "access_rights"
-      ],
-      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "max_length": 128,
-          "name": "username"
-        },
-        {
-          "advanced": false,
-          "label": "Vai trò IAM cần cấp",
-          "max_length": 128,
-          "name": "role"
-        },
-        {
-          "advanced": false,
-          "label": "Phạm vi cấp quyền",
-          "max_length": 256,
-          "name": "scope",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "phân quyền IAM cho user mới",
-          "cấp role trên IAM cho nhân viên",
-          "xin thêm permission IAM cho tài khoản của em",
-          "user cần được cấp quyền trên hệ thống IAM",
-          "nhờ AMS add role IAM giúp em",
-          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
-          "cập nhật role và permission trên IAM cho user",
-          "mở quyền IAM cho bạn mới vào team",
-          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
-          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
-        ],
-        "negative_examples": [
-          "phân quyền Confluence space cho user mới",
-          "cấp quyền project Jira cho nhân viên mới",
-          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
-          "ePayment không tìm thấy manager phê duyệt",
-          "xuất data chuỗi ICT theo template excel"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_get_user_permissions": {
-          "params": {
-            "username": "${username}"
-          }
-        },
-        "s02_approval": {
-          "approver_role": "ams.approver"
-        },
-        "s03_human_task": {
-          "approver_role": "platform.admin",
-          "degrade_when_skipped": {
-            "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
-          },
-          "guard": "True"
-        },
-        "s04_grant_permission": {
-          "params": {
-            "role": "${role}",
-            "scope": "${scope}",
-            "username": "${username}"
-          }
-        },
-        "s05a_jira_add_comment": {
-          "params": {
-            "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s05b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.1.7"
+      "deploy": false
     },
     "wf_ams_sr_10_1": {
       "status": "published",
@@ -4521,5 +4589,9 @@
         }
       }
     }
-  }
+  },
+  "include_workflows": [
+    "wf_ams_sr_09_1",
+    "wf_ams_sr_09_1_remind"
+  ]
 }

@@ -70,8 +70,8 @@ def test_sr131_rows_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert table["version"] == "1.40.1"
-    assert wf["version"] == "1.104.3" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.104.3"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert table["version"] == "1.41.0"
+    assert wf["version"] == "1.109.2" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.109.2"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])
@@ -201,3 +201,57 @@ def test_sr131_otp_source_ticket_beats_sr041_complaint():
            else r for r in rules]
     uc, sc = _score(TITLE_SRC + " " + DESC_SRC, old)
     assert uc == "" and sc["SR-13.1"] == sc["SR-04.1"] == 1.25
+
+
+# ------------------------------------------------------------------------------------------ #2762 (OQ-I, 2026-12-08)
+NOTI_TICKETS = [
+    "[AI TEST] KH không nhận được noti trên app Long Châu sau khi đặt đơn",
+    "Khách báo không nhận được thông báo đẩy khi đơn đổi trạng thái",
+    "App không bắn notification cho KH 090****139",
+    "KH không thấy push thông báo về máy",
+    "kh khong nhan duoc thong bao tren app",              # typed without accents (folded match)
+    "Khách không nhận push từ app Long Châu",
+]
+NOT_NOTI_TICKETS = [
+    "Nhờ kiểm tra push đơn lên OMS bị lỗi cho shop 80000",   # «push đơn» is another job
+    "Đã push lại đơn nhưng chưa lên hệ thống",
+    "Khách nhận thông báo lỗi khi đặt hàng",                 # a plain «thông báo» is not a push
+    "Cần notify cho khách khi đơn xong",                      # not the word «noti» / «notification»
+]
+
+
+def _noti_row(rows: list[dict]) -> list[dict]:
+    return [r for r in rows if r["use_case"] == "SR-13.1" and any("noti" in p for p in r["all_of"])]
+
+
+def test_the_noti_row_is_one_weight_1_row_with_bounded_regexes():
+    table = next(t for t in _pack()["tables"] if t["name"] == "ams_use_case_keywords")
+    assert table["version"] == "1.41.0" and table_problems(table) == []
+    rows = _noti_row(table["rows"])
+    assert len(rows) == 1 and rows[0]["weight"] == 1 and rows[0]["project"] == "" and rows[0]["none_of"] == []
+    for pat in rows[0]["all_of"]:
+        re.compile(pat)
+        re.compile(_fold_pattern(pat))
+        assert len(_fold_pattern(pat)) <= 200
+
+
+@pytest.mark.parametrize("text", NOTI_TICKETS)
+def test_a_noti_only_ticket_routes_to_sr131(text):
+    """Red when the row is dropped: no SR-13.1 score at all (the words SMS / ZNS / OTP are absent).
+    Ticket chỉ nói noti tự vào SR-13.1."""
+    uc, sc = _score(text, _table(_pack(), "ams_use_case_keywords"))
+    assert uc == "SR-13.1", (text, uc, sc)
+
+
+@pytest.mark.parametrize("text", NOT_NOTI_TICKETS)
+def test_push_orders_and_plain_notices_do_not_route_to_sr131(text):
+    _, sc = _score(text, _table(_pack(), "ams_use_case_keywords"))
+    assert "SR-13.1" not in sc, (text, sc)
+
+
+def test_without_the_noti_row_a_noti_ticket_is_not_sr131():
+    rules = _table(_pack(), "ams_use_case_keywords")
+    old = [r for r in rules if r not in _noti_row(rules)]
+    assert len(old) == len(rules) - 1
+    uc, _ = _score(NOTI_TICKETS[0], old)
+    assert uc != "SR-13.1"

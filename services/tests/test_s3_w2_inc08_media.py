@@ -188,23 +188,26 @@ def test_the_entry_guard_skips_the_lookup_and_the_reason_is_said_once():
 
 
 def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
-    """INC-11.1: the media rule, the Monitor and the ticket code are ONE ``go`` flag with ONE
-    ``stop_reason`` (image/clip first, AD-12) computed at ``s00b``; the read is a for_each over
+    """INC-11.1: the media rule and the Monitor are ONE ``go`` flag with ONE ``stop_reason`` (image/clip first,
+    AD-12) computed at ``s00b`` (#2848: the ticket code is no longer a stop); the read is a for_each over
     the ``lookup`` it leaves empty when ``go`` is 0, and the fold says the reason once."""
     steps = {s["id"]: s for s in next(w for w in _pack()["workflows"]
                                       if w["id"] == INC11)["definition"]["steps"]}
     facts = f"{INC11_CHECK}.rows_derived.0"
     assert steps[INC11_CHECK]["depends_on"] == [READ] and steps[READ]["depends_on"] == []
     derived = {d["as"]: d["expr"] for d in steps[INC11_CHECK]["params"]["derivations"]}
-    assert derived["go"] == ("1 if col['has_media'] and col['has_monitor'] == 1 and "
-                             "col['has_ticket_code'] == 1 else 0")
-    assert derived["lookup"].endswith("if col['go'] == 1 else []")
+    assert derived["go"] == "1 if col['has_media'] and col['has_monitor'] == 1 else 0"
+    assert derived["lookup"].endswith("if col['go'] == 1 and col['has_ticket_code'] == 1 else []")  # by ticket
+    assert derived["lookup_code"].endswith("if col['go'] == 1 and col['has_ticket_code'] == 0 else []")  # by code (#2848)
     # the image/clip reason is the FIRST branch of the one sentence (AD-12)
     assert derived["stop_reason"].index("not col['has_media']") < derived["stop_reason"].index(
-        "col['has_monitor'] == 0")
+        "Ticket chưa có Monitor")  # #2848: the Monitor is the last branch (no ticket-code branch any more)
+    assert "mã phiếu khám" not in derived["stop_reason"]
     # #2700: the RSA lookup follows the image gate, which passes the lookup through (or empties it)
     assert steps[INC11_ORDER]["for_each"]["over"] == "${s00d_image_gate.rows_derived.0.lookup}"
-    assert steps[INC11_FOLD]["guard"] == f"{facts}.go == 1 and {INC11_ORDER}.items.0.orderCode"
+    by_code = "s01a2_get_vaccine_order_by_code"
+    assert steps[INC11_FOLD]["guard"] == (
+        f"{facts}.go == 1 and ({INC11_ORDER}.items.0.orderCode or {by_code}.items.0.orderCode)")
     cases = steps[INC11_FOLD]["degrade_when_skipped"]["cases"]
     assert cases[0] == {"when": f"{facts}.go != 1", "reason": "${" + facts + ".stop_reason}"}
     assert steps[INC11_ORDER]["for_each"]["on_item_error"] == "continue"
@@ -212,9 +215,11 @@ def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
     gate = "s00d_image_gate.rows_derived.0"
     assert [c["when"] for c in cases[1:]] == [
         f"{gate}.verdict == 'clear'",
-        f"{facts}.go == 1 and {INC11_ORDER}.failed > 0",
-        f"{facts}.go == 1 and not {INC11_ORDER}.items.0.orderCode and not {INC11_ORDER}.failed"
-        f" and {gate}.verdict != 'clear'",
+        f"{facts}.go == 1 and ({INC11_ORDER}.failed > 0 or {by_code}.failed > 0)",
+        f"{facts}.go == 1 and {facts}.has_ticket_code == 1 and not {INC11_ORDER}.items.0.orderCode"
+        f" and not {INC11_ORDER}.failed and {gate}.verdict != 'clear'",
+        f"{facts}.go == 1 and {facts}.has_ticket_code == 0 and not {by_code}.items.0.orderCode"
+        f" and not {by_code}.failed and {gate}.verdict != 'clear'",
     ]
     assert "degrade_when_skipped" not in steps[INC11_ORDER]  # an empty for_each is a success
 

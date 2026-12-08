@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.3.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -229,7 +229,7 @@ def test_the_w1_gate_rows_are_image_lcv_tcqg_and_shop_four_separate_rows():
     rows = {r["field"]: r for r in _rules()}
     assert list(rows) == ["image", "lcv_code", "tcqg_code", "shop_code"]
     assert rows["image"]["source"] == "image_attachment"
-    assert rows["lcv_code"]["pattern"] == "(?<![a-z0-9])(?:lp|lcv)\\d{7,18}(?!\\d)"  # #2806: LCV = mã LC Vaccine
+    assert rows["lcv_code"]["pattern"] == "(?<![a-z0-9])(?:lp|lcv)\\d+"  # #2806: LCV = mã LC Vaccine
     assert rows["tcqg_code"]["pattern"] == "(?<!\\d)\\d{15}(?!\\d)"  # digit-boundaried TCQG, no alternation
 def _s00b_row(text: str, rules: list[dict] | None = None, **kw) -> dict:
     lit = _literal_row("s00b_ticket_facts")
@@ -258,9 +258,9 @@ def test_s00b_reads_the_codes_with_the_pattern_of_the_gate_and_not_with_a_copy()
     ("only_a_tcqg_code", f"||*Mô tả*|Giám hộ không hiện đúng, mã tiêm chủng {T2}|", [], [T2], ""),
     ("16_digits_are_not_a_tcqg_code", "||*Mô tả*|mã 7900000000000011|", [], [], ""),
     ("no_code", "||*Mô tả*|nhờ kiểm tra thông tin khách|", [], [], ""),
-    # #2806 (VADS-35223): «LCV<số>» = mã LC Vaccine ⇒ looked up as «LP<số>», the same code counts once
-    ("lcv_prefix_is_read_as_lp", f"||*Mô tả*|Gỡ {T1} ra khỏi LCV004675385|", ["lp004675385"], [T1], "LP004675385"),
-    ("lcv_and_lp_same_digits_count_once", f"||*Mô tả*|LCV004675385 hay LP004675385, mã {T1}|", ["lp004675385"], [T1], "LP004675385"),
+    # #2824 (VADS-35232): RSA stores the LC Vaccine code as «LCV<số>» (LCV675385) ⇒ it is looked up exactly as written
+    ("lcv_code_is_looked_up_as_written", f"||*Mô tả*|Gỡ {T1} ra khỏi LCV675385|", ["lcv675385"], [T1], "LCV675385"),
+    ("lcv_and_lp_are_two_codes", f"||*Mô tả*|LCV675385 hay LP2048179, mã {T1}|", ["lcv675385", "lp2048179"], [T1], "LCV675385"),
 ])
 def test_s00b_takes_every_code_on_the_ticket_and_the_lcv_to_look_up_prefers_the_one_of_the_description(name, text, lcv, tcqg, lcv_id):
     got = _derive("s00b_ticket_facts", _s00b_row(text))
@@ -375,9 +375,9 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_team_the_image_and
     assert (out["pl"], out["assignee_team"], out["reply_only"]) == ("Vaccine", "rsa_vaccine", False)
     assert out["evidence_files"] == [{"ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png",
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
-    assert "chuyển cho đội dự án" in out["reply_cause"] and "khớp" in out["reply_result"] and out["reply_text"] == ""
-    assert out["reply_result"] == "Mã LCV và mã TCQG trên ticket khớp với hồ sơ khách tiêm chủng trên hệ thống."  # #2734: a result sentence
-    assert out["reply_cause"] == "Thông tin trên ticket đúng, yêu cầu đã được chuyển cho đội dự án Vaccine xử lý."  # #2734: a reason
+    # #2824 (AMS anh Minh 08/12): the ticket goes to the project ⇒ no requester reply, one line for the SM, no LLM summary
+    assert (out["reply_result"], out["reply_cause"], out["reply_text"]) == ("", "", "")
+    assert out["team_comment"] == "Dear Anh/Chị SM, nhờ anh/chị hỗ trợ cập nhật giúp em." and out["skip_narrative"] is True
     assert "Bước 4" in out["ticket_note"] and "Yêu cầu theo ticket" in out["ticket_note"]
     assert "(mã trên ticket)" not in out["ticket_note"] and LCV not in out["ticket_note"] and T1 not in out["ticket_note"]
     no_image = _s02d("matched", evidence_ref="")
@@ -420,9 +420,10 @@ def test_the_ticket_note_masks_the_lcv_with_the_pattern_of_the_gate_row_7_to_18_
 def test_mismatch_says_which_kind_does_not_match_and_asks_to_check_and_update_with_the_image(verdict, kinds, what):
     out = _s02d(verdict, bad_kinds=kinds)
     assert (out["pl"], out["assignee_team"], out["reply_only"], out["ticket_note"]) == ("", "", True, "")
-    assert what in out["reply_result"] and what in out["reply_text"] and "không khớp" in out["reply_text"]
-    assert "kiểm tra lại" in out["reply_text"] and "cập nhật" in out["reply_text"]
-    assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_greeting"] == "Dear anh/chị [~sangpt19],"
+    # #2824 (AMS anh Minh 08/12): only «không khớp», no system value shown to the requester
+    assert out["reply_text"] == f"Dear anh/chị [~sangpt19], {what} trên ticket không khớp với hệ thống. Nhờ anh/chị kiểm tra lại giúp em."
+    assert what in out["reply_result"] and out["reply_greeting"] == "Dear anh/chị [~sangpt19],"
+    assert (out["team_comment"], out["skip_narrative"]) == ("", False)
     assert len(out["evidence_files"]) == 1
     anonymous = _s02d(verdict, bad_kinds=kinds, reporter_name="")  # no reporter name ⇒ no «[~…]» mention
     assert anonymous["reply_greeting"] == "Dear anh/chị,"
@@ -431,8 +432,9 @@ def test_mismatch_says_which_kind_does_not_match_and_asks_to_check_and_update_wi
 def test_no_customer_replies_that_no_customer_has_the_code_and_asks_to_check_without_an_image():
     out = _s02d("no_customer", evidence_ref="")
     assert (out["pl"], out["reply_only"], out["evidence_files"]) == ("", True, [])
-    assert "không tìm thấy khách hàng" in out["reply_text"] and "kiểm tra lại mã khách hàng" in out["reply_text"]
-    assert out["reply_result"] and out["reply_cause"]
+    # #2824 (AMS anh Minh 08/12)
+    assert out["reply_text"] == "Dear anh/chị [~sangpt19], hệ thống check mã này không tồn tại, nhờ anh/chị kiểm tra lại giúp."
+    assert out["reply_result"] and out["reply_cause"] and out["team_comment"] == ""
 
 
 @pytest.mark.parametrize("verdict", STOPS)
@@ -506,7 +508,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.1.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.3.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 

@@ -530,7 +530,7 @@ def _turn(question, conn=None):
         tenant_id="long_chau", user_sub="nv.r15", turn_id="t-r15",
         conversation_id="c-r15",
         intent="policy_question", standalone_question="", search_question=question,
-        clean_question=question, redacted_question=question,
+        clean_question=question, redacted_question=question, redacted_search_question=question,
         elapsed=lambda: 0.01,
     )
 

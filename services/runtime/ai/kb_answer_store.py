@@ -221,17 +221,16 @@ def insert_message(
     clarify_options: Sequence[dict[str, Any]] | None = None,
     next_step: dict[str, Any] | None = None,
     category_id: int | None = None, department_codes: Sequence[str] | None = None,
+    turn_state: dict[str, Any] | None = None,
 ) -> str:
     """Append one message row; returns its id. Commits.
 
-    ``citations`` / ``clarify_options`` / ``next_step`` are stored as JSONB in exactly the
-    shape the SSE ``done`` frame carries, so a re-opened conversation renders the same
-    references, buttons and "đi đâu tiếp" block without a second contract (boundary-shape:
-    ONE shape, two readers; ``next_step`` is TD-0426, assistant rows only).
-    ``standalone_question`` is the R-29 rewrite (NULL when none was needed) — what THIS
-    turn was searched with. ``category_id`` / ``department_codes`` are the R-13 statistics
-    dimensions (:func:`kb_turn_outcome.dimensions`); an empty code list collapses to NULL —
-    ONE representation of "unknown", which ``kb_message_department_codes_chk`` enforces.
+    ``citations`` / ``clarify_options`` / ``next_step`` are JSONB in the exact shape of the
+    SSE ``done`` frame (ONE shape, two readers; ``next_step`` TD-0426, assistant rows only).
+    ``standalone_question`` is the R-29 rewrite (NULL when none was needed). ``category_id``
+    / ``department_codes`` are the R-13 dimensions (:func:`kb_turn_outcome.dimensions`); an
+    empty code list is NULL (``kb_message_department_codes_chk``). ``turn_state`` (D-8,
+    #2817) is read back only by :func:`kb_conversation_state.state_from_rows`; empty ⇒ NULL.
     """
     if role not in ("user", "assistant"):
         raise ValueError(f"kb_message.role phải là 'user' hoặc 'assistant', nhận {role!r}")
@@ -244,8 +243,8 @@ def insert_message(
         cur.execute(
             "INSERT INTO kb_message (id, conversation_id, tenant_id, role, content, "
             "citations, verdict, tier, intent, scope_id, standalone_question, "
-            "clarify_options, next_step, category_id, department_codes) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "clarify_options, next_step, category_id, department_codes, turn_state) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (message_id, conversation_id, tenant_id, role, content,
              json.dumps(list(citations or []), ensure_ascii=False, default=str),
              verdict, tier, intent, int(scope_id) if scope_id else None,
@@ -253,7 +252,8 @@ def insert_message(
              json.dumps(list(clarify_options), ensure_ascii=False, default=str)
              if clarify_options else None,
              json.dumps(next_step, ensure_ascii=False, default=str) if next_step else None,
-             int(category_id) if category_id else None, list(department_codes or ()) or None),
+             int(category_id) if category_id else None, list(department_codes or ()) or None,
+             json.dumps(turn_state, ensure_ascii=False, default=str) if turn_state else None),
         )
     conn.commit()
     return message_id

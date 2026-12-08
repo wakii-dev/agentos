@@ -5,8 +5,8 @@
 
 Reads ``scores.json`` (written by :mod:`.kb_golden_score`) and renders
 ``report.html`` into the run directory: headline KPIs, the verdict confusion
-matrix, per-kind and per-category tables, and the worst 50 turns with question /
-reference / reply side by side.
+matrix, the per-chain section of the multi-turn context golden (R-16), per-kind and
+per-category tables, and the worst 50 turns with question / reference / reply.
 
 One file, no external dependency, no build step — it is opened straight from the
 run directory (often over a plain file:// path), so a CDN stylesheet or a
@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .kb_golden_chain import chain_compare_rows, chain_html
 from .kb_golden_dialog import THRESHOLDS as DIALOG_THRESHOLDS
 from .kb_golden_report_css import CSS
 from .kb_golden_tiers import cache_tier_card, tier_shares  # noqa: F401 - re-exported
@@ -344,6 +345,7 @@ def render(report: dict[str, Any], *, title: str, run_meta: dict[str, Any] | Non
         f'<h2>Ma trận phán quyết</h2><div class="card">'
         f"{_confusion_table(report.get('confusion') or {})}</div>"
         f"{_dialog_html(report.get('dialog') or {})}"
+        f"{chain_html(report.get('chains') or {}, _fmt)}"
         f'<h2>Theo loại hội thoại</h2><div class="card">{_svg_bars(kind_bars)}</div>'
         f'<div class="card">{_group_table(report.get("by_kind") or {}, first_col="Loại")}'
         f"</div>"
@@ -400,6 +402,8 @@ def render_compare(a: dict[str, Any], b: dict[str, Any], *, name_a: str,
         f'<td class="n">{_fmt((b.get("dialog") or {}).get(key), kind)}</td>'
         f"{_delta_cell((a.get('dialog') or {}).get(key), (b.get('dialog') or {}).get(key), kind, False)}</tr>"
         for key, label, kind in DIALOG_KPIS]
+    chain_rows = chain_compare_rows(a.get("chains") or {}, b.get("chains") or {},
+                                    _fmt, _delta_cell)
     kinds = sorted(set(a.get("by_kind") or {}) | set(b.get("by_kind") or {}))
     kind_rows = []
     for kind_name in kinds:
@@ -417,7 +421,8 @@ def render_compare(a: dict[str, Any], b: dict[str, Any], *, name_a: str,
         f'<h2>Chỉ số tổng</h2><div class="card"><table><thead><tr><th>Chỉ số</th>'
         f'<th class="n">{html.escape(name_a)}</th>'
         f'<th class="n">{html.escape(name_b)}</th>'
-        f'<th class="n">Δ</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+        f'<th class="n">Δ</th></tr></thead><tbody>{"".join(rows)}{chain_rows}</tbody>'
+        f'</table></div>'
         f'<h2>Chất lượng hội thoại</h2>'
         f'<p class="sub">Mọi chỉ số ở đây đếm LỖI — giảm là tốt.</p>'
         f'<div class="card"><table><thead><tr><th>Chỉ số</th>'

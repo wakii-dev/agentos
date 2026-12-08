@@ -109,6 +109,12 @@ export interface KbDone {
    * lời KB. Cùng union `chat_card` mà Cowork vẽ (`ai/chat_card_schema.py`).
    */
   cards: KbChatCard[];
+  /**
+   * #2863: các lượt `kb_calc` đã chứng minh đứng sau khối "Phần tính toán" — chỉ để bộ
+   * chấm golden kiểm lại khối tính; FE KHÔNG đọc. Tuỳ chọn có chủ đích: frame cũ / fixture
+   * không có khoá này (`DONE_DEFAULTS` của BE luôn gửi `[]`).
+   */
+  calc_runs?: unknown[];
 }
 
 // Thẻ chat của Cổng ý định: tách sang `kbCardTypes.ts` (budget 500 LOC, rules §6.2);

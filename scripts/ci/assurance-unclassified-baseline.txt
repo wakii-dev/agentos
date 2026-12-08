@@ -3,20 +3,18 @@
 # Sorted, unique; one repository-relative path per line, or a FAMILY prefix ending in "/".
 # Checked by scripts/ci/tests/test_assurance_manifest.py (new path fails, stale entry fails).
 #
-# FAMILY prefixes (whole directory, so new files inside do not need a row). Each is a tree whose
-# CI gate cannot be an assurance-manifest job today, and inventing one would be silent-wrong:
-#   services/bff/            -> covered by .gitlab-ci.yml `bff-checks`, and
-#   services/edge-gateway/   -> by `rust-checks`; both use their own `rules: changes`
-#                               instead of `extends: .assurance-required`, which
-#                               assurance_ci.validate_ci_realization rejects for manifest jobs.
-#                               Moving them onto the shared template lets them become classes.
-#   apps/cowork/             -> checked by the opt-in job `cowork-tauri-checks` (TD-0423, #423; not a
-#   apps/cowork-extension/      manifest class) + the Jenkins job cowork-release-ci stage 1.
+# FAMILY prefixes (a line ending in "/") cover a whole directory, so new files inside need no row.
+# None are left (#2844): the four former families now have a manifest class each, because an
+# unclassified path makes assurance-bootstrap fail closed and that blocked every prod release
+# touching them (prod-plan needs assurance-bootstrap). Their own gates stay where they were:
+#   services/bff/, services/edge-gateway/ -> class bff_and_edge_gateway; `bff-checks` and
+#       `rust-checks` are not manifest jobs (own rules, not .assurance-required) but prod-plan
+#       lists both in its needs, so a prod release still waits for them.
+#   apps/cowork/, apps/cowork-extension/ -> class desktop_app_cowork; not in any prod chart, checked
+#       by the opt-in job `cowork-tauri-checks` (TD-0423, #423) + Jenkins cowork-release-* stage 1.
 # A family entry is stale once it covers no unclassified tracked path; a per-file row under
 # a family is stale (redundant). Any other new unclassified path still fails.
 .audit/security-skips.log
-apps/cowork-extension/
-apps/cowork/
 images/RAI.png
 perf/k6/f5-login-storm.js
 perf/k6/lib/config.js
@@ -429,5 +427,3 @@ qa-lab/runs/uc1-teams-new-explore-2026-10-01t06-24-29-779z/video.webm
 qa-lab/test-results/.last-run.json
 qa-lab/test-results/uc1-teams-new-explore-team-16c9d-cho-Usecase-1-qua-teams-new/trace.zip
 qa-lab/test-results/uc1-teams-new-explore-team-16c9d-cho-Usecase-1-qua-teams-new/video.webm
-services/bff/
-services/edge-gateway/

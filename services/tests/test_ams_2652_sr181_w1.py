@@ -43,7 +43,7 @@ def _form(shop, mota, so=None, oa=OA19):
 
 
 SAMPLES = {
-    "34844": (f"[58271] Kiểm tra thông tin giám hộ không hiện đúng tên khách",
+    "34844": ("[58271] Kiểm tra thông tin giám hộ không hiện đúng tên khách",
               _form("58271", f"Shop bấm đẩy thông tin của khách lên cổng thành công nhưng thông tin giám hộ không hiện đúng tên khách {T1}")),
     "34855": ("[58075] Đẩy LSTC lên cho khách", _form("58075", f"{LP} - {T1} Nhờ anh chị đẩy LSTC lên cho khách")),
     "34879": (f"[58264] Gỡ mã {T1} trên profile do KH có mã trùng",
@@ -123,7 +123,7 @@ def test_a_tcqg_pattern_is_silent_inside_the_23_digit_so_and_the_19_digit_oa_and
     assert _missing(_check(summary, with_so, attachments=att)) == ["tcqg_code"]
     assert _missing(_check(summary, _form("58075", f"Mã LCV: {LP}", oa=OA19), attachments=att)) == ["tcqg_code"]
     assert _missing(_check(summary, _form("58075", f"Mã LCV: {LP} - {T1}9"), attachments=att)) == ["tcqg_code"]  # 16 digits
-    assert _missing(_check(summary, _form("58075", f"mã LP581841 thiếu số - {T1}"), attachments=att)) == ["lcv_code"]  # 6 digits (#2730)
+    assert _missing(_check(summary, _form("58075", f"mã LP581841 - {T1}"), attachments=att)) == []  # #2824: any digit count is an LCV code
 # ── #2730: mã LCV = LP + 7..18 chữ số (RSA VAC CI dùng 7 số, ticket PROD 18 số) ─────────────────────────────────────────
 LP7 = "LP5842266"  # LP + 7 digits (synthetic, RSA VAC CI shape)
 def _with_lcv(lcv):
@@ -131,14 +131,11 @@ def _with_lcv(lcv):
 def test_a_7_digit_lcv_code_with_tcqg_shop_and_image_passes_the_gate():
     out = _with_lcv(LP7)
     assert out["complete"] == 1 and _missing(out) == [], out["missing_text"]
-@pytest.mark.parametrize("digits", [7, 12, 18])
-def test_lp_with_7_to_18_digits_counts_as_the_lcv_code(digits):
-    assert _missing(_with_lcv("LP" + "5" * digits)) == []
-@pytest.mark.parametrize("lcv", ["LCV004675385", "LCV5842266", "lcv" + "5" * 18])
-def test_lcv_prefix_with_7_to_18_digits_counts_as_the_lcv_code(lcv):  # #2806: LCV = mã LC Vaccine (VADS-35223)
+@pytest.mark.parametrize("lcv", ["LP2048179", "LP5", "LP" + "5" * 18, "LP" + "5" * 25, "LCV675385", "LCV004675385", "lcv1"])
+def test_lp_or_lcv_followed_by_any_number_of_digits_is_the_lcv_code(lcv):  # #2824: no digit-count limit (VADS-35232)
     assert _missing(_with_lcv(lcv)) == []
-@pytest.mark.parametrize("lcv", ["LP584226", "LP" + "5" * 19, "XLP5842266", "1LP5842266", "LCV584226", "XLCV5842266"])
-def test_lp_with_6_or_19_digits_or_a_glued_prefix_is_not_the_lcv_code(lcv):
+@pytest.mark.parametrize("lcv", ["XLP5842266", "1LP5842266", "XLCV675385", "9LCV675385", "LP", "LCV"])
+def test_a_glued_prefix_or_no_digit_is_not_the_lcv_code(lcv):
     assert _missing(_with_lcv(lcv)) == ["lcv_code"]
 def test_a_15_digit_tcqg_next_to_a_7_digit_lcv_is_still_read_as_tcqg_only():
     assert _missing(_with_lcv(LP7)) == [] and _missing(_check("[58075] Gỡ mã", _form("58075", f"Mã LCV: {LP7}"))) == ["tcqg_code"]
@@ -146,8 +143,18 @@ def test_a_15_digit_tcqg_next_to_a_7_digit_lcv_is_still_read_as_tcqg_only():
 def test_the_image_ask_names_the_rsa_and_tcqg_screenshot():
     # #2793 (AMS, VADS-35208): the generic «ảnh user gửi kèm yêu cầu» ask is replaced for SR-18.1
     row = next(r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["field"] == "image")
-    assert row["ask"] == "Anh/chị đính kèm giúp em ảnh chụp màn hình mã khách trên RSA và mã TCQG"
+    assert row["ask"] == "nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG"  # #2824: AMS anh Minh 08/12
     assert _missing(_run(image=False)) == ["image"]
+
+
+def test_sr181_asks_start_with_dear_reporter():
+    # #2824: SR-18.1 uses the «dear» ask style ⇒ W1-01 writes «Dear anh/chị [~reporter], <ask>.» (like SR-04.2)
+    assert {"use_case": UC, "ask_style": "dear"} in _rows("ams_ask_styles")
+    asks = {r["field"]: r["ask"] for r in _rows("ams_required_fields") if r["use_case"] == UC}
+    assert asks == {"image": "nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG",
+                    "lcv_code": "nhờ anh/chị bổ sung giúp em mã LC Vaccine của khách",
+                    "tcqg_code": "nhờ anh/chị bổ sung giúp em mã TCQG (15 số) của khách",
+                    "shop_code": "nhờ anh/chị bổ sung giúp em mã shop (5 số)"}
 
 
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
@@ -271,8 +278,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.17.1", "1.40.1", "1.44.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.104.3"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.22.0", "1.42.0", "1.48.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.109.2"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():

@@ -83,7 +83,11 @@ TOOL_TEXT_FIELDS: tuple[str, ...] = ("value_text",)
 #: somewhere this reader cannot point at — while a calculator is judged on its
 #: inputs. Without the split, a ``tbl_lookup`` result that lost its citation would
 #: self-ground on a vacuous "all zero numeric arguments are grounded".
-CALCULATOR_TOOLS: tuple[str, ...] = ("tbl_date_span", "tbl_rate_total")
+#:
+#: ``kb_calc`` (#2835) is a calculator whose inputs are NESTED operands with
+#: provenance, so it is judged on those (:mod:`.kb_number_operands`), never on the
+#: vacuous "all zero top-level numeric arguments are grounded".
+CALCULATOR_TOOLS: tuple[str, ...] = ("tbl_date_span", "tbl_rate_total", "kb_calc")
 
 #: Where the composer finds this turn's tool plan. A plain instance attribute on
 #: ``KbTurn``, exactly as ``kb_turn_outcome._INFRA_ATTR`` and
@@ -196,6 +200,11 @@ def strip_list_ordinals(text: str) -> str:
     return _LIST_ORDINAL_RE.sub(r"\1", text or "")
 
 
+def passage_claim_set(source: str) -> set[str]:
+    """Claims a cited PASSAGE grounds; a "3." list item is layout there too (#2835 V)."""
+    return claim_set(strip_list_ordinals(source))
+
+
 def number_token(value: Any) -> str:
     """One numeric tool value as a comparable token.
 
@@ -224,6 +233,9 @@ class ToolNumber:
     text: str = ""
     citation: Mapping[str, Any] | None = None
     arguments: Mapping[str, Any] = field(default_factory=dict)
+    #: ``kb_calc`` only: ``""`` = operands proven + total re-computes, else the
+    #: reject reason (:func:`kb_number_operands.calc_verdict`); ``None`` otherwise.
+    calc_reject: str | None = None
 
     @property
     def from_row(self) -> bool:
@@ -259,12 +271,24 @@ def from_plan(plan: Any) -> tuple[ToolNumber, ...]:
     three attributes — ``plan.results`` → ``run.tool`` / ``run.arguments`` /
     ``run.result``. Order is preserved because it is EXECUTION order, which is what
     lets a later total be grounded by an earlier lookup and never the reverse.
+
+    #2835: a ``kb_calc`` run is judged here, once, against the plan's own
+    ``evidence`` (admitted chunk id → text) and ``asked`` (the un-redacted question)
+    plus the quotable lookups executed BEFORE it — read duck-typed like the rest.
     """
+    from . import kb_number_operands as operands_mod
+
     out: list[ToolNumber] = []
+    lookups: list[tuple[str, str]] = []
     for run in getattr(plan, "results", ()) or ():
         result = getattr(run, "result", None) or {}
         if not isinstance(result, Mapping):
             continue
+        tool = str(getattr(run, "tool", "") or "")
+        arguments = getattr(run, "arguments", None) or {}
+        reject = None if tool != operands_mod.KB_CALC else operands_mod.calc_verdict(
+            arguments, result.get("total"), evidence=getattr(plan, "evidence", None) or {},
+            question=str(getattr(plan, "asked", "") or ""), lookups=tuple(lookups))
         citation = result.get("citation")
         text = next((str(result.get(f) or "") for f in TOOL_TEXT_FIELDS
                      if result.get(f)), "")
@@ -272,11 +296,14 @@ def from_plan(plan: Any) -> tuple[ToolNumber, ...]:
             value = result.get(name)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 continue
-            out.append(ToolNumber(
-                tool=str(getattr(run, "tool", "") or ""), field_name=name,
-                value=value, text=text,
+            number = ToolNumber(
+                tool=tool, field_name=name, value=value, text=text,
                 citation=citation if isinstance(citation, Mapping) else None,
-                arguments=getattr(run, "arguments", None) or {}))
+                arguments=arguments, calc_reject=reject)
+            out.append(number)
+            if number.from_row:
+                lookups.append((number_token(value),
+                                str(number.citation.get("evidence_span") or "")))
     return tuple(out)
 
 
@@ -304,23 +331,6 @@ SOURCE_LOOKUP = "tra từ bảng định mức"
 SOURCE_ASKED = "do anh chị nêu"
 
 
-def _input_source(token: str, *, passage_claims: set[str], lookup_claims: set[str],
-                  question_claims: set[str]) -> str | None:
-    """The label for one calculator input, or ``None`` when it is NOT grounded.
-
-    A figure the regulation states, a figure an earlier row lookup produced, or a
-    figure the user asked with — in that order of preference. ``None`` means the
-    input has no legal source, so the block MUST NOT be built (degrade to part 1).
-    """
-    if token in lookup_claims:
-        return SOURCE_LOOKUP
-    if token in passage_claims:
-        return SOURCE_PASSAGE
-    if token in question_claims:
-        return SOURCE_ASKED
-    return None
-
-
 def calculation_block(
     plan: Any, *, source: str = "", question: str = "",
 ) -> str | None:
@@ -339,11 +349,17 @@ def calculation_block(
     (its source is neither the regulation, an earlier lookup, nor the question). A
     block is emitted only when every figure in it is accounted for, so part (2) can
     never smuggle an ungrounded number past the part-(1) verifier.
+
+    #2835: a ``kb_calc`` run is rendered only when its operands are proven and its
+    total re-computes (``calc_reject == ""``), labelled by each operand's PROVEN
+    source; a rejected one degrades the whole block exactly like an unlabelled input.
     """
+    from . import kb_number_operands as operands_mod
+
     numbers = from_plan(plan)
     if not numbers:
         return None
-    passage_claims = claim_set(source) if source else set()
+    passage_claims = passage_claim_set(source) if source else set()
     question_claims = claim_set(question) if question else set()
     lookup_claims = {t for n in numbers if n.from_row
                      for t in (number_token(n.value),
@@ -352,15 +368,21 @@ def calculation_block(
     for number in numbers:
         if number.tool not in CALCULATOR_TOOLS:
             continue
-        run_formula = _formula_of(plan, number)
+        run_formula = operands_mod.formula_of(plan, number.tool, number.field_name,
+                                              number.value)
+        if number.tool == operands_mod.KB_CALC:
+            if number.calc_reject != "":
+                return None
+            lines.append(operands_mod.calc_line(run_formula, number.arguments))
+            continue
         inputs: list[str] = []
         ok = True
         for token in (number_token(v) for v in number.numeric_arguments()):
             if not token:
                 continue
-            label = _input_source(token, passage_claims=passage_claims,
-                                  lookup_claims=lookup_claims,
-                                  question_claims=question_claims)
+            label = operands_mod.input_source(
+                token, passage_claims=passage_claims, lookup_claims=lookup_claims,
+                question_claims=question_claims)
             if label is None:
                 ok = False
                 break
@@ -371,30 +393,15 @@ def calculation_block(
         total = number_token(number.value)
         detail = run_formula or (" × ".join(number_token(v)
                                             for v in number.numeric_arguments()))
-        line = f"• {detail} = {total}" if detail else f"• {total}"
+        # A tool formula already ends "= <total>" — never print the total twice.
+        line = (f"• {detail}" if "=" in detail else f"• {detail} = {total}") if detail \
+            else f"• {total}"
         if inputs:
             line += "  [" + "; ".join(inputs) + "]"
         lines.append(line)
     if not lines:
         return None
     return CALC_BLOCK_HEADER + "\n" + "\n".join(lines)
-
-
-def _formula_of(plan: Any, number: ToolNumber) -> str:
-    """The tool's own ``formula`` string for ``number``'s run, if it emitted one.
-
-    Read straight off the run result — the calculator writes it
-    (``tbl_rate_total`` → "150.000 × 3 = 450.000"), so the block shows arithmetic
-    the code produced, never arithmetic the model narrated.
-    """
-    for run in getattr(plan, "results", ()) or ():
-        result = getattr(run, "result", None) or {}
-        if not isinstance(result, Mapping):
-            continue
-        if getattr(run, "tool", "") == number.tool \
-                and result.get(number.field_name) == number.value:
-            return str(result.get("formula") or "")
-    return ""
 
 
 def tool_claims(
@@ -435,6 +442,15 @@ def tool_claims(
         if number.from_row:
             grounded |= tokens
             continue
+        if number.tool == "kb_calc":
+            # #2835: proven operands AND a re-computed total, or nothing (fail-closed:
+            # a number whose verdict was never computed is ``None`` ⇒ refused).
+            if number.calc_reject == "":
+                grounded |= tokens
+            else:
+                logger.info("kb number grounding: %s.%s not admitted (%s)",
+                            number.tool, number.field_name, number.calc_reject)
+            continue
         if number.tool not in CALCULATOR_TOOLS:
             logger.info("kb number grounding: %s.%s not admitted (%s)",
                         number.tool, number.field_name, REJECT_NO_CITATION)
@@ -467,7 +483,7 @@ def ungrounded_numbers(
     claims = claim_set(strip_list_ordinals(text))
     if not claims:
         return ()
-    passage_claims = claim_set(source)
+    passage_claims = passage_claim_set(source)
     grounded = passage_claims | tool_claims(
         tool_numbers, passage_claims=passage_claims,
         question_claims=claim_set(question) if question else None)
@@ -475,11 +491,10 @@ def ungrounded_numbers(
 
 
 __all__ = [
-    "CALCULATOR_TOOLS", "CALC_BLOCK_HEADER", "REJECT_NO_CITATION",
-    "REJECT_UNGROUNDED_ARGUMENT", "SOURCE_ASKED", "SOURCE_LOOKUP", "SOURCE_PASSAGE",
-    "TOOL_TEXT_FIELDS", "TOOL_VALUE_FIELDS", "TURN_ATTR", "UNCITED_REASON", "UNLOCATED",
-    "Offence", "ToolNumber", "Walked", "calculation_block", "claim_offences",
-    "claim_set", "from_plan", "from_turn", "normalize_claim", "number_token",
-    "strip_list_ordinals", "tool_claims", "uncited_offences", "ungrounded_numbers",
-    "unlocated_offences",
+    "CALCULATOR_TOOLS", "CALC_BLOCK_HEADER", "REJECT_NO_CITATION", "REJECT_UNGROUNDED_ARGUMENT",
+    "SOURCE_ASKED", "SOURCE_LOOKUP", "SOURCE_PASSAGE", "TOOL_TEXT_FIELDS", "TOOL_VALUE_FIELDS",
+    "TURN_ATTR", "UNCITED_REASON", "UNLOCATED", "Offence", "ToolNumber", "Walked",
+    "calculation_block", "claim_offences", "claim_set", "from_plan", "from_turn",
+    "normalize_claim", "number_token", "passage_claim_set", "strip_list_ordinals", "tool_claims",
+    "uncited_offences", "ungrounded_numbers", "unlocated_offences",
 ]

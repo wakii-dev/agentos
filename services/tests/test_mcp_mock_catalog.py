@@ -339,6 +339,8 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "ict-pim-portal-read",  # ams-inc-02-2-aegis AD-15: PIM portal SKU / UPC / template
                        "ict-pis-read",  # ams-inc-12-1-aegis AD-3: PIS transaction status
                        "ict-pis-portal-read",  # ams-inc-12-2-aegis §Design.0: PIM list (aegis !469)
+                       # ams-inc-09-1-aegis 11.L (#2176): agentos-mcps ict-return-warranty behind aegis
+                       "ict-warranty-read", "ict-return-read",
                        # ams-inc-02-3-aegis AD-9: product page + CMS image reads
                        "ict-boom-read", "ict-pim-category-read",
                        "ict-einvoice-read", "ict-promotion-read",
@@ -351,7 +353,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-fund-report-read", "lc-shipment-read", "lc-carrier-read", "lc-carrier-status-read", "lc-delivery-read",
                        "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
-                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone",
+                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone", "iam-catalog", "iam-user-access",
                        "vac-injection-history-read",  # ams-sr-14-1 R-2: lịch hẹn + lịch sử tiêm (aegis !463)
                        "lc-loyalty-exchange-read",
                        "dsms-master-data",

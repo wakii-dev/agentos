@@ -70,4 +70,4 @@ def test_the_pack_installs_the_filter_tools_on_dsms_master_data():
     pack = json.loads(PACK.read_text(encoding="utf-8"))
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "dsms-master-data")
     assert {t for t, *_ in CHILDREN.values()} | {"getDsmsMasterData", "findDsmsMasterDataByRegulatedWard"} == set(server["allow_tools"])  # + #2799
-    assert _workflow()["version"] == "1.9.5"  # 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow()["version"] == "1.9.6"  # 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

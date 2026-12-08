@@ -246,9 +246,10 @@ def test_the_hand_off_cards_follow_the_standard():
     assert set(w104["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_04")
     assert steps["s03c_evidence"]["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
     assert {steps[s]["skill_ref"]["version"] for s in ("s03e_reply_handoff", "s03f_handoff")} == {"1.3.0"}
-    # AD-28 + AD-32 (#2602): FADS · INC-02.2 · spec_mismatch & spec_match -> PL ICT2.1 in ams_w4_conclusions 1.2.0
+    # AD-28 + AD-32 (#2602): FADS · INC-02.2 · spec_mismatch & spec_match -> PL ICT2.1 in ams_w4_conclusions
+    # (1.3.0 kể từ INC-09.1 #2176 thêm dòng kết luận của mình)
     concl = next(t for t in pack["tables"] if t["name"] == "ams_w4_conclusions")
-    assert concl["version"] == "1.2.0"
+    assert concl["version"] == "1.3.0"
     assert {"use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_mismatch",
             "pl": "ICT2.1", "in_masterdata": True, "labels": []} in concl["rows"]
     assert {"use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_match",

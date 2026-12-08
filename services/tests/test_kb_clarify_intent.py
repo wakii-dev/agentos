@@ -103,12 +103,15 @@ def test_the_ci_incident_asks_nothing():
 def test_the_ci_incident_would_still_ask_without_the_two_gates(monkeypatch):
     """Proof the fixture really is the failing case, not a vacuous one.
 
-    With R-1 neutralised (every section "covers the topic") and R-2 neutralised
-    (no section is a row), the PRE-FIX conditions 1-5 are reached again and the
-    four search results come back as buttons — exactly what the employee saw.
+    With R-1 neutralised (every section "covers the topic"), R-2 neutralised
+    (no section is a row) and the later narrowing-only conditions 8-9 (#2839)
+    neutralised (every candidate competes), the PRE-FIX conditions 1-5 are reached
+    again and the four search results come back as buttons — exactly what the
+    employee saw.
     """
     monkeypatch.setattr(clarify, "covers_topic", lambda text, terms: True)
     monkeypatch.setattr(clarify, "is_spreadsheet_row", lambda heading: False)
+    monkeypatch.setattr(clarify, "competing_cases", lambda found, *, question: (found, {}))
     assert len(_cases(clarify.detect(CI_HITS, question=CI_QUESTION))) >= 2
 
 

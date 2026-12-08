@@ -5,7 +5,11 @@
 ``tbl_lookup``          read  ``low``/L0   one row by coordinate → verbatim value + citation
 ``tbl_date_span``       pure  ``low``/L0   inclusive day count + threshold bucket
 ``tbl_rate_total``      pure  ``low``/L0   rate × quantity (rate must be PASSED IN)
+``kb_calc``             pure  ``low``/L0   bounded expression over provenanced operands
 ======================  ====  ===========  ==========================================
+
+``kb_calc`` (#2835) lives in :mod:`.kb_calc` (this module is at its LOC budget) and
+is registered, listed and dispatched HERE — one family, one registration path.
 
 **Generic, never per-case (§0, G4).** Nothing here knows what a travel allowance is.
 These four verbs are the whole vocabulary of *every* rate table: what are the axes,
@@ -44,6 +48,7 @@ from typing import Any, Sequence
 
 import jsonschema
 from ..knowledge.metrics_extra import KB_TOOL_CALLS, KB_TOOL_PLANNER  # declared once (T-3)
+from .kb_calc import calc_descriptor, kb_calc
 from .registry import ToolDescriptor, ToolRegistry
 
 logger = logging.getLogger(__name__)
@@ -56,8 +61,8 @@ SERVED_ROW_LIMIT = 500
 #: How many coordinates an ask-back list may name (a bounded prompt, not a dump).
 AMBIGUOUS_CANDIDATES = 8
 #: Tools that take NO ``conn`` — pure arithmetic over values the caller grounded.
-#: ``tbl_rate_total`` is here BY CONTRACT (R-6).
-DB_FREE_TOOLS = ("tbl_date_span", "tbl_rate_total")
+#: ``tbl_rate_total`` is here BY CONTRACT (R-6); ``kb_calc`` too (#2835).
+DB_FREE_TOOLS = ("tbl_date_span", "tbl_rate_total", "kb_calc")
 #: Keys an untrusted caller (or a model filling a tool call) must never set.
 FORBIDDEN_INPUT_KEYS = ("tenant_id", "tenant", "conn", "scope_ids", "principal",
                         "groups", "roles")
@@ -429,6 +434,7 @@ def table_tool_descriptors() -> list[ToolDescriptor]:
             version=TOOL_VERSION, input_schema=RATE_TOTAL_INPUT,
             output_schema=RATE_TOTAL_OUTPUT, risk_level="low", delegation_level="L0",
             handler=tbl_rate_total),
+        calc_descriptor(TOOL_VERSION),
     ]
 
 
@@ -468,7 +474,8 @@ def validate_result(name: str, result: Any,
 
 #: name → handler, for the planner's executor (one mapping, no getattr by string).
 HANDLERS = {"tbl_describe": tbl_describe, "tbl_lookup": tbl_lookup,
-            "tbl_date_span": tbl_date_span, "tbl_rate_total": tbl_rate_total}
+            "tbl_date_span": tbl_date_span, "tbl_rate_total": tbl_rate_total,
+            "kb_calc": kb_calc}
 TOOL_NAMES = tuple(HANDLERS)
 
 

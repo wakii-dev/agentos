@@ -58,6 +58,7 @@
     {
       "allow_tools": [
         "getOrderByOrderCode",
+        "getOrderTraceByOrderCode",
         "getOrderCheckSnapshot",
         "getPosOrderStatus"
       ],
@@ -117,6 +118,24 @@
       "delegation_level": "L0",
       "display_name": "FPTShop — cấu hình chương trình khuyến mãi",
       "server_key": "ict-promotion-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getReturnOrdersByOrderCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc đơn trả hàng",
+      "server_key": "ict-return-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getWarrantyTransactionsByOrderCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc hợp đồng gói bảo hành",
+      "server_key": "ict-warranty-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -294,9 +313,17 @@
         {
           "name": "confirmed",
           "type": "boolean"
+        },
+        {
+          "name": "to_testing",
+          "type": "boolean"
+        },
+        {
+          "name": "assignee_monitor",
+          "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -309,10 +336,12 @@
           "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
-          "requester_reply_cause": "Lỗi có thể nằm ở phần hiển thị của trang, bên em kiểm tra tiếp và phản hồi anh/chị.",
-          "requester_reply_result": "Sản phẩm, ảnh trên trang web và cấu hình ảnh trên CMS đều có, chưa thấy lỗi ở dữ liệu sản phẩm.",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại giúp em.",
+          "requester_reply_result": "Em check theo thông tin mình cung cấp thì không thấy bị lỗi.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": true,
+          "assignee_monitor": true
         },
         {
           "assignee": "",
@@ -327,7 +356,9 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS.",
           "requester_reply_result": "Sản phẩm và ảnh đã có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         },
         {
           "assignee": "",
@@ -342,7 +373,9 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm.",
           "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         },
         {
           "assignee": "",
@@ -357,10 +390,12 @@
           "requester_reply_cause": "Anh/chị kiểm tra lại giúp em link hoặc mã sản phẩm trên ticket.",
           "requester_reply_result": "Em chưa tìm thấy sản phẩm trên Web/App FPTShop theo thông tin trong ticket.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     }
   ],
   "worker": {
@@ -2172,16 +2207,123 @@
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso",
+          "ict-return-read": "item_actor_sso",
+          "ict-warranty-read": "item_actor_sso",
+          "jira-requester-read": "skill_owner_secret"
+        },
         "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01a_get_order",
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.1",
+            "title": "Đọc ticket Jira: mã đơn hàng, tệp đính kèm, Monitor (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_media_check",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.2",
+            "title": "Kiểm ticket đã có ảnh/clip lỗi chưa, Monitor của ticket, cửa chạy (W1-01 hay chạy tay)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_media_check"
+            ],
+            "id": "s00c_order_code",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.3",
+            "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, không có thì đúng 1 mã trong tiêu đề + mô tả",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_order_code"
+            ],
+            "id": "s00d_constants",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.4",
+            "title": "Đọc một lần các hằng chờ ICT xác nhận (bảng ams_w4_inc_09_1_constants), kiểm kiểu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d_constants"
+            ],
+            "id": "s00v_requester_version",
+            "params": {
+              "evidence_file_pattern": "TODO_AUTHOR",
+              "mode": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "ams_requester_version",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.4",
+            "title": "Phiên bản nội dung ticket (chống chạy lặp khi chỉ AgentOS ghi thêm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00v_requester_version"
+            ],
+            "id": "s00e_scope",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.5",
+            "title": "Cổng đầu vào (Nhóm A) và danh sách tra bằng danh tính Monitor (mã đơn + email Monitor)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00e_scope"
+            ],
+            "id": "s01a_get_order_trace_by_order_code",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
+              "skill_id": "mcp_ict_order_read_get_order_trace_by_order_code",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.1",
@@ -2190,90 +2332,98 @@
           },
           {
             "depends_on": [
-              "s01a_get_order"
+              "s01a_get_order_trace_by_order_code"
             ],
-            "id": "s01b_get_order_lines",
+            "id": "s01b_trace",
             "params": {
-              "order_code": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order_lines",
+              "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.2",
-            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech (1.2)",
+            "title": "Truy vết đơn trên ticket: loại đơn, mã đơn liên kết (orderIdBase), có cần đọc đơn liên kết không",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01b_get_order_lines"
+              "s01b_trace"
             ],
-            "id": "s02_get_return_order",
+            "id": "s01c_get_linked_order",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_return_order",
+              "skill_id": "mcp_ict_order_read_get_order_trace_by_order_code",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#2",
-            "title": "Tra mRSA ICT: Mã đơn hàng trả",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.3",
+            "title": "Đọc đơn liên kết (đơn gốc / đơn tách nợ khuyến mãi) — tối đa một đơn, bằng Monitor",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_get_return_order"
+              "s01c_get_linked_order"
             ],
-            "id": "s03_get_return_order",
+            "id": "s01d_origin",
             "params": {
-              "order_code": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_return_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3",
-            "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
-            "type": "ai_generated"
-          },
-          {
-            "approver_role": "TODO_AUTHOR",
-            "depends_on": [
-              "s03_get_return_order"
-            ],
-            "guard": "True",
-            "id": "s04_approval",
-            "payload": {
-              "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#4",
-            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
-            "type": "approval"
-          },
-          {
-            "depends_on": [
-              "s04_approval"
-            ],
-            "id": "s05a_select",
-            "inputs": {
-              "rows": "TODO_AUTHOR"
-            },
-            "params": {
-              "columns": [
-                {
-                  "as": "sku",
-                  "field": "sku"
-                },
-                {
-                  "as": "qty",
-                  "field": "qty"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "template_columns_select",
+              "skill_id": "column_derive",
               "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.4",
+            "title": "Kiểm cặp đơn hai chiều, chọn đơn gốc để tra bảo hành và đơn trả (B3 / B7)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_origin"
+            ],
+            "id": "s03a_get_transactions_by_order_code",
+            "params": {
+              "order_codes": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.1",
+            "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_get_transactions_by_order_code"
+            ],
+            "id": "s03b_contracts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.2",
+            "title": "Hợp đồng bảo hành của đơn gốc: cổng dữ liệu (B4a/B5/B6/B8/B9) và danh sách gói",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_contracts"
+            ],
+            "id": "s05a_get_return_orders_by_order_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.1",
             "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.1)",
@@ -2281,24 +2431,57 @@
           },
           {
             "depends_on": [
-              "s05a_select"
+              "s05a_get_return_orders_by_order_code"
             ],
-            "id": "s05b_check_return",
+            "id": "s05b_package_rows",
             "params": {
-              "lines": "${s05a_select.rows_templated}",
-              "order_code": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_check_return",
+              "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.2",
-            "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.2)",
+            "title": "Đơn trả chứa từng gói (mới nhất, không tính đơn hủy), đơn trả lẫn đơn khác (B4b)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05b_check_return"
+              "s05b_package_rows"
+            ],
+            "id": "s05c_packages",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.3",
+            "title": "Mỗi gói bảo hành một dòng (hoặc một dòng cổng dừng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_packages"
+            ],
+            "id": "s05d_cells",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.4",
+            "title": "Ô quyết định từng gói theo đơn trả × hợp đồng (hằng từ bảng ams_w4_inc_09_1_constants)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05d_cells"
             ],
             "id": "s06a_detect",
             "params": {
@@ -2316,25 +2499,104 @@
             "depends_on": [
               "s06a_detect"
             ],
-            "id": "s06b_handoff",
+            "id": "s06b_pick",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.2",
+            "title": "Chọn kết luận cả đơn (priority nhỏ thắng, C18), PL / đội / hướng xử lý theo bảng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_pick"
+            ],
+            "id": "s06c_result",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.3",
+            "title": "Kết luận từng gói bảo hành (cột cho ảnh bằng chứng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_result"
+            ],
+            "id": "s06d_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.4",
+            "title": "Tạo ảnh bằng chứng kết luận từng gói từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_evidence"
+            ],
+            "id": "s06e_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.5",
+            "title": "Ghi chú ticket, câu phản hồi requester / Monitor, ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06e_ticket_text"
+            ],
+            "id": "s06f_reply_handoff",
+            "params": {
+              "allowed_targets": "TODO_AUTHOR",
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.6",
+            "title": "Phản hồi requester hoặc Monitor → WF-W1-04 (giữ trạng thái ticket)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f_reply_handoff"
+            ],
+            "id": "s06g_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
-              "business_keys": [
-                "pl"
-              ],
               "handoff_inputs": "TODO_AUTHOR",
-              "item_key": "${issue_key}:conclusion",
-              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.3.0"
+              "version": "1.7.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.7)",
             "type": "ai_generated"
           }
         ],

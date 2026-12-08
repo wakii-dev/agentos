@@ -10,7 +10,7 @@ section headings — ``verdict = needs_clarify``.
 The rule is DETERMINISTIC (rules.md §0 Validation — never "ask the model if
 it is ambiguous") and deliberately CONSERVATIVE: a false ask-back is worse than a
 missed one, because the user already has a usable answer path (asking again more
-precisely) and the verifier still guards correctness. All SEVEN conditions must
+precisely) and the verifier still guards correctness. All NINE conditions must
 hold:
 
 1. every hit carries a ``section_id`` — unlabelled/legacy chunks never clarify;
@@ -29,7 +29,12 @@ hold:
    shares a word by accident is evidence, never a "case";
 7. **(R-2) no candidate is a spreadsheet ROW** (:func:`is_spreadsheet_row`): one
    line of an allowance grid is not a "case" the employee can recognise as
-   theirs.
+   theirs;
+8. **(#2839) across documents, a case's TITLE carries a topic word** of the
+   question (when at least one title does), and 9. **no case's topic coverage is
+   a strict subset of another section's of the same document**
+   (:func:`kb_branch.competing`) — a dossier policy that cross-references every
+   benefit, or a sibling lacking the question's specifier, is not a case.
 
 Condition 5 is what keeps the existing single-section E2E answering: two "Điều N"
 headings differ only by a number, which is dropped, so there are no
@@ -86,6 +91,7 @@ from .kb_clarify_terms import (
     topic_phrase,
     topic_terms,
 )
+from .kb_branch import competing as competing_cases
 from .kb_clarify_terms import is_row as is_spreadsheet_row
 from .kb_clarify_terms import tokens as _tokens
 
@@ -199,6 +205,12 @@ def detect(
     """
     found = branch_mod.branches(
         hits, question=question, covers=covers_topic, row=is_spreadsheet_row)
+    if found is None:
+        return ()
+    found, dropped = competing_cases(found, question=question)  # conditions 8-9
+    for rule, count in dropped.items():
+        if count:
+            ai_metrics.KB_CLARIFY.labels(kind=f"not_a_case_{rule}").inc(count)
     if found is None:
         return ()
     if branch_mod.named_branch(found, question=question) is not None:

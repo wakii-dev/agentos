@@ -81,8 +81,12 @@ _LIST_COLUMNS = (
 _MESSAGE_COLUMNS = (
     "m.id, m.role, m.content, m.citations, m.verdict, m.tier, m.intent, "
     "m.feedback, m.feedback_note, m.created_at, m.scope_id, "
-    "m.standalone_question, m.clarify_options, m.next_step, s.label AS scope_label"
+    "m.standalone_question, m.clarify_options, m.next_step, m.turn_state, "
+    "s.label AS scope_label"
 )
+#: Server-side columns the transcript ROUTE does not return (``turn_state`` is the
+#: D-8 conversation state, read only by ``kb_conversation_state``).
+INTERNAL_MESSAGE_COLUMNS = ("turn_state",)
 
 #: ``?q=`` on the sidebar (R-28, triage #18 "tìm lại hội thoại cũ"). Matches the
 #: conversation TITLE or the text of any of its USER turns — the two things an
@@ -237,5 +241,5 @@ def message_page(
     return {"messages": rows, "older_cursor": older_cursor, "has_older": has_older}
 
 
-__all__ = ["InvalidCursor", "MAX_PAGE_LIMIT", "decode_cursor", "encode_cursor",
+__all__ = ["INTERNAL_MESSAGE_COLUMNS", "InvalidCursor", "MAX_PAGE_LIMIT", "decode_cursor", "encode_cursor",
            "list_page", "message_page"]

@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_18_1",
-    "version": "2.1.0",
+    "version": "2.3.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
@@ -771,7 +771,7 @@
               },
               {
                 "as": "lcv_list",
-                "expr": "[c for i, c in enumerate([('lp' + fold_text(x)[3:]) if fold_text(x)[:3] == 'lcv' else x for x in col['lcv_src']]) if c not in [('lp' + fold_text(x)[3:]) if fold_text(x)[:3] == 'lcv' else x for x in col['lcv_src']][:i]]"
+                "expr": "[c for i, c in enumerate(col['lcv_src']) if c not in col['lcv_src'][:i]]"
               },
               {
                 "as": "tcqg_list",
@@ -1184,19 +1184,27 @@
               },
               {
                 "as": "reply_result",
-                "expr": "map_value(col['verdict'], {'matched': 'Mã LCV và mã TCQG trên ticket khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'mismatch': 'Thông tin ' + col['kind_text'] + ' ghi trên ticket không khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.'}, '')"
+                "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.'}, '')"
               },
               {
                 "as": "reply_cause",
-                "expr": "map_value(col['verdict'], {'matched': 'Thông tin trên ticket đúng, yêu cầu đã được chuyển cho đội dự án Vaccine xử lý.', 'mismatch': 'Thông tin khách hàng trên ticket chưa đúng với hệ thống.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.'}, '')"
+                "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.'}, '')"
               },
               {
                 "as": "reply_action",
-                "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại ' + col['kind_text'] + ' và cập nhật thông tin trên ticket giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.'}, '')"
+                "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại giúp.'}, '')"
               },
               {
                 "as": "reply_text",
-                "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' ' + col['kind_text'] + ' ghi trên ticket không khớp với hồ sơ khách tiêm chủng trên hệ thống. ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action']}, '')"
+                "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' ' + col['kind_text'] + ' trên ticket không khớp với hệ thống. ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống check mã này không tồn tại, nhờ anh/chị kiểm tra lại giúp.'}, '')"
+              },
+              {
+                "as": "team_comment",
+                "expr": "'Dear Anh/Chị SM, nhờ anh/chị hỗ trợ cập nhật giúp em.' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "skip_narrative",
+                "expr": "True if col['is_matched'] == 1 else False"
               },
               {
                 "as": "evidence_files",
@@ -1290,6 +1298,8 @@
               "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
               "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
               "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
+              "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
+              "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
               "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",

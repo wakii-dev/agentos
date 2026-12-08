@@ -76,6 +76,7 @@ from . import kb_formulations as formulations
 from .guard import SURFACE_KB_CHAT, check_output
 from .injection_defense import defended_prompt
 from .kb_answer_verify import VerifyResult, split_sentences, verify_answer
+from .kb_llm_metadata import turn_llm_metadata
 from .kb_verify_salvage import is_condition_clause
 from .llm_errors import LLMUnavailableError
 from .llm_service import LLMService
@@ -386,14 +387,7 @@ def _ask(turn: Any, answer_display: str,
     try:
         response = LLMService().complete(
             feature=FEATURE, system_prompt=system_prompt, user_prompt=user_prompt,
-            metadata={
-                "tenant_id": turn.tenant_id or "__default__",
-                "dataset_kind": "synthetic",
-                "turn_id": turn.turn_id,
-                "conversation_id": turn.conversation_id,
-                "redaction_applied": bool(turn.red.token_map.items()),
-                "redaction_policy_key": "finance/p2_capture_spec_gen",
-            },
+            metadata=turn_llm_metadata(turn),  # #2859: one per-turn builder
             max_tokens=MAX_TOKENS, temperature=0, timeout=TIMEOUT_S)
     except LLMUnavailableError as exc:
         logger.warning("kb turn %s: condition audit unavailable (%s)",

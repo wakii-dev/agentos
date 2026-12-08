@@ -8385,6 +8385,24 @@ export interface components {
         KbCategorySuggestResult: {
             suggestion: null | components["schemas"]["KbCategorySuggestion"];
         };
+        KbChatCalcOperand: {
+            chunk_id?: number | null;
+            /** @description `passage` (admitted chunk `chunk_id`), `lookup` (an earlier row lookup) or `question` (the employee's words). */
+            source: string;
+            span?: string;
+            value: number;
+        };
+        /** @description One proven `kb_calc` run: the expression tree, each referenced operand with its provenance (a `question` span is redacted), and the total. */
+        KbChatCalcRun: {
+            /** @description `kb_calc_expr` tree — `{op, args}` nodes whose leaves are `{ref}`. */
+            expr: {
+                [key: string]: unknown;
+            };
+            operands: {
+                [key: string]: components["schemas"]["KbChatCalcOperand"];
+            };
+            total: number;
+        };
         /**
          * @description One reference behind an answer (`kb_answer_citations.citation_from_hit` /
          *     `citation_from_faq`). The same JSON is stored in `kb_message.citations`,
@@ -8451,6 +8469,8 @@ export interface components {
          *     value (`""`, `[]` or null), so every key is always present.
          */
         KbChatDoneFrame: {
+            /** @description #2863: the PROVEN `kb_calc` runs behind the code-built calculation block of an answered turn (`kb_answer_calc.calc_runs`), so the golden scorer can re-judge the block; empty otherwise. The FE ignores it. */
+            calc_runs: components["schemas"]["KbChatCalcRun"][];
             /** @description `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer. */
             cards: {
                 card: string;
@@ -13355,6 +13375,8 @@ export type SchemaKbCategoryPatch = components['schemas']['KbCategoryPatch'];
 export type SchemaKbCategorySuggestBody = components['schemas']['KbCategorySuggestBody'];
 export type SchemaKbCategorySuggestion = components['schemas']['KbCategorySuggestion'];
 export type SchemaKbCategorySuggestResult = components['schemas']['KbCategorySuggestResult'];
+export type SchemaKbChatCalcOperand = components['schemas']['KbChatCalcOperand'];
+export type SchemaKbChatCalcRun = components['schemas']['KbChatCalcRun'];
 export type SchemaKbChatCitation = components['schemas']['KbChatCitation'];
 export type SchemaKbChatClarifyOption = components['schemas']['KbChatClarifyOption'];
 export type SchemaKbChatConfirmRequest = components['schemas']['KbChatConfirmRequest'];

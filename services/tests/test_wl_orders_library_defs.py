@@ -83,7 +83,7 @@ PILOT_ROWS = {
 MOVED_TO_AEGIS = {
     "INC-03.2#4.2": "909d8219", "SR-02.1#1.2": "dce62b09", "INC-12.1#1": "03b998a8",
     "INC-12.1#2": "03b998a8", "INC-15.1#3": "b3592d9d", "INC-15.2#3": "892c637c",
-    "INC-19.1#2": "66d6946e", "INC-18.1#2.1": "2056d223",
+    "INC-19.1#2": "66d6946e", "INC-18.1#2.1": "2056d223", "INC-09.1#5.2": "b831e4af",
 }
 TEMPLATES = next((d for d in (ROOT / "tmp", ROOT.parent) if (d / "ams").is_dir()), ROOT / "tmp")
 AMS_XLSX = TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx"

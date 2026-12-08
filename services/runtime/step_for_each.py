@@ -106,13 +106,15 @@ _FULL_REF_RE = re.compile(r"^\$\{([^}]+)\}$")
 
 
 class ForEachError(ValueError):
-    """A ``for_each`` that must not run (bad shape, not a list, too many items) or whose
-    items failed under ``on_item_error = "fail"``."""
+    """A ``for_each`` that must not run (bad shape/not a list/too many) or failed (``fail``)."""
+
+
+def for_each_config(step: dict) -> dict:  # {} if absent/not an object: config_problems names it
+    return step[FOR_EACH_KEY] if isinstance(step.get(FOR_EACH_KEY), dict) else {}
 
 
 def config_problems(step: dict) -> list[str]:
-    """Static shape problems of ``step['for_each']`` (empty = valid / absent). Used by
-    install, lint and both engines (one rule)."""
+    """Shape problems of ``step['for_each']`` (empty = valid/absent): install, lint, engines."""
     cfg = step.get(FOR_EACH_KEY)
     if cfg is None:
         return []
@@ -191,9 +193,7 @@ def actor_sub_of(step: dict, item: Any) -> str | None:
     step declares no ``actor_from`` or the field is empty/missing). The field is read on the
     ITEM only (``actor_from`` is ``${<as>.<field>}``); a blank/missing value ⇒ ``None`` so the
     per-item MCP call fails closed (``item_actor_pat`` ⇒ resolvable 'no actor named')."""
-    cfg = step.get(FOR_EACH_KEY) or {}
-    ref = cfg.get("actor_from")
-    if not ref:
+    if not (ref := for_each_config(step).get("actor_from")):
         return None
     m = _FULL_REF_RE.match(str(ref))
     if not m:
@@ -223,7 +223,7 @@ def gathered(results: list[tuple[str, Any, str | None]], gather: dict | None) ->
 
 
 def item_var(step: dict) -> str:
-    return str((step.get(FOR_EACH_KEY) or {}).get("as") or DEFAULT_AS)
+    return str(for_each_config(step).get("as") or DEFAULT_AS)
 
 
 def child_id(step_id: str, index: int) -> str:
@@ -248,8 +248,8 @@ def child_step(step: dict, index: int, item: Any = None) -> dict:
         actor = actor_sub_of(step, item)
         if actor is not None:
             inputs["_item_actor_sub"] = actor
-        elif (step.get(FOR_EACH_KEY) or {}).get("actor_fallback") in ACTOR_FALLBACKS:
-            inputs[ITEM_ACTOR_FALLBACK_INPUT] = step[FOR_EACH_KEY]["actor_fallback"]
+        elif for_each_config(step).get("actor_fallback") in ACTOR_FALLBACKS:
+            inputs[ITEM_ACTOR_FALLBACK_INPUT] = for_each_config(step)["actor_fallback"]
     return child
 
 
@@ -491,10 +491,10 @@ async def run_in_process(executor: Any, wf: Any, step: Any, ctx: Any) -> dict:
 
 
 __all__ = [
-    "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError",
-    "DEGRADED_PATCH", "ITEM_CAUSE_PATCH", "ITEM_REASON_PATCH", "MAX_ITEMS_CEILING",
-    "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "PARENT_ROW_ACTIVITY", "PARENT_ROW_PATCH",
-    "ACTOR_FALLBACKS", "ITEM_ACTOR_FALLBACK_INPUT", "actor_sub_of", "child_id", "child_step", "collect",
-    "config_problems", "describe_item_error", "gathered", "item_var", "resolve_items",
-    "run_in_process", "run_items", "run_on_temporal",
+    "ITEM_ACTOR_FALLBACK_INPUT", "PARENT_ROW_ACTIVITY", "describe_item_error", "NOT_ITERABLE_TYPES",
+    "DEFAULT_MAX_ITEMS", "ITEM_REASON_PATCH", "MAX_ITEMS_CEILING", "ITEM_CAUSE_PATCH", "DEFAULT_AS",
+    "PARENT_ROW_PATCH", "ACTOR_FALLBACKS", "config_problems", "for_each_config", "run_on_temporal",
+    "FOR_EACH_PATCH", "DEGRADED_PATCH", "run_in_process", "ON_ITEM_ERROR", "resolve_items",
+    "FOR_EACH_KEY", "ForEachError", "actor_sub_of", "child_step", "run_items", "child_id",
+    "gathered", "item_var", "collect",
 ]

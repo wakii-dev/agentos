@@ -43,7 +43,7 @@ from .auth import Principal
 DONE_FIELDS = (
     "reply", "verdict", "tier", "intent", "scope", "scope_options", "citations",
     "contact", "turn_id", "conversation_id", "message_id", "standalone_question",
-    "clarify_options", "cards",
+    "clarify_options", "cards", "calc_runs",
 )
 
 #: The value each ``done`` field takes when the producer did not fill it — the
@@ -62,6 +62,9 @@ DONE_DEFAULTS: dict[str, Any] = {
     # for a turn the Intent Gateway answered (confirm / run_status / clarify /
     # next_steps / held). A KB answer carries none.
     "cards": (),
+    # #2863: the PROVEN ``kb_calc`` runs behind the code-built calculation block
+    # (``kb_answer_calc.calc_runs``) — for the golden scorer; the FE ignores it.
+    "calc_runs": (),
 }
 
 
@@ -141,6 +144,10 @@ def conversation_detail(
     returned, so ``messages`` is oldest-first and ``older_cursor`` / ``has_older``
     describe the page BEFORE it (TD-0343 — the window starts at the newest end).
     """
+    from services.runtime.ai.kb_conversation_page import INTERNAL_MESSAGE_COLUMNS
+
+    messages = [{k: v for k, v in m.items() if k not in INTERNAL_MESSAGE_COLUMNS}
+                for m in page["messages"]]
     scope = None
     if row.get("scope_id"):
         from ._kb_db import get_scope
@@ -151,7 +158,7 @@ def conversation_detail(
     return {
         "id": row["id"], "title": row["title"], "status": row["status"],
         "scope": scope, "created_at": row["created_at"],
-        "updated_at": row["updated_at"], "messages": page["messages"],
+        "updated_at": row["updated_at"], "messages": messages,
         "older_cursor": page["older_cursor"], "has_older": page["has_older"],
     }
 

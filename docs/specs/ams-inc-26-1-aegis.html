@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-26.01 — Khách đã thao tác nhưng không nhận được OTP</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-26.01 — Khách đã thao tác nhưng không nhận được OTP</h1>
+  <div class="sub">Spec slug <code>ams-inc-26-1-aegis</code> · Approved 2026-12-03 · Workflow <code>wf_ams_sr_13_1</code> (dùng chung với SR-13.1) · Issue #2681 · Owner AMS (B) · Born 2026-12-03</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-03</td><td>Draft 1, chỉ thiết kế, chưa code. Dựa trên báo cáo Pha 1 (03/12), quyết định của chủ dự án (03/12: dùng chung <code>wf_ams_sr_13_1</code>, giao ThoaNTT) và câu trả lời AMS inc-26.1-Q-1..Q-3.</td></tr>
+      <tr><td>2026-12-03</td><td>Draft 2 sau senior review Pass 1. Nhận ra UC: tra bảng + bước tính có giá trị mặc định (<code>variant_matched</code>). Kết luận INC đặt trong chính <code>s03_detect</code> (2 luật mới), <code>s02b</code> và <code>s04</code> không sửa. Thêm thẻ kết quả. Liệt kê đúng các test SR-13.1 phải sửa. Bỏ mock <code>pending</code> vì không có trong hợp đồng. Ghi chú giữ phần tin ngoài khung. Ghi rõ thay đổi hành vi với ticket Incident. Thêm T-0 xác nhận username ThoaNTT. <span class="gate">Chờ approve spec ams-inc-26-1-aegis</span></td></tr>
+    <tr><td>2026-12-03</td><td>Code (sau duyệt 03/12, #2681): wf_ams_sr_13_1 2.4.0 (bước s00v_use_case, s02c_status_split, 2 luật notify), ams_w2_use_case_variants 1.0.0, ams_w2_conclusions 1.50.0 (+3 dòng INC-26.01), pack W2 0.7.29 (rebase lên ci dd57c86), mock ptt-notify __failed__, golden +7 ca. Người nhận = username Jira 67442 (ThoaNTT). Thiết kế s00v + s00w gộp thành một bước (Autonomous Decisions).</td></tr>
+        <tr><td>2026-12-07</td><td>AMS chốt cách phân biệt: theo loại ticket (IssueType) — TADS Incident ⇒ INC-26.01, Support Request ⇒ SR-13.1; KHÔNG dựa vào tiêu đề. Các bản nháp 4–5 (luật đọc chữ, mẫu tiêu đề cố định, cách A «luôn để Monitor chọn») bị bỏ, không vào nhánh; code giữ R-1 như bản đã duyệt (bảng <code>ams_w2_use_case_variants</code>, VADS giữ như cũ). Rebase lên ci 66291e5d8: pack W2 0.7.31 → <b>0.7.32</b>, <code>ams_w2_conclusions</code> 1.49.0 → <b>1.51.0</b> (MR !1106 của SR-13.1 đang giữ 1.50.0 và wf_ams_sr_13_1 2.3.2; bản này 2.4.0).</td></tr>
+        <tr><td>2026-12-07</td><td>Chủ chọn (b) (OQ-8): INC-26.01 có workflow riêng <code>wf_ams_inc_26_1</code> 1.0.0, W1 rẽ theo loại ticket. Các bước giống hệt <code>wf_ams_sr_13_1</code> 2.4.0 (nền tảng chưa có gọi workflow con đồng bộ; test ép hai bên giống nhau), sr_13_1 vẫn tự rẽ theo loại ticket. W1: bảng mới <code>ams_use_case_variants</code>, <code>ams_use_case_route@1.2.0</code>, route / fields / required / allowed_targets / golden (mục «Phần W1»). Ghi chú ticket INC-26.01 viết lại cho người đọc (chủ dặn 07/12). Rebase lên ci c5f9bacfb: SR-20.1 (0.7.32), #2752 (0.7.33), #2774 (0.7.34 + bảng kết luận 1.51.0) đã vào trước ⇒ nhánh dùng pack W2 <b>0.7.35</b>, <code>ams_w2_conclusions</code> <b>1.52.0</b>, W1-01 <b>1.100.0</b> (ci 1.99.0).</td></tr>
+        <tr><td>2026-12-08</td><td>Rebase lên ci 1463f13d8 (MR !1150 xung đột; hai lượt, qua 1b2ef7be4): ci đã đi tiếp #2618 (route@1.2.2, nhóm use case, W1-01 1.100.4), #2641 (SR-17.1, fields 1.43.0), #2779 (SR-22.2, pack W2 0.7.35), rồi W1-01 1.104.1, fields 1.44.0, required 1.17.1, keywords 1.39.0, pack W2 0.7.37. route 1.2.0 riêng nhánh bỏ, dựng <code>ams_use_case_route@1.3.0</code> trên 1.2.2 (chỉ thêm <code>use_case_base</code>, <code>variant_hits</code>, <code>use_case</code>; cờ <code>uc_flag_fallback</code> đọc use case gốc). Phiên bản: routes 1.21.0, fields 1.45.0, required 1.18.0, variants 1.0.0, W1-01 1.105.0, library-ams-intake 1.10.0, pack W2 0.7.38 (bảng kết luận 1.52.0). Giữ Draft; rebase thêm khi !1106 (SR-13.1) merge.</td></tr>
+    <tr><td>2026-12-08</td><td>Rebase lên ci e33d6b007 sau khi #2762 (SR-13.1 2.4.0) merge; hai bên đã dùng cùng số. Số mới: <code>wf_ams_sr_13_1</code> 2.5.0, <code>ams_w2_conclusions</code> 1.53.0, pack W2 0.7.40, W1-01 1.106.0, <code>ams_use_case_fields</code> 1.47.0, <code>ams_required_fields</code> 1.18.0; <code>wf_ams_inc_26_1</code> 1.0.0 chép lại các bước đã gộp. Luật mới của #2762 (noti_not_received, burst_note, câu SR-13.1 viết lại) áp cho cả hai workflow; câu INC-26.01 giữ nguyên. Thêm dòng bảng INC-26.01 · TADS · noti_not_received (PL2.3 + 67442, epic trống) và ca golden <code>inc26_noti_only_goes_to_notify_without_ptt</code>. Ghi chú định tuyến W1 nêu use case cuối khi bảng biến thể đổi use case (P3).</td></tr>
+    <tr><td>2026-12-08</td><td>Rebase lần 4 lên ci 95a66b384 (ci đã dùng W1-01 1.106.0, fields 1.47.0, routes 1.21.0, required 1.19.0, pack W2 0.7.40, bảng kết luận 1.54.0): số cuối W1-01 <b>1.107.0</b>, <code>ams_use_case_fields</code> <b>1.48.0</b>, <code>ams_use_case_routes</code> <b>1.22.0</b>, <code>ams_required_fields</code> <b>1.20.0</b>, pack W2 <b>0.7.41</b>, <code>ams_w2_conclusions</code> <b>1.55.0</b>; <code>wf_ams_sr_13_1</code> 2.5.0, <code>wf_ams_inc_26_1</code> 1.0.0, <code>ams_use_case_variants</code> 1.0.0, route@1.3.0, library 1.10.0 không đổi. Chỉ gộp dòng bảng / ghi chú của hai bên, không đổi bước.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Sheet Use case, dòng INC-26.01 (Incident, TADS, «Kiểm tra SMS/ZNS/OTP»): khách đã thao tác (đăng nhập, cài app, xác nhận đơn) nhưng không nhận được OTP. Đầu vào trên ticket: SĐT khách và thời gian nhận tin. Sheet Bước: INC-26.1 tra PTT → Check SMS theo SĐT, xem có log gửi và trạng thái gửi; INC-26.2 chụp log làm ảnh bằng chứng. AMS làm hai bước này giống hệt SR-13.1 bước 4.1 và 4.3.</p>
+    <p><b>Khác SR-13.1 ở luật kết luận.</b> SR-13.1 (Support Request: khách không thao tác mà vẫn nhận tin) thấy tin ⇒ trả Requester nguồn gửi, không thấy ⇒ chuyển PL2.3. INC-26.01 theo câu trả lời AMS: <b>mọi kết quả đều chuyển dự án Notification</b> (PL2.3, giao ThoaNTT, Epic để AMS chọn). Chỉ phần ghi chú cho team dự án là khác nhau giữa ba trường hợp: gửi thành công, gửi lỗi, không thấy tin.</p>
+    <p><b>Hiện trạng code (đã đọc, nhánh <code>feat/2681-ams-inc-26-1</code> = ci b51759eb).</b></p>
+    <ul>
+      <li><code>wf_ams_sr_13_1</code> 2.3.0 (fragment <code>services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_sr_13_1.json</code>). Các bước: đọc ticket <code>s00a</code>…<code>s00d</code> (dòng 507–865), tra PTT <code>s02_list_messages</code> (dòng 868), đếm <code>s02b_count</code> (dòng 896), quyết định <code>s03_detect</code> (dòng 968, <code>rule_table_decision</code> 1.1.0, luật cố định <code>use_case: "SR-13.1"</code>), tra bảng <code>s04_conclusion</code> (dòng 1053, khoá <code>use_case, project, conclusion</code>), soạn chữ <code>s05_text</code>, ảnh <code>s05h_evidence</code>, một phiếu W1-02 <code>s06_handoff</code> (dòng 1200).</li>
+      <li>Đầu vào <code>issue_type</code> là bắt buộc (W1-01 truyền ở <code>s07c_action</code>; chạy từ chat thì đọc từ Jira bằng <code>x-agentos-derive</code>). Ca golden SR-13.1 đọc được loại ticket (15/18, 3 ca còn lại có bản ghi mock dạng khác) đều là <code>Support Request</code>; không ca nào là Incident.</li>
+      <li>Bảng <code>ams_w2_conclusions</code> 1.48.0 (pack W2) đã có cột <code>use_case</code>; SR-13.1 có 6 dòng (TADS/VADS × not_sent, system_sent, need_info).</li>
+      <li>W1-01: bảng <code>ams_use_case_keywords</code> 1.31.0 chỉ có luật SR-13.1. Câu «không nhận được OTP» khớp «nhận (được) OTP» (trọng số 1) + «OTP» (0,25) ⇒ mọi ticket INC-26 hiện vào SR-13.1. Bảng <code>ams_use_case_routes</code> 1.18.0 chưa có dòng INC-26.01. W1-01 không truyền mã UC sang workflow (danh sách khoá bàn giao của <code>s07c_action</code> không có <code>use_case</code>).</li>
+      <li>PTT trên CI vẫn là mock (<code>infra/helm/agentos-mcp-gateway/values-local.yaml</code> dòng 277–279). Mock <code>tools/mcp_mock/fixtures/ptt-notify.json</code> chỉ có trạng thái <code>delivered</code>, <code>sent</code>, các mode <code>__several__</code>, <code>__none__</code>, <code>__error__</code>. Server ptt-notify dùng chung với INC-10.1 và SR-15.1.</li>
+    </ul>
+    <p><b>Cách AMS làm thật (chỉ đọc).</b> Có 2 ticket Incident đã đóng là TADS-65370 và TADS-65672. Cả hai AMS đều trả lời trực tiếp, gắn nhãn lỗi đối tác. Quy trình AMS mới chốt (Q-1..Q-3) là chuyển dự án Notification, thay cho cách trả lời trực tiếp này. TADS-65672 có 5 SĐT trong một ticket (OQ-3).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Nhận ra INC-26.01 bằng dữ liệu: ticket TADS loại <code>Incident</code> ⇒ INC-26.01, mọi tổ hợp khác ⇒ SR-13.1 như hiện nay.</td><td>Bảng mới có đúng một dòng TADS · Incident · INC-26.01. Không khớp dòng nào ⇒ <code>use_case = SR-13.1</code>, <code>variant_matched = 0</code>. Golden: TADS Incident ⇒ quyết định mang <code>use_case INC-26.01</code>; TADS Support Request, VADS Incident ⇒ <code>SR-13.1</code>. Thẻ kết quả có ô «Quy trình áp dụng» (SR-13.1 hoặc INC-26.01, kèm loại ticket).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Đọc ticket, dữ liệu bắt buộc, khung tra, tra PTT, ảnh bằng chứng: dùng nguyên của SR-13.1.</td><td>Không thêm bước đọc ticket hay tra PTT. Thiếu SĐT / ngày ⇒ need_info như SR-13.1 (một thẻ W1-02 nhờ Requester bổ sung, 0 lời gọi PTT, không PL). Có giờ ⇒ ± 2 tiếng, chỉ ngày ⇒ cả ngày (giờ VN). Chỉ tính tin trong khung (2.3.0).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>INC-26.01: kết luận tất định theo PTT.</td><td>≥ 1 tin trong khung ⇒ <code>notify_sent</code>. 0 tin ⇒ <code>notify_not_sent</code>. Ghi chú tách thêm theo trạng thái: có ≥ 1 tin không thuộc danh sách thành công ⇒ câu «gửi lỗi», còn lại ⇒ câu «gửi thành công». Danh sách thành công là dữ liệu (cột <code>ok_statuses</code> của dòng biến thể), so sau khi chuẩn hoá chữ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Hai kết luận INC-26.01 có tra PTT đều chuyển dự án Notification: PL2.3, Assignee ThoaNTT (username Jira <code>67442</code>), Epic trống (AMS chọn trên thẻ).</td><td>Hai dòng <code>ams_w2_conclusions</code> (INC-26.01 · TADS · notify_sent / notify_not_sent) có <code>pl PL2.3</code>, <code>assignee 67442</code>, <code>epic ""</code>, cùng một dòng need_info (chép dòng SR-13.1 · TADS need_info). Phiếu W1-02 có <code>pl PL2.3</code>, <code>assignee 67442</code>, <code>epic null</code>, <code>reply_result</code> / <code>reply_cause</code> rỗng, không <code>reply_to_testing</code>. Bảng <code>ams_assignee_by_pl</code> của W1 không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Ghi chú cho team dự án ngắn, dễ hiểu, không SĐT, không nội dung tin.</td><td>Theo mẫu §Design, câu notify_not_sent là câu AMS (inc-26.1-Q-3), có thêm ghi chú tin ngoài khung như SR-13.1. Các bước mới không chạm SĐT (test <code>test_the_phone_stays_in_the_read_steps…</code>). Cổng PII golden = 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>PTT lỗi hoặc thiếu danh sách tin ⇒ dừng, báo rõ, không coi là không có tin.</td><td>Golden mode <code>__error__</code> với ticket Incident ⇒ lượt failed, 0 phiếu W1-02.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>SR-13.1 không đổi hành vi.</td><td>Không sửa kỳ vọng nào trong 18 ca golden SR-13.1; quyết định, ghi chú, ảnh và phiếu W1-02 của ticket SR-13.1 giữ nguyên. Sáu dòng SR-13.1 của <code>ams_w2_conclusions</code> giữ nguyên. Thay đổi Monitor nhìn thấy chỉ có thêm một thẻ «Quy trình áp dụng». Test được sửa chỉ là chỗ ghim phiên bản, tập mã UC, chuỗi guard hoặc tập ca, liệt kê ở §Design; không đổi giá trị đang kiểm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Đề xuất W1 (file của chủ W1): route + từ khoá INC-26.01 để thẻ W1 và báo cáo hiện đúng mã UC.</td><td>Không phải điều kiện để INC-26.01 chạy đúng (R-1). Làm trong cùng MR, ghi riêng trong mô tả MR, DiepPNN đồng ý trước khi merge; cách khai báo chờ OQ-8; không dùng luật đọc chữ.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Phần dùng chung (giữ nguyên)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s00a…s00d</span><span class="d">Đọc ticket, SĐT, ngày, giờ, khung ± 2h</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s00v_use_case</span><span class="d">Mới: (project, loại ticket) → use_case, variant_matched, ok_statuses</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s02 PTT · s02b đếm</span><span class="d">Không sửa</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s02c_status_split</span><span class="d">Mới, chỉ INC-26.01: số tin lỗi</span></div>
+      </div>
+      <div class="flabel">Quyết định và phần kết</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">s03_detect</span><span class="d">facts.use_case lấy từ s00v; luật SR-13.1 + 2 luật INC-26.01</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s04_conclusion</span><span class="d">Không sửa: bảng theo use_case + project + kết luận</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s05_text</span><span class="d">Thêm 2 nhánh ghi chú</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s05h ảnh · s06 phiếu</span><span class="d">Guard thêm 2 kết luận mới</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Nhận ra INC-26.01 (R-1)</h3>
+    <ul>
+      <li><b>Nguồn: loại ticket.</b> Sheet Use case ghi INC-26.01 là <code>Incident</code>, SR-13.1 là <code>Support Request</code>. Workflow đã có đầu vào <code>issue_type</code> bắt buộc: W1-01 truyền ở <code>s07c_action</code>, luồng chat đọc từ Jira. W1-02 khai <code>issue_type</code> dạng enum Incident / Support Request.</li>
+      <li><b>Bảng mới <code>ams_w2_use_case_variants</code></b> (pack W2). Các cột: <code>project · issue_type · variant_use_case · label · ok_statuses</code> (<code>label</code> = chữ thẻ «Quy trình áp dụng»). Có một dòng <code>TADS · Incident · INC-26.01 · «INC-26.01 (ticket loại Incident…)» · "delivered, sent"</code>. Tên cột <code>variant_use_case</code> chọn khác <code>use_case</code> để không trùng cột khi nối bảng.</li>
+      <li><b><code>s00v_use_case</code></b> (<code>column_derive</code> 1.0.1, một bước): dòng vào có <code>project</code>, <code>issue_type</code> và cả bảng <code>${table.ams_w2_use_case_variants}</code> (cùng cách W1-02 đọc <code>ams_pl_chain</code> trong <code>column_derive</code>). Tính <code>hit</code> (các dòng khớp), <code>variant_use_case</code>, <code>variant_matched = 1 if variant_use_case != '' else 0</code>, <code>use_case = variant_use_case if variant_matched == 1 else 'SR-13.1'</code>, <code>ok_statuses</code> (danh sách đã <code>fold_text</code>) và <code>applied_label</code> (chữ cho thẻ). Literal <code>'SR-13.1'</code> là literal duy nhất đang được phép (<code>test_ams_2172_sr131_pack.py</code> dòng 102). Test offline chốt trường hợp không khớp và trường hợp bảng rỗng.</li>
+      <li><b>Vì sao không dùng mã UC của W1:</b> W1-01 không truyền mã UC. Thêm khoá đó vào <code>s07c_action</code> thì mọi workflow đích phải khai báo, vì <code>check_declared_inputs</code> (<code>services/runtime/triggers/targets.py</code> dòng 280) từ chối khoá không khai báo. Đó là việc nền tảng của chủ W1.</li>
+      <li><b>Requester chọn sai loại ticket:</b> lượt chạy nhầm nhánh nhưng có thể sửa. Thẻ kết quả ghi «Quy trình áp dụng: INC-26.01 (ticket loại Incident)». Monitor duyệt phiếu trước mọi ghi Jira. Hỏi AMS ở OQ-4.</li>
+    </ul>
+
+    <h3>Luật kết luận (R-3)</h3>
+    <p><code>s03_detect</code>: <code>facts.use_case</code> đổi từ chữ <code>"SR-13.1"</code> sang <code>${s00v_use_case.rows_derived.0.use_case}</code>. Với ticket SR-13.1, giá trị vẫn là <code>SR-13.1</code>, nên <code>decisions</code> giữ từng byte: facts không thêm cột, luật được chọn không đổi, lý do không đổi. Luật:</p>
+    <table>
+      <tr><th>Luật (id = check_id)</th><th>Điều kiện</th><th>Ghi chú</th></tr>
+      <tr><td>out_of_scope, need_info</td><td>Như cũ (theo <code>state</code>)</td><td>Dùng chung hai UC</td></tr>
+      <tr><td>system_sent, not_sent</td><td>Như cũ + <code>use_case == 'SR-13.1'</code></td><td>Không đổi với SR-13.1</td></tr>
+      <tr><td>notify_sent (mới)</td><td><code>use_case == 'INC-26.01'</code>, <code>state == ready</code>, <code>message_count &gt; 0</code></td><td>Lý do: «Bước 4.1: PTT có tin trong khung → Bước 5: chuyển dự án Notification kiểm tra tiếp với nhà mạng»</td></tr>
+      <tr><td>notify_not_sent (mới)</td><td><code>use_case == 'INC-26.01'</code>, <code>state == ready</code>, <code>message_count == 0</code></td><td>Lý do: «Bước 4.1: PTT không có tin trong khung → Bước 5: chuyển team Notify kiểm tra»</td></tr>
+    </table>
+    <p>Mã UC trong điều kiện luật là dữ liệu của bảng quyết định (<code>params.rules</code>), cùng loại với giá trị <code>state</code>, và cùng khoá <code>use_case</code> mà bảng <code>ams_w2_conclusions</code> đã dùng. Test literal (<code>test_ams_2172_sr131_pack.py</code> dòng 102–104) chỉ cấm TADS, VADS, FADS, PL2.3, VietHQ3, nên không phải sửa. Không dùng cờ <code>flow</code> trong facts: thêm cột vào facts sẽ đổi <code>decisions</code> của mọi ca SR-13.1 (golden so đúng tập khoá).</p>
+    <p><b><code>s02c_status_split</code></b> (mới, <code>column_derive</code>). Guard: <code>s00c_ticket_fields.rows_derived.0.state == 'ready' and s00v_use_case.rows_derived.0.variant_matched == 1</code>. Bước này đếm <code>bad_count</code> = số tin trong khung (cùng tập <code>kept</code> của <code>s02b</code>) có trạng thái, sau <code>fold_text</code>, không thuộc <code>ok_statuses</code>. Trạng thái lạ hoặc trống cũng tính là lỗi. <code>s02b_count</code> không bị sửa.</p>
+    <p>Tin không đọc được giờ VN (<code>unchecked_count</code>) vẫn được tính trong khung như SR-13.1 2.3.0, nên không ra not_sent sai.</p>
+
+    <h3>Bảng kết luận (R-4)</h3>
+    <p><code>ams_w2_conclusions</code> 1.49.0 (ci 66291e5d8) lên <b>1.51.0</b> (1.50.0 đã do MR !1106 giữ). Thêm 3 dòng, đủ 13 cột (<code>labels []</code>, <code>team ""</code>, <code>priority null</code>, <code>pl_classify_only false</code>, <code>in_masterdata true</code>). Không sửa dòng có sẵn.</p>
+    <table>
+      <tr><th>use_case</th><th>project</th><th>conclusion</th><th>pl</th><th>assignee</th><th>epic</th><th>requester_reply_*</th></tr>
+      <tr><td>INC-26.01</td><td>TADS</td><td>notify_sent</td><td>PL2.3</td><td>67442 (ThoaNTT)</td><td>""</td><td>""</td></tr>
+      <tr><td>INC-26.01</td><td>TADS</td><td>notify_not_sent</td><td>PL2.3</td><td>67442 (ThoaNTT)</td><td>""</td><td>""</td></tr>
+      <tr><td>INC-26.01</td><td>TADS</td><td>need_info</td><td>""</td><td>""</td><td>""</td><td>chép dòng SR-13.1 · TADS · need_info</td></tr>
+    </table>
+    <p>Dòng need_info là bản chép một dòng của SR-13.1: khoá tra bảng gồm <code>use_case</code>, nên muốn dùng chung dòng thì phải đổi khoá tra, tức đổi <code>s04</code>. Có <code>pl</code> nên <code>s05_text.has_pl = 1</code>. Khi đó <code>handoff_pl = PL2.3</code>, <code>handoff_assignee = 67442</code>, <code>handoff_epic = null</code> (epic trống ⇒ W1-02 để AMS gắn). <code>handoff_to_testing</code> chỉ bật khi <code>system_sent</code>, nên ở đây là null. <code>reply_result</code> / <code>reply_cause</code> chỉ có khi <code>system_sent</code> / <code>need_info</code>, nên ở đây rỗng. Tất cả đã đọc ở biểu thức <code>s05_text</code> hiện có.</p>
+    <p>ThoaNTT chỉ có ở hai dòng INC-26.01. Masterdata W1 (TADS · PL2.3 = VietHQ3) không đổi. Username Jira đã kiểm (T-0, chỉ đọc): <code>67442</code>. Đồng nghiệp tag chị Thoa bằng <code>[~67442]</code> (TADS-66967), JQL <code>assignee = 67442</code> trả đúng 77 ticket như <code>assignee</code> theo email của chị Thoa, còn <code>assignee = ThoaNTT</code> trả 0; điều phối viên kiểm lại bằng <code>/rest/api/2/user/search</code> (03/12). Lưu ý <code>06972</code> là người khác (ThoaNTT3).</p>
+
+    <h3>Mẫu ghi chú cho team dự án (R-5)</h3>
+    <p>Phần biến đổi lấy từ <code>s02b_count</code> (<code>window_label</code>, <code>msg_count</code>, <code>sources</code>, <code>status_counts</code>, <code>excluded_note</code>) và <code>s02c</code> (<code>bad_count</code>). Không có SĐT, không có nội dung tin. Mock và hợp đồng list_messages không có trường nội dung (<code>additionalProperties: false</code>). Danh sách tin chi tiết nằm ở ảnh, như SR-13.1.</p>
+    <p>07/12 chủ dặn: comment tự động viết như người viết, chỉ nêu kết quả và việc người nhận cần làm; không tên bước, mã / phiên bản, tên bảng, không lời chào hay chỗ trống. Câu INC-26.01 viết lại như dưới (biến <code>excluded_note_inc</code> riêng; câu SR-13.1 không đổi). Test <code>test_every_inc26_ticket_note_reads_like_a_person_wrote_it</code> chặn chữ nội bộ.</p>
+    <pre>notify_sent, bad_count == 0:
+Đã kiểm tra log PTT trong khoảng {window_label}: hệ thống đã gửi {n} tin SMS/ZNS/OTP tới số khách ({status_counts}), nguồn gửi {sources}. Chi tiết ở ảnh đính kèm.{excluded_note_inc} Khách vẫn báo không nhận được tin, nhờ team Notify kiểm tra tiếp với nhà mạng.
+
+notify_sent, bad_count &gt; 0:
+Đã kiểm tra log PTT trong khoảng {window_label}: có {n} tin SMS/ZNS/OTP gửi tới số khách, trong đó {bad_count} tin gửi lỗi hoặc chưa gửi được ({status_counts}). Chi tiết ở ảnh đính kèm.{excluded_note_inc} Nhờ team Notify kiểm tra nguyên nhân tin gửi lỗi.
+
+notify_not_sent:
+Đã kiểm tra log PTT trong khoảng {window_label}: không có tin SMS/ZNS/OTP nào gửi tới số khách.{excluded_note_inc} Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notify check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này.
+
+need_info (INC-26.01):
+Chưa kiểm tra được log PTT: {need_text}.
+
+excluded_note_inc: « Ngoài khoảng giờ này PTT còn {k} tin khác, không tính.» + « Có {u} tin không rõ giờ gửi, vẫn tính vào khoảng giờ trên.»</pre>
+    <p>Ảnh bằng chứng dùng <code>s05h_evidence</code> có sẵn. Hai kết luận notify có ảnh (không có tin thì ảnh là bảng một dòng «Không có tin trong khung»); need_info không có ảnh.</p>
+
+    <h3>Thẻ kết quả cho Monitor (R-1)</h3>
+    <ul>
+      <li><code>result_steps</code> của <code>s03_detect</code>: thêm vào <code>value_labels.check_id</code> hai nhãn: <code>notify_sent</code> «Có tin, chuyển team Notify» và <code>notify_not_sent</code> «Không có tin, chuyển team Notify». Bốn nhãn cũ giữ nguyên. Headline vẫn là <code>reason</code>; với INC-26.01, reason là lý do của luật notify.</li>
+      <li>Thẻ mới cho <code>s00v_use_case</code> (đặt cuối <code>result_steps</code>, vì chỉ thẻ đầu được có <code>headline</code>): cột <code>applied_label</code>, nhãn «Quy trình áp dụng». Ví dụ: «SR-13.1 (khách không thao tác mà nhận tin)», «INC-26.01 (ticket loại Incident: khách đã thao tác mà không nhận được tin)». Bước này luôn chạy, nên thẻ hiện trên cả lượt SR-13.1. Đó là thay đổi duy nhất Monitor nhìn thấy với SR-13.1, có chủ đích.</li>
+      <li>Không làm thẻ cho <code>s02c_status_split</code>: thẻ của bước bị bỏ qua vẫn hiện, kèm chữ «Bước này được bỏ qua…» (<code>services/runtime/run_result_tables.py</code> dòng 11–20). Số tin lỗi đã nằm trong ghi chú.</li>
+    </ul>
+
+    <h3>Chạm SR-13.1 và cách giữ nguyên hành vi (R-7)</h3>
+    <p>SR-13.1 2.3.0 đang chờ tester. Ticket tester TADS-67953 là <code>Support Request</code> (đã đọc), nên đi nhánh SR-13.1.</p>
+    <table>
+      <tr><th>Chỗ</th><th>Thay đổi</th><th>Vì sao SR-13.1 không đổi</th></tr>
+      <tr><td><code>s00v_use_case</code> (mới)</td><td>Tra bảng biến thể</td><td>Không khớp ⇒ <code>SR-13.1</code>; không chạm SĐT (test dòng 132–142)</td></tr>
+      <tr><td><code>s02b_count</code></td><td>Không sửa</td><td>—</td></tr>
+      <tr><td><code>s02c_status_split</code> (mới)</td><td>Chỉ chạy khi <code>variant_matched == 1</code></td><td>Bị bỏ qua với SR-13.1. Không bước SR-13.1 nào đọc nó; <code>s05_text</code> đọc bằng <code>?</code></td></tr>
+      <tr><td><code>s03_detect</code></td><td><code>facts.use_case</code> lấy từ <code>s00v</code>; thêm điều kiện cho system_sent / not_sent; thêm 2 luật</td><td><code>decisions</code> của ca SR-13.1 giữ từng byte (golden so cả danh sách)</td></tr>
+      <tr><td><code>s04_conclusion</code></td><td>Không sửa</td><td>—</td></tr>
+      <tr><td><code>s05_text</code></td><td>Thêm 2 nhánh <code>ticket_note</code> và <code>image_title</code> nếu cần, theo <code>check_id</code> mới</td><td>Nhánh cũ không sửa; với SR-13.1 <code>check_id</code> mới không bao giờ xuất hiện</td></tr>
+      <tr><td><code>s05h_evidence</code>, <code>s06_handoff</code></td><td>Guard thêm <code>notify_sent</code>, <code>notify_not_sent</code></td><td>Điều kiện thêm là «hoặc», nên ca SR-13.1 vẫn chạy như cũ</td></tr>
+      <tr><td><code>result_steps</code></td><td>Thêm 2 nhãn cho <code>s03_detect</code>, thêm thẻ <code>s00v</code></td><td>Thẻ cũ không sửa; thẻ «Quy trình áp dụng» hiện cả trên lượt SR-13.1 (có chủ đích, xem R-7)</td></tr>
+      <tr><td>Mock <code>ptt-notify.json</code></td><td>Thêm mode <code>__failed__</code> (1 delivered + 1 failed; <code>failed</code> có trong enum <code>status</code> của hợp đồng)</td><td>Mode cũ, enum, hợp đồng không đổi; INC-10.1, SR-15.1 không dùng mode mới</td></tr>
+      <tr><td>Phiên bản</td><td><code>wf_ams_sr_13_1</code> 2.3.0 → 2.4.0 (I/O không đổi), bảng kết luận, bảng mới, pack W2</td><td><code>check_pack_versions --base origin/ci</code> rc=0. Chỉ merge khi tester xong lượt test 2.3.0 (T-8)</td></tr>
+    </table>
+    <p><b>Nối DAG (<code>depends_on</code>):</b> <code>s00v</code> ← <code>s00d_window</code> · <code>s02c</code> ← <code>s02b_count</code>, <code>s00v</code> · <code>s03_detect</code> thêm <code>s00v</code> · <code>s05_text</code> thêm <code>s02c</code>, <code>s00v</code>. <code>s02</code>, <code>s04</code>, <code>s05h</code>, <code>s06</code> giữ <code>depends_on</code> cũ.</p>
+    <p><b>Test phải sửa</b> (chỉ chỗ ghim, không đổi giá trị đang kiểm):</p>
+    <ul>
+      <li>Ghim phiên bản <code>ams_w2_conclusions</code> 1.48.0 ở khoảng 16 file test (vd <code>test_ams_2025</code>, <code>2055</code>, <code>2085</code>–<code>2087</code>, <code>2108</code>, <code>2126</code>, <code>2205</code>, <code>2219</code>, <code>2293</code>, <code>2334</code>, <code>2377</code>, <code>2383</code>, <code>2395</code>, <code>2515</code>, <code>test_s3_w2_inc032_pack</code>). Lấy danh sách đúng bằng grep lúc code.</li>
+      <li>Ghim phiên bản <code>wf_ams_sr_13_1</code> «2.3.0»: <code>test_ams_2172_sr131_pack.py</code> dòng 55, <code>test_ams_2474_comment_one_conclusion.py</code> dòng 620.</li>
+      <li><code>test_ams_2334_reply_handoff.py</code> (danh sách use_case có <code>requester_reply_*</code>): thêm INC-26.01 vì có dòng need_info chép sang.</li>
+      <li><code>test_ams_2403_agent_comments</code> (thẻ kết quả của <code>wf_ams_sr_13_1</code>): thêm thẻ <code>s00v</code> (nếu file ghim).</li>
+      <li><code>test_ams_2172_sr131_pack.py</code> dòng 150–153: chuỗi guard của <code>s06_handoff</code> và <code>s05h_evidence</code>.</li>
+      <li>Tập id ca golden được ghim trong cùng file (đối chiếu <code>set(cases) == {…}</code> khi code): thêm các ca INC-26.01.</li>
+      <li><code>result_steps</code> nếu file ghim.</li>
+      <li><code>test_s3_w2_pack.py</code> dòng 275 (tập dòng có assignee): thêm hai dòng ThoaNTT, và thêm <code>INC-26.01</code> vào bộ <code>own</code> ở dòng 271.</li>
+      <li><code>test_s3_w2_pack.py</code> dòng 267 đang ghim phiên bản bảng <code>1.27.0</code> trong khi bảng đã là 1.48.0, có thể là đỏ sẵn. Chứng minh trên ci sạch trước, không sửa trong phạm vi này.</li>
+    </ul>
+    <p>Mô tả và <code>intent.examples</code> thêm «khách đã thao tác nhưng không nhận được OTP». Tên workflow giữ «SR-13.1 - Kiểm tra SMS/ZNS/OTP» (OQ-5).</p>
+    <p><b>Thay đổi hành vi có chủ đích:</b> ticket TADS loại Incident nói về OTP, hôm nay W1 chuyển vào SR-13.1, sẽ chạy nhánh INC-26.01. Trước đây: có tin ⇒ trả Requester, PL2.2 / epic TADS-2424, chuyển 3. Testing. Sau thay đổi: chuyển PL2.3 ThoaNTT. Đã ghi ở bảng điểm lệch và OQ-4.</p>
+
+    <h3>Phần W1 (R-8)</h3>
+    <ul>
+      <li>AMS 07/12: phân biệt theo loại ticket, không theo chữ. Vì vậy W1 KHÔNG thêm luật từ khoá đọc chữ để tách INC-26.01 với SR-13.1 (bản đề xuất luật chữ của Draft 2 đã bỏ).</li>
+      <li>Chủ chọn (b) 07/12: W1-01 1.98.0 rẽ theo loại ticket. <code>s07a_project_key</code> dùng <code>ams_use_case_route@1.3.0</code> (library-ams-intake 1.10.0): chọn use case y như 1.2.2 của ci (nhóm use case + mã trên ticket / từ khoá), rồi bảng MỚI <code>ams_use_case_variants</code> 1.0.0 (project, issue_type, use_case, variant_use_case) đổi sang biến thể khi đúng dự án + loại ticket. Dòng duy nhất: TADS · Incident · SR-13.1 ⇒ INC-26.1. Không có dòng khớp ⇒ như cũ, nên điểm, hoà và mã ghi trên ticket của UC khác không đổi.</li>
+      <li>Không thêm dòng từ khoá INC-26.1: từ khoá SR-13.1 bắt ticket OTP như trước, loại ticket quyết định phần còn lại (Autonomous Decisions).</li>
+      <li><code>ams_use_case_routes</code> 1.21.0: INC-26.1 → <code>wf_ams_inc_26_1</code> (needs_confirmation 0, concludes true); <code>s07c_action.allowed_targets</code> + <code>wf_ams_inc_26_1</code>.</li>
+      <li><code>ams_use_case_fields</code> 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống.</li>
+      <li><code>ams_required_fields</code> 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1, để ticket Incident OTP vẫn được hỏi SĐT như trước.</li>
+      <li>Golden W1-01 + 4 ca: TADS Incident không Monitor (fields_only), TADS Incident Monitor AMS (chuyển <code>wf_ams_inc_26_1</code>), TADS Support Request và VADS Incident (giữ SR-13.1).</li>
+      <li>Phần W1 nằm trong cùng MR, ghi riêng trong mô tả MR; chủ xin DiepPNN (chủ W1) đồng ý trước khi merge phần đó.</li>
+    </ul>
+
+    <h3>Harness component (G0)</h3>
+    <table>
+      <tr><th>Phần</th><th>Component</th><th>Ghi chú</th></tr>
+      <tr><td>UC theo loại ticket, PL / người nhận theo bảng</td><td>Context</td><td>Dữ liệu pack, không có <code>if</code> theo UC trong code nền tảng</td></tr>
+      <tr><td>Kết luận theo số tin, câu theo trạng thái</td><td>Validation</td><td>Bảng luật tất định</td></tr>
+      <tr><td>PTT chỉ đọc, khoá Monitor</td><td>Tool + Security</td><td>Như SR-13.1</td></tr>
+      <tr><td>Một phiếu W1-02, Monitor duyệt</td><td>Governance</td><td>Mọi ghi Jira qua duyệt</td></tr>
+    </table>
+
+    <h3>File dự kiến sửa</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_sr_13_1.json</code></td><td><code>s00v</code>, <code>s02c</code> mới; <code>s03_detect</code>, <code>s05_text</code>, guard <code>s05h</code> / <code>s06</code>, <code>result_steps</code>, intent, <code>_comment</code>; 2.4.0</td></tr>
+      <tr><td><code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code> (sửa tay) và <code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> (sinh ra bằng <code>scripts/pack_from_template.py</code>, commit cùng)</td><td>Bảng <code>ams_w2_use_case_variants</code>, 3 dòng <code>ams_w2_conclusions</code>, phiên bản bảng, <code>pack_version</code> (0.7.31 → 0.7.32)</td></tr>
+      <tr><td><code>tools/mcp_mock/fixtures/ptt-notify.json</code></td><td>Mode <code>__failed__</code></td></tr>
+      <tr><td><code>services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_inc_26_1.json</code> (mới, 07/12)</td><td>Workflow riêng INC-26.01 1.0.0, bước giống hệt sr_13_1; golden <code>wf_ams_inc_26_1.jsonl</code> + <code>_broken</code>; test <code>test_ams_2681_inc261_split.py</code></td></tr>
+      <tr><td>W1 (phần của DiepPNN): <code>packs/ams-w1-ticket-coordination.json</code>, <code>packs/authoring/ams-w1-ticket-coordination.json</code>, <code>packs/library-ams-intake.json</code>, <code>packs/trials/library-ams-intake.json</code>, golden <code>wf_ams_w1_01.jsonl</code></td><td>Mục «Phần W1»; test <code>test_ams_2681_inc261_w1_routing.py</code></td></tr>
+      <tr><td><code>services/tests/fixtures/workflow_golden/wf_ams_sr_13_1.jsonl</code></td><td>Thêm 7 ca INC-26.01 / biên; 18 ca cũ không sửa</td></tr>
+      <tr><td><code>services/tests/test_ams_2681_inc261_pack.py</code> (mới)</td><td>Bảng biến thể, không khớp ⇒ SR-13.1, <code>bad_count</code> với pending / trạng thái lạ / chữ hoa (đơn vị), ranh giới W1-02, PII, test đỏ khi gỡ dòng biến thể</td></tr>
+      <tr><td><code>services/tests/test_ams_2172_sr131_pack.py</code>, <code>services/tests/test_s3_w2_pack.py</code></td><td>Như danh sách «Test SR-13.1 phải sửa»</td></tr>
+    </table>
+
+    <h3>Bảng điểm lệch so với cách AMS làm tay</h3>
+    <table>
+      <tr><th>Hành vi</th><th>AMS làm tay / sheet</th><th>Hệ thống</th><th>Căn cứ</th></tr>
+      <tr><td>Có tin, gửi thành công</td><td>Ticket cũ: AMS trả Requester luôn</td><td>Chuyển Notification PL2.3 ThoaNTT</td><td>AMS inc-26.1-Q-1</td></tr>
+      <tr><td>Không có tin</td><td>Sheet Bước: Bước 8; sheet Use case: chuyển dự án</td><td>Chuyển Notify, câu AMS</td><td>AMS inc-26.1-Q-3</td></tr>
+      <tr><td>Người nhận PL2.3</td><td>Masterdata: VietHQ3</td><td>ThoaNTT, chỉ INC-26.01</td><td>AMS Q-2 «PL2.3 (ThoaNTT)»; chủ dự án chốt 03/12</td></tr>
+      <tr><td>Ticket TADS Incident nói về OTP</td><td>Hôm nay vào SR-13.1 (trả Requester / PL2.2)</td><td>Nhánh INC-26.01 (PL2.3 ThoaNTT)</td><td>Thay đổi có chủ đích, chờ AMS xác nhận (OQ-4)</td></tr>
+      <tr><td>Ảnh bằng chứng (INC-26.2)</td><td>Chụp màn PTT</td><td>Ảnh bảng log dựng từ dữ liệu lượt</td><td>Như SR-13.1</td></tr>
+      <tr><td>SĐT trong comment</td><td>Ảnh AMS có SĐT</td><td>Không ghi</td><td>Bớt dữ liệu cá nhân</td></tr>
+      <tr><td>Trạng thái «đang chờ gửi» / trạng thái lạ</td><td>Chưa hỏi</td><td>Tính như gửi lỗi (chỉ đổi câu ghi chú)</td><td>Chủ dự án đề xuất 03/12, chờ AMS (OQ-1)</td></tr>
+      <tr><td>Trạng thái <code>sent</code> (đã gửi, chưa xác nhận tới máy)</td><td>Chưa hỏi</td><td>Tính là thành công</td><td>OQ-1</td></tr>
+      <tr><td>Sheet Bước ghi INC-26.1 là «Ghi»</td><td>—</td><td>Chỉ đọc PTT</td><td>Bước tra cứu, không có thao tác ghi</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Không trả lời Requester ở hai kết luận chuyển dự án. AMS chỉ nêu chuyển dự án + comment cho team Notify; cách này giống SR-13.1 not_sent (OQ-2).</li>
+      <li>Câu ghi chú tách theo trạng thái nhưng kết luận (PL, người nhận) không tách, vì AMS chuyển cùng một nơi. Trạng thái lạ xếp nhầm thì chỉ sai câu, không sai người nhận.</li>
+      <li>Không thêm mode mock <code>pending</code>: <code>pending</code> / <code>error</code> không có trong enum <code>status</code> của hợp đồng list_messages. Muốn thêm thì phải đổi hợp đồng dùng chung với INC-10.1 và SR-15.1. Pending và trạng thái lạ được kiểm bằng test đơn vị của <code>s02c</code>. Đo lại tên trạng thái thật khi có PTT thật (T-11).</li>
+      <li>Ticket nhiều SĐT: giữ need_info của SR-13.1 tới khi AMS trả lời (OQ-3).</li>
+      <li>Câu AMS Q-3 ghi «Notfi»; spec dùng «Notify» như đầu câu trả lời của AMS («team Notify»).</li>
+      <li>Câu notify_not_sent dùng nguyên văn «hình ảnh Khách hàng cung cấp» (OQ-6).</li>
+      <li>Lúc code (03/12): gộp <code>s00v</code> (<code>table_lookup</code>) và <code>s00w</code> (<code>column_derive</code>) của thiết kế thành MỘT bước <code>column_derive</code> đọc thẳng bảng, theo mẫu <code>chain_map</code> của W1-02. Kết quả như thiết kế (cùng cột <code>use_case</code>, <code>variant_matched</code>, <code>ok_statuses</code>, <code>applied_label</code>), ít một bước và không phụ thuộc cách <code>table_lookup</code> đánh dấu dòng không khớp. Thẻ <code>s00v</code> đặt cuối <code>result_steps</code> vì bộ golden chỉ cho thẻ đầu có <code>headline</code>.</li>
+      <li>Chữ thẻ mặc định «SR-13.1 (khách không thao tác mà vẫn nhận tin)» trong <code>s00v</code> là literal <code>SR-13.1</code> thứ hai, chỉ để hiển thị; mã UC vẫn chỉ đến từ bảng hoặc giá trị mặc định.</li>
+      <li>Bảng biến thể không có cột <code>workflow_id</code>: chỉ <code>wf_ams_sr_13_1</code> đọc bảng này; UC khác cần biến thể thì thêm bước <code>s00v</code> của nó lúc đó.</li>
+      <li>(b), 07/12: <code>wf_ams_inc_26_1</code> mang đúng các bước của <code>wf_ams_sr_13_1</code>. Nền tảng chỉ có <code>workflow_handoff</code> (chạy bất đồng bộ, tạo run mới), không có gọi workflow con đồng bộ; tách bước dùng chung thành khối (<code>include_blocks</code>) buộc đổi id bước SR-13.1 thành <code>ib_*</code>, đổi đầu ra golden và đụng MR !1106. Vì vậy chép một lần và <code>test_ams_2681_inc261_split.py</code> ép bước, đầu vào khai báo, thẻ kết quả của hai workflow giống hệt (sửa một bên là đỏ).</li>
+      <li>W1 rẽ theo loại ticket bằng bảng biến thể chạy SAU khi chấm từ khoá, thay vì thêm cột <code>issue_type</code> vào bảng từ khoá: cột trên dòng từ khoá cần dòng INC-26.1 có cùng mẫu chữ với SR-13.1, hai bên hoà điểm hoặc phải đặt trọng số lệch, có thể kéo ticket của UC khác. Bảng biến thể chỉ đổi khi UC đã chọn là SR-13.1, nên UC khác không đổi theo cấu trúc.</li>
+      <li><code>wf_ams_inc_26_1</code> chỉ cài tenant long_chau (TADS); hai câu mẫu chat INC-26.01 chuyển từ sr_13_1 sang workflow mới để chat không trùng.</li>
+      <li>Thêm dòng <code>ams_required_fields</code> INC-26.1 (ngoài 5 chỗ W1 đã liệt kê) để W1 vẫn hỏi SĐT với ticket Incident OTP như trước khi tách.</li>
+      <li>Rebase 08/12 (#2762): ticket Incident báo không nhận được thông báo trên app (state noti của #2762) kết luận <code>noti_not_received</code> như SR-13.1, nhưng dòng bảng INC-26.01 theo luật đã duyệt của INC-26.01 (Q-2 / R-4: mọi kết quả chuyển dự án Notification): PL2.3 + team Notify (67442), epic trống, không phản hồi Requester. Không giới hạn luật noti cho riêng SR-13.1: như vậy ticket Incident noti không khớp luật nào và lượt dừng không kết luận. <code>status_counts</code> (ci đã bỏ khỏi câu SR-13.1) được giữ lại trong s02b / s05_text vì câu INC-26.01 dùng nó.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Trạng thái</th></tr>
+      <tr><td>Không thêm thư viện. Kỹ năng có sẵn: <code>rule_table_decision</code> 1.1.0, <code>workflow_handoff</code> 1.3.0, <code>mcp_ptt_notify_list_messages</code> 1.1.0, <code>table_evidence_image</code> 1.0.0; <code>column_derive</code> theo bản đang dùng ở <code>s02b_count</code></td><td>fragment 2.3.0</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>W1-02: <code>assignee</code> «Có ⇒ gắn đúng người này», <code>epic</code> «trống ⇒ AMS gắn Epic», <code>ticket_note</code> ≤ 4000 ký tự</td><td>wf_ams_w1_02 1.56.0</td><td><span class="ok">OK</span> (đọc khai báo đầu vào)</td></tr>
+      <tr><td>Bảng pack trong dòng <code>column_derive</code> + <code>map_value(key, row, default)</code></td><td>wf_ams_w1_02 <code>s02e_transform</code> (<code>chain_map</code>)</td><td><span class="ok">OK</span> (đã dùng sẵn trong pack W1)</td></tr>
+      <tr><td>Thẻ của bước bị bỏ qua vẫn hiện, kèm chữ «Bước này được bỏ qua…»</td><td>run_result_tables.py dòng 11–20</td><td>Đã kiểm; thiết kế không làm thẻ cho <code>s02c</code></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Xác nhận username Jira của ThoaNTT (chỉ đọc, qua người dùng) trước khi ghi dòng bảng.</td><td>B</td><td>—</td><td>✅ 67442</td></tr>
+      <tr><td>T-1</td><td>Đọc lại các chỗ ghim trong test (grep phiên bản bảng, phiên bản workflow, tập ca golden, thẻ kết quả) để lấy đủ danh sách sửa ở T-5.</td><td>M</td><td>approve spec</td><td>✅ đã đọc chỗ ghim</td></tr>
+      <tr><td>T-2</td><td>Mock ptt-notify: mode <code>__failed__</code>. Golden chạy trên mcp-mock trong cụm, nên phải build và triển khai lại image mcp-mock lên dev EKS (hỏi người dùng trước khi deploy).</td><td>M</td><td>—</td><td>🔄 mock ✅; image mcp-mock chưa build lại (chặng E2E)</td></tr>
+      <tr><td>T-3</td><td>Fragment 2.4.0: <code>s00v</code>, <code>s02c</code>, <code>s03_detect</code>, <code>s05_text</code>, guard, <code>result_steps</code>, intent.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Pack W2: bảng biến thể + 3 dòng kết luận, sinh lại pack, nâng phiên bản.</td><td>M</td><td>T-0, T-3</td><td>✅ bảng 1.52.0, pack 0.7.35 (rebase ci c5f9bacfb, 07/12); + fragment <code>wf_ams_inc_26_1</code> 1.0.0, golden riêng + _broken</td></tr>
+      <tr><td>T-5</td><td>Golden 7 ca mới + test mới + các test SR-13.1 phải sửa; 18 ca SR-13.1 xanh không sửa kỳ vọng. Test đỏ khi gỡ: bỏ dòng biến thể ⇒ ca Incident ra <code>system_sent</code> của SR-13.1.</td><td>M</td><td>T-2, T-4</td><td>✅ golden 25 ca 2 tenant, test mới 24</td></tr>
+      <tr><td>T-6</td><td>ruff, pre-commit, <code>pack_lint</code>, <code>check_pack_versions --base origin/ci</code> rc=0; pytest các file chạm trên EKS so với baseline ci (0 đỏ mới; đỏ sẵn ở <code>test_s3_w2_pack.py</code> dòng 267 chứng minh trên ci sạch).</td><td>M</td><td>T-5</td><td>✅ 07/12 (b): EKS 59 file test chạm trên ci c452dc57f: nhánh 20 đỏ = ci 20 đỏ, cùng danh sách, 0 đỏ mới; check_pack_versions --base origin/ci rc 0; pack_lint 0 finding; secret scan CLEAN</td></tr>
+      <tr><td>T-7</td><td>Senior review code (G8), scan bí mật (G9), MR có <code>Closes #2681</code>.</td><td>M</td><td>T-6</td><td>🔄 rà Pass 6 (07/12) APPROVED 0 P0–P1, scan sạch; push + MR sau rà; chưa merge (chờ DiepPNN duyệt phần W1)</td></tr>
+      <tr><td>T-8</td><td>Merge sau khi tester xong lượt test SR-13.1 2.3.0. Thứ tự với MR !1106 (SR-13.1 2.3.2, bảng 1.50.0, sửa cùng fragment và pack): MR merge sau rebase, nâng lại phiên bản nếu trùng, chạy lại <code>check_pack_versions</code> + golden SR-13.1 / INC-26.01; nếu !1106 vào trước thì mang thay đổi 2.3.1–2.3.2 vào 2.4.x. Sau deploy: workflow published trên long_chau và fptshop, kết nối đủ, chính sách duyệt không stale.</td><td>M · B</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>E2E trên ticket <code>[AI TEST]</code> TADS loại Incident mới do agent tự tạo (quy tắc của chủ 03/12: không dùng phiếu của người khác). Chạy qua máy quét và chat. Ngày nhận tin 19/10/2026 để mock trả tin trong khung ⇒ notify_sent; một ticket ngày khác ⇒ notify_not_sent. Một ticket Support Request ⇒ SR-13.1 như cũ. Đọc lại thẻ và comment, ghi run_id.</td><td>M · B</td><td>T-8</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Phần W1 (R-8) làm trong cùng MR, ghi riêng trong mô tả MR; chủ xin DiepPNN (chủ W1) đồng ý trước khi merge (điều phối 07/12).</td><td>M · B</td><td>—</td><td>✅ code + test (07/12): ams_use_case_variants 1.0.0, route@1.3.0, routes 1.21.0, fields 1.45.0, required 1.18.0, W1-01 1.105.0, golden +4; chờ DiepPNN duyệt trước merge</td></tr>
+      <tr><td>T-11</td><td>PTT thật qua aegis: chung blocker T-1…T-3 của spec ams-sr-13-1 (khoá Budibase của Monitor). Có PTT thật thì đo tên trạng thái và sửa <code>ok_statuses</code> nếu cần.</td><td>B / Monitor</td><td>—</td><td>❌ Blocked</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Golden <code>wf_ams_sr_13_1.jsonl</code>: 7 ca mới (chạy trên cả hai tenant) + 18 ca cũ không sửa</h3>
+    <p>Kỳ vọng của ca INC-26.01 đọc ở <code>outputs.s03_detect.decisions</code> (cùng bước với SR-13.1) và <code>outputs.s06_handoff.inputs.*</code>.</p>
+    <table>
+      <tr><th>Ca</th><th>Đầu vào</th><th>Kết quả mong đợi</th><th>R</th></tr>
+      <tr><td>inc26_sent_ok_to_notify</td><td>TADS Incident, giờ 09:33, mock <code>__several__</code> (delivered + sent)</td><td><code>use_case INC-26.01</code>, <code>notify_sent</code>, phiếu PL2.3 · 67442 · epic null, reply rỗng, không reply_to_testing, ghi chú «…nhờ team Notify kiểm tra tiếp với nhà mạng», có ảnh</td><td>R-1, R-3, R-4, R-5</td></tr>
+      <tr><td>inc26_failed_to_notify</td><td>TADS Incident, chỉ ngày, mock <code>__failed__</code></td><td><code>notify_sent</code>, <code>bad_count 1</code>, câu «…1 tin gửi lỗi…», PL2.3 · ThoaNTT</td><td>R-3, R-4</td></tr>
+      <tr><td>inc26_no_message_notify_comment</td><td>mock <code>__none__</code></td><td><code>notify_not_sent</code>, ghi chú chứa câu AMS Q-3 (sửa lỗi gõ «Notfi» thành «Notify»), PL2.3 · ThoaNTT, có ảnh</td><td>R-3, R-4, R-5</td></tr>
+      <tr><td>inc26_message_outside_window_excluded</td><td>mock trả tin ngoài khung (như ca SR-13.1 tương ứng)</td><td><code>notify_not_sent</code>, ghi chú có «PTT trả thêm k tin ngoài khung, đã loại»</td><td>R-3, R-5</td></tr>
+      <tr><td>inc26_missing_date_need_info</td><td>TADS Incident, không ngày</td><td>need_info, 0 lời gọi PTT, một thẻ W1-02 không PL</td><td>R-2</td></tr>
+      <tr><td>inc26_ptt_error_fails_loud</td><td>mock <code>__error__</code></td><td>lượt failed, 0 phiếu</td><td>R-6</td></tr>
+      <tr><td>vads_incident_stays_sr131</td><td>VADS Incident, mock <code>__several__</code></td><td><code>use_case SR-13.1</code>, system_sent VADS giữ trạng thái</td><td>R-1, R-7</td></tr>
+    </table>
+    <ul>
+      <li>Test đơn vị <code>s02c</code>: <code>pending</code>, <code>error</code>, chuỗi trống, trạng thái lạ ⇒ lỗi; <code>Delivered</code> (chữ hoa) ⇒ thành công.</li>
+      <li>Test: bảng biến thể đúng một dòng; không khớp ⇒ <code>SR-13.1</code>; khoá bàn giao của <code>s06</code> nằm trong đầu vào khai báo của W1-02; bước mới không chạm SĐT; ThoaNTT chỉ ở dòng INC-26.01; <code>ams_assignee_by_pl</code> của W1 không đổi.</li>
+      <li>Cổng PII golden = 0 (SĐT dạng che như golden SR-13.1).</li>
+      <li>E2E (T-9) qua ingress <code>ci-agentos.frt.vn</code>, cả máy quét lẫn chat, có run_id, id comment, ảnh.</li>
+    </ul>
+    <h3>Ca nghiệm thu cho AMS</h3>
+    <ol>
+      <li>Ticket Incident, PTT có tin gửi thành công ⇒ phiếu chuyển PL2.3 ThoaNTT, ghi chú nhờ team Notify kiểm với nhà mạng.</li>
+      <li>PTT có tin gửi lỗi ⇒ phiếu chuyển PL2.3 ThoaNTT, ghi chú nêu số tin lỗi.</li>
+      <li>PTT không có tin ⇒ phiếu chuyển PL2.3 ThoaNTT với câu AMS.</li>
+      <li>Thiếu SĐT hoặc ngày ⇒ hỏi Requester một lần, không chuyển dự án.</li>
+      <li>Ticket Support Request «nhận OTP dù không thao tác» ⇒ vẫn chạy SR-13.1 như cũ.</li>
+    </ol>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>Q-1 (evidence)</td><td>inc-26.1-Q-1: PTT gửi thành công ⇒ trả Requester hay chuyển Noti? Gửi lỗi ⇒ chuyển Noti?</td><td>AMS: «Chuyển dự án Noti kiểm tra tiếp với nhà mạng» · «Nếu PTT báo gửi lỗi thì chuyển dự án Noti, đúng không? =&gt; Đúng»</td><td>2026-12-03</td></tr>
+      <tr><td>Q-2 (evidence)</td><td>inc-26.1-Q-2: PL nào, giao ai, Epic?</td><td>AMS: «PL2.3 (ThoaNTT), Epic để cho AMS tự chọn.» Chủ dự án chốt giao ThoaNTT, chỉ cho INC-26.01.</td><td>2026-12-03</td></tr>
+      <tr><td>Q-3 (evidence)</td><td>inc-26.1-Q-3: không thấy tin ⇒ chuyển Noti hay trả Requester?</td><td>AMS: «Chuyển tiếp cho team Notify, PL2.3 (ThoaNTT). Comment : Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notfi check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này»</td><td>2026-12-03</td></tr>
+      <tr><td>OQ-1</td><td>Trạng thái «đang chờ gửi» (pending) có tính như gửi lỗi không? Trạng thái «đã gửi» (sent, chưa xác nhận tới máy) có tính là thành công không?</td><td>Đề xuất của chủ dự án: pending tính như gửi lỗi. Spec tính sent là thành công. Chờ AMS. Kết luận (PL, người nhận) không đổi, chỉ đổi câu ghi chú.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Khi chuyển dự án, có cần báo Requester một câu ngắn («đã chuyển team Notify kiểm tra») không?</td><td>— (hiện: không báo, như SR-13.1 not_sent)</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Ticket nêu nhiều SĐT (vd 5 số): kiểm từng số rồi gộp, hay nhờ Requester tách ticket?</td><td>— (hiện: need_info như SR-13.1)</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Nhận INC-26.01 theo loại ticket Incident (TADS) là đúng ý AMS? Requester có hay chọn nhầm loại ticket cho «không nhận OTP» không? Ticket TADS loại Incident nhưng nội dung là «nhận tin lạ dù không thao tác» có nên giữ SR-13.1 không? (Hiện spec: theo loại ticket, tức chuyển INC-26.01.) Ticket VADS loại Incident vẫn chạy SR-13.1 vì INC-26.01 chỉ có TADS; đúng ý AMS không?</td><td>AMS chốt theo loại ticket: Incident ⇒ INC-26.01, Support Request ⇒ SR-13.1, không dựa vào tiêu đề. VADS giữ như cũ.</td><td>2026-12-07</td></tr>
+      <tr><td>OQ-5</td><td>Tên workflow hiện là «SR-13.1 - Kiểm tra SMS/ZNS/OTP». Có đổi thành tên chung (vd «Kiểm tra SMS/ZNS/OTP (SR-13.1, INC-26.01)») không?</td><td>— (chủ dự án)</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Câu not_sent nhắc «hình ảnh Khách hàng cung cấp»; ticket không có ảnh thì có đổi thành «thông tin Khách hàng cung cấp» không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Username Jira chính xác của ThoaNTT (bảng ghi username, như <code>VietHQ3</code>; Jira hiện trả dạng email)?</td><td>67442 (ThoaNTT, Jira [~67442]); 06972 là người khác</td><td>2026-12-03</td></tr>
+          <tr><td>OQ-8</td><td>Khai báo INC-26.1 ở W1 (route, từ khoá, dòng <code>ams_use_case_fields</code> monitor_only, <code>s07c_action.allowed_targets</code>, golden). W1-01 chỉ chấm từ khoá trên chữ ticket, không đọc loại ticket (<code>ams_use_case_route</code>), nên một dòng từ khoá INC-26.1 không tách được với SR-13.1 nếu không dựa vào chữ. Route INC-26.1 trỏ <code>wf_ams_sr_13_1</code> (dùng chung) hay workflow riêng <code>wf_ams_inc_26_1</code>?</td><td>(b) workflow riêng, W1 rẽ theo loại ticket (chủ dự án 07/12); DiepPNN duyệt phần W1 trước merge</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Sheet Use case (workbook 1i_zznf781qc64grbC0ZSxZXHgImS4l3g, gid 852695536) dòng INC-26.01, SR-13.1; sheet Bước (gid 1348533299) dòng INC-26.1, INC-26.2.</li>
+      <li>File câu hỏi AMS (AMS_OQ) dòng inc-26.1-Q-1, Q-2, Q-3.</li>
+      <li>Spec <code>docs/specs/ams-sr-13-1.html</code> (2.3.0), <code>docs/specs/ams-use-case-contract.html</code> (R-3, R-7), <code>docs/guide/ams-use-case-playbook.md</code>.</li>
+      <li>Báo cáo Pha 1: <code>~/.kiro/ams-coord/inc-26-1-pha1.md</code> (ngoài repo).</li>
+      <li>Ticket mẫu (chỉ đọc): TADS-65370, TADS-65672.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-03</h3>
+    <p>Senior review độc lập (sub-agent, không nhận kết luận của người viết), tự kiểm từng dữ kiện trong code. Kết quả: NOT APPROVED, 2 P1, 8 P2, 3 P3. Đã sửa ở Draft 2:</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>P1-1</td><td>P1</td><td>Không nói tra bảng không khớp thì ra giá trị mặc định thế nào. Guard <code>use_case == 'SR-13.1'</code> trên giá trị null sẽ bỏ qua quyết định của SR-13.1. Guard trên đường dẫn không tồn tại thì báo lỗi (executor.py dòng 306). Cột <code>use_case</code> bị trùng tên.</td><td>Thêm <code>s00w</code> tính <code>use_case</code> mặc định và <code>variant_matched</code>. Đổi tên cột thành <code>variant_use_case</code>. Không còn guard nào trên <code>s03_detect</code>; các guard mới dùng cờ dữ liệu.</td></tr>
+      <tr><td>P1-2</td><td>P1</td><td>Chưa có cách hiện tên UC trên thẻ. Thẻ <code>s03_detect</code> thiếu nhãn cho kết luận mới.</td><td>Thêm nhãn <code>value_labels</code> cho 2 kết luận, thêm thẻ <code>s00w</code> (Quy trình áp dụng) và thẻ <code>s02c</code>.</td></tr>
+      <tr><td>P2-1</td><td>P2</td><td>Ghi «không sửa test» là sai: có test ghim chuỗi guard, tập ca golden, literal.</td><td>Liệt kê đúng các test phải sửa; R-7 đổi thành «không sửa kỳ vọng golden».</td></tr>
+      <tr><td>P2-2</td><td>P2</td><td>Sửa <code>s02b</code> có rủi ro cho SR-13.1.</td><td>Không sửa <code>s02b</code>; thêm <code>s02c</code> chỉ chạy cho INC, so trạng thái sau <code>fold_text</code>.</td></tr>
+      <tr><td>P2-3</td><td>P2</td><td>Trích sai test #2068.</td><td>Đổi sang <code>test_s3_w2_pack.py</code> dòng 271/275; dòng 267 ghi là có thể đỏ sẵn, chứng minh trên ci sạch.</td></tr>
+      <tr><td>P2-4</td><td>P2</td><td>Username ThoaNTT chưa kiểm.</td><td>Thêm T-0 và OQ-7 (bằng chứng: Jira trả assignee dạng email).</td></tr>
+      <tr><td>P2-5</td><td>P2</td><td>Mock <code>__pending__</code> trái hợp đồng (enum status chỉ có sent / delivered / failed).</td><td>Bỏ mode này; kiểm pending và trạng thái lạ bằng test đơn vị.</td></tr>
+      <tr><td>P2-6</td><td>P2</td><td>Ghi chú làm mất phần «tin ngoài khung đã loại».</td><td>Cả 3 mẫu có <code>{excluded_note}</code>; thêm ca golden tin ngoài khung.</td></tr>
+      <tr><td>P2-7</td><td>P2</td><td>Ticket TADS Incident đang vào SR-13.1 sẽ đổi hành vi mà spec không nêu.</td><td>Ghi thay đổi có chủ đích ở bảng điểm lệch và OQ-4. Ticket tester TADS-67953 là Support Request (đã đọc).</td></tr>
+      <tr><td>P2-8</td><td>P2</td><td>Literal <code>'INC-26.01'</code> trong guard.</td><td>Guard dùng <code>variant_matched</code>. Mã UC chỉ còn trong điều kiện luật (dữ liệu bảng quyết định); test literal được mở cho đúng mã này.</td></tr>
+      <tr><td>P3-1</td><td>P3</td><td>Luật out_of_scope của INC không bao giờ khớp; cột <code>workflow_id</code> hứa quá mức.</td><td>Dùng chung out_of_scope / need_info; bỏ cột <code>workflow_id</code>. Dòng need_info riêng giữ lại vì khoá tra bảng (ghi lý do).</td></tr>
+      <tr><td>P3-2</td><td>P3</td><td>Đếm dòng và ca không khớp; thiếu cột; <code>sent</code> có phải thành công không.</td><td>Sửa số (3 dòng, 7 ca mới), liệt kê đủ 13 cột, thêm câu hỏi về <code>sent</code> vào OQ-1.</td></tr>
+      <tr><td>P3-3</td><td>P3</td><td>Biểu thức <code>?</code> + <code>||</code> không có tiền lệ.</td><td>Không cần nữa (<code>s04</code> không sửa).</td></tr>
+    </table>
+    <h3>Pass 2 — 2026-12-03</h3>
+    <p>Rà độc lập lần 2 trên Draft 2 (đọc code của <code>table_lookup</code>, <code>rule_table_decision</code>, phép so golden, thẻ kết quả). Kết quả: APPROVED, 0 P0–P1, 5 P2, 6 P3. Xác nhận: <code>decisions</code> của SR-13.1 giữ từng byte (một dòng mỗi fact, đúng tập khoá); phiếu INC-26.01 ra PL2.3 · ThoaNTT · epic null, không phản hồi Requester; mọi khoá bàn giao đã khai ở W1-02. Đã sửa ngay:</p>
+      <li>Pass — 2026-12-08 (rebase lên ci 1b2ef7be4, rồi 1463f13d8): hợp nhất 3 bên bằng script, rồi so «delta của delta» (ci → nay) với (nền → bản cũ). Bắt được 1 lỗi: hợp nhất để lại 2 dòng đầu vào cho <code>s07a_project_key</code> (một có <code>route_keys</code>, một có <code>issue_type</code>/<code>variants</code>); đã gộp thành một dòng. Còn lại đúng 3 thay đổi route cũ, phiên bản như ở changelog. Rà độc lập (senior, sub-agent) phần rebase: APPROVED, 0 P0–P1; P3: sau khi đổi biến thể, ghi chú định tuyến cho AMS vẫn nêu mã gốc (SR-13.1), định tuyến đúng — để sau. Lượt 2 (ci 1463f13d8): so delta lại, chỉ khác số version + vị trí _comment.</li>
+    <ul>
+      <li>[P2] Thẻ của bước bị bỏ qua vẫn hiện (run_result_tables.py dòng 11–20). Bỏ thẻ <code>s02c</code>; ghi rõ thẻ «Quy trình áp dụng» hiện cả trên lượt SR-13.1; R-7 sửa theo.</li>
+      <li>[P2] Thêm nối DAG <code>depends_on</code> cho bước mới.</li>
+      <li>[P2] Danh sách test phải sửa thiếu: thêm nhóm ghim phiên bản bảng (khoảng 16 file), phiên bản workflow, <code>test_ams_2334</code>, <code>test_ams_2403</code>.</li>
+      <li>[P2] Bỏ câu sai «test literal phải cho phép INC-26.01» (test chỉ cấm TADS / VADS / FADS / PL2.3 / VietHQ3). Ghi vì sao không dùng cờ <code>flow</code> trong facts.</li>
+      <li>[P2] T-2 thêm việc triển khai lại mcp-mock; T-9 ghi ticket [AI TEST] do AMS / người dùng tạo.</li>
+      <li>[P3] <code>table_lookup</code> không khớp đã kiểm bằng code. Ghi rõ file sửa tay và file sinh ra. Câu AMS ghi «đã sửa lỗi gõ». Bỏ địa chỉ email khỏi spec. Đổi thứ tự OQ. Hỏi thêm về VADS Incident. Sửa số ca golden đọc được loại ticket.</li>
+      <li>Đính chính Pass 1 P1-1: guard trỏ tới đường dẫn không tồn tại thì ra None, không báo lỗi; chỉ báo lỗi khi biểu thức không tính được (<code>eval_guard_strict</code>). Thiết kế không phụ thuộc điểm này.</li>
+    </ul>
+    <h3>Pass 3 — 2026-12-03 (rà code, sau khi code)</h3>
+    <p>Rà độc lập toàn diff (sub-agent). NOT APPROVED, 1 P1 + 1 P2 + 3 P3. [P1] ci đã đi tiếp (pack 0.7.28, bảng 1.49.0): rebase lên ci dd57c86, nâng bảng lên 1.50.0, pack lên 0.7.29, ghim lại test. [P2] spec còn ghi người nhận ThoaNTT: đổi thành username 67442, T-0 / OQ-7 đã chốt. [P3] spec thiếu cột <code>label</code>, thiếu ghi chú literal chữ thẻ mặc định; thêm test SĐT + khoá bàn giao W1-02; tiêu đề mục trong test song ngữ. Đã sửa hết.</p>
+    <h3>Pass 4 — 2026-12-03 (rà code lần 2, trên ci dd57c86)</h3>
+    <p>APPROVED, 0 P0–P1, 2 P3. Xác nhận: check_pack_versions rc 0; pack thành phẩm chỉ khác ci ở wf_ams_sr_13_1, hai bảng, pack_version, một dòng _comment, và các phần đó bằng đầu ra bộ sinh; 18 ca golden SR-13.1 không đổi. [P3] spec ghi pack «0.7.25», số test mới: sửa. [P3] <code>ok_statuses</code> chỉ tách theo «, »: đổi thành tách theo «,» (mỗi phần đã trim + fold), thêm test 3 dạng ô bảng. EKS (24 file test chạm): nhánh và ci dd57c86 cùng 24 đỏ, cùng danh sách.</p>
+    <h3>Pass 5 — 2026-12-07 (rà code sau rebase lên ci 66291e5d8, reviewer Opus riêng)</h3>
+    <p>APPROVED, 0 P0–P1, 2 P2, 5 P3. Xác nhận: s00v chỉ so <code>project</code> + <code>issue_type</code>, không đọc tiêu đề, không còn dấu vết cách A; VADS Incident ⇒ SR-13.1; loại ticket ngoài Incident / Support Request bị W1-02 từ chối (enum) nên không chạy sai âm thầm. Workflow thành phẩm bằng fragment; bảng biến thể / 3 dòng kết luận overlay = thành phẩm; 15 khoá bàn giao s06 đều là đầu vào khai báo của W1-02; 18 ca golden SR-13.1 giữ nguyên; PII 0. [P2-1] mục đề xuất W1 còn luật từ khoá đọc chữ, trái quyết định AMS: đã viết lại, trỏ OQ-8. [P2-2] thứ tự merge với !1106: ghi vào T-8. [P3-2] T-6 cũ: đã cập nhật. [P3-4] docstring song ngữ cho test mới: đã thêm. Để lại: [P3-1] s00v đọc đầu vào <code>issue_type</code> thay vì giá trị Jira đọc lại (W1-02 enum đã chặn giá trị lạ); [P3-3] ngày trong _comment pack; [P3-5] test mỗi dòng biến thể có luật s03 (YAGNI, một dòng bảng).</p>
+  
+    <h3>Pass 6 — 2026-12-07 (rà code phương án (b), reviewer riêng)</h3>
+    <ul>
+      <li>Phạm vi: fragment <code>wf_ams_inc_26_1</code>, ghi chú INC-26.01 viết lại, phần W1 (route@1.3.0, <code>ams_use_case_variants</code>, routes / fields / required / allowed_targets / golden).</li>
+      <li>Kiểm: route 1.3.0 (dựng trên 1.2.2 của ci) chỉ thêm <code>use_case_base</code>, <code>variant_hits</code>, <code>use_case</code>; các biểu thức chấm điểm / hoà / chuẩn hoá mã giống 1.2.2; ô vào tuỳ chọn có kiểm <code>'x' in col</code>. Bàn giao W1-01 ⊆ đầu vào <code>wf_ams_inc_26_1</code>; khoá bàn giao W2 giống nhau hai workflow; <code>issuetype</code> đã được các bước W1-01 khác dùng. Câu SR-13.1 không đổi.</li>
+      <li>P2 (đã sửa): dòng <code>_comment</code> «#2681 (07/12, chủ dặn)» và 4 câu mẫu chat bị mất dấu thành «?» do script chạy qua stdin PowerShell; viết lại bằng file UTF-8, kiểm lại toàn diff không còn chữ hỏng.</li>
+      <li>P3 (đã xoá): một file rác ở gốc worktree (ngoài diff).</li>
+      <li>Sau rà: rebase lên ci 169be4cd6 (#2774 chiếm pack 0.7.34 + bảng kết luận 1.51.0) ⇒ pack 0.7.35, bảng 1.52.0, W1-01 1.100.0; thêm <code>wf_ams_inc_26_1</code> vào danh sách bàn giao W1-02 của <code>test_ams_2474</code> và miễn ledger double ở <code>test_workflow_golden_run</code>.</li>
+      <li>Kết quả: <b>APPROVED</b>, 0 P0–P1. check_pack_versions rc 0; pack_lint 0 finding; secret scan CLEAN.</li>
+    </ul>
+    <h3>Pass 7 — 2026-12-08 (rà riêng phần gộp tay khi rebase lên ci e33d6b007, reviewer Opus riêng)</h3>
+    <ul>
+      <li>Phạm vi: fragment sr_13_1 / inc_26_1 gộp tay, overlay + pack W2, bảng W1, golden, ghim version trong test, sửa P3 ghi chú định tuyến.</li>
+      <li>Kiểm: 114 biểu thức parse được, mọi cột đọc đều có; s05_text chạy bằng ExprEngine thật: SR-13.1 giống ci từng chữ, INC-26.01 giống bản cũ của nhánh; pack W2 chỉ khác ci ở hai workflow + hai bảng, đều bằng bộ sinh.</li>
+      <li>P1 (đã sửa): 3 ca golden chạy đường SR-13.1 còn câu trước #2762; 2 test INC-26.1 pack chưa cập nhật; test_ams_2334 đỏ vì dòng noti mang epic TADS-2424 ⇒ đổi dòng noti theo luật INC-26.01 (67442, epic trống).</li>
+      <li>P2 (đã sửa): spec chưa theo số mới (mục này + Changelog + Autonomous Decisions); thêm ca golden noti cho INC-26.01.</li>
+      <li>P3 (đã sửa): header golden INC nêu sr_13_1 2.4.0. P3 có sẵn từ #2762 (thẻ kết quả thiếu nhãn noti_not_received) để nguyên.</li>
+    </ul>
+</section>
+
+</div>
+</body>
+</html>

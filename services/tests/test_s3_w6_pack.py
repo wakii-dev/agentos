@@ -143,12 +143,15 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     1.1.3 = the ticket envelope's ``issue_key`` carries its pattern (#1825);
     1.1.4 = the envelope derives issue_key / project_key / issue_type (#1832 R-21);
     1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9);
-    1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939)."""
+    1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939);
+    2.0.0 = the hand-written fragment of spec ams-sr-09-1 (#2757): the ticket trigger hands over
+    only ``ticket``, so no input is required (the target derives issue_key / project_key / issue_type)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.7"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "2.0.0"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
-    assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
+    assert required == set()
+    assert {"issue_key", "project_key", "issue_type", "ticket"} <= {i["name"] for i in wf["definition"]["inputs"]}
 
 
 @pytest.mark.parametrize("wf_id", NEW)
@@ -171,8 +174,12 @@ def test_only_author_data_differs_from_the_generator_draft(wf_id):
 
 def test_all_eight_workflows_ship_in_their_template_tenants():
     pack = _pack()
-    # #2167 D-9 (b): the grant child is appended by the scoped splice (byte-preserving order)
-    assert sorted(w["id"] for w in pack["workflows"]) == sorted([*NEW, "wf_ams_sr_09_1"])
+    # #2167 D-9 (b): the grant child is appended by the scoped splice (byte-preserving order);
+    # #2757: SR-09.1 2.0.0 brings its 24 h reminder wf_ams_sr_09_1_remind (9 in all)
+    assert sorted(w["id"] for w in pack["workflows"]) == sorted(
+        [*NEW, "wf_ams_sr_09_1", "wf_ams_sr_09_1_remind"])
+    sr09 = {k: v for k, v in pack["deployment"]["workflow_tenants"].items() if k.startswith("wf_ams_sr_09_1")}
+    assert sr09 == {"wf_ams_sr_09_1": ["fptshop", "long_chau"], "wf_ams_sr_09_1_remind": ["fptshop", "long_chau"]}
     # the child runs ONLY by hand-off from SR-10.1: it has no intent label (top-level keys
     # change only in allow_tools/pack_version), every other workflow keeps its own
     assert pack["intent_labels"] == [f"workflow:{w['id']}" for w in pack["workflows"]
