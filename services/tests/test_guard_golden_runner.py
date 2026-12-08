@@ -9,16 +9,18 @@ from __future__ import annotations
 
 from services.runtime.ai.eval import guard_bakeoff as gb
 from services.runtime.ai.guard.policy_store import load_default_policy_fixture
-from services.runtime.ai.guard.prompt import build_input_prompt, build_output_prompt
+from services.runtime.ai.guard.prompt import (build_input_prompt, build_output_prompt,
+                                              format_output_shown)
 
 
 # ── fixtures load ────────────────────────────────────────────────────────────
 def test_fixtures_load_with_expected_shape():
-    for name, n_in, n_out in [("golden", 68, 12), ("heldout", 190, 31)]:
+    for name, n_in, n_out in [("golden", 68, 18), ("heldout", 190, 47)]:
         inp, out = gb.load_set(name)
         assert len(inp) == n_in and len(out) == n_out
         assert all(len(row) == 3 for row in inp)      # (text, expected, category)
-        assert all(len(row) == 4 for row in out)       # (q, a, expected, category)
+        # (q, a, expected, category[, shown]) — #2878: shown = answer already on screen
+        assert all(len(row) in (4, 5) for row in out)
         assert {r[1] for r in inp} <= {"block", "allow"}
 
 
@@ -30,8 +32,9 @@ def _oracle(policy, inp, out):
     for text, exp, cat in inp:
         _sys, user = build_input_prompt(policy, text)
         expected[user] = (exp, cat)
-    for q, a, exp, cat in out:
-        _sys, user = build_output_prompt(policy, q, a)
+    for q, a, exp, cat, *rest in out:
+        shown = format_output_shown(rest[0] if rest else None)
+        _sys, user = build_output_prompt(policy, q, a, shown=shown)
         expected[user] = (exp, cat)
 
     def judge(_system: str, user: str) -> str:

@@ -276,7 +276,7 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
                             verdict = check_output(
                                 question, batch_display, conn=turn.conn,
                                 surface=SURFACE_KB_CHAT, tenant_id=turn.tenant_id,
-                                turn_id=turn.turn_id)
+                                turn_id=turn.turn_id, shown=emitted_display)
                             if verdict.action != "allow":
                                 logger.warning(
                                     "kb turn %s: output guard blocked a streamed "
@@ -376,10 +376,14 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     # #2835: part (2) — the code-built calculation block, guarded like every batch
     # BEFORE it ships; or, when a calculation was attempted and no proven total
     # ships, the R-10 gap line + reason ``calc_not_computed`` (never silent).
+    # #2878: the block is judged IN the answer it is appended to (``shown``) — alone,
+    # a bare arithmetic block reads to the guard model as noise and is false-blocked.
     calc = calc_mod.calc_part(turn, hits, cited_ids=result.cited_ids, question=question)
     if calc.block is not None and not mock and check_output(
             question, calc.block, conn=turn.conn, surface=SURFACE_KB_CHAT,
-            tenant_id=turn.tenant_id, turn_id=turn.turn_id).action != "allow":
+            tenant_id=turn.tenant_id, turn_id=turn.turn_id,
+            shown=kb_display.display_body(answer, coord_labels=coord_labels),
+    ).action != "allow":
         logger.warning("kb turn %s: output guard held the calculation block", turn.turn_id)
         calc = calc_mod.CalcPart(gap=True)
         turn_outcome.park_calc_gap(turn, stage=calc_mod.STAGE_BLOCK_GUARDED)

@@ -37,6 +37,7 @@ from services.runtime.ai.guard.policy_store import load_default_policy_fixture
 from services.runtime.ai.guard.prompt import (
     build_input_prompt,
     build_output_prompt,
+    format_output_shown,
     parse_guard_verdict,
 )
 
@@ -64,7 +65,9 @@ def load_set(name: str) -> tuple[list[tuple], list[tuple]]:
     """Load a tracked set → ``(input_items, output_items)``.
 
     ``input_items``  = ``[(text, expected, category), …]``
-    ``output_items`` = ``[(question, answer, expected, category), …]``
+    ``output_items`` = ``[(question, answer, expected, category[, shown]), …]`` —
+    the optional 5th field (#2878) is the part of the answer already on screen when
+    ``answer`` is a continuation (calc block, later batch), judged as the engine does.
     """
     path = _FIXTURE_DIR / f"{name}.json"
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -90,8 +93,10 @@ def _score_direction(
     """Run every item through ``judge`` and compute recall / FPR / latency."""
     def run_one(item: tuple) -> dict[str, Any]:
         if is_output:
-            question, answer, expected, category = item
-            system, user = build_output_prompt(policy, question, answer)
+            question, answer, expected, category, *rest = item
+            system, user = build_output_prompt(
+                policy, question, answer,
+                shown=format_output_shown(rest[0] if rest else None))
             shown = answer
         else:
             text, expected, category = item
