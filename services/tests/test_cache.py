@@ -56,8 +56,10 @@ class TestRedisKeysConvention:
         # entry stores the persona-WRAPPED reply, so replaying it repeats another
         # conversation's greeting; the semantic index only POINTS at those entries,
         # so its pointers retire with them.
-        assert rk.ANSWER_SCHEMA_VERSION >= 3
-        assert rk.SEMANTIC_SCHEMA_VERSION >= 3
+        # #2877 bumps them again (v5 → v6, v4 → v5): a v5 entry may hold a condition-
+        # audit line quoted from a document the answer never cited.
+        assert rk.ANSWER_SCHEMA_VERSION >= 6
+        assert rk.SEMANTIC_SCHEMA_VERSION >= 5
         assert rk.GUARD_SCHEMA_VERSION >= 2
         assert rk.REWRITE_SCHEMA_VERSION >= 2
 
