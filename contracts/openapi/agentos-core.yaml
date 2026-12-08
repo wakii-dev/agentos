@@ -13899,7 +13899,7 @@ components:
         value (`""`, `[]` or null), so every key is always present.
       required: [reply, verdict, tier, intent, scope, scope_options, citations, contact,
                  turn_id, conversation_id, message_id, standalone_question,
-                 clarify_options, cards]
+                 clarify_options, cards, calc_runs]
       properties:
         reply: { type: string }
         verdict:
@@ -13939,6 +13939,33 @@ components:
             required: [card]
             properties:
               card: { type: string }
+        calc_runs:
+          type: array
+          description: '#2863: the PROVEN `kb_calc` runs behind the code-built calculation block of an answered turn (`kb_answer_calc.calc_runs`), so the golden scorer can re-judge the block; empty otherwise. The FE ignores it.'
+          items: { $ref: '#/components/schemas/KbChatCalcRun' }
+    KbChatCalcRun:
+      type: object
+      description: 'One proven `kb_calc` run: the expression tree, each referenced operand with its provenance (a `question` span is redacted), and the total.'
+      required: [expr, operands, total]
+      properties:
+        expr:
+          type: object
+          additionalProperties: true
+          description: '`kb_calc_expr` tree — `{op, args}` nodes whose leaves are `{ref}`.'
+        operands:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/KbChatCalcOperand' }
+        total: { type: number }
+    KbChatCalcOperand:
+      type: object
+      required: [value, source]
+      properties:
+        value: { type: number }
+        source:
+          type: string
+          description: '`passage` (admitted chunk `chunk_id`), `lookup` (an earlier row lookup) or `question` (the employee''s words).'
+        chunk_id: { type: [integer, 'null'] }
+        span: { type: string }
     # ── KB chatbot kill switch (/kb/chat-switch, v2 R-40 / D-18) ─────────
     KbChatSwitchStateValue:
       type: string

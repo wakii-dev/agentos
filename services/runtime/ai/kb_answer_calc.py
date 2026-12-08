@@ -38,6 +38,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Sequence
 
+from . import kb_calc_expr as expr_mod
 from . import kb_number_grounding as number_grounding
 from . import kb_persona
 
@@ -63,6 +64,42 @@ def proven_calcs(turn: Any) -> tuple[number_grounding.ToolNumber, ...]:
     """This turn's ``kb_calc`` totals whose operands are proven and total re-computes."""
     return tuple(n for n in number_grounding.from_turn(turn)
                  if n.tool == KB_CALC and n.calc_reject == "")
+
+
+#: The operand keys a ``done.calc_runs`` entry carries — exactly the provenance
+#: :func:`kb_number_operands.calc_verdict` re-checks, nothing else.
+_RUN_OPERAND_KEYS = ("value", "source", "chunk_id", "span")
+
+
+def calc_runs(turn: Any) -> list[dict[str, Any]]:
+    """#2863: this turn's PROVEN ``kb_calc`` runs for the ``done`` frame.
+
+    One entry per :func:`proven_calcs` run — ``{expr, operands{name: {value, source,
+    chunk_id, span}}, total}`` — so a reader outside the process (the golden scorer)
+    can re-judge the code-built block with the SAME :func:`kb_number_operands.calc_verdict`
+    instead of trusting it. A ``question`` span is the employee's own words: it goes
+    through THIS turn's redactor (no redactor ⇒ the span is dropped, so the run
+    simply cannot be re-proven — fail-closed, never a raw question on the wire).
+    Only the operands the expression USES are shipped (data minimisation: an unused
+    model-written operand is neither proven nor needed by the re-check).
+    """
+    red = getattr(turn, "red", None)
+    runs: list[dict[str, Any]] = []
+    for number in proven_calcs(turn):
+        arguments = number.arguments or {}
+        given = arguments.get("operands") or {}
+        _total, _formula, used = expr_mod.evaluate(arguments.get("expr"), given)
+        operands: dict[str, dict[str, Any]] = {}
+        for name in used:
+            operand = given[name]
+            item = {k: operand.get(k) for k in _RUN_OPERAND_KEYS if k in operand}
+            if operand.get("source") == expr_mod.SOURCE_QUESTION:
+                item["span"] = red.redact_text(str(operand.get("span") or "")) \
+                    if red is not None else ""
+            operands[str(name)] = item
+        runs.append({"expr": arguments.get("expr"), "operands": operands,
+                     "total": number.value})
+    return runs
 
 
 def has_proven_calc(turn: Any) -> bool:
@@ -127,5 +164,5 @@ def fallback_text(turn: Any) -> str:
 
 __all__ = [
     "STAGE_BLOCK_GUARDED", "STAGE_INTENT_ONLY", "STAGE_NO_TOTAL", "CalcPart", "asks_a_calculation",
-    "calc_part", "fallback_text", "has_proven_calc", "proven_calcs",
+    "calc_part", "calc_runs", "fallback_text", "has_proven_calc", "proven_calcs",
 ]

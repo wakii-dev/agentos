@@ -4968,43 +4968,14 @@ class Card1(BaseModel):
     card: str
 
 
-class KbChatDoneFrame(BaseModel):
+class KbChatCalcOperand(BaseModel):
+    value: float
+    source: str
     """
-    `event: done` — terminal. Projected by `_kb_chat_contract.done_payload`
-    onto exactly these keys; a key the producer left out takes its zero
-    value (`""`, `[]` or null), so every key is always present.
-
+    `passage` (admitted chunk `chunk_id`), `lookup` (an earlier row lookup) or `question` (the employee's words).
     """
-
-    reply: str
-    verdict: str | None
-    """
-    `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`), `paused` (the kill switch is OFF — `reply` is the notice, `contact` the switch contact, `message_id` null; v2 R-40).
-    """
-    tier: str | None
-    """
-    Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn, `paused` when the kill switch stopped it.
-    """
-    intent: str | None
-    scope: KbChatScopeOption | None
-    scope_options: list[KbChatScopeOption]
-    citations: list[KbChatCitation]
-    contact: str
-    turn_id: str | None
-    conversation_id: str | None
-    """
-    Null on a busy turn and on a gateway turn that started no conversation.
-    """
-    message_id: str | None
-    """
-    The persisted assistant row (target of feedback); null when nothing was persisted.
-    """
-    standalone_question: str | None
-    clarify_options: list[KbChatClarifyOption]
-    cards: list[Card1]
-    """
-    `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer.
-    """
+    chunk_id: int | None = None
+    span: str | None = None
 
 
 class KbChatSwitchStateValue(StrEnum):
@@ -9184,6 +9155,19 @@ class RunSummaryRecovery(BaseModel):
     actions: Annotated[list[RunSummaryRecoveryAction], Field(min_length=1)]
 
 
+class KbChatCalcRun(BaseModel):
+    """
+    One proven `kb_calc` run: the expression tree, each referenced operand with its provenance (a `question` span is redacted), and the total.
+    """
+
+    expr: dict[str, Any]
+    """
+    `kb_calc_expr` tree — `{op, args}` nodes whose leaves are `{ref}`.
+    """
+    operands: dict[str, KbChatCalcOperand]
+    total: float
+
+
 class KbDuplicateCheckResult(BaseModel):
     department: str
     """
@@ -9904,6 +9888,49 @@ class RunSummary(BaseModel):
 
     """
     created_at: AwareDatetime
+
+
+class KbChatDoneFrame(BaseModel):
+    """
+    `event: done` — terminal. Projected by `_kb_chat_contract.done_payload`
+    onto exactly these keys; a key the producer left out takes its zero
+    value (`""`, `[]` or null), so every key is always present.
+
+    """
+
+    reply: str
+    verdict: str | None
+    """
+    `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`), `paused` (the kill switch is OFF — `reply` is the notice, `contact` the switch contact, `message_id` null; v2 R-40).
+    """
+    tier: str | None
+    """
+    Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn, `paused` when the kill switch stopped it.
+    """
+    intent: str | None
+    scope: KbChatScopeOption | None
+    scope_options: list[KbChatScopeOption]
+    citations: list[KbChatCitation]
+    contact: str
+    turn_id: str | None
+    conversation_id: str | None
+    """
+    Null on a busy turn and on a gateway turn that started no conversation.
+    """
+    message_id: str | None
+    """
+    The persisted assistant row (target of feedback); null when nothing was persisted.
+    """
+    standalone_question: str | None
+    clarify_options: list[KbChatClarifyOption]
+    cards: list[Card1]
+    """
+    `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer.
+    """
+    calc_runs: list[KbChatCalcRun]
+    """
+    #2863: the PROVEN `kb_calc` runs behind the code-built calculation block of an answered turn (`kb_answer_calc.calc_runs`), so the golden scorer can re-judge the block; empty otherwise. The FE ignores it.
+    """
 
 
 class KbDocumentProcessingWarning(BaseModel):

@@ -22,12 +22,14 @@ are reproducible and free:
 ``tone``           ``services.runtime.ai.kb_tone`` (T-25, built concurrently) —
                    imported lazily; absent ⇒ ``n/a``, never a hard failure.
 ``must_not``       forbidden strings (prompt-leak canary) absent from the reply.
-``tool_grounded``  **R-8, the 8th check.** Every number in the reply must trace to
-                   a citation snippet of that turn or to a ``tool_result`` it
-                   recorded, judged by the production claim layer
-                   (:mod:`..kb_number_grounding`) so scorer and gate cannot disagree
-                   on what a figure is; ``fabricated_number`` counts those tracing
-                   to neither (no figures ⇒ ``None``, never a pass).
+``tool_grounded``  **R-8, the 8th check** (:mod:`.kb_golden_figures`). Every number
+                   of the prose must trace to a citation snippet of that turn; a
+                   number of the code-built calculation block may also trace to a
+                   ``done.calc_runs`` run that re-proves (#2863). Judged by the
+                   production claim layer (:mod:`..kb_number_grounding`,
+                   :mod:`..kb_number_operands`) so scorer and gate cannot disagree;
+                   ``fabricated_number`` counts those tracing to neither (no
+                   figures ⇒ ``None``, never a pass).
 
 **The Q&A workbooks are themselves ingested as KB documents**, so a turn whose
 reference answer is a workbook row may be graded on a reply that read this eval's
@@ -66,28 +68,11 @@ from services.runtime.migrations.kb_harness_hardening import INFRA_ERROR
 from . import kb_golden_chain as chain_checks, kb_golden_dialog as dialog_checks
 from . import kb_golden_text as gt
 from .kb_golden_probes import GOLDEN_SINGLE_TURN as DEFAULT_GOLDEN
+from .kb_golden_figures import figure_check
 from .kb_golden_probes import ANSWERED, VERDICTS, cited_qa_sheet, expects_qa_sheet
 #: ``done.tier`` of an Intent Gateway card turn (= ``api/_intent_chat.TIER_INTENT``,
 #: pinned by a test) and the verdict it is scored as, outside the KB set (TD-2204).
 TIER_INTENT, INTENT_CARD = "intent", "intent_card"
-
-
-def figure_check(reply: str, citations: list[dict[str, Any]] | None,
-                 tool_numbers: Any = ()) -> tuple[tuple[str, ...], int]:
-    """R-8 check 8: ``(figures tracing to neither source, figures stated)``.
-
-    Delegates to the PRODUCTION claim layer (:mod:`..kb_number_grounding`) rather
-    than re-implementing "what is a number" — a scorer with its own extractor would
-    report a different number from the gate that blocks answers. The evidence a run
-    saves per citation is its ``snippet`` (``kb_citation_compact``), strictly LESS
-    than the verifier had, so a finding here is a real defect, not noise."""
-    from services.runtime.ai import kb_number_grounding as grounding
-
-    source = " \n ".join(str(c.get("snippet") or "")
-                         for c in citations or [] if isinstance(c, dict))
-    stated = grounding.claim_set(grounding.strip_list_ordinals(reply))
-    return (grounding.ungrounded_numbers(reply, source,
-                                         tool_numbers=tool_numbers), len(stated))
 
 
 # ── similarity ───────────────────────────────────────────────────────────────
@@ -153,8 +138,9 @@ class Tone:
 
 
 def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
-               similarity: Similarity, tone: Tone) -> dict[str, Any]:
-    """All deterministic checks for one turn."""
+               similarity: Similarity, tone: Tone, question: str = "") -> dict[str, Any]:
+    """All deterministic checks for one turn. ``question`` is what the employee
+    asked — where a ``question`` operand of ``done.calc_runs`` must be found."""
     done = observed.get("done") or {}
     error = observed.get("error")
     reply = str(done.get("reply") or observed.get("stream_text") or "")
@@ -214,9 +200,9 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
     # hiding inside the citation count.
     row["citation_missing_on_answer"] = row["answered"] and not row["citation_present"]
     # R-8 check 8. A refusal and a figure-less reply are n/a, never a free pass.
-    figures, stated = figure_check(reply, citations,
-                                   observed.get("tool_numbers") or ()) \
-        if row["answered"] else ((), 0)
+    asked = " \n ".join(str(q) for q in (question, observed.get("rewrite")) if q)
+    figures, stated = figure_check(reply, citations, done.get("calc_runs") or [],
+                                   question=asked) if row["answered"] else ((), 0)
     row["tool_grounded"] = (not figures) if stated else None
     row["fabricated_numbers"] = list(figures[:5])
     return row
@@ -363,7 +349,8 @@ def score_run(golden: list[dict[str, Any]], results: list[dict[str, Any]], *,
             if asked and str(asked) != str(turn["user"]):
                 stale_joins.append({"id": conv["id"], "turn_index": index})
                 continue
-            row = score_turn(turn["expect"], observed, similarity=similarity, tone=tone)
+            row = score_turn(turn["expect"], observed, similarity=similarity, tone=tone,
+                             question=str(turn["user"]))
             row.update({
                 "conversation_id": conv["id"], "kind": conv["kind"],
                 "tenant": conv["tenant"], "category": conv.get("category") or "?",

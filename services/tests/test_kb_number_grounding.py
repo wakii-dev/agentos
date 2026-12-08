@@ -366,16 +366,16 @@ class TestTheEighthGoldenCheck:
             [{"snippet": "Mức khoán là 150.000 đồng."}])
         assert figures == ("999000",) and stated == 2
 
-    def test_a_recorded_tool_number_counts_as_a_source(self):
-        """Forward contract: once a run records ``tool_numbers`` for a turn, the
-        same narrow rule applies in the scorer as in the gate."""
+    def test_the_calc_block_is_judged_on_done_calc_runs_not_tool_numbers(self):
+        """#2863: the dead ``tool_numbers`` forward contract (nothing on the wire
+        filled it) is replaced by ``done.calc_runs``, re-proved by the production
+        ``calc_verdict`` (``test_kb_golden_figures.py``). Prose stays snippet-only."""
         from services.runtime.ai.eval import kb_golden_score as scorer
 
         figures, _stated = scorer.figure_check(
             "Đơn giá là 150.000 đồng.",
-            [{"snippet": "Mức khoán công tác được quy định tại Phụ lục 02."}],
-            [_lookup()])
-        assert figures == ()
+            [{"snippet": "Mức khoán công tác được quy định tại Phụ lục 02."}])
+        assert figures == ("150000",)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
