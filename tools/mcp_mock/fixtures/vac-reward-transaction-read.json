@@ -33,7 +33,7 @@
             "maxItems": 10,
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{6,32}$"
+              "description": "Mã đơn hàng tiêm chủng: chuỗi 6-32 chữ số (0-9), không dấu cách"
             },
             "description": "Danh sách mã đơn hàng tiêm chủng cần tra giao dịch điểm thưởng (1-10 mã số, không dấu cách)"
           }
