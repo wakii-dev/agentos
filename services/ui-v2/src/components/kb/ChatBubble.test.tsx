@@ -112,3 +112,23 @@ describe("ChatBubble — đáp án chép đủ các mức theo bảng nguồn (#
     expect(screen.queryByRole("table")).toBeNull();
   });
 });
+
+describe("ChatBubble — danh sách trong đáp án (#2820)", () => {
+  it("dãy '- ' ⇒ <ul>, dãy '1. ' ⇒ <ol>; mục là chữ, không còn dấu '- ' thô", () => {
+    render(wrap(
+      <ChatBubble role="assistant" verdict="answered"
+        text={"Hồ sơ gồm:\n- Đơn <b>đề nghị</b>\n- Bản sao CCCD\nCác bước:\n1. Nộp đơn\n2. Chờ duyệt"} />,
+    ));
+    const lists = screen.getAllByRole("list");
+    expect(lists.map((l) => l.tagName)).toEqual(["UL", "OL"]);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      ["Đơn <b>đề nghị</b>", "Bản sao CCCD", "Nộp đơn", "Chờ duyệt"]);
+    expect(lists[0].querySelector("b")).toBeNull();
+    expect(screen.queryByText(/^- /)).toBeNull();
+  });
+
+  it("đối chứng: dấu trộn ⇒ không có danh sách, chữ giữ nguyên", () => {
+    render(wrap(<ChatBubble role="assistant" verdict="answered" text={"- A\n• B"} />));
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+});
