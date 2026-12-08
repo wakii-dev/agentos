@@ -6483,6 +6483,50 @@
           ]
         },
         "119100000000000000000044": {},
+        "119100000000000000000070": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000070?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 119100000000000000000070 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+        },
+        "119100000000000000000071": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119100000000000000000071?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00999\",\"message\":\"OrderCode 119100000000000000000071 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+        },
+        "119100000000000000000072": {
+          "orderCode": "119100000000000000000072",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "119200000000000000000072",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119200000000000000000072": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/119200000000000000000072?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 119200000000000000000072 không tồn tại (mock)\",\"details\":\"Lỗi hệ thống tích hợp\"}}"
+        },
         "119100000000000000000045": {
           "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"forbidden\",\"message\":\"mock\"},\"status\":403}"
         },

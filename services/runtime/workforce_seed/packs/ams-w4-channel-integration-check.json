@@ -18,7 +18,8 @@
     "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-30): wf_ams_inc_02_2 1.2.7 (tested) → 1.2.8 (published) — sửa 5 luật so thông số tổng quát (Luật 1: PIM luôn lấy value, name chỉ làm đơn vị khi unit khác rỗng và name hợp lệ, không hiển thị mã unit, giữ chống lặp; Luật 2: Web chỉ so displayValue + unit, bỏ khớp value HOẶC displayValue, hỗ trợ 0 / true-false / mảng như FE estore gồm Bit 0/1 khi Web trả boolean; Luật 3: đơn vị trong ngoặc cuối nhãn PIM chỉ khớp khi số và đơn vị ngoặc hợp lệ bằng web; Luật 4: bỏ both_empty khỏi comment/ảnh/ok_summary/tổng, hỏi đúng thông số trống cả hai ghi 1 câu ngắn không bảng/ảnh rỗng; Luật 5: gỡ req_exp hết kéo Đồ họa, tách Requester báo khỏi Phạm vi đối chiếu mở rộng). Bỏ Luật 6 môi trường theo quyết định owner (giống INC-02.1/02.3; lưu ý vận hành ghi trong spec). Đã kiểm chứng dữ liệu thật chỉ-đọc CI trên 6 SKU thuộc 6 ngành hàng (0 FP, 0 FN).",
     "#2389 (owner 2026-11-30, spec ams-inc-02-2-aegis AD-31): wf_ams_inc_02_2 1.2.8 → 1.2.9 — s03f_handoff truyền skip_narrative: true sang WF-W1-02 (khuôn #2488); comment ngắn gọn chỉ liệt kê dòng lệch (spec_mismatch) / mục riêng dòng chưa đối chiếu được (spec_unchecked hoặc hỗn hợp, tách khỏi dòng lệch), không liệt kê dòng khớp (kể cả ok_lines/ok_summary), giữ tổng độ dài ticket_note <= 3.900 ký tự (dưới trần 4.000 của W1-02 s02e_transform, luôn đủ đầu/tổng/Kết luận, chỉ bỏ nguyên dòng, rút gọn ô dài với «…» giữ đoạn quanh chỗ khác nhau, đếm chính xác còn N/M dòng), spec_match (W1-04) bỏ bảng và không lặp ý result/cause/kết luận (giới hạn phần đầu khi nêu nhiều thông số), chỉ nhắc «trong ảnh đính kèm» khi thật sự có ảnh; ảnh bằng chứng s03c_evidence giữ đủ mọi dòng và giá trị đầy đủ, bỏ tên server nội bộ và «aegis», chỉ nêu OCR khi chạy kênh App, thay mũi tên thiếu glyph (↔/→/⇒) bằng chữ thường. Luật so sánh, PL, Assignee, 5 mcp_server_strategies và workflow khác không đổi.",
     "#2602 (Refs #2389, #2506, #2515; owner approve spec ams-inc-02-2-aegis 2026-12-01, AD-32..AD-36): wf_ams_inc_02_2 1.2.9 → 1.3.0 + ams_w4_conclusions 1.1.0 → 1.2.0 — (1) Đưa ca khớp (spec_match, gồm cả all_named_empty) từ s03e_reply_handoff sang s03f_handoff → wf_ams_w1_02 → wf_ams_w1_04 với PL = ICT2.1 (ams_w4_conclusions 1.2.0), pl_classify_only = true, reply_only = true, reply_to_testing = true, skip_narrative = true (chuyển 3. Testing, giữ Assignee theo luật W1-02, đính 1 ảnh PNG từ W1-02, 0 ảnh ở all_named_empty); (2) Thêm match_note ngắn tất định vào ticket_note ca khớp (SKU, phạm vi, số thông số, kênh; không chứa run_id/ngẫu nhiên) để body_key/override_comment của W1-02 1.55.1 (#2589) không chỉ còn câu chung; (3) Bổ sung câu nhắc mở lại ticket (không lộ tên trạng thái Jira nội bộ, có dự phòng Monitor/AMS) cho cả ca khớp thường và all_named_empty, bỏ nhãn «Nguyên nhân:» qua reply_text → W1-04.reply_body; (4) Câu kết luận ảnh bằng chứng s02e.evidence_conclusion động theo đúng kênh & loại lệch (và s03a.spec_mismatch trung tính); lọc markup requester và kiểm chặt reporter_name. Giữ nguyên 39 ca ngoài spec_match, W1, engine, aegis, 5 mcp_server_strategies, 47 input và 6 workflow W4 khác.",
-    "INC-09.1 1.6.0 (#2176, spec ams-inc-09-1-aegis bản nháp 11 cuối, CHƯA được duyệt): wf_ams_inc_09_1 1.0.8 → 1.6.0 — no log read (R-41); ticket gate; constants from ams_w4_inc_09_1_constants (one row, typed columns, AD-76); every ICT read as the ticket's Monitor (item_actor_sso, for_each actor_from): order trace ict-order-read.getOrderTraceByOrderCode (at most ONE linked order, AD-69), warranty contracts (ict-warranty-read) and return orders (ict-return-read, soft) of the ORIGIN order; per-package rule table (11.B), ams_w4_conclusions 1.3.0 + ams_w4_inc_09_1_guidance; exactly one hand-off (WF-W1-02 ICT5 / C12 classify-only → W1-04, or WF-W1-04 Monitor / requester keep_status). rsa-* mocks no longer called by INC-09.1."
+    "INC-09.1 1.6.0 (#2176, spec ams-inc-09-1-aegis bản nháp 11 cuối, CHƯA được duyệt): wf_ams_inc_09_1 1.0.8 → 1.6.0 — no log read (R-41); ticket gate; constants from ams_w4_inc_09_1_constants (one row, typed columns, AD-76); every ICT read as the ticket's Monitor (item_actor_sso, for_each actor_from): order trace ict-order-read.getOrderTraceByOrderCode (at most ONE linked order, AD-69), warranty contracts (ict-warranty-read) and return orders (ict-return-read, soft) of the ORIGIN order; per-package rule table (11.B), ams_w4_conclusions 1.3.0 + ams_w4_inc_09_1_guidance; exactly one hand-off (WF-W1-02 ICT5 / C12 classify-only → W1-04, or WF-W1-04 Monitor / requester keep_status). rsa-* mocks no longer called by INC-09.1.",
+    "INC-09.1 1.8.1 (#2176, #2526; khuôn INC-12.1 AD-69): wf_ams_inc_09_1 1.8.0 → 1.8.1 — OMS trả mã đơn không tồn tại bằng HTTP 403 OMSAPI:00602 (report[].upstream_code): s01b_trace đọc là «không tìm thấy đơn» (B3a / B3b như câu trả lời rỗng: hỏi requester kiểm tra mã, không phải lỗi đọc); đơn liên kết trả cùng mã ⇒ B7 như câu trả lời rỗng (s01d_origin); 403 mã khác / không có mã vẫn là lỗi đọc (B2)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -8749,7 +8750,7 @@
               "derivations": [
                 {
                   "as": "a_read",
-                  "expr": "'none' if col['go'] == 0 else ('ok' if len(col['a_items'] or []) > 0 and col['a_items'][0] != None else 'err')"
+                  "expr": "'none' if col['go'] == 0 else ('ok' if len(col['a_items'] or []) > 0 and col['a_items'][0] != None else ('gone' if cell_text(map_value('upstream_code', (col['a_report'] or [None])[0], '')) == 'OMSAPI:00602' else 'err'))"
                 },
                 {
                   "as": "a_err",
@@ -8866,7 +8867,7 @@
               "derivations": [
                 {
                   "as": "b_read",
-                  "expr": "'none' if col['need_b'] == 0 else ('ok' if len(col['b_items'] or []) > 0 and col['b_items'][0] != None else 'err')"
+                  "expr": "'none' if col['need_b'] == 0 else ('ok' if len(col['b_items'] or []) > 0 and col['b_items'][0] != None else ('gone' if cell_text(map_value('upstream_code', (col['b_report'] or [None])[0], '')) == 'OMSAPI:00602' else 'err'))"
                 },
                 {
                   "as": "b_err",
@@ -10272,7 +10273,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [

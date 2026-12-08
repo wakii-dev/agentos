@@ -60,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.8.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.8.1", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
