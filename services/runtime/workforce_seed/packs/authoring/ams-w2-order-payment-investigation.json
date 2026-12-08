@@ -78,7 +78,8 @@
     "wf_ams_sr_02_1_vac",
     "wf_ams_sr_02_2_vac",
     "wf_ams_inc_24_1",
-    "wf_ams_sr_20_1"
+    "wf_ams_sr_20_1",
+    "fragments/wf_ams_sr_03_1.json"
   ],
   "pack": {
     "_comment": [
@@ -328,7 +329,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.52.0",
+        "version": "1.53.0",
         "columns": [
           {
             "name": "team",
@@ -19646,140 +19647,7 @@
       "name": "SR-02.1 - Hỗ trợ kiểm tra thông tin đơn hàng"
     },
     "wf_ams_sr_03_1": {
-      "data_classes": [
-        "order",
-        "sales_data"
-      ],
-      "data_purpose": "Đọc dòng hàng của một đơn để báo điểm thưởng (INC) của sản phẩm tại thời điểm bán; chỉ đọc, mã nhân viên không gửi tới hệ thống nào.",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_03_1.jsonl",
-      "inputs": [
-        {
-          "advanced": true,
-          "label": "PL do AMS kết luận",
-          "name": "pl",
-          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
-          "required": false,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "handoff_only": true,
-          "label": "Mã voucher",
-          "name": "voucher_code",
-          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-          "required": false,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "handoff_only": true,
-          "label": "Thông tin shop từ KSNH",
-          "name": "shop_info",
-          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-          "required": false,
-          "type": "object"
-        },
-        {
-          "advanced": true,
-          "handoff_only": true,
-          "label": "Mã kết nối kho",
-          "name": "connector_code",
-          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-          "required": false,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "check INC của nhân viên trên đơn hàng",
-          "kiểm tra điểm thưởng incentive của nhân viên bán đơn này",
-          "điểm thưởng sản phẩm tại thời điểm bán là bao nhiêu",
-          "nhân viên hỏi INC đơn hàng chưa được tính",
-          "xem incentive của sản phẩm trong đơn",
-          "hỗ trợ kiểm tra INC của user bán hàng",
-          "điểm INC của đơn này có đúng không",
-          "tra điểm thưởng của từng sản phẩm trên đơn"
-        ],
-        "negative_examples": [
-          "đơn huỷ nhưng điểm Fsell của khách không hoàn",
-          "check log thao tác của user trên đơn hàng",
-          "lỗi incident hoàn tất đơn Pay_Core"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_get_order_lines": {
-          "params": {
-            "order_code": "${order_code}"
-          }
-        },
-        "s02a_detect": {
-          "inputs": {
-            "facts": "${s01_get_order_lines.lines}"
-          },
-          "params": {
-            "rules": [
-              {
-                "conditions": [
-                  {
-                    "column": "reward_points",
-                    "op": "!=",
-                    "value": null
-                  }
-                ],
-                "id": "line_reward_points",
-                "reason": "Điểm thưởng của sản phẩm tại thời điểm bán → Bước 8: phản hồi Requester",
-                "severity": "info"
-              },
-              {
-                "conditions": [
-                  {
-                    "column": "reward_points",
-                    "op": "==",
-                    "value": null
-                  }
-                ],
-                "id": "line_no_reward_points",
-                "reason": "Dòng hàng không có điểm thưởng tại thời điểm bán → Bước 8: phản hồi Requester",
-                "severity": "info"
-              }
-            ]
-          }
-        },
-        "s02b_handoff": {
-          "degrade_when_skipped": {
-            "reason": "Hỗ trợ kiểm tra INC: kết quả để AMS phản hồi Requester (Bước 8); chỉ chuyển WF-W1-02 khi AMS khai PL."
-          },
-          "guard": "pl",
-          "skill_ref": {
-            "skill_id": "workflow_handoff",
-            "version": "1.3.0"
-          },
-          "params": {
-            "business_keys": [
-              "pl"
-            ],
-            "item_key": "${issue_key}:conclusion",
-            "single_card": true,
-            "handoff_inputs": {
-              "issue_key": "${issue_key}",
-              "issue_type": "${issue_type}",
-              "pl": "${pl}",
-              "project_key": "${project_key}"
-            }
-          }
-        },
-        "s02c_handoff": {
-          "guard": "not pl",
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.1.8",
-      "name": "SR-03.1 - Hỗ trợ kiểm tra INC của user"
+      "deploy": false
     },
     "wf_ams_sr_13_1": {
       "deploy": false
