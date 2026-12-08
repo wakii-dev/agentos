@@ -23,6 +23,16 @@ The rule is tight on purpose (a too-wide allowlist leaks real people):
    "Thu Đức" ≠ "Thủ Đức"); a span typed without diacritics is compared folded;
 4. ONE optional leading administrative word (``unit_prefixes``: "Tỉnh Nghệ An").
 
+**Unit names** (#2840, :func:`is_unit_name`). "Two or more capitalised words = a full
+name" counted a capitalised COMMON NOUN as a name word: "Khối Lyra", "Phòng Marketing",
+"Trung Tâm Orion" were masked, and the foreign-syllable name signal kept the tenant
+vocabulary from sparing them. A span that is a unit head (``unit_heads``, tone-exact)
+plus exactly ONE more word is not a full name. Invariant: this un-masks nothing that is
+not already in the clear when the head is typed lower-case ("khối Lyra", "phòng Lan" —
+one capitalised word is not a NAME by design). A head followed by two or more words is
+judged as before, so "Phòng Nguyễn Văn An" and "Nhóm Minh Tuấn" stay masked. A head may
+never be a family-name spelling: the loader raises.
+
 Failure direction: an unreadable tenant registry yields NO tenant names (more masking,
 the safe direction, with a warning). A missing or corrupt data file RAISES — it is a
 deploy bug, and the redactor must not run believing an allowlist is active.
@@ -37,7 +47,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ._vn_lexicon import _ANY_DIACRITIC, _fold
+from ._vn_lexicon import ACCENTED_SURNAMES, _ANY_DIACRITIC, _fold
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +66,24 @@ def _keys(entries) -> tuple[frozenset[str], frozenset[str]]:
     """``(accented, folded)`` key sets of the ≥2-word entries."""
     kept = [e for e in entries if len(str(e).split()) >= MIN_ENTITY_WORDS]
     return frozenset(_norm(e) for e in kept), frozenset(_fold(e).strip() for e in kept)
+
+
+@lru_cache(maxsize=1)
+def _unit_heads() -> frozenset[str]:
+    """Accent-preserving unit heads ("khối", "trung tâm"). RAISES on a head whose first
+    word is a family-name spelling — it would un-mask "<family name> <given name>"."""
+    heads = frozenset(_norm(h) for h in json.loads(
+        DATA_FILE.read_text(encoding="utf-8"))["unit_heads"]["entries"])
+    bad = sorted(h for h in heads if not h or h.split()[0] in ACCENTED_SURNAMES)
+    if bad:
+        raise RuntimeError(f"unit_heads entries that are family names: {bad}")
+    return heads
+
+
+def is_unit_name(span: str) -> bool:
+    """True iff ``span`` is a unit head + exactly ONE more word (see module docstring)."""
+    words = _norm(span).split()
+    return len(words) >= 2 and " ".join(words[:-1]) in _unit_heads()
 
 
 @lru_cache(maxsize=1)
@@ -151,11 +179,11 @@ _PLACE_RELIGION_ALLOW = frozenset({
 
 def _is_place_or_religion(value: str) -> bool:
     """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place,
-    religion, brand, program or tenant name rather than a person — so it must NOT be
+    religion, brand, program, tenant or unit name rather than a person — so it must NOT be
     masked. The in-code set above stays tight; the data-driven non-PII gazetteer
     (``redactor_entities``: data file + tenant registry, whole-span only) is consulted
     here so the regex AND the NER layer share one rule."""
-    if _fold_ascii(value) in _PLACE_RELIGION_ALLOW:
+    if _fold_ascii(value) in _PLACE_RELIGION_ALLOW or is_unit_name(value):
         return True
     return is_non_pii_entity(value)
 

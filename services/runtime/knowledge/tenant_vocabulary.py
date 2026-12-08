@@ -37,6 +37,8 @@ import logging
 import re
 from typing import Any, Iterable
 
+from services.runtime.ai._vn_lexicon import ACCENTED_SURNAMES  # noqa: F401 - re-exported
+from services.runtime.ai._vn_lexicon import is_surname_word as _is_surname_word
 from services.runtime.ai.kb_scope import fold
 
 logger = logging.getLogger(__name__)
@@ -52,16 +54,6 @@ _CACHE_PREFIX = "tenant_vocabulary"
 #: opening or right before a capitalised run, mark it as a person reference.
 HONORIFICS = frozenset("""
 anh chị ông bà em cô chú bác dì thím cậu mr mrs ms miss dr sir madam
-""".split())
-#: Accented spelling of every ``_vn_lexicon.VN_SURNAMES`` entry. Extraction needs the
-#: tone: folded, "Trình"/"Thiệu" collide with Trịnh/Thiều and would cut "Giới Thiệu
-#: Người Tài". An UNACCENTED word that folds to a surname still counts (typed without
-#: diacritics there is no way to tell). Import-time check below keeps the two in sync.
-ACCENTED_SURNAMES = frozenset("""
-nguyễn trần lê phạm hoàng huỳnh phan vũ võ đặng bùi đỗ hồ ngô dương lý lí trương đinh
-đoàn lâm mai trịnh cao lưu hà tạ chu kiều quách lương tô thái tăng lại la mạc tiêu hứa
-vương giang khúc âu ứng bạch bành bối châu chiêm chương đàm diệp giáp hầu khưu kim lạc
-lâu mông nghiêm ngũ nông ông phùng quyền sầm thạch thiều triệu uông viên yên
 """.split())
 #: A Vietnamese full name is at most this many words; a family-name word opens a zone
 #: of this width that no harvested span may overlap ("Giám Đốc Nguyễn Văn An").
@@ -123,15 +115,6 @@ class RedactionAllowlist:
 
 # ── extraction ───────────────────────────────────────────────────────────────
 
-def _is_surname_word(word: str) -> bool:
-    from services.runtime.ai._vn_lexicon import VN_SURNAMES
-
-    folded = fold(word)
-    if folded not in VN_SURNAMES:
-        return False
-    return word.lower() == folded or word.lower() in ACCENTED_SURNAMES
-
-
 def _name_zones(words: list[str]) -> set[int]:
     """Word positions a person's name could occupy (from each family-name word on)."""
     zones: set[int] = set()
@@ -163,17 +146,6 @@ def extract_terms(text: str) -> dict[str, str]:
                         continue
                     found.setdefault(fold(surface), surface)
     return found
-
-
-def _check_surname_spellings() -> None:
-    from services.runtime.ai._vn_lexicon import VN_SURNAMES
-
-    missing = VN_SURNAMES - {fold(s) for s in ACCENTED_SURNAMES}
-    if missing:   # fail loud: a lexicon surname with no spelling here would never zone
-        raise RuntimeError(f"ACCENTED_SURNAMES lacks {sorted(missing)}")
-
-
-_check_surname_spellings()
 
 
 # ── writes ───────────────────────────────────────────────────────────────────
