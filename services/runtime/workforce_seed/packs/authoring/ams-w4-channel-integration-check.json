@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): wf_ams_inc_02_3 1.11.1 (trên ci 1.10.0) — s00c_product_ref.ref_text: dòng «Tên/mã sản phẩm» trước, rồi link fptshop có ?sku=<6-12 số> ở bất kỳ đâu trong mô tả (link_slug / link_sku đọc như cũ), rồi số sau «sku». Ticket dán link sản phẩm ở đầu mô tả (không nhãn) trước ra product_unresolved. Link không kèm SKU giữ như cũ (chờ AMS chốt).",
     "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack.",
     "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
     "#2420 (owner 2026-11-23, ghép ci vào #2389): wf_ams_inc_02_2 1.2.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau, như W1 / W2 / W3); s00b image_max_bytes / image_max_px = int của tenant.<name> (gắn lúc cài); s01e = mcp_jira_files_jira_get_attachment@1.1.0 (ghim ở draft) + max_bytes / max_px; s01g refused_codes ['invalid_arguments'] (aegis 422 image_* đọc theo report[i].code) ⇒ refused_idx tách khỏi failed_idx. Sửa ở overlay + draft rồi finish_one.",
@@ -4145,7 +4146,7 @@
             "derivations": [
               {
                 "as": "ref_text",
-                "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1)"
+                "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else (regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1) or regex_extract(cell_text(col['desc']), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s?#|\\\\]]+\\\\?(?:[^\\\\s|\\\\]]*&)?sku=[0-9]{6,12})(?![0-9])', 1) or regex_extract(cell_text(col['desc']), '(?i)(?<![a-z0-9])sku[ \\\\t]*[:#=]?[ \\\\t]*([0-9]{6,12})(?![0-9])', 1) or regex_extract(cell_text(col['desc']), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[a-z0-9-]+/[^\\\\s|\\\\]?#]+)', 1))"
               },
               {
                 "as": "link_slug",
@@ -4608,7 +4609,7 @@
           }
         }
       },
-      "version": "1.10.0"
+      "version": "1.11.1"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [
