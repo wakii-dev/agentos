@@ -20,8 +20,7 @@
 #                     lc-rsa-ecom-assignment-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write,
 #                     ict-warranty-read, ict-return-read,
-#                     ict-employee-title, lc-employee-title (not aegis until aegis#483: no
-#                     mcp-transport label).
+#                     ict-employee-title, lc-employee-title.
 #                     lc-hr-profile, lc-hr-long-leave and the FPT Shop twins ict-inside-hr,
 #                     ict-hr-maternity, ict-hr-long-leave, ict-hr-profile are co-hosted by the lc-inside-hr pod
 #                     (`--server lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,…`),
@@ -1139,16 +1138,16 @@ metadata:
   namespace: agentos
   labels: { app: mcp-mock, server: lc-employee-title, role: mock-only }
 spec:
-  # Long Châu twin of ict-employee-title. NOT on aegis yet (aegis#483): this mock is the only
-  # endpoint until then (spec ams-sr-data-export §Mock); same /mcp/<server_key> shape. The W7
-  # pack server is NOT transport aegis until aegis#483 (an aegis base would rewrite it to an
-  # aegis URL that does not serve it), so the pod carries no `mcp-transport: aegis` label.
+  # Long Châu twin of ict-employee-title, aegis-shaped like it (aegis!466, GitLab #2664): the W7
+  # pack server is transport aegis; this pod stands in for it in golden/E2E (spec
+  # ams-sr-data-export §Mock), same /mcp/<server_key> shape.
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-employee-title }
   template:
     metadata:
-      labels: { app: mcp-mock, server: lc-employee-title, role: mock-only }
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-employee-title, role: mock-only, mcp-transport: aegis }
     spec:
       securityContext:
         runAsNonRoot: true

@@ -243,14 +243,10 @@ EOF
       # the jwtAuth audience), the local realm as realm roles — services/api/auth_claims.py
       # reads both. The RBAC rules are DERIVED from values-local.yaml (one copy of the
       # rules) with only that claim path swapped; zero rules extracted ⇒ fail loud.
-      # A user-token-only rule names the local BFF client (jwt.azp == "agentos-bff"); here the
-      # CI realm's BFF client id (dev_eks_oidc_client, validated [A-Za-z0-9._-]) is swapped in.
       local rules
-      dev_eks_oidc_client
       rules="$(awk '/^        mcpAuthorization:/{f=1; next} f && /^ {0,8}[^ #]/{f=0} f && /^            - /{print}' \
         "$_DEV_EKS_ROOT/infra/helm/agentos-mcp-gateway/values-local.yaml" \
-        | sed -e 's/jwt\.realm_access\.roles/jwt.resource_access["agentos-api"].roles/g' \
-              -e "s/jwt\.azp == \"agentos-bff\"/jwt.azp == \"$DEV_EKS_OIDC_CLIENT_ID\"/g")"
+        | sed -e 's/jwt\.realm_access\.roles/jwt.resource_access["agentos-api"].roles/g')"
       [ -n "$rules" ] || _ecr_die "no mcpAuthorization rules found in agentos-mcp-gateway/values-local.yaml"
       cat >"$out" <<EOF
 agentgateway-standalone:

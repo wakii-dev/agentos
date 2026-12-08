@@ -102,10 +102,12 @@
       "allow_tools": [
         "getEmployeeTitle"
       ],
+      "base_url": "http://mcp-mock-lc-employee-title.agentos.svc.cluster.local:8000/mcp/lc-employee-title",
       "delegation_level": "L0",
       "display_name": "Inside Long Châu — tra chức danh nhân viên",
       "server_key": "lc-employee-title",
-      "token_strategy": "user"
+      "token_strategy": "user",
+      "transport": "aegis"
     }
   ],
   "pack_id": "ams-w7-data-export",

@@ -3,8 +3,8 @@
 W7 asks BOTH Inside for the reporter's job title in parallel and takes whichever has a row
 (AD-11 when both do). The two servers are one contract:
   * ``ict-employee-title.getEmployeeTitle`` — aegis!460, measured on CI 2026-12-01;
-  * ``lc-employee-title.getEmployeeTitle`` — not on aegis yet (aegis#483), mock only, the
-    same tool / argument / answer shape assumed (``verified_against`` stays absent).
+  * ``lc-employee-title.getEmployeeTitle`` — aegis!466 (#2664), the same tool / argument /
+    answer shape; both are aegis servers dialled the same way.
 One argument ``employeeCode``; aegis answers the OBJECT ``{"items": [...]}`` (0 or 1 row); a
 code Inside does not know answers ``{"items": []}`` with status 200 — NOT an error, so a
 lookup that finds nobody at one Inside never fails the run. 403 keeps its credential reason.
@@ -90,7 +90,7 @@ def test_the_fixture_passes_the_mock_contract_on_the_aegis_wire(mock, server):
     tool = _tool(mock, server)
     assert (tool["effects"], tool["delegation_level"], tool["idempotency"]) == (
         "read", "L0", "none")
-    # ICT was measured on CI; LC is not on aegis yet (aegis#483) — never claim it was.
+    # ICT was measured on CI; LC is on aegis (aegis!466) but its answer was not measured here.
     assert tool_verified_against(tool) == ("2026-12-01" if server == ICT else None)
 
 
@@ -260,9 +260,8 @@ def test_each_server_has_its_own_mock_pod_and_service():
         args = deploy["spec"]["template"]["spec"]["containers"][0]["args"]
         assert args[args.index("--server") + 1] == server and deploy["spec"]["replicas"] == 1
         labels = deploy["spec"]["template"]["metadata"]["labels"]
-        # review P1-5: only the ICT server is aegis; the LC one waits for aegis#483 and is
-        # dialled through the platform's own MCP path, so its pod is no aegis egress target
-        assert labels.get("mcp-transport") == ("aegis" if server == "ict-employee-title" else None)
+        # #2664: both servers are aegis (aegis!460, aegis!466), so both pods are aegis egress targets
+        assert labels.get("mcp-transport") == "aegis"
         assert labels["role"] == "mock-only"
         assert service["spec"]["type"] == "ClusterIP"
         assert service["spec"]["ports"] == [{"name": "http", "port": 8000, "targetPort": 8000}]
@@ -277,54 +276,17 @@ def test_no_fixture_value_looks_like_personal_data(mock, server):
     assert "@" not in blob
 
 
-def test_the_platform_gateway_serves_the_lc_lookup_with_the_user_token(mock):
-    """review P1-5: LC is not aegis (aegis#483), so its pack row dials the platform MCP gateway;
-    without a target there every LC lookup on dev EKS fails. The target is the LC pod at the
-    path the pod serves (fixture ``wire.mcp_path``), BYOT passthrough, and exactly one RBAC rule
-    names it — allowing the one read tool and not the service identity. Red when the target,
-    the passthrough or the per-tool rule goes, or the rule widens to the whole target."""
+def test_the_platform_gateway_has_no_title_lookup_route():
+    """#2664: LC is an aegis server like ICT, so the platform MCP gateway keeps no target or RBAC
+    rule for either title lookup, and dev EKS swaps no BFF client id into its rules. Red when a
+    platform-gateway route to a title mock comes back."""
     import yaml
 
     values = yaml.safe_load((ROOT / "infra" / "helm" / "agentos-mcp-gateway"
                              / "values-local.yaml").read_text(encoding="utf-8"))
     mcp = values["agentgateway-standalone"]["config"]["mcp"]
-    [target] = [t for t in mcp["targets"] if t["name"] == LC]
-    assert target["mcp"]["host"] == (f"http://mcp-mock-{LC}.agentos.svc.cluster.local:8000"
-                                     f"{mock.wire_config(LC)['mcp_path']}")
-    assert target["policies"]["backendAuth"] == {"passthrough": {}}
-    rules = [r for r in mcp["policies"]["mcpAuthorization"]["rules"] if f'"{LC}"' in r]
-    # review pass 2 (N3): a POSITIVE user-token clause — azp = the BFF client that issues and
-    # refreshes the person's SSO session — so the platform service identity is refused
-    assert rules == [f'mcp.tool.target == "{LC}" && mcp.tool.name == "{TOOL}"'
-                     ' && jwt.azp == "agentos-bff"']
-    bff = yaml.safe_load((ROOT / "infra" / "helm" / "agentos-bff" / "values-local.yaml")
-                         .read_text(encoding="utf-8"))
-    assert bff["env"]["AGENTOS_BFF_OIDC_CLIENT_ID"] == "agentos-bff"
-    assert "agentos-runtime" not in rules[0]
-
-
-def test_dev_eks_swaps_the_ci_realms_bff_client_into_the_lc_rule(tmp_path):
-    """N3 on dev EKS: the rule is derived from values-local.yaml with the CI realm's BFF client
-    id swapped in (beside the role claim path); a stale local id would deny every LC lookup."""
-    import os
-    import shutil
-    import subprocess
-
-    import yaml
-
-    bash = shutil.which("bash")
-    assert bash, "bash is required to render the dev EKS gateway values"
-    client = tmp_path / "oidc-bff-client.json"
-    client.write_text(json.dumps({"client_id": "agentos-bff-ci", "client_secret": "change-me"}))
-    client.chmod(0o600)
-    out = tmp_path / "gw.yaml"
-    env = {**os.environ, "DEV_EKS_OIDC_CLIENT_FILE": str(client),
-           "DEV_EKS_HOST": "agentos.example.com",
-           "DEV_EKS_OIDC_ISSUER": "https://sso.example.com/realms/ci"}
-    subprocess.run([bash, "-c", '. scripts/lib/dev-eks.sh && dev_eks_host_values mcp-gateway "$1"',
-                    "_", str(out)], cwd=ROOT, env=env, check=True, timeout=60)
-    rules = yaml.safe_load(out.read_text("utf-8"))["agentgateway-standalone"]["config"]["mcp"][
-        "policies"]["mcpAuthorization"]["rules"]
-    [lc] = [r for r in rules if f'"{LC}"' in r]
-    assert lc.endswith(' && jwt.azp == "agentos-bff-ci"')
-    assert not [r for r in rules if "realm_access" in r or '"agentos-bff"' in r]
+    for server in SERVERS:
+        assert not [t for t in mcp["targets"] if t["name"] == server]
+        assert not [r for r in mcp["policies"]["mcpAuthorization"]["rules"] if f'"{server}"' in r]
+    assert "agentos-bff" not in (ROOT / "scripts" / "lib" / "dev-eks.sh").read_text("utf-8").split(
+        "mcp-gateway)", 1)[1].split(";;", 1)[0]

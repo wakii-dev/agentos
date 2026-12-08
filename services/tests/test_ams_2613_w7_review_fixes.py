@@ -14,7 +14,7 @@
   confirm word counts only on prose OCR lines (a header line makes the image a template); R3 a
   comment over the regex text limit is ``comment_too_long``; R4 a conditional is no confirm;
   R5 a refusal screenshot is neither template nor confirm; R6 khỏi / hông / đừng on raw text.
-* P1-5 — ``lc-employee-title`` is not an aegis server until aegis#483.
+* P1-5 / #2664 — ``lc-employee-title`` is an aegis server exactly like ``ict-employee-title``.
 * P2-1 — mail / card name the personal-data class and a capped header token, never an OCR line.
 * P2-2 — a template file is exactly W1's ``has_template``; a ticket whose only image is a
   confirm screenshot is asked for its template (WF-W1-04), not «không đọc được».
@@ -490,15 +490,18 @@ def test_an_empty_reporter_goes_to_needs_review_before_any_read():
         "reporter_missing"]
 
 
-# ── P1-5: LC is not aegis until aegis#483 ───────────────────────────────────
-def test_lc_employee_title_is_not_an_aegis_server():
+# ── P1-5 / #2664: LC is aegis like ICT (aegis!466) ──────────────────────────
+def test_lc_employee_title_is_an_aegis_server_like_ict():
     servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
-    assert servers["ict-employee-title"]["transport"] == "aegis"
-    lc = servers["lc-employee-title"]
-    # a non-aegis v2 server names no endpoint: the platform MCP gateway's target is env config
-    assert not {"transport", "aegis_server", "base_url"} & set(lc)
-    assert lc["token_strategy"] == "user" and lc["allow_tools"] == ["getEmployeeTitle"]
-
+    for key in ("ict-employee-title", "lc-employee-title"):
+        srv = servers[key]
+        assert srv["transport"] == "aegis" and srv["token_strategy"] == "user"
+        assert srv["base_url"] == (f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000"
+                                   f"/mcp/{key}")
+        assert srv["allow_tools"] == ["getEmployeeTitle"]
+    shape = lambda s: {k: v for k, v in s.items() if k not in ("server_key", "display_name",
+                                                               "base_url")}
+    assert shape(servers["lc-employee-title"]) == shape(servers["ict-employee-title"])
 
 def test_every_review_code_and_outcome_is_labelled():
     for wf_id in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1"):
