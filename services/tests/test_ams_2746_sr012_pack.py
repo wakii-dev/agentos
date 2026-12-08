@@ -25,7 +25,7 @@ SKILL = "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id"
 PHONE_SERVER, PHONE_TOOL = "vac-person-lookup-by-phone", "getVaccinePersonByPhone"
 PHONE_SKILL = "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
 STOPS = ("missing_info", "no_monitor", "read_failed")
-VERDICTS = ("matched", "already_inactive", "no_customer", "need_lp", *STOPS)
+VERDICTS = ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", *STOPS)
 LP, LP_INACTIVE = "LP900000000000000002", "LP900000000000000011"  # synthetic
 NAME = "Nguyễn Thị Mẫu"  # invented
 MONITOR = "monitor.mau@mock.example"
@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.4" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.5" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -150,7 +150,7 @@ def test_the_only_hand_off_is_the_w1_02_card():
     assert p["business_keys"] == ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]
     assert p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
-    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'need_lp']"
+    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'need_lp', 'title_desc_mismatch']"
 def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     """Both sides: the keys of ``handoff_inputs`` (this workflow) ↔ the inputs W1-02 declares and reads (the W1 pack)."""
     sent = _steps()["s02e_handoff"]["params"]["handoff_inputs"]
@@ -201,11 +201,12 @@ def test_the_w1_gate_rows_are_the_image_and_one_two_branch_customer_code_row():
     text = json.dumps(_steps()["s00b_ticket_facts"], ensure_ascii=False)
     assert "s00r_required.rows_derived.0.rules" in text and "lp\\\\d" not in text  # the pattern is read from the gate row, not copied
 def _facts(ticket: str, *, typed: str = "", present=(1, 1, 1), complete: int = 1, monitor: str = MONITOR, error: str = "",
-           attachments=IMG, attachment_typed: str = "") -> dict:
+           attachments=IMG, attachment_typed: str = "", summary: str = "", description: str = "") -> dict:
     rules = _rules()
-    row = {"attachment_typed": attachment_typed, "attachments": attachments, "cc_typed": typed, "gate_complete": complete,
-           "gate_missing": "" if complete else "ảnh đính kèm", "key": ticket.lower(), "monitor_email_raw": monitor,
-           "present": list(present), "rules": rules, "ticket_error": error, "ticket_raw": ticket}
+    row = {"attachment_typed": attachment_typed, "attachments": attachments, "cc_typed": typed, "description": description,
+           "gate_complete": complete, "gate_missing": "" if complete else "ảnh đính kèm", "key": ticket.lower(),
+           "monitor_email_raw": monitor, "present": list(present), "rules": rules, "summary": summary,
+           "ticket_error": error, "ticket_raw": ticket}
     return _derive("s00b_ticket_facts", row)
 def test_one_lp_code_is_looked_up_with_the_monitor_and_the_name_is_copied_as_written():
     got = _facts(f"||*Mô tả*|{LP.lower()} - {NAME}\nnhờ vô hiệu hóa profile|")
@@ -303,7 +304,7 @@ def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
     rules = _steps()["s02a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["missing_info", "need_lp", "no_monitor", "read_failed", "no_customer", "already_inactive", "matched"]
+    assert [r["id"] for r in rules] == ["missing_info", "need_lp", "title_desc_mismatch", "no_monitor", "read_failed", "no_customer", "already_inactive", "matched"]
     assert all(len(r["conditions"]) == 1 and r["conditions"][0]["column"] == "verdict" for r in rules)
     for verdict in VERDICTS:
         assert [d["check_id"] for d in _derive("s02a_detect", {"verdict": verdict})] == [verdict], verdict
@@ -334,10 +335,10 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_image_a_note_and_t
     # Single merged comment via W1-02 team_comment (no separate W1-04 reply comment)
     assert (out["reply_result"], out["reply_cause"], out["reply_text"]) == ("", "", "")
     assert out["team_comment"] == (
-        "Dear anh/chị [~sangpt19],\n"
         "Kiểm tra mã LCV của KH trên RSA Vaccine hiện đang hoạt động (Ảnh kết quả kiểm tra đính kèm ticket)\n"
         "Nhờ chị {assignee} hỗ trợ giúp."
     )
+    assert "Dear" not in out["team_comment"] and "[~sangpt19]" not in out["team_comment"]
     assert out["proof_note"] == f"Họ tên ghi trên ticket (nguyên văn, do người yêu cầu nhập): {NAME}. Ảnh trên ticket: chung_tu_1.jpg."
     assert out["handoff_proof_note"].startswith("\n\n" + out["proof_note"]) and "đối chiếu" in out["handoff_proof_note"]
     assert NAME not in out["team_comment"] and NAME not in out["ticket_note"]
@@ -356,14 +357,14 @@ def test_already_inactive_and_no_customer_only_reply_to_the_requester(verdict):
     if verdict == "already_inactive":
         assert "nhận thông tin" in out["reply_text"] and "ảnh kết quả kiểm tra đính kèm" in out["reply_text"]
         assert "ảnh kết quả kiểm tra đính kèm" not in _s02d("already_inactive", evidence_ref="")["reply_text"]
-@pytest.mark.parametrize("verdict", ("matched", "already_inactive", "no_customer"))
+@pytest.mark.parametrize("verdict", ("matched", "already_inactive", "no_customer", "title_desc_mismatch"))
 def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_team(verdict):
     out = _s02d(verdict)
     sent = _steps()["s02e_handoff"]["params"]["handoff_inputs"]
     assert sent["pl"] == "${s02d_ticket_text.rows_derived.0.pl}" and sent["pl_classify_only"] == "${s02d_ticket_text.rows_derived.0.pl_classify_only}"
     assert out["pl"] == "Vaccine"
     assert out["pl_classify_only"] is (verdict != "matched") and bool(out["assignee_team"]) is (verdict == "matched")
-@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("already_inactive", ""), ("no_customer", ""), ("need_lp", "")])
+@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("already_inactive", ""), ("no_customer", ""), ("need_lp", ""), ("title_desc_mismatch", "")])
 def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):
     """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-998 on matched only, s02e hands it over to W1-02."""
     assert _s02d(verdict)["epic"] == epic
@@ -404,7 +405,7 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
              "s02d_ticket_text": {"rows_derived": [{"verdict": verdict, "stop_reason": _s02d(verdict)["stop_reason"]}]}}
     assert eval_guard_tristate(steps["s02c_evidence"]["guard"], state) is (verdict in ("matched", "already_inactive"))
     handoff = steps["s02e_handoff"]
-    assert eval_guard_tristate(handoff["guard"], state) is (verdict in ("matched", "already_inactive", "no_customer", "need_lp"))
+    assert eval_guard_tristate(handoff["guard"], state) is (verdict in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch"))
     cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
     assert [c["review"] for c in cases] == ([verdict] if verdict in STOPS else [])  # a conclusion is handed over, not degraded
     assert [c["review"] for c in handoff["degrade_when_skipped"]["cases"]] == list(STOPS)
@@ -437,12 +438,12 @@ def test_the_golden_covers_every_verdict_and_never_writes_or_asks_an_approval():
         phone_calls = d["calls.vac-person-lookup-by-phone.getVaccinePersonByPhone"]
         lcv_calls = d["calls.vac-person-lookup.getVaccinePersonByLcvId"]
         if phone_calls == 0:
-            assert lcv_calls == (0 if d[check] in ("missing_info", "need_lp", "no_monitor") else 1), c["id"]
+            assert lcv_calls == (0 if d[check] in ("missing_info", "need_lp", "title_desc_mismatch", "no_monitor") else 1), c["id"]
         else:
             assert phone_calls == 1 and lcv_calls == (1 if d[check] in ("matched", "already_inactive") else 0), c["id"]
         target = d["outputs.s02e_handoff.target_workflow"]
         assert target == "wf_ams_w1_02" or target == {"$present": False}, c["id"]
-        assert (target == "wf_ams_w1_02") == (d[check] in ("matched", "already_inactive", "no_customer", "need_lp")), c["id"]  # ONE hand-off per conclusion
+        assert (target == "wf_ams_w1_02") == (d[check] in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch")), c["id"]  # ONE hand-off per conclusion
     ids = {c["id"] for c in cases}
     phone_multi = [c for c in cases if c["id"] == "sr012_need_lp_phone_only_multi_family_asks_for_lp_code"][0]["expect"]["decisions"]
     assert phone_multi[check] == "need_lp" and phone_multi["outputs.s02e_handoff.target_workflow"] == "wf_ams_w1_02"
@@ -532,3 +533,85 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
         kept = _eval(default_val)
         assert kept["skip_chain_on"] is False and kept["chain_value"] == "Digital Space" and kept["note_chain"] == ""
         assert kept["fields"]["customfield_11408"] == [{"id": "20401"}]
+
+
+def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_comment():
+    # 1) Start Date: SR-01.2 hands start_on_conclusion='today' so W1-02 writes customfield_10403 even on reply_only/pl_classify_only
+    assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"
+    for v in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch"):
+        assert _s02d(v)["start_on_conclusion"] == "today", v
+    for v in STOPS:
+        assert _s02d(v)["start_on_conclusion"] == "", v
+
+    w1_compiled = {s["id"]: s for s in compiled_definition(load_pack_file("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["steps"]}
+    spec = w1_compiled["s02e_transform"]["config"]["skill_spec"]
+    chain_map = next(t for t in _w1()["tables"] if t["name"] == "ams_pl_chain")["rows"]
+    edit_fields = [
+        {"id": "customfield_10530", "allowed_values": [{"id": "10531", "value": "Vaccine"}]},
+        {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Digital Space"}]},
+        {"id": "customfield_11114"},
+        {"id": "customfield_10101"},
+        {"id": "customfield_10403", "schema_type": "date"},
+    ]
+    row = {
+        "assignee": "", "assignee_team": "", "chain_map": chain_map, "created": "2026-12-08T09:00:00.000+0700",
+        "duedate_override": "", "edit_fields": edit_fields, "labels": [], "ticket_labels": [],
+        "tracking_cfg": [{"label": "Oshin"}], "monitor": "ngannn8", "pl": "Vaccine", "priority": "High",
+        "project_key": "VADS", "team_assignee": "", "ticket_note": "", "epic": "", "pl_all": "Vaccine",
+        "monitor_only": False, "fields_only_run": False, "pl_rows": [{"assignee": "anhblv1"}], "pl_dropped": [],
+        "uc_unassigned": False, "ticket_monitor": "ngannn8", "conclusion_lane": True, "status_open": False,
+        "run_started": "2026-12-08T09:05:00+07:00", "will_confirm": False, "confirmed_run": False,
+        "pl_classify": True, "no_conclusion": False, "nc_reason": "", "issue_type_to": "",
+        "issue_type_now": "Support Request", "reply_result": "", "reply_cause": "", "issue_key_in": "VADS-35239",
+        "s02a_issue": {"key": "VADS-35239", "status": "1. Confirm", "summary": "Test", "created": "2026-12-08T09:00:00.000+0700", "issuetype": "Support Request"},
+        "skip_chain": True, "start_on_conclusion": "today",
+    }
+    w1_out = next(iter(_interpret(spec, {"rows": [row]}, "run_t", "s02e_transform").values()))["records"][0]
+    assert w1_out["fields"]["customfield_10403"] == "2026-12-08"
+    assert w1_out["fields"]["customfield_10530"] == [{"id": "10531"}]
+    assert "customfield_11408" not in w1_out["fields"]
+
+    # 2) Title vs Description mismatch detection (LP vs LP, Phone vs Phone, Name vs Name, and cross Phone vs LP)
+    s_lp = f"[58032] Inactive KH {LP}"
+    d_lp = f"||*Mô tả*|{LP_INACTIVE} - {NAME} nhờ vô hiệu hóa|"
+    f_lp = _facts(s_lp + "\n" + d_lp, summary=s_lp, description=d_lp)
+    assert f_lp["title_desc_mismatch"] == 1 and f_lp["pre_stop"] == "title_desc_mismatch" and f_lp["ready"] == 0
+
+    s_ph = "[58032] Inactive KH 0100000202"
+    d_ph = "||*Mô tả*|0100000211 nhờ vô hiệu hóa|"
+    f_ph = _facts(s_ph + "\n" + d_ph, summary=s_ph, description=d_ph)
+    assert f_ph["title_desc_mismatch"] == 1 and f_ph["pre_stop"] == "title_desc_mismatch"
+
+    s_nm = f"[58032] Inactive KH {LP} - Nguyễn Thị Mẫu"
+    d_nm = f"||*Mô tả*|{LP} - Trần Văn Bê nhờ vô hiệu hóa|"
+    f_nm = _facts(s_nm + "\n" + d_nm, summary=s_nm, description=d_nm)
+    assert f_nm["title_desc_mismatch"] == 1 and f_nm["pre_stop"] == "title_desc_mismatch"
+
+    # Same LP + same name => not a mismatch
+    f_ok = _facts(s_nm + "\n" + f"||*Mô tả*|{LP} - Nguyễn Thị Mẫu nhờ vô hiệu hóa|",
+                  summary=s_nm, description=f"||*Mô tả*|{LP} - Nguyễn Thị Mẫu nhờ vô hiệu hóa|")
+    assert f_ok["title_desc_mismatch"] == 0 and f_ok["pre_stop"] == "" and f_ok["ready"] == 1
+
+    # Cross check: phone in Title, LP in Description
+    s_x = "[58032] Inactive KH 0100000211"
+    d_x = f"||*Mô tả*|{LP} nhờ vô hiệu hóa|"
+    f_x = _facts(s_x + "\n" + d_x, summary=s_x, description=d_x)
+    assert f_x["cross_check"] == 1 and f_x["need_phone_lookup"] == 1 and f_x["phone_lookup"] == [{"mobile_phone": "0100000211", "monitor_email": MONITOR}]
+    q_mismatch = _derive("s00q_phone_resolved", {
+        "cc": LP, "cross_check": 1, "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
+        "p_lcv": LP_INACTIVE, "p_members": [{"lcvId": LP_INACTIVE}], "p_person": "p-0011", "p_status": "succeeded", "pre_stop": "",
+    })
+    assert q_mismatch["pre_stop_resolved"] == "title_desc_mismatch" and q_mismatch["lcv_ready"] == 0
+    q_match = _derive("s00q_phone_resolved", {
+        "cc": LP, "cross_check": 1, "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
+        "p_lcv": LP, "p_members": [{"lcvId": LP}], "p_person": "p-0002", "p_status": "succeeded", "pre_stop": "",
+    })
+    assert q_match["pre_stop_resolved"] == "" and q_match["resolved_cc"] == LP and q_match["lcv_ready"] == 1
+
+    # 3) Exact comment text & handoff shape
+    out = _s02d("title_desc_mismatch", reporter_name="baobtg")
+    assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"], out["start_on_conclusion"]) == (
+        "Vaccine", True, True, "", "", "today")
+    assert out["reply_text"] == "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ [~baobtg] kiểm tra lại"
+    assert _s02d("title_desc_mismatch", reporter_name="")["reply_text"] == (
+        "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ anh/chị kiểm tra lại")
