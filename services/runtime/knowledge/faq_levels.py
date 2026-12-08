@@ -104,6 +104,11 @@ _NUMERIC = frozenset({"percent", "money", "duration", "count"})
 #: Prose levels are read for these kinds only: a bare count in a sentence is as often an
 #: article number ("Điều 3") as a level.
 _PROSE_KINDS = ("percent", "money", "duration")
+#: #2816: the number right after a reference word ("Điều 3", "Nghị định 145") names a text,
+#: never a level — skipped by the SECTION FLOOR only (``faq_levels_section``).
+_REFERENCE = re.compile(
+    r"(?<!\w)(?:điều|khoản|mục|chương|phụ lục|nghị định|thông tư|quyết định|công văn)"
+    r"\s+(?:số\s+)?\d+[a-zđ]?(?!\w)", re.IGNORECASE)
 _HEADER_UNIT = (("percent", re.compile(r"%")),
                 ("money", re.compile(rf"(?<!\w)(?:{_MONEY_UNITS})(?!\w)", re.IGNORECASE)),
                 ("duration", re.compile(rf"(?<!\w)(?:{_DURATION_UNITS})(?!\w)", re.IGNORECASE)))
@@ -366,9 +371,10 @@ def _expanded(spans: Sequence[str], block: _Block) -> tuple[str, ...]:
 
 
 def _prose(spans: Sequence[str], section_text: str) -> bool:
-    """A span quoting part of ONE sentence that lists several levels of one kind."""
-    sentences = [s for ln in (section_text or "").splitlines()
-                 for s in _SENTENCE_END.split(ln.strip()) if s.strip()]
+    """A span quoting part of ONE sentence — or of one line of several sentences (#2816:
+    "A được 10 triệu đồng. B được 2 triệu đồng.") — that lists several levels of one kind."""
+    lines = [ln.strip() for ln in (section_text or "").splitlines() if ln.strip()]
+    sentences = [s for ln in lines for s in _SENTENCE_END.split(ln) if s.strip()] + lines
     for span in spans:
         s = _n(span)
         for sentence in sentences:
