@@ -1557,6 +1557,59 @@
             "depends_on": [
               "s07a_get_dsms_shop"
             ],
+            "id": "s07e_geo_in",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.1.1",
+            "title": "Gom quận và tỉnh hành chính của từng shop đã ghi để đọc tên địa chính (ảnh bằng chứng in tên và mã)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07e_geo_in"
+            ],
+            "id": "s07f_find_wards",
+            "params": {
+              "district": "TODO_AUTHOR",
+              "template_code": "TODO_AUTHOR",
+              "tenant_name": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_master_data_find_dsms_master_data_by_district",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.1.2",
+            "title": "Đọc tên phường, quận, tỉnh của từng shop đã ghi (ảnh bằng chứng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07f_find_wards"
+            ],
+            "id": "s07g_find_regulated_wards",
+            "params": {
+              "regulated_province": "TODO_AUTHOR",
+              "template_code": "TODO_AUTHOR",
+              "tenant_name": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_master_data_find_dsms_master_data_by_regulated_province",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.1.3",
+            "title": "Đọc tên phường / tỉnh hành chính của từng shop đã ghi (ảnh bằng chứng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07g_find_regulated_wards"
+            ],
             "id": "s07b_evidence_rows",
             "params": {
               "column_formats": "TODO_AUTHOR",

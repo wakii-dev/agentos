@@ -1,6 +1,6 @@
 {
   "pack_id": "library-dsms",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Wave L, configuration/access systems).",
@@ -2759,6 +2759,172 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:dsms-shop-write.updateDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_master_data_find_dsms_master_data_by_district",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-master-data",
+      "tools": [
+        "findDsmsMasterDataByDistrict"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "tenant_name",
+          "description": "Mã chuỗi, ví dụ flc (Long Châu)",
+          "required": true
+        },
+        {
+          "name": "template_code",
+          "description": "Mã template: MapWard",
+          "required": true
+        },
+        {
+          "name": "district",
+          "description": "MÃ quận, không phải tên, ví dụ 718",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_master_data_find_dsms_master_data_by_district",
+        "name": "Lọc phường theo quận trong danh mục dùng chung của DSMS (aegis)",
+        "skill_type": "fetch",
+        "mission": "Lọc một danh mục địa chính của DSMS theo MÃ quận (template Ward: phường của quận): danh sách mã, tên, quận, tỉnh của từng phường. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu: tenant_name là flc. Chỉ đọc. Qua aegis (dsms-master-data).",
+        "inputs": [
+          {
+            "name": "tenant_name",
+            "type": "string",
+            "required": true,
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          {
+            "name": "template_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã template: MapWard"
+          },
+          {
+            "name": "district",
+            "type": "string",
+            "required": true,
+            "description": "MÃ quận, không phải tên, ví dụ 718"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_find_dsms_master_data_by_district",
+            "kind": "fetch",
+            "description": "Lọc một danh mục địa chính của DSMS theo MÃ quận (template Ward: phường của quận): danh sách mã, tên, quận, tỉnh của từng phường. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu: tenant_name là flc. Chỉ đọc. Qua aegis (dsms-master-data).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-master-data",
+              "tool": "findDsmsMasterDataByDistrict",
+              "idempotency": "none",
+              "arguments": {
+                "TenantName": "${tenant_name}",
+                "TemplateCode": "${template_code}",
+                "district": "${district}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-master-data.findDsmsMasterDataByDistrict"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_master_data_find_dsms_master_data_by_regulated_province",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-master-data",
+      "tools": [
+        "findDsmsMasterDataByRegulatedProvince"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "tenant_name",
+          "description": "Mã chuỗi, ví dụ flc (Long Châu)",
+          "required": true
+        },
+        {
+          "name": "template_code",
+          "description": "Mã template: MapRegulatedWard",
+          "required": true
+        },
+        {
+          "name": "regulated_province",
+          "description": "MÃ tỉnh sau sáp nhập, không phải tên, ví dụ 25",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_master_data_find_dsms_master_data_by_regulated_province",
+        "name": "Lọc phường theo tỉnh sau sáp nhập trong danh mục dùng chung của DSMS (aegis)",
+        "skill_type": "fetch",
+        "mission": "Lọc một danh mục địa chính của DSMS theo MÃ tỉnh sau sáp nhập (template RegulatedWard: phường sau sáp nhập của tỉnh): danh sách mã, tên và tỉnh sau sáp nhập. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu: tenant_name là flc. Chỉ đọc. Qua aegis (dsms-master-data).",
+        "inputs": [
+          {
+            "name": "tenant_name",
+            "type": "string",
+            "required": true,
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          {
+            "name": "template_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã template: MapRegulatedWard"
+          },
+          {
+            "name": "regulated_province",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh sau sáp nhập, không phải tên, ví dụ 25"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_find_dsms_master_data_by_regulated_province",
+            "kind": "fetch",
+            "description": "Lọc một danh mục địa chính của DSMS theo MÃ tỉnh sau sáp nhập (template RegulatedWard: phường sau sáp nhập của tỉnh): danh sách mã, tên và tỉnh sau sáp nhập. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu: tenant_name là flc. Chỉ đọc. Qua aegis (dsms-master-data).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-master-data",
+              "tool": "findDsmsMasterDataByRegulatedProvince",
+              "idempotency": "none",
+              "arguments": {
+                "TenantName": "${tenant_name}",
+                "TemplateCode": "${template_code}",
+                "regulatedProvince": "${regulated_province}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-master-data.findDsmsMasterDataByRegulatedProvince"
         }
       }
     }
