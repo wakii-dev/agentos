@@ -35,6 +35,7 @@ from typing import Any
 
 from services.runtime.knowledge import conflict_gate
 from services.runtime.knowledge.kb_regression_identity import is_replay_actor
+from . import kb_answer_calc as calc_mod
 from . import kb_answer_citations as citation_gate
 from . import kb_answer_prompt as copy
 from . import kb_answer_router as router
@@ -222,6 +223,9 @@ def emit_done(
         "next_step": guards.leave_next_step(tier, turn),
         "standalone_question": turn.standalone_question or None,
         "clarify_options": clarify_data,
+        # #2863: the proven kb_calc runs behind a code-built calculation block, so
+        # the golden scorer re-judges the block instead of reading it as prose.
+        "calc_runs": calc_mod.calc_runs(turn) if verdict == VERDICT_ANSWERED else [],
     }
     # R-5 frame boundary — before persistence, so the stored row is clean too.
     cell_coords.scrub_frame(data, cell_coords.labels_from_hits(data["citations"]))
