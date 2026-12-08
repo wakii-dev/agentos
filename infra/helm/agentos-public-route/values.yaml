@@ -37,6 +37,10 @@ virtualService:
 #   CSP is REPORT-ONLY until it is measured against the real pages (the browser logs every
 #     violation, blocks nothing); enforcing it is a separate decision. No HSTS here: TLS ends
 #     at Cloudflare, which sets Strict-Transport-Security.
+# Sole exception: route embed-page (/embed-kb-chat.html, framed by internal web hosts; spec
+# kb-chat-mobile-embed §3c, #2849) gets this map MINUS X-Frame-Options and
+# Content-Security-Policy-Report-Only — nginx sends that page's real CSP with the per-env
+# frame-ancestors (chart agentos-ui-v2 endpoints.embedFrameAncestors).
 securityHeaders:
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN

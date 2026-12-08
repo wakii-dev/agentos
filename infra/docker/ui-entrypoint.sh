@@ -43,17 +43,14 @@ window.__APP_CONFIG__ = {
 };
 EOF
 
-# CSP of the embed page (nginx `include`s this inside `location = /embed-kb-chat.html`). connect-src
-# is 'self' plus the relay's origin ONLY when EMBED_API_BASE is an absolute https URL of the strict
-# shape below — the regex keeps `;`, spaces and quotes out of a header value built from env.
-# Anything else leaves connect-src at 'self', so a malformed value fails loud (fetch blocked)
-# instead of widening the policy.
-EMBED_CONNECT="'self'"
-EMBED_ORIGIN=$(printf '%s' "$EMBED_API_BASE" | sed -nE 's#^(https://[A-Za-z0-9.-]+(:[0-9]+)?)(/.*)?$#\1#p')
-if [ -n "$EMBED_ORIGIN" ]; then EMBED_CONNECT="'self' $EMBED_ORIGIN"; fi
-cat > "$CONFIG_DIR/embed-csp.conf" <<EOF
-add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src ${EMBED_CONNECT}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
-EOF
+# CSP of the embed page (nginx `include`s this inside `location = /embed-kb-chat.html`), built by
+# embed-csp.sh (image path /docker-embed-csp.sh, ui-v2.Dockerfile): connect-src = 'self' (+ the relay
+# origin of EMBED_API_BASE when it is a strict https URL); frame-ancestors = AGENTOS_EMBED_FRAME_ANCESTORS
+# when it is 'none', https: or a list of https://host[:port] (spec kb-chat-mobile-embed §3c, #2849).
+# Any other value fails CLOSED ('self' / 'none' + one log line), never a wider policy.
+. /docker-embed-csp.sh
+EMBED_FRAME_ANCESTORS=$(embed_frame_ancestors "${AGENTOS_EMBED_FRAME_ANCESTORS:-}" 2>/dev/null)
+embed_csp_conf "$EMBED_API_BASE" "${AGENTOS_EMBED_FRAME_ANCESTORS:-}" > "$CONFIG_DIR/embed-csp.conf"
 
-echo "ui-entrypoint: wrote /config.js (apiBase='${API_BASE}' wsBase='${WS_BASE}' jiraBrowseBase='${JIRA_BROWSE_BASE}' embedApiBase='${EMBED_API_BASE}')"
+echo "ui-entrypoint: wrote /config.js (apiBase='${API_BASE}' wsBase='${WS_BASE}' jiraBrowseBase='${JIRA_BROWSE_BASE}' embedApiBase='${EMBED_API_BASE}' embedFrameAncestors=${EMBED_FRAME_ANCESTORS})"
 exec nginx -g 'daemon off;'

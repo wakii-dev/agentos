@@ -42,6 +42,11 @@ endpoints:
   # trang /embed-kb-chat.html dùng API cùng origin của portal (apiBase, mặc định /api) — token không
   # rời origin của trang. Đã đặt thì phải là https:// (hoặc đường dẫn /…), sai ⇒ trang báo lỗi cấu hình.
   embedApiBase: ""
+  # frame-ancestors của trang nhúng /embed-kb-chat.html (spec kb-chat-mobile-embed §3c, #2849): web
+  # nào được nhúng trang bằng iframe. Chỉ nhận 'none', https: hoặc danh sách https://host[:port]
+  # cách nhau bằng dấu cách (cho phép https://*.domain); trống hoặc sai ⇒ 'none' (fail-closed).
+  # Mặc định 'none': môi trường quên đặt thì không nhúng được, không tự mở.
+  embedFrameAncestors: "'none'"
 resources:
   requests:
     cpu: 25m

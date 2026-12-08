@@ -41,6 +41,8 @@ COPY --from=build-living-enterprise /repo/apps/living-enterprise/dist /usr/share
 COPY infra/docker/ui-v2-nginx.conf /etc/nginx/conf.d/default.conf
 # Reuse entrypoint chung với v1 (generic — sinh /config.js runtime từ env).
 COPY infra/docker/ui-entrypoint.sh /docker-entrypoint-config.sh
+# CSP builder of the embed page, sourced by the entrypoint (kb-chat-mobile-embed §3c, #2849).
+COPY infra/docker/embed-csp.sh /docker-embed-csp.sh
 RUN chmod +x /docker-entrypoint-config.sh
 # Numeric so the kubelet can verify runAsNonRoot; 8080 because an unprivileged process cannot
 # bind 80 (the Service keeps port 80 → targetPort 8080).

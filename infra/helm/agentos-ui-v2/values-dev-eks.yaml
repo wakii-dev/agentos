@@ -26,3 +26,6 @@ endpoints:
   # route /api của edge (cùng origin, tới core API, nhận Bearer của Keycloak như Cowork) để thử
   # không cần relay. Prod KHÔNG dùng giá trị này: trỏ tới relay của app (https://…), xem values.yaml.
   embedApiBase: "/api"
+  # Web nội bộ nào cũng nhúng được trang chat bằng iframe, miễn là https (R-9, AD-24, #2849).
+  # Prod giữ 'none' của values.yaml tới khi bật embed prod (OQ-9).
+  embedFrameAncestors: "https:"

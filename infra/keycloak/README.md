@@ -381,6 +381,30 @@ KC_URL=https://<keycloak> python3 infra/keycloak/provision-embed-client.py --app
 # prod: --realm ain-prod --allow-realm ain-prod --env prod
 ```
 
+### `provision-iframe-host-client.py` — web-host client of the KB chat iframe
+
+Spec `docs/specs/kb-chat-mobile-embed.html` §3d (R-14, AD-27, AD-28, T-15, #2849). A web page that
+frames `/embed-kb-chat.html` hands it its own access token of the AgentOS realm; the API accepts it
+only with `aud` `agentos-api` + a tenant group. For each `--client <client_id>` (repeatable,
+required) the script adds the `agentos-bff` human login mappers (`chain-groups`,
+`identity-provider`, `agentos-api-audience`, `departments`) that are absent. The set of clients run
+through it **is** the allowlist (AD-27).
+
+- The client must already exist (the web host team owns it: public, standard flow + PKCE, its
+  redirect URIs / web origins). Missing ⇒ FAIL; the script never creates a client and never changes
+  its settings, roles or scopes.
+- A mapper with the same name (or, under another name, the same type + claim/audience) and the
+  same desired config ⇒ `= ok`; different ⇒ FAIL, never overwritten. Extra config keys are ignored.
+- `--apply` refuses before any write when the GET-only pass has a failure, then POSTs, then
+  verifies. GET / POST only.
+
+```bash
+python3 infra/keycloak/provision-iframe-host-client.py --client <id>                    # offline desired state
+KC_URL=https://<keycloak> python3 infra/keycloak/provision-iframe-host-client.py --client <id> --plan
+KC_URL=https://<keycloak> python3 infra/keycloak/provision-iframe-host-client.py --client <id> --apply
+# prod: --realm ain-prod --allow-realm ain-prod
+```
+
 ### Simulated company IdP — removed
 
 `provision-idp-sim.py` (realm `idp-sim` on the local kind Keycloak) and the `sso` E2E lane were

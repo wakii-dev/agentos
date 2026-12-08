@@ -12,7 +12,8 @@
 #
 # Every route (deny ones included) sets the same security response headers through ONE helper
 # (agentos-public-route.responseHeaders, values `securityHeaders`; #2327 H-8), so no path —
-# and no backend that forgets them — answers without them.
+# and no backend that forgets them — answers without them. Sole exception: embed-page drops
+# X-Frame-Options + the report-only CSP through the same helper (#2849).
 #
 # Regex matches are RE2 FULL matches on the path (query string excluded); `/+` covers
 # `//` because the default BASE path normalization does not merge slashes.
@@ -130,7 +131,19 @@ spec:
         {{- include "agentos-public-route.dest" (list . $b.coworkUpdates) | nindent 8 }}
       {{- include "agentos-public-route.responseHeaders" . | nindent 6 }}
     {{- end }}
-    # #9 Portal SPA catch-all — must stay last.
+    # #9 Chat page embedded by internal web hosts in an iframe (spec kb-chat-mobile-embed §3c, R-9,
+    # AD-25, #2849): same backend as the SPA, but WITHOUT X-Frame-Options and the report-only CSP,
+    # because nginx already sends this page's real CSP whose frame-ancestors is the per-env allow
+    # list (AGENTOS_EMBED_FRAME_ANCESTORS, chart agentos-ui-v2). Exact match only: any other path,
+    # `//embed-kb-chat.html` included, keeps the full set on the catch-all below (fail-closed).
+    - name: embed-page
+      match:
+        - uri:
+            exact: /embed-kb-chat.html
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.uiV2) | nindent 8 }}
+      {{- include "agentos-public-route.responseHeaders" (dict "root" . "omit" (list "X-Frame-Options" "Content-Security-Policy-Report-Only")) | nindent 6 }}
+    # #10 Portal SPA catch-all — must stay last.
     - name: ui-v2
       match:
         - uri:
