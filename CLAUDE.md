@@ -19,10 +19,8 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
 - **`ci` is the integration branch**; it is what deploys. **Local `ci` is PULL-ONLY** — never
   commit to / push / modify `ci` (or `main`). Branch `feat/<issue>-<slug>` / `fix/<issue>-<slug>`
   off `ci`, open an MR into `ci` with `Closes #<issue>`. `origin` is the only remote. CI is
-  **opt-in** (`RUN_CI=true`) — except (1) a merge request pipeline for an MR **into `ci`** (an MR into `main`, the `ci` → `main` release
-  included, creates no pipeline), which holds only the blocking job `be-tests-mr` (the tests related to
-  the MR's diff on Postgres; only a test red on the MR and not on the merge-base blocks; over
-  `BE_MR_MAX_FILES` all related tests still run and only a warning is raised; #2671) and (2) post-merge jobs: a merge into `ci` closes its `Closes #n`
+  **opt-in** (`RUN_CI=true`); a merge request creates **no** pipeline (the MR job `be-tests-mr` of #2671
+  was removed, owner 2026-12-08) — except post-merge jobs: a merge into `ci` closes its `Closes #n`
   issues, and the pipeline holds a MANUAL `deploy-eks` job (Play button; only people allowed on the
   protected GitLab environment `dev-eks` can run it; spec `ci-deploy-eks`, #2669). A pipeline schedule on `ci` every 10 min (`AUTO_DEPLOY_EKS=true`)
   deploys HEAD when it is not yet on `dev-eks` (`auto-deploy-plan` → child `auto-deploy-eks`; spec `auto-deploy-eks`, #2679). Work items live in GitLab Issues (rules P8.2).
