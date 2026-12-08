@@ -2791,6 +2791,7 @@
           }
         ],
         "mcp_server_strategies": {
+          "jira-files": "skill_owner_secret",
           "jira-requester-read": "skill_owner_secret",
           "lc-payment-read": "item_actor_sso",
           "vac-order-read": "item_actor_sso"
@@ -2831,6 +2832,124 @@
           {
             "depends_on": [
               "s00b_ticket_facts"
+            ],
+            "id": "s00c_image_candidates",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.3",
+            "title": "Ảnh đính kèm đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh), clip chưa xem được",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_image_candidates"
+            ],
+            "id": "s02a_jira_get_attachment",
+            "params": {
+              "attachment_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_attachment"
+            ],
+            "id": "s02b_image_ocr",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.2",
+            "title": "Đọc chữ trong từng ảnh thanh toán (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_image_ocr"
+            ],
+            "id": "s02c_image_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.3",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh không đọc được ghi lý do)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_image_text"
+            ],
+            "id": "s02d_image_fields",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.4",
+            "title": "Đọc từng ảnh trên chính ảnh (vision tự host) và đối chiếu chữ OCR của cùng ảnh: mã đơn, mã lỗi, nội dung thông báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_image_fields"
+            ],
+            "id": "s00d_image_gate",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.5",
+            "title": "Cổng ảnh: ảnh có thông báo lỗi hoặc mã đơn của ticket thì chạy tiếp; ảnh đọc rõ mà không có cả hai thì nhờ Requester gửi hình ảnh báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d_image_gate"
+            ],
+            "id": "s00e_image_reply",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.6",
+            "title": "Bàn giao WF-W1-04 phản hồi người gửi: gửi hình ảnh báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s00d_image_gate"
             ],
             "id": "s01a_get_vaccine_order_by_ticket",
             "params": {
