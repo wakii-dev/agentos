@@ -192,7 +192,7 @@ def test_the_new_write_definitions_are_pinned_and_the_old_ones_are_not():
 
 
 def test_sr_05_1_is_bumped_for_the_write_contract():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.4"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.5"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
 
 
 def test_shop_scope_is_the_string_1_or_0_the_tool_takes():

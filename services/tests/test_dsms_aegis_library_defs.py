@@ -150,7 +150,7 @@ def test_the_1_1_0_definitions_only_add_the_optional_fields(skill_id):
     assert {x["name"] for x in added} == want and all(x.get("required", False) is False for x in added)
 
 
-@pytest.mark.parametrize("server,tools", [(MD, ["getDsmsMasterData", "findDsmsMasterDataByProvince", "findDsmsMasterDataByDistrict", "findDsmsMasterDataByRegulatedProvince"]),
+@pytest.mark.parametrize("server,tools", [(MD, ["getDsmsMasterData", "findDsmsMasterDataByProvince", "findDsmsMasterDataByDistrict", "findDsmsMasterDataByRegulatedProvince", "findDsmsMasterDataByRegulatedWard"]),
                                           (SR, ["findDsmsShop", "findDsmsWarehouse", "getDsmsShop"]),
                                           (SW, ["createDsmsShop", "updateDsmsShop", "createDsmsWarehouse"])])
 def test_the_servers_are_aegis_wire_servers_split_by_read_and_write(mock, server, tools):
