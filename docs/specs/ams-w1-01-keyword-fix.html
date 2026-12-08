@@ -81,6 +81,43 @@
         skill route / workflow</b>, chỉ bump bảng keywords 1.38.0 (D-2, R-10, T-2/T-3). Chấm lại trên
         derivations ci: <b>68/128, +13 −0</b> (duy nhất khác bản có norm_text: FADS-50578 NFD về «—»);
         đột biến NBSP/mspace ~30% vé đúng rớt — y hệt baseline ci (D-5).</td></tr>
+      <tr><td>2026-12-09</td><td>Nháp 7 — sửa sau review độc lập MR !1163 (CHƯA ĐẠT): (a) «hoàn tất
+        đơn» KHÔNG xoá — hạ 1đ→0.25đ cho INC-07.1/08.1/14.1 đúng OQ-3 = A (nhánh 1.38.0 đã xoá nhầm);
+        (b) OQ-9 ghi lại đúng quyết định owner = <b>A xoá</b> — bỏ 4 dòng «nộp tiền ngân hàng» route
+        INC-12.2/12.4 (sheet 07/12 bỏ cụm này; trước đây ghi nhầm «B giữ»); (c) chặn các luật 0.25 lộ
+        ra sau khi «shop» thu hẹp: INC-02.1 «FPTShop» chỉ còn dạng «Web/App FPT Shop» (chặn URL
+        fptshop.com.vn + «FPTSHOP ICT FOCUS»), SR-04.1 «khiếu nại»/«SĐT» thêm none_of ngữ cảnh tra
+        cứu-đơn, INC-01.1 «thẻ»/«voucher» thêm none_of thẻ-không-phải-ngân-hàng/tra-cứu-voucher,
+        SR-09.1 «role» chặn «(role …)». Bảng → <b>1.38.1</b> (274 dòng), W1-01 → 1.100.6 theo hook.
+        Chấm lại ExprEngine: 0 vé đúng/TIE bị thắng sai trên 128 mẫu + golden W1-01 + corpus
+        INC-12/INC-18.1.</td></tr>
+      <tr><td>2026-12-09</td><td>Nháp 7b — đánh số lại sau khi ci trôi (#2803/#2805/#2793 đưa keywords lên
+        <b>1.38.0</b> + W1-01 <b>1.102.0</b>): diff spec này ghép lên bảng 1.38.0 của ci thành
+        <b>keywords 1.39.0 (281 dòng)</b>, <b>W1-01 1.102.1</b>. Hai luật tranh chấp ci #2803 đã sửa
+        song song (SR-17.1 «shop», INC-02.1 «FPTShop») giữ <b>bản spec</b> — chặt hơn cả hai phía —
+        thay vì «shop» lookbehind / «FPTShop»+từ-nghiệp-vụ của ci; toàn bộ nội dung còn lại của ci
+        (gồm +7 dòng INC-02.3 UI) giữ nguyên. Sửa chạy thật: (a) các pattern «A|(?i)B» trong bảng D-1
+        (SR-17.1 «ASM», INC-04.1/04.2) — <code>(?i)</code> giữa pattern là illegal trong <code>re</code>
+        của Python (regex_match trả False = luật chết) ⇒ viết lại «A|B» (cờ đầu pattern đã global);
+        (b) none_of «khiếu nại» của SR-04.1 siết lại — «nhờ/hỗ trợ + động từ tra cứu» phải kèm từ
+        nghiệp vụ (đơn/voucher/mã/đơn hàng…) vì mẫu khiếu-nại-thật cũng ghi «nhờ anh chị kiểm tra»
+        (ví dụ TADS-68073 OTP → SR-04.1 1.25 giữ đúng).</td></tr>
+      <tr><td>2026-12-09</td><td>Nháp 7c — đánh số lại lần 2 sau khi ci trôi tiếp (#2806 đưa keywords
+        lên <b>1.39.0</b> + ams_required_fields <b>1.16.0</b> + W1-01 <b>1.103.0</b>, #2815 →
+        <b>1.103.1</b>, #2746 → W1-02 <b>1.62.0</b>, #2814 → ams_required_fields <b>1.17.1</b> +
+        W1-01 <b>1.104.1</b>): diff spec này ghép lên bảng 1.39.0 của ci thành
+        <b>keywords 1.40.0 (281 dòng)</b>, <b>W1-01 1.104.2</b>. <b>Giữ dòng SR-18.1 «gỡ … khỏi»
+        mới của #2806</b> (bỏ đuôi đòi mã LP ⇒ nhận cả «khỏi LCV&lt;số&gt;» như VADS-35223) — KHÔNG
+        hoàn tác; ams_required_fields 1.17.1 (lcv_code nhận LCV + INC-02.3 product_ref nhận link
+        ?sku=/«sku <số>» của #2814) và W1-02 1.62.0 (skip_chain, SR-01.2) của ci giữ nguyên.</td></tr>
+      <tr><td>2026-12-09</td><td>Nháp 7d — <b>APPROVED</b>: owner duyệt spec nháp 7 (SHA-256 bản trên
+        nhánh lúc duyệt <code>9f6b8e8413e9c6d3186e597b1ab417f0cc89046959ec3266fd0d200199cd69c7</code>,
+        duyệt 08/12) — gồm các none_of thêm cho INC-01.1 / SR-04.1 / SR-09.1 và sửa 5 mẫu
+        «A|(?i)B» chết. <b>OQ-9 bổ sung (owner 08/12)</b>: vé «nộp tiền (ngân hàng)» cũng KHÔNG được
+        vào SR-12.1 — FADS-51242/51426 bắt «mã GD NCC» vào SR-12.1 «NCC»; thêm none_of «nộp tiền» vào
+        cả 5 luật SR-12.1 ⇒ vé nộp-tiền-thật rơi về «—»/hoà cho AMS chọn, không vào UC nào khác
+        (FADS-51160 vốn đã «—»). Đánh số: keywords <b>1.40.1</b>, W1-01 <b>1.104.3</b>; rebase cùng
+        lượt lên ci mới, giữ dòng SR-18.1 của #2806.</td></tr>
     </table>
   </section>
 
@@ -211,7 +248,7 @@
       <tr><th>Use case</th><th>Trước</th><th>Sau</th><th>Weight</th></tr>
       <tr><td>SR-05.1</td><td><code>(?i)mã\ shop</code></td><td><code>all_of: [(?i)mã\ shop, (?i)(tạo|cập\s+nhật|đổi|mới|KSNH|DSMS|inside|kéo)]</code></td><td>1 → 1</td></tr>
       <tr><td>SR-17.1</td><td><code>(?i)shop</code></td><td><code>all_of: [(?i)shop, (?i)(khu\s+vực|tỉnh\s+thành|ASM|RSM|phụ\s+trách|vùng\s+miền|DSMS)]</code></td><td>0.25 → 0.5</td></tr>
-      <tr><td>SR-17.1</td><td>—</td><td><code>all_of: [(?i)ASM\s*(phụ\s+trách|mới)|(?i)(phụ\s+trách|cập\s+nhật|thay\s+đổi|đổi)[^\n.|]{0,15}\bASM\b]</code> <span class="tag">mới</span></td><td>1</td></tr>
+      <tr><td>SR-17.1</td><td>—</td><td><code>all_of: [(?i)ASM\s*(phụ\s+trách|mới)|(phụ\s+trách|cập\s+nhật|thay\s+đổi|đổi)[^\n.|]{0,15}\bASM\b]</code> <span class="tag">mới</span></td><td>1</td></tr>
     </table>
     <p class="muted">Vé SR-17.1 thật viết «ASM phụ trách shop» — luật ASM mới giữ 3/3 đúng. Phương án bỏ
     hẳn hai dòng (V2) làm mất TADS-65015 ⇒ loại.</p>
@@ -238,10 +275,10 @@
     <h4>D-1d/1e. OQ-4 — INC-04.1 / INC-04.2 (Omni · comment Facebook trễ)</h4>
     <table>
       <tr><th>Use case</th><th>all_of</th><th>none_of</th><th>Weight</th></tr>
-      <tr><td>INC-04.1</td><td><code>(?i)\bomni\b</code></td><td><code>(?i)(comment|bình\s+luận|tin\s+nhắn)[^\n.]{0,30}(trễ|delay|realtime|chậm)|(?i)(trễ|delay|realtime|chậm)[^\n.]{0,30}(comment|bình\s+luận|tin\s+nhắn)</code></td><td>2</td></tr>
-      <tr><td>INC-04.1</td><td><code>(?i)(comment|bình\s+luận)[^\n.]{0,40}(facebook|\bfb\b)|(?i)(facebook|\bfb\b)[^\n.]{0,40}(comment|bình\s+luận)</code></td><td><code>(?i)(trễ|delay|realtime|chậm)</code></td><td>1</td></tr>
-      <tr><td>INC-04.2</td><td><code>(?i)\bomni\b</code> + <code>(?i)(comment|bình\s+luận|tin\s+nhắn)[^\n.]{0,30}(trễ|delay|realtime|chậm)|(?i)(trễ|delay|realtime|chậm)[^\n.]{0,30}(comment|bình\s+luận|tin\s+nhắn)</code></td><td>—</td><td>2</td></tr>
-      <tr><td>INC-04.2</td><td><code>(?i)(comment|bình\s+luận)[^\n.]{0,20}(trễ|delay|realtime|chậm)|(?i)(trễ|delay|realtime|chậm)[^\n.]{0,20}(comment|bình\s+luận)</code></td><td>—</td><td>1</td></tr>
+      <tr><td>INC-04.1</td><td><code>(?i)\bomni\b</code></td><td><code>(?i)(comment|bình\s+luận|tin\s+nhắn)[^\n.]{0,30}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\n.]{0,30}(comment|bình\s+luận|tin\s+nhắn)</code></td><td>2</td></tr>
+      <tr><td>INC-04.1</td><td><code>(?i)(comment|bình\s+luận)[^\n.]{0,40}(facebook|\bfb\b)|(facebook|\bfb\b)[^\n.]{0,40}(comment|bình\s+luận)</code></td><td><code>(?i)(trễ|delay|realtime|chậm)</code></td><td>1</td></tr>
+      <tr><td>INC-04.2</td><td><code>(?i)\bomni\b</code> + <code>(?i)(comment|bình\s+luận|tin\s+nhắn)[^\n.]{0,30}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\n.]{0,30}(comment|bình\s+luận|tin\s+nhắn)</code></td><td>—</td><td>2</td></tr>
+      <tr><td>INC-04.2</td><td><code>(?i)(comment|bình\s+luận)[^\n.]{0,20}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\n.]{0,20}(comment|bình\s+luận)</code></td><td>—</td><td>1</td></tr>
     </table>
     <h4>D-1f. OQ-4 — INC-06.1 (đồng bộ vận đơn NVC, chỉ TADS)</h4>
     <table>
@@ -587,8 +624,10 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
         «PIM;mRSA;Jira», 12.3/12.4 = «Web RSA Ecom;PIM;Jira»). <b>A</b> = xoá luôn các dòng đó;
         <b>B</b> = giữ (vé nộp tiền ngân hàng vẫn cần route tới đâu đó — nhưng đến UC nào?).
         Chọn?</td>
-        <td><b>B</b> — giữ nguyên các dòng «nộp tiền ngân hàng» (khớp bản đã chấm: không xoá dòng
-        nào ngoài «cập nhật mũi tiêm»).</td></tr>
+        <td><b>A</b> — xoá các dòng «nộp tiền ngân hàng» (owner 07/12, sheet bỏ cụm này khỏi nhóm
+        12.x). <b>Bổ sung 08/12</b>: vé nộp-tiền cũng không được vào SR-12.1 — 5 luật SR-12.1 thêm
+        none_of «nộp tiền» ⇒ FADS-51242 / FADS-51426 (bắt «mã GD NCC»), FADS-51160 và FADS-92577
+        (golden) đều về «—»/hoà cho AMS chọn, không vào UC nào khác.</td></tr>
       <tr><td>OQ-10</td><td>Vé chỉ ghi «pending NCC» trơn (không nêu shop/online/kênh): hiện khớp
         <b>SR-12.1</b> (ngoài nhóm INC-12) vì các luật INC-12.x đều cần sản phẩm/kênh. Sheet có SR-12.1
         riêng — xác nhận «pending NCC không ngữ cảnh» vẫn đi SR-12.1 chứ không kéo vào 12.x?</td>

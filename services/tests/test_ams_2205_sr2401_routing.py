@@ -173,8 +173,10 @@ def test_a_tads_book_ticket_routes_to_sr_24_01(text):
 
 
 def test_the_template_sentence_scores_over_the_shop_rules():
-    """«mã shop» is an SR-05.1 row (weight 1, every project); SR-24.01 has to win with it present."""
-    scores = dict(map(tuple, _derived("TADS-67005", POSITIVE[-1] + ", mã shop 80006")["kw_scores"]))
+    """«mã shop» is an SR-05.1 row (weight 1, every project); SR-24.01 has to win with it present.
+    #2583: the row now needs a create/update verb (spec ams-w1-01-keyword-fix), so the fixture
+    carries «đổi» to keep SR-05.1 scoring."""
+    scores = dict(map(tuple, _derived("TADS-67005", POSITIVE[-1] + ", đổi mã shop 80006")["kw_scores"]))
     assert scores[UC] > scores.get("SR-05.1", 0) >= 1
 
 
