@@ -138,7 +138,7 @@ def stream_compose(turn, hits, *, resolution, mock):
     scope_label = (resolution.scope.label if resolution.scope
                    else ", ".join(s.label for s in resolution.options))
     user_prompt = copy.build_user_prompt(
-        turn.red.redact_text(turn.search_question), hits, scope_label=scope_label,
+        turn.redacted_search_question, hits, scope_label=scope_label,
         calc_note=calc_mod.has_proven_calc(turn))  # #2835 Q1 (b)
     final_system, wrapped_user, events = defended_prompt(copy.SYSTEM_PROMPT, user_prompt)
     turn.security_events.extend(events)

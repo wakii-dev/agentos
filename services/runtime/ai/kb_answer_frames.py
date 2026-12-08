@@ -156,6 +156,12 @@ class KbTurn:
         """The question as the model (and the unanswered backlog) may see it."""
         return self.red.redact_text(self.clean_question)
 
+    @property
+    def redacted_search_question(self) -> str:
+        """``search_question`` through the turn's ONE redactor (#2822): the only
+        text a frame may echo back to the employee (refusal topic, ask-back)."""
+        return self.red.redact_text(self.search_question)
+
     def elapsed(self) -> float:
         return time.perf_counter() - self.started
 
@@ -307,7 +313,7 @@ def refuse(
         )
         # kb-learning-loop R-1/R-2: the turn's trace + cause group onto that row.
         unanswered_diagnosis.record(turn, row_id, reason=reason, tier=tier, verdict=verdict)
-    said = kb_persona.with_topic(body, clarify.topic_phrase(turn.search_question))
+    said = kb_persona.with_topic(body, clarify.topic_phrase(turn.redacted_search_question))
     return emit_done(
         turn, reply=said + kb_contact.note_for(contact) + copy.contact_line(contact),
         verdict=verdict, tier=tier, resolution=resolution, contact=contact,
@@ -349,6 +355,19 @@ def _ask_limit_frame(
     )
 
 
+def _echoable(turn: KbTurn, span: Any) -> str:
+    """``span`` when the turn's redactor leaves it unchanged, else ``""`` (#2822).
+
+    A span holding personal data is never quoted back — not even as a sentinel —
+    so :func:`kb_persona.slot_ask_reply` falls back to the generic copy. "Holding"
+    = a value this turn's map already masked IN CONTEXT (the span alone may lack
+    the context that made it a name), or one the redactor masks in the span."""
+    text = " ".join(str(span or "").split())
+    masked = any(original and original in text
+                 for _token, original in turn.red.token_map.items())
+    return text if text and not masked and turn.red.redact_text(text) == text else ""
+
+
 def rewrite_unclear_frame(turn: KbTurn) -> dict[str, Any]:
     """R-29 fallback: the follow-up could not be resolved against the thread.
 
@@ -363,7 +382,8 @@ def rewrite_unclear_frame(turn: KbTurn) -> dict[str, Any]:
     # D-12 (#2817): a slot the data could not decide is asked back in the thread's
     # own words; anything else keeps the generic "say it in full" copy.
     slot = (getattr(turn, "turn_state", None) or {}).get("slot") or {}
-    reply = (kb_persona.slot_ask_reply(slot.get("subject"), slot.get("condition"))
+    reply = (kb_persona.slot_ask_reply(_echoable(turn, slot.get("subject")),
+                                       _echoable(turn, slot.get("condition")))
              if slot.get("decision") == "ask" else copy.REWRITE_UNCLEAR_REPLY)
     return emit_done(turn, reply=reply, verdict=VERDICT_NEEDS_CLARIFY, tier=TIER_CLARIFY)
 
@@ -407,7 +427,7 @@ def needs_clarify_frame(
     if _ask_back_spent(turn):
         return _ask_limit_frame(turn, resolution, contact)
     asked = kb_persona.with_topic(
-        copy.NEEDS_CLARIFY_REPLY, clarify.topic_phrase(turn.search_question))
+        copy.NEEDS_CLARIFY_REPLY, clarify.topic_phrase(turn.redacted_search_question))
     return emit_done(
         turn,
         reply=asked + copy.clarify_options_line(
