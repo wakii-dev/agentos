@@ -1,13 +1,19 @@
 # mcp-mail — the real mail MCP server (spec mail-worker T-4, OQ-7: infra/eks/, ns agentos-mcps).
 # Aegis reaches it through the internal ALB nonprod-agentos-kong.frt.local → Kong AgentOS
 # (ns agentos-kong, class kong-agentos, strips /mail) → this Service, the same path as
-# mcp-ict-log-center. Applied by infra/helm/bootstrap/install-all.sh step 10d, which swaps
-# `image: mcp-mail:dev` for the ECR image and creates the three Secrets below first:
-#   mcp-mail-graph  tenant_id, client_id, client_secret, mailbox, refresh_token (the pod
-#                   patches refresh_token itself when Graph rotates it)
-#   mcp-mail-keys   send, dispatch, replies: bearer keys of /mcp/<route>, shared with Aegis
-#                   (TOOL_KEY_MAIL, TOOL_KEY_MAIL_DISPATCH, TOOL_KEY_MAIL_REPLIES)
-#   mcp-mail-store  access_key, secret_key of MinIO (bucket of platform refs)
+# mcp-ict-log-center. Applied by infra/helm/bootstrap/install-all.sh step 10d
+# (scripts/lib/mcp-mail-eks.sh), which swaps `image: mcp-mail:dev` for the ECR image.
+# Secrets in this namespace:
+#   mcp-mail-secret  synced by the ExternalSecret of the same name (ClusterSecretStore
+#                    aws-secretsmanager, key /agentos/nonprod/mcp-mail; created by IT/DevOps,
+#                    not in this repo): TOOL_KEY_MAIL, TOOL_KEY_MAIL_DISPATCH,
+#                    TOOL_KEY_MAIL_REPLIES (shared with Aegis), OSHIN_MAIL,
+#                    OSHIN_MAIL_TENANT_ID, OSHIN_MAIL_CLIENT_ID, OSHIN_MAIL_SECRET_VALUE,
+#                    M365_OSHIN_REFRESH_TOKEN (the seed token only).
+#   mcp-mail-graph   refresh_token the pod rotates itself. Seeded ONCE from
+#                    M365_OSHIN_REFRESH_TOKEN when absent and never overwritten: a sync would
+#                    roll back the token Graph has already replaced (spec mail-worker OQ-13).
+#   mcp-mail-store   access_key, secret_key of MinIO (bucket of platform refs)
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -123,7 +129,7 @@ spec:
           env:
             - name: MAILBOX
               valueFrom:
-                secretKeyRef: {name: mcp-mail-graph, key: mailbox}
+                secretKeyRef: {name: mcp-mail-secret, key: OSHIN_MAIL}
           ports:
             - name: http
               containerPort: 8000
@@ -154,9 +160,28 @@ spec:
             limits: {memory: 512Mi}
       volumes:
         - name: keys
-          secret: {secretName: mcp-mail-keys, defaultMode: 0400}
+          secret:
+            secretName: mcp-mail-secret
+            defaultMode: 0400
+            items:
+              - {key: TOOL_KEY_MAIL, path: send}
+              - {key: TOOL_KEY_MAIL_DISPATCH, path: dispatch}
+              - {key: TOOL_KEY_MAIL_REPLIES, path: replies}
+        # App config from the synced Secret, the rotated token from the pod's own Secret.
         - name: token
-          secret: {secretName: mcp-mail-graph, defaultMode: 0400}
+          projected:
+            defaultMode: 0400
+            sources:
+              - secret:
+                  name: mcp-mail-secret
+                  items:
+                    - {key: OSHIN_MAIL_TENANT_ID, path: tenant_id}
+                    - {key: OSHIN_MAIL_CLIENT_ID, path: client_id}
+                    - {key: OSHIN_MAIL_SECRET_VALUE, path: client_secret}
+              - secret:
+                  name: mcp-mail-graph
+                  items:
+                    - {key: refresh_token, path: refresh_token}
         - name: store
           secret: {secretName: mcp-mail-store, defaultMode: 0400}
         - name: tmp

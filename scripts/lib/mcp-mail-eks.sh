@@ -1,21 +1,20 @@
 # shellcheck shell=bash
-# mcp-mail on dev EKS (spec mail-worker T-4): build the image in the cluster, create its three
+# mcp-mail on dev EKS (spec mail-worker T-4): build the image in the cluster, check its
 # Secrets in ns agentos-mcps, apply infra/eks/mcp-mail.yaml. Sourced by install-all.sh step 10d
 # after scripts/lib/dev-eks.sh (needs kube_run, ecr_repo, ecr_tag_exists, eks_build_push, say,
 # die). Secret values are never printed.
 #
-# Inputs (outside the repo):
-#   tmp/dev-eks/secrets/mcp-mail-tool-keys.env  TOOL_KEY_MAIL, TOOL_KEY_MAIL_DISPATCH,
-#                                               TOOL_KEY_MAIL_REPLIES (shared with Aegis)
-#   Secret agentos/mcp-mail-graph               tenant_id, client_id, client_secret, mailbox,
-#                                               refresh_token (copied once; the pod then owns
-#                                               agentos-mcps/mcp-mail-graph and rotates it)
-#   tmp/dev-eks/secrets/raw/minio_root          MinIO root password (as the app charts use)
-# No key file ⇒ mcp-mail is skipped with a warning; a key file or Graph Secret that is
-# incomplete ⇒ stop.
+# Inputs:
+#   Secret agentos-mcps/mcp-mail-secret  synced by its ExternalSecret from AWS Secrets Manager
+#                                        (/agentos/nonprod/mcp-mail, #2838); must hold every
+#                                        key in MCP_MAIL_SECRET_KEYS, else stop.
+#   tmp/dev-eks/secrets/raw/minio_root   MinIO root password (as the app charts use)
+# mcp-mail-graph holds only the refresh token the pod rotates: seeded once from
+# M365_OSHIN_REFRESH_TOKEN when absent, never overwritten (OQ-13).
 
 MCP_MAIL_NS="agentos-mcps"
-MCP_MAIL_GRAPH_KEYS="tenant_id client_id client_secret mailbox refresh_token"
+MCP_MAIL_SECRET_KEYS="TOOL_KEY_MAIL TOOL_KEY_MAIL_DISPATCH TOOL_KEY_MAIL_REPLIES OSHIN_MAIL \
+OSHIN_MAIL_TENANT_ID OSHIN_MAIL_CLIENT_ID OSHIN_MAIL_SECRET_VALUE M365_OSHIN_REFRESH_TOKEN"
 
 # _mcp_mail_secret <ctx> <name> <key=file>... → create/replace a generic Secret from files.
 _mcp_mail_secret() {
@@ -26,41 +25,33 @@ _mcp_mail_secret() {
     --dry-run=client -o yaml | kube_run "$ctx" apply -f - >/dev/null
 }
 
+# _mcp_mail_key <ctx> <key> → the decoded value of one key of mcp-mail-secret (to stdout).
+_mcp_mail_key() {
+  kube_run "$1" get secret mcp-mail-secret -n "$MCP_MAIL_NS" -o "jsonpath={.data.$2}" | base64 -d
+}
+
 # dev_eks_mcp_mail <ctx> <repo-root> <tag> <pod-scheduling-json>
 dev_eks_mcp_mail() {
   local ctx="$1" root="$2" tag="$3" sched="$4"
-  local keys="$root/tmp/dev-eks/secrets/mcp-mail-tool-keys.env"
   local minio="$root/tmp/dev-eks/secrets/raw/minio_root"
-  if [ ! -s "$keys" ]; then
-    say "mcp-mail: skipped ($keys missing; see infra/eks/mcp-mail.yaml)"
-    return 0
-  fi
   [ -s "$minio" ] || die "mcp-mail: $minio missing (run install-all.sh from this checkout)"
-  local tmpd k v
+  kube_run "$ctx" get secret mcp-mail-secret -n "$MCP_MAIL_NS" -o name >/dev/null 2>&1 \
+    || die "mcp-mail: Secret $MCP_MAIL_NS/mcp-mail-secret missing (its ExternalSecret syncs it from AWS Secrets Manager /agentos/nonprod/mcp-mail)"
+  local tmpd k
   tmpd="$(umask 077; mktemp -d)"
   trap 'rm -rf "$tmpd"' RETURN
-  # Bearer keys: file KEY=value lines → one file per route.
-  for k in TOOL_KEY_MAIL:send TOOL_KEY_MAIL_DISPATCH:dispatch TOOL_KEY_MAIL_REPLIES:replies; do
-    v="$(sed -n "s/^${k%%:*}=//p" "$keys" | tail -1)"
-    [ -n "$v" ] || die "mcp-mail: ${k%%:*} missing in $keys"
-    ( umask 077; printf '%s' "$v" > "$tmpd/${k##*:}" )
+  for k in $MCP_MAIL_SECRET_KEYS; do
+    ( umask 077; _mcp_mail_key "$ctx" "$k" > "$tmpd/k" 2>/dev/null || true )
+    [ -s "$tmpd/k" ] || die "mcp-mail: Secret $MCP_MAIL_NS/mcp-mail-secret has no $k"
   done
-  _mcp_mail_secret "$ctx" mcp-mail-keys \
-    "send=$tmpd/send" "dispatch=$tmpd/dispatch" "replies=$tmpd/replies"
   # MinIO: the root user the app charts use (install-all.sh writes AGENTOS_S3_ACCESS_KEY the same).
   ( umask 077; printf 'minioadmin' > "$tmpd/access_key"; tr -d '\n' < "$minio" > "$tmpd/secret_key" )
   _mcp_mail_secret "$ctx" mcp-mail-store "access_key=$tmpd/access_key" "secret_key=$tmpd/secret_key"
-  # Graph: copy once. An existing agentos-mcps copy is the pod's own (rotated token): never overwrite.
+  # Refresh token: seed once. An existing mcp-mail-graph holds the pod's rotated token: never overwrite.
   if ! kube_run "$ctx" get secret mcp-mail-graph -n "$MCP_MAIL_NS" -o name >/dev/null 2>&1; then
-    local graph_args=()
-    for k in $MCP_MAIL_GRAPH_KEYS; do
-      kube_run "$ctx" get secret mcp-mail-graph -n agentos -o "jsonpath={.data.$k}" \
-        | base64 -d > "$tmpd/g_$k" 2>/dev/null || true
-      [ -s "$tmpd/g_$k" ] || die "mcp-mail: Secret agentos/mcp-mail-graph has no $k"
-      graph_args+=("$k=$tmpd/g_$k")
-    done
-    _mcp_mail_secret "$ctx" mcp-mail-graph "${graph_args[@]}"
-    say "mcp-mail: copied Secret agentos/mcp-mail-graph → $MCP_MAIL_NS"
+    ( umask 077; _mcp_mail_key "$ctx" M365_OSHIN_REFRESH_TOKEN | tr -d '\n' > "$tmpd/refresh_token" )
+    _mcp_mail_secret "$ctx" mcp-mail-graph "refresh_token=$tmpd/refresh_token"
+    say "mcp-mail: seeded $MCP_MAIL_NS/mcp-mail-graph from mcp-mail-secret"
   fi
   # Image: the ECR repo of the worker, tag mcp-mail-<tag> (as mcp-ict-log-center; no repo of its own).
   local img
