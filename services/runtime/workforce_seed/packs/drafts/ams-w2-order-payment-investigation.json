@@ -254,6 +254,7 @@
     },
     {
       "allow_tools": [
+        "getVaccineOrderByCode",
         "getVaccineOrderByTicket"
       ],
       "delegation_level": "L0",
@@ -2966,7 +2967,25 @@
           },
           {
             "depends_on": [
-              "s01a_get_vaccine_order_by_ticket"
+              "s00b_ticket_facts",
+              "s00d_image_gate"
+            ],
+            "id": "s01a2_get_vaccine_order_by_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_order_read_get_vaccine_order_by_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#1.1",
+            "title": "Tra RSA VAC theo mã đơn: Trạng thái đơn; PTTT; tổng tiền đơn (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_vaccine_order_by_ticket",
+              "s01a2_get_vaccine_order_by_code"
             ],
             "id": "s01b_order_facts",
             "params": {

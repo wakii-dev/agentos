@@ -84,6 +84,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; design-ticketless v2, aegis MR !515 tool getVaccineOrderByCode): pack 0.7.43 (ci đã dùng 0.7.42 của #2862) — INC-11.1 2.5.0. Ticket có mã phiếu khám ⇒ như 2.4.0 (s01a getVaccineOrderByTicket). Ticket KHÔNG có mã phiếu khám ⇒ s00b `go` không còn đòi mã đó (thứ tự dừng: ảnh/clip → Monitor), `lookup` rỗng và `lookup_code` = [{order_code, monitor_email}] (cổng ảnh s00d chặn cả hai danh sách khi «clear»); bước MỚI s01a2_get_vaccine_order_by_code (skill mcp_vac_order_read_get_vaccine_order_by_code@1.0.0, library-vac-sales 1.8.0, vòng một mục như s01a, đứng tên Monitor) đọc đơn chỉ theo mã đơn (RSA for-stc). s01b gộp MỘT lần đọc của bước đã chạy (`ord` = by_ticket hoặc by_code); depositedAmount / remainingAmount thuộc về một phiếu khám (CI 2026-12-08, đơn …0222234: theo phiếu 3885000, for-stc 0, totalDeposit 3885000) nên khi không có mã phiếu khám hai số đó KHÔNG tồn tại với lượt chạy (deposited / remaining = None, bất kể câu trả lời): «Đã trả» = «chưa có mã phiếu khám nên chưa đối chiếu số đã trả của đợt», không bao giờ in 0; số đã trả của đợt đọc ở cổng thanh toán của CHÍNH mã đã chọn (s03e: «Cổng thanh toán đã thu <số> cho mã <mã>», cả hai đường). Chọn mã thanh toán không đổi (không dùng phiếu khám): nhiều mã sống ⇒ dừng hỏi AMS như trước. Mã đơn không tồn tại trả lỗi 403 OMSAPI:00602 (không phải {}) ⇒ «Chưa đọc được đơn…» (không kết luận). Guard/degrade của s01b và s02b đọc «by_ticket hoặc by_code». Ô ticket_code bỏ x-agentos-chat-required. Không đổi ams_w2_conclusions (1.54.0; check_id vẫn theo isPayment), không thêm hàng kết luận. W1-01 + ams_required_fields: tier «optional» cho dòng INC-11.1 · ticket_code (vẫn trích mã khi có).",
       "#2842 (2026-12-08, VADS-35243 run_9b3bcbba19aa488c): pack 0.7.40 — INC-11.1 2.4.0 + ams_w2_conclusions 1.54.0 (2.3.0 trên CI là bản publish tay lại của 2.2.0). Chủ dự án chốt «bắt buộc có hình ảnh báo lỗi»: ảnh đúng đơn của ticket mà không có thông báo lỗi (màn RSA «7566770 Hoàn tất», vision đọc xong, trường lỗi rỗng) KHÔNG còn là bằng chứng để tra RSA ⇒ so_noerr; chỉ ảnh có thông báo lỗi (err) mới tra RSA. s00d_image_gate: cờ độc lập thay cho «so trước, err sau, trúng đầu thắng» — thứ tự lớp: unread ⇒ refused ⇒ err ⇒ weak (chữ cảnh báo / vision lỗi chưa xác nhận) ⇒ so_noerr (mã đơn đúng: cả mã, hoặc token đúng 7–9 số cuối, hoặc vision xác nhận; có kết quả vision) ⇒ so_uncertain (chỉ gần mã đơn: Hamming 1 hoặc mảnh 8 ký tự ⇒ tra RSA kèm ghi chú) ⇒ clear | unconfirmed; mảnh 8 ký tự tách khỏi weak (t_piece) để ảnh có mã đơn không bị coi là weak; không có kết quả vision ⇒ không bao giờ so_noerr; has_pass = có ảnh err; bỏ mã ngắn 7 số khỏi «Ảnh đang là đơn …» (B1 «3758213»), other_code chỉ nhận đúng một dãy ≥ 20 số (không trích số điện thoại); so_noerr ⇒ câu «Ảnh đính kèm đúng đơn <SO> nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi …». ams_w2_conclusions 1.54.0: epic VADS-8214 («1.5.24.VR. Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"») cho hai hàng INC-11.1 / VADS (payment_recorded, payment_not_recorded) — W2 viết Epic Link khi bàn giao W1-02; bảng W1 ams_use_case_fields và monitor_only không đổi.",
       "#2795 (2026-12-08): pack 0.7.38 — INC-06.1 2.9.0: «Lịch sử book NVC» (đơn đã đặt lại NVC, tối đa 5 lần gần nhất / đơn; aegis !503 plannings + lc-shipment-read theo planningId).",
       "#2700 (2026-12-08): pack 0.7.37 — INC-11.1 2.2.0: không còn lấy tên tệp làm bằng chứng. Mỗi ảnh đính kèm được đọc bằng đường đọc ảnh của INC-03.1 (OCR từng dòng + vision); ảnh có thông báo lỗi hoặc mã đơn của ticket ⇒ tra RSA như cũ; ảnh đọc rõ (màn danh sách đơn RSA) mà không có thông báo lỗi và không có mã đơn của ticket ⇒ không tra RSA, WF-W1-04 nhờ Requester gửi «hình ảnh báo lỗi»; mọi trường hợp chưa chắc ⇒ tra RSA như cũ kèm ghi chú «xem lại ảnh đính kèm» cho Monitor (VADS-35171).",
@@ -233,7 +234,7 @@
       "#2862 (2026-12-08, W2 pack không cài được trên CI: pack_sync_state failed «AttributeError: 'str' object has no attribute 'get'»): wf_ams_sr_03_1 2.0.1 — s01a_get_vaccine_order_check / s02a_get_reward_rules / s02b_get_reward_transactions viết for_each là CHUỖI (over) với max_items / on_item_error / actor_from ở cấp bước; engine chỉ đọc for_each là đối tượng {over, as, max_items, on_item_error, actor_from} (step_for_each.config_problems), actor_from cấp bước không được đọc ở đâu cả (⇒ lời gọi item_actor_sso không có actor). Nay mỗi bước khai for_each đối tượng, actor_from = ${item.monitor_email} (mục đã mang monitor_email); tham số ${item.x}, over, giới hạn không đổi. step_for_each.for_each_config: for_each không phải đối tượng ⇒ lỗi kiểm tra có tên bước, không còn AttributeError. pack_version 0.7.41 → 0.7.42."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.42",
+    "pack_version": "0.7.43",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -12260,7 +12261,7 @@
         "health_data",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (Monitor của ticket, tên các tệp đính kèm và nội dung các ảnh đính kèm: chữ trên ảnh bằng OCR và vision tự host, chỉ để biết ảnh có thông báo lỗi hoặc mã đơn của ticket hay không), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Ảnh đọc rõ mà không có thông báo lỗi và không có mã đơn của ticket thì không tra RSA, chuyển WF-W1-04 để Monitor duyệt câu nhờ Requester gửi hình ảnh báo lỗi, giữ nguyên trạng thái ticket. Chỉ đọc Jira và RSA. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
+      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (Monitor của ticket, tên các tệp đính kèm và nội dung các ảnh đính kèm: chữ trên ảnh bằng OCR và vision tự host, chỉ để biết ảnh có thông báo lỗi hoặc mã đơn của ticket hay không), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Ticket không có mã phiếu khám thì đọc đơn chỉ theo mã đơn: khi đó không có số khách đã trả của đợt (số đó thuộc về phiếu khám) và số đã trả lấy từ cổng thanh toán của chính mã thanh toán đã chọn. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Ảnh đọc rõ mà không có thông báo lỗi và không có mã đơn của ticket thì không tra RSA, chuyển WF-W1-04 để Monitor duyệt câu nhờ Requester gửi hình ảnh báo lỗi, giữ nguyên trạng thái ticket. Chỉ đọc Jira và RSA. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
       "inputs": [
         {
@@ -12268,10 +12269,9 @@
           "label": "Mã phiếu khám",
           "type": "string",
           "required": false,
-          "x-agentos-chat-required": true,
           "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
           "x-agentos-pattern-reason": "Mã phiếu khám gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng.",
-          "note": "Mã phiếu khám của đợt thanh toán bị lỗi. WF-W1-01 đọc mã này từ ticket (dòng «Mã phiếu khám: …») rồi chuyển sang; chạy từ chat thì người chạy nhập; lượt do WF-W1-01 bàn giao thiếu mã này thì dừng ở bước đọc ticket, kèm lý do."
+          "note": "Mã phiếu khám của đợt thanh toán bị lỗi — tuỳ chọn. WF-W1-01 đọc mã này từ ticket (dòng «Mã phiếu khám: …») rồi chuyển sang khi ticket có; có mã thì tra đơn theo mã đơn và mã phiếu khám (có số khách đã trả của đợt), không có mã thì tra đơn chỉ theo mã đơn và không đối chiếu số đã trả của đợt (số đó thuộc về phiếu khám)."
         },
         {
           "name": "payment_code",
@@ -12446,15 +12446,19 @@
               },
               {
                 "as": "go",
-                "expr": "1 if col['has_media'] and col['has_monitor'] == 1 and col['has_ticket_code'] == 1 else 0"
+                "expr": "1 if col['has_media'] and col['has_monitor'] == 1 else 0"
               },
               {
                 "as": "stop_reason",
-                "expr": "'' if col['go'] == 1 else (('Ticket chưa có ảnh/clip đính kèm — chưa tra RSA VAC cho đơn ' + col['order_code'] + '. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.') if not col['has_media'] else (('Ticket chưa có Monitor — INC-11.1 tra RSA VAC và cổng thanh toán bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ' + col['order_code'] + ', chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.') if col['has_monitor'] == 0 else ('Chưa có mã phiếu khám của đợt thanh toán — chưa tra RSA VAC cho đơn ' + col['order_code'] + ', chưa kết luận. AMS nhập mã phiếu khám trong chat (ô Mã phiếu khám) rồi chạy lại.')))"
+                "expr": "'' if col['go'] == 1 else (('Ticket chưa có ảnh/clip đính kèm — chưa tra RSA VAC cho đơn ' + col['order_code'] + '. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.') if not col['has_media'] else ('Ticket chưa có Monitor — INC-11.1 tra RSA VAC và cổng thanh toán bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ' + col['order_code'] + ', chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.'))"
               },
               {
                 "as": "lookup",
-                "expr": "[{'order_code': col['order_code'], 'ticket_code': col['ticket_code'], 'monitor_email': col['monitor_email']}] if col['go'] == 1 else []"
+                "expr": "[{'order_code': col['order_code'], 'ticket_code': col['ticket_code'], 'monitor_email': col['monitor_email']}] if col['go'] == 1 and col['has_ticket_code'] == 1 else []"
+              },
+              {
+                "as": "lookup_code",
+                "expr": "[{'order_code': col['order_code'], 'monitor_email': col['monitor_email']}] if col['go'] == 1 and col['has_ticket_code'] == 0 else []"
               }
             ]
           }
@@ -12473,8 +12477,21 @@
             "on_item_error": "continue"
           }
         },
+        "s01a2_get_vaccine_order_by_code": {
+          "title": "Tra RSA VAC theo mã đơn khi ticket không có mã phiếu khám — Trạng thái đơn, phương thức thanh toán và tổng tiền đơn (1.1)",
+          "params": {
+            "order_code": "${lookup.order_code}"
+          },
+          "for_each": {
+            "over": "${s00d_image_gate.rows_derived.0.lookup_code}",
+            "as": "lookup",
+            "max_items": 1,
+            "actor_from": "${lookup.monitor_email}",
+            "on_item_error": "continue"
+          }
+        },
         "s01b_order_facts": {
-          "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and s01a_get_vaccine_order_by_ticket.items.0.orderCode",
+          "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s01a_get_vaccine_order_by_ticket.items.0.orderCode or s01a2_get_vaccine_order_by_code.items.0.orderCode)",
           "degrade_when_skipped": {
             "cases": [
               {
@@ -12487,14 +12504,18 @@
               },
               {
                 "reason": "Chưa đọc được đơn Vaccine từ hệ thống bán hàng. AMS kiểm tra và xử lý tiếp.",
-                "when": "s00b_ticket_facts.rows_derived.0.go == 1 and s01a_get_vaccine_order_by_ticket.failed > 0"
+                "when": "s00b_ticket_facts.rows_derived.0.go == 1 and (s01a_get_vaccine_order_by_ticket.failed > 0 or s01a2_get_vaccine_order_by_code.failed > 0)"
               },
               {
-                "when": "s00b_ticket_facts.rows_derived.0.go == 1 and not s01a_get_vaccine_order_by_ticket.items.0.orderCode and not s01a_get_vaccine_order_by_ticket.failed and s00d_image_gate.rows_derived.0.verdict != 'clear'",
+                "when": "s00b_ticket_facts.rows_derived.0.go == 1 and s00b_ticket_facts.rows_derived.0.has_ticket_code == 1 and not s01a_get_vaccine_order_by_ticket.items.0.orderCode and not s01a_get_vaccine_order_by_ticket.failed and s00d_image_gate.rows_derived.0.verdict != 'clear'",
                 "reason": "Không tìm thấy đơn ${order_code} với phiếu khám ${s00b_ticket_facts.rows_derived.0.ticket_code} trên RSA VAC tại thời điểm chạy lượt — chưa tra cổng thanh toán, chưa kết luận. AMS kiểm tra lại mã đơn và mã phiếu khám trên ticket."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.go == 1 and s00b_ticket_facts.rows_derived.0.has_ticket_code == 0 and not s01a2_get_vaccine_order_by_code.items.0.orderCode and not s01a2_get_vaccine_order_by_code.failed and s00d_image_gate.rows_derived.0.verdict != 'clear'",
+                "reason": "Không tìm thấy đơn ${order_code} trên RSA VAC tại thời điểm chạy lượt — chưa tra cổng thanh toán, chưa kết luận. AMS kiểm tra lại mã đơn trên ticket."
               }
             ],
-            "reason": "Chưa tra RSA VAC: ticket chưa có ảnh/clip, Monitor hoặc mã phiếu khám, hoặc không tìm thấy đơn. AMS kiểm tra ticket rồi chạy lại."
+            "reason": "Chưa tra RSA VAC: ticket chưa có ảnh/clip hoặc Monitor, hoặc không tìm thấy đơn. AMS kiểm tra ticket rồi chạy lại."
           },
           "inputs": {
             "rows": [
@@ -12503,18 +12524,42 @@
                 "ticket_code": "${s00b_ticket_facts.rows_derived.0.ticket_code}",
                 "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "typed": "${payment_code?}",
-                "status_name": "${s01a_get_vaccine_order_by_ticket.items.0.orderStatusName?}",
-                "total_bill": "${s01a_get_vaccine_order_by_ticket.items.0.totalBill?}",
-                "deposited": "${s01a_get_vaccine_order_by_ticket.items.0.depositedAmount?}",
-                "remaining": "${s01a_get_vaccine_order_by_ticket.items.0.remainingAmount?}",
-                "payments": "${s01a_get_vaccine_order_by_ticket.items.0.orderPayments?}",
-                "payment_methods": "${s01a_get_vaccine_order_by_ticket.items.0.paymentMethods?}"
+                "by_ticket": "${s01a_get_vaccine_order_by_ticket.items.0?}",
+                "by_code": "${s01a2_get_vaccine_order_by_code.items.0?}"
               }
             ]
           },
           "params": {
             "column_formats": {},
             "derivations": [
+              {
+                "as": "ord",
+                "expr": "col['by_ticket'] or col['by_code'] or {}"
+              },
+              {
+                "as": "status_name",
+                "expr": "map_value('orderStatusName', col['ord'])"
+              },
+              {
+                "as": "total_bill",
+                "expr": "map_value('totalBill', col['ord'])"
+              },
+              {
+                "as": "payments",
+                "expr": "map_value('orderPayments', col['ord'])"
+              },
+              {
+                "as": "payment_methods",
+                "expr": "map_value('paymentMethods', col['ord'])"
+              },
+              {
+                "as": "deposited",
+                "expr": "map_value('depositedAmount', col['ord']) if cell_text(col['ticket_code']) != '' else None"
+              },
+              {
+                "as": "remaining",
+                "expr": "map_value('remainingAmount', col['ord']) if cell_text(col['ticket_code']) != '' else None"
+              },
               {
                 "as": "status_roles",
                 "expr": "{'1': 'open', '2': 'canceled', '4': 'paid'}"
@@ -12597,7 +12642,7 @@
               },
               {
                 "as": "deposited_text",
-                "expr": "('chưa có' if is_null(col['deposited']) else join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['deposited'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '') + ' đ')"
+                "expr": "'chưa có mã phiếu khám nên chưa đối chiếu số đã trả của đợt' if cell_text(col['ticket_code']) == '' else ('chưa có' if is_null(col['deposited']) else join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['deposited'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '') + ' đ')"
               },
               {
                 "as": "remaining_rsa_text",
@@ -12646,7 +12691,7 @@
               }
             ],
             "reason": "Chưa chọn được mã thanh toán của đợt — chưa tra cổng thanh toán, chưa kết luận. AMS nhập mã thanh toán của đợt rồi chạy lại.",
-            "unless": "s00b_ticket_facts.rows_derived.0.go != 1 or not s01a_get_vaccine_order_by_ticket.items.0.orderCode"
+            "unless": "s00b_ticket_facts.rows_derived.0.go != 1 or not (s01a_get_vaccine_order_by_ticket.items.0.orderCode or s01a2_get_vaccine_order_by_code.items.0.orderCode)"
           },
           "inputs": {
             "rows": [
@@ -12896,6 +12941,7 @@
                 "total_matches_paid": "${s01b_order_facts.rows_derived.0.total_matches_paid}",
                 "is_payment_text": "${s02b_payment_facts.rows_derived.0.is_payment_text}",
                 "payment_code": "${s02b_payment_facts.rows_derived.0.payment_code}",
+                "pay_real_text": "${s02b_payment_facts.rows_derived.0.pay_real_text}",
                 "money_text": "${s02b_payment_facts.rows_derived.0.money_text}",
                 "reason": "${s03a_detect.decisions.0.reason}"
               }
@@ -12909,8 +12955,12 @@
                 "expr": "'Kết quả kiểm tra thanh toán đơn Vaccine'"
               },
               {
+                "as": "ticket_text",
+                "expr": "col['ticket_code'] if cell_text(col['ticket_code']) != '' else 'chưa có'"
+              },
+              {
                 "as": "ticket_note",
-                "expr": "'Đơn ' + col['order_code'] + ', phiếu khám ' + col['ticket_code'] + ', mã thanh toán ' + col['payment_code'] + '.\\nTrạng thái đơn: ' + col['status_text'] + '. Phương thức thanh toán: ' + col['payment_methods_text'] + '.\\nĐã trả ' + col['deposited_text'] + ', tổng tiền đơn ' + col['total_bill_text'] + '. Tổng tiền bằng số đã trả? ' + col['total_matches_paid'] + '.\\n' + col['is_payment_text'] + ' cho mã đã kiểm.\\nĐối chiếu thêm: ' + col['reason'] + '. ' + col['money_text']"
+                "expr": "'Đơn ' + col['order_code'] + ', phiếu khám ' + col['ticket_text'] + ', mã thanh toán ' + col['payment_code'] + '.\\nTrạng thái đơn: ' + col['status_text'] + '. Phương thức thanh toán: ' + col['payment_methods_text'] + '.\\nĐã trả ' + col['deposited_text'] + ', tổng tiền đơn ' + col['total_bill_text'] + '. Tổng tiền bằng số đã trả? ' + col['total_matches_paid'] + '.\\n' + col['is_payment_text'] + ' cho mã đã kiểm.' + ('' if col['pay_real_text'] == 'chưa có' else ' Cổng thanh toán đã thu ' + col['pay_real_text'] + ' cho mã ' + col['payment_code'] + '.') + '\\nĐối chiếu thêm: ' + col['reason'] + '. ' + col['money_text']"
               }
             ]
           }
@@ -12931,7 +12981,7 @@
               },
               {
                 "as": "Mã phiếu khám",
-                "from": "ticket_code"
+                "from": "ticket_text"
               },
               {
                 "as": "Trạng thái đơn",
@@ -13251,6 +13301,7 @@
                 "go": "${s00b_ticket_facts.rows_derived.0.go}",
                 "order_code": "${s00b_ticket_facts.rows_derived.0.order_code}",
                 "original_lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                "original_lookup_code": "${s00b_ticket_facts.rows_derived.0.lookup_code}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "description": "${s00a_jira_get_issue.description?}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
@@ -13589,6 +13640,10 @@
                 "expr": "[] if col['verdict'] == 'clear' else col['original_lookup']"
               },
               {
+                "as": "lookup_code",
+                "expr": "[] if col['verdict'] == 'clear' else col['original_lookup_code']"
+              },
+              {
                 "as": "why_text",
                 "expr": "{'unread': 'chưa đọc được chữ trên ảnh', 'refused': 'AI từ chối đọc ảnh', 'weak': 'có chữ giống thông báo lỗi', 'so_uncertain': 'có dãy số gần giống mã đơn của ticket', 'unconfirmed': 'chưa nhận ra màn hình', 'unconfirmed_so': 'ảnh có mã đơn nhưng chưa đọc chắc'}"
               },
@@ -13646,7 +13701,7 @@
           }
         }
       },
-      "version": "2.4.0",
+      "version": "2.5.0",
       "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {

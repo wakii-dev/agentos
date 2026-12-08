@@ -30,6 +30,7 @@ from services.tests.test_s3_w2_golden import GOLDEN, _cases, _pack, _run
 INC11, TENANT = "wf_ams_inc_11_1", "long_chau"
 MONITOR_SERVERS = {"vac-order-read", "lc-payment-read"}
 ORDER, PAYMENT = "s01a_get_vaccine_order_by_ticket", "s02a_get_payment_history"
+BY_CODE = "s01a2_get_vaccine_order_by_code"  # #2848: the read of a ticket without «mã phiếu khám»
 FOLD, FACTS, DETECT = "s01b_order_facts", "s02b_payment_facts", "s03a_detect"
 MONITOR = "monitor.mau11@mock.example"
 
@@ -75,7 +76,9 @@ def _the_items_of_a_real_run(tmp_path) -> dict[str, dict]:
                                         compile_workflows(_pack(), TENANT), tenant=TENANT)
     index = list(_cases(INC11)).index("equal_boundary_is_within_not_an_error")
     outputs = list(engine.runs.values())[index]["outputs"]
+    no_ticket = list(engine.runs.values())[list(_cases(INC11)).index("no_ticket_code_reads_the_order_by_code")]["outputs"]
     return {ORDER: outputs["s00b_ticket_facts"]["rows_derived"]["records"][0]["lookup"][0],
+            BY_CODE: no_ticket["s00b_ticket_facts"]["rows_derived"]["records"][0]["lookup_code"][0],
             PAYMENT: outputs[FOLD]["rows_derived"]["records"][0]["pay_items"][0]}
 
 
@@ -89,7 +92,7 @@ def test_r13_the_order_and_the_payment_are_read_as_the_monitor_the_ticket_as_the
     # the pack default stays what every other W2 workflow inherits: only INC-11.1 overrides
     assert {servers[k]["token_strategy"] for k in MONITOR_SERVERS} == {"user"}
     assert servers["jira-requester-read"]["token_strategy"] == "runner_pat"
-    assert servers["vac-order-read"]["allow_tools"] == ["getVaccineOrderByTicket"]
+    assert servers["vac-order-read"]["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]  # #2848
     others = [w["id"] for w in pack["workflows"] if w["id"] != INC11 and any(
         str(s.get("skill_ref", {}).get("skill_id", "")).startswith("mcp_vac_order_read_")
         for s in w["definition"]["steps"])]
@@ -101,19 +104,19 @@ def test_r13_both_monitor_tools_are_read_only_l0_the_only_thing_the_strategy_all
     """ADR-0103: ``item_actor_sso`` runs only an L0 READ (``mcp_item_actor_sso.ALLOWED_LEVEL``):
     the mock contract says read + L0 and the engine's level resolver (which the activation gate
     uses) comes out L0 for every call of the workflow."""
-    for server, tool in (("vac-order-read", "getVaccineOrderByTicket"),
+    for server, tool in (("vac-order-read", "getVaccineOrderByTicket"), ("vac-order-read", "getVaccineOrderByCode"),
                          ("lc-payment-read", "getPaymentHistory")):
         decl = _fixture_tool(server, tool)
         assert (decl["effects"], decl["delegation_level"]) == ("read", "L0"), (server, tool)
     definition = compiled_definition(_pack(), INC11)
     levels = mcp_step_levels(definition, tool_lookup=_fixture_tool)
-    assert levels == {"s00a_jira_get_issue": "L0", "s02a_jira_get_attachment": "L0", ORDER: "L0", PAYMENT: "L0"}
+    assert levels == {"s00a_jira_get_issue": "L0", "s02a_jira_get_attachment": "L0", ORDER: "L0", BY_CODE: "L0", PAYMENT: "L0"}
     assert {s["inputs"]["compiled_effects"] for s in definition["steps"]
             if s.get("activity") == "mcp_call"} == {"read"}
     assert all(s.get("type") != "approval" for s in definition["steps"])  # nothing to approve
 
 
-@pytest.mark.parametrize("sid", [ORDER, PAYMENT])
+@pytest.mark.parametrize("sid", [ORDER, BY_CODE, PAYMENT])
 def test_r13_red_when_a_monitor_read_loses_its_actor(tmp_path, sid):
     """Red-on-revert: without ``actor_from`` the call would carry nobody's session (the engine
     ends the run with a final error) — the check refuses it."""
@@ -168,7 +171,7 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
     a stop before the order read makes no aegis call at all."""
     aegis_free = ("media_no_attachment_stops", "media_only_pdf_and_xlsx_stops",
                   "media_lookalike_names_stop", "no_monitor_makes_no_aegis_call",
-                  "no_ticket_code_makes_no_aegis_call", "media_then_monitor_then_code_one_reason_only")
+                  "media_then_monitor_then_code_one_reason_only")  # #2848: no ticket code is no stop (reads by code)
     after_order = ("order_not_found_degrades", "order_without_payment_codes_degrades",
                    "two_codes_without_payment_code_lists_both",
                    "typed_code_of_another_order_degrades", "all_codes_canceled_stops",
@@ -192,7 +195,7 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
     assert gateway[pay] == 1 and gateway["steps.s03a_detect.status"] == "skipped"
     assert gateway["run.error"].startswith("Không tìm thấy mã thanh toán PC-MOCK-1111 trên cổng thanh toán")
     assert " · " not in gateway["run.error"] and "amount_unknown" not in str(gateway)
-    # the first missing thing wins: image/clip, then Monitor, then the ticket code (AD-12)
+    # the first missing thing wins: image/clip, then Monitor (AD-12; #2848: the ticket code is no longer a stop)
     assert _decisions("media_then_monitor_then_code_one_reason_only")["run.error"].startswith(
         "Ticket chưa có ảnh/clip")
 
@@ -371,8 +374,7 @@ _paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
 
 
 @pytest.mark.parametrize(("mutate", "red"), [
-    (_no_go_guard, {"media_no_attachment_stops", "no_monitor_makes_no_aegis_call",
-                    "no_ticket_code_makes_no_aegis_call"}),
+    (_no_go_guard, {"media_no_attachment_stops", "no_monitor_makes_no_aegis_call"}),
     (_payment_status_used_as_amount, {PAID_STATUS_CASE}),
     (_typed_code_unchecked, {"typed_code_of_another_order_degrades"}),
     (_no_pick_check, {"two_codes_without_payment_code_lists_both", "all_codes_canceled_stops"}),
@@ -407,7 +409,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     }
     overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
     authored = overlay["workflows"][INC11]
-    assert authored["version"] == _workflow()["version"] == "2.4.0"
+    assert authored["version"] == _workflow()["version"] == "2.5.0"
     assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
     steps = _steps()
     assert all(value == steps[sid][key] for sid, step in authored["steps"].items()

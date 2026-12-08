@@ -65,7 +65,8 @@ def run_gate(reads, ex="ran", *, pack=None, **kw) -> dict:
     that ran on every picture and found nothing; pass ``[]`` / garbage for a vision that did not run."""
     if ex == "ran":
         ex = _ran(len(reads))
-    row = {"go": 1, "order_code": SO, "original_lookup": [{"order_code": SO}], "summary": "Pay_Core.00908",
+    row = {"go": 1, "order_code": SO, "original_lookup": [{"order_code": SO}], "original_lookup_code": [],  # #2848: the by-code list, own input of s00d
+           "summary": "Pay_Core.00908",
            "description": "Pay_core.00907", "reporter_name": "abc", "reporter": "abc@x.test",
            "reads": [{"file": f"{i}.png", "text": "", "raw": t} for i, t in enumerate(reads)],
            "ex": ex, "fetch_failed": [], "ocr_unread": [], "not_read": [], "images_over": 0, "clips": []}
@@ -442,7 +443,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.4.0" and pack["pack_version"] == "0.7.42"
+    assert _wf(pack, INC11)["version"] == "2.5.0" and pack["pack_version"] == "0.7.43"
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
