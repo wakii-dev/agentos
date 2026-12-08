@@ -46,13 +46,12 @@ the corpus (``kb-harness-hardening`` R-1). It is what the declarative release
 gate limits (``eval/thresholds.yaml``: ``infra_status_rate_max``), so an outage
 during a run shows up as an outage instead of as a quality score.
 
-On top of the per-turn checks there is one **per-conversation** section,
-``dialog`` (:mod:`.kb_golden_dialog`): repeated openers/closers, how often a
-persona frame is used at all, tone issues and Q&A-sheet artefacts *inside* the
-body, and empathy openers on procedural questions. These are defects of the
-dialog, invisible to a per-turn check — a reply can be factually perfect and
-still be the third identical opener in a row. The section is **report-only**
-unless ``--dialog-gate`` is passed, so the existing CI gates keep their meaning.
+On top of the per-turn checks there are two **per-conversation** sections.
+``dialog`` (:mod:`.kb_golden_dialog`): repeated openers/closers, frame rate, tone
+issues and Q&A-sheet artefacts *inside* the body, misplaced empathy — defects of
+the dialog a per-turn check cannot see; **report-only** unless ``--dialog-gate``.
+``chains`` (:mod:`.kb_golden_chain`, R-16): ``chain_accuracy`` / ``off_topic`` /
+``ask_back_rate`` for golden chains whose turns declare an ``outcome``.
 """
 from __future__ import annotations
 
@@ -64,7 +63,7 @@ from typing import Any
 
 from services.runtime.migrations.kb_harness_hardening import INFRA_ERROR
 
-from . import kb_golden_dialog as dialog_checks
+from . import kb_golden_chain as chain_checks, kb_golden_dialog as dialog_checks
 from . import kb_golden_text as gt
 from .kb_golden_probes import GOLDEN_SINGLE_TURN as DEFAULT_GOLDEN
 from .kb_golden_probes import ANSWERED, VERDICTS, cited_qa_sheet, expects_qa_sheet
@@ -402,6 +401,7 @@ def score_run(golden: list[dict[str, Any]], results: list[dict[str, Any]], *,
         "by_category": _group(rows, "category"),
         "confusion": confusion(rows),
         "dialog": dialog,
+        "chains": chain_checks.score_chains(golden, results, rows),
         "rows": rows,
     }
 
@@ -471,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
                       "similarity_backend": report["similarity_backend"],
                       "tone_backend": report["tone_backend"],
                       "overall": report["overall"],
-                      "excl_qa_sheet": report["excl_qa_sheet"],
+                      "excl_qa_sheet": report["excl_qa_sheet"], "chains": (report["chains"] or {}).get("overall"),
                       "dialog": {k: v for k, v in dialog.items()
                                  if k not in ("rows", "worst")}},
                      ensure_ascii=False, indent=2))

@@ -80,6 +80,7 @@ KB_LAYER_COLUMNS = (
     ("kb_message", "feedback_reason"), ("kb_message", "outcome"),
     ("kb_message", "outcome_reason"), ("kb_message", "next_step"),
     ("kb_message", "category_id"), ("kb_message", "department_codes"),
+    ("kb_message", "turn_state"),
     ("kb_unanswered", "category_id"),
     ("kb_gate_log", "approval_stage_id"), ("kb_gate_log", "actor_role"),
 )
