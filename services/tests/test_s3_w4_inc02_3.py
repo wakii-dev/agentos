@@ -353,7 +353,9 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
     ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
-    assert "chưa thấy lỗi" in ok["requester_reply_result"] and "AMS" not in ok["requester_reply_cause"]  # #2812
+    # #2866 (AMS 08/12, Bước 8 «không thấy lỗi»): the AMS sentence, word for word
+    assert ok["requester_reply_result"] == "Em check theo thông tin mình cung cấp thì không thấy bị lỗi."
+    assert ok["requester_reply_cause"] == "Nhờ anh/chị kiểm tra lại giúp em." and "AMS" not in ok["requester_reply_cause"]
 
 
 def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_root_cause():
@@ -366,7 +368,7 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
     got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert got == want
     cause = next(r for r in got["rows"] if r["conclusion"] == "data_ok")["requester_reply_cause"]
-    assert "có thể nằm" in cause and "không phải dữ liệu sản phẩm" not in cause
+    assert cause == "Nhờ anh/chị kiểm tra lại giúp em." and "không phải dữ liệu sản phẩm" not in cause  # #2866
 
 
 def test_the_reads_run_like_inc_08_1_monitor_sso_for_aegis_and_runner_pat_for_jira():
