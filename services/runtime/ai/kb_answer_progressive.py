@@ -386,6 +386,8 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     elif calc.gap or calc.suspected:
         turn_outcome.park_calc_gap(turn, said=calc.gap, stage=(
             calc_mod.STAGE_NO_TOTAL if calc.gap else calc_mod.STAGE_INTENT_ONLY))
+    elif calc.doubts:      # #2867: the total ships, and the row says what was unchecked
+        turn_outcome.park_calc_doubt(turn, calc.doubts)
     if calc.block is not None:
         yield _delta("\n\n" + calc.block)
     # R-10: a PARTIAL answer says plainly what the passages do not cover — persona
@@ -455,6 +457,8 @@ def _calc_fallback(turn, hits, *, tool_numbers, coord_labels, mock, frame, prior
                                  tenant_id=turn.tenant_id,
                                  turn_id=turn.turn_id).action != "allow":
         return cache_mod.ComposeOutcome(cache_mod.GUARD_BLOCKED)
+    if calc.doubts:
+        turn_outcome.park_calc_doubt(turn, calc.doubts)
     logger.info("kb turn %s: composer declined; code-built calculation answer",
                 turn.turn_id)
     opener, closer = frame

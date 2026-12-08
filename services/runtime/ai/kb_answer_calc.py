@@ -102,6 +102,18 @@ def calc_runs(turn: Any) -> list[dict[str, Any]]:
     return runs
 
 
+def unit_doubts(turn: Any) -> tuple[str, ...]:
+    """#2867: what the unit check could NOT judge in this turn's proven ``kb_calc``
+    formulas (sorted ``kb_number_operands.DOUBT_*``) — a doubt ships, visibly."""
+    from .kb_number_operands import unit_check
+
+    kinds: set[str] = set()
+    for number in proven_calcs(turn):
+        arguments = number.arguments or {}
+        kinds.update(unit_check(arguments.get("expr"), arguments.get("operands") or {})[1])
+    return tuple(sorted(kinds))
+
+
 def has_proven_calc(turn: Any) -> bool:
     """Q1 (b): should the composer prompt carry the "system computes" context line?"""
     return bool(proven_calcs(turn))
@@ -121,6 +133,8 @@ class CalcPart:
     block: str | None = None
     gap: bool = False
     suspected: bool = False
+    #: #2867 — sums of the shipped formulas whose units could not be checked.
+    doubts: tuple[str, ...] = ()
 
     def gap_line(self) -> str:
         return kb_persona.partial_gap_line(kb_persona.CALC_GAP_ABOUT) if self.gap else ""
@@ -133,7 +147,7 @@ def calc_part(turn: Any, hits: Sequence[dict[str, Any]], *, cited_ids: Sequence[
     block = number_grounding.calculation_block(
         plan, source=_cited_source(hits, cited_ids), question=question)
     if block is not None:
-        return CalcPart(block=block)
+        return CalcPart(block=block, doubts=unit_doubts(turn))
     if getattr(plan, "calc_attempted", False):
         return CalcPart(gap=True)
     return CalcPart(suspected=asks_a_calculation(question))
@@ -164,5 +178,5 @@ def fallback_text(turn: Any) -> str:
 
 __all__ = [
     "STAGE_BLOCK_GUARDED", "STAGE_INTENT_ONLY", "STAGE_NO_TOTAL", "CalcPart", "asks_a_calculation",
-    "calc_part", "calc_runs", "fallback_text", "has_proven_calc", "proven_calcs",
+    "calc_part", "calc_runs", "fallback_text", "has_proven_calc", "proven_calcs", "unit_doubts",
 ]

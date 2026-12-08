@@ -7,7 +7,7 @@ the one door (:func:`~kb_number_grounding.from_plan` calls :func:`calc_verdict`,
 
 A ``kb_calc`` total has NO numeric top-level argument, so the R-8 rule "a
 calculator grounds when its numeric arguments do" would ground it vacuously. It is
-judged on its operands instead, and admitted only when BOTH hold:
+judged on its operands instead, and admitted only when ALL THREE hold:
 
 1. **every referenced operand is proven where it claims to come from** —
 
@@ -18,7 +18,18 @@ judged on its operands instead, and admitted only when BOTH hold:
    ``lookup``    an EARLIER quotable ``tbl_lookup`` row of the same plan returned
                  ``value`` and its ``evidence_span`` contains ``span``;
 
-2. **the total re-computes** — the SAME evaluator
+2. **no sum adds figures of two different units** (#2867, :func:`unit_check`) —
+   the tree is the MODEL's, and proven operands in a wrong structure still give a
+   wrong number "with sources": ``12 ngày + (một ngày + ⌊7 năm ÷ 5 năm⌋)`` = 14
+   where the rule says 13. Units are read with one closed vocabulary
+   (:func:`eval.grounding.claim_unit`); a ratio of two same-unit figures, a percent
+   or a count of times is a pure count, which may scale a quantity (``×``) but
+   never be an addend beside one. Blocks ONLY when both units are KNOWN and differ;
+   a sum with an unknown unit is a doubt — counted and noted on the turn, never
+   blocked and never silent (ROOT). This is a necessary condition, not a proof the
+   formula is the rule's (a missing ``⌊⌋`` or a wrong sign is unit-consistent);
+
+3. **the total re-computes** — the SAME evaluator
    (:func:`kb_calc_expr.evaluate`) run on the recorded arguments gives the recorded
    total. A tampered or drifted result is refused.
 
@@ -33,6 +44,7 @@ from collections.abc import Mapping
 from typing import Any, Sequence
 
 from . import kb_calc_expr as expr_mod
+from .eval.grounding import UNIT_COUNT
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
@@ -43,6 +55,13 @@ REJECT_INVALID = "calc_invalid"
 REJECT_SPAN = "operand_span_not_in_source"
 REJECT_VALUE = "operand_value_not_in_span"
 REJECT_RECOMPUTE = "total_does_not_recompute"
+#: #2867 — a ``+``/``−`` whose addends carry two DIFFERENT known units (a pure
+#: count beside a quantity, days beside years): the formula is not the rule's.
+REJECT_UNITS = "adds_figures_of_different_units"
+#: Why a sum could not be unit-checked (bounded: the metric label + the turn note).
+DOUBT_UNREADABLE = "unreadable_unit"      # an addend whose unit the span does not give
+DOUBT_PRODUCT = "unit_product"            # an addend that is an unnamed product
+DOUBT_RATE = "rate_beside_amount"         # "đ mỗi ngày" added to "đ"
 
 
 def _fold(text: Any) -> str:
@@ -58,6 +77,110 @@ def readable_values(span: str) -> set[str]:
     from .kb_number_grounding import normalize_claim
 
     return {normalize_claim(c.value) for c in numeric_claim_occurrences(span)} - {""}
+
+
+def operand_unit(operand: Mapping[str, Any]) -> str | None:
+    """The unit an operand's span writes for its figure, read with the ONE closed
+    vocabulary (:func:`eval.grounding.claim_unit`): "12 ngày" / "một ngày" ⇒
+    ``ngày``, "30.000đ" / "30.000 VNĐ" ⇒ ``đ``, "30.000 đồng mỗi ngày" ⇒ ``đ/ngày``,
+    "20%" / "20 phần trăm" / "2 lần" ⇒ :data:`UNIT_COUNT`. ``None`` = unknown: no listed unit follows the figure, or
+    the value occurs in the span with two different units."""
+    from .eval.grounding import claim_unit, numeric_claim_occurrences
+    from .kb_number_grounding import normalize_claim, number_token
+
+    token = number_token(operand.get("value"))
+    span = str(operand.get("span") or "")
+    units = {claim_unit(span, claim) for claim in numeric_claim_occurrences(span)
+             if token and (normalize_claim(claim.value).lstrip("0") or "0") == token}
+    units.discard(None)
+    return units.pop() if len(units) == 1 else None
+
+
+#: Internal: the unit of a product the algebra cannot name (two quantities that are
+#: not a rate and its base). Not a doubt by itself — only when it reaches a sum.
+_PRODUCT = "×"
+
+
+def _divide(a: str | None, b: str | None) -> str | None:
+    if a is None or b is None or _PRODUCT in (a, b):
+        return _PRODUCT if _PRODUCT in (a, b) else None
+    if a == b:
+        return UNIT_COUNT
+    if b == UNIT_COUNT:
+        return a
+    if a == UNIT_COUNT:
+        return None
+    if b == f"{a}/{b.rpartition('/')[2]}":     # amount ÷ its rate = the base
+        return b.rpartition("/")[2]
+    return f"{a}/{b}" if "/" not in a + b else None
+
+
+def _multiply(units: list[str | None]) -> str | None:
+    scaled = [u for u in units if u != UNIT_COUNT]      # a count only scales
+    if not scaled:
+        return UNIT_COUNT
+    if len(scaled) == 1:
+        return scaled[0]
+    if None in scaled:
+        return None
+    if len(scaled) == 2:
+        for rate, base in (scaled, scaled[::-1]):       # đ/ngày × ngày = đ
+            if "/" in rate and rate.rpartition("/")[2] == base:
+                return rate.rpartition("/")[0]
+    return _PRODUCT
+
+
+def _rate_beside_its_amount(known: set[str]) -> bool:
+    if len(known) != 2:
+        return False
+    amount, rate = sorted(known, key=len)
+    return amount != UNIT_COUNT and rate.rpartition("/")[0] == amount
+
+
+def _node_unit(node: Any, operands: Mapping[str, Any], doubts: set[str]) -> str | None:
+    """Unit of one (already evaluated, so well-formed) node. Raises ``ValueError``
+    on the CERTAIN mismatch — one sum, two different known units; collects into
+    ``doubts`` what it could not judge."""
+    if "ref" in node:
+        return operand_unit(operands[str(node["ref"])])
+    op = node["op"]
+    units = [_node_unit(arg, operands, doubts) for arg in node["args"]]
+    if op in ("floor", "%"):          # ⌊x⌋ and "p percent of x" keep x's unit
+        return units[0]
+    if op == "/":
+        return _divide(units[0], units[1])
+    if op == "*":
+        return _multiply(units)
+    known = {u for u in units if u not in (None, _PRODUCT)}
+    if _rate_beside_its_amount(known):
+        doubts.add(DOUBT_RATE)        # "đ mỗi ngày" beside "đ": the "per" may be implied
+        return None
+    if len(known) > 1:
+        raise ValueError(REJECT_UNITS)
+    if _PRODUCT in units:
+        doubts.add(DOUBT_PRODUCT)
+    if None in units:
+        doubts.add(DOUBT_UNREADABLE)
+    return units[0] if known and len(set(units)) == 1 else None
+
+
+def unit_check(expr: Any, operands: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+    """``(reject, doubts)`` for a well-formed expression: ``reject`` is
+    :data:`REJECT_UNITS` when a sum adds figures of two different known units, else
+    ``""``; ``doubts`` are the sums it could NOT judge (sorted ``DOUBT_*``). A doubt
+    never blocks — the caller counts it and notes it on the turn
+    (:func:`kb_turn_outcome.park_calc_doubt`), so it is never silent either."""
+    doubts: set[str] = set()
+    try:
+        _node_unit(expr, operands, doubts)
+    except ValueError:
+        return REJECT_UNITS, ()
+    return "", tuple(sorted(doubts))
+
+
+def unit_problem(expr: Any, operands: Mapping[str, Any]) -> str:
+    """The reject half of :func:`unit_check`."""
+    return unit_check(expr, operands)[0]
 
 
 def _operand_reason(operand: Mapping[str, Any], *, evidence: Mapping[int, str],
@@ -103,6 +226,8 @@ def calc_verdict(arguments: Mapping[str, Any], total: Any, *,
                                  lookups=lookups)
         if reason:
             return reason
+    if unit_problem(arguments.get("expr"), operands):
+        return REJECT_UNITS
     if number_token(expr_mod.as_number(recomputed)) != number_token(total):
         return REJECT_RECOMPUTE
     return ""
@@ -161,6 +286,8 @@ def formula_of(plan: Any, tool: str, field_name: str, value: Any) -> str:
 
 
 __all__ = [
-    "KB_CALC", "REJECT_INVALID", "REJECT_RECOMPUTE", "REJECT_SPAN", "REJECT_VALUE",
-    "calc_line", "calc_verdict", "formula_of", "input_source", "readable_values",
+    "DOUBT_PRODUCT", "DOUBT_RATE", "DOUBT_UNREADABLE", "KB_CALC", "REJECT_INVALID", "REJECT_RECOMPUTE",
+    "REJECT_SPAN", "REJECT_UNITS", "REJECT_VALUE", "UNIT_COUNT", "calc_line",
+    "calc_verdict", "formula_of", "input_source", "operand_unit", "readable_values",
+    "unit_check", "unit_problem",
 ]

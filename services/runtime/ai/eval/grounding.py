@@ -139,6 +139,43 @@ def numeric_claim_occurrences(text: str) -> list[Claim]:
     return sorted(keep, key=lambda c: c.span)
 
 
+#: #2867 — the unit of a pure number (a percent, a count of times).
+UNIT_COUNT = ""
+#: The ONE closed vocabulary of units a figure may carry (folded: every spelling of
+#: the currency is one unit). A word NOT listed here is no unit — "ở bậc 1 khi vào"
+#: does not measure in "khi" — so the reader answers "unknown", never a guess.
+_UNITS: dict[str, str] = {
+    "ngày": "ngày", "tuần": "tuần", "tháng": "tháng", "năm": "năm", "giờ": "giờ",
+    "đ": "đ", "đồng": "đ", "vnd": "đ", "vnđ": "đ",
+    "%": UNIT_COUNT, "phần trăm": UNIT_COUNT, "lần": UNIT_COUNT,
+}
+#: The unit right after a figure; a parenthetical in between is skipped
+#: ("12 (mười hai) ngày").
+_UNIT_AFTER = re.compile(r"\s*(?:\([^)]*\)\s*)?(phần\s+trăm|[^\W\d_]+)",
+                         re.IGNORECASE | re.UNICODE)
+_LEADING_DIGITS = re.compile(r"\d[\d.]*(?<!\.)")
+#: "… đồng mỗi ngày", "… đồng một ngày", "… đồng trên giờ", "… giờ/ngày": the unit
+#: is a RATE, written ``<unit>/<per>`` (``đ/ngày``), so rate × days is an amount.
+_UNIT_PER = re.compile(r"(?:\s*/\s*|\s+(?:mỗi|một|trên)\s+)([^\W\d_]+)",
+                       re.IGNORECASE | re.UNICODE)
+
+
+def claim_unit(text: str, claim: Claim) -> str | None:
+    """The unit ``text`` writes for one :func:`numeric_claim_occurrences` claim:
+    a :data:`_UNITS` value, a rate ``<unit>/<per>`` of two of them, or ``None``
+    when no listed unit follows the figure."""
+    if str(claim.value).endswith("%"):
+        return UNIT_COUNT
+    # A digit claim may already span a glued currency mark ("30.000đ" — and the "đ"
+    # of "30 được"), so the unit is read from the end of the DIGITS, whole word.
+    digits = _LEADING_DIGITS.match(text, claim.span[0])
+    found = _UNIT_AFTER.match(text, digits.end() if digits else claim.span[1])
+    unit = _UNITS.get(" ".join(found.group(1).lower().split())) if found else None
+    per = _UNIT_PER.match(text, found.end()) if unit else None
+    per_unit = _UNITS.get(per.group(1).lower()) if per else None
+    return f"{unit}/{per_unit}" if per_unit else unit
+
+
 def _normalize_number(val: str) -> str:
     """Normalize Vietnamese-format number: 1.500.000 -> 1500000."""
     # Remove dots used as thousands separator

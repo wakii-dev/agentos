@@ -110,6 +110,13 @@ KB_CALC_NOT_COMPUTED = Counter(
     "KB answered turns with calculation intent and no proven computed total (#2835)",
     ["stage"],
 )
+#: #2867 — a ``kb_calc`` total that SHIPPED although a sum in its formula could not
+#: be unit-checked; ``kind`` ∈ ``kb_number_operands.DOUBT_*``.
+KB_CALC_UNIT_DOUBT = Counter(
+    "agentos_kb_calc_unit_doubt_total",
+    "KB computed totals shipped with a sum whose units could not be checked (#2867)",
+    ["kind"],
+)
 
 # ── Rerank payload script (v2 ``rerank``) ───────────────────────────────────
 RERANK_QUERY_FOLD = Counter(
