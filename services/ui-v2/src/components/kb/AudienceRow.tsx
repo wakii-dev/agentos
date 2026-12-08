@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { KbAudienceEntry } from "@/lib/kbTypes";
 import type { KbAudienceOption } from "@/lib/kbAudienceApi";
-import { TextInput } from "@/components/ui";
+import { SearchBox } from "@/components/SearchBox";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -70,14 +70,13 @@ export function AudienceRow({
         </span>
       ) : (
         <>
-          <label className="sr-only" htmlFor={`kb-audience-filter-${index}`}>{t(MSG.filter, { n })}</label>
-          <TextInput
-            id={`kb-audience-filter-${index}`}
-            type="search"
-            className="w-40"
+          <SearchBox
+            label={t(MSG.filter, { n })}
+            hideLabel
+            className="w-40 [&>div]:mt-0"
             value={query}
             placeholder={t(MSG.filterPh)}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
           />
           <label className="sr-only" htmlFor={`kb-audience-value-${index}`}>{t(MSG.value, { n })}</label>
           <select
