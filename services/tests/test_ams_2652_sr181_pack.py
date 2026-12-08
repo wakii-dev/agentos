@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.4" and shipped["status"] == "published"
+    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -229,7 +229,7 @@ def test_the_w1_gate_rows_are_image_lcv_tcqg_and_shop_four_separate_rows():
     rows = {r["field"]: r for r in _rules()}
     assert list(rows) == ["image", "lcv_code", "tcqg_code", "shop_code"]
     assert rows["image"]["source"] == "image_attachment"
-    assert rows["lcv_code"]["pattern"] == "(?<![a-z0-9])lp\\d{7,18}(?!\\d)"
+    assert rows["lcv_code"]["pattern"] == "(?<![a-z0-9])(?:lp|lcv)\\d{7,18}(?!\\d)"  # #2806: LCV = mã LC Vaccine
     assert rows["tcqg_code"]["pattern"] == "(?<!\\d)\\d{15}(?!\\d)"  # digit-boundaried TCQG, no alternation
 def _s00b_row(text: str, rules: list[dict] | None = None, **kw) -> dict:
     lit = _literal_row("s00b_ticket_facts")
@@ -258,6 +258,9 @@ def test_s00b_reads_the_codes_with_the_pattern_of_the_gate_and_not_with_a_copy()
     ("only_a_tcqg_code", f"||*Mô tả*|Giám hộ không hiện đúng, mã tiêm chủng {T2}|", [], [T2], ""),
     ("16_digits_are_not_a_tcqg_code", "||*Mô tả*|mã 7900000000000011|", [], [], ""),
     ("no_code", "||*Mô tả*|nhờ kiểm tra thông tin khách|", [], [], ""),
+    # #2806 (VADS-35223): «LCV<số>» = mã LC Vaccine ⇒ looked up as «LP<số>», the same code counts once
+    ("lcv_prefix_is_read_as_lp", f"||*Mô tả*|Gỡ {T1} ra khỏi LCV004675385|", ["lp004675385"], [T1], "LP004675385"),
+    ("lcv_and_lp_same_digits_count_once", f"||*Mô tả*|LCV004675385 hay LP004675385, mã {T1}|", ["lp004675385"], [T1], "LP004675385"),
 ])
 def test_s00b_takes_every_code_on_the_ticket_and_the_lcv_to_look_up_prefers_the_one_of_the_description(name, text, lcv, tcqg, lcv_id):
     got = _derive("s00b_ticket_facts", _s00b_row(text))
@@ -503,7 +506,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.4"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.1.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
