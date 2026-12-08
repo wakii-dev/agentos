@@ -21,7 +21,9 @@
     "#2602 (Refs #2389, #2506, #2515; owner approve spec ams-inc-02-2-aegis 2026-12-01, AD-32..AD-36): wf_ams_inc_02_2 1.2.9 → 1.3.0 + ams_w4_conclusions 1.1.0 → 1.2.0 — (1) Đưa ca khớp (spec_match, gồm cả all_named_empty) từ s03e_reply_handoff sang s03f_handoff → wf_ams_w1_02 → wf_ams_w1_04 với PL = ICT2.1 (ams_w4_conclusions 1.2.0), pl_classify_only = true, reply_only = true, reply_to_testing = true, skip_narrative = true (chuyển 3. Testing, giữ Assignee theo luật W1-02, đính 1 ảnh PNG từ W1-02, 0 ảnh ở all_named_empty); (2) Thêm match_note ngắn tất định vào ticket_note ca khớp (SKU, phạm vi, số thông số, kênh; không chứa run_id/ngẫu nhiên) để body_key/override_comment của W1-02 1.55.1 (#2589) không chỉ còn câu chung; (3) Bổ sung câu nhắc mở lại ticket (không lộ tên trạng thái Jira nội bộ, có dự phòng Monitor/AMS) cho cả ca khớp thường và all_named_empty, bỏ nhãn «Nguyên nhân:» qua reply_text → W1-04.reply_body; (4) Câu kết luận ảnh bằng chứng s02e.evidence_conclusion động theo đúng kênh & loại lệch (và s03a.spec_mismatch trung tính); lọc markup requester và kiểm chặt reporter_name. Giữ nguyên 39 ca ngoài spec_match, W1, engine, aegis, 5 mcp_server_strategies, 47 input và 6 workflow W4 khác.",
     "#2307 (2026-12-09, spec ams-inc-18-1-aegis nháp 13, AD-25/26/29/36/37 + R-5/R-6/R-11/R-17): wf_ams_inc_18_1 1.1.7 → 1.3.0 — POS đọc qua ict-order-read.getPosOrderStatus (aegis, allowlist R-5: found/target/sync_rows/sync_completed_at/pos/pos_docs/pos_docs_total/pos_status_conflict/doc_entry_present), bỏ mock ict-pos-order-read. Thêm cổng s00a_jira_get_issue + s00b_ticket_facts (mã đơn đúng một, regex ^[A-Za-z0-9]{20,32}$, sai dạng ⇒ order_code_rejected trước khi gọi tool; API trả 200 found=false cho cả mã không tồn tại ⇒ pos null, mảng rỗng, pos_docs_total 0). Bảng luật 2 → 12 dòng gồm pos_status_conflict (AD-26, nhóm lỗi-cho-Monitor) và order_code_rejected; hiển thị cắt pos_docs tối đa 5 dòng «…còn N chứng từ khác», sync_rows không giới hạn. Bảng mới ams_w4_inc_18_1_conclusions / ams_w4_status_map / ams_w4_pos_status 1.0.0; evidence_files chuyển W1-04 (AD-21, OQ-12).",
     "#2307 (review !1135 của bot, spec ams-inc-18-1-aegis nháp 14, AD-42/AD-43 + R-11/OQ-40): wf_ams_inc_18_1 1.4.0 → 1.4.1 + ams_w4_inc_18_1_conclusions 1.1.0 → 1.1.1 — (1) câu RSA 1 theo dữ liệu POS của lượt (rsa1_pos / rsa1_ok / rsa1_action: POS có chứng từ khớp bảng ánh xạ ⇒ «POS đã nhận đơn (chứng từ …) là đúng luồng», POS chưa có đơn ⇒ «POS chưa nhận đơn là đúng luồng», chứng từ POS khác cặp ánh xạ / mã lạ / các chứng từ lệch nhau ⇒ chỉ nêu dữ kiện, không nói «đúng luồng»; requester_action của bảng chỉ giữ phần khung, AD-42); (2) câu 403 của chính hệ thống có đuôi «; Monitor kiểm tra lại mã đơn / quyền xem rồi chạy lại» (R-11/OQ-40); (3) khớp RSA ≠ 4: ô Thời điểm của bảng wiki và compare_text dùng lần đồng bộ gần nhất (pos_latest_sync = created_at lớn nhất của sync_rows) khi không có lần đồng bộ hoàn tất; câu «chưa có lần đồng bộ hoàn tất» chỉ còn cho RSA 4 (AD-43). Không đổi luật kết luận, đích chuyển giao, engine, W1.",
-    "#2307 (E2E CI 1.4.1 Ca 3 FADS-53243, P0): wf_ams_inc_18_1 1.4.1 → 1.4.2 — s03e_ticket_text.monitor_user nối vào s00a_jira_get_issue.monitor_name (username Jira, như s03g_handoff.monitor), trước nối nhầm .monitor (displayName) khiến handoff_assignee gửi tên hiển thị sang assignee của W1-02 → jira_update_issue HTTP 400 «User does not exist». Bảng kết luận giữ 1.1.1."
+    "#2307 (E2E CI 1.4.1 Ca 3 FADS-53243, P0): wf_ams_inc_18_1 1.4.1 → 1.4.2 — s03e_ticket_text.monitor_user nối vào s00a_jira_get_issue.monitor_name (username Jira, như s03g_handoff.monitor), trước nối nhầm .monitor (displayName) khiến handoff_assignee gửi tên hiển thị sang assignee của W1-02 → jira_update_issue HTTP 400 «User does not exist». Bảng kết luận giữ 1.1.1.",
+    "INC-09.1 1.6.0 (#2176, spec ams-inc-09-1-aegis bản nháp 11 cuối, CHƯA được duyệt): wf_ams_inc_09_1 1.0.8 → 1.6.0 — no log read (R-41); ticket gate; constants from ams_w4_inc_09_1_constants (one row, typed columns, AD-76); every ICT read as the ticket's Monitor (item_actor_sso, for_each actor_from): order trace ict-order-read.getOrderTraceByOrderCode (at most ONE linked order, AD-69), warranty contracts (ict-warranty-read) and return orders (ict-return-read, soft) of the ORIGIN order; per-package rule table (11.B), ams_w4_conclusions 1.3.0 + ams_w4_inc_09_1_guidance; exactly one hand-off (WF-W1-02 ICT5 / C12 classify-only → W1-04, or WF-W1-04 Monitor / requester keep_status). rsa-* mocks no longer called by INC-09.1.",
+    "INC-09.1 1.8.1 (#2176, #2526; khuôn INC-12.1 AD-69): wf_ams_inc_09_1 1.8.0 → 1.8.1 — OMS trả mã đơn không tồn tại bằng HTTP 403 OMSAPI:00602 (report[].upstream_code): s01b_trace đọc là «không tìm thấy đơn» (B3a / B3b như câu trả lời rỗng: hỏi requester kiểm tra mã, không phải lỗi đọc); đơn liên kết trả cùng mã ⇒ B7 như câu trả lời rỗng (s01d_origin); 403 mã khác / không có mã vẫn là lỗi đọc (B2)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -81,6 +83,7 @@
       "allow_tools": [
         "getOrderByOrderCode",
         "getOrderCheckSnapshot",
+        "getOrderTraceByOrderCode",
         "getPosOrderStatus"
       ],
       "base_url": "http://mcp-mock-ict-order-read.agentos.svc.cluster.local:8000/mcp/ict-order-read",
@@ -155,6 +158,28 @@
     },
     {
       "allow_tools": [
+        "getReturnOrdersByOrderCode"
+      ],
+      "base_url": "http://mcp-mock-ict-return-read.agentos.svc.cluster.local:8000/mcp/ict-return-read",
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc đơn trả hàng",
+      "server_key": "ict-return-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getWarrantyTransactionsByOrderCode"
+      ],
+      "base_url": "http://mcp-mock-ict-warranty-read.agentos.svc.cluster.local:8000/mcp/ict-warranty-read",
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc hợp đồng gói bảo hành",
+      "server_key": "ict-warranty-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
         "jira_get_attachment"
       ],
       "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
@@ -191,26 +216,6 @@
       "delegation_level": "L0",
       "display_name": "OmniSupport",
       "server_key": "omni",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "get_order",
-        "get_order_lines",
-        "get_return_order"
-      ],
-      "delegation_level": "L0",
-      "display_name": "RSA theo dự án của ticket",
-      "server_key": "rsa-by-project",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "check_return"
-      ],
-      "delegation_level": "L0",
-      "display_name": "RSA ICT / mRSA ICT (FPTShop)",
-      "server_key": "rsa-ict",
       "token_strategy": "skill_owner_secret"
     }
   ],
@@ -284,9 +289,113 @@
           "pl": "ICT2.1",
           "project": "FADS",
           "use_case": "INC-02.2"
+        },
+        {
+          "conclusion": "returned_contract_active",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "contract_cancelled_return_pending",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "contract_cancelled_no_return",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "contract_active_cause_unknown",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "unclassified",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "resolved",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "return_data_incomplete",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "contract_active_returns_cancelled",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "package_duplicate_conflict",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "cancel_evidence_incomplete",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "split_trace_unresolved",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "order_package_data_incomplete",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
+        },
+        {
+          "conclusion": "boltech_package_not_identified",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "project": "FADS",
+          "use_case": "INC-09.1"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "columns": [
@@ -408,6 +517,497 @@
         }
       ],
       "version": "1.3.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "integer"
+        },
+        {
+          "name": "route",
+          "type": "string"
+        },
+        {
+          "name": "team",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        },
+        {
+          "name": "guidance",
+          "type": "string"
+        },
+        {
+          "name": "reply_result",
+          "type": "string"
+        },
+        {
+          "name": "reply_cause",
+          "type": "string"
+        },
+        {
+          "name": "reply_action",
+          "type": "string"
+        },
+        {
+          "name": "greeting",
+          "type": "boolean"
+        }
+      ],
+      "description": "INC-09.1: mỗi kết luận một dòng — mã (A/B/C của spec), độ ưu tiên (số nhỏ thắng trên đơn nhiều gói), đường chuyển (ict5 = WF-W1-02 giao ICT5; q2 = WF-W1-02 chỉ phân loại → WF-W1-04 3. Testing; monitor / requester = WF-W1-04 giữ trạng thái; none = không chuyển giao), đội, câu chữ (11.D). Không phải bảng *_conclusions (giữ tập bảng của test W2 / #2393).",
+      "name": "ams_w4_inc_09_1_guidance",
+      "rows": [
+        {
+          "code": "A3a",
+          "conclusion": "typed_invalid_manual",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Mã đơn nhập tay không đúng định dạng 20–25 chữ số (hoặc trùng mã ticket) — quy trình dừng, không gọi hệ thống ICT và không tự lấy mã trong ticket. AMS kiểm tra lại rồi nhập đúng mã đơn (20–25 chữ số) hoặc để trống để quy trình tự đọc mã trong ticket",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "none",
+          "team": ""
+        },
+        {
+          "code": "A2",
+          "conclusion": "no_monitor",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Ticket chưa có Monitor — chưa tra hệ thống ICT và chưa chuyển giao (mọi lời đọc ICT đứng tên Monitor); AMS gắn Monitor trên Jira rồi chạy lại",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "none",
+          "team": ""
+        },
+        {
+          "code": "A3b",
+          "conclusion": "typed_invalid_w1",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Mã đơn chuyển từ bước tiếp nhận không đúng định dạng 20–25 chữ số — quy trình dừng, không gọi hệ thống ICT",
+          "reply_action": "Monitor/AMS kiểm tra mã đơn đúng trên ticket rồi chạy lại quy trình bằng tay với mã đơn 20–25 chữ số (hoặc để trống ô mã đơn khi chạy tay nếu ticket chỉ có đúng một mã).",
+          "reply_cause": "Mã đơn truyền vào không đúng định dạng 20–25 chữ số (hoặc trùng mã ticket), quy trình dừng và không tự lấy mã khác trong ticket.",
+          "reply_result": "Chưa kiểm tra được đơn hàng vì mã đơn chuyển từ bước tiếp nhận không đúng định dạng.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "A6",
+          "conclusion": "text_too_long",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Tiêu đề và mô tả ticket dài quá 10.000 ký tự nên không tự đọc mã đơn — chưa tra, chưa kết luận",
+          "reply_action": "Monitor/AMS xem mã đơn hàng trên ticket rồi chạy lại quy trình bằng tay kèm đúng mã đơn (20–25 chữ số).",
+          "reply_cause": "Nội dung tiêu đề và mô tả ticket vượt giới hạn 10.000 ký tự của bước trích mã tự động.",
+          "reply_result": "Chưa tự trích được mã đơn hàng để kiểm tra hủy hợp đồng bảo hành Boltech.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "A4",
+          "conclusion": "no_order_code",
+          "greeting": true,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Ticket chưa có mã đơn hàng hợp lệ (20–25 chữ số) — chưa tra, đã hỏi requester bổ sung",
+          "reply_action": "Anh/chị vui lòng bổ sung đúng mã đơn hàng (20–25 chữ số) vào ticket để hệ thống kiểm tra lại.",
+          "reply_cause": "Không tìm thấy mã đơn hàng ICT (20–25 chữ số) trong tiêu đề hoặc mô tả ticket.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có mã đơn hàng hợp lệ.",
+          "route": "requester",
+          "team": ""
+        },
+        {
+          "code": "A5",
+          "conclusion": "multi_order_codes",
+          "greeting": true,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Ticket có nhiều mã đơn khác nhau ({codes}) — tra một đơn mỗi lượt, đã hỏi requester chọn một mã",
+          "reply_action": "Anh/chị vui lòng xác nhận đúng một mã đơn hàng cần kiểm tra (hoặc tách mỗi đơn thành một ticket riêng) để hệ thống xử lý tiếp.",
+          "reply_cause": "Ticket đang chứa nhiều mã đơn hàng khác nhau ({codes}) nên chưa xác định được đơn cần kiểm tra.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket đang ghi nhiều mã đơn hàng.",
+          "route": "requester",
+          "team": ""
+        },
+        {
+          "code": "B2",
+          "conclusion": "lookup_error",
+          "greeting": false,
+          "guidance": "",
+          "label": "Chưa đọc được dữ liệu",
+          "priority": 1,
+          "reason": "Chưa đọc được dữ liệu đơn hàng hoặc hợp đồng bảo hành của đơn {order} ({error}) — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra quyền truy cập, phiên đăng nhập hoặc tình trạng dịch vụ ICT, sau đó chạy lại quy trình.",
+          "reply_cause": "Hệ thống gặp lỗi khi tra cứu đơn hàng hoặc hợp đồng bảo hành ({error}).",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} do lỗi đọc dữ liệu hệ thống.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B3a",
+          "conclusion": "order_not_found",
+          "greeting": true,
+          "guidance": "",
+          "label": "Không tìm thấy đơn",
+          "priority": 1,
+          "reason": "Không tìm thấy đơn {order} trên hệ thống bán hàng ICT — đã hỏi requester kiểm tra mã đơn",
+          "reply_action": "Anh/chị vui lòng kiểm tra và cập nhật lại đúng mã đơn hàng (20–25 chữ số) vào ticket để hệ thống kiểm tra lại.",
+          "reply_cause": "Mã đơn hàng {order} trong ticket không tồn tại trên hệ thống tra cứu đơn bán.",
+          "reply_result": "Không tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT.",
+          "route": "requester",
+          "team": ""
+        },
+        {
+          "code": "B3b",
+          "conclusion": "order_not_found_typed",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Không tìm thấy đơn hàng {order} vừa nhập tay trên hệ thống bán hàng ICT — AMS kiểm tra lại mã đơn và chạy lại",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "none",
+          "team": ""
+        },
+        {
+          "code": "B3b",
+          "conclusion": "order_not_found_w1",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Không tìm thấy đơn {order} (mã do bước tiếp nhận chuyển, không có trên ticket) — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra mã đơn đúng trên ticket rồi chạy lại quy trình bằng tay.",
+          "reply_cause": "Mã đơn hàng do bước tiếp nhận chuyển vào không tồn tại trên hệ thống và không khớp mã ghi trên ticket.",
+          "reply_result": "Không tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B4a",
+          "conclusion": "warranty_foreign_order",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Dữ liệu bảo hành của đơn {order} có bản ghi của đơn khác — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp hợp đồng bảo hành và đơn trả của đơn này trên hệ thống ICT, đồng thời báo đội kỹ thuật ICT kiểm tra bất thường API nếu tái diễn.",
+          "reply_cause": "API tra cứu hợp đồng bảo hành trả về bản ghi có mã đơn khác với mã đang kiểm tra (đã lọc bỏ {foreign} dòng lệch mã — nghi bất thường dữ liệu từ hệ thống nguồn).",
+          "reply_result": "Chưa đủ độ tin cậy dữ liệu bảo hành để kết luận đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B5",
+          "conclusion": "warranty_truncated",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Dữ liệu bảo hành của đơn {order} chạm giới hạn 100 dòng — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đầy đủ danh sách hợp đồng bảo hành và đơn trả trên hệ thống ICT trước khi phân loại hoặc chuyển xử lý.",
+          "reply_cause": "API tra cứu hợp đồng bảo hành trả về từ 100 bản ghi trở lên (tính trước khi lọc theo mã đơn), chạm giới hạn 100 dòng nên có thể bị cắt thiếu gói bảo hành.",
+          "reply_result": "Chưa đủ dữ liệu bảo hành để kết luận đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B6",
+          "conclusion": "warranty_empty_uncertain",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "API bảo hành trả danh sách rỗng cho đơn {order} — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp hợp đồng bảo hành trên hệ thống ICT-Warranty và tình trạng đơn trả, sau đó xử lý hoặc chạy lại quy trình.",
+          "reply_cause": "API tra cứu hợp đồng bảo hành trả danh sách rỗng (không loại trừ lỗi Elasticsearch hoặc dữ liệu chưa đồng bộ nên chưa khẳng định đơn không có gói). Chưa tra log hủy hợp đồng để đối chiếu thêm.",
+          "reply_result": "Chưa đủ dữ liệu bảo hành để kết luận đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B4b",
+          "conclusion": "return_foreign_order",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Dữ liệu đơn trả của đơn {order} có bản ghi của đơn khác — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành của đơn này trên hệ thống ICT, đồng thời báo đội kỹ thuật ICT kiểm tra bất thường API nếu tái diễn.",
+          "reply_cause": "API tra cứu đơn trả trả về bản ghi có mã đơn khác với mã đang kiểm tra (đã lọc bỏ {foreign} dòng lệch mã — nghi bất thường dữ liệu từ hệ thống nguồn).",
+          "reply_result": "Chưa đủ độ tin cậy dữ liệu đơn trả để kết luận đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B7",
+          "conclusion": "split_trace_unresolved",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Chưa xác định được cặp đơn gốc / đơn tách nợ khuyến mãi của đơn {order} — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trên ticket và đơn liên kết (đơn gốc / đơn tách) trên hệ thống bán hàng ICT trước khi phân loại.",
+          "reply_cause": "Chưa xác định được cặp đơn gốc / đơn tách nợ khuyến mãi từ dữ liệu đơn hàng; chưa tra log hủy hợp đồng.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B8",
+          "conclusion": "order_package_data_incomplete",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Dữ liệu dòng hàng / gói bảo hành / loại hợp đồng của đơn {order} chưa đủ hoặc sai cấu trúc — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp dòng hàng, gói bảo hành và hợp đồng của đơn trên hệ thống ICT trước khi phân loại.",
+          "reply_cause": "Dữ liệu dòng hàng, gói bảo hành trên đơn hoặc loại hợp đồng chưa đủ hoặc sai cấu trúc; chưa tra log hủy hợp đồng.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "B9",
+          "conclusion": "boltech_package_not_identified",
+          "greeting": false,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Chưa xác định được gói bảo hành Boltech của đơn {order} — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp gói bảo hành trên đơn và hợp đồng trên ICT-Warranty trước khi phân loại.",
+          "reply_cause": "Chưa xác định được gói bảo hành Boltech: mã gói trên dòng hàng, gói bảo hành của đơn và hợp đồng không khớp, hoặc có hợp đồng không thuộc loại Boltech; chưa tra log hủy hợp đồng.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "C5",
+          "conclusion": "returned_contract_active",
+          "greeting": false,
+          "guidance": "Chuyển ICT5 hủy hợp đồng với Bolttech / ICT-Warranty.",
+          "label": "Đã trả hàng, hợp đồng còn hiệu lực",
+          "priority": 5,
+          "reason": "Đơn trả của gói đã hoàn thành nhưng hợp đồng bảo hành Boltech vẫn còn hiệu lực.",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "ict5",
+          "team": "ict"
+        },
+        {
+          "code": "C6",
+          "conclusion": "contract_cancelled_return_pending",
+          "greeting": false,
+          "guidance": "Shop thao tác hoàn tất trả hàng lại; ICT5 hỗ trợ nếu vẫn lỗi.",
+          "label": "Hợp đồng ghi đã hủy, đơn trả chưa hoàn tất",
+          "priority": 6,
+          "reason": "Hệ thống bảo hành FRT ghi hợp đồng đã hủy nhưng đơn trả chứa gói chưa hoàn tất; chưa tra log nên chưa xác nhận được Boltech đã nhận yêu cầu hủy.",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "ict5",
+          "team": "ict"
+        },
+        {
+          "code": "C7",
+          "conclusion": "contract_cancelled_no_return",
+          "greeting": false,
+          "guidance": "ICT5 kiểm tra vì sao hợp đồng bị hủy khi chưa có đơn trả còn hiệu lực.",
+          "label": "Hợp đồng ghi đã hủy, đơn trả đều đã hủy",
+          "priority": 7,
+          "reason": "Hệ thống bảo hành FRT ghi hợp đồng đã hủy trong khi các đơn trả ghi nhận của đơn đều ở trạng thái đã hủy (13).",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "ict5",
+          "team": "ict"
+        },
+        {
+          "code": "C16",
+          "conclusion": "contract_active_cause_unknown",
+          "greeting": false,
+          "guidance": "Chuyển ICT5 kiểm tra trực tiếp với Bolttech / ICT-Warranty vì sao hợp đồng chưa hủy được, và kiểm cả khả năng trả hàng bị chặn vì lý do khác.",
+          "label": "Hợp đồng còn hiệu lực, chưa rõ lý do",
+          "priority": 8,
+          "reason": "Hợp đồng bảo hành Boltech vẫn còn hiệu lực trong khi đơn trả chứa gói chưa hoàn tất (hoặc chưa xác định được đơn trả chứa gói); chưa xác định được lý do vì chưa tra log hủy hợp đồng.",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "ict5",
+          "team": "ict"
+        },
+        {
+          "code": "C9",
+          "conclusion": "unclassified",
+          "greeting": false,
+          "guidance": "Chuyển ICT5 kiểm tra trực tiếp tình trạng đơn trả và hợp đồng bảo hành trên hệ thống ICT.",
+          "label": "Chưa xếp loại được",
+          "priority": 9,
+          "reason": "Chưa xếp loại được từ dữ liệu đơn trả và hợp đồng bảo hành (hệ thống bảo hành FRT ghi hợp đồng đã hủy hoặc ở trạng thái ngoài các trường hợp đã biết; đơn trả rỗng, trạng thái lạ hoặc không chứa gói).",
+          "reply_action": "",
+          "reply_cause": "",
+          "reply_result": "",
+          "route": "ict5",
+          "team": "ict"
+        },
+        {
+          "code": "C14",
+          "conclusion": "return_data_incomplete",
+          "greeting": false,
+          "guidance": "",
+          "label": "Chưa đủ dữ liệu đơn trả",
+          "priority": 10,
+          "reason": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order} — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành trên hệ thống ICT trước khi phân loại hoặc chuyển xử lý.",
+          "reply_cause": "Không đọc được hoặc dữ liệu đơn trả bị thiếu/cắt ({error}); chưa tra log hủy hợp đồng.",
+          "reply_result": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "C17",
+          "conclusion": "contract_active_returns_cancelled",
+          "greeting": false,
+          "guidance": "",
+          "label": "Đơn trả đều đã hủy, hợp đồng còn hiệu lực",
+          "priority": 12,
+          "reason": "Các đơn trả của đơn {order} đều đã hủy, hợp đồng bảo hành vẫn còn hiệu lực — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp các đơn trả và hợp đồng bảo hành của đơn trước khi phản hồi requester hoặc chuyển xử lý.",
+          "reply_cause": "Các đơn trả ghi nhận của đơn đều đã hủy, hợp đồng bảo hành vẫn còn hiệu lực; chưa tra log hủy hợp đồng nên chưa biết đơn trả đã từng bị chặn vì lỗi hủy Boltech hay chưa.",
+          "reply_result": "Chưa kết luận được cho đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "C19",
+          "conclusion": "cancel_evidence_incomplete",
+          "greeting": false,
+          "guidance": "",
+          "label": "Đã trả xong, chưa đủ dữ liệu số hợp đồng nhà cung cấp",
+          "priority": 13,
+          "reason": "Đơn {order} đã trả xong nhưng chưa đủ dữ liệu xác nhận hợp đồng có số hợp đồng nhà cung cấp — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp hợp đồng bảo hành trên ICT-Warranty trước khi phản hồi requester.",
+          "reply_cause": "Đơn trả đã hoàn thành và hệ thống bảo hành FRT ghi hợp đồng đã hủy, nhưng chưa đủ dữ liệu xác nhận hợp đồng có số hợp đồng nhà cung cấp; chưa tra log hủy hợp đồng.",
+          "reply_result": "Chưa kết luận được cho đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "C18",
+          "conclusion": "package_duplicate_conflict",
+          "greeting": false,
+          "guidance": "",
+          "label": "Trùng mã gói, kết quả khác nhau",
+          "priority": 14,
+          "reason": "Các hợp đồng cùng mã gói của đơn {order} cho kết quả khác nhau — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp từng hợp đồng cùng mã gói và đơn trả trên hệ thống ICT trước khi phân loại.",
+          "reply_cause": "Các hợp đồng cùng mã gói cho kết quả khác nhau nên chưa ghép được với từng máy; chưa tra log hủy hợp đồng.",
+          "reply_result": "Chưa kết luận được cho đơn {order}.",
+          "route": "monitor",
+          "team": ""
+        },
+        {
+          "code": "C12",
+          "conclusion": "resolved",
+          "greeting": true,
+          "guidance": "Phản hồi requester; PL ICT5 chỉ để phân loại.",
+          "label": "Đã trả xong, hệ thống bảo hành FRT ghi hợp đồng đã hủy",
+          "priority": 15,
+          "reason": "Đơn trả của mọi gói đã hoàn thành và hệ thống bảo hành FRT ghi hợp đồng đã hủy (có số hợp đồng nhà cung cấp).",
+          "reply_action": "Anh/chị kiểm tra lại trạng thái đơn hàng trên hệ thống bán hàng; nếu đơn vẫn còn lỗi hoặc phát sinh vướng mắc, vui lòng phản hồi trực tiếp trên ticket này (kèm ảnh màn hình lỗi mới nhất) để đội ngũ hỗ trợ kiểm tra lại.",
+          "reply_cause": "Theo dữ liệu hệ thống tại thời điểm kiểm tra, mọi gói bảo hành trên đơn đều có đơn trả hoàn thành và hợp đồng có số hợp đồng nhà cung cấp.",
+          "reply_result": "Đơn hàng {order} đã hoàn tất trả hàng và hệ thống bảo hành FRT ghi hợp đồng đã hủy cho mọi gói bảo hành của đơn.",
+          "route": "q2",
+          "team": ""
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "split_order_type",
+          "type": "string"
+        },
+        {
+          "name": "boltech_trans_type",
+          "type": "string"
+        },
+        {
+          "name": "contract_active",
+          "type": "integer"
+        },
+        {
+          "name": "contract_cancelled",
+          "type": "integer"
+        },
+        {
+          "name": "return_done",
+          "type": "integer"
+        },
+        {
+          "name": "return_cancelled",
+          "type": "integer"
+        },
+        {
+          "name": "return_pending_1",
+          "type": "integer"
+        },
+        {
+          "name": "return_pending_2",
+          "type": "integer"
+        },
+        {
+          "name": "return_pending_3",
+          "type": "integer"
+        }
+      ],
+      "description": "INC-09.1: hằng chờ ICT xác nhận (spec ams-inc-09-1-aegis 11.M, AD-74, AD-76) — MỘT dòng, mỗi hằng một cột có kiểu; workflow đọc một lần ở bước hằng và kiểm kiểu (sai ⇒ lượt dừng). Sửa ⇒ tăng phiên bản bảng + workflow, chạy lại golden.",
+      "name": "ams_w4_inc_09_1_constants",
+      "rows": [
+        {
+          "boltech_trans_type": "3",
+          "contract_active": 1,
+          "contract_cancelled": 2,
+          "return_cancelled": 13,
+          "return_done": 4,
+          "return_pending_1": 1,
+          "return_pending_2": 2,
+          "return_pending_3": 3,
+          "split_order_type": "7"
+        }
+      ],
+      "version": "1.0.0"
     },
     {
       "columns": [
@@ -7615,10 +8215,12 @@
     {
       "data_classes": [
         "ticket",
+        "ticket_attachment",
         "order",
-        "return_order"
+        "return_order",
+        "sales_data"
       ],
-      "data_purpose": "Kiểm đơn mua có Bảo hành Boltech và đơn trả trên RSA ICT, rồi sau khi AMS duyệt chạy thử thao tác trả hàng (không trả thật) để tái hiện lỗi 'Hủy hợp đồng boltech thất bại'; template chưa nêu kết luận ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL; chỉ đọc.",
+      "data_purpose": "Đọc ticket FADS bằng kết nối Jira của chủ quy trình (mã đơn, ảnh / clip, Monitor), rồi bằng danh tính Monitor của ticket đọc đơn hàng RSA ICT (truy vết đơn tách nợ khuyến mãi, tối đa một đơn liên kết), hợp đồng gói bảo hành và đơn trả của ĐƠN GỐC qua aegis; kết luận bằng bảng luật theo từng gói (không đọc log ở bản đầu); chỉ đọc (writes: 0), ghi Jira chỉ qua WF-W1-02 / WF-W1-04 sau duyệt. Không số hợp đồng, IMEI / barcode, số tiền hay thông tin khách.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -7671,16 +8273,51 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
-            "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
+            "note": "Một mã đơn bán 20–25 chữ số (W1-01 chuyển hoặc AMS nhập). Bỏ trống thì đọc mã đơn từ tiêu đề + mô tả ticket; ticket phải có đúng một mã. Mã nhập sai định dạng ⇒ dừng, không tự lấy mã trong ticket.",
+            "required": false,
+            "type": "string"
           },
           {
             "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
-            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "note": "Chỉ nhập khi AMS cần ghi đè PL mặc định (bảng ams_w4_conclusions) cho kết luận giao ICT5; kết luận C12 luôn dùng PL của bảng (chỉ phân loại).",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
           },
@@ -7761,15 +8398,6 @@
             "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -7948,20 +8576,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -8034,27 +8653,356 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso",
+          "ict-return-read": "item_actor_sso",
+          "ict-warranty-read": "item_actor_sso",
+          "jira-requester-read": "skill_owner_secret"
+        },
         "name": "INC-09.1 - Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01a_get_order",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "order_code": "${order_code}"
+              "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.1",
+            "title": "Đọc ticket Jira: mã đơn hàng, tệp đính kèm, Monitor (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_media_check",
+            "inputs": {
+              "rows": [
+                {
+                  "handoff_from": "${_handoff.from_workflow?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "ticket_attachments": "${s00a_jira_get_issue.attachments?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "evidence_file_pattern",
+                  "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+                },
+                {
+                  "as": "has_media",
+                  "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) for a in (col['ticket_attachments'] or []) if a])"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if regex_match(col['monitor'], '^[^@\\\\s]+@[^@\\\\s]+$') else 0"
+                },
+                {
+                  "as": "from_w1",
+                  "expr": "1 if cell_text(col['handoff_from']) == 'wf_ams_w1_01' else 0"
+                },
+                {
+                  "as": "ticket_attachments",
+                  "expr": "None"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "None"
+                },
+                {
+                  "as": "handoff_from",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.2",
+            "title": "Kiểm ticket đã có ảnh/clip lỗi chưa, Monitor của ticket, cửa chạy (W1-01 hay chạy tay)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_media_check"
+            ],
+            "id": "s00c_order_code",
+            "inputs": {
+              "rows": [
+                {
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "issue_key": "${issue_key}",
+                  "single": "${order_code?}",
+                  "summary": "${s00a_jira_get_issue.summary?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "code_pattern",
+                  "expr": "'\\\\b[0-9]{20,25}\\\\b'"
+                },
+                {
+                  "as": "max_text_chars",
+                  "expr": "10000"
+                },
+                {
+                  "as": "typed",
+                  "expr": "cell_text(col['single'])"
+                },
+                {
+                  "as": "typed_ok",
+                  "expr": "1 if regex_match(col['typed'], '^[0-9]{20,25}(?!\\n)$') and col['typed'] != cell_text(col['issue_key']) else 0"
+                },
+                {
+                  "as": "typed_invalid",
+                  "expr": "1 if col['typed'] != '' and col['typed_ok'] == 0 else 0"
+                },
+                {
+                  "as": "text_too_long",
+                  "expr": "len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars']"
+                },
+                {
+                  "as": "found",
+                  "expr": "[] if col['text_too_long'] else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['code_pattern'])"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "[c for i, c in enumerate(col['found']) if c not in col['found'][:i]]"
+                },
+                {
+                  "as": "codes",
+                  "expr": "[col['typed']] if col['typed_ok'] == 1 else ([] if col['typed'] != '' else col['ticket_codes'])"
+                },
+                {
+                  "as": "source",
+                  "expr": "'typed' if col['typed'] != '' else 'ticket'"
+                },
+                {
+                  "as": "count",
+                  "expr": "len(col['codes'])"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if col['count'] == 1 else 0"
+                },
+                {
+                  "as": "code",
+                  "expr": "col['codes'][0] if col['ready'] == 1 else ''"
+                },
+                {
+                  "as": "codes_text",
+                  "expr": "join_text(col['codes'][:3], ', ') + ((', … và ' + str(len(col['codes']) - 3) + ' mã khác') if len(col['codes']) > 3 else '')"
+                },
+                {
+                  "as": "in_ticket",
+                  "expr": "1 if col['typed_ok'] == 1 and col['typed'] in col['ticket_codes'] else 0"
+                },
+                {
+                  "as": "typed_note",
+                  "expr": "'' if col['typed_ok'] == 0 or len(col['ticket_codes']) == 0 or col['ticket_codes'] == [col['typed']] else (' Mã đơn của lượt (' + col['typed'] + ') ' + ('là một trong các mã' if col['in_ticket'] == 1 else 'không có trong') + ' ticket (ticket ghi: ' + join_text(col['ticket_codes'][:3], ', ') + ').')"
+                },
+                {
+                  "as": "summary",
+                  "expr": "None"
+                },
+                {
+                  "as": "description",
+                  "expr": "None"
+                },
+                {
+                  "as": "single",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.3",
+            "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, không có thì đúng 1 mã trong tiêu đề + mô tả",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_order_code"
+            ],
+            "id": "s00d_constants",
+            "inputs": {
+              "rows": [
+                {
+                  "consts": "${table.ams_w4_inc_09_1_constants}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "k_row",
+                  "expr": "(col['consts'] or [None])[0]"
+                },
+                {
+                  "as": "k_split",
+                  "expr": "map_value('split_order_type', col['k_row'], None)"
+                },
+                {
+                  "as": "k_trans",
+                  "expr": "map_value('boltech_trans_type', col['k_row'], None)"
+                },
+                {
+                  "as": "k_active",
+                  "expr": "map_value('contract_active', col['k_row'], None)"
+                },
+                {
+                  "as": "k_cancel",
+                  "expr": "map_value('contract_cancelled', col['k_row'], None)"
+                },
+                {
+                  "as": "k_done",
+                  "expr": "map_value('return_done', col['k_row'], None)"
+                },
+                {
+                  "as": "k_ret_cancel",
+                  "expr": "map_value('return_cancelled', col['k_row'], None)"
+                },
+                {
+                  "as": "k_pending",
+                  "expr": "[map_value(k, col['k_row'], None) for k in ['return_pending_1', 'return_pending_2', 'return_pending_3']]"
+                },
+                {
+                  "as": "k_ok",
+                  "expr": "1 if cell_text(col['k_split']) == col['k_split'] and col['k_split'] != '' and cell_text(col['k_trans']) == col['k_trans'] and col['k_trans'] != '' and len([v for v in [col['k_active'], col['k_cancel'], col['k_done'], col['k_ret_cancel']] + col['k_pending'] if cell_text(v) != v and regex_match(cell_text(v), '^[0-9]+$')]) == 7 else 0"
+                },
+                {
+                  "as": "k_check",
+                  "expr": "1 if col['k_ok'] == 1 else int('bảng ams_w4_inc_09_1_constants sai kiểu')"
+                },
+                {
+                  "as": "consts",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.4",
+            "title": "Đọc một lần các hằng chờ ICT xác nhận (bảng ams_w4_inc_09_1_constants), kiểm kiểu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d_constants"
+            ],
+            "id": "s00v_requester_version",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "created": "${s00a_jira_get_issue.created || ''}",
+                  "description": "${s00a_jira_get_issue.description || ''}",
+                  "key": "${issue_key}",
+                  "reopen_cfg": "${table.ams_reopen_statuses}",
+                  "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                  "status": "${s00a_jira_get_issue.status || ''}",
+                  "summary": "${s00a_jira_get_issue.summary || ''}",
+                  "updated": "${s00a_jira_get_issue.updated || ''}"
+                }
+              ]
+            },
+            "params": {
+              "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+              "mode": "content"
+            },
+            "skill_ref": {
+              "skill_id": "ams_requester_version",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.4",
+            "title": "Phiên bản nội dung ticket (chống chạy lặp khi chỉ AgentOS ghi thêm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00v_requester_version"
+            ],
+            "id": "s00e_scope",
+            "inputs": {
+              "rows": [
+                {
+                  "code": "${s00c_order_code.rows_derived.0.code}",
+                  "count": "${s00c_order_code.rows_derived.0.count}",
+                  "from_w1": "${s00b_media_check.rows_derived.0.from_w1}",
+                  "has_monitor": "${s00b_media_check.rows_derived.0.has_monitor}",
+                  "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                  "text_too_long": "${s00c_order_code.rows_derived.0.text_too_long}",
+                  "typed_invalid": "${s00c_order_code.rows_derived.0.typed_invalid}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "gate",
+                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else ('A4' if col['count'] == 0 else ('A5' if col['count'] > 1 else '')))))"
+                },
+                {
+                  "as": "go",
+                  "expr": "1 if col['gate'] == '' else 0"
+                },
+                {
+                  "as": "scope_items",
+                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor']}] if col['go'] == 1 else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.5",
+            "title": "Cổng đầu vào (Nhóm A) và danh sách tra bằng danh tính Monitor (mã đơn + email Monitor)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00e_scope"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00e_scope.rows_derived.0.scope_items}"
+            },
+            "id": "s01a_get_order_trace_by_order_code",
+            "params": {
+              "order_code": "${item.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_order_trace_by_order_code",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.1",
@@ -8063,90 +9011,422 @@
           },
           {
             "depends_on": [
-              "s01a_get_order"
+              "s01a_get_order_trace_by_order_code"
             ],
-            "id": "s01b_get_order_lines",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_order_lines",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.2",
-            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech (1.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01b_get_order_lines"
-            ],
-            "id": "s02_get_return_order",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_return_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#2",
-            "title": "Tra mRSA ICT: Mã đơn hàng trả",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02_get_return_order"
-            ],
-            "id": "s03_get_return_order",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_return_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3",
-            "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
-            "type": "ai_generated"
-          },
-          {
-            "approver_role": "ams.approver",
-            "depends_on": [
-              "s03_get_return_order"
-            ],
-            "guard": "True",
-            "id": "s04_approval",
-            "payload": {
-              "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#4",
-            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
-            "type": "approval"
-          },
-          {
-            "depends_on": [
-              "s04_approval"
-            ],
-            "id": "s05a_select",
+            "id": "s01b_trace",
             "inputs": {
-              "rows": "${s03_get_return_order.lines}"
+              "rows": [
+                {
+                  "a_items": "${s01a_get_order_trace_by_order_code.items?}",
+                  "a_report": "${s01a_get_order_trace_by_order_code.report?}",
+                  "go": "${s00e_scope.rows_derived.0.go}",
+                  "k_split": "${s00d_constants.rows_derived.0.k_split}",
+                  "monitor": "${s00b_media_check.rows_derived.0.monitor}"
+                }
+              ]
             },
             "params": {
-              "columns": [
+              "column_formats": {},
+              "derivations": [
                 {
-                  "as": "sku",
-                  "field": "sku"
+                  "as": "a_read",
+                  "expr": "'none' if col['go'] == 0 else ('ok' if len(col['a_items'] or []) > 0 and col['a_items'][0] != None else ('gone' if cell_text(map_value('upstream_code', (col['a_report'] or [None])[0], '')) == 'OMSAPI:00602' else 'err'))"
                 },
                 {
-                  "as": "qty",
-                  "field": "qty"
+                  "as": "a_err",
+                  "expr": "'' if col['a_read'] != 'err' else 'đọc đơn hàng: ' + map_value(cell_text(map_value('reason', (col['a_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')"
+                },
+                {
+                  "as": "a",
+                  "expr": "col['a_items'][0] if col['a_read'] == 'ok' else None"
+                },
+                {
+                  "as": "a_code",
+                  "expr": "cell_text(map_value('orderCode', col['a'], ''))"
+                },
+                {
+                  "as": "a_type",
+                  "expr": "map_value('orderType', col['a'], None)"
+                },
+                {
+                  "as": "a_kind",
+                  "expr": "'split' if col['a_type'] == col['k_split'] and cell_text(col['a_type']) == col['a_type'] else ('normal' if cell_text(col['a_type']) == col['a_type'] and col['a_type'] != '' and regex_match(col['a_type'], '^\\\\S(.*\\\\S)?$') and not regex_match(col['a_type'], '^0*' + col['k_split'] + '$') else 'bad')"
+                },
+                {
+                  "as": "a_base",
+                  "expr": "map_value('orderIdBase', col['a'], None)"
+                },
+                {
+                  "as": "a_base_kind",
+                  "expr": "'empty' if col['a_base'] == None or col['a_base'] == '' else ('ok' if cell_text(col['a_base']) == col['a_base'] and regex_match(col['a_base'], '^[0-9]{20,25}(?!\\n)$') and col['a_base'] != col['a_code'] else 'bad')"
+                },
+                {
+                  "as": "need_b",
+                  "expr": "1 if col['a_code'] != '' and col['a_kind'] != 'bad' and col['a_base_kind'] == 'ok' else 0"
+                },
+                {
+                  "as": "b_code",
+                  "expr": "col['a_base'] if col['need_b'] == 1 else ''"
+                },
+                {
+                  "as": "b_items",
+                  "expr": "[{'order_code': col['b_code'], 'monitor_email': col['monitor']}] if col['need_b'] == 1 else []"
+                },
+                {
+                  "as": "a_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "a_report",
+                  "expr": "None"
                 }
               ]
             },
             "skill_ref": {
-              "skill_id": "template_columns_select",
+              "skill_id": "column_derive",
               "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.2",
+            "title": "Truy vết đơn trên ticket: loại đơn, mã đơn liên kết (orderIdBase), có cần đọc đơn liên kết không",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_trace"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01b_trace.rows_derived.0.b_items}"
+            },
+            "guard": "s01b_trace.rows_derived.0.need_b == 1",
+            "id": "s01c_get_linked_order",
+            "params": {
+              "order_code": "${item.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_order_trace_by_order_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.3",
+            "title": "Đọc đơn liên kết (đơn gốc / đơn tách nợ khuyến mãi) — tối đa một đơn, bằng Monitor",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_get_linked_order"
+            ],
+            "id": "s01d_origin",
+            "inputs": {
+              "rows": [
+                {
+                  "a": "${s01b_trace.rows_derived.0.a?}",
+                  "a_base_kind": "${s01b_trace.rows_derived.0.a_base_kind}",
+                  "a_code": "${s01b_trace.rows_derived.0.a_code}",
+                  "a_err": "${s01b_trace.rows_derived.0.a_err}",
+                  "a_kind": "${s01b_trace.rows_derived.0.a_kind}",
+                  "a_read": "${s01b_trace.rows_derived.0.a_read}",
+                  "b_code": "${s01b_trace.rows_derived.0.b_code}",
+                  "b_items": "${s01c_get_linked_order.items?}",
+                  "b_report": "${s01c_get_linked_order.report?}",
+                  "from_w1": "${s00b_media_check.rows_derived.0.from_w1}",
+                  "gate_a": "${s00e_scope.rows_derived.0.gate}",
+                  "go": "${s00e_scope.rows_derived.0.go}",
+                  "in_ticket": "${s00c_order_code.rows_derived.0.in_ticket}",
+                  "k_split": "${s00d_constants.rows_derived.0.k_split}",
+                  "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                  "need_b": "${s01b_trace.rows_derived.0.need_b}",
+                  "source": "${s00c_order_code.rows_derived.0.source}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "b_read",
+                  "expr": "'none' if col['need_b'] == 0 else ('ok' if len(col['b_items'] or []) > 0 and col['b_items'][0] != None else ('gone' if cell_text(map_value('upstream_code', (col['b_report'] or [None])[0], '')) == 'OMSAPI:00602' else 'err'))"
+                },
+                {
+                  "as": "b_err",
+                  "expr": "'' if col['b_read'] != 'err' else 'đọc đơn liên kết: ' + map_value(cell_text(map_value('reason', (col['b_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')"
+                },
+                {
+                  "as": "b",
+                  "expr": "col['b_items'][0] if col['b_read'] == 'ok' else None"
+                },
+                {
+                  "as": "b_got",
+                  "expr": "cell_text(map_value('orderCode', col['b'], ''))"
+                },
+                {
+                  "as": "b_base",
+                  "expr": "map_value('orderIdBase', col['b'], None)"
+                },
+                {
+                  "as": "b_type",
+                  "expr": "map_value('orderType', col['b'], None)"
+                },
+                {
+                  "as": "b_kind",
+                  "expr": "'split' if col['b_type'] == col['k_split'] and cell_text(col['b_type']) == col['b_type'] else ('normal' if cell_text(col['b_type']) == col['b_type'] and col['b_type'] != '' and regex_match(col['b_type'], '^\\\\S(.*\\\\S)?$') and not regex_match(col['b_type'], '^0*' + col['k_split'] + '$') else 'bad')"
+                },
+                {
+                  "as": "split_wd",
+                  "expr": "map_value('warrantyDetails', col['a'] if col['a_kind'] == 'split' else col['b'], None)"
+                },
+                {
+                  "as": "trace",
+                  "expr": "'none' if col['go'] == 0 else ('b2' if col['a_read'] == 'err' else ('b3' if col['a_code'] == '' else ('bad' if col['a_kind'] == 'bad' or col['a_base_kind'] == 'bad' else (('bad' if col['a_kind'] == 'split' else 'single') if col['a_base_kind'] == 'empty' else ('b2' if col['b_read'] == 'err' else ('bad' if col['b_read'] != 'ok' or col['b_got'] != col['b_code'] or col['b_base'] != col['a_code'] or col['b_kind'] == 'bad' or (col['a_kind'] == 'split') == (col['b_kind'] == 'split') or not ((str(col['split_wd'])[:1] == '[' and str(col['split_wd']) != col['split_wd']) and str(col['split_wd']) == '[]') else 'pair'))))))"
+                },
+                {
+                  "as": "orig",
+                  "expr": "col['a'] if col['trace'] == 'single' or (col['trace'] == 'pair' and col['a_kind'] != 'split') else (col['b'] if col['trace'] == 'pair' else None)"
+                },
+                {
+                  "as": "orig_code",
+                  "expr": "cell_text(map_value('orderCode', col['orig'], ''))"
+                },
+                {
+                  "as": "split_code",
+                  "expr": "(col['a_code'] if col['a_kind'] == 'split' else col['b_got']) if col['trace'] == 'pair' else ''"
+                },
+                {
+                  "as": "gate",
+                  "expr": "col['gate_a'] if col['gate_a'] != '' else ('B2' if col['trace'] == 'b2' else ('B7' if col['trace'] == 'bad' else (('B3a' if col['source'] == 'ticket' or (col['from_w1'] == 1 and col['in_ticket'] == 1) else ('B3m' if col['from_w1'] == 0 else 'B3w')) if col['trace'] == 'b3' else '')))"
+                },
+                {
+                  "as": "order_status",
+                  "expr": "cell_text(map_value('orderStatusName', col['a'], ''))[:60]"
+                },
+                {
+                  "as": "pay",
+                  "expr": "join_text(sorted(set([cell_text(map_value('name', m, '')) for p in (map_value('payments', col['a'], None) or []) if p for m in (map_value('methods', p, None) or []) if m and cell_text(map_value('name', m, '')) != ''])), ', ')[:200]"
+                },
+                {
+                  "as": "err",
+                  "expr": "col['a_err'] or col['b_err']"
+                },
+                {
+                  "as": "lookup_items",
+                  "expr": "[{'order_codes': [col['orig_code']], 'monitor_email': col['monitor']}] if col['gate'] == '' else []"
+                },
+                {
+                  "as": "a",
+                  "expr": "None"
+                },
+                {
+                  "as": "b_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "b_report",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.4",
+            "title": "Kiểm cặp đơn hai chiều, chọn đơn gốc để tra bảo hành và đơn trả (B3 / B7)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_origin"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01d_origin.rows_derived.0.lookup_items}"
+            },
+            "id": "s03a_get_transactions_by_order_code",
+            "params": {
+              "order_codes": "${item.order_codes}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.1",
+            "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_get_transactions_by_order_code"
+            ],
+            "id": "s03b_contracts",
+            "inputs": {
+              "rows": [
+                {
+                  "gate0": "${s01d_origin.rows_derived.0.gate}",
+                  "k_trans": "${s00d_constants.rows_derived.0.k_trans}",
+                  "lookup": "${s01d_origin.rows_derived.0.orig_code}",
+                  "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                  "orig": "${s01d_origin.rows_derived.0.orig?}",
+                  "w_items": "${s03a_get_transactions_by_order_code.items?}",
+                  "w_report": "${s03a_get_transactions_by_order_code.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "shape_bad",
+                  "expr": "0 if (col['w_items'] or [None])[0] == None or cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) != '' else (0 if (str(map_value('items', (col['w_items'] or [None])[0], None))[:1] == '[' and str(map_value('items', (col['w_items'] or [None])[0], None)) != map_value('items', (col['w_items'] or [None])[0], None) and len([x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if not (str(x)[:1] == '{' and str(x) != x)]) == 0 and (len(map_value('items', (col['w_items'] or [None])[0], []) or []) == 0 or len([x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if map_value('orderCode', x, '@@M@@') == '@@M@@']) < len(map_value('items', (col['w_items'] or [None])[0], []) or []))) else 1)"
+                },
+                {
+                  "as": "w_read",
+                  "expr": "'none' if col['gate0'] != '' else ('ok' if (col['w_items'] or [None])[0] != None and cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) == '' and col['shape_bad'] == 0 else 'err')"
+                },
+                {
+                  "as": "w_err",
+                  "expr": "'' if col['w_read'] != 'err' else 'đọc hợp đồng bảo hành: ' + (cell_text(map_value('tool_error', (col['w_items'] or [None])[0], ''))[:40] if cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) != '' else ('dữ liệu trả về sai cấu trúc' if (col['w_items'] or [None])[0] != None else map_value(cell_text(map_value('reason', (col['w_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')))"
+                },
+                {
+                  "as": "total_raw",
+                  "expr": "len(map_value('items', (col['w_items'] or [None])[0], []) or []) if col['w_read'] == 'ok' else 0"
+                },
+                {
+                  "as": "contracts",
+                  "expr": "[{'orderCode': map_value('orderCode', x, None), 'warrantyItemCode': map_value('warrantyItemCode', x, None), 'warrantyItemName': map_value('warrantyItemName', x, None), 'statusCode': map_value('statusCode', x, None), 'statusName': map_value('statusName', x, None), 'providerName': map_value('providerName', x, None), 'startDate': map_value('startDate', x, None), 'endDate': map_value('endDate', x, None), 'transType': map_value('transType', x, None), 'hpc': None if (map_value('contractNumberProvider', x, '@@ABS@@') == '@@ABS@@' or (map_value('contractNumberProvider', x, None) != None and str(map_value('contractNumberProvider', x, None)) != map_value('contractNumberProvider', x, None))) else (False if (map_value('contractNumberProvider', x, None) == None or len(split_text(map_value('contractNumberProvider', x, ' '), ' ')) == 0) else True)} for x in [x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])]]"
+                },
+                {
+                  "as": "foreign_n",
+                  "expr": "col['total_raw'] - len(col['contracts'])"
+                },
+                {
+                  "as": "w_state",
+                  "expr": "'foreign' if col['foreign_n'] > 0 else ('truncated' if col['total_raw'] >= 100 else '')"
+                },
+                {
+                  "as": "lines",
+                  "expr": "map_value('details', col['orig'], None)"
+                },
+                {
+                  "as": "wd",
+                  "expr": "map_value('warrantyDetails', col['orig'], None)"
+                },
+                {
+                  "as": "lines_ok",
+                  "expr": "1 if (str(col['lines'])[:1] == '[' and str(col['lines']) != col['lines']) and len([d for d in col['lines'] if cell_text(map_value('itemCode', d, None)) == map_value('itemCode', d, None) and map_value('itemCode', d, '') != '']) == len(col['lines']) else 0"
+                },
+                {
+                  "as": "wd_ok",
+                  "expr": "1 if (str(col['wd'])[:1] == '[' and str(col['wd']) != col['wd']) and len([d for d in col['wd'] if cell_text(map_value('itemCode', d, None)) == map_value('itemCode', d, None) and map_value('itemCode', d, '') != '']) == len(col['wd']) else 0"
+                },
+                {
+                  "as": "ll",
+                  "expr": "col['lines'] if col['lines_ok'] == 1 else []"
+                },
+                {
+                  "as": "wl",
+                  "expr": "col['wd'] if col['wd_ok'] == 1 else []"
+                },
+                {
+                  "as": "k_ok",
+                  "expr": "1 if len([k for k in col['contracts'] if cell_text(map_value('transType', k, None)) == map_value('transType', k, None) and cell_text(map_value('warrantyItemCode', k, '')) != '']) == len(col['contracts']) else 0"
+                },
+                {
+                  "as": "w_set",
+                  "expr": "sorted(set([map_value('itemCode', d, '') for d in col['wl']])) if col['wd_ok'] == 1 else []"
+                },
+                {
+                  "as": "k_set",
+                  "expr": "sorted(set([cell_text(map_value('warrantyItemCode', k, '')) for k in col['contracts']]))"
+                },
+                {
+                  "as": "pkg_all",
+                  "expr": "sorted(set(col['w_set'] + col['k_set']))"
+                },
+                {
+                  "as": "l_set",
+                  "expr": "sorted(set([map_value('itemCode', d, '') for d in col['ll'] if map_value('itemCode', d, '') in col['pkg_all']])) if col['lines_ok'] == 1 else []"
+                },
+                {
+                  "as": "qty_ok",
+                  "expr": "1 if col['lines_ok'] == 0 or len([d for d in col['ll'] if map_value('itemCode', d, '') in col['pkg_all'] and not (cell_text(map_value('quantity', d, None)) != map_value('quantity', d, None) and cell_text(map_value('quantity', d, None)) not in ['', 'True', 'False'] and num(map_value('quantity', d, 0)) >= 1 and num(map_value('quantity', d, 0)) == int(num(map_value('quantity', d, 0))))]) == 0 else 0"
+                },
+                {
+                  "as": "w_cnt",
+                  "expr": "{c: len([1 for d in col['wl'] if map_value('itemCode', d, '') == c]) for c in col['w_set']}"
+                },
+                {
+                  "as": "k_cnt",
+                  "expr": "{c: len([1 for k in col['contracts'] if cell_text(map_value('warrantyItemCode', k, '')) == c]) for c in col['w_set']}"
+                },
+                {
+                  "as": "q_sum",
+                  "expr": "{c: sum([num(map_value('quantity', d, 0)) for d in col['ll'] if map_value('itemCode', d, '') == c]) for c in col['w_set']}"
+                },
+                {
+                  "as": "counts_ok",
+                  "expr": "1 if len([c for c in col['w_set'] if col['w_cnt'][c] == col['k_cnt'][c] and col['w_cnt'][c] == col['q_sum'][c]]) == len(col['w_set']) else 0"
+                },
+                {
+                  "as": "trans_ok",
+                  "expr": "1 if len([k for k in col['contracts'] if map_value('transType', k, None) != col['k_trans']]) == 0 else 0"
+                },
+                {
+                  "as": "gate",
+                  "expr": "col['gate0'] if col['gate0'] != '' else ('B2' if col['w_read'] == 'err' else ('B4a' if col['w_state'] == 'foreign' else ('B5' if col['w_state'] == 'truncated' else ('B6' if len(col['contracts']) == 0 else ('B8' if col['lines_ok'] == 0 or col['wd_ok'] == 0 or col['k_ok'] == 0 or col['qty_ok'] == 0 else ('B9' if len(col['wl']) == 0 or not (col['w_set'] == col['k_set'] == col['l_set']) or col['counts_ok'] == 0 or col['trans_ok'] == 0 else ''))))))"
+                },
+                {
+                  "as": "pkgs",
+                  "expr": "[{'code': cell_text(map_value('warrantyItemCode', k, '')), 'name': cell_text(map_value('warrantyItemName', k, ''))[:120], 'hd': map_value('statusCode', k, None), 'status_name': cell_text(map_value('statusName', k, ''))[:60], 'tt': map_value('transType', k, None), 'hpc': map_value('hpc', k, None)} for k in col['contracts']] if col['gate'] == '' else []"
+                },
+                {
+                  "as": "return_items",
+                  "expr": "[{'order_code': col['lookup'], 'monitor_email': col['monitor']}] if col['gate'] == '' else []"
+                },
+                {
+                  "as": "orig",
+                  "expr": "None"
+                },
+                {
+                  "as": "w_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "w_report",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.2",
+            "title": "Hợp đồng bảo hành của đơn gốc: cổng dữ liệu (B4a/B5/B6/B8/B9) và danh sách gói",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_contracts"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s03b_contracts.rows_derived.0.return_items}"
+            },
+            "id": "s05a_get_return_orders_by_order_code",
+            "params": {
+              "order_code": "${item.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.1",
             "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.1)",
@@ -8154,58 +9434,557 @@
           },
           {
             "depends_on": [
-              "s05a_select"
+              "s05a_get_return_orders_by_order_code"
             ],
-            "id": "s05b_check_return",
+            "id": "s05b_package_rows",
+            "inputs": {
+              "rows": [
+                {
+                  "gate1": "${s03b_contracts.rows_derived.0.gate}",
+                  "k_active": "${s00d_constants.rows_derived.0.k_active}",
+                  "k_cancel": "${s00d_constants.rows_derived.0.k_cancel}",
+                  "k_done": "${s00d_constants.rows_derived.0.k_done}",
+                  "k_pending": "${s00d_constants.rows_derived.0.k_pending}",
+                  "k_ret_cancel": "${s00d_constants.rows_derived.0.k_ret_cancel}",
+                  "k_split": "${s00d_constants.rows_derived.0.k_split}",
+                  "k_trans": "${s00d_constants.rows_derived.0.k_trans}",
+                  "lookup": "${s01d_origin.rows_derived.0.orig_code}",
+                  "pkgs": "${s03b_contracts.rows_derived.0.pkgs}",
+                  "r_items": "${s05a_get_return_orders_by_order_code.items?}"
+                }
+              ]
+            },
             "params": {
-              "lines": "${s05a_select.rows_templated}",
-              "order_code": "${order_code}"
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "r0",
+                  "expr": "(col['r_items'] or [None])[0]"
+                },
+                {
+                  "as": "raw0",
+                  "expr": "map_value('items', col['r0'], None)"
+                },
+                {
+                  "as": "r_shape_bad",
+                  "expr": "0 if col['r0'] == None or cell_text(map_value('tool_error', col['r0'], '')) != '' else (0 if (str(col['raw0'])[:1] == '[' and str(col['raw0']) != col['raw0'] and len([x for x in col['raw0'] if not (str(x)[:1] == '{' and str(x) != x)]) == 0 and (len(col['raw0']) == 0 or len([x for x in col['raw0'] if map_value('orderCode', x, '@@M@@') == '@@M@@']) < len(col['raw0']))) else 1)"
+                },
+                {
+                  "as": "r_failed",
+                  "expr": "1 if col['r0'] == None or cell_text(map_value('tool_error', col['r0'], '')) != '' or col['r_shape_bad'] == 1 else 0"
+                },
+                {
+                  "as": "total_raw",
+                  "expr": "len(col['raw0']) if col['r_failed'] == 0 else 0"
+                },
+                {
+                  "as": "rets",
+                  "expr": "[x for x in col['raw0'] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])] if col['r_failed'] == 0 else []"
+                },
+                {
+                  "as": "r_foreign",
+                  "expr": "1 if col['r_failed'] == 0 and (col['total_raw'] - len(col['rets'])) > 0 else 0"
+                },
+                {
+                  "as": "foreign_n",
+                  "expr": "col['total_raw'] - len(col['rets']) if col['r_failed'] == 0 else 0"
+                },
+                {
+                  "as": "gate",
+                  "expr": "col['gate1'] if col['gate1'] != '' else ('B4b' if col['r_foreign'] == 1 else '')"
+                },
+                {
+                  "as": "rets50",
+                  "expr": "[t[2] for t in sorted([[cell_text(map_value('CreatedDate', map_value('Return', x, {}) or {}, '')), i, x] for i, x in enumerate(col['rets'])], reverse=True)][:50]"
+                },
+                {
+                  "as": "r_trunc",
+                  "expr": "col['r_failed'] == 0 and (col['total_raw'] >= 5000 or len(col['rets']) > 50)"
+                },
+                {
+                  "as": "r_incomplete",
+                  "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('Return', x, None))[:1] == '{' and str(map_value('Return', x, None)) != map_value('Return', x, None)) or map_value('OrderReturnCode', map_value('Return', x, {}) or {}, '@@M@@') == '@@M@@' or map_value('Status', map_value('Return', x, {}) or {}, '@@M@@') == '@@M@@']) > 0 else 0"
+                },
+                {
+                  "as": "r_missing",
+                  "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('Details', map_value('Return', x, {}) or {}, None))[:1] == '[' and str(map_value('Details', map_value('Return', x, {}) or {}, None)) != map_value('Details', map_value('Return', x, {}) or {}, None))]) > 0 else 0"
+                },
+                {
+                  "as": "r_err",
+                  "expr": "('đọc đơn trả: ' + cell_text(map_value('tool_error', col['r0'], 'dữ liệu trả về sai cấu trúc'))[:40]) if col['r_failed'] == 1 else ('chạm giới hạn đơn trả' if col['r_trunc'] else ('thiếu đối tượng đơn trả trên bản ghi' if col['r_incomplete'] == 1 else ('thiếu chi tiết gói bảo hành trên đơn trả' if col['r_missing'] == 1 else '')))"
+                },
+                {
+                  "as": "live",
+                  "expr": "[x for x in col['rets50'] if map_value('Status', map_value('Return', x, {}) or {}, None) != col['k_ret_cancel']]"
+                },
+                {
+                  "as": "all_13",
+                  "expr": "len(col['rets50']) > 0 and len(col['live']) == 0"
+                },
+                {
+                  "as": "pkg_rows",
+                  "expr": "[{'code': '', 'name': '', 'gate': col['gate'], 'hd': None, 'status_name': '', 'tt': None, 'hpc': None, 'read_failed': 0, 'truncated': False, 'incomplete': False, 'details_missing': False, 'total_raw': 0, 'pkg_found': False, 'pkg_status': None, 'all_13': False, 'return_text': '', 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']}] if col['gate'] != '' else [{**p, 'gate': '', 'read_failed': col['r_failed'], 'truncated': col['r_trunc'], 'incomplete': col['r_incomplete'] == 1, 'details_missing': col['r_missing'] == 1, 'total_raw': col['total_raw'], 'pkg_found': h != None, 'pkg_status': map_value('Status', map_value('Return', h, {}) or {}, None), 'all_13': col['all_13'], 'return_text': ('chưa đọc được đơn trả' if col['r_failed'] == 1 else ((cell_text(map_value('OrderReturnCode', map_value('Return', h, {}) or {}, ''))[:40] + ' (' + cell_text(map_value('StatusName', map_value('Return', h, {}) or {}, ''))[:40] + ')') if h != None else ('mọi đơn trả đã hủy' if col['all_13'] else 'không có đơn trả chứa gói'))), 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']} for p in col['pkgs'] for h in [([x for x in col['live'] if p['code'] in [cell_text(map_value('itemCode', w, '')) for w in [w for dd in (map_value('Details', map_value('Return', x, {}) or {}, None) or []) for w in (map_value('warrantyDetails', dd, None) or []) if w]]] + [None])[0]]]"
+                },
+                {
+                  "as": "r_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "pkgs",
+                  "expr": "None"
+                }
+              ]
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_check_return",
+              "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.2",
-            "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.2)",
+            "title": "Đơn trả chứa từng gói (mới nhất, không tính đơn hủy), đơn trả lẫn đơn khác (B4b)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05b_check_return"
+              "s05b_package_rows"
+            ],
+            "id": "s05c_packages",
+            "inputs": {
+              "rows": "${s05b_package_rows.rows_derived}"
+            },
+            "params": {
+              "carry": [],
+              "column": "pkg_rows"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.3",
+            "title": "Mỗi gói bảo hành một dòng (hoặc một dòng cổng dừng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_packages"
+            ],
+            "id": "s05d_cells",
+            "inputs": {
+              "rows": "${s05c_packages.rows_unnested}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "hpc_true",
+                  "expr": "1 if col['hpc'] == True and cell_text(col['hpc']) == 'True' else 0"
+                },
+                {
+                  "as": "rri",
+                  "expr": "1 if col['read_failed'] == 1 or col['truncated'] == True or col['incomplete'] == True or col['details_missing'] == True else 0"
+                },
+                {
+                  "as": "hd_ok",
+                  "expr": "1 if col['hd'] in [col['k_active'], col['k_cancel']] else 0"
+                },
+                {
+                  "as": "r_state",
+                  "expr": "'done' if col['pkg_found'] == True and col['pkg_status'] == col['k_done'] else ('pending' if col['pkg_found'] == True and col['pkg_status'] in col['k_pending'] else ('only_13' if num(col['total_raw']) > 0 and col['all_13'] == True else 'other'))"
+                },
+                {
+                  "as": "cell",
+                  "expr": "'q1_ams' if col['rri'] == 1 else ('hd_other' if col['hd_ok'] == 0 else (('done_cancelled' if col['hpc_true'] == 1 and col['tt'] == col['k_trans'] else 'done_unproven') if col['r_state'] == 'done' and col['hd'] == col['k_cancel'] else ('done_active' if col['r_state'] == 'done' else ('pending_cancelled' if col['r_state'] == 'pending' and col['hd'] == col['k_cancel'] else ('none_cancelled' if col['r_state'] == 'only_13' and col['hd'] == col['k_cancel'] else ('other_cancelled' if col['hd'] == col['k_cancel'] else ('none_active' if col['r_state'] == 'only_13' else 'active_other')))))))"
+                },
+                {
+                  "as": "verdict",
+                  "expr": "col['gate'] if col['gate'] != '' else col['cell']"
+                },
+                {
+                  "as": "k_pending",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.4",
+            "title": "Ô quyết định từng gói theo đơn trả × hợp đồng (hằng từ bảng ams_w4_inc_09_1_constants)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05d_cells"
             ],
             "id": "s06a_detect",
             "inputs": {
-              "facts": [
-                {
-                  "warranty_line": "${s01b_get_order_lines.lines.1.warranty_sku || 'none'}",
-                  "would_fail": "${s05b_check_return.would_fail}"
-                }
-              ]
+              "facts": "${s05d_cells.rows_derived}"
             },
             "params": {
               "rules": [
                 {
                   "conditions": [
                     {
-                      "column": "would_fail",
-                      "op": "==",
-                      "value": true
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A3m"
+                      ]
                     }
                   ],
-                  "id": "error_reproduced",
-                  "reason": "Bước 5: thao tác trả hàng chạy thử hiện lỗi như user báo → kết luận chưa nêu trong template — AMS chọn PL ở WF-W1-02",
+                  "id": "typed_invalid_manual",
+                  "reason": "typed_invalid_manual",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
-                      "column": "would_fail",
-                      "op": "==",
-                      "value": false
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A2"
+                      ]
                     }
                   ],
-                  "id": "no_error",
-                  "reason": "Bước 5: chạy thử trả hàng không lỗi — template chưa nêu kết luận, AMS kết luận",
+                  "id": "no_monitor",
+                  "reason": "no_monitor",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A3w"
+                      ]
+                    }
+                  ],
+                  "id": "typed_invalid_w1",
+                  "reason": "typed_invalid_w1",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A6"
+                      ]
+                    }
+                  ],
+                  "id": "text_too_long",
+                  "reason": "text_too_long",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A4"
+                      ]
+                    }
+                  ],
+                  "id": "no_order_code",
+                  "reason": "no_order_code",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A5"
+                      ]
+                    }
+                  ],
+                  "id": "multi_order_codes",
+                  "reason": "multi_order_codes",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B2"
+                      ]
+                    }
+                  ],
+                  "id": "lookup_error",
+                  "reason": "lookup_error",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B3a"
+                      ]
+                    }
+                  ],
+                  "id": "order_not_found",
+                  "reason": "order_not_found",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B3m"
+                      ]
+                    }
+                  ],
+                  "id": "order_not_found_typed",
+                  "reason": "order_not_found_typed",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B3w"
+                      ]
+                    }
+                  ],
+                  "id": "order_not_found_w1",
+                  "reason": "order_not_found_w1",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B4a"
+                      ]
+                    }
+                  ],
+                  "id": "warranty_foreign_order",
+                  "reason": "warranty_foreign_order",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B5"
+                      ]
+                    }
+                  ],
+                  "id": "warranty_truncated",
+                  "reason": "warranty_truncated",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B6"
+                      ]
+                    }
+                  ],
+                  "id": "warranty_empty_uncertain",
+                  "reason": "warranty_empty_uncertain",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B4b"
+                      ]
+                    }
+                  ],
+                  "id": "return_foreign_order",
+                  "reason": "return_foreign_order",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B7"
+                      ]
+                    }
+                  ],
+                  "id": "split_trace_unresolved",
+                  "reason": "split_trace_unresolved",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B8"
+                      ]
+                    }
+                  ],
+                  "id": "order_package_data_incomplete",
+                  "reason": "order_package_data_incomplete",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "B9"
+                      ]
+                    }
+                  ],
+                  "id": "boltech_package_not_identified",
+                  "reason": "boltech_package_not_identified",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "done_cancelled"
+                      ]
+                    }
+                  ],
+                  "id": "resolved",
+                  "reason": "resolved",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "done_unproven"
+                      ]
+                    }
+                  ],
+                  "id": "cancel_evidence_incomplete",
+                  "reason": "cancel_evidence_incomplete",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "done_active"
+                      ]
+                    }
+                  ],
+                  "id": "returned_contract_active",
+                  "reason": "returned_contract_active",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "pending_cancelled"
+                      ]
+                    }
+                  ],
+                  "id": "contract_cancelled_return_pending",
+                  "reason": "contract_cancelled_return_pending",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "none_cancelled"
+                      ]
+                    }
+                  ],
+                  "id": "contract_cancelled_no_return",
+                  "reason": "contract_cancelled_no_return",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "active_other"
+                      ]
+                    }
+                  ],
+                  "id": "contract_active_cause_unknown",
+                  "reason": "contract_active_cause_unknown",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "hd_other",
+                        "other_cancelled"
+                      ]
+                    }
+                  ],
+                  "id": "unclassified",
+                  "reason": "unclassified",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "q1_ams"
+                      ]
+                    }
+                  ],
+                  "id": "return_data_incomplete",
+                  "reason": "return_data_incomplete",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "none_active"
+                      ]
+                    }
+                  ],
+                  "id": "contract_active_returns_cancelled",
+                  "reason": "contract_active_returns_cancelled",
                   "severity": "info"
                 }
               ]
@@ -8222,22 +10001,514 @@
             "depends_on": [
               "s06a_detect"
             ],
-            "guard": "s04_approval.status == 'approved'",
-            "id": "s06b_handoff",
+            "id": "s06b_pick",
+            "inputs": {
+              "rows": [
+                {
+                  "codes_text": "${s00c_order_code.rows_derived.0.codes_text}",
+                  "concl_cfg": "${table.ams_w4_conclusions}",
+                  "decisions": "${s06a_detect.decisions}",
+                  "err1": "${s01d_origin.rows_derived.0.err}",
+                  "err2": "${s03b_contracts.rows_derived.0.w_err}",
+                  "err3": "${s05b_package_rows.rows_derived.0.r_err}",
+                  "foreign_r": "${s05b_package_rows.rows_derived.0.foreign_n}",
+                  "foreign_w": "${s03b_contracts.rows_derived.0.foreign_n}",
+                  "guide": "${table.ams_w4_inc_09_1_guidance}",
+                  "order_code": "${s00c_order_code.rows_derived.0.code}",
+                  "orig_code": "${s01d_origin.rows_derived.0.orig_code}",
+                  "pl_in": "${pl?}",
+                  "project_key": "${project_key}",
+                  "split_code": "${s01d_origin.rows_derived.0.split_code}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "dec_rows",
+                  "expr": "(col['decisions'] if map_value('__kind__', col['decisions'], '') == '' else map_value('records', col['decisions'], [])) or []"
+                },
+                {
+                  "as": "pkgs",
+                  "expr": "[{'code': cell_text(map_value('code', d, '')), 'concl': cell_text(map_value('check_id', d, ''))} for d in col['dec_rows'] if d]"
+                },
+                {
+                  "as": "prio",
+                  "expr": "{cell_text(map_value('conclusion', r, '')): map_value('priority', r, 99) for r in (col['guide'] or []) if r}"
+                },
+                {
+                  "as": "codes",
+                  "expr": "sorted(set([p['code'] for p in col['pkgs']]))"
+                },
+                {
+                  "as": "dup",
+                  "expr": "1 if len([c for c in col['codes'] if c != '' and len(set([p['concl'] for p in col['pkgs'] if p['code'] == c])) > 1]) > 0 else 0"
+                },
+                {
+                  "as": "best",
+                  "expr": "min([map_value(p['concl'], col['prio'], 99) for p in col['pkgs']] + [99])"
+                },
+                {
+                  "as": "final",
+                  "expr": "'package_duplicate_conflict' if col['dup'] == 1 else ([p['concl'] for p in col['pkgs'] if map_value(p['concl'], col['prio'], 99) == col['best']] + [''])[0]"
+                },
+                {
+                  "as": "g",
+                  "expr": "([r for r in (col['guide'] or []) if r and cell_text(map_value('conclusion', r, '')) == col['final']] + [None])[0]"
+                },
+                {
+                  "as": "route",
+                  "expr": "cell_text(map_value('route', col['g'], 'none')) or 'none'"
+                },
+                {
+                  "as": "code",
+                  "expr": "cell_text(map_value('code', col['g'], ''))"
+                },
+                {
+                  "as": "team",
+                  "expr": "cell_text(map_value('team', col['g'], ''))"
+                },
+                {
+                  "as": "label",
+                  "expr": "cell_text(map_value('label', col['g'], ''))"
+                },
+                {
+                  "as": "err",
+                  "expr": "col['err1'] or col['err2'] or col['err3'] or 'lỗi hệ thống'"
+                },
+                {
+                  "as": "foreign",
+                  "expr": "str(max(int(num(col['foreign_w'])), int(num(col['foreign_r']))))"
+                },
+                {
+                  "as": "reason",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(cell_text(map_value('reason', col['g'], '')), '{order}', cell_text(col['order_code'])), '{codes}', cell_text(col['codes_text'])), '{error}', col['err']), '{foreign}', col['foreign'])"
+                },
+                {
+                  "as": "guidance",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(cell_text(map_value('guidance', col['g'], '')), '{order}', cell_text(col['order_code'])), '{codes}', cell_text(col['codes_text'])), '{error}', col['err']), '{foreign}', col['foreign'])"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(cell_text(map_value('reply_result', col['g'], '')), '{order}', cell_text(col['order_code'])), '{codes}', cell_text(col['codes_text'])), '{error}', col['err']), '{foreign}', col['foreign'])"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(cell_text(map_value('reply_cause', col['g'], '')), '{order}', cell_text(col['order_code'])), '{codes}', cell_text(col['codes_text'])), '{error}', col['err']), '{foreign}', col['foreign'])"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(cell_text(map_value('reply_action', col['g'], '')), '{order}', cell_text(col['order_code'])), '{codes}', cell_text(col['codes_text'])), '{error}', col['err']), '{foreign}', col['foreign'])"
+                },
+                {
+                  "as": "greeting",
+                  "expr": "map_value('greeting', col['g'], False) == True"
+                },
+                {
+                  "as": "conclusion_pl",
+                  "expr": "([cell_text(map_value('pl', r, '')) for r in (col['concl_cfg'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-09.1' and cell_text(map_value('conclusion', r, '')) == col['final'] and cell_text(col['project_key']) in [regex_extract(p, '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) for p in split_text(cell_text(map_value('project', r, '')), ',')]] + [''])[0]"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "col['conclusion_pl'] if col['route'] == 'q2' else (cell_text(col['pl_in']) or col['conclusion_pl'])"
+                },
+                {
+                  "as": "labels",
+                  "expr": "{cell_text(map_value('conclusion', r, '')): cell_text(map_value('label', r, '')) for r in (col['guide'] or []) if r}"
+                },
+                {
+                  "as": "pkg_rows",
+                  "expr": "[d for d in col['dec_rows'] if d and cell_text(map_value('code', d, '')) != '']"
+                },
+                {
+                  "as": "evidence_rows",
+                  "expr": "[{'pkg': cell_text(map_value('code', d, ''))[:32], 'name': cell_text(map_value('name', d, ''))[:120], 'contract': cell_text(map_value('status_name', d, '')) or 'Chưa rõ', 'trans': cell_text(map_value('tt', d, '')) or 'Chưa rõ', 'hpc': 'Có' if map_value('hpc', d, None) == True else ('Không' if map_value('hpc', d, None) == False else 'Chưa rõ'), 'ret': cell_text(map_value('return_text', d, '')), 'concl': map_value(cell_text(map_value('check_id', d, '')), col['labels'], '')} for d in col['pkg_rows']]"
+                },
+                {
+                  "as": "details",
+                  "expr": "['gói ' + r['pkg'] + ' (' + r['name'] + '): ' + r['concl'] + '; hợp đồng: ' + r['contract'] + '; đơn trả: ' + r['ret'] for r in col['evidence_rows']]"
+                },
+                {
+                  "as": "decisions",
+                  "expr": "None"
+                },
+                {
+                  "as": "guide",
+                  "expr": "None"
+                },
+                {
+                  "as": "concl_cfg",
+                  "expr": "None"
+                },
+                {
+                  "as": "pl_in",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.2",
+            "title": "Chọn kết luận cả đơn (priority nhỏ thắng, C18), PL / đội / hướng xử lý theo bảng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_pick"
+            ],
+            "guard": "s06b_pick.rows_derived.0.route in ['ict5', 'q2']",
+            "id": "s06c_result",
+            "inputs": {
+              "rows": "${s06b_pick.rows_derived.0.evidence_rows}"
+            },
+            "params": {
+              "columns": [
+                "pkg",
+                "name",
+                "contract",
+                "trans",
+                "hpc",
+                "ret",
+                "concl"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.3",
+            "title": "Kết luận từng gói bảo hành (cột cho ảnh bằng chứng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_result"
+            ],
+            "guard": "s06b_pick.rows_derived.0.route in ['ict5', 'q2']",
+            "id": "s06d_evidence",
+            "inputs": {
+              "filename": "boltech-evidence-${run_id}.png",
+              "header": [
+                {
+                  "log": "chưa tra log",
+                  "order_code": "${s00c_order_code.rows_derived.0.code}",
+                  "order_status": "${s01d_origin.rows_derived.0.order_status}",
+                  "orig": "${s01d_origin.rows_derived.0.orig_code}",
+                  "pay": "${s01d_origin.rows_derived.0.pay}",
+                  "pl": "${s06b_pick.rows_derived.0.handoff_pl}",
+                  "reason": "${s06b_pick.rows_derived.0.reason}",
+                  "split": "${s01d_origin.rows_derived.0.split_code}"
+                }
+              ],
+              "rows": "${s06c_result.rows_templated}",
+              "source_note": "Đọc từ hệ thống bán hàng ICT (đơn hàng), đơn trả và ICT-Warranty qua aegis lúc chạy — không phải ảnh chụp màn hình; chưa tra log hủy hợp đồng; không có số hợp đồng, mã định danh máy, số tiền và thông tin khách.",
+              "title": "INC-09.1 — kết luận theo gói bảo hành, đơn ${s00c_order_code.rows_derived.0.code}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mã gói",
+                  "from": "pkg"
+                },
+                {
+                  "as": "Gói bảo hành",
+                  "from": "name"
+                },
+                {
+                  "as": "Trạng thái hợp đồng",
+                  "from": "contract"
+                },
+                {
+                  "as": "Loại hợp đồng (transType)",
+                  "from": "trans"
+                },
+                {
+                  "as": "Có số hợp đồng nhà cung cấp",
+                  "from": "hpc"
+                },
+                {
+                  "as": "Đơn trả chứa gói",
+                  "from": "ret"
+                },
+                {
+                  "as": "Kết luận gói",
+                  "from": "concl"
+                }
+              ],
+              "columns": [
+                "Mã gói",
+                "Gói bảo hành",
+                "Trạng thái hợp đồng",
+                "Loại hợp đồng (transType)",
+                "Có số hợp đồng nhà cung cấp",
+                "Đơn trả chứa gói",
+                "Kết luận gói"
+              ],
+              "info": [
+                {
+                  "from": "order_code",
+                  "label": "Đơn trên ticket"
+                },
+                {
+                  "from": "orig",
+                  "label": "Đơn gốc"
+                },
+                {
+                  "from": "split",
+                  "label": "Đơn tách"
+                },
+                {
+                  "from": "order_status",
+                  "label": "Trạng thái đơn"
+                },
+                {
+                  "from": "pay",
+                  "label": "Phương thức thanh toán"
+                },
+                {
+                  "from": "log",
+                  "label": "Log hủy hợp đồng"
+                },
+                {
+                  "from": "reason",
+                  "label": "Kết luận ticket"
+                },
+                {
+                  "from": "pl",
+                  "label": "PL chuyển"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.4",
+            "title": "Tạo ảnh bằng chứng kết luận từng gói từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_evidence"
+            ],
+            "id": "s06e_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "details": "${s06b_pick.rows_derived.0.details}",
+                  "evidence_filename": "boltech-evidence-${run_id}.png",
+                  "evidence_ref": "${s06d_evidence.report.ref?}",
+                  "greeting": "${s06b_pick.rows_derived.0.greeting}",
+                  "guidance": "${s06b_pick.rows_derived.0.guidance}",
+                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "order_code": "${s00c_order_code.rows_derived.0.code}",
+                  "order_status": "${s01d_origin.rows_derived.0.order_status}",
+                  "orig_code": "${s01d_origin.rows_derived.0.orig_code}",
+                  "pay": "${s01d_origin.rows_derived.0.pay}",
+                  "reason": "${s06b_pick.rows_derived.0.reason}",
+                  "reply_action": "${s06b_pick.rows_derived.0.reply_action}",
+                  "reply_cause": "${s06b_pick.rows_derived.0.reply_cause}",
+                  "reply_result": "${s06b_pick.rows_derived.0.reply_result}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "route": "${s06b_pick.rows_derived.0.route}",
+                  "split_code": "${s01d_origin.rows_derived.0.split_code}",
+                  "typed_note": "${s00c_order_code.rows_derived.0.typed_note}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "log_line",
+                  "expr": "'Log hủy hợp đồng Boltech: chưa tra log (bản đầu không tra log).'"
+                },
+                {
+                  "as": "clean_details",
+                  "expr": "[text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(d), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:400] for d in (col['details'] or [])[:120]]"
+                },
+                {
+                  "as": "head",
+                  "expr": "'INC-09.1 — đơn ' + cell_text(col['order_code']) + ((' (đơn gốc ' + cell_text(col['orig_code']) + ', đơn tách ' + cell_text(col['split_code']) + ')') if cell_text(col['split_code']) != '' else '') + '. Trạng thái đơn: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['order_status']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:60] + '; thanh toán: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['pay']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:200] + '. '"
+                },
+                {
+                  "as": "media_line",
+                  "expr": "'' if col['has_media'] else ' Ticket chưa có ảnh/clip lỗi đính kèm (không chặn chẩn đoán: bằng chứng là dữ liệu hệ thống).'"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
+                },
+                {
+                  "as": "evidence_line",
+                  "expr": "(' Ảnh bằng chứng: ' + col['evidence_filename'] + '.') if len(col['evidence_files']) > 0 else ''"
+                },
+                {
+                  "as": "tail",
+                  "expr": "' Kết luận: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reason']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + ' ' + col['log_line'] + ' Hướng xử lý: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['guidance']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + cell_text(col['typed_note']) + col['media_line'] + col['evidence_line']"
+                },
+                {
+                  "as": "body_full",
+                  "expr": "join_text(col['clean_details'], ' · ') or ''"
+                },
+                {
+                  "as": "budget",
+                  "expr": "3900 - len(col['head']) - len(col['tail'])"
+                },
+                {
+                  "as": "body",
+                  "expr": "col['body_full'] if len(col['body_full']) <= col['budget'] else col['body_full'][:max(col['budget'] - 1, 0)] + '…'"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "(col['head'] + col['body'] + col['tail']) if col['route'] in ['ict5', 'q2'] else ''"
+                },
+                {
+                  "as": "reporter_clean",
+                  "expr": "regex_extract(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reporter']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:80], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "(('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else (('Dear anh/chị ' + col['reporter_clean'] + ',') if col['reporter_clean'] != '' else 'Dear anh/chị,')) if col['greeting'] == True else ''"
+                },
+                {
+                  "as": "result_c",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reply_result']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:500]"
+                },
+                {
+                  "as": "cause_c",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reply_cause']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:900]"
+                },
+                {
+                  "as": "action_c",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reply_action']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:500]"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "(col['reply_greeting'] + '\\n' + 'Kết quả: ' + col['result_c'] + '\\nNguyên nhân: ' + col['cause_c'] + '\\n\\n' + col['action_c']) if col['route'] == 'q2' else ''"
+                },
+                {
+                  "as": "is_q2",
+                  "expr": "col['route'] == 'q2'"
+                },
+                {
+                  "as": "details",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter_name",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.5",
+            "title": "Ghi chú ticket, câu phản hồi requester / Monitor, ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06e_ticket_text"
+            ],
+            "guard": "s06b_pick.rows_derived.0.route in ['monitor', 'requester']",
+            "id": "s06f_reply_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "business_keys": [
+                "result",
+                "cause",
+                "requester_action",
+                "greeting"
+              ],
+              "handoff_inputs": {
+                "cause": "${s06e_ticket_text.rows_derived.0.cause_c}",
+                "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "issue_key": "${issue_key}",
+                "keep_status": true,
+                "requester_action": "${s06e_ticket_text.rows_derived.0.action_c}",
+                "result": "${s06e_ticket_text.rows_derived.0.result_c}"
+              },
+              "item_key": "${issue_key}:reply",
+              "item_version": "${s00v_requester_version.rows_derived.0.version}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.6",
+            "title": "Phản hồi requester hoặc Monitor → WF-W1-04 (giữ trạng thái ticket)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "${s06b_pick.rows_derived.0.reason}.",
+                  "when": "s06b_pick.rows_derived.0.route == 'none'"
+                },
+                {
+                  "reason": "${s06b_pick.rows_derived.0.reason} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                  "when": "s06b_pick.rows_derived.0.route == 'monitor'"
+                }
+              ],
+              "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
+              "unless": "s06b_pick.rows_derived.0.route == 'requester'"
+            },
+            "depends_on": [
+              "s06f_reply_handoff"
+            ],
+            "guard": "s06b_pick.rows_derived.0.route in ['ict5', 'q2']",
+            "id": "s06g_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "business_keys": [
-                "pl"
+                "assignee_team",
+                "pl",
+                "pl_classify_only",
+                "monitor",
+                "ticket_note",
+                "reply_only",
+                "reply_to_testing",
+                "reply_text"
               ],
               "handoff_inputs": {
+                "assignee_team": "${s06b_pick.rows_derived.0.team}",
+                "evidence_files": "${s06e_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
-                "issue_type": "${issue_type}",
-                "pl": "${pl || s06a_detect.decisions.0.check_id}",
-                "project_key": "${project_key}"
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s06b_pick.rows_derived.0.handoff_pl}",
+                "pl_classify_only": "${s06e_ticket_text.rows_derived.0.is_q2}",
+                "project_key": "${project_key}",
+                "reply_action": "${s06e_ticket_text.rows_derived.0.action_c}",
+                "reply_cause": "${s06e_ticket_text.rows_derived.0.cause_c}",
+                "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": "${s06e_ticket_text.rows_derived.0.is_q2}",
+                "reply_result": "${s06e_ticket_text.rows_derived.0.result_c}",
+                "reply_text": "${s06e_ticket_text.rows_derived.0.reply_text}",
+                "reply_to_testing": "${s06e_ticket_text.rows_derived.0.is_q2}",
+                "skip_narrative": true,
+                "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00v_requester_version.rows_derived.0.version}",
               "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
@@ -8245,8 +10516,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.7)",
             "type": "ai_generated"
           }
         ],
@@ -8282,7 +10553,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.8"
+      "version": "1.8.1"
     },
     {
       "data_classes": [

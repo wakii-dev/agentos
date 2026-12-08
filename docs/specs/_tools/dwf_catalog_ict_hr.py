@@ -25,3 +25,16 @@ ICT_HR_READS: list[tuple] = [
         ('getEmployeeProfilesByCodes', R, 'L0 (PII)', 'employeeCodes (chuỗi 1–500 mã nối bằng ",", không khoảng trắng — AgentOS nối danh sách, x-agentos-list-separator)', 'items[{18 trường như lc-hr-profile, ngày vào công ty ở companyStartDate (aegis select từ fptShopStartDate), không có longChauStartDate; thêm contractNumber, currentContractStartDate — số và ngày bắt đầu HĐLĐ hiện tại cho phụ lục, chờ aegis select (T-18)}] (mã không có bị bỏ qua; không mã nào có ⇒ lỗi 404, lượt dừng; định dạng ngày của endpoint này chưa đo trên Inside ICT)'),
     ]),
 ]
+
+#: ams-inc-09-1-aegis 12.B/12.C (#2176, INC-09.1 1.7.0): the two read servers go DIRECTLY to the ICT
+#: APIs on the CI Kong (no agentos-mcps service): rows are the aegis passthrough projected by
+#: response.select — no envelope; orderCode exact-filter and every data flag are computed in the
+#: workflow expressions (R-51).
+ICT_RETURN_WARRANTY_READS: list[tuple] = [
+    ("ict-warranty-read", "FPTShop — đọc hợp đồng gói bảo hành", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [
+        ("getWarrantyTransactionsByOrderCode", R, "L0", "orderCodes (bắt buộc, mảng đúng 1 mã 20–25 chữ số — frt-guard tool-args, ADR-029)", "items[{orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType, contractNumberProvider}] (10 khoá thô; số hợp đồng bị bỏ ngay ở s03b, không IMEI / khách)"),
+    ]),
+    ("ict-return-read", "FPTShop — đọc đơn trả hàng", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [
+        ("getReturnOrdersByOrderCode", R, "L0", "orderCode (bắt buộc, 20–25 chữ số — frt-guard tool-args, ADR-029; status=all cố định)", "items[{orderCode, Return{OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}}] (bản ghi OrderReturnIndex thô; Return vắng ⇒ incompleteData do workflow tính; không khách / nhân viên / thanh toán / barcode)"),
+    ]),
+]

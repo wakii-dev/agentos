@@ -229,7 +229,12 @@ def test_a_per_item_read_gets_a_column_select_before_the_table_step(library):
     assert by["s02b_detect"]["inputs"]["rows"] == "${s02a_select.rows_templated}"
 
 
-def test_a_declared_projection_feeds_the_narrower_tool_input(library):
+def test_a_declared_projection_feeds_the_narrower_tool_input(library, monkeypatch):
+    # #2176: INC-09.1#5 no longer calls check_return in the reviewed bindings and no other row does,
+    # so the rule is exercised on a synthetic binding of that row.
+    reviewed = json.loads(CATALOG.BINDINGS.read_text(encoding="utf-8"))["rows"]
+    row = {"skill": _skill("INC-09.1#5"), "tools": {"rsa-ict": ["check_return"]}, "verdict_pass1": "ok"}
+    monkeypatch.setattr(CATALOG, "_BINDINGS", {**reviewed, "INC-09.1#5": row})
     rows = [_row("INC-09.1#4", "approval", "AgentOS", who="Người duyệt (AMS trên AgentOS)"),
             _row("INC-09.1#5", "action", "mRSA ICT", who="Agent sau duyệt")]  # naming-ignore: template value
     pack, _ = _build(rows, library)
