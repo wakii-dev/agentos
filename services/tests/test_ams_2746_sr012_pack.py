@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.2" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.3" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -295,6 +295,7 @@ def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
     assert _s01b(active=True, tcqg=None)["evidence_job"][0]["rows"][0]["tcqg"] == "—"
     ev = _steps()["s02c_evidence"]
     assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
+    assert "không phải ảnh chụp màn hình" not in ev["inputs"]["source_note"].lower()
     assert ev["params"]["columns"] == ["Mã", "Mã LP", "Mã TCQG", "Trạng thái", "Kết quả"]
     assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']"
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
@@ -313,23 +314,33 @@ def _s02d(verdict: str, **kw) -> dict:
 @pytest.mark.parametrize("verdict", VERDICTS)
 def test_requester_and_project_texts_have_no_ams_no_code_no_name_and_no_technical_word(verdict):
     out = _s02d(verdict)
+    tech_team = re.compile(r"\bAMS\b|aegis|mcp|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{7,18}", re.I)
     for key in ("reply_result", "reply_cause", "reply_action", "reply_text", "reply_greeting", "ticket_note", "stop_reason"):
         text = out[key]
         assert not TECHNICAL.search(text) and NAME not in text and not JARGON.search(text), (verdict, key, text)
         if text:
             assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), (key, text)
+    text = out["team_comment"]
+    assert not tech_team.search(text) and NAME not in text and not JARGON.search(text), (verdict, "team_comment", text)
+    if text:
+        assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), ("team_comment", text)
 def test_matched_goes_to_the_project_team_with_pl_vaccine_the_image_a_note_and_the_ticket_name_for_the_card_only():
     out = _s02d("matched")
-    assert (out["pl"], out["assignee_team"], out["reply_only"], out["pl_classify_only"]) == ("Vaccine", "rsa_vaccine", False, False)
+    assert (out["pl"], out["assignee_team"], out["reply_only"], out["pl_classify_only"], out["skip_narrative"]) == ("Vaccine", "rsa_vaccine", False, False, True)
     assert out["evidence_files"] == [{"ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png",
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
-    assert "hồ sơ đang hoạt động" in out["reply_result"] and out["reply_text"] == ""
-    assert "inactive" not in out["reply_result"] + out["reply_cause"]  # matched: no «đã inactive», no promise
+    # Single merged comment via W1-02 team_comment (no separate W1-04 reply comment)
+    assert (out["reply_result"], out["reply_cause"], out["reply_text"]) == ("", "", "")
+    assert out["team_comment"] == (
+        "Dear anh/chị [~sangpt19],\n"
+        "Kiểm tra mã LCV của KH trên RSA Vaccine hiện đang hoạt động (Ảnh kết quả kiểm tra đính kèm ticket)\n"
+        "Nhờ chị {assignee} hỗ trợ giúp."
+    )
     assert out["proof_note"] == f"Họ tên ghi trên ticket (nguyên văn, do người yêu cầu nhập): {NAME}. Ảnh trên ticket: chung_tu_1.jpg."
     assert out["handoff_proof_note"].startswith("\n\n" + out["proof_note"]) and "đối chiếu" in out["handoff_proof_note"]
-    assert NAME not in out["ticket_note"] and "Ảnh kết quả tra đính kèm ticket" in out["ticket_note"]  # the Jira comment has no name
-    assert "chưa inactive" in out["ticket_note"] and "AnhBLV1" in out["ticket_note"]  # Bước 5: CMT Assignee RSA AnhBLV1 kiểm tra lại
-    assert "Không dựng được ảnh" in _s02d("matched", evidence_ref="")["ticket_note"]  # a failed image still hands off
+    assert NAME not in out["team_comment"] and NAME not in out["ticket_note"]
+    assert "SR-01.2" not in out["team_comment"]
+    assert "Không dựng được ảnh" in _s02d("matched", evidence_ref="")["team_comment"]  # a failed image still hands off
     assert _s02d("matched", evidence_ref="")["evidence_files"] == []
     no_name = _s02d("matched", ticket_name="")
     assert "Họ tên" not in no_name["proof_note"] and no_name["proof_note"].startswith("Ảnh trên ticket")

@@ -1970,7 +1970,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.2.2",
+      "version": "2.2.3",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -3127,7 +3127,7 @@
               "filename": "vac-customer-check-${run_id}.png",
               "header": "${job.header}",
               "rows": "${job.rows}",
-              "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu bằng phiên đăng nhập của Monitor; không phải ảnh chụp màn hình",
+              "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu bằng phiên đăng nhập của Monitor",
               "title": "Kết quả tra mã khách hàng theo ticket ${job.key}"
             },
             "params": {
@@ -3246,16 +3246,20 @@
                   "expr": "False if col['verdict'] == 'need_lp' else None"
                 },
                 {
+                  "as": "skip_narrative",
+                  "expr": "True if col['is_matched'] == 1 else False"
+                },
+                {
                   "as": "reply_greeting",
                   "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['verdict'], {'matched': 'Mã khách hàng ghi trên ticket có trên hệ thống tiêm chủng và hồ sơ đang hoạt động.', 'already_inactive': 'Hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.', 'need_lp': 'Ticket chưa nêu đúng một mã LP của khách cần xử lý nên chưa tra được hồ sơ.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.', 'need_lp': 'Ticket chưa nêu đúng một mã LP của khách cần xử lý nên chưa tra được hồ sơ.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'matched': 'Hệ thống có khách hàng ứng với mã ghi trên ticket và hồ sơ đang hoạt động.', 'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.'}, '')"
                 },
                 {
                   "as": "reply_action",
@@ -3270,8 +3274,12 @@
                   "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['matched', 'already_inactive'] else []"
                 },
                 {
+                  "as": "team_comment",
+                  "expr": "(col['reply_greeting'] + '\\nKiểm tra mã LCV của KH trên RSA Vaccine hiện đang hoạt động' + (' (Ảnh kết quả kiểm tra đính kèm ticket)' if len(col['evidence_files']) > 0 else ' (Không dựng được ảnh kết quả tra)') + '\\nNhờ chị {assignee} hỗ trợ giúp.') if col['is_matched'] == 1 else ''"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in ['SR-01.2 — Chưa tra khách: ticket chưa có đúng một mã LP của khách cần xử lý. Đã nhờ requester bổ sung một mã LP.'] if x != ''], '\\n') if col['verdict'] == 'need_lp' else (join_text([x for x in ['SR-01.2 — Inactive khách hàng.', 'Kết quả Bước 4: đã tra mã khách hàng trên hệ thống tiêm chủng, hồ sơ hiện vẫn đang hoạt động (chưa inactive).' + (' Ảnh kết quả tra đính kèm ticket.' if len(col['evidence_files']) > 0 else ' Không dựng được ảnh kết quả tra.'), 'Bước 5: nhờ dự án (AnhBLV1) kiểm tra lại yêu cầu trên ticket.'] if x != ''], '\\n') if col['is_matched'] == 1 else '')"
+                  "expr": "join_text([x for x in ['SR-01.2 — Chưa tra khách: ticket chưa có đúng một mã LP của khách cần xử lý. Đã nhờ requester bổ sung một mã LP.'] if x != ''], '\\n') if col['verdict'] == 'need_lp' else (('Kiểm tra mã LCV của KH trên hệ thống tiêm chủng hiện đang hoạt động' + (' (Ảnh kết quả kiểm tra đính kèm ticket)' if len(col['evidence_files']) > 0 else ' (Không dựng được ảnh kết quả tra)')) if col['is_matched'] == 1 else '')"
                 },
                 {
                   "as": "proof_note",
@@ -3355,6 +3363,8 @@
                 "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
                 "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
                 "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
+                "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
+                "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
                 "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
