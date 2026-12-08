@@ -145,7 +145,8 @@ class KbTurn:
         if not self.search_question:
             from .kb_query_norm import normalize_query
 
-            self.search_question = normalize_query(self.clean_question)
+            self.search_question = normalize_query(self.clean_question,
+                                                   tenant_id=self.tenant_id or None)
 
     @property
     def redacted_question(self) -> str:

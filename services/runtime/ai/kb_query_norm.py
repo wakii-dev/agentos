@@ -46,15 +46,20 @@ questions into ``proposed`` rows) lives in :mod:`kb_shorthand_store`; this modul
 owns the dictionary semantics, the cache and the rewrite. Only ``active`` rows are
 ever applied.
 
-Accent folding is NOT this module's job: ``kb_chunk.tsv`` and the lexical leg both
+Folding the CORPUS is not this module's job: ``kb_chunk.tsv`` and the lexical leg both
 run through ``kb_unaccent``, so a question typed without diacritics already matches
 accented text (proven by
-``test_kb_shorthand::test_unaccented_question_retrieves_accented_document``).
+``test_kb_shorthand::test_unaccented_question_retrieves_accented_document``). Matching
+the DICTIONARY is (#2784): a term matches what the employee typed with fewer marks
+("nghi viec" → the synonym "nghỉ việc"), never with different ones — see
+:func:`_char_class`. Only SYNONYMS fold: they ADD search words. An abbreviation
+REWRITES what the employee typed, so it matches only as written (case aside).
 """
 from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from functools import lru_cache
 from typing import Iterable
 
@@ -106,6 +111,14 @@ SYNONYMS: dict[str, str] = {
     "phụ cấp công tác": "công tác phí",
     "thai sản": "sinh con",
     "sinh con": "thai sản",
+    # HR feedback 4.4 (#2784): the laptop policy says "máy tính xách tay" / "MTXT",
+    # employees type "laptop" / "lap top". One group — each spelling its own member (a
+    # term's word gap is never optional: "cadem" must not be "ca đêm") — and "mtxt" as a
+    # member, so a query that arrives as the expansion still searches the policy's own
+    # abbreviation.
+    "laptop": "máy tính xách tay",
+    "lap top": "laptop",
+    "máy tính xách tay": "mtxt",
 }
 
 #: How many synonym wordings one question may be widened with. The lexical leg has
@@ -248,16 +261,74 @@ def shorthand_map(tenant_id: str | None = None) -> dict[str, str]:
     return flat
 
 
-@lru_cache(maxsize=16)
-def _pattern_for(terms: tuple[str, ...]) -> re.Pattern[str] | None:
-    """Whole-word alternation over ``terms`` (longest first), cached per term set.
+#: Vietnamese TONE marks (huyền, sắc, ngã, hỏi, nặng) — the ones a hurried typist drops
+#: first. The vowel-shape marks (^ ˘ ơ ư) and đ are dropped only by typing with no
+#: diacritics at all, which :func:`_char_class` also accepts.
+_TONE_MARKS = frozenset("\u0300\u0301\u0303\u0309\u0323")
+
+
+def _fold(text: str) -> str:
+    """Lower-case, no diacritics, đ → d, whitespace collapsed (``kb_scope.fold``'s rule)."""
+    decomposed = unicodedata.normalize("NFD", (text or "").replace("đ", "d").replace("Đ", "d"))
+    bare = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(bare.casefold().split())
+
+
+def _char_class(ch: str) -> str:
+    """What may stand for the term letter ``ch`` in what the employee typed: the letter
+    itself, the letter without its tone, the letter with no diacritic at all (đ → d,
+    ^ ˘ ơ ư dropped).
+
+    ONE direction only (#2784): typing FEWER marks than the term matches it, typing
+    DIFFERENT marks never does — "nghi viec" is "nghỉ việc", but "túi" is not the
+    term "tui" (→ "tôi") and "được" is not "dược"."""
+    toneless = unicodedata.normalize("NFC", "".join(
+        c for c in unicodedata.normalize("NFD", ch) if c not in _TONE_MARKS))
+    forms = sorted({ch, toneless, _fold(ch) or ch})
+    return re.escape(ch) if len(forms) == 1 else "[" + "".join(map(re.escape, forms)) + "]"
+
+
+def _term_regex(term: str, *, rewrite: bool = False, gap: str = r"\s+") -> str:
+    """The pattern body of one dictionary term: words separated by ``gap`` (one or more
+    spaces — "lap top" matches "lap  top", never "laptop"; "ca đêm" never "cadem").
+
+    ``rewrite`` (abbreviations, which REPLACE what was typed): letters only as written
+    (case aside), one word or several — folded, a house term claims spellings nobody
+    reviewed ("đt" đào tạo would rewrite every "dt" điện thoại; D-4: a bare spelling, if
+    wanted, is its own row). Synonyms only ADD search words: folded per :func:`_char_class`."""
+    words = unicodedata.normalize("NFC", term).lower().split()
+    if rewrite:
+        return gap.join(re.escape(word) for word in words)
+    return gap.join("".join(_char_class(ch) for ch in word) for word in words)
+
+
+@lru_cache(maxsize=256)   # keyed by CONTENT (term set + kind): every tenant × both kinds
+def _matcher(terms: tuple[str, ...], rewrite: bool = False
+             ) -> tuple[re.Pattern[str], tuple[tuple[str, re.Pattern[str]], ...]] | None:
+    """Whole-word alternation over ``terms`` (longest first) + each term's own full-match
+    pattern, which resolves a hit back to the term it came from. Cached per term set.
 
     ``(?<![\\w])…(?![\\w])`` rather than ``\\b`` so a shorthand inside a longer
     token is left alone ("bn" in "bnhieu", "r" in "trc")."""
     if not terms:
         return None
-    alternation = "|".join(sorted((re.escape(t) for t in terms), key=len, reverse=True))
-    return re.compile(rf"(?<![\w])({alternation})(?![\w])", re.IGNORECASE)
+    ordered = sorted(terms, key=len, reverse=True)
+    alternation = "|".join(_term_regex(t, rewrite=rewrite) for t in ordered)
+    each = tuple((t, re.compile(_term_regex(t, rewrite=rewrite), re.IGNORECASE))
+                 for t in ordered)
+    return re.compile(rf"(?<![\w])({alternation})(?![\w])", re.IGNORECASE), each
+
+
+def _resolve(matched: str, table: dict[str, str],
+             each: tuple[tuple[str, re.Pattern[str]], ...]) -> str | None:
+    """The dictionary term ``matched`` stands for. The exact spelling wins; otherwise the
+    single term it is a less-marked spelling of — two candidates ("ma" for both "má"
+    and "mã") is ambiguous and resolves to nothing, so the text is left as typed."""
+    exact = " ".join(unicodedata.normalize("NFC", matched).lower().split())
+    if exact in table:
+        return exact
+    hits = [term for term, pattern in each if pattern.fullmatch(matched)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def normalize_query(text: str, *, tenant_id: str | None = None) -> str:
@@ -265,7 +336,8 @@ def normalize_query(text: str, *, tenant_id: str | None = None) -> str:
 
     Deterministic and never raising: an unavailable dictionary degrades, it does
     not fail the turn. ``tenant_id`` selects that tenant's overrides on top of the
-    shared dictionary; the KB cascade calls it without one (shared only).
+    shared dictionary; the KB cascade passes the turn's tenant (#2784 — without it the
+    terms HR adds on the Dictionary tab never reached the question).
 
     Only ``kind='abbreviation'`` rows are applied here, because only they are a
     REWRITE of what the employee typed ("dc" → "được"). Synonyms are a different
@@ -274,10 +346,19 @@ def normalize_query(text: str, *, tenant_id: str | None = None) -> str:
     if not text:
         return text
     table = shorthand_entries(tenant_id)[KIND_ABBREVIATION]
-    pattern = _pattern_for(tuple(sorted(table)))
-    if pattern is None:
+    matcher = _matcher(tuple(sorted(table)), rewrite=True)
+    if matcher is None:
         return text
-    return pattern.sub(lambda m: table.get(m.group(1).lower(), m.group(0)), text)
+    pattern, each = matcher
+
+    def replace(m: re.Match[str]) -> str:
+        term = _resolve(m.group(1), table, each)
+        return table[term] if term is not None else m.group(0)
+
+    composed = unicodedata.normalize("NFC", text)
+    rewritten = pattern.sub(replace, composed)
+    # Nothing applied → the caller's own string, byte for byte (not its NFC form).
+    return text if rewritten == composed else rewritten
 
 
 def _synonym_groups(table: dict[str, str]) -> dict[str, list[str]]:
@@ -357,16 +438,28 @@ def expand_query(text: str, *, tenant_id: str | None = None) -> str:
     if not text:
         return text
     table = shorthand_entries(tenant_id)[KIND_SYNONYM]
-    pattern = _pattern_for(tuple(sorted(table)))
-    if pattern is None:
+    matcher = _matcher(tuple(sorted(table)))
+    if matcher is None:
         return text
+    pattern, each = matcher
     groups = _synonym_groups(table)
-    lowered = text.lower()
+    # Matched on the composed form; the caller's own string is what is returned (with
+    # the additions appended), so ``retrieve.lexical_expansion_for``'s "starts with the
+    # query" contract holds for a decomposed (NFD) query too.
+    composed = unicodedata.normalize("NFC", text)
     additions: list[str] = []
-    for match in pattern.finditer(text):
-        for member in groups.get(match.group(1).lower(), ()):
-            folded = member.lower()
-            if folded in lowered or member in additions:
+    for match in pattern.finditer(composed):
+        term = _resolve(match.group(1), table, each)
+        members = sorted(groups.get(term, ()) if term is not None else (),
+                         key=lambda m: m.count(" "))   # "laptop" before "lap top"
+        for member in members:
+            # Already said — by the question or an earlier addition, in any spelling the
+            # matcher accepts, gap or none ("laptop" covers "lap top", whose "lap" is
+            # every "lập"). The optional gap here only SUPPRESSES an addition.
+            said = re.search(rf"(?<![\w]){_term_regex(member, gap=r'\s*')}(?![\w])",
+                             " ".join([composed, *additions]), re.IGNORECASE)
+            squeezed = _fold(member).replace(" ", "")
+            if said or any(_fold(a).replace(" ", "") == squeezed for a in additions):
                 continue
             additions.append(member)
             if len(additions) >= MAX_SYNONYM_TERMS:
@@ -393,7 +486,7 @@ def invalidate_cache() -> None:
         invalidate(_CACHE_NAMESPACE)
     except Exception:  # noqa: BLE001 — best-effort; the write already committed
         logger.debug("kb_shorthand: cache invalidate best-effort failed", exc_info=True)
-    _pattern_for.cache_clear()
+    _matcher.cache_clear()
 
 
 __all__ = [

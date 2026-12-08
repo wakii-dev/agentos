@@ -404,11 +404,11 @@ def branch_step(turn: Any, hits: Sequence[dict[str, Any]], *, requested: Any,
 
 
 def _naming(turn: Any) -> str:
-    """The question with the tenant's own abbreviation rows applied (the cascade's
-    ``search_question`` only had the SHARED dictionary) — for naming a case only."""
-    from .kb_query_norm import normalize_query
-
-    return normalize_query(turn.search_question, tenant_id=turn.tenant_id)
+    """The question with the tenant's own abbreviation rows applied — for naming a case
+    only. Every writer of ``search_question`` now normalises with the turn's tenant
+    (#2784), so it already is that question; this used to re-normalise it because the
+    cascade then had the SHARED dictionary only."""
+    return str(getattr(turn, "search_question", "") or "")
 
 
 def faq_case_ok(turn: Any, faq: Any, *, scope_ids: Sequence[int] | None) -> bool:
