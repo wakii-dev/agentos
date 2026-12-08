@@ -346,7 +346,8 @@ def _cases() -> list[dict]:
 def test_only_the_intended_goldens_end_on_a_route_sentence_and_each_asserts_the_check():
     flagged = {c["id"]: c for c in _cases() if c["expect"]["decisions"].get(READINESS)}
     assert sorted(flagged) == sorted([
-        "sr021v_explicit_sr021_code_is_not_the_vaccine_workflow",       # VADS · archived
+        # #2618: the old sr021v VADS case left this set — its VADS keywords now win inside
+        # group SR-02 (kw > code) and it hands to wf_ams_sr_02_1_vac instead of degrading.
         "route_other_use_case_with_30298_number_keeps_its_route",         # FADS · not installed
         "route_inc04_1_tested_is_not_published", "route_inc04_2_tested_is_not_published",
         "route_sr05_1_archived_on_fptshop_is_not_published",
@@ -363,12 +364,21 @@ def test_only_the_intended_goldens_end_on_a_route_sentence_and_each_asserts_the_
         assert d["run.error"].startswith((NOT_PUBLISHED if cause == "not_published" else NOT_FOUND).format(uc=uc, pk=pk)), cid
 
 
-def test_the_vads_flip_has_a_fads_twin_that_still_hands_off():
+def test_the_vads_case_and_its_fads_twin_each_hand_to_their_lane():
+    """#2618 (kw wins inside the group): the VADS case now hands to the vaccine lane
+    ``wf_ams_sr_02_1_vac`` — the VADS «check thao tác đơn» rules beat the ticket's
+    SR-02.1 code, which is kept in ``route_note``. The archived ICT lane override stays
+    in place: it no longer decides the outcome, it only proves the pick is keyword-made.
+    The FADS twin keeps the ICT hand-off to ``wf_ams_sr_02_1``."""
     by_id = {c["id"]: c for c in _cases()}
-    flip = by_id["sr021v_explicit_sr021_code_is_not_the_vaccine_workflow"]
+    flip = by_id["sr021v_vads_keywords_route_to_the_vaccine_workflow"]
     twin = by_id["sr021v_explicit_sr021_code_on_fads_keeps_the_ict_hand_off"]
     assert flip["workflows"] == [{"id": "wf_ams_sr_02_1.long_chau", "status": "archived"}]
     assert (flip["tenant"], twin["tenant"]) == ("long_chau", "fptshop")
+    f = flip["expect"]["decisions"]
+    assert f["outputs.s07b_route.rows_mapped.0.workflow_id"] == "wf_ams_sr_02_1_vac" and f[READINESS] == ""
+    assert f["steps.s07c_exam_action.status"] == "succeeded"
+    assert f["outputs.s07a_project_key.rows_derived.0.use_case_code_norm"] == "SR-02.1"
     d = twin["expect"]["decisions"]
     assert d["outputs.s07b_route.rows_mapped.0.workflow_id"] == "wf_ams_sr_02_1" and d[READINESS] == ""
     assert d["steps.s07c_action.status"] == "succeeded"
