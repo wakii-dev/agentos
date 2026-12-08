@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2724 Draft 4 (2026-12-09, spec ams-sr-01-1 Draft 4, AMS Bước 2.1): W1-01 1.109.3 (trên ci 1.109.2), ams_required_fields 1.23.0 (trên ci 1.22.0) — bốn dòng SR-01.1 (image, customer_code ĐÚNG, customer_code_other, tcqg_code) thay bằng hai dòng: customer_code (mã LC Vaccine LP + 18 số HOẶC mã TCQG 15 số, một dòng) và full_name (họ tên: các từ chữ ngay trước «LP…» sau «\\» hoặc đầu dòng, hoặc sau nhãn «họ tên» / «tên KH» / «tên khách hàng»). Bỏ dòng ảnh: AMS không coi ảnh là điều kiện bắt buộc. Không đổi bước nào của W1-01.",
     "#2798 (2026-12-08, chị Ngân TADS-68422): W1-01 1.109.2 — SR-22.2 hỏi thiếu thông tin bằng câu «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin CTKM.» (nhiều mục ⇒ «… thông tin như sau: …»): ams_ask_styles 1.3.0 thêm SR-22.2 = dear_basis, ams_required_fields 1.22.0 SR-22.2 promo_code ask «CTKM»; s08c không coi câu hỏi đó là câu trả lời xác nhận. TADS-68422 (user bổ sung mã đơn không tồn tại mà W1-01 hỏi CTKM trước): ams_use_case_fields 1.50.0 cột mới required_in_use_case (SR-22.2 = true) ⇒ s03l_line_values bỏ danh sách bắt buộc của use case đó, W1-01 chuyển thẳng; SR-22.2 tự kiểm Bước 4.1 theo thứ tự mã đơn → đơn tồn tại → CTKM / thời gian / mong muốn. Use case khác giữ câu cũ.",
     "#2807 (2026-12-08, chị Ngân): W1-02 1.64.0 — thẻ duyệt cho sửa Epic (editable_inputs + epic): use case gợi ý Epic (vd INC-06.1 TADS-47652) điền sẵn, AMS vẫn sửa được trước khi duyệt.",
     "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; W2 wf_ams_inc_11_1 2.5.0, pack 0.7.43; rebase lần 2 lên ci cf38a9adc — ci dùng ams_required_fields 1.20.0 / W1-01 1.107.0 (#2681) và pack W2 0.7.42 (#2862), nên bump một bước): ams_required_fields 1.21.0 — dòng INC-11.1 · ticket_code đổi cột `tier` từ rỗng sang `optional` (một giá trị mới của cột đã có; dòng KHÔNG bị xoá: pattern và việc trích mã giữ nguyên nên ticket CÓ mã phiếu khám vẫn chuyển mã sang W2 và W2 tra theo phiếu như 2.4.0). W1-01 1.109.0: bước s03r_required_values, cột `present` = 1 cho luật `tier == 'optional'` (không bao giờ vào missing_text / s03b_ask_reasons ⇒ không hỏi lại Requester mã phiếu khám); `values.ticket_code` vẫn được trích (hai mã khác nhau ⇒ '' ⇒ W2 đi đường không phiếu). s07c_exam_action không đổi (truyền values.ticket_code?). Không đổi bảng khác, không đổi use case khác.",
@@ -6051,38 +6052,20 @@
         },
         {
           "use_case": "SR-01.1",
-          "field": "image",
-          "label": "ảnh user đính kèm trên ticket",
-          "pattern": "",
-          "source": "image_attachment",
-          "ask": "Anh/chị đính kèm giúp em ảnh user gửi kèm yêu cầu (ảnh chụp màn hình hoặc chứng từ)",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-01.1",
           "field": "customer_code",
-          "label": "mã khách hàng ĐÚNG (mã được gắn mã TCQG)",
-          "pattern": "(?<![a-z])(?:(?:ma |kh |khach hang |profile )(?:kh |khach hang |profile )?dung|can gan|nhan ma)(?![a-z])[^\\n]{0,40}?(?<![a-z0-9])(lp\\d{7,18})(?!\\d)",
+          "label": "mã LC Vaccine (LP…) hoặc mã TCQG (15 số)",
+          "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)|(?<!\\d)\\d{15}(?!\\d)",
           "source": "text",
-          "ask": "Anh/chị ghi giúp em mã khách hàng ĐÚNG (mã cần gắn mã tiêm chủng quốc gia) trên cùng dòng với chữ «đúng» hoặc «cần gắn», ví dụ: Mã KH đúng: LP…",
+          "ask": "Anh/chị bổ sung giúp em mã LC Vaccine (LP…) hoặc mã tiêm chủng quốc gia (15 số) của khách cần kiểm tra",
           "tier": ""
         },
         {
           "use_case": "SR-01.1",
-          "field": "customer_code_other",
-          "label": "mã khách hàng CÒN LẠI (mã cần gỡ mã TCQG)",
-          "pattern": "(?<![a-z])(?:(?:ma |kh |khach hang |profile )(?:kh |khach hang |profile )?(?:sai|con lai)|con lai|can go|xoa)(?![a-z])[^\\n]{0,40}?(?<![a-z0-9])(lp\\d{7,18})(?!\\d)",
+          "field": "full_name",
+          "label": "họ tên khách hàng",
+          "pattern": "(?m)(?:^|\\\\\\\\| {2}) *(?!(?:ma|shop|khach|kh|lp|mo ta)\\b)([a-z]+(?: [a-z]+){1,5}) *-? *lp\\d{7,18}|(?:ho ten|ten kh|ten khach hang)[ :=-]+([a-z]+(?: [a-z]+){1,5})(?![a-z])",
           "source": "text",
-          "ask": "Anh/chị ghi giúp em mã khách hàng CÒN LẠI (mã cần gỡ mã tiêm chủng quốc gia) trên cùng dòng với chữ «còn lại», «sai» hoặc «cần gỡ», ví dụ: Mã KH còn lại: LP…",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-01.1",
-          "field": "tcqg_code",
-          "label": "mã TCQG (15 số)",
-          "pattern": "(?<!\\d)\\d{15}(?!\\d)",
-          "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã tiêm chủng quốc gia (15 số) cần chuyển",
+          "ask": "Anh/chị bổ sung giúp em tên đầy đủ của khách, ghi trước mã LC Vaccine hoặc sau chữ «Họ tên»",
           "tier": ""
         },
         {
@@ -6185,7 +6168,7 @@
           "tier": ""
         }
       ],
-      "version": "1.22.0"
+      "version": "1.23.0"
     },
     {
       "name": "ams_line_evidence",
@@ -8645,7 +8628,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.109.2"
+      "version": "1.109.3"
     },
     {
       "data_classes": [

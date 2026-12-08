@@ -73,8 +73,8 @@ def test_golden_passes_and_the_broken_set_exits_non_zero(wf_id, workflows, tmp_p
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
-# SR-01.1 (#2724): its different_customer / conflict / not_found cases are golden cases on seeded profiles,
-# ``wf_ams_sr_01_1.jsonl``. SR-01.2 (#2746) is hand-written (read, check, reply; no comparison step, no write): its verdicts
+# SR-01.1 (#2724, 2.2.0): read-only, one RSA search by LP / TCQG code; its matched / mismatch / not_found / ambiguous /
+# read_failed / need_info cases are golden cases, ``wf_ams_sr_01_1.jsonl`` (pinned by test_ams_2724_sr011_pack.py). SR-01.2 (#2746) is hand-written (read, check, reply; no comparison step, no write): its verdicts
 # are scored by ``wf_ams_sr_01_2.jsonl`` and pinned by test_ams_2746_sr012_pack.py.
 # SR-15.1 (#2655): the Bước 6 choice «only when nothing was sent» is decided by s03_detect and scored by
 # the golden wf_ams_sr_15_1.jsonl (system_sent vs not_sent cases); the pack shape is pinned by

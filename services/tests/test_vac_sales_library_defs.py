@@ -109,7 +109,7 @@ def _field_names(node):
 
 def test_the_pack_holds_the_published_definitions_and_is_synced_after_deploy():
     pack = load_pack(PACK_ID)
-    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.8.0", "ho_shared")  # #2848 (1.8.0): + vac-order-read getVaccineOrderByCode (INC-11.1 without «mã phiếu khám»); SR-03.1 VAC (1.7.0): + vac-reward-rule-read, vac-reward-transaction-read; #2746 (1.6.0): + vac-person-lookup 1.1.0 (status V2); #2731 (1.5.0): + vac-injection-history-read (getInjectionSchedules, listInjectionHistory); #2652: + vac-person-lookup (getVaccinePersonByLcvId, #2652 bản 6); #2087: + vac-promotion-read; #2086: + vac-order-check-read
+    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.9.0", "ho_shared")  # #2724 (1.9.0): + vac-person-search; #2848 (1.8.0): + vac-order-read getVaccineOrderByCode (INC-11.1 without «mã phiếu khám»); SR-03.1 VAC (1.7.0): + vac-reward-rule-read, vac-reward-transaction-read; #2746 (1.6.0): + vac-person-lookup 1.1.0 (status V2); #2731 (1.5.0): + vac-injection-history-read (getInjectionSchedules, listInjectionHistory); #2652: + vac-person-lookup (getVaccinePersonByLcvId, #2652 bản 6); #2087: + vac-promotion-read; #2086: + vac-order-check-read
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
         (SKILL_ID, "1.0.0"), ("mcp_vac_order_check_read_get_vaccine_order_check", "1.0.0"), ("mcp_vac_promotion_read_get_vaccine_promotion_by_code", "1.0.0"),
         ("mcp_vac_person_lookup_get_vaccine_person_by_lcv_id", "1.0.0"),
@@ -119,7 +119,8 @@ def test_the_pack_holds_the_published_definitions_and_is_synced_after_deploy():
         ("mcp_vac_person_lookup_get_vaccine_person_by_lcv_id", "1.1.0"),
         ("mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku", "1.0.0"),
         ("mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes", "1.0.0"),
-        ("mcp_vac_order_read_get_vaccine_order_by_code", "1.0.0")]
+        ("mcp_vac_order_read_get_vaccine_order_by_code", "1.0.0"),
+        ("mcp_vac_person_search_search_vaccine_person_by_code", "1.0.0")]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert PACK_ID in manifest["libraries"]
 

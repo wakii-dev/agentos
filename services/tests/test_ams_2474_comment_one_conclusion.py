@@ -58,7 +58,7 @@ REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_24_1", "s03e_handoff"),  # INC-24.1 1.0.0 phân công sau giờ đẩy đơn (#2536)
     (W4, "wf_ams_inc_02_2", "s03f_handoff"), (W4, "wf_ams_inc_02_3", "s03e_handoff"), (W5, "wf_ams_sr_04_2", "s07a_handoff_w102"),
     (W5, "wf_ams_sr_15_1", "s06_handoff"), (W5, "wf_ams_sr_18_1", "s02e_handoff"),
-    (W5, "wf_ams_sr_01_1", "s09_handoff"),  # #2724 SR-01.1 2.0.0 TCQG move (one W1-02 card)
+    (W5, "wf_ams_sr_01_1", "s02e_handoff"),  # #2724 SR-01.1 2.2.0 read-only check (one W1-02 card; was s09_handoff of the 2.0.0 TCQG move)
     (W6, "wf_ams_sr_05_1", "s08b_handoff"),
 }
 #: Words a project-team note must not carry: a request to the requester / shop.
