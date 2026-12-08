@@ -366,6 +366,10 @@ class TestAVerbatimMissingCondition:
 
         assert any(CONDITION in prompt for prompt in double.output_prompts), \
             double.output_prompts
+        # #2878: the added clause is judged IN the answer it extends (the display the
+        # user already sees), never as a bare fragment.
+        assert any(CONDITION in prompt and "nghỉ 12 ngày phép mỗi năm" in prompt
+                   for prompt in double.output_prompts), double.output_prompts
 
     def test_two_clauses_are_both_appended_under_one_label(
             self, pg_conn, monkeypatch, guard):

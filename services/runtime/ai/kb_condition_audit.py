@@ -474,7 +474,7 @@ def augment(
     delta = display_after[len(display_before):]
 
     verdict = check_output(formulations.resolved_question(turn), delta,
-                           conn=turn.conn,
+                           conn=turn.conn, shown=display_before,  # #2878: in context
                            surface=SURFACE_KB_CHAT, tenant_id=turn.tenant_id,
                            turn_id=turn.turn_id)
     if verdict.action != "allow":
