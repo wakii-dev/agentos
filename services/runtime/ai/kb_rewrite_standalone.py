@@ -261,7 +261,23 @@ def repair(question: str) -> str:
     return out
 
 
+def first_line(raw: str) -> str:
+    """The model's question, with wrapper noise removed.
+
+    Small models like to answer in a labelled or quoted form; stripping that is
+    normalisation, NOT trust — :func:`kb_rewrite.validate_rewrite` still has to pass.
+    """
+    text = " ".join((raw or "").split())
+    for line in (raw or "").splitlines():
+        if line.strip():
+            text = " ".join(line.split())
+            break
+    text = re.sub(r"^(câu hỏi đầy đủ|standalone question|rewrite|output)\s*[:\-]\s*",
+                  "", text, flags=re.IGNORECASE)
+    return text.strip().strip('"\u201c\u201d\u2018\u2019\'')
+
+
 __all__ = [
     "ASKS", "CONTRAST", "MAX_PARTICLES", "PARTICLE", "PLAIN_INTERROGATIVE",
-    "REWRITE_STANDALONE", "TEMPERATURE", "framed", "repair",
+    "REWRITE_STANDALONE", "TEMPERATURE", "first_line", "framed", "repair",
 ]

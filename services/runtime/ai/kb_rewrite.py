@@ -52,9 +52,12 @@ from prometheus_client import Counter, Histogram
 
 from . import kb_rewrite_cache as rwcache
 from . import kb_anaphora as anaphora
+from . import kb_rewrite_slots as slots
 from . import kb_rewrite_standalone as standalone
+from .kb_rewrite_standalone import first_line as _first_line
 from . import kb_scope as scope_mod
 from .injection_defense import defended_prompt
+from .kb_rewrite_switch import unit_switch as _unit_switch
 from .llm_service import LLMService
 
 logger = logging.getLogger("agentos.runtime.ai.kb_rewrite")
@@ -109,18 +112,18 @@ REASON_NEW_NUMBER = "rewrite_added_number"
 REASON_NEW_SCOPE = "rewrite_added_scope_alias"
 #: R-9 — the rewrite REPLACED the question (:func:`kb_anaphora.question_swapped`).
 REASON_REWRITE_QUESTION_SWAP = "rewrite_question_swap"
+#: D-10 (#2817) — the rewrite carried the OLD subject's condition onto the new
+#: subject, as proven by the cited passages (:func:`kb_rewrite_slots.check`).
+REASON_SLOT_CONFLICT = "rewrite_slot_conflict"
 #: ``Rewrite.detail`` marker: resolved by the deterministic unit switch, no model.
 DETAIL_UNIT_SWITCH = "unit_switch"
 #: A question this short that names another unit is treated as a bare switch.
 SWITCH_MAX_WORDS = 7
 
 # ── deterministic "is this already standalone?" gate (T-6, R-6; R-9 wave 3) ──
-#: A follow-up that resolves nothing against the thread does not need the rewrite
-#: model — sent anyway it returns UNCHANGED (308/1632 reached turns, golden
-#: 20261011) or WORSE, as the PREVIOUS question (#36). R-9 made the rule STRUCTURAL
-#: (:func:`kb_anaphora.self_contained`, which also owns the vocabulary): no
-#: anaphoric marker and a subject left over. ``GATE_MIN_WORDS = 5`` is gone —
-#: "tôi muốn nghỉ phép" is complete at four words, and not gating it sent it in.
+#: A follow-up that resolves nothing against the thread skips the model (sent anyway
+#: it came back UNCHANGED or as the PREVIOUS question, #36). The rule is STRUCTURAL
+#: and owned by :func:`kb_anaphora.self_contained` (vocabulary included).
 _GATE_LEAD, _GATE_TRAIL, _GATE_DEICTIC = anaphora.LEAD, anaphora.TRAIL, anaphora.DEICTIC
 
 REWRITE_LATENCY = Histogram(
@@ -241,6 +244,8 @@ def validate_rewrite(
     history_text: str,
     scopes: Sequence[scope_mod.ScopeRow],
     prior_user_turns: Sequence[str] = (),
+    state: Any = None,
+    passages: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """Reasons the rewrite must be REJECTED; empty tuple = accepted.
 
@@ -254,6 +259,11 @@ def validate_rewrite(
     rejects a candidate that merely echoes one of those questions — a rewrite is
     ADDITIVE context, never a substitution. Omitted ⇒ that one rule cannot run, so
     every production call site passes it and a test asserts they do.
+
+    ``state`` (:class:`kb_conversation_state.ConversationState`, question in the
+    candidate's redaction state) + ``passages`` (the cited documents' text) add
+    D-10: :data:`REASON_SLOT_CONFLICT` when the data proves the candidate gave the
+    new subject a condition only the old subject has. No data ⇒ no such reason.
     """
     text = (rewritten or "").strip()
     if not text:
@@ -269,7 +279,17 @@ def validate_rewrite(
     if anaphora.question_swapped(text, question=question,
                                  prior_user_turns=list(prior_user_turns)):
         reasons.append(REASON_REWRITE_QUESTION_SWAP)
+    slot = _slot_check(text, question, state, passages)
+    if slot is not None and slot.decision != slots.KEEP:
+        reasons.append(REASON_SLOT_CONFLICT)
     return tuple(reasons)
+
+
+def _slot_check(candidate: str, question: str, state: Any,
+                passages: Sequence[str]) -> slots.SlotCheck | None:
+    prior = str(getattr(state, "question", "") or "")
+    return slots.check(candidate, question=question, prior_question=prior,
+                       passages=passages) if prior and passages else None
 
 
 # ── result ───────────────────────────────────────────────────────────────────
@@ -289,27 +309,13 @@ class Rewrite:
     standalone_question: str = ""
     outcome: str = OUTCOME_SKIPPED
     detail: tuple[str, ...] = field(default_factory=tuple)
+    #: D-10 verdict when the slot check ran (spans for ``turn_state`` / the ask-back).
+    slot: slots.SlotCheck | None = field(default=None, compare=False)
 
     @property
     def needs_clarify(self) -> bool:
         """The rewrite could not be trusted ⇒ ask the user to restate (R-31)."""
         return self.outcome in (OUTCOME_INVALID, OUTCOME_UNSURE)
-
-
-def _first_line(raw: str) -> str:
-    """The model's question, with wrapper noise removed.
-
-    Small models like to answer in a labelled or quoted form; stripping that is
-    normalisation, NOT trust — :func:`validate_rewrite` still has to pass.
-    """
-    text = " ".join((raw or "").split())
-    for line in (raw or "").splitlines():
-        if line.strip():
-            text = " ".join(line.split())
-            break
-    text = re.sub(r"^(câu hỏi đầy đủ|standalone question|rewrite|output)\s*[:\-]\s*",
-                  "", text, flags=re.IGNORECASE)
-    return text.strip().strip('"\u201c\u201d\u2018\u2019\'')
 
 
 def _complete(
@@ -327,27 +333,6 @@ def _complete(
     return response.text or ""
 
 
-def _unit_switch(
-    question: str, history: Sequence[dict[str, str]], scopes: Sequence[scope_mod.ScopeRow],
-    *, turn_id: str, started: float,
-) -> Rewrite | None:
-    """Deterministic fallback for "Còn <ngành khác> thì sao?" (see
-    :mod:`kb_rewrite_switch`). The candidate is validated like any model output."""
-    from .kb_rewrite_switch import switch_unit_question
-
-    candidate = switch_unit_question(question, history, scopes)
-    if not candidate:
-        return None
-    history_text = "\n".join(str(r.get("content") or "") for r in history)
-    if validate_rewrite(candidate, question=question, history_text=history_text,
-                        scopes=scopes, prior_user_turns=anaphora.prior_user_questions(history)):
-        return None
-    logger.info("kb turn %s: follow-up resolved by unit switch", turn_id)
-    _record(OUTCOME_APPLIED, time.perf_counter() - started)
-    return Rewrite(question=candidate, standalone_question=candidate,
-                   outcome=OUTCOME_APPLIED, detail=(DETAIL_UNIT_SWITCH,))
-
-
 def rewrite_question(
     *,
     question: str,
@@ -359,12 +344,15 @@ def rewrite_question(
     redaction_applied: bool = False,
     mock: bool = False,
     security_events: list[str] | None = None,
+    state: Any = None,
+    passages: Sequence[str] = (),
 ) -> Rewrite:
     """Rewrite ``question`` into a standalone one when the thread has prior turns.
 
     ``question`` MUST already be sanitised + redacted and ``history`` must be the
     redacted model view (the cascade passes exactly what it would hand the
-    composer) — this module never touches raw user text.
+    composer) — this module never touches raw user text. ``state`` / ``passages``:
+    see :func:`validate_rewrite` (D-10); omitted ⇒ the slot check does not run.
     """
     started = time.perf_counter()
     if not history:
@@ -453,7 +441,19 @@ def rewrite_question(
     history_text = "\n".join(str(r.get("content") or "") for r in history)
     reasons = validate_rewrite(
         candidate, question=question, history_text=history_text, scopes=scopes,
-        prior_user_turns=anaphora.prior_user_questions(history))
+        prior_user_turns=anaphora.prior_user_questions(history),
+        state=state, passages=passages)
+    slot = _slot_check(candidate, question, state, passages)
+    if slot is not None:
+        slots.record(slot.decision)
+    if reasons == (REASON_SLOT_CONFLICT,) and slot is not None:
+        logger.info("kb turn %s: rewrite slot conflict — %s", turn_id, slot.decision)
+        if slot.decision != slots.DROP:  # D-12: the data cannot decide ⇒ ask, never guess
+            _record(OUTCOME_INVALID, time.perf_counter() - started)
+            return Rewrite(question=question, outcome=OUTCOME_INVALID, detail=reasons,
+                           slot=slot)
+        # A CUT of the candidate's own words: nothing the checks above accepted is added.
+        candidate, reasons = slot.question, ()
     if reasons:
         # COUNT only: the offending text is user/model content and must not reach
         # a log line (R-10 / ADR-0050 §5).
@@ -472,10 +472,11 @@ def rewrite_question(
         return Rewrite(question=question, outcome=OUTCOME_INVALID, detail=reasons)
 
     if scope_mod.fold(candidate) == scope_mod.fold(question):
-        result = Rewrite(question=question, outcome=OUTCOME_UNCHANGED)
+        result = Rewrite(question=question, outcome=OUTCOME_UNCHANGED, slot=slot)
     else:
+        dropped = (slots.DETAIL_SLOT_DROP,) if slot and slot.decision == slots.DROP else ()
         result = Rewrite(question=candidate, standalone_question=candidate,
-                         outcome=OUTCOME_APPLIED)
+                         outcome=OUTCOME_APPLIED, detail=dropped, slot=slot)
     # Store the VALIDATED result so an identical input is served without a model
     # call next time (best-effort; correctness is already met above).
     if client is not None:
@@ -491,7 +492,7 @@ __all__ = [
     "NOT_SURE_TOKEN", "OUTCOMES", "OUTCOME_APPLIED", "OUTCOME_CACHE_HIT",
     "OUTCOME_ERROR", "OUTCOME_GATED", "OUTCOME_INVALID", "OUTCOME_SKIPPED",
     "OUTCOME_SWAP_REJECTED", "OUTCOME_UNCHANGED", "OUTCOME_UNSURE",
-    "REASON_EMPTY", "REASON_NEW_NUMBER", "REASON_NEW_SCOPE",
+    "REASON_EMPTY", "REASON_NEW_NUMBER", "REASON_NEW_SCOPE", "REASON_SLOT_CONFLICT",
     "REASON_REWRITE_QUESTION_SWAP", "REASON_TOO_LONG", "REWRITE_ERRORS",
     "REWRITE_FEATURE", "REWRITE_LATENCY", "REWRITE_TIER", "REWRITE_TOTAL",
     "SYSTEM_PROMPT", "Rewrite", "build_prompt", "is_standalone_question",
