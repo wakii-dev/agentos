@@ -16,7 +16,7 @@
 //! shell environment, and which realm it trusts is part of the build's trust
 //! anchor. Only a sandbox (`local`) build may be pointed elsewhere at runtime.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
 use serde::Deserialize;
@@ -25,6 +25,12 @@ use url::Url;
 
 use crate::http::{self, HttpError};
 use crate::keychain::Secret;
+
+mod logout;
+mod loopback;
+
+pub use logout::logout_url;
+pub use loopback::{LOGIN_GATE, LoginGate, LoginTicket, LoopbackRedirect};
 
 /// Keycloak client id, fixed by ADR-0059 §1 ("client Keycloak thống nhất tên").
 pub const CLIENT_ID: &str = "rai-cowork";
@@ -38,9 +44,6 @@ pub const DEFAULT_ISSUER: &str = crate::release_channel::OIDC_ISSUER;
 
 /// Path the loopback listener answers on.
 const CALLBACK_PATH: &str = "/callback";
-
-/// How long the listener waits for the browser redirect before giving up.
-const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Bytes of entropy behind the PKCE verifier and the `state` value.
 const ENTROPY_BYTES: usize = 32;
@@ -74,6 +77,9 @@ pub enum AuthError {
     MissingCode,
     #[error("callback_timeout")]
     Timeout,
+    /// The person pressed "Huỷ", or a newer login superseded this one.
+    #[error("login_cancelled")]
+    Cancelled,
     #[error("loopback_bind_failed:{0}")]
     Bind(String),
     #[error("browser_open_failed:{0}")]
@@ -99,6 +105,7 @@ impl AuthError {
             Self::StateMismatch => "state_mismatch",
             Self::MissingCode => "callback_missing_code",
             Self::Timeout => "callback_timeout",
+            Self::Cancelled => "login_cancelled",
             Self::Bind(_) => "loopback_bind_failed",
             Self::BrowserOpen(_) => "browser_open_failed",
             Self::Token(_) => "token_endpoint",
@@ -312,82 +319,13 @@ pub fn parse_callback(target: &str, expected_state: &str) -> Result<String, Auth
     code.filter(|c| !c.is_empty()).ok_or(AuthError::MissingCode)
 }
 
-/// A bound loopback listener plus the redirect URI that points at it.
-pub struct LoopbackRedirect {
-    server: tiny_http::Server,
-    redirect_uri: String,
-}
-
-impl LoopbackRedirect {
-    /// Binds an ephemeral port on 127.0.0.1 **only** — never `0.0.0.0`, which
-    /// would expose the callback to the local network.
-    pub fn bind() -> Result<Self, AuthError> {
-        let server =
-            tiny_http::Server::http("127.0.0.1:0").map_err(|e| AuthError::Bind(e.to_string()))?;
-        let port = server
-            .server_addr()
-            .to_ip()
-            .ok_or_else(|| AuthError::Bind("no_ip_addr".into()))?
-            .port();
-        Ok(Self {
-            redirect_uri: format!("http://127.0.0.1:{port}{CALLBACK_PATH}"),
-            server,
-        })
-    }
-
-    pub fn redirect_uri(&self) -> &str {
-        &self.redirect_uri
-    }
-
-    /// Serves until the authorization response arrives, then stops.
-    ///
-    /// Blocking by design — the caller runs it on a blocking task. Requests that
-    /// are not the callback (a stray favicon fetch, a port scanner) get a 404 and
-    /// do **not** end the wait; only a parseable callback or the timeout does.
-    pub fn wait_for_code(self, expected_state: &str) -> Result<String, AuthError> {
-        let deadline = Instant::now() + CALLBACK_TIMEOUT;
-        while Instant::now() < deadline {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            let incoming = self
-                .server
-                .recv_timeout(remaining.min(Duration::from_secs(1)))
-                .map_err(|e| AuthError::Bind(e.to_string()))?;
-            let Some(request) = incoming else { continue };
-            let target = request.url().to_string();
-            let outcome = parse_callback(&target, expected_state);
-            let body = match &outcome {
-                Ok(_) => "Đăng nhập xong. Anh chị quay lại ứng dụng RAI Cowork nhé.",
-                Err(AuthError::MissingCode) => "Yêu cầu không hợp lệ.",
-                Err(_) => "Đăng nhập không thành công. Anh chị thử lại trong ứng dụng.",
-            };
-            let status = if outcome.is_ok() { 200 } else { 400 };
-            let response = tiny_http::Response::from_string(body)
-                .with_status_code(status)
-                .with_header(
-                    "Content-Type: text/plain; charset=utf-8"
-                        .parse::<tiny_http::Header>()
-                        .expect("static header parses"),
-                );
-            // Answer before returning so the browser tab does not hang; a failed
-            // write must not lose an otherwise valid code.
-            let _ = request.respond(response);
-            match outcome {
-                Ok(code) => return Ok(code),
-                // A 404-ish request (wrong path) is noise: keep waiting.
-                Err(AuthError::MissingCode) if !target.starts_with(CALLBACK_PATH) => continue,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(AuthError::Timeout)
-    }
-}
-
 /// Keycloak's token response. Only the fields this host uses.
 #[derive(Debug, Deserialize)]
 struct TokenPayload {
     access_token: String,
     refresh_token: Option<String>,
     expires_in: Option<u64>,
+    id_token: Option<String>,
 }
 
 /// What a successful exchange yields. Tokens are wrapped so they cannot be
@@ -402,6 +340,9 @@ pub struct Tokens {
     /// over `pairing_token || sub` (`DeviceEnrollRequest.proof`), so the host
     /// must know which subject it is enrolling for.
     pub subject: Option<String>,
+    /// OIDC `id_token`, kept in memory only as the `id_token_hint` of the SSO
+    /// logout ([`logout_url`]). Never stored in the keychain, never logged.
+    pub id_token: Option<Secret>,
 }
 
 /// Exchanges the authorization code for tokens (public client: no secret).
@@ -496,6 +437,7 @@ async fn post_token(
         access: Secret::new(payload.access_token),
         refresh: payload.refresh_token.map(Secret::new),
         expires_in: payload.expires_in,
+        id_token: payload.id_token.map(Secret::new),
     })
 }
 

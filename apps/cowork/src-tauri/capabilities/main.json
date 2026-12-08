@@ -62,6 +62,7 @@
     "allow-cowork-my-work-list",
     "allow-auth-providers",
     "allow-auth-login",
+    "allow-auth-login-cancel",
     "allow-auth-status",
     "allow-auth-sign-out",
     "allow-chat-send",
