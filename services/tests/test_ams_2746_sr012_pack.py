@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.5" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.6" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -572,19 +572,22 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
     assert "customfield_11408" not in w1_out["fields"]
 
     # 2) Title vs Description mismatch detection (LP vs LP, Phone vs Phone, Name vs Name, and cross Phone vs LP)
+    # Must fire EVEN WHEN WF-W1-01 hands over an LLM-extracted customer_code (VADS-35266: never fall through to no_customer)
     s_lp = f"[58032] Inactive KH {LP}"
     d_lp = f"||*Mô tả*|{LP_INACTIVE} - {NAME} nhờ vô hiệu hóa|"
-    f_lp = _facts(s_lp + "\n" + d_lp, summary=s_lp, description=d_lp)
-    assert f_lp["title_desc_mismatch"] == 1 and f_lp["pre_stop"] == "title_desc_mismatch" and f_lp["ready"] == 0
+    for typed_code in ("", LP, LP_INACTIVE, "LP900000000000000008"):
+        f_lp = _facts(s_lp + "\n" + d_lp, typed=typed_code, summary=s_lp, description=d_lp)
+        assert f_lp["title_desc_mismatch"] == 1 and f_lp["pre_stop"] == "title_desc_mismatch" and f_lp["ready"] == 0, typed_code
 
     s_ph = "[58032] Inactive KH 0100000202"
     d_ph = "||*Mô tả*|0100000211 nhờ vô hiệu hóa|"
-    f_ph = _facts(s_ph + "\n" + d_ph, summary=s_ph, description=d_ph)
-    assert f_ph["title_desc_mismatch"] == 1 and f_ph["pre_stop"] == "title_desc_mismatch"
+    for typed_code in ("", "0100000202"):
+        f_ph = _facts(s_ph + "\n" + d_ph, typed=typed_code, summary=s_ph, description=d_ph)
+        assert f_ph["title_desc_mismatch"] == 1 and f_ph["pre_stop"] == "title_desc_mismatch", typed_code
 
     s_nm = f"[58032] Inactive KH {LP} - Nguyễn Thị Mẫu"
     d_nm = f"||*Mô tả*|{LP} - Trần Văn Bê nhờ vô hiệu hóa|"
-    f_nm = _facts(s_nm + "\n" + d_nm, summary=s_nm, description=d_nm)
+    f_nm = _facts(s_nm + "\n" + d_nm, typed=LP, summary=s_nm, description=d_nm)
     assert f_nm["title_desc_mismatch"] == 1 and f_nm["pre_stop"] == "title_desc_mismatch"
 
     # Same LP + same name => not a mismatch
@@ -592,18 +595,20 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
                   summary=s_nm, description=f"||*Mô tả*|{LP} - Nguyễn Thị Mẫu nhờ vô hiệu hóa|")
     assert f_ok["title_desc_mismatch"] == 0 and f_ok["pre_stop"] == "" and f_ok["ready"] == 1
 
-    # Cross check: phone in Title, LP in Description
+    # Cross check: phone in Title, LP in Description — even when W1-01 passes phone or LP as customer_code
     s_x = "[58032] Inactive KH 0100000211"
     d_x = f"||*Mô tả*|{LP} nhờ vô hiệu hóa|"
-    f_x = _facts(s_x + "\n" + d_x, summary=s_x, description=d_x)
-    assert f_x["cross_check"] == 1 and f_x["need_phone_lookup"] == 1 and f_x["phone_lookup"] == [{"mobile_phone": "0100000211", "monitor_email": MONITOR}]
+    for typed_code in ("", LP, "0100000211"):
+        f_x = _facts(s_x + "\n" + d_x, typed=typed_code, summary=s_x, description=d_x)
+        assert f_x["cross_check"] == 1 and f_x["cross_lp"] == LP and f_x["need_phone_lookup"] == 1
+        assert f_x["phone_lookup"] == [{"mobile_phone": "0100000211", "monitor_email": MONITOR}]
     q_mismatch = _derive("s00q_phone_resolved", {
-        "cc": LP, "cross_check": 1, "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
+        "cc": "", "cross_check": 1, "cross_lp": LP, "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
         "p_lcv": LP_INACTIVE, "p_members": [{"lcvId": LP_INACTIVE}], "p_person": "p-0011", "p_status": "succeeded", "pre_stop": "",
     })
     assert q_mismatch["pre_stop_resolved"] == "title_desc_mismatch" and q_mismatch["lcv_ready"] == 0
     q_match = _derive("s00q_phone_resolved", {
-        "cc": LP, "cross_check": 1, "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
+        "cc": "", "cross_check": 1, "cross_lp": LP, "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
         "p_lcv": LP, "p_members": [{"lcvId": LP}], "p_person": "p-0002", "p_status": "succeeded", "pre_stop": "",
     })
     assert q_match["pre_stop_resolved"] == "" and q_match["resolved_cc"] == LP and q_match["lcv_ready"] == 1
