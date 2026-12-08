@@ -139,7 +139,7 @@ _EDITABLE = {"legalEntity": "legal_entity", "region": "region", "area": "area", 
              "regionInsurance": "region_insurance", "wareHouseHO": "warehouse_ho",
              "wareHouseHOMRP": "warehouse_ho_mrp", "shopScope": "shop_scope", "status": "shop_status",
              # owner 2026-11-25: the shop's own fields are card-editable too
-             "name": "shop_name", "nameOnBill": "name_on_bill", "address": "shop_address",
+             "name": "shop_name", "nameOnBill": "name_on_bill", "address": "old_address",  # #2792
              "district": "district", "ward": "ward", "regulatedWard": "regulated_ward",
              "regulatedAddress": "regulated_address",
              # owner 2026-11-25 ("tuân theo sheet"): sheet 4.1 tên viết tắt, địa chỉ viết tắt
@@ -176,7 +176,8 @@ def _shop_value(**row) -> dict:
             **{f"e_{k}": None for k in _EDITABLE},
             # #2672: the card edits of the three new fields + the DSMS record read before the card
             "e_shopFeatures": None, "e_cashAccount": None, "e_cashAccountName": None, "cur": None,
-            "e_regulatedShortAddress": None}  # 1.9.2: Địa chỉ hành chính mới viết tắt
+            "e_regulatedShortAddress": None,  # 1.9.2: Địa chỉ hành chính mới viết tắt
+            "e_ticketAddress": None}  # #2792: the 2-level ticket address W1-01 hands over (not on the card)
     # #2597 (R-14): the ${table.<name>} inputs carry the pack table rows (bound at install)
     tables = {t["name"]: t["rows"] for t in _pack().get("tables") or []}
     shops_in = next(s for s in steps if s["id"] == "s01e_shops_in")
@@ -273,7 +274,11 @@ def test_the_approver_can_type_the_shop_s_own_fields_on_the_card():
     assert "Tên cửa hàng viết tắt (shortName): LC MOI" in typed["card_text"]
     assert typed["value"]["legalEntity"] == _VALUE["legalEntity"]  # the common part typed on the card
     inputs = {i["name"]: i for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
-    assert not inputs["shop_address"].get("handoff_only")  # W1-01's shop_address lands on the card field
+    # #2792: the card field is old_address (3-level); W1-01's shop_address (2-level) stays off the card
+    assert not inputs["old_address"].get("handoff_only")
+    approval = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s02_approval")
+    card = {e["name"] for e in approval["editable_inputs"] if isinstance(e, dict)}
+    assert "old_address" in card and "shop_address" not in card
 
 
 @pytest.mark.parametrize("typed,expected", [("true", True), ("TRUE", True), (" True ", True), ("false", False)])
