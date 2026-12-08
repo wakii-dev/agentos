@@ -544,7 +544,7 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     wf = next(w for w in pack["workflows"] if w["id"] == INC11)
     overlay = json.loads((w1.W2.parent / "authoring" / w1.W2.name).read_text("utf-8"))
     assert (wf["version"], overlay["workflows"][INC11]["version"], pack["pack_version"], overlay["pack"]["pack_version"]) == (
-        "2.5.0", "2.5.0", "0.7.43", "0.7.43")
+        "2.5.0", "2.5.0", "0.7.44", "0.7.44")
     assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and pack["_comment"][0].startswith("#2848")
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]

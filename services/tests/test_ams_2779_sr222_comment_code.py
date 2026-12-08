@@ -119,4 +119,4 @@ def test_versions():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_22_2.json").read_text("utf-8"))
     assert _wf()["version"] == frag["workflow"]["version"] == "1.3.0"
     assert _wf() == frag["workflow"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.43"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.44"
