@@ -9460,10 +9460,10 @@ export interface components {
         };
         KbFaqDetail: components["schemas"]["KbFaq"] & {
             /**
-             * @description #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR.
+             * @description #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
              * @enum {string|null}
              */
-            answer_levels?: "full_block" | "single_row" | "over_cap" | "prose" | "partial" | null;
+            answer_levels?: "full_block" | "single_row" | "over_cap" | "prose" | "partial" | "section_levels" | null;
             retract_threshold: number;
             retract_window_days: number;
             /** @description Newest first, at most 50. */

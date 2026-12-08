@@ -891,6 +891,7 @@
   "kb.faq-edit-dialog.saving": "Saving…",
   "kb.faq-edit-dialog.levels-full": "Answer lists every level of the source table",
   "kb.faq-edit-dialog.levels-over-cap": "Answer gives one level of the source table (too long to copy in full) — the question should name that row",
+  "kb.faq-edit-dialog.levels-section": "The source section lists several different levels — check that the question and answer name the right audience and cover it fully",
   "kb.faq-edit-dialog.levels-partial": "Answer gives only some levels of the source table — check the question and the answer",
   "kb.faq-edit-dialog.levels-prose": "Answer gives one level of a source sentence that lists several — check the question names the right audience",
   "kb.faq-edit-dialog.levels-single-row": "Answer gives one level — the question does not name that row of the source table",

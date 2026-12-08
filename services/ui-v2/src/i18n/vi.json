@@ -10111,6 +10111,10 @@
     "defaultMessage": "Đáp án chỉ có một mức trong câu nguồn nêu nhiều mức — kiểm tra câu hỏi đã nêu đúng đối tượng",
     "description": "#2789: ghi chú khi các mức viết thành câu văn"
   },
+  "kb.faq-edit-dialog.levels-section": {
+    "defaultMessage": "Mục văn bản nguồn có nhiều mức khác nhau — kiểm tra câu hỏi và đáp án đã nêu đúng, đủ đối tượng",
+    "description": "#2813: ghi chú khi mục nguồn có ≥2 con số cùng loại khác nhau mà luật bảng không đọc được dạng của nó"
+  },
   "kb.faq-edit-dialog.levels-single-row": {
     "defaultMessage": "Đáp án chỉ có một mức — câu hỏi chưa nêu dòng đó của bảng nguồn",
     "description": "#2789: FAQ (cũ/nhập/sửa tay) trích một dòng của bảng mức mà câu hỏi chưa nêu tên dòng"

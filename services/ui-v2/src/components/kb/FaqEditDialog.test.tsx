@@ -358,6 +358,7 @@ describe("Sửa FAQ — dấu hiệu 'đủ các mức' (#2789)", () => {
     ["single_row", /câu hỏi chưa nêu dòng đó/],
     ["partial", /chỉ có một phần các mức/],
     ["prose", /câu nguồn nêu nhiều mức/],
+    ["section_levels", /Mục văn bản nguồn có nhiều mức khác nhau/],
   ] as const)("answer_levels=%s ⇒ ghi chú riêng cho HR", async (state, text) => {
     vi.mocked(kbFaqApi.getFaq).mockResolvedValue({ ...FAQ, answer_levels: state });
     renderDialog();

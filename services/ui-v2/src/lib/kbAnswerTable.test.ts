@@ -31,13 +31,18 @@ describe("answerSegments — bảng nguyên văn trong đáp án (#2789)", () =>
 });
 
 describe("answerSegments — chỉ vẽ bảng khi chắc chắn (#2789 vòng 3)", () => {
-  it("hai bảng liền nhau: mỗi |---| mở một bảng mới với dòng trên làm tiêu đề", () => {
-    const text = ["| Đối tượng | Mức |", "|---|---|", "| CBQL | 5 |", "| CBNV | 2 |",
-      "| Hạng | Số ngày |", "|---|---|", "| Hạng 1 | 12 |", "| Hạng 2 | 14 |"].join("\n");
-    expect(answerSegments(text)).toEqual([
-      { kind: "table", header: ["Đối tượng", "Mức"], rows: [["CBQL", "5"], ["CBNV", "2"]] },
-      { kind: "table", header: ["Hạng", "Số ngày"], rows: [["Hạng 1", "12"], ["Hạng 2", "14"]] },
-    ]);
+  it("#2813: một dãy có |---| thứ hai (dòng tổng, hay hai bảng dính nhau) ⇒ giữ nguyên chữ", () => {
+    // Không phân biệt chắc chắn được "kẻ trước dòng tổng" với "bảng thứ hai dính liền":
+    // đoán sai sẽ đặt giá trị dưới tên cột sai ⇒ không vẽ bảng.
+    const totals = ["| Khoản | Số tiền |", "|---|---|", "| Tiền ăn | 3 triệu đồng |",
+      "| Tiền xe | 2 triệu đồng |", "|---|---|", "| Tổng cộng | 5 triệu đồng |"].join("\n");
+    expect(answerSegments(totals)).toEqual([{ kind: "text", text: totals }]);
+    const glued = ["| Đối tượng | Mức |", "|---|---|", "| CBQL | 5 |", "| CBNV | 2 |",
+      "| Hạng | Số ngày |", "|---|---|", "| Hạng 1 | 12 |"].join("\n");
+    expect(answerSegments(glued)).toEqual([{ kind: "text", text: glued }]);
+    // Dòng dữ liệu ngay trên |---| giữa dãy không bao giờ thành tiêu đề.
+    expect(answerSegments("| A | 1 |\n| B | 2 |\n|---|---|\n| C | 3 |")).toEqual([
+      { kind: "text", text: "| A | 1 |\n| B | 2 |\n|---|---|\n| C | 3 |" }]);
   });
 
   it("có \\| hoặc số ô lệch ⇒ giữ nguyên chữ, không vẽ bảng", () => {

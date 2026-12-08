@@ -132,7 +132,8 @@ def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
         # #2789: "đủ các mức theo bảng nguồn" / a note for HR — the publish path's own rule.
         "answer_levels": faq_levels.review_state(
             str(row.get("question") or ""),
-            [s for s in row.get("answer_spans") or [] if isinstance(s, str)], text),
+            [s for s in row.get("answer_spans") or [] if isinstance(s, str)], text,
+            generated=str(row.get("origin") or "") != "manual"),   # #2813 section floor
         "unhelpful_in_window": faq_lifecycle.unhelpful_in_window(
             conn, tenant_id, faq_id, window),
         "retract_threshold": threshold,

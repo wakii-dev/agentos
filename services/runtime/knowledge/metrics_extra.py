@@ -124,7 +124,8 @@ FAQ_REVISE_TOTAL = Counter(
 )
 #: #2789 — what the levels rule (``faq_levels.complete``) did to one generated proposal:
 #: ``expanded`` (one row ⇒ the whole block), ``kept`` (the question names the row),
-#: ``over_cap`` / ``prose`` / ``partial`` (a visible note, nothing changed).
+#: ``over_cap`` / ``prose`` / ``partial`` / ``section_levels`` (#2813) — a visible note,
+#: nothing changed.
 FAQ_LEVELS_TOTAL = Counter(
     "agentos_kb_faq_levels_total",
     "Generated FAQ proposals quoting one row of a levels block, by what the rule did",

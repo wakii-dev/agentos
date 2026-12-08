@@ -5834,7 +5834,7 @@ class KbFaqRevisionList(BaseModel):
 
 class AnswerLevels(Enum):
     """
-    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR.
+    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
     """
 
     full_block = 'full_block'
@@ -5842,6 +5842,7 @@ class AnswerLevels(Enum):
     over_cap = 'over_cap'
     prose = 'prose'
     partial = 'partial'
+    section_levels = 'section_levels'
     NoneType_None = None
 
 
@@ -9536,7 +9537,7 @@ class KbFaqDetail(KbFaq):
     """
     answer_levels: AnswerLevels | None = None
     """
-    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR.
+    #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
     """
     unhelpful_in_window: int
     retract_threshold: int
