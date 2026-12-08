@@ -176,7 +176,9 @@ def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch
                 ("failed", [], "failed"), result["id"]
             assert "SystemFaultHeld" in str(result["run"].get("error")), result["id"]
         elif result["run"]["status"] == "degraded":
-            assert sent == [], result["id"]
+            # #2783: a rerouted run ends degraded+reviewed having sent ONLY its
+            # sibling hand — every other degrade sends nothing at all.
+            assert sent in ([], ["s06h_reroute_handoff"]), result["id"]
         else:
             assert len(sent) == 1, (result["id"], sent)
 

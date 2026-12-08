@@ -290,7 +290,9 @@ def test_every_concluded_run_hands_off_exactly_once(tmp_path, monkeypatch):
         sent = [s for s in ("s04e_reroute_handoff", "s06f_reply_handoff", "s06g_handoff")
                 if steps.get(s) == "succeeded"]
         if res["run"]["status"] == "degraded":
-            assert sent == [], res["id"]
+            # #2783: a rerouted run ends degraded+reviewed having sent ONLY its
+            # sibling hand — every other degrade sends nothing at all.
+            assert sent in ([], ["s04e_reroute_handoff"]), res["id"]
         else:
             assert len(sent) == 1, (res["id"], sent)
 
@@ -519,7 +521,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.4.0" and wf["status"] == "published"
+    assert wf["version"] == "1.4.1" and wf["status"] == "published"  # 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
