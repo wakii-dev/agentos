@@ -194,7 +194,7 @@ def test_without_chat_decided_the_card_is_unchanged_and_editable(inputs):
     assert got[OLD] is True and got[CHAT] is False
     assert {s for s in CHAT_BRANCH if got[s] is not False} == set()
     names = [e["name"] if isinstance(e, dict) else e for e in _w1_02_steps()[OLD]["editable_inputs"]]
-    assert names == ["monitor", "pl"]
+    assert names == ["monitor", "pl", "epic"]  # #2807: AMS sửa được Epic use case gợi ý
 
 
 def test_s05h_is_s05_without_the_editable_fields_and_auto_approvable():

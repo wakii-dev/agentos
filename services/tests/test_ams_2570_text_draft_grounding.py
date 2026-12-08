@@ -29,7 +29,7 @@ TEXT_DRAFT_1_0_0_SHA = "3b31f907445ddeee74f66d5ca805c5991d6eb595584125173b7396b2
 #: step_fingerprint of the five W1-02 approval steps on origin/ci b2479b59: a change here makes
 #: every auto-approval policy of that step "stale".
 APPROVAL_FINGERPRINTS = {
-    "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
+    "s05_approval": "3f1cd690cae7e82f2074028c3b0d2be1228e17dda18aad64ba65f0a15a2e642e",
     "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
     "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
     "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
