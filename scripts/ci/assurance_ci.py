@@ -27,8 +27,8 @@ BOOTSTRAP_STAGE = "assurance-bootstrap"
 RUN_CONDITION = '$RUN_CI == "true"'
 # Workflow widenings: owner-approved, exact, tested (shape index = position in _WORKFLOW_GATES). 1 push to `ci` (a merged
 # MR) = post-merge pipeline (P8, #1570/#1572); 2 prod CD (D3): one local include + push to protected `main` = RUN_CI=true
-# while PROD_CD_ENABLED; 3 (#2671 R-3) merge request events TARGETING `ci` only (an MR into `main` creates no pipeline) +
-# GitLab's duplicate-pipeline rule, AFTER push-to-ci (`ci` is the source of the open release MR ci -> main).
+# while PROD_CD_ENABLED. (#2671 R-3's merge request shape was removed with `be-tests-mr`, owner 2026-12-08:
+# an MR creates no pipeline.)
 POST_MERGE_CONDITION = '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
 PROD_CD_INCLUDE = ".gitlab/ci/prod-cd.yml"
 PROD_CD_CONDITIONS = (
@@ -38,21 +38,16 @@ PROD_CD_CONDITIONS = (
     '$CI_COMMIT_REF_PROTECTED == "true"',
 )
 PROD_CD_CONDITION = " && ".join(PROD_CD_CONDITIONS)
-DUPLICATE_CONDITION = '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
-MR_CONDITION = '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"'
 _WORKFLOW_GATES = (
     ["rules:", f"- if: '{RUN_CONDITION}'", "- when: never"],
     ["rules:", f"- if: '{RUN_CONDITION}'", f"- if: '{POST_MERGE_CONDITION}'", "- when: never"],
     ["rules:", f"- if: '{PROD_CD_CONDITION}'", "variables:", 'RUN_CI: "true"',
      f"- if: '{RUN_CONDITION}'", f"- if: '{POST_MERGE_CONDITION}'", "- when: never"],
-    ["rules:", f"- if: '{PROD_CD_CONDITION}'", "variables:", 'RUN_CI: "true"', f"- if: '{POST_MERGE_CONDITION}'",
-     f"- if: '{DUPLICATE_CONDITION}'", "when: never", f"- if: '{RUN_CONDITION}'",
-     f"- if: '{MR_CONDITION}'", "- when: never"],
 )
 AUTO_DEPLOY_RULE = "- if: '$CI_PIPELINE_SOURCE == \"schedule\" && $AUTO_DEPLOY_EKS == \"true\" && $CI_COMMIT_BRANCH == \"ci\"'"  # noqa: E501
-_PM = f"- if: '{POST_MERGE_CONDITION}'"  # #2679: shapes 1-3 + the auto-deploy schedule rule directly after post-merge
+_PM = f"- if: '{POST_MERGE_CONDITION}'"  # #2679: shapes 1-2 + the auto-deploy schedule rule directly after post-merge
 _WORKFLOW_GATES += tuple(g[: g.index(_PM) + 1] + [AUTO_DEPLOY_RULE] + g[g.index(_PM) + 1:] for g in _WORKFLOW_GATES[1:])
-_SHAPE_OF_GATE = (0, 1, 2, 3, 1, 2, 3)  # gates 4-6 = shapes 1-3 with the auto-deploy rule
+_SHAPE_OF_GATE = (0, 1, 2, 1, 2)  # gates 3-4 = shapes 1-2 with the auto-deploy rule
 _PROD_RULE_ITEM = re.compile(r"- if: '([^']+)'")
 # Top-level keys that are pipeline configuration, not jobs.
 _RESERVED_SECTIONS = frozenset(
@@ -185,7 +180,7 @@ def _validate_global_variables(sections: dict[str, list[str]]) -> None:
 
 
 def _validate_workflow(sections: dict[str, list[str]]) -> int:
-    """Return the index of the exact workflow shape (0 opt-in only … 3 merge request events, see _WORKFLOW_GATES)."""
+    """Return the index of the exact workflow shape (0 opt-in only … 2 prod CD, see _WORKFLOW_GATES)."""
     body = sections.get("workflow")
     if body is None:
         raise CiRealizationError("workflow gate is missing")
@@ -194,7 +189,7 @@ def _validate_workflow(sections: dict[str, list[str]]) -> int:
     if meaningful not in _WORKFLOW_GATES:
         raise CiRealizationError(
             "workflow must remain an exact RUN_CI=true opt-in gate (plus at most the post-merge "
-            "push-to-ci exception, the prod CD rule, merge request events and the auto-deploy schedule)")
+            "push-to-ci exception, the prod CD rule and the auto-deploy schedule)")
     return _SHAPE_OF_GATE[_WORKFLOW_GATES.index(meaningful)]
 
 

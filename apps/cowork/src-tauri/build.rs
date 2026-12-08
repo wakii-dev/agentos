@@ -13,22 +13,22 @@
 //! fails when they drift. Which window may call which of them is decided by
 //! `capabilities/{main,approval}.json`, asserted by the same test.
 //!
-//! **2. The release channel** (spec cowork-windows R-4, ADR-0083). The channel is
-//! the client's trust anchor — which core, which realm, which update feed and
-//! which signing key it believes — so it is baked in here from
-//! `apps/cowork/release-channels/<channel>.json` and validated before a single
-//! line of the crate compiles. A release build without `COWORK_RELEASE_CHANNEL`,
-//! or a channel that still carries a placeholder, does not build at all. The
-//! values reach the crate as `$OUT_DIR/release_channel_gen.rs`, which
-//! `src/release_channel.rs` includes; only the `local` channel turns on
-//! `cfg(cowork_sandbox)` — the TLS/DNS exceptions and the env overrides exist in
-//! no other binary.
+//! **2. The release channel** (spec cowork-windows R-4, ADR-0083): the client's
+//! trust anchor (core, realm, feed, key), baked in from
+//! `apps/cowork/release-channels/<channel>.json` and validated before the crate
+//! compiles. A release build without `COWORK_RELEASE_CHANNEL`, or a channel with a
+//! placeholder, does not build. The values reach the crate as
+//! `$OUT_DIR/release_channel_gen.rs` (`src/release_channel.rs`); only `local` turns
+//! on `cfg(cowork_sandbox)` — the TLS/DNS exceptions exist in no other binary.
+//! Plus the App Center build code (`build_code.rs`, cowork-appcenter-distribution).
 use std::net::SocketAddrV4;
 use std::path::PathBuf;
 
 use base64::Engine as _;
 use serde_json::{Map, Value};
 
+#[path = "build_code.rs"]
+mod build_code;
 #[path = "build_extension.rs"]
 mod build_extension;
 
@@ -52,10 +52,12 @@ const KEYS: &[&str] = &[
     "extension_ids",
     "browser_order",
     "sandbox",
+    "product_name", // optional app name of the channel's builds; checked by scripts/cowork-product-name.sh
 ];
 
 fn main() {
     release_channel();
+    build_code::embed();
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "device_status",
@@ -119,7 +121,6 @@ fn main() {
             "site_grant_revoke",
             "update_status",
             "update_install",
-            "update_relaunch",
         ]));
     tauri_build::try_build(attributes).expect("tauri-build failed: see tauri.conf.json");
 }

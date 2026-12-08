@@ -215,7 +215,7 @@ def test_red_mutation_14_posted_dup_attachment_invariants():
     res_bare = _eval_w102_chain(hi_m, s02a_issue=_valid_issue(comments=[{"id": "c1", "body": bare_uc}]))
     assert res_bare["s05cz"]["posted_dup"] is False and res_bare["guards"]["s06ka_attach"] is True
 
-    full_copy = s03d_m["ticket_note"] + "\n\n" + bare_uc
+    full_copy = s03d_m["ticket_note"]  # #2774: the Jira comment is the ticket note alone
     res_3b = _eval_w102_chain(hi_m, s02a_issue=_valid_issue(comments=[{"id": "c1", "body": full_copy}]))
     assert res_3b["s05cz"]["posted_dup"] is True and res_3b["guards"]["s06ka_attach"] is False
     assert res_3b["guards"]["s08k_reply_handoff"] is True
@@ -229,5 +229,7 @@ def test_red_mutation_15_empty_ticket_note_reintroduces_generic_body_key_collisi
     hi_mut["ticket_note"] = ""
     bare_uc = "Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket."
     res_mut = _eval_w102_chain(hi_mut, s02a_issue=_valid_issue(comments=[{"id": "c1", "body": bare_uc}]))
-    with pytest.raises(AssertionError):
-        assert res_mut["s05cz"]["posted_dup"] is False and res_mut["guards"]["s06ka_attach"] is True
+    # #2774 (TADS-68366): the generic note is no longer appended, so an empty ticket note leaves an
+    # empty body (no body key) — it can no longer collide with a bare note comment.
+    assert res_mut["s04e"]["comment_body"] == "" and res_mut["s04e"]["body_key"] == ""
+    assert res_mut["s05cz"]["posted_dup"] is False

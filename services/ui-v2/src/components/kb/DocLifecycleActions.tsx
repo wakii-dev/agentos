@@ -34,6 +34,8 @@ const MSG = defineMessages({
   addFaq: { id: "kb.doc-lifecycle-actions.add-faq", defaultMessage: "Thêm FAQ", description: "Nút thao tác văn bản" },
   addFaqAria: { id: "kb.doc-lifecycle-actions.add-faq-aria", defaultMessage: "Thêm FAQ vào văn bản: {title}", description: "aria-label" },
   dates: { id: "kb.doc-lifecycle-actions.dates", defaultMessage: "Sửa ngày hiệu lực", description: "Nút thao tác văn bản" },
+  endDate: { id: "kb.doc-lifecycle-actions.end-date", defaultMessage: "Sửa ngày hết hiệu lực", description: "Nút: sửa ngày hết hiệu lực của văn bản bị thay thế" },
+  endDateAria: { id: "kb.doc-lifecycle-actions.end-date-aria", defaultMessage: "Sửa ngày hết hiệu lực: {title}", description: "aria-label" },
   datesAria: { id: "kb.doc-lifecycle-actions.dates-aria", defaultMessage: "Sửa ngày hiệu lực: {title}", description: "aria-label" },
   reupload: { id: "kb.doc-lifecycle-actions.reupload", defaultMessage: "Tải lại file", description: "Nút thao tác văn bản" },
   reuploadAria: { id: "kb.doc-lifecycle-actions.reupload-aria", defaultMessage: "Tải lại tệp: {title}", description: "aria-label" },
@@ -60,8 +62,26 @@ export function DocumentLifecycleActions({ doc, onChanged, onReadOcr, onAddFaq }
   const refresh = useDocLifecycleRefresh();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const status = doc.lifecycle_status;
-  if (!status || KB_DOCUMENT_TERMINAL_STATES.includes(status)) return null;
   const has = (a: KbDocumentAction) => (doc.allowed_actions ?? []).includes(a);
+  // Trạng thái cuối không có lối ra; riêng "Bị thay thế" còn sửa ngày hết hiệu lực khi
+  // server trao `dates` (#2778) — và chỉ nút đó.
+  const terminal = !!status && KB_DOCUMENT_TERMINAL_STATES.includes(status);
+  if (!status || (terminal && !(status === "superseded" && has("dates")))) return null;
+  if (terminal) {
+    return (
+      <div className="flex flex-wrap items-start gap-1" data-testid={`doc-lifecycle-actions-${doc.id}`}>
+        <Button variant="ghost" className={BTN} onClick={() => setDialog("dates")}
+          aria-label={t(MSG.endDateAria, { title: doc.title })}>
+          <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+          {t(MSG.endDate)}
+        </Button>
+        {dialog === "dates" && (
+          <DocDatesDialog doc={doc} onClose={() => setDialog(null)}
+            onChanged={() => { refresh(); onChanged?.(); }} />
+        )}
+      </div>
+    );
+  }
 
   const changed = () => {
     refresh();

@@ -457,7 +457,9 @@ def test_two_failed_retries_quarantine_exactly_what_the_old_path_did(pg_conn, mo
     assert report.published_faq_ids == [] and len(report.rejected_faq_ids) == 1
     assert model.count(REVISE_TOOL) == 2 and revise_metric("exhausted") == before + 1
     row = faq_store.get_faq(pg_conn, TENANT, report.rejected_faq_ids[0])
-    assert row["status"] == "rejected"
+    # #2769: under a chain the refused proposal waits for HR as "Đề xuất huỷ", not "Huỷ".
+    assert (row["status"], row["needs_review"]) == ("candidate", True)
+    assert row["needs_review_reason"] == gate.REASON_ANSWER_NOT_VERBATIM
     assert row["reject_reason"].startswith(gate.REASON_ANSWER_NOT_VERBATIM)
     assert PARAPHRASED in row["reject_reason"], "the ORIGINAL span is what was refused"
     assert row["answer"] == PARAPHRASED and "Cũng không có" not in str(row["answer"])

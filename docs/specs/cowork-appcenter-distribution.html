@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork App Center Distribution</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RAI Cowork — phân phối và tự cập nhật chỉ qua App Center</h1>
+  <div class="sub">Spec slug <code>cowork-appcenter-distribution</code> · Owner B (Builder) · Born 2026-12-05 · Milestone <code>cowork-appcenter-distribution</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-05</td><td>Bản nháp đầu, viết từ yêu cầu của B: "nguồn app lên App Center hết, AgentOS không lưu và quản lý version nữa", "auto update cũng tích hợp API của App Center". <span class="gate">CHỜ <code>approve spec cowork-appcenter-distribution</code></span></td></tr>
+      <tr><td>2026-12-07</td><td>Cập nhật theo các lần kiểm thật ngày 07/12: App Center không đòi JWT; ngữ nghĩa <code>isLatest</code>/<code>isShowPopup</code> lấy từ package <code>app_service</code> của team mobile; EKS tới được mạng App Center nhưng thiếu DNS; quyết định của B: đường mạng EKS → App Center bổ sung sau, không chặn code (OQ-1). Thêm Android vào R-4/R-7. Đóng OQ-2, OQ-4. <span class="gate">CHỜ <code>approve spec cowork-appcenter-distribution</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hôm nay có hai đường phân phối song song.</b></p>
+    <ul>
+      <li><b>Feed S3 của AgentOS.</b> Jenkins ký bản cập nhật bằng khoá minisign rồi ghi <code>latest.json</code> lên bucket (<code>scripts/cowork/feed-upload.sh</code>, <code>scripts/ci/cowork-publish.sh</code>). Service <code>cowork-updates</code> (nginx, chart <code>infra/helm/agentos-cowork-updates/</code> và <code>infra/k8s/local/cowork-updates.yaml</code>) phục vụ feed ở <code>/cowork/updates/&lt;target&gt;/latest.json</code>.
+        <ul>
+          <li>Thẻ "Tải RAI Cowork" ở Portal đọc feed này (<code>services/ui-v2/src/lib/coworkDownload.ts</code>).</li>
+          <li>Tauri updater trong app cũng đọc feed này (<code>apps/cowork/src-tauri/src/updater.rs</code>).</li>
+          <li>Windows chỉ đi đường này.</li>
+        </ul>
+      </li>
+      <li><b>App Center của công ty.</b> Job macOS ci/prod và hai job iOS đã đăng bản lên App Center bằng <code>scripts/ci/cowork-appcenter.sh</code> (bốn bước, #2742). Đây là nơi người dùng thật đang lấy bản iOS 1.0.2 và macOS.</li>
+    </ul>
+    <p><b>Hai nguồn sự thật cho cùng một câu hỏi "bản mới nhất là gì"</b> gây ra ba hệ quả:</p>
+    <ul>
+      <li>Trùng việc: hai bộ credential, khoá updater xoay vòng (R-14/R-17 của <code>cowork-release-pipeline</code>), bucket, chart và route công khai.</li>
+      <li>Lệch phiên bản: bản trên feed và bản trên App Center có thể khác nhau.</li>
+      <li>Một hạ tầng AgentOS phải giữ chỉ để phát file, trong khi App Center đã làm việc đó cho mọi app mobile của công ty.</li>
+    </ul>
+    <p><b>Quyết định của B (2026-12-05):</b> App Center là nguồn DUY NHẤT cho mọi nền tảng (macOS, Windows, iOS). AgentOS không lưu file cài và không giữ danh sách phiên bản. Portal và app lấy "bản mới nhất + link tải" từ API App Center.</p>
+    <p><b>Sự thật đã kiểm (2026-12-04/05):</b></p>
+    <ul>
+      <li><b>API đọc của App Center</b> (swagger trên host uat, không cần auth):
+        <ul>
+          <li><code>GET /api/v1/version/latest?AppId&amp;OsId[&amp;VersionName&amp;VersionCode]</code> trả <code>{id, isLatest, isForce, isShowPopup, isShowHeader, versionName, versionCode, releaseNotes}</code>.</li>
+          <li><code>GET /api/v1/link/dowload/{id}</code> trả <code>{url}</code>: link ký sẵn trên <code>download.frt.vn</code>. Với iOS, link là manifest <code>itms-services://</code>.</li>
+        </ul>
+      </li>
+      <li><b>Mạng.</b>
+        <ul>
+          <li>Pod api trên EKS dev <b>không phân giải được</b> <code>app-center-be.lc.frt.local</code>, <code>uat-app-center-be.lc.frt.local</code> lẫn <code>download.frt.vn</code>.</li>
+          <li><code>download.frt.vn</code> công khai qua Cloudflare.</li>
+          <li><code>app.frt.vn</code> (web App Center) đòi đăng nhập công ty.</li>
+        </ul>
+        Đây là chặn cứng số 1 (OQ-1).</li>
+      <li><b>Không có job Windows nào lên App Center:</b> <code>cowork-appcenter.sh</code> chỉ nhận <code>COWORK_APPCENTER_ARTIFACT=macos|ios</code>, và job Windows không có target <code>appcenter</code>.</li>
+      <li><b>Zip macOS vẫn dính updater:</b> <code>cowork-macos-build.sh:171-178</code> lấy version từ tên <code>*.app.tar.gz</code> (artifact updater), và <code>cowork-release.sh --build-only</code> sinh khoá updater dùng một lần chỉ để <code>tauri build</code> chịu chạy.</li>
+    </ul>
+    <p><b>Sự thật đã kiểm thêm (2026-12-07):</b></p>
+    <ul>
+      <li><b>Không có JWT ở App Center.</b> Swagger không khai báo <code>securitySchemes</code> hay <code>security</code>. Gọi thật không kèm token trên host uat: <code>version/latest</code>, <code>version</code>, <code>os</code>, <code>link/dowload/{id}</code> đều 200. Các job Jenkins cũng đăng version trên host prod không cần token. Bearer chỉ bị đòi ở lớp gateway công khai (<code>ci-gateway.frt.vn</code>, <code>apilb.frt.vn</code>: 400 "Authorization with Bearer Token is required").</li>
+      <li><b>Cách app mobile kiểm bản mới</b> (package <code>app_service</code> của team mobile, dùng ở <code>rsa-vaccine-mobile</code>): <code>GET /api/v1/version/latest?VersionName&amp;VersionCode&amp;AppId&amp;OsId</code> qua gateway với token SSO của người dùng; popup chỉ hiện khi <code>isLatest == false</code> và <code>isShowPopup == true</code>; <code>isForce</code> bỏ nút "Để sau"; link tải lấy từ <code>GET /api/v1/link/dowload/{id}</code>, trường trả về là <code>url</code> (iOS: <code>itms-services://…</code>).</li>
+      <li><b>Mạng từ EKS.</b> Pod api không phân giải được <code>*.lc.frt.local</code>. Gọi bằng IP của host uat kèm header <code>Host</code> thì <code>/api/v1/os</code> trả 200, nên route mạng có; host prod <code>app-center-be</code> nằm sau địa chỉ khác (cùng IP đó trả 404) và chưa có đường. Không ghi IP vào repo (P7).</li>
+      <li><b>Đuôi file App Center cấp.</b> <code>distribute/link</code> chỉ cho iOS đuôi <code>.ipa</code>; Android, MacOS, Windows đều nhận <code>.apk</code> (kiểm Windows trên uat, MacOS trên prod). Upload thẳng qua <code>POST /api/v1/version</code> (multipart <code>File</code>) đăng được bản macOS (build #28); tên file lưu chưa kiểm.</li>
+    </ul>
+    <p><b>Harness component (G0):</b> Tool (cổng HTTP ra ngoài <code>http_gateway</code>), Governance (bắt buộc cập nhật theo cờ của App Center) và Observability (metric cho mỗi lần gọi App Center). Thay đổi này không chạm LLM.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr id="R-1"><td>R-1</td><td>Job Windows đăng installer đã ký Authenticode lên App Center (OsId Windows), như job macOS.</td><td>
+        <ul>
+          <li><code>cowork-appcenter.sh</code> nhận <code>COWORK_APPCENTER_ARTIFACT=windows</code> (<code>rai-cowork-&lt;v&gt;-x64-setup.exe</code>).</li>
+          <li><code>cowork-release-ci-windows.Jenkinsfile</code> có stage App Center.</li>
+          <li>Chỉ installer có chữ ký hợp lệ mới được đăng.</li>
+          <li>Test script và test Jenkinsfile xanh.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-2"><td>R-2</td><td>Mọi job desktop chỉ còn target App Center.</td><td>
+        <ul>
+          <li>Ba Jenkinsfile desktop không còn <code>s3-feed</code>, bridge/rollback feed hay credential <code>cowork-s3-release-*</code> / <code>cowork-updater-key-*</code>.</li>
+          <li>Test Jenkinsfile khẳng định điều này.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-3"><td>R-3</td><td>Bản build không còn artifact updater.</td><td>
+        <ul>
+          <li><code>createUpdaterArtifacts</code> tắt trên mọi nền tảng.</li>
+          <li>Không còn khoá updater dùng một lần.</li>
+          <li>Zip macOS lấy version từ <code>tauri.conf.json</code>.</li>
+          <li>Không còn plugin <code>tauri-plugin-updater</code> và không cài minisign.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-4"><td>R-4</td><td>Core API có một nguồn đọc "bản mới nhất" lấy từ App Center, theo AppId của môi trường AgentOS và nền tảng client.</td><td>
+        <ul>
+          <li><code>GET /cowork/releases/latest?platform=macos|windows|ios|android[&amp;current_version=&amp;current_code=]</code> trả <code>{platform, version_id, version, version_code, release_notes, is_force, show_popup, update_available}</code>.</li>
+          <li>Đòi quyền <code>devices.link</code>.</li>
+          <li>Gọi qua <code>http_gateway</code> (timeout, retry có jitter, metric).</li>
+          <li>Thiếu cấu hình ⇒ 503 <code>cowork_release_not_configured</code>.</li>
+          <li>App Center không tới được hoặc trả sai shape ⇒ 503 <code>cowork_release_source_failed</code>. Không bao giờ trả số cũ một cách âm thầm.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-5"><td>R-5</td><td>Link tải được lấy lúc người dùng bấm, không cache, có kiểm tra host.</td><td>
+        <ul>
+          <li><code>GET /cowork/releases/{version_id}/download-link?platform=…</code> trả <code>{url}</code>.</li>
+          <li>Chỉ chấp nhận <code>https</code> tới host trong allowlist cấu hình. Riêng iOS là <code>itms-services://</code> có tham số <code>url=https://&lt;host trong allowlist&gt;</code>.</li>
+          <li>Host lạ ⇒ 503 <code>cowork_release_link_rejected</code>.</li>
+          <li>Link không vào log hay metric label.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-6"><td>R-6</td><td>Thẻ "Tải RAI Cowork" ở Portal đọc từ R-4/R-5 qua BFF.</td><td>
+        <ul>
+          <li>Typed client trong <code>lib/</code> gọi <code>/bff/api/cowork/releases/…</code>.</li>
+          <li>Thẻ hiện version, ghi chú phát hành và nút tải theo nền tảng (macOS, Windows, iPhone/iPad).</li>
+          <li>Bỏ đoạn kiểm SHA-256 vì tính toàn vẹn nay dựa trên chữ ký hệ điều hành.</li>
+          <li>Có trạng thái loading, empty và error.</li>
+          <li>Bỏ scope <code>"origin"</code> của <code>http.ts</code>.</li>
+          <li>Có i18n VN/EN và cập nhật hai user guide.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-7"><td>R-7</td><td>App Cowork (desktop, iOS và Android) tự kiểm bản mới qua R-4 và mở link qua R-5.</td><td>
+        <ul>
+          <li>Module Rust mới thay <code>updater.rs</code>, kiểm mỗi 15 phút và lúc mở app.</li>
+          <li>Gửi version và build code nhúng lúc build.</li>
+          <li><code>update_available</code> ⇒ banner "Có bản mới". <code>is_force</code> ⇒ lớp chặn không tắt được, chỉ có nút "Cập nhật".</li>
+          <li>Bấm "Cập nhật" ⇒ host lấy link R-5 và mở bằng trình duyệt hoặc hệ điều hành. Webview không bao giờ nhận link tuỳ ý.</li>
+          <li>Không cài ngầm.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-8"><td>R-8</td><td>Gỡ hạ tầng feed của AgentOS.</td><td>
+        <ul>
+          <li>Xoá chart <code>agentos-cowork-updates</code>, <code>infra/k8s/local/cowork-updates.yaml</code>, bước 10b của <code>install-all.sh</code>, backend <code>coworkUpdates</code> của <code>agentos-public-route</code>, phần nối trong <code>helm-args.sh</code>/<code>prod-cd.yml</code>, <code>feed-upload.sh</code>, <code>cowork-publish.sh</code> và các test tương ứng.</li>
+          <li><code>kubectl --context eks-agentos-dev get deploy,svc,ingress -n agentos | grep cowork-updates</code> rỗng sau deploy.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+      <tr id="R-9"><td>R-9</td><td>Đường chuyển tiếp cho máy đang chạy bản có Tauri updater (≤ 1.0.2).</td><td>Bản đầu tiên có R-7 được phát một lần cuối qua feed ci (và prod nếu OQ-5 nói có người dùng). Chỉ sau đó R-8 mới gỡ feed. Ghi rõ version cầu nối trong §Tasks.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr id="R-10"><td>R-10</td><td>Tài liệu và luật đồng bộ.</td><td>
+        <ul>
+          <li><code>CLAUDE.md</code> và <code>.kiro/steering/rules.md</code> (P2.4, P7, P8.1) cập nhật.</li>
+          <li><code>docs/devops-deployment/cowork-release-pipeline.md</code> cập nhật; <code>cowork-updates-runbook.md</code> xoá.</li>
+          <li>Các requirement cũ (§Design 6) được đánh dấu "thay bởi <code>cowork-appcenter-distribution</code>" trong changelog spec gốc.</li>
+        </ul>
+      </td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Kiến trúc sau thay đổi</h3>
+    <div class="diagram">
+      <div class="flabel">Phát hành (Jenkins, Mac Studio)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Job macOS ci / prod</span><span class="d">.zip .app đã notarize</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Job Windows ci</span><span class="d">-setup.exe Authenticode (MỚI lên App Center)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Job iOS ci / prod</span><span class="d">.ipa Enterprise</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">cowork-appcenter.sh</span><span class="d">link → PUT → version → status</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">App Center</span><span class="d">nguồn duy nhất: file + version + cờ force</span></div>
+      </div>
+      <div class="flabel">Đọc (Portal và app)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Portal: thẻ Tải</span><span class="d">/bff/api/cowork/releases/…</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">BFF</span><span class="d">proxy /api/* có session</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Core API</span><span class="d">routes_cowork_releases.py → http_gateway</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">App Center API</span><span class="d">version/latest · link/dowload</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">download.frt.vn</span><span class="d">link ký sẵn, người dùng tải trực tiếp</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">App Cowork: app_update.rs</span><span class="d">bearer của người dùng, 15 phút / lúc mở</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Core API</span><span class="d">cùng hai endpoint</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Banner / lớp chặn force</span><span class="d">"Cập nhật" ⇒ host mở link</span></div>
+      </div>
+      <div class="flabel">Gỡ bỏ</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">Feed S3 + cowork-updates</span><span class="d">chart, nginx, route công khai</span></div>
+        <div class="fnode bad"><span class="t">Tauri updater + minisign</span><span class="d">plugin, khoá, artifact .tar.gz/.sig</span></div>
+        <div class="fnode bad"><span class="t">feed-upload / cowork-publish</span><span class="d">+ credential S3, khoá updater</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span><span class="l-err">Gỡ</span></div>
+    </div>
+
+    <h3>2. Vì sao đi qua core API, không gọi App Center trực tiếp</h3>
+    <ul>
+      <li>API App Center chỉ nằm trên host nội bộ <code>*.lc.frt.local</code> (http, không auth). Máy người dùng ngoài mạng công ty và trình duyệt Portal không tới được, mà mở ra internet thì lộ API không auth.</li>
+      <li>Một chỗ giữ cấu hình AppId/OsId theo môi trường. App không phải nhúng AppId, nên bản ci, uat và prod cùng một mã.</li>
+      <li>Có metric, timeout và kiểm host link (R-5) ở một chỗ duy nhất (G4.1.3, G5).</li>
+      <li>BFF không chứa logic nghiệp vụ (ADR-0068 §5), nên logic nằm ở core. Portal đi qua proxy <code>/bff/api/*</code> như mọi route khác.</li>
+    </ul>
+
+    <h3>3. Hợp đồng API (mới)</h3>
+<pre>GET /cowork/releases/latest?platform=macos|windows|ios&amp;current_version=1.0.2&amp;current_code=8
+  auth: require_permission(DEVICES_LINK)
+  200 {"platform":"macos","version_id":"3a25…","version":"1.0.3","version_code":9,
+       "release_notes":"…","is_force":false,"show_popup":false,"update_available":true}
+  200 {"platform":"windows","version_id":null,…,"update_available":false}  # App Center chưa có bản nào
+  400 cowork_release_bad_platform · 503 cowork_release_not_configured · 503 cowork_release_source_failed
+
+GET /cowork/releases/{version_id}/download-link?platform=macos
+  auth: require_permission(DEVICES_LINK)
+  200 {"url":"https://download.frt.vn/…"}           # iOS: "itms-services://?action=download-manifest&amp;url=https://…"
+  409 cowork_release_version_not_latest              # version_id không phải bản mới nhất của AppId/OsId này (AD-6)
+  503 cowork_release_link_rejected                   # host ngoài allowlist / scheme lạ
+  Cache-Control: no-store</pre>
+    <p><b><code>update_available</code></b> tính ở core, deterministic:</p>
+    <ul>
+      <li>Có <code>current_code</code> ⇒ so <code>version_code &gt; current_code</code>.</li>
+      <li>Không có (bản build local) ⇒ so semver <code>version &gt; current_version</code>.</li>
+      <li>Không có cả hai ⇒ <code>false</code>.</li>
+    </ul>
+    <p>So version code là nguồn quyết định <code>update_available</code>. <code>isLatest</code> / <code>isShowPopup</code> của App Center chỉ quyết định có hiện popup hay không, cùng quy tắc với app mobile (popup khi <code>!isLatest &amp;&amp; isShowPopup</code>).</p>
+    <p><b>Cache.</b> Metadata <code>latest</code> cache trong tiến trình 60 giây theo (AppId, OsId) để chặn bão 15 phút từ nhiều máy. Link (R-5) không bao giờ cache.</p>
+
+    <h3>4. Cấu hình (mới, <code>services/api/config_integrations.py</code>)</h3>
+    <table>
+      <tr><th>Env</th><th>Ý nghĩa</th><th>dev EKS (ci)</th></tr>
+      <tr><td><code>AGENTOS_COWORK_APPCENTER_URL</code></td><td>Base URL API App Center</td><td>chờ OQ-1 (đặt trong <code>values-dev-eks.yaml</code> / <code>env.ci</code>, không commit host nội bộ ngoài ngoại lệ P7)</td></tr>
+      <tr><td><code>AGENTOS_COWORK_APPCENTER_APP_ID</code></td><td>AppId của môi trường AgentOS này</td><td>ci <code>3a2519c9-0ff2-5a27-3e5d-5dcce22dd304</code>, prod <code>3a2519c8-1eee-63f2-8889-cfd0dbfcae89</code></td></tr>
+      <tr><td><code>AGENTOS_COWORK_APPCENTER_OS_IDS</code></td><td>JSON <code>{"macos":…, "windows":…, "ios":…}</code></td><td>macOS <code>3a2519ba-…</code> (OQ-4), Windows <code>3a0c6032-11d0-91ac-5649-a15ea6c61b05</code>, iOS <code>3a0c36d0-c221-de12-22eb-f72fd2a35742</code></td></tr>
+      <tr><td><code>AGENTOS_COWORK_DOWNLOAD_HOSTS</code></td><td>Allowlist host link tải (R-5)</td><td><code>download.frt.vn</code> (OQ-6: <code>uat-download.frt.vn</code>?)</td></tr>
+    </table>
+    <ul>
+      <li>Thiếu <code>URL</code> hoặc <code>APP_ID</code> ⇒ endpoint trả 503 (fail-loud, không crash API, vì đây là tính năng phụ).</li>
+      <li>JSON OsId hỏng ⇒ raise lúc đọc cấu hình.</li>
+      <li>Chart <code>values.yaml</code> không ship default nào.</li>
+      <li>Host App Center được thêm vào <code>trusted_hosts</code> của <code>HttpFetchPolicy</code>, vì API là http trên dải nội bộ. Mẫu theo: <code>services/api/_kb_upload.py:355-364</code>.</li>
+      <li>Egress: thêm rule vào <code>networkPolicy.extraEgress</code>.</li>
+    </ul>
+
+    <h3>5. App Cowork</h3>
+    <ul>
+      <li><b>Module mới <code>src-tauri/src/app_update.rs</code></b> thay <code>updater.rs</code>.
+        <ul>
+          <li>Giữ nguyên hợp đồng IPC đã có để front-end đổi ít nhất: <code>update_status</code>, sự kiện <code>cowork://update</code>, và <code>update_install</code> đổi nghĩa thành "mở link tải". Bỏ <code>update_relaunch</code>.</li>
+          <li>Các stage: <code>idle | checking | available | required | error</code>.</li>
+          <li>Gọi core bằng HTTP client của <code>http.rs</code> (host policy giữ nguyên) với bearer từ <code>auth.rs</code>. Chưa đăng nhập ⇒ <code>idle</code>, không lỗi.</li>
+        </ul>
+      </li>
+      <li><b>Build code.</b> <code>build.rs</code> nhúng <code>COWORK_BUILD_CODE</code>, là <code>BUILD_NUMBER</code> của Jenkins, chính là VersionCode đã đăng lên App Center. Bản build local không có ⇒ <code>None</code>, khi đó core so theo semver.</li>
+      <li><b>Mở link.</b> Host gọi R-5 rồi mở bằng <code>tauri-plugin-opener</code> 2.7.2 (đã có trong <code>Cargo.toml</code>).
+        <ul>
+          <li>Host kiểm lại scheme: https, hoặc <code>itms-services</code> trên iOS.</li>
+          <li>Webview vẫn không có quyền opener, cùng nguyên tắc như <code>ipc_links.rs::portal_open</code>.</li>
+        </ul>
+      </li>
+      <li><b>Front-end.</b>
+        <ul>
+          <li><code>ipcUpdate.ts</code>, <code>update.ts</code> và <code>UpdateBanner.tsx</code> được sửa, không xoá.</li>
+          <li>Stage <code>required</code> hiện lớp chặn có <code>role="alertdialog"</code> và focus trap.</li>
+          <li><code>CoworkApp.tsx</code> render banner trên cả iOS (hiện chỉ desktop).</li>
+        </ul>
+      </li>
+      <li><b>Kênh.</b> <code>release-channels/*.json</code> bỏ <code>updater_endpoint</code>, <code>updater_pubkey</code> và <code>updater_pending</code>. <code>build.rs</code> bỏ các kiểm tra tương ứng.</li>
+    </ul>
+
+    <h3>6. Requirement cũ bị thay</h3>
+    <table>
+      <tr><th>Spec</th><th>Requirement</th><th>Trạng thái mới</th></tr>
+      <tr><td><code>cowork-release-pipeline</code></td><td>R-3, R-4, R-5, R-9, R-10, R-12, R-13 (phần feed), R-14, R-17, R-18</td><td>Thay bởi R-2, R-3, R-7 và R-8 ở đây</td></tr>
+      <tr><td><code>cowork-windows</code></td><td>R-4, R-5, R-13, R-14</td><td>Thay bởi R-1, R-6 và R-7</td></tr>
+      <tr><td><code>cowork-app-builds</code></td><td>R-6, R-8</td><td>Thay bởi R-1 và R-2</td></tr>
+    </table>
+
+    <h3>7. Đánh đổi (B cần biết)</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Hôm nay</th><th>Sau thay đổi</th><th>Căn cứ</th></tr>
+      <tr><td>Cập nhật trong app</td><td>Tải và cài ngầm, bấm "Khởi động lại"</td><td>Mở link App Center, người dùng tự cài (macOS: giải nén zip; Windows: chạy setup; iOS: cài qua manifest)</td><td>Yêu cầu B: dùng API App Center. App Center không có định dạng updater của Tauri.</td></tr>
+      <tr><td>Toàn vẹn file</td><td>Chữ ký minisign + SHA-256 hiện ở Portal</td><td>Chữ ký hệ điều hành: Apple notarization, Authenticode, Enterprise signing</td><td>Gatekeeper và SmartScreen kiểm khi mở file; link ký sẵn qua https.</td></tr>
+      <tr><td>Bắt buộc cập nhật</td><td>Không có</td><td>Cờ <code>isForce</code> trên App Center ⇒ lớp chặn</td><td>Mới, đã có sẵn trong API App Center.</td></tr>
+      <tr><td>Định dạng macOS</td><td>.dmg trên feed</td><td>.zip của .app đã notarize</td><td>Đang dùng từ B 2026-11-23 (OQ-7)</td></tr>
+    </table>
+
+    <h3>8. Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version</th><th>Latest</th><th>Status</th></tr>
+      <tr><td><code>tauri-plugin-opener</code></td><td>2.7.2 (đã pin)</td><td>sẽ kiểm bằng <code>cargo search</code> trước khi code</td><td class="muted">unverified ở bước spec</td></tr>
+      <tr><td><code>tauri-plugin-updater</code></td><td>2.14.0</td><td>—</td><td>Gỡ bỏ</td></tr>
+      <tr><td><code>httpx</code> (qua <code>http_gateway</code>)</td><td>theo lockfile hiện có</td><td>—</td><td>Không thêm phụ thuộc mới</td></tr>
+      <tr><td>App Center ABP API</td><td>v1/v2 (swagger uat)</td><td>—</td><td>Đã gọi thật 2026-12-04/05</td></tr>
+    </table>
+    <p class="muted">Không thêm thư viện mới. Semver so bằng hàm thuần nhỏ trong core (chỉ dạng <code>MAJOR.MINOR.PATCH</code>, giống version gate của <code>cowork-release.sh</code>).</p>
+
+    <h3>9. IA</h3>
+    <p>Không có mục nav mới. Thẻ vẫn nằm ở trang Thiết bị (<code>pages/Devices.tsx</code>, capability <code>devices.link</code>, mọi vai trò đã đăng nhập đều thấy).</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1 (2026-12-07): giữ artifact updater tới MR2.</b> Bản cầu nối T-6 phải phát qua feed ci, mà feed cần <code>.app.tar.gz</code> + <code>.sig</code> ký bằng khoá kênh. Vì vậy MR1 giữ <code>createUpdaterArtifacts</code>, khoá dùng một lần của <code>cowork-release.sh</code> và các trường <code>updater_*</code> trong <code>release-channels/*.json</code>; phần R-3 đó và việc bỏ trường kênh chuyển sang T-7 (MR2). MR1 chỉ gỡ plugin <code>tauri-plugin-updater</code> khỏi app (T-3).</li>
+      <li><b>AD-2 (2026-12-07): R-1 phần lớn đã xong ở #2462.</b> <code>cowork-appcenter.sh</code> đã nhận <code>windows</code>, job Windows ci/prod đã có App Center (MR của #2462). T-4 chỉ còn kiểm lại bằng test; phần zip macOS lấy version từ <code>tauri.conf.json</code> đi cùng T-7.</li>
+      <li><b>AD-4 (2026-12-07, T-1):</b> cấu hình App Center đặt ở module riêng <code>services/api/cowork_appcenter_config.py</code> (khớp allowlist <code>*config.py</code>) và router mount ở <code>_app_bootstrap.py</code>, vì <code>app.py</code> (500) và <code>config_integrations.py</code> (499) đã chạm trần dòng, còn <code>config_infra.py</code> phải giữ ≤ 400 dòng cho package 4A (<code>test_config_owner_split_4p</code>, bắt ở be-tests-mr pipeline 70481). Cache <code>latest</code> theo (AppId, OsId, version gửi, code gửi), vì App Center tính <code>isLatest</code> theo version client gửi. Thêm <code>400 cowork_release_bad_version_id</code> khi <code>version_id</code> không phải UUID (kiểm trước khi gọi ra).</li>
+      <li><b>AD-5 (2026-12-07, T-3):</b> app kiểm lại trong vòng một phút sau khi đăng nhập nếu lần trước chưa có phiên. Build code đọc <code>COWORK_BUILD_CODE</code> → <code>TAURI_COWORK_BUILD_CODE</code> → <code>BUILD_NUMBER</code>; job iOS/Android export <code>TAURI_COWORK_BUILD_CODE</code>. <code>cowork-release.sh</code> bỏ kiểm "tauri-plugin-updater trong Cargo.toml" (các kiểm feed khác giữ theo AD-1).</li>
+      <li><b>AD-7 (2026-12-08):</b> lỗi nguồn App Center và link bị chặn trả <b>503</b> thay vì 502. Trên <code>ci-agentos.frt.vn</code>, lớp proxy phía trước thay thân phản hồi 502 bằng trang HTML lỗi của nó, nên Portal và app mất mã lỗi; 503 đi qua nguyên vẹn (đã thấy với <code>cowork_release_not_configured</code>).</li>
+      <li><b>AD-3 (2026-12-07): thêm Android.</b> Cấu hình OsId và endpoint nhận <code>platform=android</code> (OsId <code>3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6</code>), vì job Android đã đăng App Center (#2748).</li>
+      <li><b>AD-6 (2026-12-07, review Pass 3): link chỉ cho bản mới nhất.</b> <code>link/dowload/{id}</code> của App Center chỉ nhận id, không auth, không gắn AppId, nên route R-5 phải kiểm <code>version_id</code> đúng là bản mới nhất của AppId/OsId môi trường này (đọc <code>version/latest</code>, cache 60 giây) trước khi gọi; lệch hoặc chưa có bản ⇒ <b>409 <code>cowork_release_version_not_latest</code></b>. Không kiểm thì mọi người có <code>devices.link</code> lấy được link ký sẵn của bản bất kỳ app nào trên App Center qua core. Portal gặp 409 thì đọc lại bản mới nhất; app Cowork kiểm lại ngay để banner/lớp chặn nêu bản mới. iOS: core kiểm cùng hình dạng <code>itms-services</code> như host (không host, không path, không fragment, đúng <code>action</code> + <code>url</code>).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Core API: <code>routes_cowork_releases.py</code>, client App Center (<code>_cowork_appcenter.py</code>), config, metric, test pytest (stub HTTP, mọi mã lỗi, kiểm host link, so version)</td><td>M</td><td>—</td><td>🔄 Code + 79 ca test (33 hàm) viết xong (stage-1-api handoff); ruff, guardrails, secret scan sạch. Chưa chạy được pytest trên EKS: <code>scripts/test-eks.sh</code> dừng ở ECR <code>GetAuthorizationToken</code> AccessDenied (2026-12-07). Router gắn ở <code>_app_bootstrap.py</code>, config ở <code>cowork_appcenter_config.py</code> (AD-4). Review Pass 3 thêm 409 <code>cowork_release_version_not_latest</code> (AD-6) + test; pytest vẫn chờ <code>be-tests-mr</code>.</td></tr>
+      <tr><td>T-2</td><td>Portal: typed client, thẻ mới (3 nền tảng), bỏ scope <code>origin</code>, i18n, vitest, hai user guide</td><td>M</td><td>T-1 (hợp đồng)</td><td>🔄 Code xong (stage-2-portal handoff): <code>lib/coworkReleasesApi.ts</code> + thẻ 3 nền tảng (<code>CoworkDownloadCard.tsx</code>, <code>CoworkReleaseRow.tsx</code>), link lấy lúc bấm, bỏ khối SHA-256 và scope <code>origin</code>, i18n VN/EN, hai user guide; <code>check:fe</code> xanh, vitest 3537/3538 (1 đỏ có sẵn: <code>SearchBox.test.tsx</code> vì <code>kb/AudienceRow.tsx</code>, không thuộc diff) (2026-12-07). Chờ T-9 (dữ liệu thật, OQ-1).</td></tr>
+      <tr><td>T-3</td><td>Cowork: <code>app_update.rs</code>, build code, gỡ plugin updater, kênh, IPC/capabilities, banner + lớp chặn force, test Rust + vitest</td><td>M</td><td>T-1 (hợp đồng)</td><td>🔄 Code xong (stage-1-cowork handoff): <code>app_update.rs</code> + <code>app_update_wire.rs</code>, <code>build_code.rs</code>, plugin updater gỡ khỏi app; fmt + clippy + <code>cargo test --lib</code> xanh ở kênh local (543) và ci (537), vitest 474 xanh, <code>cargo check</code> Android xanh (2026-12-07). Kiểm <code>tauri-plugin-updater</code> trong <code>scripts/cowork-release.sh</code> đã gỡ (AD-5). Chờ: build iOS/macOS/Windows và thử thật trên máy chưa làm.</td></tr>
+      <tr><td>T-4</td><td>Phát hành: <code>cowork-appcenter.sh</code> nhận <code>windows</code>; stage App Center cho job Windows; bỏ <code>createUpdaterArtifacts</code>, khoá dùng một lần, version zip macOS; test</td><td>M</td><td>—</td><td>🔄 Phần Windows đã có trên <code>ci</code> từ #2462 (AD-2): <code>pytest test_cowork_appcenter.py test_cowork_release_windows*.py</code> 77 passed, 1 skipped (2026-12-07); chờ một lần chạy thật job Windows có upload. Phần updater/zip macOS dời sang T-7 (AD-1).</td></tr>
+      <tr><td>T-5</td><td>Helm/config: env của T-1 trong <code>values-local.yaml</code>/<code>values-dev-eks.yaml</code>/<code>values-prod-eks.yaml</code> (không host nội bộ), egress</td><td>M</td><td>T-1, OQ-1</td><td>🔄 Values xong (stage-2-helm handoff): <code>values.yaml</code> khai 4 khoá rỗng (không default); <code>values-dev-eks.yaml</code> AppId ci + OsId 4 nền tảng + <code>download.frt.vn</code>; <code>values-prod-eks.yaml</code> AppId prod + cùng OsId. <code>values-local.yaml</code> không đổi (chỉ dùng kèm dev-eks/perf). <code>helm template</code> dev-eks + prod render đủ khoá (2026-12-07). Chờ OQ-1: URL App Center và CIDR egress đặt ngoài repo (secret values dev-eks / <code>PROD_EGRESS_*</code>); OQ-6 còn mở.</td></tr>
+      <tr><td>T-6</td><td>Cầu nối R-9: phát bản đầu có R-7 qua App Center và lần cuối qua feed ci</td><td>M + B (bấm job)</td><td>T-3, T-4</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Gỡ feed (R-2, R-8): Jenkinsfile s3-feed, <code>feed-upload.sh</code>, <code>cowork-publish.sh</code>, chart, k8s, public route, <code>install-all</code> 10b, test, runbook</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Docs và luật (R-10)</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>E2E thật: deploy EKS, Portal qua ingress bằng Playwright (thẻ hiện version thật và link mở được), app Cowork 1.0.x thấy banner bản mới</td><td>M</td><td>T-1…T-5, OQ-1</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Senior review (G8) → scan (G9) → MR vào <code>ci</code>, cherry-pick phần Cowork lên <code>main</code> như các lần trước</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">DAG:
+      <ul>
+        <li>Stage 1 chạy song song T-1, T-3 và T-4. Các agent sửa file không trùng nhau: <code>services/api</code> / <code>apps/cowork</code> / <code>scripts/ci</code> + <code>infra/jenkins</code>.</li>
+        <li>Stage 2 chạy T-2 và T-5.</li>
+        <li>Stage 3 là T-6, cần B bấm job.</li>
+        <li>Stage 4 chạy T-7 và T-8.</li>
+        <li>Stage 5 là T-9 và T-10.</li>
+      </ul>
+      Hai MR: MR1 gồm T-1…T-5 (thêm đường mới, feed còn chạy). MR2 gồm T-7 và T-8 (gỡ feed), mở sau T-6.</p>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1:</b>
+        <ul>
+          <li><code>pytest scripts/ci/tests/test_cowork_appcenter.py test_cowork_release_windows_jenkinsfile.py</code>.</li>
+          <li>Một lần chạy thật job Windows có <code>App Center: version … registered</code>.</li>
+          <li><code>version/latest</code> với OsId Windows trả đúng version.</li>
+        </ul>
+      </li>
+      <li><b>R-2, R-3:</b>
+        <ul>
+          <li>Test Jenkinsfile khẳng định không còn <code>s3-feed</code> hay credential feed.</li>
+          <li><code>grep -rn "tauri-plugin-updater\|createUpdaterArtifacts\": true\|minisign" apps/cowork scripts</code> rỗng.</li>
+          <li>Dry-run macOS ra zip đúng version.</li>
+        </ul>
+      </li>
+      <li><b>R-4, R-5:</b>
+        <ul>
+          <li>Pytest trên EKS (<code>scripts/test-eks.sh services/tests -k cowork_releases</code>).</li>
+          <li>Qua ingress: <code>/api/cowork/releases/latest?platform=ios</code> không token ⇒ 401; có token ⇒ 200 với version 1.0.2 code 8 (khớp bản đã đăng 2026-12-04).</li>
+          <li>Host link lạ ⇒ 503.</li>
+          <li>Metric <code>agentos_cowork_appcenter_requests_total</code> tăng.</li>
+        </ul>
+      </li>
+      <li><b>R-6:</b>
+        <ul>
+          <li><code>npm run check:fe &amp;&amp; npm run test</code>.</li>
+          <li>Playwright trên <code>ci-agentos.frt.vn</code>: trang Thiết bị hiện version thật; nút tải mở link <code>download.frt.vn</code> và nhận HTTP 200 (HEAD).</li>
+        </ul>
+      </li>
+      <li><b>R-7:</b>
+        <ul>
+          <li><code>cargo test</code> và vitest Cowork.</li>
+          <li>Cài bản N trên máy, đăng bản N+1 lên App Center ⇒ trong ≤ 15 phút banner hiện.</li>
+          <li>Đặt force ⇒ lớp chặn hiện.</li>
+          <li>Bấm cập nhật ⇒ trình duyệt mở link tải.</li>
+        </ul>
+      </li>
+      <li><b>R-8:</b> sau deploy, <code>kubectl --context eks-agentos-dev get deploy,svc,ingress -n agentos | grep cowork-updates</code> rỗng; <code>helm template</code> public-route không còn route #8.</li>
+      <li><b>R-9:</b> máy chạy 1.0.2 (Tauri updater) nhận bản cầu nối qua feed, sau đó thấy banner App Center.</li>
+      <li><b>R-10:</b> <code>grep -rn "s3-feed\|cowork-updates" CLAUDE.md .kiro/steering/rules.md docs/devops-deployment</code> chỉ còn dòng lịch sử.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td><b>Chặn cứng.</b> EKS dev (và prod) không phân giải được host API App Center (<code>*.lc.frt.local</code>). Đi đường nào?</td><td>Gửi DevOps yêu cầu (chỉ input + requirement): pod ns <code>agentos</code> trên EKS dev/prod phải gọi được <code>GET</code> tới API App Center (DNS + route VPC → App Center). Trong lúc chờ: code, test và deploy vẫn xong; endpoint trả 503/502 có lý do; T-9 E2E chờ mạng.</td><td><b>B 2026-12-07:</b> đường mạng EKS → App Center bổ sung sau, không chặn code. Đã kiểm: route tới host uat có (qua IP), thiếu DNS; host prod chưa có đường.</td></tr>
+      <tr><td>OQ-2</td><td>Môi trường AgentOS nào dùng host App Center nào? Job macOS ci đang mặc định host uat, còn iOS ci đăng lên host prod với AppId ci.</td><td>Một host (prod App Center) cho mọi môi trường; môi trường phân biệt bằng AppId (ci/uat/prod). Đổi mặc định job macOS ci sang host đó.</td><td><b>Đóng 2026-12-07 (B):</b> mặc định <code>COWORK_APPCENTER_URL</code> của mọi Jenkinsfile cowork-release là <code>app-center-be</code> (MR !1108).</td></tr>
+      <tr><td>OQ-3</td><td>Có giữ Tauri updater song song một thời gian không?</td><td>Không. Chỉ một bản cầu nối (R-9), rồi gỡ ở MR2.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>OsId macOS <code>3a2519ba-…</code> chưa được kiểm từ danh mục OS của App Center.</td><td>Kiểm bằng API danh mục OS khi có mạng; nếu sai, sửa mặc định job và cấu hình.</td><td><b>Đóng 2026-12-07:</b> App Center prod trả <code>{"name":"MacOS","code":"macos"}</code> cho OsId này khi đăng version (macOS #26–#28); B xác nhận.</td></tr>
+      <tr><td>OQ-5</td><td>Có người dùng prod nào đang chạy bản lấy từ feed prod không? (route public prod đang <code>enabled: false</code>)</td><td>Coi là không ⇒ chỉ cầu nối feed ci.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Allowlist host link tải: chỉ <code>download.frt.vn</code>, hay thêm <code>uat-download.frt.vn</code>?</td><td>Cấu hình theo môi trường; ci theo host thực tế mà App Center trả.</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>macOS phát .zip (đang dùng) hay chuyển .dmg?</td><td>Giữ .zip, vì App Center đã nhận và người dùng đã quen.</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Bỏ đoạn kiểm SHA-256 ở Portal có chấp nhận được không (tính toàn vẹn dựa trên chữ ký OS)?</td><td>Chấp nhận. App Center không trả hash.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/cowork-release-pipeline.html</code> (R-15, R-16, R-19, R-20; #2742 log request/response), <code>docs/specs/cowork-windows.html</code>, <code>docs/specs/cowork-app-builds.html</code></li>
+      <li><code>scripts/ci/cowork-appcenter.sh</code>, <code>infra/jenkins/cowork-release-*.Jenkinsfile</code></li>
+      <li><code>services/runtime/tools/http_gateway.py</code>; mẫu <code>services/api/_kb_upload.py:355-364</code>; <code>services/api/routes_devices.py</code> (quyền)</li>
+      <li>ADR-0068 (BFF), rules G4, G5, G9, P2.4, P3.5, P7, P8.1</li>
+      <li>GitLab: #2741, #2742, #2745, #2744</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-05</h3>
+    <p class="muted">Chưa review (spec chờ duyệt).</p>
+    <h3>Pass 2 — 2026-12-07</h3>
+    <p class="muted">Cập nhật sự thật (không review): JWT, ngữ nghĩa popup, mạng EKS, đuôi file. Vẫn chờ duyệt.</p>
+    <h3>Pass 3 — 2026-12-07</h3>
+    <p>Senior review MR1 (T-1…T-5) trên diff <code>origin/ci…feat/2747</code>. Scope: T-1 ✅ code + test (pytest chưa chạy, chờ <code>be-tests-mr</code>), T-2 ✅, T-3 ✅ (chưa build/thử trên máy thật), T-4 ✅ phần MR1, T-5 ✅ values (URL + egress chờ OQ-1). AD-1 giữ: artifact updater, khoá dùng một lần, trường <code>updater_*</code> còn nguyên. Boundary core ⇄ Portal ⇄ Rust khớp từng trường (snake_case, <code>version_id</code> nullable, <code>{"detail":{"code","message"}}</code>, <code>platform</code>/<code>current_version</code>/<code>current_code</code>); BFF proxy <code>/api/*</code> theo denylist nên <code>/bff/api/cowork/releases/…</code> tới core; decorator không prefix <code>/api</code>.</p>
+    <ul>
+      <li><b>[P1] Confused deputy ở R-5</b> (<code>services/api/_cowork_appcenter.py::fetch_download_link</code>): link App Center chỉ khoá theo id, nên core cấp link ký sẵn cho id bất kỳ (app khác trên App Center, cùng host <code>download.frt.vn</code>). <b>Sửa:</b> AD-6, 409 <code>cowork_release_version_not_latest</code>; Portal (<code>CoworkReleaseRow.tsx</code>) đọc lại bản mới nhất; Rust (<code>app_update.rs::install</code>, <code>offer_is_stale</code>) kiểm lại ngay. Test: pytest <code>test_link_only_for_the_current_latest_version</code>, vitest "bản đã cũ (409)", cargo <code>a_409_on_the_link_means_the_offer_is_stale…</code>.</li>
+      <li><b>[P2] Kiểm <code>itms-services</code> ở core lỏng hơn host</b> (host/path/fragment/tham số lạ lọt qua). <b>Sửa:</b> cùng hình dạng với <code>app_update_wire::download_link</code>; test <code>test_link_ios_manifest_shape_matches_the_host_check</code>.</li>
+      <li><b>[P3] §Tasks lệch code</b> (T-1 ghi config ở <code>config_infra.py</code>; T-3 ghi <code>cowork-release.sh</code> còn đòi plugin). <b>Sửa</b> trong bảng.</li>
+      <li><b>[P3, ghi nhận, không sửa]</b> Lớp chặn force không gỡ khi đăng xuất/hết phiên nên "Cập nhật" báo <code>not_authenticated</code> cho tới khi mở lại app (mở lại ⇒ chưa đăng nhập ⇒ không khoá ⇒ đăng nhập ⇒ khoá + cập nhật được). Hàng iOS trên Portal desktop mở <code>itms-services</code> không dùng được trên máy tính (chỉ có tác dụng trên iPhone/iPad).</li>
+    </ul>
+    <p>Kiểm: cargo fmt + clippy <code>-D warnings</code> + <code>cargo test --lib</code> kênh ci 538 xanh; vitest Cowork 474 xanh; ui-v2 <code>check:fe</code> xanh, vitest <code>src/lib src/components/devices</code> xanh; <code>pytest scripts/ci/tests -k cowork</code> 418 passed, 1 skipped; ruff sạch. Chưa kiểm: pytest <code>services/tests/test_cowork_releases.py</code> (PG chỉ trên EKS — <code>be-tests-mr</code> phải chạy lại vì <code>services/api</code> đổi), <code>cargo check</code> Android/iOS (máy này không có NDK/Xcode).</p>
+  </section>
+
+</div>
+</body>
+</html>

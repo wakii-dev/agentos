@@ -140,6 +140,9 @@ print("sdkVersion:'24'")
 ''')
 
 
+# The app name per channel: ci carries a suffix (release-channels/ci.json product_name), prod none (#2748).
+NAMES = {"ci": "RAI Cowork CI", "prod": "RAI Cowork"}
+
 class Env:
     def __init__(self, tmp: Path):
         self.repo = tmp / "repo"
@@ -148,7 +151,11 @@ class Env:
             (self.repo / d).mkdir(parents=True)
         shutil.copy2(ROOT / SCRIPT, self.repo / SCRIPT)
         shutil.copy2(ROOT / "scripts/ci/cowork-env.sh", self.repo / "scripts/ci/cowork-env.sh")
-        (self.repo / "apps/cowork/src-tauri/tauri.conf.json").write_text(json.dumps({"version": "1.0.2"}))
+        shutil.copy2(ROOT / "scripts/cowork-product-name.sh", self.repo / "scripts/cowork-product-name.sh")
+        (self.repo / "apps/cowork/release-channels").mkdir(parents=True, exist_ok=True)
+        (self.repo / "apps/cowork/release-channels/ci.json").write_text(json.dumps({"product_name": "RAI Cowork CI"}))
+        (self.repo / "apps/cowork/src-tauri/tauri.conf.json").write_text(
+            json.dumps({"version": "1.0.2", "productName": "RAI Cowork"}))
         self.bin = self.stub / "bin"
         self.sdk = self.stub / "sdk"
         self.bt = self.sdk / "build-tools/35.0.0"
@@ -216,7 +223,7 @@ def test_build_signs_with_the_release_keystore_and_writes_the_apk(env: Env, chan
         assert flag in build["argv"]
     assert [build["argv"][i + 1] for i, x in enumerate(build["argv"]) if x == "--target"] == ["aarch64", "armv7"]
     for call in (init, build):
-        assert call["config"] == {"identifier": PACKAGES[channel], "build": {"beforeBuildCommand": ""},
+        assert call["config"] == {"productName": NAMES[channel], "identifier": PACKAGES[channel], "build": {"beforeBuildCommand": ""},
                                   "bundle": {"android": {"versionCode": 57}}}
     assert build["env"]["TAURI_COWORK_RELEASE_CHANNEL"] == channel == build["env"]["COWORK_RELEASE_CHANNEL"]
     assert build["env"]["NDK_HOME"] == str(env.sdk / "ndk/27.0.12077973")

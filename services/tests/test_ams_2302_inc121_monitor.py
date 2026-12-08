@@ -33,9 +33,10 @@ from services.tests._w3_inc121_doubles import INC121, doubles
 
 PACK_ID = "ams-w3-finance-reconciliation"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{INC121}.jsonl"
-AS_MONITOR = ("ict-order-read", "ict-pis-read")
+AS_MONITOR = ("ict-order-read", "ict-pis-read", "ict-pis-portal-read")
 READS = ("s03a_get_order_check_snapshot", "s03b_get_order_by_order_code",
-         "s04a_get_transaction_status_by_order_code")
+         "s04a_get_transaction_status_by_order_code",
+         "s04a2_find_transaction_status_by_code")  # #2783: portal re-lookup, same Monitor
 G = "s00b_ticket_facts"
 
 
@@ -55,10 +56,12 @@ def test_every_system_read_acts_as_the_tickets_monitor():
     pack = load_pack(PACK_ID)
     assert _wf(pack)["definition"]["mcp_server_strategies"] == {
         "ict-order-read": "item_actor_sso", "ict-pis-read": "item_actor_sso",
+        # #2783: s04a2 re-looks-up the type on the PIM portal as the same Monitor
+        "ict-pis-portal-read": "item_actor_sso",
         "jira-files": "skill_owner_secret", "jira-requester-read": "skill_owner_secret"}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # the pack defaults stay: only INC-12.1 overrides them (no other W3 workflow inherits it)
-    assert [servers[k]["token_strategy"] for k in AS_MONITOR] == ["user", "user"]
+    assert [servers[k]["token_strategy"] for k in AS_MONITOR] == ["user", "user", "user"]
     assert "ict-log-read" not in servers  # AD-65: the provider-call log read is off for now
     others = [w["id"] for w in pack["workflows"]
               if w["id"] != INC121 and (w["definition"].get("mcp_server_strategies") or {})]

@@ -3591,6 +3591,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/faq/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk-import FAQ for ONE document from an .xlsx / .csv file — preview (default) or apply (spec kb-faq-excel-import).
+         * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`), then the same department / chain /
+         *     admin read-only rules as `POST /kb/faq`, checked once for the document. Columns
+         *     (row 1): `Câu hỏi*`, `Đáp án*`, `Mục nguồn` (a section path; empty = check against the
+         *     whole document), `Cách hỏi khác` (`;`-separated, ≤ 10). `.xlsx` / `.csv` only, ≤ 2 MiB,
+         *     ≤ 300 data rows; only the upload's basename is echoed.
+         *     `dry_run=true` (DEFAULT) is a pure read: each data row comes back with its line number,
+         *     `action` `new` | `skip` | `error` and a `reason` (`missing_question`, `missing_answer`,
+         *     `too_long`, `too_many_paraphrases`, `section_not_found`, `grounding_blocked`,
+         *     `duplicate_existing`, `duplicate_in_file`); `applied` is null.
+         *     `dry_run=false` re-validates the FILE and writes its `new` rows in ONE transaction,
+         *     each through the single manual add with `hold_for_review`: EVERY imported FAQ waits in
+         *     Chờ duyệt (`candidate`), even when the importer holds the final stage; no gate
+         *     override. Each FAQ's first revision note is `nhập từ tệp <file>, dòng <n>`.
+         *     Errors: 422 `FAQ_IMPORT_FILE_INVALID` (name, suffix, size, columns, no rows, > 300
+         *     rows, unreadable); 422 `FAQ_IMPORT_NOTHING_TO_APPLY`; 422 `FAQ_IMPORT_ROW_REFUSED`
+         *     (`line`, `reason` `grounding_blocked` | `refused` | `write_failed`, `detail`; the whole
+         *     file is rolled back); 422 `VALIDATION_ERROR` (unknown document, no scope); 409
+         *     `DOCUMENT_NOT_ELIGIBLE` / `STAGE_AMBIGUOUS`; 403 `ADMIN_READ_ONLY` /
+         *     `FORBIDDEN_DEPARTMENT`.
+         */
+        post: operations["kb_import_faq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/faq/import-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The .xlsx template of the FAQ import.
+         * @description Requires `kb.faq.edit`. Sheet `FAQ` holds the header row only (`Câu hỏi*`, `Đáp án*`,
+         *     `Mục nguồn`, `Cách hỏi khác`); sheet `Huong dan` holds the rules and one example row.
+         *     `Content-Disposition: attachment; filename="faq-import-template.xlsx"`.
+         */
+        get: operations["kb_faq_import_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/feedback": {
         parameters: {
             query?: never;
@@ -8984,6 +9044,8 @@ export interface components {
         /** @description FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS). */
         KbDocumentFaqCounts: {
             approved: number;
+            /** @description Cổng chặn (#2769) — rejected by the gate, no human cancel. */
+            blocked: number;
             cancelled: number;
             open: number;
             pending: number;
@@ -9081,10 +9143,14 @@ export interface components {
         };
         /** @description Processing finished but some content was left out of answers. */
         KbDocumentProcessingWarning: {
+            /** @description Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780). */
+            figures_unextracted: number;
             /** @description Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`). */
             pages_unextracted: number;
             /** @description Tables the ingest gate holds (`kb_table.status = quarantined`). */
             tables_quarantined: number;
+            /** @description Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last). */
+            unread_parts?: components["schemas"]["KbDocumentUnreadPart"][];
         };
         KbDocumentReasonBody: {
             /** @description Mandatory (empty ⇒ 422). */
@@ -9147,6 +9213,20 @@ export interface components {
             document: components["schemas"]["KbDocumentDetail"];
             result: components["schemas"]["KbDocumentTransition"];
         };
+        KbDocumentUnreadPart: {
+            /** @description The text line right before the figure, only when it appears verbatim in the stored text. */
+            after: string | null;
+            kind: components["schemas"]["KbDocumentUnreadPartKind"];
+            /** @description 1-based PDF page; null for DOCX. */
+            page: number | null;
+            /** @description Section of the stored text the part falls in; null when nothing places it. */
+            section_path: string | null;
+        };
+        /**
+         * @description `page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.
+         * @enum {string}
+         */
+        KbDocumentUnreadPartKind: "page" | "figure";
         KbDocumentVersionBody: {
             row_version: components["schemas"]["KbRowVersion"];
         };
@@ -9242,6 +9322,13 @@ export interface components {
              */
             cancel_level?: "CAP_1" | "CAP_2" | null;
             cancel_note?: string | null;
+            /** @description #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise. */
+            cancel_proposal?: {
+                detail: string;
+                /** @enum {string} */
+                kind: "proposed" | "blocked";
+                reason: string;
+            } | null;
             cancel_reason_code?: string | null;
             cancel_revision?: number | null;
             /** @description 1 = cancelled at Mở */
@@ -9372,6 +9459,11 @@ export interface components {
             warnings: components["schemas"]["KbFaqDuplicateWarning"][];
         };
         KbFaqDetail: components["schemas"]["KbFaq"] & {
+            /**
+             * @description #2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience.
+             * @enum {string|null}
+             */
+            answer_levels?: "full_block" | "single_row" | "over_cap" | "prose" | "partial" | "section_levels" | null;
             retract_threshold: number;
             retract_window_days: number;
             /** @description Newest first, at most 50. */
@@ -9423,6 +9515,64 @@ export interface components {
             question: string;
             revision: number;
             status: string;
+        };
+        /**
+         * @description `new` = will be / was imported (Chờ duyệt) · `skip` = not imported, not an error · `error` = not imported.
+         * @enum {string}
+         */
+        KbFaqImportAction: "new" | "skip" | "error";
+        KbFaqImportApplied: {
+            created: number;
+            faq_ids: number[];
+        };
+        KbFaqImportForm: {
+            /** @description The ONE source document every row is added to. */
+            document_id: number;
+            /**
+             * @description true = preview only, nothing written.
+             * @default true
+             */
+            dry_run: boolean;
+            /**
+             * Format: binary
+             * @description .xlsx or .csv, ≤ 2 MiB, ≤ 300 data rows.
+             */
+            file: string;
+        };
+        KbFaqImportResult: {
+            /** @description Null on a dry run. */
+            applied: null | components["schemas"]["KbFaqImportApplied"];
+            document_id: number;
+            dry_run: boolean;
+            /** @description Sanitised basename of the upload. */
+            filename: string;
+            rows: components["schemas"]["KbFaqImportRow"][];
+            summary: components["schemas"]["KbFaqImportSummary"];
+        };
+        KbFaqImportRow: {
+            action: components["schemas"]["KbFaqImportAction"];
+            /** @description Vietnamese explanation (e.g. the number the grounding gate refused). */
+            detail: string | null;
+            /** @description The created FAQ (apply only). */
+            faq_id: number | null;
+            /** @description Row number in the sheet (header = 1); for .csv the record number. */
+            line: number;
+            /** @description The question, cut to 120 characters. */
+            question: string;
+            /** @description `missing_question` | `missing_answer` | `too_long` | `too_many_paraphrases` | `section_not_found` | `grounding_blocked` | `duplicate_existing` | `duplicate_in_file`; null on a `new` row. */
+            reason: string | null;
+            /** @description The resolved section path */
+            section_path: string | null;
+            /** @description `near_duplicate` on an applied row (never in a preview). */
+            warnings: string[];
+        };
+        KbFaqImportSummary: {
+            error: number;
+            new: number;
+            skip: number;
+            total: number;
+            /** @description Rows carrying at least one warning. */
+            warning: number;
         };
         KbFaqList: {
             actions: components["schemas"]["KbFaqAction"][];
@@ -9514,11 +9664,12 @@ export interface components {
         };
         /**
          * @description R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-         *     (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+         *     (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+         *     Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
          *     chain (`faq_review_state.review_state`).
          * @enum {string}
          */
-        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed";
+        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed" | "blocked";
         KbFaqRevision: {
             answer: string;
             /** Format: date-time */
@@ -13277,6 +13428,8 @@ export type SchemaKbDocumentScopeRef = components['schemas']['KbDocumentScopeRef
 export type SchemaKbDocumentStatus = components['schemas']['KbDocumentStatus'];
 export type SchemaKbDocumentTransition = components['schemas']['KbDocumentTransition'];
 export type SchemaKbDocumentTransitionResult = components['schemas']['KbDocumentTransitionResult'];
+export type SchemaKbDocumentUnreadPart = components['schemas']['KbDocumentUnreadPart'];
+export type SchemaKbDocumentUnreadPartKind = components['schemas']['KbDocumentUnreadPartKind'];
 export type SchemaKbDocumentVersionBody = components['schemas']['KbDocumentVersionBody'];
 export type SchemaKbDuplicateCheckBody = components['schemas']['KbDuplicateCheckBody'];
 export type SchemaKbDuplicateCheckResult = components['schemas']['KbDuplicateCheckResult'];
@@ -13294,6 +13447,12 @@ export type SchemaKbFaqDuplicateWarning = components['schemas']['KbFaqDuplicateW
 export type SchemaKbFaqHistory = components['schemas']['KbFaqHistory'];
 export type SchemaKbFaqHistoryLine = components['schemas']['KbFaqHistoryLine'];
 export type SchemaKbFaqHistoryRevision = components['schemas']['KbFaqHistoryRevision'];
+export type SchemaKbFaqImportAction = components['schemas']['KbFaqImportAction'];
+export type SchemaKbFaqImportApplied = components['schemas']['KbFaqImportApplied'];
+export type SchemaKbFaqImportForm = components['schemas']['KbFaqImportForm'];
+export type SchemaKbFaqImportResult = components['schemas']['KbFaqImportResult'];
+export type SchemaKbFaqImportRow = components['schemas']['KbFaqImportRow'];
+export type SchemaKbFaqImportSummary = components['schemas']['KbFaqImportSummary'];
 export type SchemaKbFaqList = components['schemas']['KbFaqList'];
 export type SchemaKbFaqListItem = components['schemas']['KbFaqListItem'];
 export type SchemaKbFaqOrigin = components['schemas']['KbFaqOrigin'];
@@ -17978,6 +18137,57 @@ export interface operations {
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
             422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_import_faq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["KbFaqImportForm"];
+            };
+        };
+        responses: {
+            /** @description The per-row plan, plus `applied` when `dry_run=false`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbFaqImportResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_faq_import_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template workbook. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
         };
     };
     kb_list_feedback: {

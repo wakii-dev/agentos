@@ -134,11 +134,21 @@ def test_a_7_digit_lcv_code_with_tcqg_shop_and_image_passes_the_gate():
 @pytest.mark.parametrize("digits", [7, 12, 18])
 def test_lp_with_7_to_18_digits_counts_as_the_lcv_code(digits):
     assert _missing(_with_lcv("LP" + "5" * digits)) == []
-@pytest.mark.parametrize("lcv", ["LP584226", "LP" + "5" * 19, "XLP5842266", "1LP5842266"])
+@pytest.mark.parametrize("lcv", ["LCV004675385", "LCV5842266", "lcv" + "5" * 18])
+def test_lcv_prefix_with_7_to_18_digits_counts_as_the_lcv_code(lcv):  # #2806: LCV = mã LC Vaccine (VADS-35223)
+    assert _missing(_with_lcv(lcv)) == []
+@pytest.mark.parametrize("lcv", ["LP584226", "LP" + "5" * 19, "XLP5842266", "1LP5842266", "LCV584226", "XLCV5842266"])
 def test_lp_with_6_or_19_digits_or_a_glued_prefix_is_not_the_lcv_code(lcv):
     assert _missing(_with_lcv(lcv)) == ["lcv_code"]
 def test_a_15_digit_tcqg_next_to_a_7_digit_lcv_is_still_read_as_tcqg_only():
     assert _missing(_with_lcv(LP7)) == [] and _missing(_check("[58075] Gỡ mã", _form("58075", f"Mã LCV: {LP7}"))) == ["tcqg_code"]
+
+def test_the_image_ask_names_the_rsa_and_tcqg_screenshot():
+    # #2793 (AMS, VADS-35208): the generic «ảnh user gửi kèm yêu cầu» ask is replaced for SR-18.1
+    row = next(r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["field"] == "image")
+    assert row["ask"] == "Anh/chị đính kèm giúp em ảnh chụp màn hình mã khách trên RSA và mã TCQG"
+    assert _missing(_run(image=False)) == ["image"]
+
 
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
     from services.runtime.text_utils import strip_accents_vi
@@ -161,13 +171,32 @@ def _vads_rows():
     return [r for r in _rows("ams_use_case_keywords") if r["use_case"] == UC and r["project"] == "VADS"]
 
 
-def test_the_vads_sr181_keyword_rows_are_the_two_sheet_phrases_plus_three_specific_rows():
+def test_the_vads_sr181_keyword_rows_are_the_two_sheet_phrases_plus_four_specific_rows():
     vads = _vads_rows()
-    assert len(vads) == 5 and all(r["weight"] == 3 for r in vads)
+    assert len(vads) == 6 and all(r["weight"] == 3 for r in vads)
     assert sum(1 for r in vads if r["none_of"]) == 1  # only the «active lại» row carries none_of
     shown = [" ".join(r["all_of"]) for r in vads]
-    for part in ("trên\\ profile", "cập\\ nhật\\ thông\\ tin", "thông\\ tin\\ giám\\ hộ", "LSTC", "active\\ lại"):
+    for part in ("trên\\ profile", "cập\\ nhật\\ thông\\ tin", "thông\\ tin\\ giám\\ hộ", "LSTC", "active\\ lại", "khỏi"):
         assert any(part in s for s in shown), part
+
+
+#: #2767 — synthetic copy of VADS-35168/35170 («Gỡ <TCQG> ra khỏi <LCV>», only «shop» hit SR-17.1 before)
+GO_KHOI = (f"[AI TEST] [58005] Gỡ {T1} ra khỏi {LP}",
+           f"||*Shop*|58005|\r\n||*Mô tả*|58005 \r\nGỡ {T1} ra khỏi {LP} \r\n"
+           "Do hôm khách đi tiêm TTTC không tìm được mã cũ ạ|\r\n||*Người báo*|ABC01|\r\n||*OA*|7467000000000000001|")
+
+
+#: #2806 — synthetic copy of VADS-35223: the customer code after «khỏi» is «LCV<9 số>», not LP
+GO_KHOI_LCV = tuple(s.replace(LP, "LCV000000001") for s in GO_KHOI)
+
+
+@pytest.mark.parametrize("ticket", [GO_KHOI, GO_KHOI_LCV], ids=["lp", "lcv"])
+def test_go_tcqg_ra_khoi_routes_to_sr181_with_a_margin_and_is_red_without_the_row(ticket):
+    text = "\n".join(ticket)
+    use_case, scores = _route(text)
+    assert use_case == UC, scores
+    assert scores[UC] - max((v for k, v in scores.items() if k != UC), default=0) >= 2, scores
+    assert _route(text, _without_row("khỏi"))[0] != UC
 @pytest.mark.parametrize("phrase", sorted(SHEET))
 def test_a_sheet_phrase_routes_to_sr181_and_does_not_tie_with_sr011(phrase):
     use_case, scores = _route(SHEET[phrase] + "\n" + _form("58264", "nhờ anh chị hỗ trợ"))
@@ -228,8 +257,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.12.3", "1.33.2", "1.38.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.95.8"
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.16.0", "1.39.0", "1.44.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.103.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():

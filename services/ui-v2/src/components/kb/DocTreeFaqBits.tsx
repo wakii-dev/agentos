@@ -10,6 +10,7 @@ import {
 } from "@/lib/kbFaqLabels";
 import { Badge } from "@/components/ui";
 import { FaqDupBadge } from "@/components/kb/FaqDupBadge";
+import { FaqCancelProposalBadge } from "@/components/kb/FaqCancelProposalBadge";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -40,10 +41,12 @@ export function FaqRowFlags({ row }: { row: KbFaq }) {
         {row.gate_override && (
           <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.overridden)}</Badge>
         )}
-        {row.needs_review && <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.needsReview)}</Badge>}
+        {row.needs_review && !row.cancel_proposal && <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.needsReview)}</Badge>}
       </div>
       {/* R-11: nghi trùng — cả hai vẫn trả lời, người quyết. */}
       <FaqDupBadge row={row} />
+      {/* #2769: cổng đề xuất huỷ — HR quyết. */}
+      <FaqCancelProposalBadge row={row} />
     </div>
   );
 }

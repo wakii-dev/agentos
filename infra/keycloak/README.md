@@ -345,21 +345,27 @@ Tests: `services/tests/test_migrate_client_roles.py`.
 
 ### `provision-embed-client.py` — token-exchange client of the KB chat embed
 
-Spec `docs/specs/kb-chat-mobile-embed.md` §4.3 (T-1 / T-8). Reconciles, with the same
+Spec `docs/specs/kb-chat-mobile-embed.html` §4.3 (T-1 / T-8). Reconciles, with the same
 transport, realm guard, credentials and `+ / ~ / =` reporter as `provision_ain_realm.py`:
 confidential client `agentos-embed-<env>` (no standard flow, no direct grants, no service
 account; the `agentos-bff` human mappers + default scopes, so an exchanged token carries the
 same tenant/roles as a portal login — with one difference on this client only: its
 `identity-provider` mapper reads the session note `EXTERNAL_IDENTITY_PROVIDER`, which is the
-note a token exchange sets, so the token carries `identity_provider = <embed IdP alias>`; the
-shared mapper reads `identity_provider`, set by a browser login only, #2727), the embed IdP `frt-identity-embed` (#2605 — cloned
-from `--source-idp frt-identity-lc`: same issuer / JWKS / userinfo, hidden on the login page, no
-claim filter, no secret, Store Tokens on (the aegis gateway reads the company token of an embed
-session through this IdP's broker, aegis#496), the source's username + attribute mappers but
-**no group mapper**; a group mapper found on it is a FAIL), its **Permissions**, and a realm-management client policy
-attached to its `token-exchange` permission. The API gives the tenant group itself, from the
-verified SSO `tenantid` (FRT Identity's userinfo has no `tenantid`, so the portal IdPs' FORCE
-`chain-*` mappers would strip the group on every exchange). GET / POST / PUT only; never removes.
+note a token exchange sets, so the token carries `identity_provider = <alias of the IdP exchanged through>`; the
+shared mapper reads `identity_provider`, set by a browser login only, #2727), the **Permissions**
+of each portal IdP the API exchanges through (default `frt-identity-lc` and `frt-identity`, one
+per tenant; `--idp`, repeatable, replaces that list), and a realm-management client policy attached to their
+`token-exchange` permission. The portal IdPs themselves are only read: Store Tokens off on one of
+them, or a missing / disabled one, is a FAIL (the aegis gateway reads the company token of a session
+through that IdP's broker); `--apply` then refuses before its first write.
+GET / POST / PUT only; never removes.
+
+There is no embed IdP any more (#2772). `frt-identity-embed` existed because FRT Identity's
+userinfo had no `tenantid`, so the portal IdPs' FORCE `chain-*` mappers stripped the tenant group
+on every exchange. Userinfo returns `tenantid` since 2026-12-07 and the group stays (measured on
+CI). The script leaves an existing `frt-identity-embed` alone; delete it by hand once no tenant of
+`AGENTOS_EMBED_SSO_TENANTS` points at it. Keycloak 24 does not store the external token on an
+exchange by itself: the server needs the `store-exchanged-token` provider (aegis#505).
 
 - Needs the Keycloak server features `token-exchange` + `admin-fine-grained-authz` (preview,
   off by default — DevOps). Read from `/admin/serverinfo`: disabled ⇒ `--apply` refuses

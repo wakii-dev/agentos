@@ -2,11 +2,12 @@
   "_comment": [
     "SR-01.1 2.0.0 (#2724, spec ams-sr-01-1 R-1…R-8): hand-written replacement of the draft workflow of the same id (the overlay marks the draft `deploy: false`, this fragment carries the body), on the SR-04.2 (approval → write → read back → evidence → W1-02) and SR-15.1 / SR-18.1 (ticket read, required gate, W5 table, ONE W1-02 card) patterns. ONE case: move a TCQG code from the «other» customer code to the «right» one, only after an AMS approval.",
     "Flow: s00a read the ticket with the runner's account → s00r the W1 ams_required_fields SR-01.1 rows (customer_code + customer_code_other = label-anchored LP code in unnamed capture group 1, tcqg_code = the 15-digit row, image = an attachment row; a typed input wins) → s00b scope (a project with a row in ams_w5_tcqg_conclusions) + the four values found BY FIELD NAME in the gate rules with regex_extract(match, pattern, 1) on the SAME folded text the gate checks (s00r_required.rows_derived.0.key, as SR-18.1 s00b) → state out_of_scope / read_failed / need_info / ready → s01a/s01b read both profiles (rsa-by-project get_customer, masked) → s02a compare (masked name + masked phone + birth year equal ⇒ same customer; TCQG held by each) → s02b rule table verdict (not_found, different_customer, conflict, nothing_to_do, ready_to_write, …) → s03 approval (ams.approver; card = issue key + the two masked profile lines + the image name, no phone) → s04a remove the code from the other profile, s04b assign it to the right one (only after s04a succeeded) → s05 read both back → s06 result (updated / write_failed / not_verified) → s06b W5 table → s07 evidence image (codes only) → s08 texts → s09 ONE WF-W1-02 card. No jira_add_comment, no own comment approval, no extract / llm_generate; a phone number is never asked for and never written anywhere.",
-    "An AMS rejection ends the run at the card (an approval without on_reject_steps, as SR-04.2): no write step, no hand-off, zero writes. Reads and writes use the rsa servers' skill-owner secret; Jira is read with the runner's PAT. external_tables also lists ams_reopen_statuses (s00v_requester_version reads it, as SR-18.1)."
+    "An AMS rejection ends the run at the card (an approval without on_reject_steps, as SR-04.2): no write step, no hand-off, zero writes. Reads and writes use the rsa servers' skill-owner secret; Jira is read with the runner's PAT. external_tables also lists ams_reopen_statuses (s00v_requester_version reads it, as SR-18.1).",
+    "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL."
   ],
   "workflow": {
     "id": "wf_ams_sr_01_1",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
@@ -1433,7 +1434,7 @@
               },
               {
                 "as": "reply_cause",
-                "expr": "map_value(col['check_id'], {'updated': 'Hệ thống đã cập nhật sau khi được duyệt và đọc lại hai hồ sơ xác nhận mã TCQG nằm đúng hồ sơ. Ảnh kết quả đính kèm ticket.', 'nothing_to_do': 'Hồ sơ khách hàng đúng đã mang mã TCQG này và hồ sơ còn lại không còn mang mã. Ảnh kiểm tra đính kèm ticket.', 'need_info': (cell_text(col['need_text']) + '. ' + cell_text(col['reply_cause_row'])) if cell_text(col['need_text']) != '' else cell_text(col['reply_cause_row'])}, '')"
+                "expr": "map_value(col['check_id'], {'updated': 'Hai hồ sơ đã được đọc lại sau khi cập nhật, mã TCQG nằm đúng hồ sơ.', 'nothing_to_do': 'Hồ sơ khách hàng đúng đã mang mã TCQG này và hồ sơ còn lại không còn mang mã.', 'need_info': (cell_text(col['need_text']) + '. ' + cell_text(col['reply_cause_row'])) if cell_text(col['need_text']) != '' else cell_text(col['reply_cause_row'])}, '')"
               },
               {
                 "as": "evidence_files",
@@ -1441,11 +1442,19 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "map_value(col['check_id'], {'updated': join_text(['SR-01.1 — Chuyển mã TCQG theo ticket: đã gỡ mã TCQG khỏi mã khách hàng còn lại rồi gắn vào mã khách hàng đúng sau khi được duyệt; đọc lại hai hồ sơ xác nhận.', 'Chi tiết mã ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else 'Không dựng được ảnh kết quả; xem lịch sử lượt chạy.'], ' '), 'nothing_to_do': join_text(['SR-01.1 — Mã TCQG trên ticket đã nằm đúng hồ sơ khách hàng, không cần cập nhật.', 'Chi tiết ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''], ' '), 'need_info': 'SR-01.1 — Chưa chuyển mã TCQG. ' + cell_text(col['need_text']) + '.', 'not_found': 'SR-01.1 — Chưa chuyển mã TCQG: không tìm thấy hồ sơ của một trong hai mã khách hàng trên ticket. Nhờ dự án kiểm tra lại mã với requester.', 'different_customer': 'SR-01.1 — Chưa chuyển mã TCQG: hai mã khách hàng trên ticket không phải cùng một khách (họ tên đã che hoặc năm sinh khác nhau). Nhờ dự án kiểm tra lại với requester.', 'conflict': join_text(['SR-01.1 — Chưa chuyển mã TCQG: hồ sơ trên hệ thống không khớp mô tả ticket (mã TCQG đang nằm ở hồ sơ khác, hoặc chưa nằm ở mã khách hàng còn lại). Nhờ dự án kiểm tra.', 'Mã đang có trên hai hồ sơ ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''], ' ')}, '')"
+                "expr": "map_value(col['check_id'], {'updated': 'Đã gỡ mã TCQG khỏi mã khách hàng còn lại và gắn vào mã khách hàng đúng.', 'nothing_to_do': 'Mã TCQG trên ticket đã nằm đúng hồ sơ khách hàng, không cần cập nhật.', 'need_info': 'Chưa chuyển mã TCQG. ' + cell_text(col['need_text']) + '.', 'not_found': 'Chưa chuyển mã TCQG: không tìm thấy hồ sơ của một trong hai mã khách hàng trên ticket. Nhờ dự án kiểm tra lại mã với requester.', 'different_customer': 'Chưa chuyển mã TCQG: hai mã khách hàng trên ticket không phải cùng một khách (họ tên hoặc năm sinh khác nhau). Nhờ dự án kiểm tra lại với requester.', 'conflict': 'Chưa chuyển mã TCQG: hồ sơ khách hàng không khớp mô tả ticket (mã TCQG đang nằm ở hồ sơ khác, hoặc chưa nằm ở mã khách hàng còn lại). Nhờ dự án kiểm tra.'}, '')"
               },
               {
                 "as": "stop_reason",
                 "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['check_id'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['check_id'], {'read_failed': 'Chưa đọc được hồ sơ khách hàng trên RSA Vaccine (lỗi hệ thống). Không kết luận gì về khách và chưa ghi gì; kiểm tra rồi chạy lại.', 'write_failed': ('Đã gỡ mã TCQG khỏi mã KH còn lại nhưng CHƯA gắn được vào mã KH đúng: mã TCQG hiện chưa nằm ở hồ sơ nào. Cần người xử lý ngay trên RSA Vaccine.' if col['partial'] == 1 else 'Lệnh cập nhật mã TCQG trên RSA Vaccine chưa thành công, chưa có thay đổi nào được xác nhận. Kiểm tra hai hồ sơ rồi xử lý.'), 'not_verified': 'Đã gửi lệnh cập nhật nhưng đọc lại hai hồ sơ chưa thấy mã TCQG nằm đúng chỗ. Kiểm tra trên RSA Vaccine rồi xử lý.', 'out_of_scope': 'Ticket ngoài phạm vi SR-01.1 (chỉ VADS) — không xử lý.', 'rejected_no_write': 'AMS đã từ chối thẻ duyệt — không ghi gì lên RSA Vaccine.'}, '')"
+              },
+              {
+                "as": "greeting_line",
+                "expr": "('Dear anh/chị [~' + col['requester_user'] + '],') if cell_text(col['requester_user']) != '' else 'Dear anh/chị,'"
+              },
+              {
+                "as": "reply_text",
+                "expr": "(col['greeting_line'] + '\\n' + (('Ticket ' + cell_text(col['reply_result']) + ' ' + cell_text(col['reply_cause'])) if col['check_id'] == 'need_info' else cell_text(col['reply_result']))) if cell_text(col['reply_result']) != '' else ''"
               }
             ]
           }
@@ -1522,7 +1531,8 @@
               "evidence_files": "${s08_text.rows_derived.0.evidence_files}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "confirmed": "${s08_text.rows_derived.0.handoff_confirmed?}",
-              "epic": "${s08_text.rows_derived.0.handoff_epic?}"
+              "epic": "${s08_text.rows_derived.0.handoff_epic?}",
+              "reply_text": "${s08_text.rows_derived.0.reply_text}"
             }
           }
         }

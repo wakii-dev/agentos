@@ -156,6 +156,10 @@ def _model(vars_: dict, step: dict, spec: dict) -> dict:
 def doubles(monkeypatch, workflow: str) -> dict:
     """The offline doubles a golden needs: INC-03.2's here, INC-03.1's from its own module (the
     two workflows are the only ones that read images); every other workflow needs none."""
+    if workflow == "wf_ams_inc_11_1":  # #2700: INC-11.1 reads the ticket's pictures (the image gate)
+        from services.tests import _w2_inc11_doubles
+
+        return _w2_inc11_doubles.doubles(monkeypatch)
     if workflow != INC032:
         return _doubles031(monkeypatch, workflow)
     from services.runtime.operations import _ref_document

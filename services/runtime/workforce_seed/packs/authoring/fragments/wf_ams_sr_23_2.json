@@ -15,7 +15,8 @@
     "#2524 (spec ams-use-case-contract R-2, E2E FADS-52684 asked twice): ams_required_fields 1.1.12 (W1) + SR-23.2 order_code; s00r_required passes the hand-over order code as provided.order_code, so the first round already asks for it.",
     "#2538 (E2E FADS-52748: mã đơn requester trả lời trong comment không được tính, luồng đứng): wf_ams_sr_23_2 1.3.7 - s00b_ticket_facts: code = mã đơn bàn giao nếu hợp lệ, nếu không thì mã đơn ICT 20–25 chữ số đọc trên chữ ticket (tiêu đề + mô tả + comment, chữ của cổng s00r_required) - cùng pattern với dòng order_code của ams_required_fields 1.1.13.",
     "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt.",
-    "#2646 (AMS test sheet 17/11, FADS-52184): wf_ams_sr_23_2 1.3.11 + W1 ams_required_fields 1.6.1 / W1-01 1.88.1 — FB-0022: bỏ hàng SR-23.2 «mã user thao tác» khỏi ams_required_fields (requester không phải nêu user; người thao tác theo bước đọc từ RSA ICT, như SR-22.2 #2488), tiêu đề s00b + mô tả workflow bỏ «mã user»; FB-0025.3: bỏ «giờ chốt đơn» khỏi câu đơn hàng (s01b order_sentence) và khỏi phần đầu ảnh bằng chứng (s03c info). FB-0023 (Assignee trống + chuyển Confirm khi thiếu thông tin) không đổi: đã đúng từ W1-02 1.47.1 (FADS-52681 run_1b12ca66770140ca: uc_unassigned, Assignee = Monitor, giữ trạng thái)."
+    "#2646 (AMS test sheet 17/11, FADS-52184): wf_ams_sr_23_2 1.3.11 + W1 ams_required_fields 1.6.1 / W1-01 1.88.1 — FB-0022: bỏ hàng SR-23.2 «mã user thao tác» khỏi ams_required_fields (requester không phải nêu user; người thao tác theo bước đọc từ RSA ICT, như SR-22.2 #2488), tiêu đề s00b + mô tả workflow bỏ «mã user»; FB-0025.3: bỏ «giờ chốt đơn» khỏi câu đơn hàng (s01b order_sentence) và khỏi phần đầu ảnh bằng chứng (s03c info). FB-0023 (Assignee trống + chuyển Confirm khi thiếu thông tin) không đổi: đã đúng từ W1-02 1.47.1 (FADS-52681 run_1b12ca66770140ca: uc_unassigned, Assignee = Monitor, giữ trạng thái).",
+    "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL."
   ],
   "workflow": {
     "data_classes": [
@@ -1871,15 +1872,15 @@
             "derivations": [
               {
                 "as": "ticket_sentence",
-                "expr": "('Kiểm tra khuyến mãi trên đơn ' + cell_text(col['order_code']) + ' (ticket ' + col['issue_key'] + ').') if cell_text(col['order_code']) != '' else ('Kiểm tra khuyến mãi (ticket ' + col['issue_key'] + '): ticket chưa có mã đơn.')"
+                "expr": "('Kiểm tra khuyến mãi trên đơn ' + cell_text(col['order_code']) + '.') if cell_text(col['order_code']) != '' and col['code_valid'] == 1 else ''"
               },
               {
                 "as": "missing_sentence",
-                "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Chưa đọc được ticket (' + col['ticket_unread_text'] + ') — AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại requester nếu cần.') if col['ticket_unread'] == 1 else (('Đề nghị requester bổ sung: ' + join_text(col['missing'], '; ') + '.') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
+                "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + '.') if col['code_valid'] == 0 else '', 'Chưa đọc được ticket.' if col['ticket_unread'] == 1 else (('Nhờ requester bổ sung: ' + join_text(col['missing'], '; ') + '.') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
               },
               {
                 "as": "order_line",
-                "expr": "('Đơn hàng (RSA ICT): trạng thái ' + (regex_extract(cell_text(col['status_text']), '^(.*?)\\\\s*\\\\(mã [^)]*\\\\)\\\\s*$', 1) or cell_text(col['status_text'])) + '; tạo lúc ' + cell_text(col['created_vn']) + ' bởi NV ' + cell_text(col['created_by_text']) + '. KM trên đơn: ' + (join_text(col['order_codes'] or [], ', ') if len(col['order_codes'] or []) > 0 else 'không có') + '.' + ((' Mã CTKM requester nêu — ' + cell_text(col['asked_text']) + '.') if cell_text(col['asked_text']) != '' else '')) if num(col['order_found']) == 1 else cell_text(col['order_sentence'])"
+                "expr": "('Đơn hàng: trạng thái ' + (regex_extract(cell_text(col['status_text']), '^(.*?) *[(]mã [^)]*[)] *$', 1) or cell_text(col['status_text'])) + '; tạo lúc ' + cell_text(col['created_vn']) + ' bởi NV ' + cell_text(col['created_by_text']) + '. KM trên đơn: ' + (join_text(col['order_codes'] or [], ', ') if len(col['order_codes'] or []) > 0 else 'không có') + '.' + ((' Mã CTKM requester nêu ' + cell_text(col['asked_text']) + '.') if cell_text(col['asked_text']) != '' else '')) if num(col['order_found']) == 1 else (('Đơn ' + cell_text(col['order_code']) + ': chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi.') if col['code_valid'] == 1 else '')"
               },
               {
                 "as": "people_sentence",
@@ -1891,7 +1892,7 @@
               },
               {
                 "as": "promo_sentence",
-                "expr": "('Khuyến mãi (cấu hình hiện tại trên Promotion' + ('; để tham khảo, chưa kết luận vì ticket chưa đủ thông tin' if col['check_id'] == 'info_incomplete' else '') + '):\\n' + join_text(['- ' + text_replace(text_replace(x, 'chưa đối chiếu:', 'chưa tự kiểm được:'), 'đối chiếu được', 'kiểm được') + '.' for x in split_text(cell_text(col['promo_summary']), ' | ')], '\\n') + (('\\n- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).') if (num(col['promo_more']) or 0) > 0 else '') + ('\\n- Chi tiết từng điều kiện trong ảnh đính kèm.' if cell_text(col['evidence_ref']) != '' else '')) if num(col['has_promo']) == 1 and cell_text(col['promo_summary']) != '' else ''"
+                "expr": "('Khuyến mãi' + (' (để tham khảo, ticket chưa đủ thông tin nên chưa kết luận)' if col['check_id'] == 'info_incomplete' else '') + ':\\n' + join_text(['- ' + text_replace(regex_extract(x, '^(.*?)(?:; *chưa đối chiếu:.*)?$', 1), 'đối chiếu được', 'đã kiểm') + '.' for x in split_text(cell_text(col['promo_summary']), ' | ')], '\\n') + (('\\n- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa kiểm.') if (num(col['promo_more']) or 0) > 0 else '')) if num(col['has_promo']) == 1 and cell_text(col['promo_summary']) != '' else ''"
               },
               {
                 "as": "has_pl",
@@ -1907,7 +1908,7 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
+                "expr": "map_value(col['check_id'], {'missing_info': 'Cần requester bổ sung mã đơn.', 'order_not_found': 'Chưa đọc được đơn, cần kiểm lại mã đơn với requester.', 'info_incomplete': 'Ticket chưa đủ thông tin nên chưa kết luận khuyến mãi đạt hay không đạt, cần requester bổ sung.', 'mismatch_found': 'Mã CTKM requester nêu không được áp trên đơn đã hoàn tất / đã huỷ, nhờ dự án kiểm tra.', 'not_compared': 'Chưa đối chiếu được mã CTKM requester nêu (đơn chưa hoàn tất hoặc mã trùng mã giảm giá / voucher), nhờ dự án kiểm tra.', 'conditions_not_met': 'Có điều kiện CTKM không đạt với đơn, nhờ dự án kiểm tra.', 'promotion_not_read': 'Chưa đọc được cấu hình CTKM, nhờ dự án kiểm tra CTKM.', 'conditions_met': 'Khuyến mãi áp đúng các điều kiện đã kiểm, nhờ dự án xác nhận với requester.'}, cell_text(col['reason']) + '.')"
               },
               {
                 "as": "ticket_note",
@@ -1999,7 +2000,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.3.11"
+    "version": "1.4.0"
   },
   "external_tables": [
     "ams_required_fields"

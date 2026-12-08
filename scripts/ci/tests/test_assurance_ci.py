@@ -420,9 +420,10 @@ class ProdCdIncludeTests(unittest.TestCase):
                 )
 
 
-class MergeRequestPipelineTests(unittest.TestCase):
-    """The workflow shape that admits merge request events (#2671 R-3). What the MR pipeline may hold (only
-    be-tests-mr) is asserted on the evaluated rules in test_ci_pipeline_matrix.py: assurance_ci.py is at its size budget."""
+class WorkflowShapeTests(unittest.TestCase):
+    """The repository's workflow: prod CD + opt-in + post-merge + the auto-deploy schedule. Owner 2026-12-08
+    removed `be-tests-mr` and with it #2671 R-3's merge request shape: an MR creates no pipeline, and the MR
+    rule (with or without its duplicate-pipeline rule) is no longer an accepted shape."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -442,53 +443,40 @@ class MergeRequestPipelineTests(unittest.TestCase):
         self.assertNotEqual(mutated, base, f"inert mutation: {old!r}")
         return mutated
 
-    def test_the_repository_uses_the_merge_request_shape(self) -> None:
+    def test_the_repository_uses_the_prod_post_merge_auto_shape(self) -> None:
         workflow = workflow_block(self.ci_text)
-        order = [workflow.index(rule) for rule in (PROD_WORKFLOW_RULE, POST_MERGE_RULE_TEXT, AUTO_RULE,
-                                                   DUPLICATE_RULE, RUN_CI_RULE, MR_RULE, NEVER_RULE)]
+        order = [workflow.index(rule) for rule in (PROD_WORKFLOW_RULE, RUN_CI_RULE, POST_MERGE_RULE_TEXT,
+                                                   AUTO_RULE, NEVER_RULE)]
         self.assertEqual(order, sorted(order))
+        self.assertNotIn(MR_RULE, workflow)
+        self.assertNotIn(DUPLICATE_RULE, workflow)
         self.assertTrue(self.validate(self.ci_text)["ok"])
+
+    def test_the_removed_merge_request_shape_is_rejected(self) -> None:
+        workflow = workflow_block(self.ci_text)
+        for label, widened in (
+            ("MR rule", workflow.replace(NEVER_RULE, MR_RULE + NEVER_RULE, 1)),
+            ("the exact #2671 R-3 shape", "workflow:\n  rules:\n" + PROD_WORKFLOW_RULE + POST_MERGE_RULE_TEXT
+             + AUTO_RULE + DUPLICATE_RULE + RUN_CI_RULE + MR_RULE + NEVER_RULE),
+        ):
+            with self.subTest(shape=label):
+                self.reject("exact RUN_CI", self.mutate(workflow, widened))
 
     def test_every_rule_of_the_shape_is_load_bearing(self) -> None:
         workflow = workflow_block(self.ci_text)
-        for label, rule in (("MR rule", MR_RULE), ("duplicate rule", DUPLICATE_RULE),
-                            ("post-merge rule", POST_MERGE_RULE_TEXT), ("opt-in rule", RUN_CI_RULE)):
+        for label, rule in (("post-merge rule", POST_MERGE_RULE_TEXT), ("opt-in rule", RUN_CI_RULE)):
             with self.subTest(removed=label):
                 self.reject("exact RUN_CI", self.mutate(workflow, workflow.replace(rule, "", 1)))
 
-    def test_shape_without_the_duplicate_rule_is_rejected_even_with_the_mr_rule(self) -> None:
-        # the MR rule on its own would double every pipeline of a branch with an open MR
-        for workflow in (f"workflow:\n  rules:\n{RUN_CI_RULE}{MR_RULE}{NEVER_RULE}",
-                         f"workflow:\n  rules:\n{RUN_CI_RULE}{POST_MERGE_RULE_TEXT}{MR_RULE}{NEVER_RULE}"):
-            with self.subTest(workflow=workflow):
-                self.reject("exact RUN_CI", legacy_text(self.ci_text, workflow))
-
-    def test_duplicate_rule_must_come_after_push_to_ci_and_before_opt_in(self) -> None:
-        # in front of push-to-ci it would swallow the merged-MR pipeline while a ci -> main MR is open
+    def test_auto_deploy_rule_sits_directly_after_push_to_ci(self) -> None:
         workflow = workflow_block(self.ci_text)
+        self.assertIn(POST_MERGE_RULE_TEXT + AUTO_RULE, workflow)
         for label, moved in (
-            ("before push-to-ci", workflow.replace(
-                POST_MERGE_RULE_TEXT + AUTO_RULE + DUPLICATE_RULE, DUPLICATE_RULE + POST_MERGE_RULE_TEXT + AUTO_RULE, 1)),
-            ("after opt-in", workflow.replace(DUPLICATE_RULE + RUN_CI_RULE, RUN_CI_RULE + DUPLICATE_RULE, 1)),
-        ):
-            with self.subTest(order=label):
-                self.reject("exact RUN_CI", self.mutate(workflow, moved))
-
-    def test_auto_deploy_rule_sits_before_the_duplicate_rule(self) -> None:
-        # #2679 + #2671: the schedule is never a push, but it must still be listed before the duplicate rule
-        # (never swallowed) and may not move behind it, behind opt-in, or after the MR rule.
-        workflow = workflow_block(self.ci_text)
-        self.assertIn(POST_MERGE_RULE_TEXT + AUTO_RULE + DUPLICATE_RULE, workflow)
-        for label, moved in (
-            ("after the duplicate rule", workflow.replace(AUTO_RULE + DUPLICATE_RULE, DUPLICATE_RULE + AUTO_RULE, 1)),
-            ("after opt-in", workflow.replace(AUTO_RULE + DUPLICATE_RULE + RUN_CI_RULE,
-                                              DUPLICATE_RULE + RUN_CI_RULE + AUTO_RULE, 1)),
             ("before push-to-ci", workflow.replace(POST_MERGE_RULE_TEXT + AUTO_RULE, AUTO_RULE + POST_MERGE_RULE_TEXT, 1)),
-            ("without the rule it needs (post-merge)", workflow.replace(POST_MERGE_RULE_TEXT, "", 1)),
+            ("twice", workflow.replace(AUTO_RULE, AUTO_RULE * 2, 1)),
         ):
             with self.subTest(order=label):
                 self.reject("exact RUN_CI", self.mutate(workflow, moved))
-        self.reject("exact RUN_CI", self.mutate(workflow, workflow.replace(AUTO_RULE, AUTO_RULE * 2, 1)))
 
     def test_auto_deploy_rule_is_accepted_on_every_workflow_shape_with_post_merge(self) -> None:
         # the older shapes keep passing both without and with the #2679 rule right after push-to-ci
@@ -507,25 +495,6 @@ class MergeRequestPipelineTests(unittest.TestCase):
                 self.assertTrue(self.validate(legacy_text(self.ci_text, workflow))["ok"])
         # the schedule rule without the post-merge exception it rides on is not a known shape
         self.reject("exact RUN_CI", legacy_text(self.ci_text, head + RUN_CI_RULE + AUTO_RULE + NEVER_RULE))
-
-    def test_conditions_are_exact_off_by_one_character_fails(self) -> None:
-        for old, new in (
-            ("$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS", "$CI_COMMIT_BRANCH || $CI_OPEN_MERGE_REQUESTS"),
-            ("$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS", "$CI_COMMIT_BRANCH"),
-            ('$CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"',
-             '$CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "web"'),
-            ("      when: never\n    - if: '$RUN_CI", "    - if: '$RUN_CI"),  # the duplicate rule would ADMIT
-            ('$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"\'\n    - when: never',
-             '$CI_PIPELINE_SOURCE == "merge_request_events" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"\'\n    - when: never'),
-            # the target-branch condition is part of the exact shape: an MR into any branch must not be admitted
-            (' && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"\'\n    - when: never', '\'\n    - when: never'),
-            ('$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"\'\n    - when: never',
-             '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"\'\n    - when: never'),
-            ('$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"\'\n    - when: never',
-             '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME != "ci"\'\n    - when: never'),
-        ):
-            with self.subTest(old=old, new=new):
-                self.reject("exact RUN_CI", self.mutate(old, new))
 
 
 if __name__ == "__main__":

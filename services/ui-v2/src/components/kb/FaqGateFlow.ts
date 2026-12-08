@@ -17,6 +17,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   error: { id: "kb.faq-gate-flow.error", defaultMessage: "Không duyệt được FAQ.", description: "Lỗi duyệt FAQ" },
+  overrideRefused: { id: "kb.faq-gate-flow.override-refused", defaultMessage: "Chưa lưu được: cổng bám văn bản vẫn chặn sau khi vượt cổng. Sửa đáp án cho khớp văn bản gốc rồi lưu lại.", description: "Đã gửi vượt cổng nhưng server vẫn trả cổng chặn" },
 });
 
 /** Trần lý do vượt cổng / huỷ / gỡ (backend chốt 500). */
@@ -40,6 +41,15 @@ export function readWriteError(err: unknown, fallback: string): WriteError {
   return { message: faqErrorMessage(err, fallback), stale: false, gate };
 }
 
+/**
+ * Câu lỗi hiện dưới form Sửa / Thêm FAQ sau một lần lưu hỏng; `null` khi khối cổng chặn
+ * đã nói đủ. Đã gửi vượt cổng mà server vẫn chặn thì PHẢI có câu: khối cổng chặn giữ
+ * nguyên y như trước, người dùng thấy nút "không phản hồi" (#2749).
+ */
+export function saveErrorText(failure: WriteError, overrideSent: boolean): string | null {
+  if (!failure.gate) return failure.message;
+  return overrideSent ? t(MSG.overrideRefused) : null;
+}
 /** Làm mới mọi thứ một quyết định trên FAQ chạm tới (cây, danh sách, hàng chờ, nhật ký). */
 export function refreshFaqViews(qc: QueryClient): void {
   qc.invalidateQueries({ queryKey: ["kb", "faq"] });

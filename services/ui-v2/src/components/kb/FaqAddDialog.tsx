@@ -20,7 +20,7 @@ import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { FaqGatePanel } from "@/components/kb/FaqGatePanel";
-import { readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { readWriteError, saveErrorText, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -114,10 +114,10 @@ export function FaqAddDialog({
       if ((row.warnings ?? []).length > 0) setCreated(row);
       else onClose();
     },
-    onError: (err) => {
+    onError: (err, override) => {
       const failure = readWriteError(err, t(MSG.addError));
       if (failure.gate) setGate({ blocked: failure.gate, answer: answer.trim() });
-      else setError(failure.message);
+      setError(saveErrorText(failure, override) ?? "");
     },
   });
 

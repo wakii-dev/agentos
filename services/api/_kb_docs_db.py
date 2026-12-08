@@ -71,20 +71,59 @@ DOC_EXTRAS = f"""
     CASE WHEN jsonb_typeof(d.quality_flags -> 'image_pages_unread') = 'array'
          THEN jsonb_array_length(d.quality_flags -> 'image_pages_unread') ELSE 0 END
         AS pw_pages,
+    CASE WHEN jsonb_typeof(d.quality_flags -> 'figures_unread') = 'array'
+         THEN jsonb_array_length(d.quality_flags -> 'figures_unread') ELSE 0 END
+        AS pw_figures,
     (SELECT count(*) FROM kb_table t JOIN kb_section sec ON sec.id = t.section_id
       AND {row_active('sec')} WHERE sec.document_id = d.id
         AND t.status = 'quarantined') AS pw_tables
 """
 
 
+#: Document detail only (#2780): the page / figure lists behind the counts above — a
+#: list row reads the counts, never the arrays (up to ``figures_unread.MAX_FIGURES``).
+PW_PARTS = (
+    "CASE WHEN jsonb_typeof(d.quality_flags -> 'image_pages_unread') = 'array' "
+    "THEN d.quality_flags -> 'image_pages_unread' END AS pw_page_list, "
+    "CASE WHEN jsonb_typeof(d.quality_flags -> 'figures_unread') = 'array' "
+    "THEN d.quality_flags -> 'figures_unread' END AS pw_figure_list"
+)
+
+
+def _unread_parts(pages: list[Any], figures: list[Any]) -> list[dict[str, Any]]:
+    """WHERE the gap is (#2780): one entry per unread picture page, then per figure, in
+    page order (a DOCX figure has no page and sorts last, in document order)."""
+    def text(value: Any) -> str | None:
+        return str(value) if isinstance(value, str) and value else None
+
+    parts = [{"kind": "page", "page": int(p), "section_path": None, "after": None}
+             for p in pages if isinstance(p, int)]
+    parts += [{"kind": "figure", "page": f.get("page") if isinstance(f.get("page"), int) else None,
+               "section_path": text(f.get("section_path")), "after": text(f.get("after"))}
+              for f in figures if isinstance(f, dict)]
+    return sorted(parts, key=lambda p: p["page"] if p["page"] is not None else 1 << 30)
+
+
 def with_processing_warning(row: dict[str, Any]) -> dict[str, Any]:
     """"Xử lý một phần" (R-29 / D-24) — NOT a status: processing finished but some content
-    was left out. ``processing_warning = {pages_unextracted, tables_quarantined}`` (pages a
-    reader sees that ingest could not read — ``quality_flags.image_pages_unread``; tables
-    the ingest gate holds — ``kb_table`` ``quarantined``), ``None`` when both are 0."""
-    pages, tables = int(row.pop("pw_pages", 0) or 0), int(row.pop("pw_tables", 0) or 0)
-    row["processing_warning"] = ({"pages_unextracted": pages, "tables_quarantined": tables}
-                                 if pages or tables else None)
+    was left out. ``processing_warning = {pages_unextracted, figures_unextracted,
+    tables_quarantined}`` (pages a reader sees that ingest could not read —
+    ``quality_flags.image_pages_unread``; figures on pages that DO carry text, #2780 —
+    ``quality_flags.figures_unread``; tables the ingest gate holds — ``kb_table``
+    ``quarantined``), ``None`` when all are 0. A row read with :data:`PW_PARTS` (document
+    detail) also gets ``unread_parts``: page / section / line-before for each unread
+    page and figure."""
+    pages, figures, tables = (int(row.pop(k, 0) or 0)
+                              for k in ("pw_pages", "pw_figures", "pw_tables"))
+    detail = "pw_page_list" in row or "pw_figure_list" in row
+    page_list, figure_list = row.pop("pw_page_list", None), row.pop("pw_figure_list", None)
+    warning: dict[str, Any] | None = None
+    if pages or figures or tables:
+        warning = {"pages_unextracted": pages, "figures_unextracted": figures,
+                   "tables_quarantined": tables}
+        if detail:
+            warning["unread_parts"] = _unread_parts(page_list or [], figure_list or [])
+    row["processing_warning"] = warning
     return row
 
 #: ``kb_category`` is joined LEFT: a document without a category must still be
@@ -237,7 +276,7 @@ def get_document(conn: Any, tenant_id: str, document_id: int) -> dict[str, Any] 
     """One document owned by THIS tenant (admin surface, ADR-0067 R-4)."""
     with conn.cursor() as cur:
         cur.execute(
-            f"SELECT {DOC_COLS}, {DOC_EXTRAS} {DOC_FROM} "
+            f"SELECT {DOC_COLS}, {DOC_EXTRAS}, {PW_PARTS} {DOC_FROM} "
             "WHERE d.id = %s AND col.tenant_id = %s",
             (int(document_id), tenant_id),
         )

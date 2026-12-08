@@ -160,8 +160,8 @@ def test_the_pack_lints_with_no_finding():
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
-    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"] if w["id"] != SR131] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac", "wf_ams_inc_24_1"]
-    for wf in pack["workflows"][:-10]:  # the last ten are (+ INC-06.1 #2025) the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) / INC-13.1 (#2293) / SR-24.01 (#2205) / SR-13.1 (#2172, replaces its draft: overlay `deploy: false`) fragments: no draft
+    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"] if w["id"] != SR131] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac", "wf_ams_inc_24_1", "wf_ams_sr_20_1"]  # SR-20.1: #2756
+    for wf in [w for w in pack["workflows"] if w["id"] in {d["id"] for d in draft["workflows"]} - {SR131}]:  # #2753 (was [:-10]); the others are (+ INC-06.1 #2025) the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) / INC-13.1 (#2293) / SR-24.01 (#2205) / SR-13.1 (#2172, replaces its draft: overlay `deploy: false`) fragments: no draft
         src = _wf(draft, wf["id"])
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
@@ -184,10 +184,10 @@ def test_only_author_data_differs_from_the_generator_draft():
     # author scopes SR-02.1 to fptshop and gives fptshop its data (retention; 1.3.0 no flag)
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"], SR222: ["long_chau"],
-        "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"], "wf_ams_sr_24_1": ["long_chau"], "wf_ams_inc_06_1": ["long_chau"]},  # #2132, #2219, #2293, #2205, #2025
+        "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"], "wf_ams_sr_24_1": ["long_chau"], "wf_ams_inc_06_1": ["long_chau"], "wf_ams_sr_02_1_vac": ["long_chau"], "wf_ams_sr_02_2_vac": ["long_chau"], "wf_ams_inc_24_1": ["long_chau"], "wf_ams_sr_20_1": ["fptshop"]},  # #2132, #2219, #2293, #2205, #2025; #2753: later fragments (SR-20.1: #2756)
         # #2132 Log Center 7 days (SR-22.1); #2420 aegis image shrink limits (jira_get_attachment)
         "tenant_params": {t: {"image_max_bytes": "300000", "image_max_px": "1600",
-                              "sr021_log_retention_days": "7"} for t in ("fptshop", "long_chau")}}
+                              "sr021_log_retention_days": "7", **({"sr2401_fallback_assignee": "105671"} if t == "long_chau" else {})} for t in ("fptshop", "long_chau")}}  # #2377
     assert pack["deployment"] == authored
 
 
@@ -234,7 +234,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_02_1_vac", "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1", "wf_ams_sr_02_2_vac", "wf_ams_inc_24_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171; INC-13.1: #2293; SR-13.1: #2172, PL from the table)
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_02_1_vac", "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1", "wf_ams_sr_02_2_vac", "wf_ams_inc_24_1", "wf_ams_sr_20_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171; INC-13.1: #2293; SR-13.1: #2172, PL from the table)
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and s["id"][:3] != "ib_" and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -263,15 +263,15 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.49.0"  # 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.51.0"  # 1.51.0: ci (#2774); 1.50.0: + SR-20.1 FADS all_passed → ICT5 · FADS-3347 (#2756); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
-    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
-    own = ("INC-03.1", "INC-03.2", "INC-06.1", "INC-13.1", "INC-14.1", "INC-19.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3", "SR-24.01")
+    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1", "INC-11.1", "SR-02.1-VAC", "SR-02.2-VAC"))  # INC-11.1 (#2091) / SR-02.x-VAC (#2087, #2558): own files
+    own = ("INC-03.1", "INC-03.2", "INC-06.1", "INC-11.1", "INC-13.1", "INC-14.1", "INC-19.1", "INC-21.1", "INC-24.1", "SR-02.1-VAC", "SR-02.2-VAC", "SR-13.1", "SR-20.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3", "SR-24.01")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132; SR-13.1: #2172, test_ams_2172_sr131_pack.py); #2138 Loyalty SM
-    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")} | {("SR-24.01", "TADS", "orphan_book", "105671")}  # #2377: read_failed no longer carries the developer (W1-04 → Monitor); #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
+    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")}  # SR-24.01 1.4.0: orphan_book PIC from ams_assignee_by_pl (test_ams_2205_sr2401_pack.py); #2377: read_failed no longer carries the developer (W1-04 → Monitor); #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment", "not_paid": "payment"}
     assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == [] for r in table["rows"] if r["use_case"] == "INC-08.1")
@@ -344,7 +344,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.11.0"  # #2361: lean evidence image (title / 5 columns / footer, reasons without system names); #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert _wf(pack, INC08)["version"] == "1.11.1"  # #2361: lean evidence image (title / 5 columns / footer, reasons without system names); #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -671,7 +671,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.6"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.7"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -754,7 +754,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
     from services.runtime.workflow_versions import PublishRefused
     from services.runtime.workforce_seed import pack_v2
 
-    install_libraries(LIBRARIES)
+    install_libraries(tuple(sorted(p.stem for p in PACKS.glob("library-*.json"))))  # W1 too (#2753)
     pack = _pack()
     owner = pack["worker"]["owner_sub"]
     assert seed_cli(["--pack", "ams-w1-ticket-coordination"]) == 0
@@ -766,13 +766,12 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
     for wf in pack["workflows"]:
         for tenant in pack_v2.workflow_scope(pack, wf["id"]):
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
+            if workflow_row(pg_conn, wf_id)["status"] == "published":  # nothing to bind: the install publishes it
+                assert wf["status"] == "published", wf_id
+                published += 1
+                continue
             assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             if wf["status"] != "published":
-                continue
-            if wf["id"] in USER_TOKEN_ONLY:  # the requester's token: nothing to bind (R-4)
-                publish(pg_conn, wf_id, tenant, owner)
-                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
-                published += 1
                 continue
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)
@@ -783,7 +782,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 15  # 14 published workflows; SR-13.1 in both tenants (+ INC-21.1 fptshop)
+    assert published == sum(len(pack_v2.workflow_scope(pack, w["id"])) for w in pack["workflows"] if w["status"] == "published")  # #2753
 
 
 @pytest.mark.usefixtures("self_hosted_llm")

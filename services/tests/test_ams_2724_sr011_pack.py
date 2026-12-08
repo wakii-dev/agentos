@@ -65,7 +65,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     frag = _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
     assert [s["id"] for s in shipped["definition"]["steps"]
             if not s["id"].endswith("_notice_approval")] == [s["id"] for s in frag["definition"]["steps"]]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl"
@@ -262,9 +262,9 @@ def test_w1_has_the_four_sr_011_rows_with_unnamed_group_patterns():
         assert len(rows[field]["pattern"]) <= 200, field  # regex_match bound (expr_text)
         assert not pat.search(_fold(rows[field]["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["tcqg_code"]["pattern"]).groups == 0
-    assert table["version"] == "1.12.3"  # #2746: SR-01.2 rows
+    assert table["version"] == "1.16.0"  # #2746: SR-01.2 rows
     assert next(w for w in _load(PACKS / "ams-w1-ticket-coordination.json")["workflows"]
-                if w["id"] == "wf_ams_w1_01")["version"] == "1.95.8"
+                if w["id"] == "wf_ams_w1_01")["version"] == "1.103.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def _table_text(mota: str) -> str:

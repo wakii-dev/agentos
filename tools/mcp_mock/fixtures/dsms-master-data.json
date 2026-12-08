@@ -7,7 +7,8 @@
     "The service itself does not check the token (A0 in the aegis openapi.yaml); Kong AI is the only check on this path.",
     "#2566 (spec ams-sr-05-1-go-live bản 4, R-13): synthetic LegalEntity, ProvinceInside and the MappingCadastreDQG lists MapProvince / MapDistrict / MapWard / MapRegulatedProvince / MapRegulatedWard (DSMS CI has them; codes are the ones a shop stores, e.g. 88992 province 7, district 57). TemplateCode is a free path string on aegis (tools.yaml), so the same tool reads them.",
     "#2574: the reference fields (region, province, regulatedProvince, provinceInside, warehouseType) take an array of {code, name}, ONE {code, name}, or null. One endpoint serves every DSMS list and the shape follows the list: Region / Area carry arrays, the mapping lists carry an object (read on DSMS CI 2026-11-30: MapProvince regulatedProvince {code:'40', name:'Tỉnh Nghệ An'}, MapDistrict province {code:'26', name:'Hà Nội'}, ProvinceInside province {code:'13', …}).",
-    "#2580: findDsmsMasterDataByProvince / ByDistrict / ByRegulatedProvince = aegis#465 (!447, aegis CI 2026-11-30): GET /api/Data/{TenantName}/{TemplateCode}?<parent>=<code>; aegis unwraps the JSON string DSMS answers when filtered (response.unwrapJsonString) and keeps code, name, status, district, province, regulatedProvince. The mock serves the whole synthetic list per TemplateCode (it does not filter)."
+    "#2580: findDsmsMasterDataByProvince / ByDistrict / ByRegulatedProvince = aegis#465 (!447, aegis CI 2026-11-30): GET /api/Data/{TenantName}/{TemplateCode}?<parent>=<code>; aegis unwraps the JSON string DSMS answers when filtered (response.unwrapJsonString) and keeps code, name, status, district, province, regulatedProvince. The mock serves the whole synthetic list per TemplateCode (it does not filter).",
+    "#2799: findDsmsMasterDataByRegulatedWard + trường regulatedWard của bốn tool lọc = aegis#522 (!504): GET /api/Data/{TenantName}/MapWard?regulatedWard=<mã phường mới> trả các phường cũ (code, name, district{code,name}, province{code,name}, regulatedWard[{code,name}]). The mock serves the whole synthetic list per TemplateCode (it does not filter)."
   ],
   "tools": [
     {
@@ -729,6 +730,38 @@
                       "type": "null"
                     }
                   ]
+                },
+                "regulatedWard": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -891,6 +924,38 @@
                   ]
                 },
                 "regulatedProvince": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "regulatedWard": {
                   "anyOf": [
                     {
                       "type": "array",
@@ -1093,6 +1158,38 @@
                       "type": "null"
                     }
                   ]
+                },
+                "regulatedWard": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -1114,6 +1211,278 @@
             "code": "90102",
             "name": "Phường Mock 2",
             "status": true
+          }
+        ]
+      }
+    },
+    {
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "name": "findDsmsMasterDataByRegulatedWard",
+      "description": "Lọc MapWard của DSMS theo MÃ phường sau sáp nhập (đơn vị hành chính mới), trả các phường cũ ứng với một phường mới, kèm quận và tỉnh cũ của từng phường. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu dùng TenantName là flc. Chỉ đọc.",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "TenantName",
+          "TemplateCode",
+          "regulatedWard"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "TenantName": {
+            "type": "string",
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          "TemplateCode": {
+            "type": "string",
+            "description": "Mã template: MapWard"
+          },
+          "regulatedWard": {
+            "type": "string",
+            "description": "MÃ phường sau sáp nhập, không phải tên, ví dụ 00130"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "boolean"
+                },
+                "district": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "province": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "regulatedProvince": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "regulatedWard": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": []
+      },
+      "fixture_by_argument": "TemplateCode",
+      "fixture_overrides": {
+        "MapWard": [
+          {
+            "code": "90101",
+            "name": "Phường Cũ Mock 1",
+            "status": true,
+            "district": {
+              "code": "901",
+              "name": "Quận Mock 1"
+            },
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            },
+            "regulatedWard": [
+              {
+                "code": "90101",
+                "name": "Phường Mock 1"
+              }
+            ]
+          },
+          {
+            "code": "90102",
+            "name": "Phường Cũ Mock 2",
+            "status": true,
+            "district": {
+              "code": "901",
+              "name": "Quận Mock 1"
+            },
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            },
+            "regulatedWard": [
+              {
+                "code": "90101",
+                "name": "Phường Mock 1"
+              }
+            ]
+          }
+        ],
+        "Ward": [
+          {
+            "code": "90101",
+            "name": "Phường Cũ Mock 1",
+            "status": true,
+            "district": {
+              "code": "901",
+              "name": "Quận Mock 1"
+            },
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            },
+            "regulatedWard": [
+              {
+                "code": "90101",
+                "name": "Phường Mock 1"
+              }
+            ]
+          },
+          {
+            "code": "90102",
+            "name": "Phường Cũ Mock 2",
+            "status": true,
+            "district": {
+              "code": "901",
+              "name": "Quận Mock 1"
+            },
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            },
+            "regulatedWard": [
+              {
+                "code": "90101",
+                "name": "Phường Mock 1"
+              }
+            ]
           }
         ]
       }

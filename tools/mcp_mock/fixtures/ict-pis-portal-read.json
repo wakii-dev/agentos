@@ -5,7 +5,10 @@
   "aegis ict-pis-portal-read (spec ams-inc-12-2-aegis Nháp 10 §Design.0.6, #2579; aegis MR in progress, CI route waits for ICT ⇒ upstreamsPaused): ONE tool, findTransactionStatusByCode(keyword), upstream pis-portal POST /api/transaction/get-status-order-service-transaction-by-filter (PIM «Quản lý tình trạng đơn hàng»). The body is fixed at aegis: keyword (the only arg) + skipCount 0 + maxResultCount 10; transactionStatus / transactionTypes / shopCode / dates are never sent. POST declared readOnly (precedent findIamUserAccess). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant fsh ⇒ the call carries the Monitor's own SSO token (portal [Authorize] + PIM permission).",
   "SYNTHETIC. output_schema = the aegis response.select of §Design.0.3: totalCount + items[] of 12 flat keys. Item types are nullable and accept a numeric string for the two status codes (the hub checks output_schema BEFORE any workflow expression: a too strict type would fail every call); the workflow (s04b) checks the integer type itself, fail-closed. CUT at aegis, never here: customer name / phone / address, contract number / name, totals / payments, creator, SIM serial / type, update note, shop name, returnTransactionStatus.",
   "keyword matches the END of transactionCode and the end / start of other fields (internalReferenceCode, partnerTransactionCode, contract, phone, SIM serial — TransactionService.cs:3083-3102), so items[] may carry other transactions: the workflow keeps only rows whose transactionCode / internalReferenceCode / partnerTransactionCode equals the keyword (upper + trim).",
-  "Keyed on keyword (fixture_by_argument) — the wf_ams_inc_12_2 golden codes <shop>MOCKTXN<7 digits>TTTTTTTT (27 characters, 5 shop digits first like a real FRT code, no run of 9+ digits): -1220001 / -1220002 / -1220003 = one exact row Đang xử lý (2); -1220004 = Hoàn tất (3); -1220005 = Thất bại (9); -1220006 = Đã tạo (1); -1220007 = Chờ duyệt hủy (5); -1220008 = type Thẻ nạp (3) Đang xử lý; -1220009 = 200 empty (totalCount 0); -1220010 = one row whose code only ENDS with the keyword (0 exact ⇒ not found); -1220011 = two exact rows (multi_exact); -1220012 = exact row with transactionStatus not an integer (lookup_error); -1220013 = totalCount 25 > 10 items, none exact (pushed off the page); -1220014 = HTTP 404 (route / Kong: lookup_error, no absent-on); -1220015 = HTTP 403 (no PIM permission); -1220016 = status 13 unknown to luật (ams_choose); -1220017 = Hủy toàn phần (6); -1220018 = exact row with status code 42 (not in the table ⇒ unknown); -1220019 = exact match on internalReferenceCode only. Any other keyword answers the default (one exact-looking row of the default code, so the contract trial sees every field). Modes: __timeout__ (504), __unauthorized__ (401), __forbidden__ (403), __not_found__ (404), __no_items__ (200 without items — off contract)."
+  "Keyed on keyword (fixture_by_argument) — the wf_ams_inc_12_2 golden codes <shop>MOCKTXN<7 digits>TTTTTTTT (27 characters, 5 shop digits first like a real FRT code, no run of 9+ digits): -1220001 / -1220002 / -1220003 = one exact row Đang xử lý (2); -1220004 = Hoàn tất (3); -1220005 = Thất bại (9); -1220006 = Đã tạo (1); -1220007 = Chờ duyệt hủy (5); -1220008 = type Thẻ nạp (3) Đang xử lý; -1220009 = 200 empty (totalCount 0); -1220010 = one row whose code only ENDS with the keyword (0 exact ⇒ not found); -1220011 = two exact rows (multi_exact); -1220012 = exact row with transactionStatus not an integer (lookup_error); -1220013 = totalCount 25 > 10 items, none exact (pushed off the page); -1220014 = HTTP 404 (route / Kong: lookup_error, no absent-on); -1220015 = HTTP 403 (no PIM permission); -1220016 = status 13 unknown to luật (ams_choose); -1220017 = Hủy toàn phần (6); -1220018 = exact row with status code 42 (not in the table ⇒ unknown); -1220019 = exact match on internalReferenceCode only. #2783: 11201-MOCK-ORDER-1210006 = mã đơn trên ticket (không có trên PIS) khớp internalReferenceCode của một GD Thu hộ (5) — kịch bản 12_1→12_2; 30298MOCKTXN1240009ABCDEFGH = GD loại Thẻ nạp (3) với internalReferenceCode là mã đơn 24 số — kịch bản 12_2→12_1. Any other keyword answers the default (one exact-looking row of the default code, so the contract trial sees every field). Modes: __timeout__ (504), __unauthorized__ (401), __forbidden__ (403), __not_found__ (404), __no_items__ (200 without items — off contract).",
+  "11201-MOCK-ORDER-1210006: portal-empty so c121_pis_not_found_403 keeps the W1-04 path.",
+  "11201-MOCK-ORDER-1210021: mã đơn trên ticket (PIS 404) khớp internalReferenceCode của một GD Thu hộ (5) — c121_reroute_to_122_find_by_code.",
+  "1210022: Monitor chưa có quyền PIM (403) — ca #2783 portal lỗi + PIS 404 ⇒ giữ kết luận pis_not_found."
  ],
  "wire": {
   "mcp_path": "/mcp/ict-pis-portal-read",
@@ -637,6 +640,140 @@
     },
     "30298MOCKTXN1240008ABCDEFGH": {
      "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor chưa có quyền PIM (mock)\",\"status\":403}"
+    },
+    "11201-MOCK-ORDER-1210006": {
+     "items": [],
+     "totalCount": 0
+    },
+    "30298MOCKTXN1240009ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "30298MOCKTXN1240009ABCDEFGH",
+       "internalReferenceCode": "30298-MOCK-ORDER-1240009",
+       "partnerTransactionCode": "NCC-MOCK-1240009",
+       "transactionType": 3,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-NAP",
+       "skuName": "Thẻ nạp mẫu",
+       "providerCode": "MOCKNCC",
+       "shopCode": "30298",
+       "creationTime": "20/11/2026 09:00:00",
+       "lastModificationTime": "20/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201-MOCK-ORDER-1210021": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220021ABCDEFGH",
+       "internalReferenceCode": "11201-MOCK-ORDER-1210021",
+       "partnerTransactionCode": "NCC-MOCK-1210021",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "20/11/2026 09:00:00",
+       "lastModificationTime": "20/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201-MOCK-ORDER-1210022": {
+     "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor chưa có quyền PIM (mock)\",\"status\":403}"
+    },
+    "11201-MOCK-ORDER-1210023": {
+     "totalCount": 2,
+     "items": [
+      {
+       "internalReferenceCode": "11201-MOCK-ORDER-1210023",
+       "partnerTransactionCode": "NCC-MOCKTXN",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "22/11/2026 09:00:00",
+       "lastModificationTime": "22/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA",
+       "transactionCode": "11201MOCKTXN1220023ABCDEFGH"
+      },
+      {
+       "internalReferenceCode": "11201-MOCK-ORDER-1210023",
+       "partnerTransactionCode": "NCC-MOCKTXN",
+       "transactionType": 2,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-NAP",
+       "skuName": "Nạp tiền điện thoại mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "22/11/2026 09:00:00",
+       "lastModificationTime": "22/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA",
+       "transactionCode": "11201MOCKTXN2220023ABCDEFGH"
+      }
+     ]
+    },
+    "11201-MOCK-ORDER-1210024": {
+     "totalCount": 1,
+     "items": [
+      {
+       "internalReferenceCode": "11201-MOCK-ORDER-1210024",
+       "partnerTransactionCode": "NCC-MOCKTXN",
+       "transactionType": 12,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-LA",
+       "skuName": "Loại dịch vụ lạ mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "22/11/2026 09:00:00",
+       "lastModificationTime": "22/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA",
+       "transactionCode": "11201MOCKTXN1220024ABCDEFGH"
+      }
+     ]
+    },
+    "11201MOCKTXN1220030ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "internalReferenceCode": "11201MOCKTXN1220030ABCDEFGH",
+       "partnerTransactionCode": "NCC-MOCKTXN",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "22/11/2026 09:00:00",
+       "lastModificationTime": "22/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240010ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "internalReferenceCode": "30298-MOCK-ORDER-1240010",
+       "partnerTransactionCode": "NCC-MOCKTXN",
+       "transactionType": 2,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-NAP",
+       "skuName": "Nạp tiền điện thoại mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "30298",
+       "creationTime": "22/11/2026 09:00:00",
+       "lastModificationTime": "22/11/2026 10:00:00",
+       "internalReferenceSystem": "RSAEcom",
+       "transactionCode": "30298MOCKTXN1240010ABCDEFGH"
+      }
+     ]
     }
    },
    "annotations": {

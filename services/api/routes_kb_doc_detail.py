@@ -72,6 +72,7 @@ async def document_source(
        invalidates the signature. ``url`` is kept as an alias of ``view_url``: it was
        the download link, and the citation UI already reads it.
     """
+    from services.runtime.knowledge import media_type
     from services.runtime.knowledge.object_keys import ObjectKeyError, validate_kb_object_key
 
     from .authz_evaluator import authorize
@@ -90,7 +91,10 @@ async def document_source(
     except ObjectKeyError as exc:
         logger.error("kb document %s has a non-tenant object key: %s", document_id, exc)
         raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
-    mime_type, title = row.get("mime_type"), row.get("title")
+    # #2777: the type the links are served as (from the key, same detector as the
+    # upload), so a PDF stored as octet-stream still embeds in the "Bản gốc" frame.
+    mime_type, _inline = media_type.serving(key, row.get("mime_type"))
+    title = row.get("title")
     # Download name = the object key's basename, NOT the title: the basename is the
     # uploader's own file name, already sanitised at upload, and it still carries the
     # extension. A title-derived name ("Nghỉ phép") would arrive extensionless and

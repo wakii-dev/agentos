@@ -40,7 +40,7 @@ def test_fb_0022_sr232_asks_no_user_code():
     table = next(t for t in load_pack(W1)["tables"] if t["name"] == "ams_required_fields")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.2"]
     assert [r["field"] for r in mine] == ["order_code", "promo_code", "time", "goal"]
-    assert table["version"] == "1.12.3" and "#2646" in table["description"]
+    assert "#2646" in table["description"]  # the W1 table version moves with every W1 MR
     for line in GOLDEN.read_text("utf-8").splitlines()[1:]:
         if line.strip():
             missing = json.loads(line)["expect"]["decisions"].get("outputs.s00b_ticket_facts.rows_derived.0.missing", [])
@@ -55,7 +55,7 @@ def test_fb_0025_3_no_commit_time_in_the_note_or_the_image():
         assert "sửa cuối" in sentence  # the rest of the sentence stays
         info = steps["s03c_evidence"]["params"]["info"]
         assert "commit_vn" not in [i["from"] for i in info] and "Giờ tạo đơn" in [i["label"] for i in info]
-        assert wf["version"] == "1.3.11"
+        assert wf["version"] == "1.4.0"  # #2812
         assert "mã user" not in wf["description"] and "mã user" not in steps["s00b_ticket_facts"]["title"]
 
 

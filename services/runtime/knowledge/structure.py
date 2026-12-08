@@ -61,6 +61,14 @@ CHUNK_BUDGET_CHARS = 1200
 CHUNK_OVERLAP_CHARS = 150
 PATH_SEPARATOR = " › "
 
+
+def is_nested_path(child_path: str | None, parent_path: str | None) -> bool:
+    """True when ``child_path`` sits strictly inside ``parent_path`` (``Điều 4 › Khoản 1``
+    inside ``Điều 4``). The pathless preamble heads nothing. The ONE nesting rule:
+    chunk packing (``chunk_pack``) and the FAQ source run (``section_tree``) both ask it."""
+    parent = str(parent_path or "")
+    return bool(parent) and str(child_path or "").startswith(parent + PATH_SEPARATOR)
+
 # Ranks: Markdown heading depth 1..6, then the Vietnamese legal ladder.
 # ``Phụ lục`` is OUTSIDE the Chương ladder, not below it: an annex is a peer of the
 # body of the decision (doc 227 carries four of them AFTER ``Điều 5 › Khoản 4``), so a

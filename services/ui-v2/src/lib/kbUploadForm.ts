@@ -13,6 +13,7 @@ import { linkUnreadableOf } from "@/lib/kbLifecycleApi";
 import type { KbAudienceEntry } from "@/lib/kbTypes";
 import { DLM } from "@/lib/kbDocLabels.messages";
 import { validateDocDates } from "@/components/kb/DocLifecycleShared";
+import { audienceMode } from "@/components/kb/AudienceEditor";
 import { t } from "@/lib/i18n";
 
 /** Thứ tự = thứ tự trên màn = thứ tự focus ô lỗi đầu tiên. */
@@ -43,9 +44,10 @@ export function uploadFieldErrors(f: UploadFormState): UploadFieldErrors {
   if (dates) e.effectiveTo = dates;
   if (!f.categoryId) e.category = t(DLM.needCategory);
   if (f.scopeCount === 0) e.scopes = t(DLM.needScope);
-  if (!f.audience.some((r) => r.kind === "all")) {
-    if (f.audience.length === 0) e.audience = t(DLM.needAudience);
-    else if (f.audience.some((r) => !(r.value ?? "").trim())) e.audience = t(DLM.blankAudience);
+  const mode = audienceMode(f.audience);
+  if (mode === "none") e.audience = t(DLM.needAudience);
+  else if (mode === "limited" && f.audience.some((r) => !(r.value ?? "").trim())) {
+    e.audience = t(DLM.blankAudience);
   }
   return e;
 }

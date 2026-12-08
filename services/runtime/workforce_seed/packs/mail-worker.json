@@ -1,0 +1,284 @@
+{
+  "schema": 2,
+  "pack_id": "mail-worker",
+  "pack_version": "1.0.1",
+  "requested_by": "110199",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "worker": {
+    "worker_id": "wk_mail",
+    "display_name": "An Điều Phối Thư",
+    "owner_sub": "110199",
+    "status": "active",
+    "version": "1.0.1",
+    "visibility": "tenant",
+    "workplace": "cluster",
+    "delegation_level": 2
+  },
+  "workflows": [
+    {
+      "id": "wf_mail_send",
+      "name": "Gửi mail",
+      "version": "1.0.1",
+      "status": "tested",
+      "triggers": [],
+      "definition": {
+        "id": "wf_mail_send",
+        "name": "Gửi mail",
+        "domain": "platform",
+        "inputs": [
+          {
+            "name": "mail",
+            "type": "object",
+            "required": true,
+            "label": "Yêu cầu gửi thư"
+          }
+        ],
+        "steps": [
+          {
+            "id": "approve_send",
+            "type": "approval",
+            "on_approve": {
+              "activity": "mail_send",
+              "inputs": {
+                "mail": "${mail}",
+                "allowed_targets": [
+                  "wf_mail_test_result"
+                ]
+              }
+            },
+            "title": "Duyệt gửi thư",
+            "approver_role": "ams.approver",
+            "payload": {
+              "summary": "Duyệt yêu cầu gửi thư công việc."
+            }
+          }
+        ],
+        "result_steps": [
+          "approve_send"
+        ]
+      },
+      "data_purpose": "Gửi thư công việc và chuyển phản hồi về đúng hồ sơ của đơn vị.",
+      "data_classes": [
+        "employee_personal_data"
+      ],
+      "intent": {
+        "examples": [
+          "gửi mail cho người nhận",
+          "gửi thư công việc",
+          "chuyển tài liệu qua mail",
+          "gửi thư có tệp đính kèm",
+          "gửi mail xin xác nhận",
+          "gửi thông báo qua thư",
+          "gửi email cho người duyệt",
+          "chuyển thông báo qua Outlook"
+        ],
+        "negative_examples": [
+          "kiểm phản hồi mail",
+          "soạn nội dung nháp",
+          "đổi mật khẩu mail"
+        ]
+      },
+      "golden": "services/tests/fixtures/workflow_golden/wf_mail_send.jsonl"
+    },
+    {
+      "id": "wf_mail_track_replies",
+      "name": "Theo dõi phản hồi mail",
+      "version": "1.0.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "schedule",
+          "cron": "*/15 * * * *",
+          "time_zone": "Asia/Ho_Chi_Minh"
+        }
+      ],
+      "definition": {
+        "id": "wf_mail_track_replies",
+        "name": "Theo dõi phản hồi mail",
+        "domain": "platform",
+        "inputs": [],
+        "steps": [
+          {
+            "id": "track",
+            "type": "activity",
+            "activity": "mail_track_replies",
+            "inputs": {
+              "allowed_targets": [
+                "wf_mail_test_result"
+              ]
+            }
+          }
+        ],
+        "result_steps": [
+          "track"
+        ]
+      },
+      "data_purpose": "Gửi thư công việc và chuyển phản hồi về đúng hồ sơ của đơn vị.",
+      "data_classes": [
+        "employee_personal_data"
+      ],
+      "intent": {
+        "examples": [
+          "quét thư trả lời đang chờ",
+          "kiểm phản hồi trên thư đã gửi",
+          "theo dõi reply mail",
+          "tìm thư trả lời cho yêu cầu đang chờ",
+          "quét các mail xin duyệt",
+          "kiểm mail đã tới hạn trả lời",
+          "kiểm hộp thư có phản hồi mới",
+          "bàn giao kết quả phản hồi thư"
+        ],
+        "negative_examples": [
+          "gửi mail thông báo",
+          "soạn nháp thư",
+          "mở lịch Outlook"
+        ]
+      },
+      "golden": "services/tests/fixtures/workflow_golden/wf_mail_track_replies.jsonl"
+    },
+    {
+      "id": "wf_mail_test_result",
+      "name": "Nhận kết quả phản hồi thư (thử)",
+      "version": "1.0.1",
+      "status": "published",
+      "triggers": [],
+      "definition": {
+        "id": "wf_mail_test_result",
+        "name": "Nhận kết quả phản hồi thư (thử)",
+        "domain": "platform",
+        "inputs": [
+          {
+            "name": "request_id",
+            "type": "string",
+            "required": true,
+            "label": "Mã yêu cầu gửi"
+          },
+          {
+            "name": "correlation_id",
+            "type": "string",
+            "required": true,
+            "label": "Mã hồ sơ của đơn vị"
+          },
+          {
+            "name": "status",
+            "type": "string",
+            "required": true,
+            "label": "Kết quả theo dõi",
+            "values": [
+              "replied",
+              "timeout",
+              "tracking_failed"
+            ]
+          },
+          {
+            "name": "sent_at",
+            "type": "string",
+            "required": true,
+            "label": "Thời điểm gửi"
+          },
+          {
+            "name": "expires_at",
+            "type": "string",
+            "required": true,
+            "label": "Hạn chờ phản hồi"
+          },
+          {
+            "name": "reply_ref",
+            "type": "string",
+            "required": false,
+            "label": "Tham chiếu thư trả lời"
+          },
+          {
+            "name": "received_at",
+            "type": "string",
+            "required": false,
+            "label": "Thời điểm nhận phản hồi"
+          }
+        ],
+        "steps": [
+          {
+            "id": "record",
+            "type": "activity",
+            "activity": "noop",
+            "title": "Ghi nhận kết quả phản hồi",
+            "inputs": {
+              "request_id": "${request_id}",
+              "correlation_id": "${correlation_id}",
+              "status": "${status}",
+              "sent_at": "${sent_at}",
+              "expires_at": "${expires_at}",
+              "reply_ref": "${reply_ref}",
+              "received_at": "${received_at}"
+            }
+          }
+        ],
+        "result_steps": [
+          "record"
+        ]
+      },
+      "data_purpose": "Đích thử nhận kết quả theo dõi phản hồi thư trước khi nối UC thật.",
+      "data_classes": [
+        "employee_personal_data"
+      ],
+      "intent": {
+        "examples": [
+          "nhận kết quả phản hồi thư thử",
+          "ghi nhận reply mail thử nghiệm",
+          "kiểm luồng bàn giao kết quả thư",
+          "nhận kết quả hết hạn chờ thư",
+          "đích thử của theo dõi phản hồi",
+          "ghi kết quả thư đã được trả lời",
+          "nhận bàn giao từ An Điều Phối Thư",
+          "kiểm kết quả chờ phản hồi mail"
+        ],
+        "negative_examples": [
+          "gửi mail thông báo",
+          "quét thư trả lời",
+          "soạn nháp thư"
+        ]
+      },
+      "golden": "services/tests/fixtures/workflow_golden/wf_mail_test_result.jsonl"
+    }
+  ],
+  "mcp_servers": [
+    {
+      "server_key": "mail",
+      "display_name": "Outlook / Mail công ty",
+      "transport": "aegis",
+      "aegis_server": "mail",
+      "token_strategy": "client_credentials",
+      "delegation_level": "L2",
+      "allow_tools": [
+        "send_tracked_mail"
+      ]
+    },
+    {
+      "server_key": "mail-dispatch",
+      "display_name": "Outlook / Trạng thái gửi thư",
+      "transport": "aegis",
+      "aegis_server": "mail-dispatch",
+      "token_strategy": "client_credentials",
+      "delegation_level": "L0",
+      "allow_tools": [
+        "get_mail_dispatch"
+      ]
+    },
+    {
+      "server_key": "mail-replies",
+      "display_name": "Outlook / Phản hồi thư",
+      "transport": "aegis",
+      "aegis_server": "mail-replies",
+      "token_strategy": "client_credentials",
+      "delegation_level": "L0",
+      "allow_tools": [
+        "list_mail_replies"
+      ]
+    }
+  ]
+}

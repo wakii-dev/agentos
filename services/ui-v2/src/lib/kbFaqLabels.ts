@@ -111,7 +111,7 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = translatedTable(ERROR
 export type FaqLifecycleState = KbFaqReviewState;
 
 export const FAQ_LIFECYCLE_STATES: readonly FaqLifecycleState[] = [
-  "open", "pending", "approved", "cancelled", "removed",
+  "open", "pending", "approved", "cancelled", "removed", "blocked",
 ];
 
 const FAQ_LIFECYCLE_LABELS: Record<FaqLifecycleState, string> = translatedTable(FAQ_LIFECYCLE_MSG);
@@ -122,6 +122,7 @@ const FAQ_LIFECYCLE_TONE: Record<FaqLifecycleState, string> = {
   approved: "bg-status-ok-bg text-status-ok",
   cancelled: "bg-status-err-bg text-status-err",
   removed: "bg-line-soft text-muted",
+  blocked: "bg-status-warn-bg text-status-warn",
 };
 
 export const faqLifecycleLabel = (v: FaqLifecycleState): string => FAQ_LIFECYCLE_LABELS[v];

@@ -253,7 +253,7 @@ async def _ingest_link_bytes(
     payload = kbup.ingest_payload(
         tenant_id=tenant_id, object_key=object_key, filename=filename, title=title,
         collection_name=collection_name, doc_code=doc_code,
-        content_type=content_type, effective_from=effective_from,
+        effective_from=effective_from,
         effective_to=effective_to,
         audience=[{"kind": k, "value": v} for k, v in wanted["audience"]],
         scope_ids=wanted["scope_ids"], owner_contact=owner_contact,

@@ -23,6 +23,8 @@ from services.tests.test_ams_2517_no_handback import CONTRACT
 
 W2 = (Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
       / "ams-w2-order-payment-investigation.json")
+W3 = (Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
+      / "ams-w3-finance-reconciliation.json")
 STEP = {"id": "s06j_handoff", "guard": "decision == 'needs_requester'",
         "degrade_when_skipped": {"reason": "Chưa có kết luận.", "cases": [
             {"when": "decision == 'read_unconfirmed'", "reason": "AI chưa đọc chắc ảnh.",
@@ -80,3 +82,51 @@ def test_every_inc03_stop_is_a_reviewed_stop(wid):
                  "s06j_handoff": {"skipped": True}}
         assert nh.reviewed_stop([s for s in steps if s["id"] == "s06j_handoff"],
                                 {"s06j_handoff": {"skipped": True}}, vars_) is True, code
+
+
+# ── #2783: a rerouted INC-12 run is a reviewed stop (no W1-02 card of its own) ──
+#
+# A run that reroutes to its sibling workflow hands only to that sibling — never to the
+# W1-02/W1-04 ``targets`` — so the #2517 tail would mint a ``<issue>:conclusion``
+# single_card that then dedups the SIBLING's real conclusion (FADS-53254/53255). The pack
+# fix declares the reroute skip of ``s06g_handoff`` as a ``review`` stop: the run lands in
+# «Cần xử lý» and the tail stays silent, exactly like INC-03.
+
+W3_PACK = json.loads(W3.read_text("utf-8"))
+#: (workflow id, the facts step whose ``target_code`` marks the reroute)
+_INC12 = {"wf_ams_inc_12_1": "s04b2_find_facts", "wf_ams_inc_12_2": "s04d_reroute_facts"}
+
+
+def _w3_steps(wid: str) -> list[dict]:
+    return next(w for w in W3_PACK["workflows"] if w["id"] == wid)["definition"]["steps"]
+
+
+@pytest.mark.parametrize("wid,facts", sorted(_INC12.items()))
+def test_an_inc12_reroute_is_a_reviewed_stop(wid, facts):
+    steps = _w3_steps(wid)
+    s06g = next(s for s in steps if s["id"] == "s06g_handoff")
+    cases = s06g["degrade_when_skipped"]["cases"]
+    assert any(c.get("review") == "inc12_rerouted" for c in cases)
+    skipped = {"s06g_handoff": {"skipped": True}}
+    vars_ = {"s06a_detect": {"decisions": [{"check_id": "ict5"}]},
+             facts: {"rows_derived": [{"target_code": "11201X", "reroute_note": "N."}]},
+             **skipped}
+    assert nh.reviewed_stop([s06g], skipped, vars_) is True
+
+
+@pytest.mark.parametrize("wid,facts", sorted(_INC12.items()))
+def test_an_inc12_stop_without_a_reroute_still_hands_the_fallback(wid, facts):
+    """No reroute and no PL (ict5): the plain degrade stays — no review code — so the
+    #2517 tail still comments for the Monitor as before this fix."""
+    s06g = next(s for s in _w3_steps(wid) if s["id"] == "s06g_handoff")
+    skipped = {"s06g_handoff": {"skipped": True}}
+    vars_ = {"s06a_detect": {"decisions": [{"check_id": "ict5"}]},
+             "s00b_ticket_facts": {"rows_derived": [{"branch": "FPT"}]},
+             "s04c_facts": {"rows_derived": [{"use_case": "u", "detail": "d"}]},
+             facts: {"rows_derived": [{"target_code": "", "reroute_note": ""}]},
+             "project_key": "p",
+             **skipped}
+    assert nh.reviewed_stop([s06g], skipped, vars_) is False
+    tail = nh.tail_handoff(CONTRACT, status="degraded",
+                           error="Không tra được PL.", results={})
+    assert tail and tail[1]["target_workflow"] == "wf_ams_w1_02"

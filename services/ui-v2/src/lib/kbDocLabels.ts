@@ -10,7 +10,7 @@
 import type { KbFaq } from "@/lib/kbFaqTypes";
 import {
   KB_DOCUMENT_TERMINAL_STATES, type KbCategory, type KbDocumentFaqCounts,
-  type KbDocumentProcessingWarning, type KbLifecycleDocument,
+  type KbDocumentProcessingWarning, type KbDocumentUnreadPart, type KbLifecycleDocument,
 } from "@/lib/kbDocTypes";
 import type { KbMyPermissions } from "@/lib/kbLifecycleTypes";
 import { DLM } from "@/lib/kbDocLabels.messages";
@@ -61,11 +61,49 @@ export function partialWarningText(d: KbLifecycleDocument): string | null {
   const parts: string[] = [];
   if (pw.tables_quarantined > 0) parts.push(t(DLM.tablesHeld, { n: pw.tables_quarantined }));
   if (pw.pages_unextracted > 0) parts.push(t(DLM.pagesNoText, { n: pw.pages_unextracted }));
+  const figures = pw.figures_unextracted ?? 0;
+  if (figures > 0) parts.push(t(DLM.figuresNoText, { n: figures }));
   if (parts.length === 0) return null;
   return t(DLM.partial, { parts: parts.join(" · ") });
 }
 
 export const partialNote = (): string => t(DLM.partialNote);
+
+/** Số dòng vị trí hiện ở trang chi tiết; phần còn lại gộp thành "… và N phần khác". */
+export const UNREAD_PARTS_SHOWN = 10;
+
+/** Một dòng "Trang 1 · Mục 4 · ngay sau dòng “…” — nguyên nhân" (#2780). */
+export function unreadPartText(part: KbDocumentUnreadPart): string {
+  const where: string[] = [];
+  if (part.page != null) where.push(t(DLM.partPage, { page: part.page }));
+  // Đường dẫn mục tự mang nhãn ("Mục 4", "Điều 5 › Khoản 2", "Phụ lục 1") — hiện nguyên.
+  if (part.section_path) where.push(part.section_path);
+  if (part.after) where.push(t(DLM.partAfter, { after: part.after }));
+  const reason = t(part.kind === "page" ? DLM.reasonPage : DLM.reasonFigure);
+  return `${where.length > 0 ? where.join(" · ") : t(DLM.partNoPlace)} — ${reason}`;
+}
+
+export interface UnreadPartsView {
+  lines: string[];
+  /** "… và N phần khác" khi danh sách bị rút gọn. */
+  more: string | null;
+  /** Bước tiếp theo theo loại phần có mặt (hình, trang ảnh/scan) — mỗi loại một câu. */
+  next: string[];
+}
+
+/** Các dòng vị trí của văn bản (tối đa `UNREAD_PARTS_SHOWN`) + số phần bị rút gọn + bước tiếp theo. */
+export function unreadPartLines(d: KbLifecycleDocument): UnreadPartsView {
+  const all = partialWarningText(d) ? d.processing_warning?.unread_parts ?? [] : [];
+  const rest = all.length - UNREAD_PARTS_SHOWN;
+  const next: string[] = [];
+  if (all.some((p) => p.kind === "figure")) next.push(t(DLM.partialNext));
+  if (all.some((p) => p.kind === "page")) next.push(t(DLM.partialNextPage));
+  return {
+    lines: all.slice(0, UNREAD_PARTS_SHOWN).map(unreadPartText),
+    more: rest > 0 ? t(DLM.partsMore, { n: rest }) : null,
+    next,
+  };
+}
 
 // ── Cột Trạng thái: trạng thái văn bản + trạng thái tra cứu (2 dòng riêng) ───────
 
@@ -115,6 +153,8 @@ export interface DocFaqStats {
   /** Huỷ nhưng server không trả cấp (dữ liệu cũ) — vẫn đếm, không gán bừa cấp. */
   cancelledOther: number;
   removed: number;
+  /** #2769 — Cổng chặn: không ai huỷ, nên không tính vào tỷ lệ huỷ. */
+  blocked: number;
   /** FAQ thêm lẻ (`origin_kind` MANUAL_AUTHOR / MANUAL_LEAD). */
   manual: number;
   /** Huỷ / (Đã duyệt + Huỷ), làm tròn %; `null` khi chưa có quyết định. */
@@ -125,7 +165,7 @@ export interface DocFaqStats {
 export function docFaqStats(rows: KbFaq[]): DocFaqStats {
   const s: DocFaqStats = {
     open: 0, pending: 0, approved: 0, cancelledCap1: 0, cancelledCap2: 0, cancelledOther: 0,
-    removed: 0, manual: 0, cancelRate: null,
+    removed: 0, blocked: 0, manual: 0, cancelRate: null,
   };
   for (const r of rows) {
     const st = r.review_state;
@@ -133,6 +173,7 @@ export function docFaqStats(rows: KbFaq[]): DocFaqStats {
     else if (st === "pending") s.pending += 1;
     else if (st === "approved") s.approved += 1;
     else if (st === "removed") s.removed += 1;
+    else if (st === "blocked") s.blocked += 1;
     else if (st === "cancelled") {
       if (r.cancel_level === "CAP_1") s.cancelledCap1 += 1;
       else if (r.cancel_level === "CAP_2") s.cancelledCap2 += 1;

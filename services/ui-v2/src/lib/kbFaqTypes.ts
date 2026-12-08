@@ -103,6 +103,12 @@ export interface KbFaqLifecycleFields {
   removal_note?: string | null;
   /** `{by, reason, verdict}` khi bước cuối vượt cổng bám văn bản. */
   gate_override?: Record<string, unknown> | null;
+  /**
+   * #2769 — phán quyết của cổng bám văn bản, không phải của người: `kind` = `proposed`
+   * (Đề xuất huỷ, đang chờ HR quyết) | `blocked` (Cổng chặn: `rejected`, không ai huỷ);
+   * `reason` = mã lý do của cổng (`gateReasonLabel`), `detail` = câu của cổng. `null` = không có.
+   */
+  cancel_proposal?: { kind: "proposed" | "blocked"; reason: string; detail: string } | null;
   /** R-2 — trạng thái do SERVER tính (list + hàng chờ duyệt); `null` = chuỗi không xác định. */
   review_state?: KbFaqReviewState | null;
   /** R-21 `VB-YYYY-NNNNN-Fnnn`; `null` khi văn bản chưa có mã hoặc FAQ chưa có số. */
@@ -259,6 +265,15 @@ export interface KbFaqDetail extends KbFaq {
   source_section_label?: string | null;
   /** Nguyên văn mục nguồn — dùng để người sửa đối chiếu số/ngày trước khi lưu. */
   source_section_text: string;
+  /**
+   * #2789 — luật "đủ các mức" (`faq_levels.review_state`): `full_block` = đáp án chép đủ
+   * mọi dòng của bảng/danh sách mức trong mục nguồn; `single_row` = chỉ một mức và câu hỏi
+   * chưa nêu dòng; `over_cap` / `prose` / `partial` = chỉ một phần các mức, ghi chú cho HR;
+   * `section_levels` (#2813) = FAQ AI sinh từ mục nguồn có nhiều mức mà luật bảng không đọc được.
+   * Optional vì bản backend trước đợt này không trả khoá này.
+   */
+  answer_levels?:
+    | "full_block" | "single_row" | "over_cap" | "prose" | "partial" | "section_levels" | null;
   unhelpful_in_window: number;
   retract_threshold: number;
   retract_window_days: number;

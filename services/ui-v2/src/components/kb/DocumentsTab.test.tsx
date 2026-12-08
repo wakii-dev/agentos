@@ -33,7 +33,7 @@ vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
   return { ...actual, kbFaqApi: { ...actual.kbFaqApi, listFaq: vi.fn() } };
 });
 
-const COUNTS = { open: 1, pending: 1, approved: 3, cancelled: 0, removed: 0, unresolved: 0, served: 3, total: 5 };
+const COUNTS = { open: 1, pending: 1, approved: 3, cancelled: 0, removed: 0, blocked: 0, unresolved: 0, served: 3, total: 5 };
 
 function doc(over: Partial<KbLifecycleDocument> = {}): KbLifecycleDocument {
   return {
@@ -200,7 +200,7 @@ describe("R-49 — danh sách phẳng", () => {
 
   it("R-29: “Xử lý một phần” ở dòng ⚠ riêng + số bảng bị giữ + link sang Bảng bị giữ lọc theo văn bản", async () => {
     vi.mocked(kbApi.listDocuments).mockResolvedValue(page([doc({
-      processing_warning: { pages_unextracted: 0, tables_quarantined: 1 },
+      processing_warning: { pages_unextracted: 0, figures_unextracted: 0, tables_quarantined: 1 },
     })]));
     renderTab();
     const line = await screen.findByTestId("doc-partial-41");

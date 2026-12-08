@@ -79,6 +79,10 @@ def assertReleaseBranch() {
   if (!(env.JOB_NAME ?: '').endsWith('cowork-release-ci')) {
     error("release_job_mismatch: JOB_NAME=${env.JOB_NAME ?: '<unset>'} but this file ships the ci channel; check the job's Script Path")
   }
+  // The Windows job's name ends the same way (Windows-cowork-release-ci) but has its own file (#2462 T-9).
+  if ((env.JOB_NAME ?: '').endsWith('Windows-cowork-release-ci')) {
+    error("release_job_mismatch: JOB_NAME=${env.JOB_NAME} is the Windows job; its Script Path is infra/jenkins/cowork-release-ci-windows.Jenkinsfile")
+  }
 }
 
 pipeline {
@@ -100,7 +104,7 @@ pipeline {
            description: '1 = the feed is EMPTY (no latest.json yet): publish its first release. A rehearsal (COWORK_RELEASE_DRY_RUN=1) treats a missing feed this way by itself because it writes nothing. Check the feed really is empty before a real run.')
     choice(name: 'COWORK_RELEASE_TARGET', choices: ['appcenter', 's3-feed'],
            description: 'appcenter (default) = zip of the signed .app to the company App Center (stages 1, 3, 4 App Center). s3-feed = updater feed (stages 2, 4, 5), the old path.')
-    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://uat-app-center-be.lc.frt.local',
+    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://app-center-be.lc.frt.local',
            description: 'appcenter: base URL of the App Center (http:// or https://), same as the mobile job. Default set here like the mobile job (B 2026-11-25, exception to P7).')
     string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f',
            description: 'appcenter: OsId of macOS in the App Center (from the App Center admin).')

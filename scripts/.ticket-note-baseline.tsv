@@ -5,7 +5,6 @@ ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06i_handoff	đọc từ ản
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06i_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06i_handoff	isPayment
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06i_handoff	đọc từ ảnh
-ams-w2-order-payment-investigation	wf_ams_inc_06_1	s03d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_06_1	s03d_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	chuyển PL
@@ -15,7 +14,6 @@ ams-w2-order-payment-investigation	wf_ams_inc_15_1	s04e_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_15_2	s04e_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_19_1	s03d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_19_1	s03d_handoff	RSA
-ams-w2-order-payment-investigation	wf_ams_inc_19_1	s03d_handoff	chuyển PL
 ams-w2-order-payment-investigation	wf_ams_sr_22_2	s03e_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_sr_22_2	s03e_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03e_handoff	AMS + việc
@@ -23,6 +21,4 @@ ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03e_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03e_handoff	đọc từ ảnh
 ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03e_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	AMS + việc
-ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	aegis
-ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	người phụ trách

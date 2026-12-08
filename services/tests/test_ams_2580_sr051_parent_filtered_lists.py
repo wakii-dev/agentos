@@ -20,12 +20,13 @@ from services.tests.test_ams_2534_sr051_card_lists import _board, _workflow
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = ROOT / "tools/mcp_mock/fixtures/dsms-master-data.json"
 PACK = ROOT / "services/runtime/workforce_seed/packs/ams-w6-access-config-admin.json"
-#: card input → (tool, filter argument, parent run input, DSMS template)
+#: card input → (tool, filter argument, parent run input, DSMS template); #2792: standard catalogs
+#: (CI 08/12/2026: District?province=26 → 30, Ward?district=277 → 14, RegulatedWard?regulatedProvince=01 → 126)
 CHILDREN = {
-    "district": ("findDsmsMasterDataByProvince", "province", "province", "MapDistrict"),
-    "ward": ("findDsmsMasterDataByDistrict", "district", "district", "MapWard"),
+    "district": ("findDsmsMasterDataByProvince", "province", "province", "District"),
+    "ward": ("findDsmsMasterDataByDistrict", "district", "district", "Ward"),
     "regulated_ward": ("findDsmsMasterDataByRegulatedProvince", "regulatedProvince",
-                       "regulated_province", "MapRegulatedWard"),
+                       "regulated_province", "RegulatedWard"),
 }
 
 
@@ -68,5 +69,5 @@ def test_the_contract_declares_each_filter_tool_as_a_read_with_its_parent_requir
 def test_the_pack_installs_the_filter_tools_on_dsms_master_data():
     pack = json.loads(PACK.read_text(encoding="utf-8"))
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "dsms-master-data")
-    assert {t for t, *_ in CHILDREN.values()} | {"getDsmsMasterData"} == set(server["allow_tools"])
-    assert _workflow()["version"] == "1.9.3"  # 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert {t for t, *_ in CHILDREN.values()} | {"getDsmsMasterData", "findDsmsMasterDataByRegulatedWard"} == set(server["allow_tools"])  # + #2799
+    assert _workflow()["version"] == "1.9.5"  # 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

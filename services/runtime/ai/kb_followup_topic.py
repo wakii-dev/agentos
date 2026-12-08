@@ -452,7 +452,8 @@ def pinned(turn: Any) -> Any | None:
     if not earlier:
         return None
     turn.standalone_question = earlier
-    turn.search_question = normalize_query(earlier)
+    turn.search_question = normalize_query(earlier,
+                                           tenant_id=getattr(turn, "tenant_id", None) or None)
     logger.info("kb turn %s: replayed this thread's own resolution of the question",
                 getattr(turn, "turn_id", "?"))
     return rewrite_mod.Rewrite(

@@ -1168,16 +1168,16 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <p class="meta">Vị trí: menu <b>Thiết bị</b> · Đường dẫn <code>/devices</code> · Vai trò: mọi người đã đăng nhập (<code>devices.link</code>); IT (<code>devices.manage</code>) xem được máy của cả pháp nhân.</p>
 <p class="lead">Một số bước của quy trình phải chạy ngay trên máy của bạn (mở cổng web bằng trình duyệt của bạn, đọc/ghi file trong thư mục được cấp). Để nhân viên số làm hộ, bạn liên kết máy đó với nền tảng qua app <b>Cowork</b>. Trang này cho biết máy nào đang kết nối, được phép làm gì và được chạm vào thư mục nào.</p>
 <h3>Cài app RAI Cowork</h3>
-<p>Thẻ <b>Tải RAI Cowork</b> ở đầu trang nhận ra máy bạn đang dùng (Windows hoặc macOS) và đưa đúng bộ cài mới nhất của môi trường đang mở — không cần xin link ở đâu khác.</p>
+<p>Thẻ <b>Tải RAI Cowork</b> ở đầu trang có ba ô: <b>macOS</b>, <b>Windows</b> và <b>iPhone / iPad</b>. Mỗi ô ghi bản mới nhất của môi trường đang mở (vd <b>Bản 1.0.3</b>), <b>Ghi chú phát hành</b> và nút tải — không cần xin link ở đâu khác.</p>
 <ol>
-  <li>Mở trang <b>Thiết bị</b> <b>trên chính máy cần cài</b>, bấm <b>Tải bản …</b> (nút ghi số phiên bản). Windows nhận file <code>…-setup.exe</code>; macOS nhận file <code>.dmg</code> (bản cho Mac chip Apple — M1 trở lên).</li>
-  <li><b>Kiểm mã SHA-256</b> trước khi cài: thẻ hiện mã của file. Windows mở PowerShell, chạy <code>Get-FileHash ".\&lt;tên file&gt;" -Algorithm SHA256</code>; macOS mở Terminal, chạy <code>shasum -a 256 "&lt;tên file&gt;"</code>. Hai mã phải giống hệt — khác dù một ký tự thì <b>đừng cài</b>, báo quản trị.</li>
-  <li><b>Windows:</b> chạy file <code>-setup.exe</code>. Bộ cài cài cho riêng tài khoản của bạn (vào <code>%LOCALAPPDATA%\RAI Cowork</code>, không cần quyền admin) và tự đăng ký cầu nối với Chrome và Edge. Nếu máy công ty chặn cầu nối cấp người dùng, bộ cài xin quyền admin một lần (UAC). <b>macOS:</b> mở file <code>.dmg</code>, kéo RAI Cowork vào Applications.</li>
+  <li>Mở trang <b>Thiết bị</b> <b>trên chính máy cần cài</b>, bấm <b>Tải bản …</b> trong ô đúng hệ điều hành (nút ghi số phiên bản). Lúc bấm, nền tảng mới lấy link tải và mở nó ở tab mới; link chỉ dùng được một thời gian ngắn, cần tải lại thì bấm lại nút. Trên iPhone/iPad, mở trang bằng Safari rồi bấm nút: máy hỏi cài app thì bấm <b>Cài đặt</b>.</li>
+  <li>File cài đã được ký: macOS và Windows tự kiểm chữ ký khi bạn mở file. Không còn bước tự kiểm mã SHA-256. Hệ điều hành báo file không rõ nguồn gốc thì <b>đừng cài</b>, báo quản trị.</li>
+  <li><b>Windows:</b> chạy file <code>-setup.exe</code>. Bộ cài cài cho riêng tài khoản của bạn (vào <code>%LOCALAPPDATA%\RAI Cowork</code>, không cần quyền admin) và tự đăng ký cầu nối với Chrome và Edge. Nếu máy công ty chặn cầu nối cấp người dùng, bộ cài xin quyền admin một lần (UAC). <b>macOS:</b> mở file <code>.zip</code> vừa tải (máy tự giải nén ra RAI Cowork), kéo RAI Cowork vào Applications. <b>iPhone/iPad:</b> sau khi cài, nếu máy báo nhà phát triển doanh nghiệp chưa được tin cậy, vào Cài đặt › Cài đặt chung › Quản lý VPN &amp; thiết bị để tin cậy một lần.</li>
   <li><b>Tiện ích trình duyệt RAI Cowork</b> (để ghi/chạy lại thao tác web): ở máy công ty, IT cài sẵn cho Chrome/Edge theo chính sách — bạn không phải làm gì. Khi chưa có IT và tiện ích đã lên cửa hàng Chrome/Edge, bộ cài báo cho trình duyệt biết; Chrome/Edge hiện thông báo tiện ích mới, bấm <b>Bật</b> một lần. Trong giai đoạn thử nghiệm (pilot), tiện ích đi kèm app: mở RAI Cowork, tab <b>Máy này</b>, thẻ <b>Cài tiện ích trình duyệt</b> → bấm <b>Cài tiện ích</b>. App đặt tiện ích vào thư mục <b>RAI › Extension</b> ngay trong thư mục người dùng của bạn (<code>~/RAI/Extension</code>; Windows <code>C:\Users\&lt;tên&gt;\RAI\Extension</code>) — <b>RAI</b> là thư mục của Cowork trên máy bạn, chép sẵn đường dẫn và mở trang <code>chrome://extensions</code> (hoặc <code>edge://extensions</code>). Ở trang đó bật <b>Chế độ dành cho nhà phát triển</b>, bấm <b>Tải tiện ích đã giải nén</b> (Load unpacked) rồi chọn <b>RAI › Extension</b> (trên Mac: bấm thư mục nhà ở cột trái của hộp chọn; hoặc bấm ⌘⇧G và dán đường dẫn đã chép). Mỗi lần mở, Cowork tự kiểm thư mục này và chép lại nếu file bị sửa; file bạn tự để trong <b>RAI</b> không bị đụng tới. Khi dòng trạng thái đổi sang “đã nối tiện ích trình duyệt” thì thẻ tự ẩn.</li>
   <li>Cài xong mới bấm <b>Liên kết máy mới</b> (bên dưới).</li>
 </ol>
 <div class="callout" id="cowork-extension-popup"><b>Xem nhanh từ trình duyệt.</b> Bấm biểu tượng <b>RAI Cowork</b> trên thanh công cụ Chrome/Edge (ghim nó qua biểu tượng mảnh ghép nếu chưa thấy). Ô nhỏ hiện ra cho biết tiện ích <b>Đã nối với app Cowork</b> hay <b>Chưa nối</b> (khi đó mở app, tab <b>Máy này</b>), và việc đang làm: <b>Đang chạy lại các bước đã dạy</b> (trang web, <b>Bước 4/5</b> và tên bước), <b>Đang chờ anh chị xác nhận gửi biểu mẫu</b>, hoặc <b>Đang ghi thao tác</b>. Nút <b>Dừng</b> dừng việc đó giống bấm <b>Cancel</b> trên thanh vàng của Chrome: lượt chạy báo thất bại, bản ghi vẫn giữ các bước đã ghi. Ô này không duyệt gì — xác nhận gửi biểu mẫu vẫn ở cửa sổ app Cowork.</div>
-<div class="callout warn"><b>Thẻ báo "Chưa có bản RAI Cowork cho môi trường này — liên hệ quản trị".</b> Môi trường đang mở chưa phát hành bộ cài cho hệ điều hành của bạn (hoặc dịch vụ cập nhật chưa sẵn sàng). Thẻ không đưa link nào để tránh tải nhầm file. Gửi quản trị dòng <b>Chi tiết kỹ thuật</b> bên dưới thông báo. Mở trang trên Linux hoặc điện thoại thì thẻ chỉ nhắc: RAI Cowork chạy trên Windows và macOS.</div>
+<div class="callout warn"><b>Ô của một hệ điều hành báo lỗi hoặc chưa có bản.</b> <b>Chưa có bản phát hành cho …</b>: môi trường này chưa đăng bản nào cho hệ điều hành đó, nên ô không có nút tải. <b>Môi trường này chưa cấu hình nguồn phát hành RAI Cowork</b> hoặc <b>Link tải không nằm trong danh sách cho phép nên đã bị chặn</b>: báo quản trị. <b>Chưa đọc được thông tin bản phát hành lúc này</b>: nguồn phát hành tạm không trả lời, thử lại sau ít phút. Khi báo quản trị, gửi kèm dòng <b>Chi tiết kỹ thuật</b> bên dưới thông báo (mã lỗi và mã HTTP).</div>
 <h3>Liên kết máy mới</h3>
 <ol>
   <li>Bấm <b>Liên kết máy mới</b>.</li>
@@ -1883,7 +1883,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ol>
   <li>Chọn <b>Phạm vi áp dụng</b> nếu màn hỏi (hệ thống không tự đoán phạm vi).</li>
   <li>Gõ câu hỏi vào <b>Câu hỏi của anh chị</b> rồi bấm <b>Gửi</b>.</li>
-  <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới.</li>
+  <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới. Câu trả lời trích một bảng của văn bản (ví dụ mức hỗ trợ theo từng đối tượng) hiện thành bảng có tiêu đề cột, ô giữ nguyên văn.</li>
   <li>Bấm <b>Xem văn bản</b> để mở bản gốc; nút <b>Tải về</b> chỉ hiện khi văn bản được phép tải.</li>
 </ol>
 <h3 id="kb-chat-history">Lịch sử hội thoại: danh sách, tìm kiếm, ẩn/hiện</h3>
@@ -2002,15 +2002,17 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </table>
 <p>Trạng thái cuối không quay lại được. Muốn kết thúc hiệu lực sớm thì <b>Sửa ngày hiệu lực</b> (đặt ngày hết hiệu lực) hoặc <b>Gỡ văn bản</b>.</p>
 <table class="ref">
-  <thead><tr><th>FAQ (5 trạng thái)</th><th>Nghĩa</th></tr></thead>
+  <thead><tr><th>FAQ (6 trạng thái)</th><th>Nghĩa</th></tr></thead>
   <tbody>
     <tr><td><b>Mở</b></td><td>Mới sinh (AI) hoặc mới thêm, chưa ai duyệt.</td></tr>
     <tr><td><b>Chờ duyệt</b></td><td>Cấp 1 đã duyệt (hoặc Cấp 1 thêm lẻ), chờ Cấp 2.</td></tr>
     <tr><td><b>Đã duyệt</b></td><td>Cấp 2 đã duyệt. Chỉ FAQ này mới được dùng để trả lời.</td></tr>
-    <tr><td><b>Huỷ</b></td><td>Bị huỷ kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
+    <tr><td><b>Huỷ</b></td><td>Một người huỷ, kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
     <tr><td><b>Đã gỡ</b></td><td>Rút khỏi tra cứu (gỡ lẻ mã <code>GO_LE</code>, hoặc do văn bản bị gỡ / hết hiệu lực / bị thay / tải lại file). Trạng thái cuối, không khôi phục, giữ lịch sử.</td></tr>
+    <tr><td><b>Cổng chặn</b></td><td>Cổng bám văn bản chặn FAQ AI sinh mà không ai huỷ (pháp nhân chưa có chuỗi duyệt, không tìm thấy mục nguồn, hoặc dữ liệu cũ). Hiện kèm lý do của cổng, không tính vào tỷ lệ huỷ, không dùng để trả lời.</td></tr>
   </tbody>
 </table>
+<p><b>Đề xuất huỷ</b> (không phải trạng thái): khi có chuỗi duyệt, FAQ AI sinh mà cổng bám văn bản không chấp nhận vào <b>Mở</b> kèm nhãn "Đề xuất huỷ" và lý do của cổng, chưa dùng để trả lời. Người duyệt quyết: <b>Huỷ</b> (có mã lý do); <b>Sửa</b> — cổng kiểm lại bản sửa, đạt thì nhãn mất; hoặc bước duyệt cuối duyệt (hay sửa) kèm lý do vượt cổng — chỉ cần một lần. Duyệt cả văn bản ở bước cuối để lại các FAQ này cho duyệt từng câu.</p>
 <p>Không có thao tác xoá FAQ hay xoá văn bản. Mọi chuyển trạng thái được ghi nhật ký.</p>
 <p><b>Đang tra cứu.</b> Văn bản vào tra cứu lần đầu khi đủ cả: đang <b>Hiệu lực</b>, xử lý xong, có ít nhất 1 FAQ còn hoạt động và <b>mọi</b> FAQ còn hoạt động đã <b>Đã duyệt</b> (văn bản thay thế thì Cấp 2 phải xác nhận trước). Đã vào rồi thì huỷ hay gỡ FAQ — kể cả câu cuối — <b>không</b> làm văn bản rời tra cứu. Văn bản chỉ rời tra cứu khi vào trạng thái cuối, hoặc khi ngày hiệu lực bị dời sang tương lai; khi đó mọi FAQ của nó thôi phục vụ cùng lúc.</p>
 
@@ -2018,7 +2020,12 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <p>Danh sách phẳng, mỗi dòng một văn bản, cột: <b>Văn bản</b> · <b>Trạng thái</b> · <b>Danh mục</b> · <b>Phạm vi áp dụng</b> · <b>Hiệu lực</b> · <b>Quyền xem</b> · <b>Thao tác</b>. Lọc theo trạng thái, danh mục hoặc tìm theo tên / mã.</p>
 <ul>
   <li><b>Cột Văn bản:</b> tên và mã văn bản. Dưới tên có dòng <b>⚠ cảnh báo</b> khi văn bản cần người xử lý: <b>Chờ duyệt OCR</b>, <b>Lỗi xử lý sau 3 lần thử lại</b>, <b>AI không sinh được FAQ — cần thêm FAQ thủ công</b>, <b>Chờ Trưởng bộ phận xác nhận văn bản này thay văn bản cũ</b>, <b>Đang tra cứu nhưng 0 FAQ Đã duyệt</b>. Nhiều cảnh báo thì hiện cái đầu kèm "(+n)".</li>
-  <li><b>Xử lý một phần</b> là cảnh báo, <b>không phải trạng thái</b>: văn bản đã xử lý xong nhưng có trang không trích được chữ hoặc bảng bị cổng nạp giữ lại. Dòng ⚠ riêng ghi số bảng bị giữ / số trang và nút <b>Xem Bảng bị giữ</b> (mở tab Bảng bị giữ, lọc sẵn theo văn bản này). Phần bị bỏ qua không dùng để trả lời.</li>
+  <li><b>Xử lý một phần</b> là cảnh báo, <b>không phải trạng thái</b>: văn bản đã xử lý xong nhưng có phần không đọc được thành chữ — trang không trích được chữ (cả trang là ảnh hoặc bản scan), <b>hình chưa đọc được</b> (lưu đồ, sơ đồ, ảnh chụp màn hình nằm trong trang có chữ của PDF hoặc trong thân văn bản Word) hoặc bảng bị cổng nạp giữ lại. Dòng ⚠ riêng ghi số bảng bị giữ / số trang / số hình và nút <b>Xem Bảng bị giữ</b> (mở tab Bảng bị giữ, lọc sẵn theo văn bản này). Phần bị bỏ qua không dùng để trả lời.
+    <ul>
+      <li><b>Vị trí:</b> mỗi phần chưa đọc được có một dòng <b>Trang N</b> (PDF), tên mục chứa nó và <b>ngay sau dòng "…"</b> (dòng chữ ngay trước hình, chỉ hiện khi dòng đó có nguyên văn trong nội dung đã lưu). Văn bản Word không có số trang; hình không khớp được mục ghi <b>Chưa xác định được vị trí</b>. Danh sách dài được rút gọn "… và N phần khác".</li>
+      <li><b>Bước tiếp theo:</b> với hình — tải lên lại bản đã chuyển nội dung hình thành chữ (ví dụ gõ lại các bước của lưu đồ), hoặc thêm FAQ thủ công cho phần đó; với trang ảnh/scan — tải lên lại bản có chữ (bản Word/PDF gốc, hoặc bản scan rõ hơn).</li>
+      <li><b>Giới hạn:</b> chỉ nhận ra hình là <b>ảnh</b> đủ lớn (≥ 10% trang); logo, chữ ký, con dấu, dải trang trí và ảnh lặp trên hầu hết các trang (letterhead) không tính. Lưu đồ <b>vẽ bằng nét vector</b> trong PDF (không phải ảnh) chưa được nhận ra. Mỗi văn bản ghi tối đa 200 hình.</li>
+    </ul></li>
   <li><b>Cột Trạng thái:</b> dòng 1 là trạng thái văn bản; dòng 2 là <b>● Đang tra cứu</b> và số FAQ (luôn ở dòng riêng), hoặc "Chưa tra cứu".</li>
   <li><b>Thao tác trên dòng:</b> <b>Chi tiết</b>; <b>Đọc nội dung để duyệt OCR</b> (văn bản chờ duyệt OCR — mở thẳng tab "Nội dung đã trích" của trang chi tiết); <b>Xác nhận thay văn bản cũ</b> (Cấp 2). Danh sách <b>không</b> có nút duyệt hay từ chối OCR.</li>
   <li><b>Chip "Cần xử lý · n"</b> ở đầu tab: n là số văn bản khác nhau đang có cảnh báo (0 FAQ khi đang tra cứu, thiếu FAQ, cutover hoãn quá hạn, OCR quá hạn duyệt, FAQ quá hạn duyệt, sắp hết hiệu lực, <b>Quyền xem không khớp danh bạ</b>). Bấm chip để xem danh sách cảnh báo, mỗi dòng có nút mở thẳng văn bản. Tab "Cảnh báo" riêng không còn.</li>
@@ -2044,12 +2051,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ul>
   <li><b>Duyệt OCR</b> / <b>Sửa chữ OCR</b> / <b>Từ chối OCR</b> — chỉ ở tab <b>Nội dung đã trích</b>, ngay trên phần chữ đã trích, để người duyệt đọc nội dung trước khi quyết. Cấp 1 hoặc Cấp 2 cùng phòng ban đều duyệt được. Sửa chữ OCR mở bản chữ gốc; còn ô che «…» thì màn cảnh báo và không cho lưu tới khi thay bằng chữ thật. Từ chối OCR là trạng thái cuối, màn hỏi lại trước khi làm.</li>
   <li><b>+ Thêm FAQ</b> — thêm FAQ vào văn bản này.</li>
-  <li><b>Quyền xem</b> (tab Thông tin, cùng khối với Danh mục nghiệp vụ / Cho phép tải tệp gốc / Link bản gốc) — sửa như lúc tải lên, chọn từ danh bạ. Giá trị cũ không còn trong danh bạ hiện kèm dấu "không còn trong danh bạ" và nút xoá dòng. Chỉ khi Quyền xem thực sự đổi thì mới được gửi khi bấm <b>Lưu thay đổi</b>.</li>
-  <li><b>Sửa ngày hiệu lực</b> — được chọn ngày quá khứ nhưng <b>không được xoá</b> ngày hiệu lực; ngày hết hiệu lực phải sau hôm nay và sau ngày hiệu lực. Dời ngày hiệu lực sang tương lai thì văn bản rời tra cứu (màn báo trước).</li>
+  <li><b>Quyền xem</b> (tab Thông tin, cùng khối với Danh mục nghiệp vụ / Cho phép tải tệp gốc / Link bản gốc) — sửa như lúc tải lên, chọn từ danh bạ. Giá trị cũ không còn trong danh bạ hiện kèm dấu "không còn trong danh bạ" và nút xoá dòng. Chỉ khi Quyền xem thực sự đổi thì mới được gửi khi bấm <b>Lưu thay đổi</b>. Văn bản chưa có dòng Quyền xem nào (không ai đọc được) hiện cảnh báo <b>"Chưa ai được xem"</b> và không chọn sẵn lựa chọn nào; phải chọn <b>Tất cả trong tenant</b> hoặc giới hạn theo nhóm / vai trò thì mới lưu được (xoá hết dòng giới hạn cũng về trạng thái này).</li>
+  <li><b>Sửa ngày hiệu lực</b> — được chọn ngày quá khứ nhưng <b>không được xoá</b> ngày hiệu lực; ngày hết hiệu lực phải sau hôm nay và sau ngày hiệu lực. Dời ngày hiệu lực sang tương lai thì văn bản rời tra cứu (màn báo trước). Văn bản này đã thay một văn bản cũ thì khi dời ngày hiệu lực, ngày hết hiệu lực của văn bản cũ đổi theo (ghi vào lịch sử của văn bản cũ), trừ khi ngày đó đã được sửa sớm hơn; việc này cần Cấp 2.</li>
+  <li><b>Sửa ngày hết hiệu lực</b> (Cấp 2, chỉ ở văn bản <b>Bị thay thế</b>) — văn bản cũ tự nhận ngày hết hiệu lực = ngày hiệu lực của văn bản thay thế lúc thay; nút này để sửa lại, <b>được chọn ngày quá khứ</b>. Chỉ đổi được ngày hết hiệu lực (ngày hiệu lực khoá), không bỏ trống được, phải sau ngày hiệu lực của chính nó và <b>không sau</b> ngày hiệu lực của văn bản thay thế. Ngày hết hiệu lực là <b>ngày đầu tiên văn bản không còn hiệu lực</b>, nên được <b>trùng</b> ngày hiệu lực của văn bản thay thế (hai bản không cùng hiệu lực ngày nào). Trạng thái vẫn là Bị thay thế, không gỡ thêm FAQ.</li>
   <li><b>Tải lại file</b> — màn báo trước "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công", rồi mới cho chọn tệp. FAQ cũ được gỡ, FAQ mới sinh lại từ tệp mới.</li>
   <li><b>Gỡ văn bản</b> — bắt buộc lý do; mọi FAQ đang phục vụ bị rút.</li>
   <li><b>Xác nhận thay văn bản cũ</b> / <b>Từ chối thay văn bản cũ</b> (Cấp 2, ở văn bản mới; từ chối bắt buộc lý do). Khi xác nhận, văn bản mới thay văn bản cũ ngay (<b>cutover</b>), trừ khi văn bản mới chưa đủ điều kiện tra cứu trong lúc văn bản cũ vẫn đang phục vụ: khi đó cutover <b>hoãn</b> — văn bản cũ tiếp tục trả lời, và hệ thống tự thay ngay khi văn bản mới đủ điều kiện. Văn bản cũ đã hết hạn thì văn bản mới thành văn bản độc lập.</li>
 </ul>
+<p>Tab <b>Bản gốc</b>: tệp PDF hiện ngay trong trang. Định dạng khác (Word, Excel…) không xem được trong khung, bấm <b>Mở tab mới</b> để đọc. <b>Mở tab mới</b> và <b>Tải về</b> luôn lấy link mới lúc bấm, nên không còn lỗi link hết hạn sau vài phút; <b>Tải về</b> tải tệp ngay mà không mở tab. Trình duyệt báo chặn cửa sổ bật lên thì cho phép cửa sổ bật lên với trang này rồi bấm lại.</p>
 
 <h3 id="kb-admin-faq-tab">Tab FAQ</h3>
 <ul>
@@ -2065,7 +2074,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <h3 id="kb-admin-faq-actions">Thao tác trên FAQ</h3>
 <ul>
   <li><b>Duyệt</b> — Cấp 1: FAQ sang <b>Chờ duyệt</b>. Cấp 2: FAQ sang <b>Đã duyệt</b>; FAQ đang Mở thì là <b>Duyệt thẳng</b>.</li>
-  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay.</li>
+  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay. Khung <b>Mục văn bản nguồn</b> trong hộp sửa hiện nguyên văn mục nguồn. Khi văn bản cho các mức khác nhau theo từng dòng của một bảng hay danh sách (ví dụ mỗi đối tượng một mức tiền), FAQ AI sinh ra chép đủ cả bảng (kèm dòng tên cột) và mang nhãn <b>Đáp án đủ các mức theo bảng nguồn</b>; muốn tách thành FAQ riêng cho từng đối tượng thì ghi đúng tên dòng đó vào câu hỏi. Hộp sửa hiện ghi chú để HR kiểm câu hỏi khi FAQ chỉ có một mức: bảng quá dài (trên 12 dòng), các mức viết thành câu văn, bảng không đều (ô khác kiểu, trùng giá trị), hoặc FAQ cũ, nhập từ tệp hay sửa tay chỉ trích một dòng mà câu hỏi chưa nêu tên dòng đó. Ngoài ra, khi mục văn bản nguồn có từ hai con số cùng loại khác nhau (mức tiền, thời gian, tỷ lệ…) trên các dòng khác nhau, mọi FAQ AI sinh từ mục đó mà chưa chép đủ bảng mang ghi chú <b>Mục văn bản nguồn có nhiều mức khác nhau — kiểm tra câu hỏi và đáp án đã nêu đúng, đủ đối tượng</b>. Ghi chú chỉ nhắc HR kiểm tra, không chặn và không sửa FAQ.</li>
   <li><b>Huỷ</b> — bắt buộc chọn <b>mã lý do</b> (mặc định 9 mã: SAI_NOI_DUNG, KHONG_CO_TRONG_VB, THIEU_Y, KHONG_HUU_ICH, TRUNG_LAP, DIEN_DAT_KEM, LOI_OCR, NHAY_CAM, KHAC); mã <b>KHAC</b> (Lý do khác) phải ghi chú. Hệ thống ghi ai huỷ (Cấp 1 hay Cấp 2). Thông tin huỷ không sửa được sau khi lưu.</li>
   <li><b>Gỡ</b> — Cấp 2 gỡ một FAQ Đã duyệt, bắt buộc ghi <b>Lý do gỡ</b>. FAQ rút khỏi tra cứu ngay, ghi mã <code>GO_LE</code>, <b>không khôi phục</b>.</li>
   <li><b>Thêm FAQ</b> — chỉ cho chọn văn bản anh chị được thêm: văn bản <b>Chờ hiệu lực</b> / <b>Hiệu lực</b>, xử lý xong, thuộc phòng ban của mình. Cấp 1 thêm thì vào Chờ duyệt, Cấp 2 thêm thì vào Đã duyệt. Nghi trùng chỉ cảnh báo, không chặn.</li>
@@ -2073,6 +2082,38 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ul>
 <p>Không còn các nút kiểu cũ: trả FAQ về, thu hồi / khôi phục, "Xác nhận vẫn đúng". Muốn rút một FAQ Đã duyệt thì <b>Gỡ</b>; muốn đổi nội dung thì <b>Sửa</b>.</p>
 <div class="callout warn"><b>Hai người cùng thao tác.</b> Nếu người khác vừa xử lý cùng FAQ hoặc văn bản, màn báo <b>"Đã được [người] xử lý lúc [thời điểm]"</b> và tải lại dữ liệu mới. Xem lại rồi mới thao tác tiếp.</div>
+
+<h3 id="kb-admin-faq-import">Nhập FAQ từ tệp Excel / CSV</h3>
+<p>Dùng khi cần thêm nhiều FAQ cho <b>một</b> văn bản cùng lúc. Nút <b>Nhập từ tệp</b> nằm cạnh <b>Thêm FAQ</b> ở tab FAQ; trên dòng nhóm của một văn bản có thêm nút <b>Nhập từ tệp</b> riêng, mở sẵn đúng văn bản đó. Quản trị (chỉ xem) không có nút này.</p>
+<ol>
+  <li>Chọn <b>Văn bản gốc</b>. Danh sách chỉ gồm văn bản anh chị được thêm FAQ (giống nút <b>Thêm FAQ</b>).</li>
+  <li>Bấm <b>Tải tệp mẫu</b> (<code>faq-import-template.xlsx</code>). Điền FAQ vào sheet <b>FAQ</b>; sheet <b>Huong dan</b> có quy tắc và một dòng ví dụ để tham khảo (dòng ví dụ không bị nhập). Hàng đầu sheet FAQ là tiêu đề cột:
+    <ul>
+      <li><b>Câu hỏi*</b> và <b>Đáp án*</b> — bắt buộc.</li>
+      <li><b>Mục nguồn</b> — tuỳ chọn, ví dụ <code>Điều 4 › Khoản 1</code>. Có thể ghi đuôi của đường dẫn mục nếu đuôi đó chỉ khớp một mục. <b>Để trống</b> thì số và ngày trong đáp án được kiểm với toàn văn bản.</li>
+      <li><b>Cách hỏi khác</b> — tuỳ chọn, các cách hỏi cùng ý, cách nhau bằng dấu <code>;</code>, tối đa 10.</li>
+    </ul>
+    Tệp <code>.xlsx</code> hoặc <code>.csv</code>, tối đa <b>300 dòng</b> và <b>2 MB</b>.</li>
+  <li>Chọn tệp, bấm <b>Xem trước</b>. Bước này chỉ đọc, chưa tạo FAQ nào. Màn hiện số dòng sẽ nhập, bỏ qua và lỗi; bảng liệt kê từng dòng, <b>dòng lỗi lên đầu</b>, kèm lý do.</li>
+  <li>Sửa tệp nếu có dòng lỗi rồi chọn lại tệp. Khi đã ổn, bấm <b>Xác nhận nhập N dòng</b>. Nếu không có dòng nào nhập được thì nút này bị khoá.</li>
+</ol>
+<table class="ref">
+  <thead><tr><th>Lý do trên một dòng</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td>Thiếu câu hỏi / Thiếu đáp án</td><td>Ô bắt buộc để trống. Dòng lỗi, không nhập.</td></tr>
+    <tr><td>Câu hỏi hoặc đáp án quá dài / Quá nhiều cách hỏi khác</td><td>Vượt giới hạn độ dài hoặc số cách hỏi khác. Dòng lỗi.</td></tr>
+    <tr><td>Không tìm thấy mục nguồn trong văn bản</td><td>Ô <b>Mục nguồn</b> không khớp mục nào, hoặc khớp nhiều mục. Ghi rõ hơn hoặc để trống.</td></tr>
+    <tr><td>Đáp án không bám văn bản nguồn</td><td>Cổng bám văn bản từ chối, ví dụ một con số trong đáp án không có trong mục nguồn. Dòng lỗi, kèm chỗ lệch. Việc nhập từ tệp không có <b>Vượt cổng</b>.</td></tr>
+    <tr><td>Câu hỏi đã có trong văn bản này</td><td>Văn bản đã có đúng câu hỏi đó. Dòng được <b>bỏ qua</b>, không phải lỗi.</td></tr>
+    <tr><td>Câu hỏi trùng một dòng khác trong tệp</td><td>Dòng đứng sau bị <b>bỏ qua</b>.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><b>FAQ nhập từ tệp luôn vào Chờ duyệt</b>, kể cả khi anh chị là Cấp 2 (Trưởng bộ phận). Không FAQ nào được phát hành thẳng; người duyệt xử lý như các FAQ Chờ duyệt khác. Người nhập vẫn có thể tự duyệt FAQ mình vừa nhập nếu có quyền duyệt bước đó.</li>
+  <li>Khi ghi, cả tệp nhập trong <b>một lần</b>: nếu một dòng bị từ chối thì màn nêu số dòng và lý do, và <b>không FAQ nào</b> được tạo.</li>
+  <li>Sau khi nhập, màn báo <b>"Đã nhập N FAQ vào Chờ duyệt"</b>. Nếu có FAQ nghi trùng với FAQ đã có, màn báo thêm số FAQ đó; chỉ cảnh báo, FAQ vẫn được tạo.</li>
+  <li>Lịch sử mỗi FAQ ghi "nhập từ tệp &lt;tên tệp&gt;, dòng &lt;n&gt;".</li>
+</ul>
 
 <h3 id="kb-admin-read-tabs">Tab Đánh giá và Dashboard AI</h3>
 <p>Các tab đọc (Đánh giá, Dashboard AI, Câu chưa trả lời được, Bảng bị giữ, Nhật ký cổng): Cấp 1 / Cấp 2 chỉ thấy dữ liệu của <b>phòng ban mình</b>; Quản trị thấy mọi phòng ban. Dòng có cột / nhãn <b>Phòng ban</b>.</p>

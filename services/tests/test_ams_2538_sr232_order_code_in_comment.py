@@ -32,7 +32,7 @@ def _row():
 
 def test_the_sr232_order_code_row_reads_an_ict_order_code_in_the_text():
     table, row = _row()
-    assert table["version"] == "1.12.3" and row["source"] == "text"
+    assert row["source"] == "text"  # the W1 table version moves with every W1 MR
     assert row["pattern"] == "(?<![0-9])[0-9]{20,25}(?![0-9])"  # the INC-08.1 class
     rx = re.compile(row["pattern"])
     assert rx.search(CODE) and rx.search(f"ma don {CODE}.")
@@ -66,5 +66,5 @@ def test_no_order_code_anywhere_still_asks():
 
 
 def test_versions():
-    assert next(w for w in _w2()["workflows"] if w["id"] == WF)["version"] == "1.3.11"  # #2567 on top of #2538
+    assert next(w for w in _w2()["workflows"] if w["id"] == WF)["version"] == "1.4.0"  # #2812 comment copy; #2567 on top of #2538
     assert _steps(WF)["s00b_ticket_facts"]["params"]["derivations"][0]["as"] == "code"

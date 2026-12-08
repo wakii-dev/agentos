@@ -253,3 +253,17 @@ def test_exam_handoff_ignores_automated_comments_and_rejects_conflicting_codes()
     assert _guard(_steps()["s07c_action"]["guard"], other) is True
     assert _guard(exam["guard"], other) is False
     assert "ticket_code" not in _steps()["s07c_action"]["params"]["handoff_inputs"]
+
+
+def test_a_ticket_without_media_is_asked_for_the_error_screenshot():
+    """#2805 (VADS-35171, owner 2026-12-08): the INC-11.1 media ask names the error screenshot
+    (the Pay_Core popup), not "ảnh hoặc đoạn phim ghi lại sự cố". Red on revert of the ask."""
+    from services.tests.test_ams_2333_required_data import _library, _run
+
+    text = "Mã đơn hàng: VAc__One-01\nMã phiếu khám: KhAm_09"
+    state = _run(_library(), "INC-11.1", project="VADS", text=text)
+    question = state["s05a_ask_text"]["rows_derived"][0]["body"]
+    assert "thiếu hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán" in question
+    assert "ảnh hoặc đoạn phim" not in question
+    assert "Mã đơn hàng" not in question and "Mã phiếu khám" not in question
+    assert _guard(_steps()["s05_jira_add_comment"]["guard"], state) is True

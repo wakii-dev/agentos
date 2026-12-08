@@ -150,5 +150,8 @@ def test_only_inc_12_hands_evidence_files_to_w1_04():
                 if "wf_ams_w1_04" in (params.get("allowed_targets") or []) and \
                         "evidence_files" in (params.get("handoff_inputs") or {}):
                     passing.append(wf["id"])
-    # #2579: INC-12.2 (spec ams-inc-12-2-aegis R-9) hands it too
-    assert set(passing) <= {"wf_ams_inc_12_1", "wf_ams_inc_12_2", "wf_ams_inc_02_2"}, passing
+    # #2579: INC-12.2 (spec ams-inc-12-2-aegis R-9) hands it too;
+    # #2307: INC-18.1 (spec ams-inc-18-1-aegis AD-21, B chốt OQ-12) — khớp / RSA ≠ 4 / thiếu
+    #        thông tin ⇒ W1-04 kèm evidence_files (lệch quy chuẩn, giữ có chủ ý)
+    assert set(passing) <= {"wf_ams_inc_12_1", "wf_ams_inc_12_2", "wf_ams_inc_02_2",
+                          "wf_ams_inc_18_1"}, passing

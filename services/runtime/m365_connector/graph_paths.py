@@ -97,3 +97,44 @@ def get_schedule_request(
         "availabilityViewInterval": interval_minutes,
     }
     return f"{principal_root(mailbox, mode)}/calendar/getSchedule", body
+
+# ── mail dispatch (spec mail-worker R-16, T-2) ──────────────────────────────
+
+#: Named single-value extended property that carries the caller's ``dispatch_id`` on the
+#: draft and (spike T-0) on the sent copy. The GUID is this connector's own property-set
+#: id; changing it orphans earlier dispatches, so it is fixed here and nowhere else.
+DISPATCH_PROPERTY_SET = "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f"
+DISPATCH_PROPERTY_ID = f"String {{{DISPATCH_PROPERTY_SET}}} Name agentos_dispatch_id"
+
+
+def odata_quote(value: str) -> str:
+    """An OData string literal: wrapped in single quotes, inner quotes doubled."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def dispatch_property(dispatch_id: str) -> dict[str, str]:
+    """The ``singleValueExtendedProperties`` item written on a draft."""
+    return {"id": DISPATCH_PROPERTY_ID, "value": str(dispatch_id)}
+
+
+def dispatch_filter(dispatch_id: str) -> str:
+    """``$filter`` that finds a message by its dispatch property."""
+    return (f"singleValueExtendedProperties/Any(ep: ep/id eq {odata_quote(DISPATCH_PROPERTY_ID)}"
+            f" and ep/value eq {odata_quote(dispatch_id)})")
+
+
+def folder_messages_path(mailbox: str | None, mode: str, folder: str) -> str:
+    """Messages of a well-known folder (``sentitems`` | ``drafts``)."""
+    if folder not in ("sentitems", "drafts"):
+        raise M365Error(f"unsupported mail folder {folder!r}", reason="config")
+    return f"{principal_root(mailbox, mode)}/mailFolders/{folder}/messages"
+
+
+def send_draft_path(mailbox: str | None, mode: str, message_id: str) -> str:
+    return f"{message_path(mailbox, mode, message_id)}/send"
+
+
+def conversation_filter(conversation_id: str, since_text: str, until_text: str) -> str:
+    """Messages of one conversation received in ``[since, until)``."""
+    return (f"conversationId eq {odata_quote(conversation_id)}"
+            f" and receivedDateTime ge {since_text} and receivedDateTime lt {until_text}")

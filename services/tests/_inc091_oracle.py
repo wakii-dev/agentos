@@ -176,7 +176,7 @@ def oracle_order(s) -> tuple[str, str]:
     concl = []
     for k in ks:
         c = oracle11(s["returns"].get(k["warrantyItemCode"], "pending_1"), k["statusCode"])
-        if c == "resolved" and not (k["hasProviderContract"] is True):
+        if c == "resolved" and k["hasProviderContract"] is not True:
             c = "cancel_evidence_incomplete"
         concl.append((k["warrantyItemCode"], c))
     for code in {c for c, _ in concl}:

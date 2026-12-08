@@ -1,6 +1,11 @@
-"""#1960: scripts/ci/cowork-appcenter.sh uploads the zip of the signed Cowork .app to the company App Center.
+"""#1960: scripts/ci/cowork-appcenter.sh uploads a signed Cowork build to the company App Center.
 
-A stub `curl` on PATH answers the four calls of the contract from canned JSON, understands `-K <config>` (where
+Two flows (#2748): iOS / Android go through a pre-signed link (four calls: GET link, PUT file, POST api/v2/version,
+PUT status); macOS (.dmg) and Windows (.exe) send the file itself (two calls: POST api/v1/version with multipart
+`File`, PUT status), so the App Center stores it under the extension users download. The link-flow cases below use
+the iOS artifact as their vehicle.
+
+A stub `curl` on PATH answers the calls of the contract from canned JSON, understands `-K <config>` (where
 the script puts every URL) and logs argv, URL, headers and body of each call. Nothing real is touched. Each gate
 has a case that goes red when the gate is removed (comment on each test).
 """
@@ -18,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = "scripts/ci/cowork-appcenter.sh"
 LINK = "https://presigned.test/bucket/key.zip?X-Amz-Signature=SECRETSIG9f3a"
 BASE = "http://appcenter.test"
-ZIP = b"ZIPBYTES"
+DMG = b"DMGBYTES"
+IPA = b"IPABYTES"
 
 STUB_CURL = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -32,8 +38,9 @@ def opt(name):
     return a[a.index(name) + 1] if name in a else None
 headers = [a[i + 1] for i in range(len(a) - 1) if a[i] == "-H"]
 forms = [a[i + 1] for i in range(len(a) - 1) if a[i] == "--form-string"]
+files = [a[i + 1] for i in range(len(a) - 1) if a[i] == "--form"]
 call = {"argv": a, "url": cfg_url, "method": opt("--request") or "GET", "headers": headers, "forms": forms,
-        "data": opt("--data"), "data_binary": opt("--data-binary")}
+        "files": files, "data": opt("--data"), "data_binary": opt("--data-binary")}
 d = os.environ["STUB_DIR"]
 open(d + "/curl.log", "a").write(json.dumps(call) + "\n")
 env = os.environ.get
@@ -45,7 +52,7 @@ if cfg_url.startswith("https://presigned.test"):
 elif "/api/v1/distribute/link" in cfg_url:
     code, body = ("500", '{"error": "boom"}') if env("STUB_LINK_FAIL") else (
         "200", env("STUB_LINK_BODY") or json.dumps({"link": env("STUB_LINK", ""), "path": "apps/cowork/0.2.0.zip"}))
-elif cfg_url.endswith("/api/v2/version"):
+elif cfg_url.endswith("/api/v2/version") or cfg_url.endswith("/api/v1/version"):
     code, body = ("500", '{"error": "boom"}') if env("STUB_VERSION_FAIL") else ("200", env("STUB_VERSION_BODY", '{"id": 77}'))
 elif "/api/v1/version/status/" in cfg_url:
     code, body = ("500", '{"error": "boom"}') if env("STUB_STATUS_FAIL") else ("200", "{}")
@@ -80,7 +87,7 @@ class Env:
         p.chmod(0o755)
         self.out = self.repo / "out"
         self.out.mkdir()
-        (self.out / "rai-cowork-0.2.0-aarch64.zip").write_bytes(ZIP)
+        (self.out / "rai-cowork-0.2.0-aarch64.dmg").write_bytes(DMG)
 
     def run(self, *args: str, env: dict | None = None, base_env: bool = True) -> subprocess.CompletedProcess:
         e = {"PATH": f"{self.stub / 'bin'}:{os.environ['PATH']}", "HOME": str(self.stub), "STUB_DIR": str(self.stub),
@@ -106,25 +113,50 @@ def out(r: subprocess.CompletedProcess) -> str:
     return r.stdout + r.stderr
 
 
-def test_plan_makes_no_network_call_and_prints_the_four_calls(env: Env) -> None:
+def ios(env: Env) -> dict:
+    """The link-flow vehicle: an iOS .ipa built as BUILD_NUMBER 42."""
+    (env.out / "rai-cowork-0.2.0-ios.ipa").write_bytes(IPA)
+    (env.out / "ios-build-evidence.json").write_text(json.dumps({"build_number": 42}))
+    return {"COWORK_APPCENTER_ARTIFACT": "ios"}
+
+
+def route(calls: list[dict]) -> list[tuple[str, str]]:
+    return [(x["method"], x["url"].split("?")[0]) for x in calls]
+
+
+def test_plan_makes_no_network_call_and_prints_the_link_calls(env: Env) -> None:
     # Red if --plan reaches curl.
+    r = env.run("--plan", env=ios(env))
+    assert r.returncode == 0, out(r)
+    assert env.calls() == []
+    text = out(r)
+    for needle in ("rai-cowork-0.2.0-ios.ipa", "app-1", "version code 42", "0.2.0",
+                   "1 GET  <COWORK_APPCENTER_URL>/api/v1/distribute/link", "2 PUT  <pre-signed link>",
+                   "3 POST <COWORK_APPCENTER_URL>/api/v2/version (PathFileS3", "/api/v1/version/status/"):
+        assert needle in text
+    import hashlib
+    assert hashlib.sha256(IPA).hexdigest() in text
+    assert BASE not in text and not (env.out / "appcenter-evidence.json").exists()
+
+
+def test_plan_in_file_mode_prints_only_the_file_post_and_the_status(env: Env) -> None:
+    # Red if the macOS plan still describes the link flow (steps 1/2, api/v2/version).
     r = env.run("--plan")
     assert r.returncode == 0, out(r)
     assert env.calls() == []
     text = out(r)
-    for needle in ("rai-cowork-0.2.0-aarch64.zip", "app-1", "version code 42", "0.2.0",
-                   "/api/v1/distribute/link", "/api/v2/version", "/api/v1/version/status/"):
-        assert needle in text
-    import hashlib
-    assert hashlib.sha256(ZIP).hexdigest() in text
-    assert BASE not in text and not (env.out / "appcenter-evidence.json").exists()
+    assert ("3 POST <COWORK_APPCENTER_URL>/api/v1/version (File=rai-cowork-0.2.0-aarch64.dmg as "
+            "application/x-apple-diskimage,") in text
+    assert "4 PUT  <COWORK_APPCENTER_URL>/api/v1/version/status/<id>" in text
+    for absent in ("distribute/link", "pre-signed", "api/v2/version", " 1 GET", " 2 PUT"):
+        assert absent not in text, absent
 
 
 def test_real_upload_follows_the_contract_in_order(env: Env) -> None:
-    r = env.run()
+    r = env.run(env=ios(env))
     assert r.returncode == 0, out(r)
     c = env.calls()
-    assert [(x["method"], x["url"].split("?")[0]) for x in c] == [
+    assert route(c) == [
         ("GET", BASE + "/api/v1/distribute/link"),
         ("PUT", LINK.split("?")[0]),
         ("POST", BASE + "/api/v2/version"),
@@ -135,7 +167,8 @@ def test_real_upload_follows_the_contract_in_order(env: Env) -> None:
     for x in (c[0], c[2], c[3]):
         assert "accept: application/json" in x["headers"] and "X-Requested-With: XMLHttpRequest" in x["headers"]
     assert "Content-Type: application/octet-stream" in c[1]["headers"]
-    assert c[1]["data_binary"].startswith("@") and c[1]["data_binary"].endswith("rai-cowork-0.2.0-aarch64.zip")
+    assert c[1]["data_binary"].startswith("@") and c[1]["data_binary"].endswith("rai-cowork-0.2.0-ios.ipa")
+    assert c[2]["files"] == [], "the link flow sends no file part"
     forms = dict(f.split("=", 1) for f in c[2]["forms"])
     assert forms["PathFileS3"] == "apps/cowork/0.2.0.zip" and forms["VersionName"] == "0.2.0"
     assert forms["VersionCode"] == "42" and forms["OsId"] == "3" and forms["AppId"] == "app-1"
@@ -146,7 +179,7 @@ def test_real_upload_follows_the_contract_in_order(env: Env) -> None:
 
 def test_presigned_link_never_in_argv_output_or_evidence(env: Env) -> None:
     # Red when the link is passed as a curl argument or printed.
-    r = env.run()
+    r = env.run(env=ios(env))
     assert r.returncode == 0, out(r)
     for x in env.calls():
         assert not any("presigned.test" in arg or "SECRETSIG" in arg for arg in x["argv"]), x["argv"]
@@ -161,19 +194,20 @@ def test_presigned_link_never_in_argv_output_or_evidence(env: Env) -> None:
 
 def test_non_200_upload_fails_and_registers_nothing(env: Env) -> None:
     # Red when the status != 200 check is removed: a failed upload would still register a version.
+    e = ios(env)
     for code in ("403", "204", "000"):
         (env.stub / "curl.log").unlink(missing_ok=True)
-        r = env.run(env={"STUB_UPLOAD_CODE": code})
+        r = env.run(env={**e, "STUB_UPLOAD_CODE": code})
         assert r.returncode == 1 and "appcenter_upload_failed" in out(r), code
         assert [x["method"] for x in env.calls()] == ["GET", "PUT"], "no version POST after a failed upload"
         assert "SECRETSIG" not in out(r)
-    r = env.run(env={"STUB_UPLOAD_NETFAIL": "1"})
+    r = env.run(env={**e, "STUB_UPLOAD_NETFAIL": "1"})
     assert r.returncode == 1 and "appcenter_upload_failed" in out(r) and "SECRETSIG" not in out(r)
 
 
 def test_retries_only_on_the_two_idempotent_calls(env: Env) -> None:
     # Red if the version POST or the status PUT gets --retry (a duplicate version).
-    assert env.run().returncode == 0
+    assert env.run(env=ios(env)).returncode == 0
     get, put, post, status = env.calls()
     assert "--retry" in get["argv"] and "--retry" in put["argv"]
     assert "--retry" not in post["argv"] and "--retry" not in status["argv"]
@@ -181,23 +215,26 @@ def test_retries_only_on_the_two_idempotent_calls(env: Env) -> None:
         assert "--max-time" in x["argv"], "every call has a timeout"
 
 
-def test_version_post_is_not_repeated_when_it_fails(env: Env) -> None:
-    r = env.run(env={"STUB_VERSION_FAIL": "1"})
+@pytest.mark.parametrize("artifact", ["ios", "macos"])
+def test_version_post_is_not_repeated_when_it_fails(env: Env, artifact: str) -> None:
+    e = ios(env) if artifact == "ios" else {}
+    r = env.run(env={**e, "STUB_VERSION_FAIL": "1"})
     assert r.returncode == 1 and "appcenter_version_failed" in out(r)
     assert [x["method"] for x in env.calls()].count("POST") == 1
+    assert not (env.out / "appcenter-evidence.json").exists()
 
 
 @pytest.mark.parametrize("flag,expect", [("0", False), ("1", True)])
 def test_status_booleans_follow_the_force_flag(env: Env, flag: str, expect: bool) -> None:
     assert env.run(env={"COWORK_APPCENTER_FORCE": flag}).returncode == 0
     c = env.calls()
-    assert json.loads(c[3]["data"]) == {"isForce": expect, "isShowPopup": expect, "isShowHeader": expect}
-    assert "IsForce=%s" % str(expect).lower() in c[2]["forms"]
+    assert json.loads(c[-1]["data"]) == {"isForce": expect, "isShowPopup": expect, "isShowHeader": expect}
+    assert "IsForce=%s" % str(expect).lower() in c[-2]["forms"]
 
 
 def test_custom_release_notes_are_sent_verbatim(env: Env) -> None:
     assert env.run(env={"COWORK_RELEASE_NOTES": "@fix <b>1</b>"}).returncode == 0
-    assert "ReleaseNotes=@fix <b>1</b>" in env.calls()[2]["forms"]
+    assert "ReleaseNotes=@fix <b>1</b>" in env.calls()[-2]["forms"]
 
 
 @pytest.mark.parametrize("var,code", [
@@ -224,16 +261,25 @@ def test_invalid_version_code_or_force(env: Env, extra: dict) -> None:
     assert r.returncode == 1 and "appcenter_version_invalid" in out(r) and env.calls() == []
 
 
-def test_version_comes_from_the_zip_name_and_must_be_x_y_z(env: Env) -> None:
-    (env.out / "rai-cowork-0.2.0-aarch64.zip").rename(env.out / "rai-cowork-latest-aarch64.zip")
+def test_version_comes_from_the_file_name_and_must_be_x_y_z(env: Env) -> None:
+    (env.out / "rai-cowork-0.2.0-aarch64.dmg").rename(env.out / "rai-cowork-latest-aarch64.dmg")
     r = env.run()
     assert r.returncode == 1 and "appcenter_version_invalid" in out(r) and env.calls() == []
 
 
-def test_missing_zip(env: Env) -> None:
-    (env.out / "rai-cowork-0.2.0-aarch64.zip").unlink()
+def test_missing_dmg(env: Env) -> None:
+    # Red if macOS falls back to another file (the old .zip of the .app) when the build made no .dmg.
+    (env.out / "rai-cowork-0.2.0-aarch64.dmg").unlink()
+    (env.out / "rai-cowork-0.2.0-aarch64.zip").write_bytes(b"ZIP")
     r = env.run()
-    assert r.returncode == 1 and "appcenter_zip_missing" in out(r) and env.calls() == []
+    assert r.returncode == 1 and "appcenter_zip_missing" in out(r) and "-aarch64.dmg" in out(r)
+    assert env.calls() == []
+
+
+def test_two_dmgs_are_refused(env: Env) -> None:
+    (env.out / "rai-cowork-0.1.9-aarch64.dmg").write_bytes(DMG)
+    r = env.run("--plan")
+    assert r.returncode == 1 and "more than one" in out(r) and env.calls() == []
 
 
 @pytest.mark.parametrize("flag,body,code", [
@@ -245,7 +291,7 @@ def test_missing_zip(env: Env) -> None:
     ("STUB_STATUS_FAIL", "1", "appcenter_status_failed"),
 ])
 def test_named_errors_for_bad_answers(env: Env, flag: str, body: str, code: str) -> None:
-    r = env.run(env={flag: body})
+    r = env.run(env={**ios(env), flag: body})
     assert r.returncode == 1 and code in out(r), out(r)
     assert "SECRETSIG" not in out(r)
 
@@ -272,12 +318,12 @@ def test_ios_artifact_uploads_the_ipa_not_the_zip(env: Env) -> None:
     assert ev["zip"] == "rai-cowork-0.2.1-ios.ipa" and ev["version"] == "0.2.1"
 
 
-def test_default_artifact_is_still_the_macos_zip(env: Env) -> None:
+def test_default_artifact_is_still_the_macos_dmg(env: Env) -> None:
     # Red if the default changed: the macOS job sets no COWORK_APPCENTER_ARTIFACT.
     (env.out / "rai-cowork-0.2.1-ios.ipa").write_bytes(b"IPABYTES")
     r = env.run("--plan")
     assert r.returncode == 0, out(r)
-    assert "rai-cowork-0.2.0-aarch64.zip" in out(r) and "ios.ipa" not in out(r)
+    assert "rai-cowork-0.2.0-aarch64.dmg" in out(r) and "ios.ipa" not in out(r)
 
 
 def test_ios_artifact_missing_fails_named(env: Env) -> None:
@@ -288,8 +334,8 @@ def test_ios_artifact_missing_fails_named(env: Env) -> None:
 
 
 def test_unknown_artifact_kind_is_refused(env: Env) -> None:
-    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "windows"})
-    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r) and "macos, ios or android" in out(r)
+    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "linux"})
+    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r) and "macos, ios, android or windows" in out(r)
     assert env.calls() == []
 
 
@@ -305,6 +351,17 @@ def test_ios_version_code_must_be_the_build_number_inside_the_ipa(env: Env, evid
 
 
 # ── #2748: the Android jobs upload the signed .apk through the same four calls ─────────────────────
+
+
+def test_an_apk_path_for_a_non_android_file_is_uploaded_as_an_android_package(env: Env) -> None:
+    # Red if a non-Android file goes up as octet-stream when the App Center names its file `.apk`: the link is signed
+    # for an Android package and S3 answers 403 AccessDenied (macOS #25, #2748).
+    r = env.run(env={**ios(env), "STUB_LINK_BODY": json.dumps({"link": LINK, "path": "lc/ci/raicowork/102/25.apk"})})
+    assert r.returncode == 0, out(r)
+    put = env.calls()[1]
+    assert "Content-Type: application/vnd.android.package-archive" in put["headers"]
+    assert put["data_binary"].endswith("rai-cowork-0.2.0-ios.ipa")
+    assert "WARNING" in out(r) and "25.apk" in out(r)
 
 
 def _android(env: Env, evidence: dict | None) -> None:
@@ -361,7 +418,7 @@ def test_android_artifact_missing_fails_named(env: Env) -> None:
 def test_each_step_prints_request_and_response(env: Env, force: str) -> None:
     # Red when a step stops printing its request (method, URL, headers, body) or its response (status, body).
     fj = "true" if force == "1" else "false"
-    r = env.run(env={"COWORK_APPCENTER_FORCE": force})
+    r = env.run(env={**ios(env), "COWORK_APPCENTER_FORCE": force})
     assert r.returncode == 0, out(r)
     t = r.stdout
     for needle in (
@@ -369,7 +426,7 @@ def test_each_step_prints_request_and_response(env: Env, force: str) -> None:
         "accept: application/json", "X-Requested-With: XMLHttpRequest",
         '"path": "apps/cowork/0.2.0.zip"', '"link": "<pre-signed link, not printed>"',
         "→ PUT <pre-signed link, not printed>", "Content-Type: application/octet-stream",
-        "rai-cowork-0.2.0-aarch64.zip, %d bytes" % len(ZIP),
+        "rai-cowork-0.2.0-ios.ipa, %d bytes" % len(IPA),
         "→ POST " + BASE + "/api/v2/version", "PathFileS3=apps/cowork/0.2.0.zip", "AppId=app-1", "OsId=3",
         "VersionName=0.2.0", "VersionCode=42", "IsForce=" + fj, '{"id": 77}',
         "→ PUT " + BASE + "/api/v1/version/status/77",
@@ -386,10 +443,129 @@ def test_an_error_answer_is_printed_before_the_named_error(env: Env) -> None:
     # Red when a failed call hides the App Center's answer (the reason a person needs to see).
     r = env.run(env={"STUB_VERSION_FAIL": "1"})
     assert r.returncode == 1 and "← HTTP 500" in r.stdout and '{"error": "boom"}' in r.stdout
-    assert "appcenter_version_failed: POST api/v2/version answered HTTP 500" in r.stderr
+    assert "appcenter_version_failed: POST api/v1/version answered HTTP 500" in r.stderr
 
 
 def test_upload_network_error_text_is_not_printed(env: Env) -> None:
     # Red when curl's error for call 2 is printed: it names the pre-signed host.
-    r = env.run(env={"STUB_UPLOAD_NETFAIL": "1"})
+    r = env.run(env={**ios(env), "STUB_UPLOAD_NETFAIL": "1"})
     assert r.returncode == 1 and "curl exit 7" in r.stdout and "presigned.test" not in out(r)
+
+
+# ── Windows (#2462 T-9): the NSIS installer of cowork-windows-build.sh, gated by its manifest ────────────────
+WIN = b"MZ-SIGNED-INSTALLER"
+
+
+def _windows(env: Env, **over) -> dict:
+    import hashlib
+    head = subprocess.run(["git", "-C", str(env.repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    exe = env.out / "rai-cowork-0.2.0-x64-setup.exe"
+    exe.write_bytes(WIN)
+    m = {"artifact": exe.name, "version": "0.2.0", "channel": "ci", "target": "windows-x86_64",
+         "sha256": hashlib.sha256(WIN).hexdigest(), "commit": head,
+         "authenticode": {"status": "Valid", "signer": "CN=FPT"}, "build_number": 42}
+    m.update(over)
+    (env.out / (exe.name + ".manifest.json")).write_text(json.dumps(m))
+    return {"COWORK_APPCENTER_ARTIFACT": "windows", "COWORK_RELEASE_CHANNEL": "ci"}
+
+
+def test_windows_plan_names_the_signed_exe(env: Env) -> None:
+    e = _windows(env)
+    plan = env.run("--plan", env=e)
+    assert plan.returncode == 0, out(plan)
+    assert ("File=rai-cowork-0.2.0-x64-setup.exe as application/vnd.microsoft.portable-executable" in out(plan))
+    assert "appcenter_windows_unverified" not in out(plan) and env.calls() == []
+    assert not list(env.out.glob("*.zip")), "no zip is made any more"
+
+
+@pytest.mark.parametrize("over, why", [
+    ({"authenticode": {"status": "NotSigned", "signer": ""}}, "not Authenticode-signed"),
+    ({"sha256": "0" * 64}, "sha256 differs"),
+    ({"channel": "prod"}, "channel prod is not the job channel ci"),
+    ({"commit": "f" * 40}, "built from another commit"),
+])
+def test_windows_unverified_installer_is_never_uploaded(env: Env, over: dict, why: str) -> None:
+    # Red if the manifest gate is removed: an unsigned build check, other bytes, the other channel's build or an
+    # old commit would reach the App Center app.
+    e = _windows(env, **over)
+    plan = env.run("--plan", env=e)
+    assert plan.returncode == 0 and "appcenter_windows_unverified" in out(plan) and why in out(plan), out(plan)
+    r = env.run(env=e)
+    assert r.returncode != 0 and "appcenter_windows_unverified" in out(r) and why in out(r), out(r)
+    assert env.calls() == [] and not (env.out / "appcenter-evidence.json").exists()
+
+
+@pytest.mark.parametrize("over", [{"build_number": 41}, {"build_number": None}])
+def test_windows_version_code_must_be_the_build_that_made_the_installer(env: Env, over: dict) -> None:
+    # Red if a restarted App Center stage could register an old installer under a new VersionCode.
+    r = env.run("--plan", env=_windows(env, **over))
+    assert r.returncode != 0 and "appcenter_build_mismatch" in out(r)
+    assert env.calls() == []
+
+
+def test_windows_installer_without_manifest_is_refused(env: Env) -> None:
+    e = _windows(env)
+    (env.out / "rai-cowork-0.2.0-x64-setup.exe.manifest.json").unlink()
+    r = env.run("--plan", env=e)
+    assert r.returncode != 0 and "appcenter_build_mismatch" in out(r) and env.calls() == []
+
+
+# ── #2748: macOS and Windows send the file itself (POST api/v1/version, multipart File) ───────────────
+FILE_MODE = {
+    "macos": ("rai-cowork-0.2.0-aarch64.dmg", "application/x-apple-diskimage", DMG),
+    "windows": ("rai-cowork-0.2.0-x64-setup.exe", "application/vnd.microsoft.portable-executable", WIN),
+}
+
+
+def _file_mode(env: Env, platform: str) -> dict:
+    return _windows(env) if platform == "windows" else {}
+
+
+@pytest.mark.parametrize("platform", ["macos", "windows"])
+def test_file_mode_sends_the_file_itself_not_the_link_flow(env: Env, platform: str) -> None:
+    # Red if macOS or Windows goes back to distribute/link (+ PUT + api/v2/version): the App Center would store the
+    # file as `.apk` again, and users would download an .apk for a Mac or a PC (#2748).
+    name, ftype, data = FILE_MODE[platform]
+    r = env.run(env=_file_mode(env, platform))
+    assert r.returncode == 0, out(r)
+    c = env.calls()
+    assert route(c) == [("POST", BASE + "/api/v1/version"), ("PUT", BASE + "/api/v1/version/status/77")]
+    post = c[0]
+    assert len(post["files"]) == 1
+    path, fname, ptype = post["files"][0].split(";")
+    assert path.startswith("File=@") and Path(path[len("File=@"):]).read_bytes() == data
+    assert fname == "filename=" + name and ptype == "type=" + ftype
+    forms = dict(f.split("=", 1) for f in post["forms"])
+    assert "PathFileS3" not in forms
+    assert forms["VersionName"] == "0.2.0" and forms["VersionCode"] == "42" and forms["OsId"] == "3"
+    assert forms["AppId"] == "app-1" and forms["IsForce"] == "false"
+    assert "accept: application/json" in post["headers"] and "X-Requested-With: XMLHttpRequest" in post["headers"]
+    # The upload rides on the POST: never retried (a duplicate version), long timeout for the bytes.
+    assert "--retry" not in post["argv"] and post["argv"][post["argv"].index("--max-time") + 1] == "1800"
+    assert "--retry" not in c[1]["argv"]
+    import hashlib
+    assert "File=<binary> %s, %d bytes, sha256 %s" % (name, len(data), hashlib.sha256(data).hexdigest()) in r.stdout
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["zip"] == name and ev["version_id"] == "77" and ev["status_set"] is True
+    assert ev["zip_sha256"] == hashlib.sha256(data).hexdigest()
+    assert ev["s3_path"] == "(stored by the App Center: %s)" % name
+    assert not list(env.out.glob("*.zip"))
+
+
+def test_file_mode_evidence_takes_the_stored_path_when_the_app_center_names_it(env: Env) -> None:
+    body = json.dumps({"id": "3a25-77", "pathFileS3": "apps/raicowork/0.2.0/42.dmg"})
+    r = env.run(env={"STUB_VERSION_BODY": body})
+    assert r.returncode == 0, out(r)
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["s3_path"] == "apps/raicowork/0.2.0/42.dmg" and ev["version_id"] == "3a25-77"
+
+
+def test_file_mode_refuses_a_path_curl_form_would_split(tmp_path: Path) -> None:
+    # Red if a `;` in the path reaches curl --form (it would send another file, or none).
+    e = Env(tmp_path)
+    odd = tmp_path / "out;x"
+    odd.mkdir()
+    (odd / "rai-cowork-0.2.0-aarch64.dmg").write_bytes(DMG)
+    r = e.run(env={"COWORK_OUT_DIR": str(odd)})
+    assert r.returncode == 1 and "curl --form cannot send" in out(r) and e.calls() == []

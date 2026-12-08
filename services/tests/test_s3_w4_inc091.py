@@ -269,9 +269,9 @@ def test_the_requester_reply_of_c12_has_no_markup_and_a_greeting():
 
 
 # ── the rest of the pack is unchanged ─────────────────────────────────────────────────────────────────────────
-#: origin/ci the INC-09.1 1.6.0 pack was built on (#2176). A fixed commit, not HEAD / origin/ci: once the change
+#: origin/ci merged into the INC-09.1 branch (#2176). A fixed commit, not HEAD / origin/ci: once the change
 #: is committed (or merged) those refs already hold it and the diff below would be empty.
-BASE_SHA = "0c28fbd5dcc68239a654e57578fe590bab3229bc"
+BASE_SHA = "257d1707385a77bb4300838ae341b50b84b69e16"
 
 
 def _base() -> dict:
@@ -303,7 +303,7 @@ def test_the_other_six_workflows_and_tables_are_unchanged():
     # ict-warranty-read / ict-return-read are NEW servers — pinned in test_version_status… above
     assert bs.get("ict-warranty-read") is None and ns["ict-warranty-read"]["allow_tools"] == \
         ["getWarrantyTransactionsByOrderCode"]
-    assert ns["rsa-by-project"]["allow_tools"] == ["get_order"]  # INC-18.1 still calls it
+    assert "rsa-by-project" not in ns and "rsa-ict" not in ns  # no workflow calls them any more
     assert {k: v for k, v in ns["ict-order-read"].items() if k != "allow_tools"} == \
         {k: v for k, v in bs["ict-order-read"].items() if k != "allow_tools"}
 

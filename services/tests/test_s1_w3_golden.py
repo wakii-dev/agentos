@@ -99,9 +99,14 @@ def test_every_conclusion_hands_back_to_w1_02(tmp_path):
         handoffs = [s for s in wf["definition"]["steps"]
                     if s.get("skill_ref", {}).get("skill_id") == "workflow_handoff"]
         targets = [h["params"]["target_workflow"] for h in handoffs]
-        if wf["id"] in (INC121, INC122):  # #2579: INC-12.2 has the same three hand-offs
-            assert targets == ["wf_ams_w1_02", "wf_ams_w1_04", "wf_ams_w1_02"]
-            handoffs = handoffs[2:]
+        if wf["id"] in (INC121, INC122):  # #2579: INC-12.2 has the same hand-offs
+            # #2783: each also reroutes to its sibling (s06h / s04e) on a wrong-family ticket
+            expected = {
+                INC121: ["wf_ams_w1_02", "wf_ams_w1_04", "wf_ams_w1_02", "wf_ams_inc_12_2"],
+                INC122: ["wf_ams_w1_02", "wf_ams_inc_12_1", "wf_ams_w1_04", "wf_ams_w1_02"],
+            }
+            assert targets == expected[wf["id"]], wf["id"]
+            handoffs = [h for h in handoffs if h["id"] == "s06g_handoff"]
         else:
             assert targets == ["wf_ams_w1_02"], wf["id"]
         assert {"issue_key", "project_key", "issue_type", "pl"} <= set(
@@ -154,7 +159,9 @@ def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch
     for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines():
         result = json.loads(line)
         steps = {s["step_id"]: s["status"] for s in result["run"]["steps"]}
-        sent = [s for s in ("s06f_reply_handoff", "s06g_handoff") if steps.get(s) == "succeeded"]
+        # #2783: the sibling reroute (s06h) is a third conclusion card — still exactly one
+        sent = [s for s in ("s06f_reply_handoff", "s06g_handoff", "s06h_reroute_handoff")
+                if steps.get(s) == "succeeded"]
         top = _records((result["run"]["outputs"].get("s06a_detect") or {}).get("decisions"))
         if result["id"] in ("c121_order_refused_other_403_code",
                             "c123_online_order_refused_other_403_code"):
@@ -169,7 +176,9 @@ def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch
                 ("failed", [], "failed"), result["id"]
             assert "SystemFaultHeld" in str(result["run"].get("error")), result["id"]
         elif result["run"]["status"] == "degraded":
-            assert sent == [], result["id"]
+            # #2783: a rerouted run ends degraded+reviewed having sent ONLY its
+            # sibling hand — every other degrade sends nothing at all.
+            assert sent in ([], ["s06h_reroute_handoff"]), result["id"]
         else:
             assert len(sent) == 1, (result["id"], sent)
 
@@ -447,13 +456,15 @@ def test_inc121_an_id_account_or_phone_number_is_not_an_order_code(tmp_path, mon
 def test_inc121_a_manual_run_sends_at_most_one_conclusion_card():
     """F-17 / R-14 / R-15: the workflow's W1-02 hand-offs are the intake block's fields-only card
     (item ``issue_key``, never a conclusion: no ticket note, not confirmed) and the ONE
-    conclusion card (item ``issue_key:conclusion``); W1-04 is the only other target. The golden
-    pins that a run sends at most one of the conclusion cards (s06f xor s06g)."""
+    conclusion card (item ``issue_key:conclusion``); W1-04 and the INC-12.2 sibling reroute
+    (#2783, item ``issue_key:reroute``) are the only other targets. The golden pins that a run
+    sends at most one of the conclusion cards (s06f xor s06g xor s06h)."""
     pack = load_w3_pack()
     wf = next(w for w in pack["workflows"] if w["id"] == INC121)
     hand = {s["id"]: s["params"] for s in wf["definition"]["steps"]
             if s["skill_ref"]["skill_id"] == "workflow_handoff"}
-    assert set(hand) == {"ib_fields_handoff", "s06f_reply_handoff", "s06g_handoff"}
+    assert set(hand) == {"ib_fields_handoff", "s06f_reply_handoff", "s06g_handoff",
+                         "s06h_reroute_handoff"}
     fields = hand["ib_fields_handoff"]
     assert (fields["target_workflow"], fields["item_key"]) == ("wf_ams_w1_02", "${issue_key}")
     assert fields["handoff_inputs"]["fields_only"] is True
@@ -463,6 +474,10 @@ def test_inc121_a_manual_run_sends_at_most_one_conclusion_card():
         "wf_ams_w1_02", "${issue_key}:conclusion")
     assert "fields_only" not in conclusion["handoff_inputs"]
     assert hand["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_04"
+    reroute = hand["s06h_reroute_handoff"]
+    assert (reroute["target_workflow"], reroute["item_key"]) == (
+        "wf_ams_inc_12_2", "${issue_key}:reroute")
+    assert reroute["handoff_inputs"]["rerouted_from"] == "wf_ams_inc_12_1"
 
 
 def test_inc121_issue_type_is_derived_not_required():

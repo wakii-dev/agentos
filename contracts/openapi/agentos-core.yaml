@@ -5866,6 +5866,68 @@ paths:
         '403': { $ref: '#/components/responses/KbForbidden' }
         '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/import:
+    post:
+      operationId: kb_import_faq
+      summary: Bulk-import FAQ for ONE document from an .xlsx / .csv file — preview (default) or apply (spec kb-faq-excel-import).
+      description: |
+        Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`), then the same department / chain /
+        admin read-only rules as `POST /kb/faq`, checked once for the document. Columns
+        (row 1): `Câu hỏi*`, `Đáp án*`, `Mục nguồn` (a section path; empty = check against the
+        whole document), `Cách hỏi khác` (`;`-separated, ≤ 10). `.xlsx` / `.csv` only, ≤ 2 MiB,
+        ≤ 300 data rows; only the upload's basename is echoed.
+        `dry_run=true` (DEFAULT) is a pure read: each data row comes back with its line number,
+        `action` `new` | `skip` | `error` and a `reason` (`missing_question`, `missing_answer`,
+        `too_long`, `too_many_paraphrases`, `section_not_found`, `grounding_blocked`,
+        `duplicate_existing`, `duplicate_in_file`); `applied` is null.
+        `dry_run=false` re-validates the FILE and writes its `new` rows in ONE transaction,
+        each through the single manual add with `hold_for_review`: EVERY imported FAQ waits in
+        Chờ duyệt (`candidate`), even when the importer holds the final stage; no gate
+        override. Each FAQ's first revision note is `nhập từ tệp <file>, dòng <n>`.
+        Errors: 422 `FAQ_IMPORT_FILE_INVALID` (name, suffix, size, columns, no rows, > 300
+        rows, unreadable); 422 `FAQ_IMPORT_NOTHING_TO_APPLY`; 422 `FAQ_IMPORT_ROW_REFUSED`
+        (`line`, `reason` `grounding_blocked` | `refused` | `write_failed`, `detail`; the whole
+        file is rolled back); 422 `VALIDATION_ERROR` (unknown document, no scope); 409
+        `DOCUMENT_NOT_ELIGIBLE` / `STAGE_AMBIGUOUS`; 403 `ADMIN_READ_ONLY` /
+        `FORBIDDEN_DEPARTMENT`.
+      tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/KbFaqImportForm'
+      responses:
+        '200':
+          description: The per-row plan, plus `applied` when `dry_run=false`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbFaqImportResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/import-template:
+    get:
+      operationId: kb_faq_import_template
+      summary: The .xlsx template of the FAQ import.
+      description: |
+        Requires `kb.faq.edit`. Sheet `FAQ` holds the header row only (`Câu hỏi*`, `Đáp án*`,
+        `Mục nguồn`, `Cách hỏi khác`); sheet `Huong dan` holds the rules and one example row.
+        `Content-Disposition: attachment; filename="faq-import-template.xlsx"`.
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The template workbook.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
   /kb/faq/{faq_id}:
     parameters:
       - name: faq_id
@@ -14782,6 +14844,14 @@ components:
           type: [string, 'null']
           enum: [CAP_1, CAP_2, null]
           description: 'The FAQ''s level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.'
+        cancel_proposal:
+          type: [object, 'null']
+          description: '#2769 — the publish gate''s verdict, never a person''s (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate''s sentence. Null otherwise.'
+          required: [kind, reason, detail]
+          properties:
+            kind: { type: string, enum: [proposed, blocked] }
+            reason: { type: string }
+            detail: { type: string }
     KbFaqListItem:
       allOf:
         - $ref: '#/components/schemas/KbFaq'
@@ -14857,6 +14927,10 @@ components:
             source_section_text:
               type: string
               description: Section text (or the whole document when the row has no section link); '' when the source document is gone.
+            answer_levels:
+              type: [string, 'null']
+              enum: [full_block, single_row, over_cap, prose, partial, section_levels, null]
+              description: "#2789 levels rule (faq_levels.review_state): full_block = the answer quotes every row of the source block; single_row = one level and the question does not name its row; over_cap / prose / partial = one level only (block too long, levels in a sentence, block not clean levels), a note for HR; section_levels (#2813) = a generated FAQ of a section that lists several levels the block rules could not read, a note for HR to check the audience."
             unhelpful_in_window: { type: integer }
             retract_threshold: { type: integer }
             retract_window_days: { type: integer }
@@ -16378,10 +16452,34 @@ components:
     KbDocumentProcessingWarning:
       type: object
       description: Processing finished but some content was left out of answers.
-      required: [pages_unextracted, tables_quarantined]
+      required: [pages_unextracted, figures_unextracted, tables_quarantined]
       properties:
         pages_unextracted: { type: integer, minimum: 0, description: 'Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).' }
+        figures_unextracted: { type: integer, minimum: 0, description: 'Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780).' }
         tables_quarantined: { type: integer, minimum: 0, description: 'Tables the ingest gate holds (`kb_table.status = quarantined`).' }
+        unread_parts:
+          type: array
+          description: Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last).
+          items: { $ref: '#/components/schemas/KbDocumentUnreadPart' }
+    KbDocumentUnreadPart:
+      type: object
+      required: [kind, page, section_path, after]
+      properties:
+        kind: { $ref: '#/components/schemas/KbDocumentUnreadPartKind' }
+        page:
+          type: [integer, 'null']
+          minimum: 1
+          description: 1-based PDF page; null for DOCX.
+        section_path:
+          type: [string, 'null']
+          description: Section of the stored text the part falls in; null when nothing places it.
+        after:
+          type: [string, 'null']
+          description: The text line right before the figure, only when it appears verbatim in the stored text.
+    KbDocumentUnreadPartKind:
+      type: string
+      enum: [page, figure]
+      description: '`page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.'
     KbDocumentAction:
       type: string
       enum: [dates, remove, reupload, replacement_confirm, replacement_reject, ocr_approve,
@@ -16394,21 +16492,23 @@ components:
         …/ocr-text · `add_faq` POST /kb/faq with this `source_document_id`.
     KbFaqReviewState:
       type: string
-      enum: [open, pending, approved, cancelled, removed]
+      enum: [open, pending, approved, cancelled, removed, blocked]
       description: |
         R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
-        (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+        (a later step) · Đã duyệt · Huỷ (a person cancelled, with a code) · Đã gỡ ·
+        Cổng chặn (`blocked`, #2769: `rejected` by the publish gate, nobody cancelled it). Server-computed from the row's category
         chain (`faq_review_state.review_state`).
     KbDocumentFaqCounts:
       type: object
       description: FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS).
-      required: [open, pending, approved, cancelled, removed, unresolved, served, total]
+      required: [open, pending, approved, cancelled, removed, blocked, unresolved, served, total]
       properties:
         open: { type: integer }
         pending: { type: integer }
         approved: { type: integer }
         cancelled: { type: integer }
         removed: { type: integer }
+        blocked: { type: integer, description: 'Cổng chặn (#2769) — rejected by the gate, no human cancel.' }
         unresolved: { type: integer }
         served: { type: integer }
         total: { type: integer }
@@ -17218,6 +17318,73 @@ components:
             - type: 'null'
             - $ref: '#/components/schemas/KbShorthandImportApplied'
         dry_run: { type: boolean }
+    KbFaqImportForm:
+      type: object
+      required: [file, document_id]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: .xlsx or .csv, ≤ 2 MiB, ≤ 300 data rows.
+        document_id: { type: integer, minimum: 1, description: The ONE source document every row is added to. }
+        dry_run:
+          type: boolean
+          default: true
+          description: true = preview only, nothing written.
+    KbFaqImportAction:
+      type: string
+      description: '`new` = will be / was imported (Chờ duyệt) · `skip` = not imported, not an error · `error` = not imported.'
+      enum: [new, skip, error]
+    KbFaqImportRow:
+      type: object
+      required: [line, question, action, reason, detail, warnings, section_path, faq_id]
+      properties:
+        line: { type: integer, description: 'Row number in the sheet (header = 1); for .csv the record number.' }
+        question: { type: string, description: 'The question, cut to 120 characters.' }
+        action: { $ref: '#/components/schemas/KbFaqImportAction' }
+        reason:
+          type: [string, 'null']
+          description: '`missing_question` | `missing_answer` | `too_long` | `too_many_paraphrases` | `section_not_found` | `grounding_blocked` | `duplicate_existing` | `duplicate_in_file`; null on a `new` row.'
+        detail: { type: [string, 'null'], description: Vietnamese explanation (e.g. the number the grounding gate refused). }
+        warnings:
+          type: array
+          description: '`near_duplicate` on an applied row (never in a preview).'
+          items: { type: string }
+        section_path: { type: [string, 'null'], description: The resolved section path, null when the row names none. }
+        faq_id: { type: [integer, 'null'], description: The created FAQ (apply only). }
+    KbFaqImportSummary:
+      type: object
+      required: [total, new, skip, error, warning]
+      properties:
+        total: { type: integer }
+        new: { type: integer }
+        skip: { type: integer }
+        error: { type: integer }
+        warning: { type: integer, description: Rows carrying at least one warning. }
+    KbFaqImportApplied:
+      type: object
+      required: [created, faq_ids]
+      properties:
+        created: { type: integer }
+        faq_ids:
+          type: array
+          items: { type: integer }
+    KbFaqImportResult:
+      type: object
+      required: [document_id, filename, dry_run, summary, rows, applied]
+      properties:
+        document_id: { type: integer }
+        filename: { type: string, description: 'Sanitised basename of the upload.' }
+        dry_run: { type: boolean }
+        summary: { $ref: '#/components/schemas/KbFaqImportSummary' }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/KbFaqImportRow' }
+        applied:
+          description: Null on a dry run.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/KbFaqImportApplied'
     KbSynonymMineRequest:
       type: object
       properties:

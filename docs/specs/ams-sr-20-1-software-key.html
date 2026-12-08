@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS SR-20.1 — Cung cấp file KEY phần mềm</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS SR-20.1 — Cung cấp file KEY phần mềm (FADS)</h1>
+  <div class="sub">Spec slug <code>ams-sr-20-1-software-key</code> · Owner <code>B (AMS ICT)</code> · Born 2026-12-07</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-07</td><td>Bản nháp đầu, theo yêu cầu chi tiết SR-20.1 và các quyết định đã chốt với B.</td></tr>
+      <tr><td>2026-12-07</td><td>B duyệt (<code>approve spec</code>). Sửa sau câu hỏi của Kiro: tool tra đơn đổi sang <code>getOrderCheckSnapshot</code> (AD-3); xác nhận NhaNT4 = comment của người trong <code>ams_confirmers</code> (mã 5368), không có comment thì nhận ảnh (AD-4); câu từ chối cmt 5 theo use case, lý do lấy từ ô lý do khi AMS bấm Từ chối trên thẻ W1-02 cho tới khi có skill mail (AD-5); nhánh POS không gắn sẵn PL (AD-6); thêm dòng <code>ams_use_case_routes</code>. B 2026-12-07: phần mail làm trước, test gộp khi có skill mail.</td></tr>
+      <tr><td>2026-12-07</td><td>B: R-7/T-6 (kiểm file có mật khẩu) tách thành skill dùng chung, issue #2763, spec riêng. Kết quả lượt code: T-1…T-5 xong.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Ticket FADS "Cung cấp file KEY phần mềm" (PL ICT5, ticket mẫu FADS-52045, FADS-52021): cửa hàng/ngành hàng xin xuất key phần mềm của một đơn đã bán. Hiện AMS làm tay: đọc ticket, tra đơn trên RSA (nếu không có thì POS) ICT, kiểm mã SP, số lượng, trạng thái, xin duyệt xuất data qua mail rồi chuyển người xuất key.</p>
+    <p>Có <b>hai lớp duyệt</b>: <b>NhaNT4</b> (GĐ ngành hàng Dịch vụ) xác nhận trên ticket là <b>điều kiện đầu</b>; <b>KhoiPD</b> duyệt xuất data qua mail là <b>điều kiện cuối</b>. Xác nhận bằng ảnh (chat/mail) đính kèm được coi là đạt.</p>
+    <p>UC dựng trên khuôn đã chạy của INC-21.1 (<code>wf_ams_inc_21_1</code>): đọc ticket → kiểm dữ liệu bắt buộc → tra cứu for_each theo SKU bằng SSO của Monitor → bảng kết luận → phiếu duyệt AMS → chuyển một lần sang WF-W1-02. Không viết nhánh riêng theo case; tên người, epic, assignee, PL nằm trong dữ liệu cấu hình của pack.</p>
+    <p>Ngoài phạm vi đợt này: ticket kiểu nhập kho không có mã đơn (vd FADS-52004) — tạm vẫn comment xin mã đơn (OQ-3); tra POS ICT chỉ dựng khung, chờ API (OQ-4); gửi/nhận mail KhoiPD chờ skill mail (OQ-5).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Bước 1 — kiểm đầu vào.</b> Lấy mã đơn, danh sách mã SP + số lượng key, xác nhận của NhaNT4 (comment trực tiếp hoặc ảnh mail/chat). Thứ tự đọc Comment → Description → Title, lấy bản mới nhất.</td><td>Thiếu bất kỳ trường nào ⇒ <b>một</b> comment cmt 0 (gộp mọi thứ còn thiếu) lên phiếu duyệt; đủ ⇒ đi tiếp. Mã đơn / mã SP / số lượng kiểm bằng <code>ams_required_fields</code>; xác nhận kiểm bằng <code>ams_confirmers</code> + <code>needs_confirmation</code> (AD-4).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Bước 4.1 — tra đơn RSA ICT</b> (<code>getOrderCheckSnapshot</code>, một lần mỗi đơn, SSO Monitor; so từng mã SP trên <code>lines[]</code>). Mỗi mã SP: (a) có trên đơn; (b) số lượng ticket <b>bằng</b> số lượng trên đơn; (c) đơn trạng thái <code>Completed</code>.</td><td>Bảng kết luận một dòng/mã SP với kết quả a/b/c. Lỗi ⇒ <b>một</b> comment gộp (cmt 1/2/3). Ticket nhiều mã có cả đạt lẫn không đạt ⇒ comment liệt kê hai nhóm và <b>đưa vào phiếu duyệt cần xử lý</b> để AMS quyết.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Bước 4.2 — khung POS ICT.</b> Không thấy đơn trên RSA ⇒ nhánh POS.</td><td>Khung step có sẵn, chưa gọi API (chờ OQ-4); hiện tại lên phiếu duyệt "không thấy đơn trên RSA, cần tra POS" — <b>không dừng im lặng</b>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-4</td><td><b>Bước 4.3 — duyệt xuất data (KhoiPD).</b></td><td>Mọi mã đạt ⇒ phiếu duyệt AMS "chờ KhoiPD duyệt mail"; workflow dừng ở phiếu. Gửi/nhận mail tự động làm khi có skill mail (OQ-5).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Bước 4.4 — kết quả mail</b> (AMS nhập kết quả vào phiếu cho tới khi có skill mail). 5.1 từ chối ⇒ cmt 5 tag reporter kèm lý do trong mail. 5.2 đồng ý ⇒ cmt 6 gửi VanLTB8 kèm tiêu đề + ảnh mail xác nhận; gắn epic FADS-3347, assignee VanLTB8, PL theo bảng kết luận (ICT5 nếu đơn ở RSA, ICT1 nếu ở POS).</td><td>Ghi Jira đi qua WF-W1-02 đúng một lần, sau khi AMS duyệt phiếu. Epic/assignee/PL/tên người lấy từ cấu hình pack.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-6</td><td><b>Chống trùng + quét lại</b> dùng cơ chế W1 sẵn có.</td><td>Mỗi comment cmt 0–6 có <code>business_keys</code> riêng; chạy lại cùng ticket không comment lặp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>[Tách sang #2763]</b> <b>Luật chung W1-03 — file đính kèm phải có mật khẩu</b> (bật theo UC qua cấu hình, không nhánh riêng SR-20). Chỉ kiểm chữ ký file (xlsx mã hoá = container OLE có stream <code>EncryptedPackage</code>; file thường = zip <code>PK</code>).</td><td>File chưa đặt mật khẩu ⇒ comment bằng PAT Monitor, tag assignee: gỡ file, đính lại bản có mật khẩu, gửi mật khẩu riêng cho Monitor. Không mở nội dung, không đưa vào LLM, không ghi log nội dung.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Bảo mật.</b></td><td>Key và mật khẩu không bao giờ nằm trong comment, log, phiếu duyệt hay đầu vào LLM; mọi ghi Jira chỉ sau khi AMS duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">s00 Đọc ticket</span><span class="d">Comment → Desc → Title</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s01 Kiểm đầu vào</span><span class="d">mã đơn · SP+SL · confirm NhaNT4</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s02 Tra RSA ICT</span><span class="d">for_each SKU ≤10, SSO Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s03 Bảng kết luận</span><span class="d">a/b/c mỗi mã · nguồn RSA/POS</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Phiếu duyệt AMS</span><span class="d">cmt 0–3 · đạt/không đạt · chờ KhoiPD</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">WF-W1-02</span><span class="d">ghi Jira một lần (cmt 5/6, epic, PL)</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">s02b POS ICT (khung)</span><span class="d">không thấy đơn RSA ⇒ phiếu, chờ API</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode good"><span class="t">W1-03 kiểm mật khẩu file</span><span class="d">luật chung theo UC</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Step mới theo khuôn INC-21.1</span><span class="l-ok">Dùng lại / mở rộng có sẵn</span><span class="l-err">Khung chờ phụ thuộc ngoài</span></div>
+    </div>
+
+    <h3>Vị trí & file (G4.1)</h3>
+    <ul>
+      <li>Workflow mới <code>wf_ams_sr_20_1</code> trong pack authoring W2: <code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code> — template: <code>wf_ams_inc_21_1</code>.</li>
+      <li>Luật mật khẩu file ở W1-03: <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (<code>wf_ams_w1_03</code>) + cấu hình bật theo UC; kiểm chữ ký file là hàm deterministic (component Validation/Security), không qua LLM.</li>
+      <li>Tool dùng lại: ict-order-read <code>getOrderCheckSnapshot</code> (có <code>lines[].itemCode</code>, <code>lines[].quantity</code>, <code>orderStatus</code>; <code>getOrderByOrderCode</code> không trả dòng hàng); ict-boom-read <code>getProductBySku</code> (nếu cần nhận diện key — OQ-2). Không thêm tool mới.</li>
+      <li>Cấu hình dữ liệu (không hardcode): người duyệt đầu (NhaNT4), người duyệt cuối (KhoiPD), assignee xuất key (VanLTB8), epic FADS-3347, PL map RSA→ICT5 / POS→ICT1, câu mẫu cmt 0–6.</li>
+    </ul>
+
+    <h3>Câu comment (mẫu, nằm trong cấu hình)</h3>
+    <table>
+      <tr><th>Mã</th><th>Khi nào</th><th>Nội dung</th></tr>
+      <tr><td>cmt 0</td><td>Thiếu dữ liệu / thiếu confirm</td><td>Nhờ bổ sung Mã đơn hàng / Mã sản phẩm / Số lượng key; hoặc lấy confirm của anh NhaNT4 (comment trực tiếp, ảnh mail, ảnh chat). Gộp một comment.</td></tr>
+      <tr><td>cmt 1</td><td>Mã SP không có trên đơn</td><td>Mã sản phẩm chưa khớp đơn, nhờ kiểm tra và cập nhật.</td></tr>
+      <tr><td>cmt 2</td><td>Số lượng lệch</td><td>Số lượng key chưa khớp đơn, nhờ kiểm tra và cập nhật.</td></tr>
+      <tr><td>cmt 3</td><td>Đơn chưa hoàn tất</td><td>Đơn hàng chưa hoàn tất, nhờ kiểm tra.</td></tr>
+      <tr><td>cmt 5</td><td>KhoiPD từ chối</td><td>Tag reporter: yêu cầu xuất data chưa được anh Khôi đồng ý / lý do trong mail.</td></tr>
+      <tr><td>cmt 6</td><td>KhoiPD đồng ý</td><td>Gửi VanLTB8 nhờ xuất key, kèm tiêu đề + ảnh mail xác nhận.</td></tr>
+    </table>
+    <p class="muted">cmt 1/2/3 cùng ticket gộp thành một comment. Ticket nhiều mã: liệt kê mã đạt / không đạt.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Chỉ <code>Completed</code> (=4) là "hoàn tất"; FullReturn/PartialReturn để OQ-1.</li>
+      <li>Kết quả mail (4.4) do AMS bấm trên thẻ W1-02 cho tới khi có skill mail: Duyệt = KhoiPD đồng ý (cmt 6; tiêu đề mail điền khi có skill mail); Từ chối = cmt 5, lý do lấy từ ô lý do của AMS.</li>
+      <li>AD-3: tra đơn bằng <code>getOrderCheckSnapshot</code> một lần mỗi đơn, so từng SKU trên <code>lines[]</code> (căn cứ: <code>tools/mcp_mock/fixtures/ict-order-read.json</code>, khuôn <code>fragments/wf_ams_sr_23_1.json</code> bước <code>s01a_get_order_check_snapshot</code>).</li>
+      <li>AD-4: xác nhận = comment của người trong <code>ams_confirmers</code> (SR-20.1: mã 5368, NhaNT4); không có comment đó thì ảnh xác nhận đính kèm được nhận, không kiểm người trong ảnh. Nếu W1 hiện bỏ nhận ảnh khi có danh sách confirmers ⇒ thêm MỘT cột cấu hình chung (nhận ảnh khi không có comment của người xác nhận) bật theo use case, không nhánh riêng SR-20.</li>
+      <li>AD-5: câu từ chối của W1-02 đọc theo use case từ dữ liệu (hiện là câu cố định INC-19.1); SR-20.1 dùng: "Dear anh/chị &lt;reporter&gt;, yêu cầu xuất data key phần mềm đã bị anh Khôi từ chối, nhờ anh chị kiểm tra lại thông tin đơn hàng giúp em. Lý do: &lt;lý do&gt;". Use case khác giữ nguyên câu cũ.</li>
+      <li>AD-6: không thấy đơn trên RSA ⇒ thẻ AMS không gắn sẵn PL; AMS tự gắn ICT1 khi tra POS tay.</li>
+      <li>AD-7: W1 thêm dòng <code>ams_use_case_routes</code>, <code>ams_use_case_keywords</code>, <code>ams_use_case_fields</code> cho FADS · SR-20.1; assignee VanLTB8 lấy từ <code>ams_assignee_by_pl</code> FADS · ICT5 sẵn có.</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới (kiểm chữ ký file bằng đọc byte đầu)</td><td>—</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Cấu hình UC SR-20.1: required fields, người duyệt, epic, assignee, PL map, câu mẫu cmt 0–6, business_keys</td><td>M</td><td>—</td><td>✅ (W1: routes/confirmers 5368/required fields/keywords/fields/ams_reject_replies)</td></tr>
+      <tr><td>T-2</td><td><code>wf_ams_sr_20_1</code>: s00 đọc ticket, s01 kiểm đầu vào (R-1)</td><td>M</td><td>T-1</td><td>✅ (fragment wf_ams_sr_20_1 1.1.0)</td></tr>
+      <tr><td>T-3</td><td>s02 tra RSA for_each + s03 bảng kết luận + comment gộp + phiếu đạt/không đạt (R-2)</td><td>M</td><td>T-2</td><td>✅ (getOrderCheckSnapshot + ams_w2_conclusions 1.50.0; golden 13 ca)</td></tr>
+      <tr><td>T-4</td><td>s02b khung POS ⇒ phiếu (R-3)</td><td>M</td><td>T-3</td><td>✅ (nhánh không thấy đơn RSA ⇒ thẻ AMS, không PL)</td></tr>
+      <tr><td>T-5</td><td>Phiếu chờ KhoiPD + nhánh 5.1/5.2 qua WF-W1-02 (R-4, R-5)</td><td>M</td><td>T-3</td><td>✅ (W1-02 câu từ chối theo use case; tiêu đề mail chờ skill mail)</td></tr>
+      <tr><td>T-6</td><td>Luật mật khẩu file ở W1-03, bật theo UC (R-7)</td><td>M</td><td>—</td><td>➡ tách #2763</td></tr>
+      <tr><td>T-7</td><td>Test pack + test chữ ký file + E2E trên EKS (R-6, R-8)</td><td>M</td><td>T-2..T-6</td><td>🔄 test offline xanh so origin/ci; E2E EKS chờ test gộp với skill mail</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: test pack — ticket thiếu mã đơn / SL / confirm ⇒ đúng một cmt 0 gộp; đủ ⇒ đi tiếp.</li>
+      <li>R-2: fixture đơn RSA (mock ict-order-read): mã sai, SL lệch, đơn chưa Completed, ticket nhiều mã đạt + không đạt ⇒ bảng kết luận + comment gộp + phiếu đúng.</li>
+      <li>R-3: đơn không có trên RSA ⇒ có phiếu, không dừng im lặng.</li>
+      <li>R-4/R-5: phiếu chờ KhoiPD; nhập từ chối ⇒ cmt 5; đồng ý ⇒ cmt 6 + epic FADS-3347 + assignee + PL đúng nguồn.</li>
+      <li>R-6: chạy lại cùng ticket ⇒ không comment trùng.</li>
+      <li>R-7: test chữ ký — xlsx mã hoá (OLE + <code>EncryptedPackage</code>) đạt; xlsx thường (<code>PK</code>) ⇒ comment nhắc; không có nội dung file trong log.</li>
+      <li>R-8: grep log/phiếu/comment E2E không chứa key/mật khẩu.</li>
+      <li>E2E trên EKS (<code>ci-agentos.frt.vn</code>) với ticket mẫu FADS-52045 / FADS-52021 ở chế độ dry-run, AMS duyệt phiếu.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Đơn trả hàng (FullReturn/PartialReturn) có được xuất key không?</td><td>Làm sau; tạm chỉ <code>Completed</code></td><td>2026-12-07</td></tr>
+      <tr><td>OQ-2</td><td>Luật nhận diện "mã SP là key phần mềm" (ngành/loại hàng PIM) và câu comment khi mã không phải key?</td><td>Làm sau</td><td>2026-12-07</td></tr>
+      <tr><td>OQ-3</td><td>Ticket kiểu nhập kho không có mã đơn (FADS-52004) xử lý thế nào?</td><td>Tạm comment xin mã đơn (sẽ kẹt); làm sau</td><td>2026-12-07</td></tr>
+      <tr><td>OQ-4</td><td>ICT cung cấp API tra đơn POS khi nào?</td><td>Chờ; đã dựng khung</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Skill gửi/nhận mail để tự động bước 4.3/4.4?</td><td>Chờ; tạm phiếu duyệt</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>wf_ams_inc_21_1</code> — <code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code></li>
+      <li>W1 pack — <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (w1_02 chuyển/handoff, w1_03 SLA/nhắc assignee)</li>
+      <li><code>docs/specs/ams-sr-23-ict-order-checks.html</code> (trạng thái đơn ICT)</li>
+      <li>UC nguồn: <code>review/DW-AMS/UC-SR2001.csv</code>; ticket mẫu FADS-52045, FADS-52021, FADS-52004</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-07</h3>
+    <p>Orchestrator kiểm bằng lệnh: ~100 file test liên quan (pytest offline) trên nhánh so với origin/ci — 0 lỗi mới (15 failed + 13 error có sẵn ở nền); check_pack_versions sạch; pack_lint W1 0, W2 5 finding có sẵn; secret-scan CLEAN. Claude fix: services/tests/test_ams_2239_w2_handoff_item_version.py:78 — thêm wf_ams_sr_20_1 vào tập dùng s00v_requester_version (cùng khuôn SR-23.1).</p>
+    <p>Chưa review. B đã approve 2026-12-07; sửa theo SPEC-QUESTION của Kiro lượt 1 (AD-3…AD-7).</p>
+  </section>
+
+</div>
+</body>
+</html>

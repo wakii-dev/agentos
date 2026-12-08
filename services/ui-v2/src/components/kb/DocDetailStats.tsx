@@ -30,6 +30,7 @@ const MSG = defineMessages({
   counting: { id: "kb.doc-detail-stats.counting", defaultMessage: "Đang đếm FAQ của văn bản…", description: "Spinner" },
   countError: { id: "kb.doc-detail-stats.count-error", defaultMessage: "Không đọc được FAQ của văn bản để đếm theo cấp huỷ.", description: "Lỗi" },
   other: { id: "kb.doc-detail-stats.other", defaultMessage: "{n} FAQ huỷ không ghi cấp (dữ liệu trước v2).", description: "Số FAQ huỷ không có cấp" },
+  blocked: { id: "kb.doc-detail-stats.blocked", defaultMessage: "{n} FAQ bị cổng bám văn bản chặn — không ai huỷ, không tính vào tỷ lệ huỷ.", description: "Số FAQ Cổng chặn (#2769)" },
   capped: { id: "kb.doc-detail-stats.capped", defaultMessage: "Văn bản có hơn {n} FAQ — số đếm theo cấp huỷ chỉ tính {n} FAQ đầu.", description: "Cảnh báo trần" },
 });
 
@@ -71,6 +72,9 @@ export function DocDetailStats({ doc }: { doc: KbLifecycleDocumentDetail }) {
       )}
       {s && s.cancelledOther > 0 && (
         <p className="text-xs text-muted">{t(MSG.other, { n: s.cancelledOther })}</p>
+      )}
+      {s && s.blocked > 0 && (
+        <p className="text-xs text-muted">{t(MSG.blocked, { n: s.blocked })}</p>
       )}
       {faqs?.truncated && (
         <p className="text-xs text-status-warn">

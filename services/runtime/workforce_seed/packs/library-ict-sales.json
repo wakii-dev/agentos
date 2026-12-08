@@ -1739,6 +1739,97 @@
           "library_key": "mcp:ict-return-read.getReturnOrdersByOrderCode"
         }
       }
+    },
+    {
+      "skill_id": "mcp_ict_order_read_get_pos_order_status",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-order-read",
+      "tools": [
+        "getPosOrderStatus"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng FPTShop (RSA), 20–32 ký tự chữ hoặc số",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_order_read_get_pos_order_status",
+        "name": "Đọc trạng thái đơn FPTShop trên POS theo mã đơn (API be-rsa-v2 qua aegis ict-order-read)",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái đơn hàng FPTShop trên POS theo mã đơn RSA (aegis ict-order-read, API ict-be-rsa-v2-service GET /api/v1/ict/pos/orders/{orderCode}/status — route kong-routes/apis/ict-be-rsa-v2-service): found (có dòng đồng bộ đơn sang POS không), target (tên logic đích POS), sync_rows (lịch sử đồng bộ, không giới hạn số dòng, mới nhất trước: order_status / order_status_name RSA lúc đồng bộ, doc_type / doc_type_name, order_channel, created_at), sync_completed_at (dòng order_status = 4 mới nhất, null nếu chưa), pos (chứng từ POS đã chọn: doc_status N / O / F / D / S / T / W / C / A + status_label, doc_type, doc_date, created_at, updated_at, shop_code, source ordr | archive | none; found false ⇒ pos null — xét pos.doc_status rỗng, không xét pos == null), pos_docs (mọi chứng từ POS của đơn theo DocEntry — workflow tự cắt khi hiển thị, tối đa 5 + «còn N chứng từ khác» theo pos_docs_total), pos_docs_total, pos_status_conflict (các chứng từ lệch trạng thái nhau ⇒ trạng thái pos_status_conflict, Monitor kiểm tay), doc_entry_present (chỉ cờ). Không có dòng đồng bộ hoặc mã sai định dạng (ngoài 20–32 chữ / số) ⇒ found false với target null, pos null, mảng rỗng, pos_docs_total 0 — quy trình chặn mã sai dạng trước khi gọi (order_code_rejected). Không có SĐT, tên / mã khách, MST, địa chỉ, IMEI, nhân viên, số DocEntry. Chỉ đọc.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng FPTShop (RSA), 20–32 ký tự chữ hoặc số"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "found",
+            "type": "boolean"
+          },
+          {
+            "name": "target",
+            "type": "string"
+          },
+          {
+            "name": "sync_rows",
+            "type": "array"
+          },
+          {
+            "name": "sync_completed_at",
+            "type": "string"
+          },
+          {
+            "name": "pos",
+            "type": "object"
+          },
+          {
+            "name": "doc_entry_present",
+            "type": "boolean"
+          },
+          {
+            "name": "pos_docs",
+            "type": "array"
+          },
+          {
+            "name": "pos_docs_total",
+            "type": "integer"
+          },
+          {
+            "name": "pos_status_conflict",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_pos_order_status",
+            "kind": "fetch",
+            "description": "Đọc trạng thái đơn hàng FPTShop trên POS theo mã đơn RSA (aegis ict-order-read, API ict-be-rsa-v2-service GET /api/v1/ict/pos/orders/{orderCode}/status — route kong-routes/apis/ict-be-rsa-v2-service) — chỉ nhận orderCode (path); found false cho mã không có lẫn mã sai dạng; chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-order-read",
+              "tool": "getPosOrderStatus",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-order-read.getPosOrderStatus"
+        }
+      }
     }
   ]
 }

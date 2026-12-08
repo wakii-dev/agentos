@@ -137,8 +137,8 @@ env:
   #   _SSO_ISSUER      the ONE accepted `iss` of the SSO token
   #   _SSO_JWKS_URL    its JWKS
   #   _SSO_CLIENT_IDS  JSON list — allowlist of the app `client_id`s
-  #   _SSO_TENANTS     JSON list of {tenantid, idp_alias, group} — idp_alias = the embed IdP
-  #                    (no group mapper); the API sets `group` from the verified tenantid
+  #   _SSO_TENANTS     JSON list of {tenantid, idp_alias, group} — idp_alias = the tenant's portal
+  #                    IdP (#2772); the API makes sure the session is on `group`, from the verified tenantid
   #   _KEYCLOAK_CLIENT_ID  the confidential exchange client (infra/keycloak/provision-embed-client.py)
   # Its secret AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET is a credential ⇒ `secrets:` below.
   AGENTOS_EMBED_SSO_ISSUER: ""
@@ -146,6 +146,19 @@ env:
   AGENTOS_EMBED_SSO_CLIENT_IDS: ""
   AGENTOS_EMBED_SSO_TENANTS: ""
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: ""
+  # RAI Cowork new-version check through App Center (spec cowork-appcenter-distribution §Design 4,
+  # GET /cowork/releases/*; read by services/api/cowork_appcenter_config.get_cowork_*). EMPTY = no default:
+  # the two routes answer 503 cowork_release_not_configured, boot is unaffected.
+  #   _APPCENTER_URL    App Center API base URL — an INTERNAL host (rules P7), so it is never
+  #                     committed: dev EKS = the gitignored tmp/dev-eks/secrets/agentos-api.secret.yaml
+  #                     (env: block) / DevOps env.ci; prod = environment data (OQ-1, network later)
+  #   _APPCENTER_APP_ID AppId of this AgentOS environment (public id; per-env overlay)
+  #   _APPCENTER_OS_IDS JSON object {"macos","windows","ios","android"} → OsId; malformed ⇒ 503
+  #   _DOWNLOAD_HOSTS   comma list of hosts a download link may point at (R-5 allowlist)
+  AGENTOS_COWORK_APPCENTER_URL: ""
+  AGENTOS_COWORK_APPCENTER_APP_ID: ""
+  AGENTOS_COWORK_APPCENTER_OS_IDS: ""
+  AGENTOS_COWORK_DOWNLOAD_HOSTS: ""
   AGENTOS_S3_ENDPOINT: "http://minio.agentos-infra.svc.cluster.local:9000"
   # Empty on purpose (TD-0519): the presigned host is deployment data — kind:
   # values-local.yaml (`http://s3.agentos.test:8080`); CI/prod: DevOps env.ci. Empty
