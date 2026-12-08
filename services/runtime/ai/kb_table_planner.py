@@ -37,6 +37,16 @@ auto-choice loop. Its empty-turn recovery is still reused *verbatim* —
 :func:`~.llm_structured_fallback.recover_tool_input`, with its existing
 ``agentos_llm_structured_output_fallback_total`` metric — for the one case it was
 built for: an assistant turn with neither ``tool_calls`` nor content.
+
+**Operands are chosen, never typed (#2835).** The caller hands a CODE-extracted
+operand menu (:func:`kb_table_detect.operand_menu`: ``{op_id, value, source,
+chunk_id, span, shown}``), rendered into the prompt in its redacted ``shown`` form.
+A ``kb_calc`` call references operands only by ``op_id``; the planner REPLACES
+whatever ``operands`` the model wrote with the menu entries the expression
+references (an unknown ``op_id`` is a repairable error, then an abstain), and a
+``tbl_lookup`` row that returns a quotable value joins the menu as ``t<n>``. After
+the handler runs, :func:`kb_number_operands.calc_verdict` re-checks provenance and
+the recompute; a refused run never enters ``results``.
 """
 from __future__ import annotations
 
@@ -81,7 +91,11 @@ SYSTEM_PROMPT = (
     "3. Số ngày lấy từ tbl_date_span, không tự đếm.\n"
     "4. Nếu kết quả trả ambiguous hoặc thiếu dữ kiện để điền tham số, hãy dừng và "
     "nói rõ còn thiếu gì — KHÔNG đoán.\n"
-    "5. Tối đa 4 lần gọi công cụ cho một câu hỏi."
+    "5. Tối đa 4 lần gọi công cụ cho một câu hỏi.\n"
+    "6. Cần cộng/trừ/nhân/chia/phần trăm trên con số trong <toan_hang>: gọi kb_calc, "
+    "mỗi lá biểu thức là {\"ref\": \"<op_id>\"} lấy từ <toan_hang> (hoặc op_id mà "
+    "tbl_lookup trả về) — KHÔNG tự viết số, KHÔNG điền operands. Chọn đúng con số áp "
+    "dụng cho người hỏi; không có con số phù hợp thì dừng."
 )
 
 
@@ -108,6 +122,13 @@ class TablePlan:
     candidates: tuple[str, ...] = ()
     message: str = ""
     turns: int = 0
+    #: #2835 — what ``kb_number_grounding.from_plan`` re-checks a ``kb_calc`` against:
+    #: admitted chunk id → text, and the employee's un-redacted question.
+    evidence: dict[int, str] = field(default_factory=dict)
+    asked: str = ""
+    #: The planner CALLED ``kb_calc`` this turn (whatever came of it) — the one
+    #: certain sign that the question needed a computation (``kb_answer_calc``).
+    calc_attempted: bool = False
 
     @property
     def ok(self) -> bool:
@@ -149,6 +170,10 @@ class _Turn:
     runs: list[ToolRun] = field(default_factory=list)
     retries: int = 0
     turns: int = 0
+    menu: dict[str, dict[str, Any]] = field(default_factory=dict)
+    evidence: dict[int, str] = field(default_factory=dict)
+    asked: str = ""
+    calc_attempted: bool = False
 
 
 def _count(reason: str) -> None:
@@ -260,11 +285,67 @@ def _execute(name: str, arguments: dict[str, Any], *, conn: Any, tenant_id: str,
     return result
 
 
+def _menu_block(menu: Sequence[dict[str, Any]]) -> str:
+    """The operand menu as the model sees it — REDACTED ``shown`` text only."""
+    if not menu:
+        return ""
+    lines = [f"{m['op_id']} = {m['value']} — \"{m.get('shown') or ''}\"" + (
+        " (câu hỏi)" if m.get("source") == "question" else "") for m in menu]
+    return "<toan_hang>\n" + "\n".join(lines) + "\n</toan_hang>"
+
+
+def _refs(node: Any) -> list[str]:
+    """Every ``ref`` of an expression tree (best-effort walk; the handler validates)."""
+    if isinstance(node, dict):
+        if "ref" in node:
+            return [str(node.get("ref"))]
+        return [r for arg in (node.get("args") or []) if isinstance(node.get("args"), list)
+                for r in _refs(arg)]
+    return []
+
+
+def _resolve_operands(state: _Turn, arguments: dict[str, Any]) -> str:
+    """Fill a ``kb_calc`` call's ``operands`` FROM THE MENU. Returns an error or ``""``."""
+    refs = _refs(arguments.get("expr"))
+    unknown = sorted({r for r in refs if r not in state.menu})
+    if unknown:
+        return (f"op_id {unknown} không có trong <toan_hang> — chỉ dùng op_id đã cho, "
+                "không tự viết số")
+    arguments["operands"] = {r: dict(state.menu[r]) for r in refs}
+    return ""
+
+
+def _remember_lookup(state: _Turn, result: dict[str, Any]) -> str:
+    """A quotable lookup value joins the menu as ``t<n>``; returns its op_id or ``""``."""
+    cite = result.get("citation") if isinstance(result.get("citation"), dict) else {}
+    value = result.get("value_num")
+    if value is None or not (cite or {}).get("evidence_span"):
+        return ""
+    op_id = f"t{sum(1 for k in state.menu if k.startswith('t')) + 1}"
+    state.menu[op_id] = {"value": value, "source": "lookup", "chunk_id": None,
+                         "span": str(cite["evidence_span"])}
+    return op_id
+
+
+def _calc_rejected(state: _Turn, arguments: dict[str, Any], result: dict[str, Any]) -> str:
+    """The claim layer's verdict on a ``kb_calc`` run, at plan time (``""`` = ok)."""
+    from .kb_number_grounding import number_token
+    from .kb_number_operands import calc_verdict
+
+    lookups = [(number_token(r.result.get("value_num")),
+                str((r.citation or {}).get("evidence_span") or ""))
+               for r in state.runs if r.citation and r.result.get("value_num") is not None]
+    return calc_verdict(arguments, result.get("total"), evidence=state.evidence,
+                        question=state.asked, lookups=lookups)
+
+
 def plan(
     question: str, *, conn: Any = None, tenant_id: str = "",
     scope_ids: Sequence[int] | None = None, table_hint: str = "",
     llm: Any = None, registry: ToolRegistry | None = None,
     metadata: dict | None = None, unredact: Callable[[Any], Any] | None = None,
+    operands: Sequence[dict[str, Any]] = (), evidence: dict[int, str] | None = None,
+    asked: str = "",
 ) -> TablePlan:
     """Resolve ``question`` into grounded tool results. ≤4 tool calls, ≤1 retry.
 
@@ -277,6 +358,10 @@ def plan(
     ``question`` reaches the model as given, so the caller passes it REDACTED and
     hands ``unredact`` (the turn's ``TurnRedaction.unredact_obj``) to restore the
     model's tool arguments before validation and execution.
+
+    ``operands`` is the code-built menu (#2835), ``evidence`` the admitted chunk
+    texts and ``asked`` the un-redacted question — the last two only travel on the
+    returned plan so the claim layer can re-check a ``kb_calc`` run.
     """
     from .llm_service import LLMService
 
@@ -284,7 +369,13 @@ def plan(
     schemas = tool_schemas(registry)
     user_prompt = question if not table_hint else (
         f"{question}\n\n(Bảng liên quan: table_key='{table_hint}')")
-    state = _Turn(history=[{"role": "user", "content": user_prompt}])
+    if operands:
+        user_prompt = f"{user_prompt}\n\n{_menu_block(operands)}"
+    state = _Turn(history=[{"role": "user", "content": user_prompt}],
+                  menu={str(m["op_id"]): {k: m.get(k) for k in
+                                          ("value", "source", "chunk_id", "span")}
+                        for m in operands or ()},
+                  evidence=dict(evidence or {}), asked=str(asked or ""))
 
     while state.turns < MAX_TURNS:
         state.turns += 1
@@ -325,6 +416,14 @@ def plan(
                 if outcome is not None:
                     return outcome
                 break
+            if name == "kb_calc":
+                state.calc_attempted = True
+                error = _resolve_operands(state, arguments)
+                if error:
+                    outcome = _repair_or_abstain(state, call, error)
+                    if outcome is not None:
+                        return outcome
+                    break
             try:
                 tools.validate_arguments(name, arguments, registry)
             except jsonschema.ValidationError as exc:
@@ -345,8 +444,16 @@ def plan(
             except jsonschema.ValidationError as exc:  # a handler drifted from its schema
                 logger.error("kb tool %s returned an off-schema result: %s", name, exc.message)
                 return _finish(state, REASON_TOOL_ERROR, message=f"{name}: {exc.message}")
+            if name == "kb_calc":
+                rejected = _calc_rejected(state, arguments, result)
+                if rejected:
+                    outcome = _repair_or_abstain(state, call, f"kb_calc bị từ chối: {rejected}")
+                    if outcome is not None:
+                        return outcome
+                    break
             state.runs.append(ToolRun(tool=name, arguments=dict(arguments), result=result))
-            _append_result(state, call, result)
+            op_id = _remember_lookup(state, result) if name == "tbl_lookup" else ""
+            _append_result(state, call, {**result, "op_id": op_id} if op_id else result)
             if result.get("ambiguous"):
                 cands = tuple(str(c) for c in (result.get("candidates") or ()))
                 return _finish(state, REASON_ASK_BACK, candidates=cands,
@@ -378,7 +485,8 @@ def _finish(state: _Turn, reason: str, *, candidates: tuple[str, ...] = (),
             message: str = "") -> TablePlan:
     _count(reason)
     return TablePlan(reason=reason, results=tuple(state.runs), candidates=candidates,
-                     message=message, turns=state.turns)
+                     message=message, turns=state.turns, evidence=dict(state.evidence),
+                     asked=state.asked, calc_attempted=state.calc_attempted)
 
 
 __all__ = [

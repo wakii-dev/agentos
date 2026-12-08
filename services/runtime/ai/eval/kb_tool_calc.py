@@ -20,6 +20,10 @@ seeds through the REAL publisher, and it asserts R-6's key contract end to end:
 only then may ``tbl_rate_total`` multiply it — that handler takes no ``conn``, so
 no total can reach a reader without a row behind its rate.
 
+``op: calc`` cases (#2835) drive ``kb_calc`` over provenanced operands from
+synthetic ``passages`` / the question; they need no table and no database, and the
+total is judged by the same claim layer (operand span + re-computed total).
+
 It does NOT go through the chat cascade, because ``kb_table_planner.plan()`` has
 no production call site yet (TD-0553): a lane routed through ``/kb/chat`` today
 would exercise none of this and would report a number that means nothing. When
@@ -61,7 +65,9 @@ CASES_PATH = (Path(__file__).resolve().parents[3] / "tests" / "fixtures"
 TENANT = "tool_calc_lane"
 
 #: The verbs a case may name. A typo must fail loud, not silently measure nothing.
-OPS = ("lookup", "rate_total", "date_span")
+OPS = ("lookup", "rate_total", "date_span", "calc")
+#: Verbs that need no table (``calc`` is #2835 ``kb_calc`` over prose/question).
+_TABLELESS = ("date_span", "calc")
 
 REPORT_NAME = "tool-calc-scores.json"
 
@@ -91,7 +97,7 @@ def load_cases(path: Path = CASES_PATH) -> dict[str, Any]:
         op = str(case.get("op") or "")
         if op not in OPS:
             raise CaseError(f"{path.name}: case {case_id} has op {op!r}, not in {OPS}")
-        if op != "date_span" and str(case.get("table") or "") not in tables:
+        if op not in _TABLELESS and str(case.get("table") or "") not in tables:
             raise CaseError(
                 f"{path.name}: case {case_id} names table {case.get('table')!r}, "
                 f"which this file does not define (known: {sorted(tables)})")
@@ -152,6 +158,7 @@ Run = tuple[str, dict[str, Any], dict[str, Any]]
 
 def _figures(statement: str, citations: Sequence[dict[str, Any]],
              runs: Sequence[tuple[str, dict[str, Any], dict[str, Any]]],
+             *, passages: dict[int, str] | None = None, question: str = "",
              ) -> tuple[str, ...]:
     """Figures in ``statement`` that neither an evidence span nor a tool grounds.
 
@@ -162,10 +169,11 @@ def _figures(statement: str, citations: Sequence[dict[str, Any]],
     function documents — the field-walking rules (which result keys may ground a
     figure, and the read-vs-calculator split) stay owned by that module.
     """
-    source = " \n ".join(str((c or {}).get("evidence_span") or "") for c in citations)
+    source = " \n ".join([*(str((c or {}).get("evidence_span") or "") for c in citations),
+                          *(passages or {}).values()])
     plan = SimpleNamespace(results=[
         SimpleNamespace(tool=tool, arguments=arguments, result=result)
-        for tool, arguments, result in runs])
+        for tool, arguments, result in runs], evidence=dict(passages or {}), asked=question)
     return grounding.ungrounded_numbers(statement, source,
                                         tool_numbers=grounding.from_plan(plan))
 
@@ -222,7 +230,17 @@ def run_case(conn: Any, case: dict[str, Any], *,
         spanned = tools.tbl_date_span(**args)
         runs.append(("tbl_date_span", args, dict(spanned)))
     observed = dict(spanned)
-    if op != "date_span":
+    passages = {int(k): str(v) for k, v in (case.get("passages") or {}).items()}
+    if op == "calc":
+        # #2835: the model's job (choosing operands) is fixed by the case; the
+        # handler computes and the claim layer judges provenance + recompute.
+        args = {"expr": case.get("expr"), "operands": dict(case.get("operands") or {})}
+        try:
+            observed = tools.kb_calc(**args)
+            runs.append(("kb_calc", args, dict(observed)))
+        except ValueError as exc:
+            observed = {"total": None, "error": str(exc)}
+    elif op != "date_span":
         args = {"table_key": str(case["table"]), "keys": dict(case.get("keys") or {})}
         looked = tools.tbl_lookup(conn=conn, tenant_id=tenant, **args)
         runs.append(("tbl_lookup", args, dict(looked)))
@@ -255,7 +273,8 @@ def run_case(conn: Any, case: dict[str, Any], *,
                 runs.append(("tbl_rate_total", args, dict(total)))
                 observed = {**observed, **total}
     statement = str(case.get("statement") or "")
-    fabricated = _figures(statement, citations, runs)
+    fabricated = _figures(statement, citations, runs, passages=passages,
+                          question=str(case.get("question") or ""))
     failures = _graded(case, observed)
     return {
         "id": str(case["id"]), "op": op, "requirement": str(case.get("requirement")

@@ -10,12 +10,13 @@ any produced figure may be stated.
 
 **The detector has two sides and BOTH must hold** (ADR-0074 §Decision 1):
 
-a. *A table is available in this turn's scope* — a ``published`` ``kb_table`` the
-   reader may see, read through the one serving path
+a. *Something to compute FROM is in this turn's evidence* — a ``published``
+   ``kb_table`` the reader may see, read through the one serving path
    (:func:`table_verify.served_rows`, whose tenant/scope predicate lives in SQL,
-   D-6 fail-closed). No table ⇒ the planner never runs and the turn pays **zero**
-   tokens, exactly as today (ADR-0074 §Consequences: a turn with no table in scope
-   is unchanged).
+   D-6 fail-closed), **or** (#2835, ADR-0080 addendum) an ADMITTED passage that
+   carries at least one numeric claim — the figures of a markdown/DOCX policy live
+   in prose, never in ``kb_table`` (ingest reads tables from PDF only). Neither ⇒
+   the planner never runs and the turn pays **zero** tokens.
 b. *The question asks a figure* — a STRUCTURAL signal, never a business-topic word
    list (``§6`` forbids an ``if "<topic>" in question`` branch and table-name
    whitelists). The signal is: the question carries a digit, OR a generic
@@ -58,6 +59,12 @@ _QUANTITY_INTERROGATIVE = re.compile(
 #: Any Arabic digit — a question that states a number ("35 ngày", "cấp 4") is
 #: asking about a figure, whatever the topic. Structural, topic-free.
 _HAS_DIGIT = re.compile(r"\d")
+
+#: #2835 — operands one plan may be offered (a bounded prompt, not a dump), and the
+#: span window around a figure (enough words to tell "12 ngày phép" from "5 năm").
+MENU_LIMIT = 24
+SPAN_BEFORE = 40
+SPAN_AFTER = 30
 
 
 def question_asks_a_figure(question: str) -> bool:
@@ -119,16 +126,101 @@ def available_table(
     return keys[0] if keys else None
 
 
+def _span(text: str, start: int, end: int) -> str:
+    """A whole-word window of ``text`` around ``[start, end)``, inside one line.
+
+    A SUBSTRING of ``text`` (cut only at whitespace), so the claim layer can find it
+    again in the admitted chunk (:mod:`kb_number_operands`)."""
+    line_lo = text.rfind("\n", 0, start) + 1
+    line_hi = text.find("\n", end)
+    line_hi = len(text) if line_hi < 0 else line_hi
+    lo = max(line_lo, start - SPAN_BEFORE)
+    hi = min(line_hi, end + SPAN_AFTER)
+    if lo > line_lo:
+        cut = text.find(" ", lo, start)
+        lo = cut + 1 if cut >= 0 else start
+    if hi < line_hi:
+        cut = text.rfind(" ", end, hi)
+        hi = cut if cut >= 0 else end
+    return text[lo:hi].strip()
+
+
+def _figures(text: str) -> list[tuple[str, int, int]]:
+    """``(token, start, end)`` of every figure in ``text`` — digits, grouped
+    thousands, percents and number words — skipping line-leading list ordinals
+    ("3." is layout, not a figure — RC #2835 L4)."""
+    from .eval.grounding import numeric_claim_occurrences
+    from .kb_number_grounding import _LIST_ORDINAL_RE, normalize_claim
+
+    ordinals = {m.end(1) for m in _LIST_ORDINAL_RE.finditer(text)}
+    return [(normalize_claim(c.value), c.span[0], c.span[1])
+            for c in numeric_claim_occurrences(text)
+            if c.span[0] not in ordinals and normalize_claim(c.value)]
+
+
+def _number(token: str) -> int | float | None:
+    try:
+        return int(token)
+    except ValueError:
+        try:
+            return float(token)
+        except ValueError:
+            return None
+
+
+def operand_menu(question: str, hits: Sequence[dict[str, Any]], *,
+                 redact: Any = None) -> list[dict[str, Any]]:
+    """The CODE-extracted operands a ``kb_calc`` expression may reference (#2835).
+
+    ``q<n>`` = figures the employee stated, ``p<n>`` = figures in the admitted
+    passages (rank order), each ``{op_id, value, source, chunk_id, span, shown}``.
+    ``span`` is the un-redacted window the claim layer re-checks; ``shown`` is that
+    window redacted with THIS turn's map (``redact``), the only form a model sees
+    (§4.6). A figure the redaction hid (a phone number, an id) is NOT offered.
+    """
+    from .kb_number_grounding import number_token
+    from .kb_number_operands import readable_values
+
+    menu: list[dict[str, Any]] = []
+    seen: set[tuple[Any, str]] = set()
+    sources = [("q", "question", None, str(question or ""))] + [
+        ("p", "passage", int(h["chunk_id"]), str(h.get("text") or ""))
+        for h in hits or () if h.get("chunk_id") is not None]
+    counters = {"q": 0, "p": 0}
+    for prefix, source, chunk_id, text in sources:
+        for token, start, end in _figures(text):
+            value = _number(token)
+            span = _span(text, start, end)
+            if value is None or not span or (chunk_id, span + token) in seen:
+                continue
+            shown = redact(span) if redact is not None else span
+            if number_token(value) not in readable_values(shown):
+                continue      # the figure itself was redacted, or unreadable
+            seen.add((chunk_id, span + token))
+            counters[prefix] += 1
+            menu.append({"op_id": f"{prefix}{counters[prefix]}", "value": value,
+                         "source": source, "chunk_id": chunk_id, "span": span,
+                         "shown": shown})
+            if len(menu) >= MENU_LIMIT:
+                return menu
+    return menu
+
+
 def should_plan(
     conn: Any, tenant_id: str, *, question: str, scope_ids: Sequence[int] | None,
     hits: Sequence[dict[str, Any]],
 ) -> str | None:
     """Both sides of the detector. Returns the ``table_hint`` when the planner
-    should run, else ``None``. Side (b) is checked FIRST (pure, free) so a question
-    that asks no figure never issues the availability query."""
+    should run — ``""`` when there is no table but an admitted passage carries a
+    figure (#2835) — else ``None``. Side (b) is checked FIRST (pure, free) so a
+    question that asks no figure never issues the availability query."""
     if not question_asks_a_figure(question):
         return None
-    return available_table(conn, tenant_id, scope_ids=scope_ids, hits=hits)
+    table = available_table(conn, tenant_id, scope_ids=scope_ids, hits=hits)
+    if table is not None:
+        return table
+    numeric = any(_figures(str(h.get("text") or "")) for h in hits or ())
+    return "" if numeric else None
 
 
 def wire_table_plan(
@@ -169,7 +261,11 @@ def wire_table_plan(
         red = turn.red
         plan = kb_table_planner.plan(
             red.redact_text(question), conn=conn, tenant_id=tenant_id,
-            scope_ids=scope_ids, table_hint=hint, unredact=red.unredact_obj)
+            scope_ids=scope_ids, table_hint=hint, unredact=red.unredact_obj,
+            operands=operand_menu(question, hits, redact=red.redact_text),
+            evidence={int(h["chunk_id"]): str(h.get("text") or "")
+                      for h in hits or () if h.get("chunk_id") is not None},
+            asked=question)
     except Exception:  # noqa: BLE001 — a planner fault degrades to the prose path
         logger.warning("kb turn %s: table planner failed; answering without it",
                        getattr(turn, "turn_id", "?"), exc_info=True)
@@ -185,5 +281,6 @@ def wire_table_plan(
 
 
 __all__ = [
-    "available_table", "question_asks_a_figure", "should_plan", "wire_table_plan",
+    "MENU_LIMIT", "available_table", "operand_menu", "question_asks_a_figure",
+    "should_plan", "wire_table_plan",
 ]
