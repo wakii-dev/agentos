@@ -33,11 +33,14 @@ from .models import (
     to_graph_utc_text,
 )
 
+#: The reads ask for Mail.ReadWrite, not Mail.Read: the mail app is consented for
+#: Mail.ReadWrite + Mail.Send only, and Entra matches scope names exactly (a Mail.Read
+#: request fails AADSTS65001 although Mail.ReadWrite covers reading). One consent set.
 DISPATCH_SCOPES: dict[str, tuple[str, ...]] = {
     "create_draft": ("Mail.ReadWrite",),
     "send_draft": ("Mail.Send",),
-    "find_dispatch": ("Mail.Read",),
-    "list_conversation": ("Mail.Read",),
+    "find_dispatch": ("Mail.ReadWrite",),
+    "list_conversation": ("Mail.ReadWrite",),
 }
 _DISPATCH_SELECT = "id,conversationId,internetMessageId,sentDateTime,isDraft"
 _REPLY_SELECT = ("id,from,receivedDateTime,internetMessageId,uniqueBody,"

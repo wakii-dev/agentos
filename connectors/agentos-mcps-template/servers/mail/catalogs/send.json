@@ -5,7 +5,7 @@
   "tools": [
     {
       "name": "send_tracked_mail",
-      "description": "Gửi mail bằng draft gắn mã gửi để hỗ trợ đối soát.",
+      "description": "Gửi mail bằng draft gắn mã gửi để hỗ trợ đối soát. Chỉ gọi sau khi người dùng đã xác nhận người nhận (to, cc), tiêu đề và nội dung; chưa xác nhận thì không gửi. Người nhận chỉ thuộc tên miền được phép của server (fpt.com), gửi từ hộp thư cố định của server.",
       "effects": "write",
       "delegation_level": "L2",
       "idempotency": "run_step",

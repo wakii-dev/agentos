@@ -80,6 +80,8 @@ SECRETS_DIR="$REPO_ROOT/tmp/dev-eks/secrets"   # gitignored (tmp/), 0700, never 
 HOST_VALUES_DIR="$REPO_ROOT/tmp/dev-eks/host-values"
 # shellcheck source=../../../scripts/lib/dev-eks.sh
 . "$REPO_ROOT/scripts/lib/dev-eks.sh"
+# shellcheck source=../../../scripts/lib/mcp-mail-eks.sh
+. "$REPO_ROOT/scripts/lib/mcp-mail-eks.sh"
 dev_eks_check_host
 # Auth = the CI realm: the BFF client file must be there BEFORE anything is written.
 [ "$REMOVE_LOCAL_KC" -eq 1 ] || [ "$ROUTE_ROLLBACK" -eq 1 ] || dev_eks_oidc_client
@@ -514,6 +516,11 @@ sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" -e "s#imagePullPolicy: Never#im
 for d in $(sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" "$REPO_ROOT/infra/eks/mcp-mocks.yaml" | kc get -f - -o name | grep '^deployment'); do
   kc patch "$d" -n "$APP_NS" --type merge -p "{\"spec\":{\"template\":{\"spec\":$EKS_POD_SCHEDULING}}}" >/dev/null
 done
+# The real mail MCP server (spec mail-worker T-4, infra/eks/mcp-mail.yaml, ns agentos-mcps):
+# Aegis reaches it through Kong AgentOS. Its three Secrets come from files outside the repo;
+# a missing file skips mcp-mail with a warning (the platform does not depend on it), a
+# present but incomplete one stops.
+dev_eks_mcp_mail "$KCTX" "$REPO_ROOT" "$EKS_TAG" "$EKS_POD_SCHEDULING"
 # The teach_byot lane's own login portal (GitLab #1601, infra/eks/byot-mock-portal.yaml) runs
 # on that same mcp-mock image + placement: ONE apply path, shared with the lane's verify (the
 # sources' sha on the pod template), so the lane never sees a portal built from other files.
