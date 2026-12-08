@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2798 (2026-12-08): pack 0.7.46 — SR-22.2 1.3.1 câu hỏi thiếu thông tin «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin …» (TADS-68422).",
     "#2807 (2026-12-08): pack 0.7.45 — INC-06.1 2.10.0 «Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» + Epic TADS-47652; ams_w2_conclusions 1.56.0.",
     "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; design-ticketless v2, aegis MR !515 tool getVaccineOrderByCode): pack 0.7.43 (ci đã dùng 0.7.42 của #2862) — INC-11.1 2.5.0. Ticket có mã phiếu khám ⇒ như 2.4.0 (s01a getVaccineOrderByTicket). Ticket KHÔNG có mã phiếu khám ⇒ s00b `go` không còn đòi mã đó (thứ tự dừng: ảnh/clip → Monitor), `lookup` rỗng và `lookup_code` = [{order_code, monitor_email}] (cổng ảnh s00d chặn cả hai danh sách khi «clear»); bước MỚI s01a2_get_vaccine_order_by_code (skill mcp_vac_order_read_get_vaccine_order_by_code@1.0.0, library-vac-sales 1.8.0, vòng một mục như s01a, đứng tên Monitor) đọc đơn chỉ theo mã đơn (RSA for-stc). s01b gộp MỘT lần đọc của bước đã chạy (`ord` = by_ticket hoặc by_code); depositedAmount / remainingAmount thuộc về một phiếu khám (CI 2026-12-08, đơn …0222234: theo phiếu 3885000, for-stc 0, totalDeposit 3885000) nên khi không có mã phiếu khám hai số đó KHÔNG tồn tại với lượt chạy (deposited / remaining = None, bất kể câu trả lời): «Đã trả» = «chưa có mã phiếu khám nên chưa đối chiếu số đã trả của đợt», không bao giờ in 0; số đã trả của đợt đọc ở cổng thanh toán của CHÍNH mã đã chọn (s03e: «Cổng thanh toán đã thu <số> cho mã <mã>», cả hai đường). Chọn mã thanh toán không đổi (không dùng phiếu khám): nhiều mã sống ⇒ dừng hỏi AMS như trước. Mã đơn không tồn tại trả lỗi 403 OMSAPI:00602 (không phải {}) ⇒ «Chưa đọc được đơn…» (không kết luận). Guard/degrade của s01b và s02b đọc «by_ticket hoặc by_code». Ô ticket_code bỏ x-agentos-chat-required. Không đổi ams_w2_conclusions (1.54.0; check_id vẫn theo isPayment), không thêm hàng kết luận. W1-01 + ams_required_fields: tier «optional» cho dòng INC-11.1 · ticket_code (vẫn trích mã khi có).",
     "#2842 (2026-12-08, VADS-35243 run_9b3bcbba19aa488c): pack 0.7.40 — INC-11.1 2.4.0 + ams_w2_conclusions 1.54.0 (2.3.0 trên CI là bản publish tay lại của 2.2.0). Chủ dự án chốt «bắt buộc có hình ảnh báo lỗi»: ảnh đúng đơn của ticket mà không có thông báo lỗi (màn RSA «7566770 Hoàn tất», vision đọc xong, trường lỗi rỗng) KHÔNG còn là bằng chứng để tra RSA ⇒ so_noerr; chỉ ảnh có thông báo lỗi (err) mới tra RSA. s00d_image_gate: cờ độc lập thay cho «so trước, err sau, trúng đầu thắng» — thứ tự lớp: unread ⇒ refused ⇒ err ⇒ weak (chữ cảnh báo / vision lỗi chưa xác nhận) ⇒ so_noerr (mã đơn đúng: cả mã, hoặc token đúng 7–9 số cuối, hoặc vision xác nhận; có kết quả vision) ⇒ so_uncertain (chỉ gần mã đơn: Hamming 1 hoặc mảnh 8 ký tự ⇒ tra RSA kèm ghi chú) ⇒ clear | unconfirmed; mảnh 8 ký tự tách khỏi weak (t_piece) để ảnh có mã đơn không bị coi là weak; không có kết quả vision ⇒ không bao giờ so_noerr; has_pass = có ảnh err; bỏ mã ngắn 7 số khỏi «Ảnh đang là đơn …» (B1 «3758213»), other_code chỉ nhận đúng một dãy ≥ 20 số (không trích số điện thoại); so_noerr ⇒ câu «Ảnh đính kèm đúng đơn <SO> nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi …». ams_w2_conclusions 1.54.0: epic VADS-8214 («1.5.24.VR. Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"») cho hai hàng INC-11.1 / VADS (payment_recorded, payment_not_recorded) — W2 viết Epic Link khi bàn giao W1-02; bảng W1 ams_use_case_fields và monitor_only không đổi.",
@@ -693,7 +694,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.45",
+  "pack_version": "0.7.46",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -36806,11 +36807,11 @@
               "derivations": [
                 {
                   "as": "ask_at",
-                  "expr": "(sorted([cell_text(map_value('created', c)) for c in (map_value('comments', col, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c))), 'nho requester bo sung[\\\\s\\\\S]*ma don hang long chau')]) or [''])[-1]"
+                  "expr": "(sorted([cell_text(map_value('created', c)) for c in (map_value('comments', col, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c))), '(nho requester bo sung|chua du co so de kiem tra)[\\\\s\\\\S]*ma don hang long chau')]) or [''])[-1]"
                 },
                 {
                   "as": "ask_by",
-                  "expr": "([cell_text(map_value('author_name', c)) for c in (map_value('comments', col, []) or []) if c and cell_text(col['ask_at']) != '' and cell_text(map_value('created', c)) == cell_text(col['ask_at']) and regex_match(fold_text(cell_text(map_value('body', c))), 'nho requester bo sung[\\\\s\\\\S]*ma don hang long chau')] or [''])[0]"
+                  "expr": "([cell_text(map_value('author_name', c)) for c in (map_value('comments', col, []) or []) if c and cell_text(col['ask_at']) != '' and cell_text(map_value('created', c)) == cell_text(col['ask_at']) and regex_match(fold_text(cell_text(map_value('body', c))), '(nho requester bo sung|chua du co so de kiem tra)[\\\\s\\\\S]*ma don hang long chau')] or [''])[0]"
                 },
                 {
                   "as": "comment_codes",
@@ -36878,7 +36879,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
+                  "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [(cell_text(map_value('ask', r)) or cell_text(map_value('label', r))) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
                 },
                 {
                   "as": "complete",
@@ -38082,7 +38083,7 @@
                 },
                 {
                   "as": "monitor_note",
-                  "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Chưa đủ cơ sở để kiểm tra, nhờ Requester bổ sung thêm thông tin như sau: ' + join_text((['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])], '; ') + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "ticket_note",
@@ -38185,7 +38186,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.3.1"
     },
     {
       "data_classes": [

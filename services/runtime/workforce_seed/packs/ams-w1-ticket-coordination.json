@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2798 (2026-12-08, chị Ngân TADS-68422): W1-01 1.109.2 — SR-22.2 hỏi thiếu thông tin bằng câu «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin CTKM.» (nhiều mục ⇒ «… thông tin như sau: …»): ams_ask_styles 1.3.0 thêm SR-22.2 = dear_basis, ams_required_fields 1.22.0 SR-22.2 promo_code ask «CTKM»; s08c không coi câu hỏi đó là câu trả lời xác nhận. TADS-68422 (user bổ sung mã đơn không tồn tại mà W1-01 hỏi CTKM trước): ams_use_case_fields 1.50.0 cột mới required_in_use_case (SR-22.2 = true) ⇒ s03l_line_values bỏ danh sách bắt buộc của use case đó, W1-01 chuyển thẳng; SR-22.2 tự kiểm Bước 4.1 theo thứ tự mã đơn → đơn tồn tại → CTKM / thời gian / mong muốn. Use case khác giữ câu cũ.",
     "#2807 (2026-12-08, chị Ngân): W1-02 1.64.0 — thẻ duyệt cho sửa Epic (editable_inputs + epic): use case gợi ý Epic (vd INC-06.1 TADS-47652) điền sẵn, AMS vẫn sửa được trước khi duyệt.",
     "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; W2 wf_ams_inc_11_1 2.5.0, pack 0.7.43; rebase lần 2 lên ci cf38a9adc — ci dùng ams_required_fields 1.20.0 / W1-01 1.107.0 (#2681) và pack W2 0.7.42 (#2862), nên bump một bước): ams_required_fields 1.21.0 — dòng INC-11.1 · ticket_code đổi cột `tier` từ rỗng sang `optional` (một giá trị mới của cột đã có; dòng KHÔNG bị xoá: pattern và việc trích mã giữ nguyên nên ticket CÓ mã phiếu khám vẫn chuyển mã sang W2 và W2 tra theo phiếu như 2.4.0). W1-01 1.109.0: bước s03r_required_values, cột `present` = 1 cho luật `tier == 'optional'` (không bao giờ vào missing_text / s03b_ask_reasons ⇒ không hỏi lại Requester mã phiếu khám); `values.ticket_code` vẫn được trích (hai mã khác nhau ⇒ '' ⇒ W2 đi đường không phiếu). s07c_exam_action không đổi (truyền values.ticket_code?). Không đổi bảng khác, không đổi use case khác.",
     "#2824 (2026-12-08, AMS VADS-35232: RSA lưu mã LC Vaccine dạng LCV675385): ams_required_fields 1.18.0 — dòng SR-18.1 · lcv_code nhận «LP<số>» hoặc «LCV<số>», không giới hạn số chữ số; wf_ams_sr_18_1 2.2.0 tra RSA bằng đúng mã ticket ghi (bỏ đổi LCV→LP của #2806). Cùng MR: câu hỏi lại của SR-18.1 theo AMS duyệt (ams_required_fields 1.19.0) và ams_ask_styles 1.2.0 + SR-18.1 «dear» (mở đầu «Dear anh/chị [reporter], …»). W1-01 1.106.0 chỉ để đọc bảng mới.",
@@ -711,7 +712,7 @@
     },
     {
       "name": "ams_ask_styles",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Kiểu câu hỏi lại requester của W1-01 theo use case (#2497). ask_style = 'dear' ⇒ «Dear anh/chị [~reporter], <mục cần bổ sung>.»; ask_style = 'dear_ams' ⇒ «Dear [~reporter], AMS đã tiếp nhận ticket … bổ sung/làm rõ: …»; use case không có dòng ⇒ khuôn chung «[~reporter] AMS đã tiếp nhận ticket … nhờ anh/chị bổ sung/làm rõ: …». Sửa ở Bảng tra cứu rồi phát hành lại W1-01.",
       "columns": [
         {
@@ -735,6 +736,10 @@
         {
           "use_case": "SR-22.1",
           "ask_style": "dear_ams"
+        },
+        {
+          "use_case": "SR-22.2",
+          "ask_style": "dear_basis"
         }
       ]
     },
@@ -4543,6 +4548,10 @@
         {
           "name": "ack_comment",
           "type": "string"
+        },
+        {
+          "name": "required_in_use_case",
+          "type": "boolean"
         }
       ],
       "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458).",
@@ -4556,7 +4565,8 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4566,7 +4576,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4576,7 +4587,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4586,7 +4598,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4596,7 +4609,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4606,7 +4620,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4616,7 +4631,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4626,7 +4642,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": true
         },
         {
           "project": "TADS",
@@ -4636,7 +4653,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4646,7 +4664,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4656,7 +4675,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4666,7 +4686,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4676,7 +4697,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4686,7 +4708,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4696,7 +4719,8 @@
           "assignee": "",
           "monitor_only": false,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4706,7 +4730,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4716,7 +4741,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4726,7 +4752,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4736,7 +4763,8 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4746,7 +4774,8 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4756,7 +4785,8 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4766,7 +4796,8 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4776,7 +4807,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4786,7 +4818,8 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
-          "ack_comment": "Em nhận tin hỗ trợ tạo shop."
+          "ack_comment": "Em nhận tin hỗ trợ tạo shop.",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4796,7 +4829,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4806,7 +4840,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4816,7 +4851,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4826,7 +4862,8 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4836,7 +4873,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4846,7 +4884,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4856,7 +4895,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4866,7 +4906,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4876,7 +4917,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4886,7 +4928,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4896,7 +4939,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4906,7 +4950,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": true,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4916,7 +4961,8 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4926,7 +4972,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4936,7 +4983,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4946,7 +4994,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4956,7 +5005,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4966,7 +5016,8 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4976,7 +5027,8 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4986,7 +5038,8 @@
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4996,7 +5049,8 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -5006,10 +5060,11 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false,
-          "ack_comment": ""
+          "ack_comment": "",
+          "required_in_use_case": false
         }
       ],
-      "version": "1.49.0"
+      "version": "1.50.0"
     },
     {
       "columns": [
@@ -5289,7 +5344,7 @@
           "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[“«\"']?|[“«\"'])\\w{3}|km-\\d{4}-\\d{3}",
           "source": "text",
           "use_case": "SR-22.2",
-          "ask": "",
+          "ask": "CTKM",
           "tier": ""
         },
         {
@@ -6130,7 +6185,7 @@
           "tier": ""
         }
       ],
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "name": "ams_line_evidence",
@@ -6835,7 +6890,7 @@
                 },
                 {
                   "as": "opinions",
-                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')))]"
+                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận|chưa đủ cơ sở để kiểm tra)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')))]"
                 },
                 {
                   "as": "listed_ops",
@@ -7158,7 +7213,8 @@
                   "reporter": "${s01a_jira_get_issue.reporter?}",
                   "reporter_name": "${s01a_jira_get_issue.reporter_name?}",
                   "supplied": "${s02_detect.extraction.data.order_code?}",
-                  "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}"
+                  "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}",
+                  "uc_fields": "${table.ams_use_case_fields}"
                 }
               ]
             },
@@ -7190,8 +7246,12 @@
                   "expr": "map_value('order_code', col['values'], cell_text(col['supplied']))"
                 },
                 {
+                  "as": "uc_required",
+                  "expr": "1 if [r for r in (map_value('uc_fields', col, []) or []) if r and cell_text(map_value('use_case', r, '')) == cell_text(col['use_case']) and map_value('required_in_use_case', r, False) == True] else 0"
+                },
+                {
                   "as": "required",
-                  "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
+                  "expr": "[] if col['uc_required'] == 1 else [dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
                 }
               ]
             },
@@ -7753,11 +7813,11 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
+                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + (col['ask_text'] if col['ask_text'] == 'CTKM' else ('như sau: ' + col['ask_text'])) + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_basis' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note']))))))"
                 },
                 {
                   "as": "ask_reporter",
-                  "expr": "'' if col['ask_style'] in ['dear', 'dear_ams'] else cell_text(map_value('reporter_name', col, ''))"
+                  "expr": "'' if col['ask_style'] in ['dear', 'dear_ams', 'dear_basis'] else cell_text(map_value('reporter_name', col, ''))"
                 },
                 {
                   "as": "reask_after_reply",
@@ -8585,7 +8645,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.109.1"
+      "version": "1.109.2"
     },
     {
       "data_classes": [

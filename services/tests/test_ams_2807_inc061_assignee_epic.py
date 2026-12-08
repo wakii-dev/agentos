@@ -49,7 +49,7 @@ def test_the_approval_card_lets_ams_edit_the_epic():
 
 def test_versions():
     w2 = _load("ams-w2-order-payment-investigation.json")
-    assert (_wf(w2, "wf_ams_inc_06_1")["version"], w2["pack_version"]) == ("2.10.0", "0.7.45")
+    assert (_wf(w2, "wf_ams_inc_06_1")["version"], w2["pack_version"]) == ("2.10.0", "0.7.46")
     assert _wf(_load("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["version"] == "1.64.0"
 
 

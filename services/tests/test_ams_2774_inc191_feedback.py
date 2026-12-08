@@ -144,7 +144,7 @@ def test_versions():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.45"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.46"
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1") == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.62.1"
