@@ -222,7 +222,7 @@ async def upload_document(
     payload = kbup.ingest_payload(
         tenant_id=tenant_id, object_key=object_key, filename=filename,
         title=resolved_title, collection_name=collection_name,
-        doc_code=(doc_code or "").strip() or None, content_type=file.content_type,
+        doc_code=(doc_code or "").strip() or None,
         effective_from=eff_from, effective_to=eff_to,
         audience=[{"kind": k, "value": v} for k, v in wanted_audience],
         scope_ids=wanted_scopes, owner_contact=(owner_contact or "").strip() or None,

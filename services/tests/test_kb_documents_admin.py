@@ -147,6 +147,30 @@ class TestViewAndDownload:
         # stored type as a download whatever the disposition says.
         assert presign.calls[0]["ResponseContentType"] == "application/pdf"
 
+    def test_a_pdf_stored_as_octet_stream_is_served_and_reported_as_pdf(
+            self, client, presign):
+        """#2777 (ci row TEST-3.1): the browser sent ``application/octet-stream`` for a
+        real PDF. The type is derived from the key, so the existing row embeds in the
+        "Bản gốc" frame (FE embeds only ``application/pdf``) with no backfill."""
+        document_id = doc(mime_type="application/octet-stream")
+
+        body = client.get(f"/kb/documents/{document_id}/source",
+                          headers=hdr(READER)).json()
+
+        assert body["mime_type"] == "application/pdf"
+        assert presign.dispositions() == ["inline"]
+        assert presign.calls[0]["ResponseContentType"] == "application/pdf"
+
+    def test_an_html_original_is_never_served_inline(self, client, presign):
+        """#2777: an HTML original must not render as a page on the object-store host."""
+        document_id = doc(mime_type="text/html", filename="trang.html")
+
+        body = client.get(f"/kb/documents/{document_id}/source",
+                          headers=hdr(READER)).json()
+
+        assert "disposition=attachment" in body["view_url"]
+        assert presign.dispositions() == ["attachment"]
+
     def test_download_url_is_null_for_a_plain_reader(self, client, presign):
         """AD-1: default is view-only. The absence of the link IS the enforcement —
         no second presign is issued, so there is nothing to lift out of the payload."""

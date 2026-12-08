@@ -197,6 +197,7 @@ async def reupload_document(
     ``file_revision`` + 1, and the new file is processed on the SAME document (text ⇒ new
     FAQ, origin LEAD; image ⇒ Chờ duyệt OCR). Returns ``job_id`` to poll."""
     from services.runtime.knowledge import doc_lifecycle_actions as actions
+    from services.runtime.knowledge import media_type
 
     from . import _kb_upload as kbup
     from ._kb_db import create_ingest_job
@@ -218,6 +219,7 @@ async def reupload_document(
     filename = kbup.validate_filename(file.filename)  # sanitized: safe_filename + allowlist
     data = await read_bounded(file, kbup.FALLBACK_MAX_BYTES)
     kbup.validate_size(data, filename, file.content_type)
+    mime = media_type.detect(filename, data[:512])  # #2777: never the client header
 
     def precheck() -> dict:
         with kbdb.kb_connection() as conn:
@@ -240,7 +242,7 @@ async def reupload_document(
             result = actions.reupload_apply(
                 conn, tenant_id, document_id, actor=p.username, roles=p.kb_claims,
                 row_version=row_version, object_key=object_key,
-                mime_type=file.content_type)
+                mime_type=mime)
             row = kbdb.get_document(conn, tenant_id, document_id) or {}
             payload = _payload(conn, {**row, "tenant_id": tenant_id,
                                       "object_key": object_key, "source_id": None,
@@ -254,8 +256,7 @@ async def reupload_document(
             return {"result": result, "payload": payload}
     applied = doc_errors(apply)
     payload = {**applied["payload"], "job_id": job_id, "filename": filename,
-               "content_type": file.content_type or None,
-               "mime_type": file.content_type or None}
+               "content_type": mime, "mime_type": mime}
     for key in ("effective_from", "effective_to"):
         value = payload.get(key)
         payload[key] = value.isoformat() if hasattr(value, "isoformat") else value

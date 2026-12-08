@@ -144,7 +144,7 @@ def doc(
     doc_code: str | None = "QĐ-2026-015", audience=None, with_key: bool = True,
     key_tenant: str | None = None, body: str = BODY, scope_id: int | None = None,
     effective_from=None, effective_to=None, supersedes_id: int | None = None,
-    mime_type: str | None = "application/pdf",
+    mime_type: str | None = "application/pdf", filename: str = "quydinh.pdf",
 ) -> int:
     """Ingest one document for ``tenant`` and return its id.
 
@@ -153,7 +153,7 @@ def doc(
     """
     with kb_connection() as conn:
         uid = f"uid{abs(hash((tenant, title, doc_code, body))) % 10**8}"
-        key = kb_object_key(key_tenant or tenant, uid, "quydinh.pdf") if with_key else None
+        key = kb_object_key(key_tenant or tenant, uid, filename) if with_key else None
         result = KnowledgeIngestor(conn, tenant).ingest_document(
             collection_name="policy", markdown=body, title=title, doc_code=doc_code,
             scope_ids=[scope_id or scope(tenant)], audience=audience or [{"kind": "all"}],
