@@ -89,6 +89,8 @@ MIN_TOKEN = 3
 #: candidate section; a longer one only has to reach :data:`TOPIC_MIN_RATIO`.
 #: Rationale: with 2-3 topic words every one of them IS the subject ("nghỉ phép
 #: năm"), while a long question carries incidental words no single section repeats.
+#: Also read by :func:`kb_conversation_state.follow_up` (#2861): a topic this short
+#: is the size of an elided follow-up, so on a settled thread it is never gated.
 TOPIC_SHORT_TERMS = 3
 
 #: Share of a long question's topic words a candidate must contain. 2/3 measured
