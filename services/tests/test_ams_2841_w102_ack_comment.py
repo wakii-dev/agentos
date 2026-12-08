@@ -24,8 +24,18 @@ PACK = PACKS / "ams-w1-ticket-coordination.json"
 LIB = PACKS / "library-ams-intake.json"
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_02.jsonl"
 ACK = "Em nhận tin hỗ trợ tạo shop."
-NEW = ("s06qa_ack_text", "s06qb_jira_add_comment", "s06qc_jira_get_transitions", "s06qcb_transition",
-       "s06qd_confirm_target", "s06qe_jira_transition")
+NEW = ("s06qa_ack_text", "s06qb_jira_add_comment", "s06qd_confirm_target", "s06qe_jira_transition")
+#: #2870: the lane reads the transitions through the step of before (its usage is already bound to a
+#: Jira connection); a new read of server ``jira`` would be a new owner-credential usage, and the
+#: publish hook ``mcp_credential`` refuses the version until someone binds it (1.63.0 on dev EKS).
+READ = "s07a_jira_get_transitions"
+#: The guard of s07a / s07b in 1.62.2 (the project-team transition lane).
+BEFORE_S07A = (
+    "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run"
+    " and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run"
+    " and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0."
+    "assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
+    "rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)")
 WRITES = ("s06qb_jira_add_comment", "s06qe_jira_transition")
 
 
@@ -147,11 +157,12 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.109.0", "1.63.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.109.0", "1.63.1")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.63.0"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.63.1"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
+        assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
 
 
 # ── W1-02 structure ───────────────────────────────────────────────────────────────────
@@ -162,21 +173,29 @@ def test_the_input_is_a_handoff_only_optional_string():
     assert inp["label"] and "default" not in inp
 
 
-def test_the_five_steps_follow_the_approval_card_in_the_fields_only_lane():
+def test_the_steps_follow_the_approval_card_in_the_fields_only_lane():
     steps = _steps("wf_ams_w1_02")
     assert steps["s06qa_ack_text"]["depends_on"] == [
         "s06c_jira_update_issue", "s05_approval", "s02a_jira_get_issue", "s02h_ticket_state"]
     assert steps["s06qb_jira_add_comment"]["depends_on"] == ["s06qa_ack_text"]
-    assert steps["s06qc_jira_get_transitions"]["depends_on"] == ["s06qb_jira_add_comment"]
-    # the read is followed by the library's entry_by_name (follow_up «transition_by_name», pack_lint)
-    assert steps["s06qcb_transition"]["depends_on"] == ["s06qc_jira_get_transitions"]
-    assert steps["s06qcb_transition"]["inputs"] == {"entries": "${s06qc_jira_get_transitions.items}",
-                                                    "name": "1. Confirm"}
-    assert steps["s06qd_confirm_target"]["depends_on"] == ["s06qcb_transition"]
+    assert steps[READ]["depends_on"] == ["s06c_jira_update_issue", "s06qb_jira_add_comment"]
+    assert steps["s06qd_confirm_target"]["depends_on"] == [READ]
+    assert steps["s06qd_confirm_target"]["inputs"]["rows"][0]["items"] == "${s07a_jira_get_transitions.items}"
     assert set(steps["s06qe_jira_transition"]["depends_on"]) == {"s06qd_confirm_target", "s06qb_jira_add_comment"}
     assert steps["s06qb_jira_add_comment"]["skill_ref"]["skill_id"] == "mcp_jira_write_jira_add_comment"
     assert steps["s06qe_jira_transition"]["skill_ref"]["skill_id"] == "mcp_jira_write_jira_transition"
-    assert steps["s06qc_jira_get_transitions"]["skill_ref"]["skill_id"] == "mcp_jira_jira_get_transitions"
+    assert steps[READ]["skill_ref"]["skill_id"] == "mcp_jira_jira_get_transitions"
+
+
+def test_the_lane_adds_no_owner_credential_usage():
+    """#2870: every step of the lane calls ``jira-write`` (the Monitor's PAT, ``item_actor_pat``), none
+    calls a server that falls back to the owner's credential — so the publish hook needs no new binding."""
+    wf = _wf("wf_ams_w1_02")["definition"]
+    assert wf["mcp_server_strategies"]["jira-write"] == "item_actor_pat"
+    mcp = {sid: s["skill_ref"]["skill_id"] for sid, s in _steps("wf_ams_w1_02").items()
+           if sid.startswith("s06q") and s["skill_ref"]["skill_id"].startswith("mcp_")}
+    assert set(mcp) == set(WRITES)
+    assert all(k.startswith("mcp_jira_write_") for k in mcp.values()), mcp
 
 
 @pytest.mark.parametrize("sid", WRITES)
@@ -216,7 +235,10 @@ def test_the_write_guards_and_the_transition_chain():
     assert steps["s06qb_jira_add_comment"]["guard"] == APPROVAL + "s06qa_ack_text.rows_derived.0.go"
     assert steps["s06qb_jira_add_comment"]["params"]["comment_body"] == (
         "${s06qa_ack_text.rows_derived.0.body}")
-    assert steps["s06qc_jira_get_transitions"]["guard"] == APPROVAL + "s06qa_ack_text.rows_derived.0.confirm_go"
+    lane = APPROVAL + "s06qa_ack_text.rows_derived.0.confirm_go"
+    assert steps[READ]["guard"] == f"({BEFORE_S07A}) or ({lane})"
+    # its entry_by_name follows it on every run it runs (pack_lint follow_up); a pure computation
+    assert steps["s07b_transition"]["guard"] == steps[READ]["guard"]
     assert steps["s06qd_confirm_target"]["guard"] == APPROVAL + "s06qa_ack_text.rows_derived.0.confirm_go"
     assert steps["s06qe_jira_transition"]["guard"] == APPROVAL + (
         "s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go")
@@ -232,9 +254,18 @@ def test_no_new_degraded_reason_for_a_use_case_without_ack_comment():
 def test_no_step_of_before_refers_to_the_new_steps():
     for wf_id in ("wf_ams_w1_01", "wf_ams_w1_02", "wf_ams_w1_03", "wf_ams_w1_04"):
         for sid, step in _steps(wf_id).items():
-            if sid in NEW and wf_id == "wf_ams_w1_02":
+            if wf_id == "wf_ams_w1_02" and (sid in NEW or sid in (READ, "s07b_transition")):
                 continue
             assert "s06q" not in json.dumps(step, ensure_ascii=False), (wf_id, sid)
+
+
+def test_the_steps_after_the_shared_read_keep_their_guard():
+    """#2870: only the read and its entry_by_name are widened; the project-team transition that writes
+    keeps the guard of before (it still excludes a fields_only run without team hand-over)."""
+    guard = _steps("wf_ams_w1_02")["s07c_jira_transition"]["guard"]
+    assert "s06q" not in guard
+    assert guard.endswith("and not (s00_run_inputs.rows_derived.0.fields_only_run and not "
+                          "s00_run_inputs.rows_derived.0.team_handover)")
 
 
 def test_the_status_is_chosen_by_destination_like_w1_04():
