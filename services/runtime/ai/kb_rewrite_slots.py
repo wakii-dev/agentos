@@ -55,6 +55,7 @@ from typing import Any, Sequence
 
 from prometheus_client import Counter
 
+from .kb_anaphora import DEMONSTRATIVES
 from .kb_rewrite_switch import replace_span, token_spans
 
 logger = logging.getLogger("agentos.runtime.ai.kb_rewrite")
@@ -72,11 +73,9 @@ _LABELS = (*DECISIONS, ASK_REFERENT)
 #: thread's DATA fixes, so any rewrite of it is a guess ⇒ ask back (D-12).
 REASON_UNGROUNDED_REFERENT = "rewrite_ungrounded_referent"
 
-#: Vietnamese demonstrative determiners. They only LOCATE the noun they follow ("mức
-#: «kia»", "người «đó»"); whether to ask is decided by counting that noun's values in
-#: the cited data, never by the word itself. :data:`kb_anaphora.DEICTIC` holds only
-#: fixed head+demonstrative phrases (no open head slot), so the bare set lives here once.
-DEMONSTRATIVES = ("đó", "kia", "này", "ấy", "đấy")
+#: The demonstratives (one home: :data:`kb_anaphora.DEMONSTRATIVES`) only LOCATE the
+#: noun they follow ("mức «kia»", "người «đó»"); whether to ask is decided by counting
+#: that noun's values in the cited data, never by the word itself.
 _DEMONSTRATIVE_HEAD = re.compile(r"(?<!\w)(\w+)\s+(?:%s)(?!\w)" % "|".join(DEMONSTRATIVES))
 #: A head noun's VALUE is the first topic word within this many words after it
 #: ("mức «tháng»", "mức theo «ngày» công") — the measured rule of the #2843 replay.
@@ -270,38 +269,53 @@ def _own_terms(question: str) -> set[str]:
     (:func:`kb_clarify_terms.words`)."""
     from services.runtime.knowledge.faq_gate_text import _is_selector, subject_terms
 
-    from .kb_anaphora import own_subject
+    from .kb_anaphora import deictic_nouns, own_subject
     from .kb_clarify_terms import words
     from .kb_scope import fold
 
     named = {fold(w) for w in subject_terms(question) if not _is_selector(w)}
-    return {w for w in words(own_subject(question)) if w in named}
+    own = {*words(own_subject(question)), *(w for h in deictic_nouns(question) for w in h.split())}
+    return {w for w in own if w in named}
 
 
-def _heads(question: str) -> set[str]:
-    """Folded nouns a demonstrative points at in ``question`` ("mức kia" → ``muc``).
+def _heads(question: str) -> set[tuple[str, ...]]:
+    """Folded noun phrases a demonstrative points at in ``question`` ("mức kia" →
+    ``("muc",)``, "trường hợp này" → ``("truong", "hop")``).
 
-    A calendar unit ("tháng này", "năm đó") is a TIME phrase: it points at the clock,
-    not back into the thread, so it is no referent. The units are the shared period
-    grammar's (:data:`_period_grammar._UNIT`, one source), not a list kept here."""
+    The noun heads of the fixed :data:`kb_anaphora.DEICTIC` phrases come from
+    :func:`kb_anaphora.deictic_nouns` (#2850: :func:`kb_anaphora.own_subject` strips
+    those phrases as frame, so this rule must read them from the same source). A
+    one-word head that is the tail of such a phrase ("hop") is that phrase, not a
+    second head. A calendar unit ("tháng này", "năm đó") is a TIME phrase: it points at
+    the clock, not back into the thread, so it is no referent. The units are the shared
+    period grammar's (:data:`_period_grammar._UNIT`, one source), not a list kept here."""
     from ._period_grammar import _UNIT
+    from .kb_anaphora import deictic_nouns
     from .kb_scope import fold
 
+    phrases = {tuple(h.split()) for h in deictic_nouns(question)}
     text = unicodedata.normalize("NFC", question or "").casefold()
-    return {fold(m.group(1)) for m in _DEMONSTRATIVE_HEAD.finditer(text)
-            if m.group(1) not in _UNIT}
+    single = {(fold(m.group(1)),) for m in _DEMONSTRATIVE_HEAD.finditer(text)
+              if m.group(1) not in _UNIT}
+    return phrases | {h for h in single if not any(p[-1:] == h for p in phrases)}
 
 
-def _values(head: str, texts: Sequence[Sequence[str]]) -> set[str]:
-    """Distinct values ``head`` takes in ``texts`` (word lists): the first topic word
-    after each occurrence within :data:`VALUE_WINDOW`, ``""`` when there is none."""
+def _values(head: Sequence[str], texts: Sequence[Sequence[str]]) -> set[str]:
+    """Distinct values the ``head`` phrase takes in ``texts`` (word lists): the first
+    topic word after each occurrence within :data:`VALUE_WINDOW`, ``""`` when none.
+
+    An occurrence followed by a demonstrative ("Trong «trường hợp này»…", "«Mức đó»
+    áp dụng…") POINTS at a value, it does not name one, so it is not counted (#2850
+    review: the answer's own "trường hợp này" read as a second value ⇒ a false ask)."""
     from .kb_clarify_terms import TOPIC_STOP
+    from .kb_scope import fold
 
-    found: set[str] = set()
+    pointers = {fold(d) for d in DEMONSTRATIVES}
+    n, found = len(head), set()
     for ws in texts:
-        for i, word in enumerate(ws):
-            if word == head:
-                found.add(next((w for w in ws[i + 1:i + 1 + VALUE_WINDOW]
+        for i in range(len(ws) - n + 1):
+            if tuple(ws[i:i + n]) == tuple(head) and not set(ws[i + n:i + n + 1]) & pointers:
+                found.add(next((w for w in ws[i + n:i + n + VALUE_WINDOW]
                                 if w not in TOPIC_STOP), ""))
     return found
 
@@ -341,12 +355,12 @@ def referent_unresolved(
     ground.update(w for q in prior_questions for w in words(q))
     if not own & ground and not (scopes and match_explicit_scopes(question, scopes)):
         return True
-    if not own <= heads:
+    if not own <= {w for h in heads for w in h}:
         return False
     said = set(words(candidate))
-    for head in own:
+    for head in (h for h in heads if set(h) <= own):
         values = _values(head, [words(answer), *texts])
-        if len(values) != 1 or (next(iter(values)) or head) not in said:
+        if len(values) != 1 or (next(iter(values)) or head[-1]) not in said:
             return True
     return False
 

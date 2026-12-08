@@ -22,6 +22,7 @@ import pathlib
 import pytest
 
 from services.runtime import redis_keys as rk
+from services.runtime.ai import kb_anaphora as anaphora
 from services.runtime.ai import kb_answer_frames as frames
 from services.runtime.ai import kb_clarify_terms as clarify_terms
 from services.runtime.ai import kb_conversation_state as cs
@@ -198,9 +199,10 @@ def test_a_follow_up_that_names_its_subject_outright_is_not_a_referent():
 
 
 def test_the_rewrite_cache_is_versioned_past_the_unchecked_entries():
-    """A v4 entry was stored before the referent rule existed and the cache path
-    bypasses validation — it must never be served again."""
-    assert rk.REWRITE_SCHEMA_VERSION >= 5
+    """A v4 entry was stored before the referent rule existed (v5 before it read
+    deictic nouns, #2850) and the cache path bypasses validation — it must never be
+    served again."""
+    assert rk.REWRITE_SCHEMA_VERSION >= 6
     assert rwcache.key("t", [], "q").startswith(f"kbrw:v{rk.REWRITE_SCHEMA_VERSION}:")
 
 
@@ -280,3 +282,87 @@ def test_the_ask_back_rate_on_the_passing_golden_set_is_zero():
         row[4], question=row[3], passages=_passages(*row[1]), prior_questions=row[2],
         answer=row[5])]
     assert asked == []
+
+
+# ── 5 · #2850: the noun of a fixed DEICTIC phrase is still counted ────────────
+#: Reproduced on ci-agentos 2026-12-08 (dev-ddf1e7ed589a): after an answered turn 1
+#: "còn mức này?" was rewritten to turn 1's question and answered again, with
+#: ``turn_state.rewrite = applied/model``. ``kb_anaphora.own_subject`` strips "mức
+#: này" as frame, so the rule saw no own subject and never counted.
+Q2850 = "còn mức này?"
+C2850 = "Mức phụ cấp lưu trú của trưởng phòng là bao nhiêu?"
+
+
+def test_a_deictic_phrase_noun_is_counted():
+    """RED WHEN REVERTED: drop ``deictic_nouns`` from ``_own_terms`` / ``_heads``."""
+    assert _validate(Q03_1, A03_1, Q2850, C2850, _passages("travel")) == (
+        rw.REASON_UNGROUNDED_REFERENT,)
+
+
+def test_the_reproduced_deictic_turn_asks_back(monkeypatch):
+    out = _rewrite(Q03_1, A03_1, Q2850, C2850, _passages("travel"), monkeypatch)
+    assert out.outcome == rw.OUTCOME_INVALID and out.needs_clarify
+    assert out.detail == (rw.REASON_UNGROUNDED_REFERENT,)
+
+
+@pytest.mark.parametrize("follow_up", ["mức đó?", "còn mức này?", "mức ấy thì sao?",
+                                       "vậy mức đó thì sao?"])
+def test_a_deictic_noun_with_several_values_in_the_data_is_asked_back(follow_up):
+    """The commute document lists several "mức …" (tháng / theo ngày công)."""
+    for candidate in ("Mức tháng phụ cấp đi lại của Khối Lyra là bao nhiêu?",
+                      "Mức theo ngày công của Khối Lyra là bao nhiêu?"):
+        assert _validate(Q05_1, A05_1, follow_up, candidate, _passages("commute")) == (
+            rw.REASON_UNGROUNDED_REFERENT,)
+
+
+def test_a_deictic_noun_with_one_value_resolves_to_it():
+    good = "Mức hỗ trợ học phí cho nhân viên là bao nhiêu?"
+    assert _validate(SINGLE_Q1, "Trên cổng nhân sự.", Q2850, good, SINGLE) == ()
+    assert _validate(SINGLE_Q1, "Trên cổng nhân sự.", Q2850,
+                     "Mức phụ cấp ăn trưa là bao nhiêu?", SINGLE) == (
+        rw.REASON_UNGROUNDED_REFERENT,)
+
+
+CASES = ("Trường hợp nghỉ ốm được hưởng 75% lương.",
+         "Trường hợp tai nạn lao động được hưởng nguyên lương.")
+
+
+def test_a_multi_word_deictic_noun_is_counted_as_one_phrase():
+    """"trường hợp này" — the values are counted after the whole phrase."""
+    q1, a1 = "Nghỉ có được hưởng lương không?", "Có, tùy lý do nghỉ."
+    q2 = "trường hợp này thì sao?"
+    assert _validate(q1, a1, q2, "Trường hợp nghỉ ốm được hưởng bao nhiêu?", CASES) == (
+        rw.REASON_UNGROUNDED_REFERENT,)
+    assert _validate(q1, a1, q2, "Trường hợp nghỉ ốm được hưởng bao nhiêu?",
+                     CASES[:1]) == ()
+
+
+@pytest.mark.parametrize("follow_up", ["cái đó thì sao?", "còn điều này?", "việc đó thì sao?",
+                                       "như vậy thì sao?", "ở đó thì sao?"])
+def test_a_pronominal_deictic_is_not_counted(follow_up):
+    """No noun: the referent is the state's ONE settled subject — no verdict."""
+    assert anaphora.deictic_nouns(follow_up) == ()
+    assert _validate(Q05_1, A05_1, follow_up, "Khối Lyra được phụ cấp đi lại bao nhiêu?",
+                     _passages("commute")) == ()
+
+
+def test_every_deictic_noun_head_is_a_deictic_phrase():
+    """One vocabulary: a noun head that ``DEICTIC`` does not spell would never fire."""
+    for head in anaphora.DEICTIC_NOUN_HEADS:
+        assert anaphora.deictic_nouns(f"{head} nay thi sao") == (head,)
+    assert slots.DEMONSTRATIVES is anaphora.DEMONSTRATIVES
+
+
+@pytest.mark.parametrize("answer,follow_up,candidate", [
+    ("Trong trường hợp này nhân viên được nghỉ 3 ngày.", "trường hợp này thì sao?",
+     "Trường hợp kết hôn được nghỉ mấy ngày?"),
+    ("Mức này áp dụng từ năm nay: 500.000 đồng.", "còn mức này?",
+     "Mức kết hôn được hỗ trợ bao nhiêu?"),
+])
+def test_a_demonstrative_in_the_data_is_not_a_second_value(answer, follow_up, candidate):
+    """G8 #2850: the answer's own "trường hợp này" / "mức này" POINTS at the one
+    value; read as a value ("nay") it made two ⇒ a false ask. RED WHEN REVERTED: drop
+    the demonstrative skip in ``_values``."""
+    passages = ("Trường hợp kết hôn được nghỉ 3 ngày.", "Mức kết hôn được hỗ trợ 500.000 đồng.")
+    assert _validate("Kết hôn được nghỉ mấy ngày?", answer, follow_up, candidate,
+                     passages) == ()
