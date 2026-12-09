@@ -35,12 +35,23 @@ fail() { echo -e "${RED}BLOCKED${NC}: $1"; ERRORS=$((ERRORS + 1)); }
 warn() { echo -e "${YELLOW}WARNING${NC}: $1"; WARNINGS=$((WARNINGS + 1)); }
 pass() { echo -e "${GREEN}  PASS${NC}: $1"; }
 
-# Config allowlist — env access permitted only in these modules.
+# Config homes are shared with the Python SoT tests. Keep test harness exceptions local.
+CONFIG_HOMES=()
+if ! while IFS= read -r path; do
+  CONFIG_HOMES+=("$path")
+done < scripts/config-homes.txt; then
+  echo "FAILED: cannot read scripts/config-homes.txt" >&2
+  exit 1
+fi
+
 is_config_file() {
   case "$1" in
-    *config.py|*config_flags.py|*config_flags_extra.py|*config_tunables.py|*config_infra.py|*config_llm.py|*config_integrations.py|*config_fallback.py|*config_run_limits.py) return 0 ;;
-    *conftest.py|*conftest*) return 0 ;;
+    *conftest*|services/tests/*config.py) return 0 ;;
   esac
+  local path
+  for path in "${CONFIG_HOMES[@]}"; do
+    [ "${1#./}" = "$path" ] && return 0
+  done
   return 1
 }
 
