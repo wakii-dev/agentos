@@ -5,7 +5,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_09_1",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-09.1 - Phân quyền IAM",
@@ -545,7 +545,8 @@
               "granted": "Đã cấp và đọc lại thấy role",
               "not_granted": "Đọc lại chưa thấy đủ role",
               "cannot_check": "Chưa kiểm tra được trên IAM",
-              "unresolved": "Phiếu confirm chưa đủ thông tin"
+              "unresolved": "Phiếu confirm chưa đủ thông tin",
+              "not_found": "IAM không thấy người dùng hoặc ứng dụng: nhờ requester kiểm tra lại thông tin"
             }
           }
         },
@@ -680,7 +681,7 @@
               },
               {
                 "as": "cm",
-                "expr": "[{'i': x['i'], 'u': x['u'], 'a': x['a'], 'body': x['body'], 'f': x['f'], 'created': x['created'], 'ask': 1 if regex_match(x['f'], 'lay confirm cua truong bo phan hoac owner') else 0, 'rem': 1 if regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha') and not regex_match(x['f'], 'truong bo phan') else 0, 'note': 1 if regex_match(x['f'], 'phan quyen iam: da co confirm, chuyen du an') else 0, 'bot': 1 if regex_match(x['f'], 'lay confirm cua truong bo phan hoac owner|phan quyen iam: da co confirm, chuyen du an|em da ho tro phan quyen|da nhac 3 lan') or (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha')) else 0} for x in col['cm0']]"
+                "expr": "[{'i': x['i'], 'u': x['u'], 'a': x['a'], 'body': x['body'], 'f': x['f'], 'created': x['created'], 'ask': 1 if regex_match(x['f'], 'confirm cua truong bo phan hoac owner') else 0, 'rem': 1 if (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha') and not regex_match(x['f'], 'truong bo phan')) or (regex_match(x['f'], 'bo sung confirm cua') and regex_match(x['f'], 'nhu da trao doi ben tren')) else 0, 'note': 1 if regex_match(x['f'], 'phan quyen iam: da co confirm, chuyen du an|nho team du an ho tro cap nhat tai lieu phan quyen') else 0, 'bot': 1 if regex_match(x['f'], 'confirm cua truong bo phan hoac owner|phan quyen iam: da co confirm, chuyen du an|nho team du an ho tro cap nhat tai lieu phan quyen|yeu cau phan quyen da duoc ho tro hoan tat|kiem tra tren iam thay nguoi dung ma inside|em da ho tro phan quyen|da nhac 3 lan|ams xin phep dong ticket') or (regex_match(x['f'], 'bo sung confirm cua') and regex_match(x['f'], 'nhu da trao doi ben tren')) or (regex_match(x['f'], 'check lai thong tin') and regex_match(x['f'], 'khong khop voi thong tin ams')) or (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha')) else 0} for x in col['cm0']]"
               },
               {
                 "as": "project",
@@ -772,7 +773,7 @@
               },
               {
                 "as": "ask_names",
-                "expr": "[n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(text_replace(regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner (.*?) confirm giúp em nha', 1) or '', ' và ', ','), ';', ','), '/', ','), ',')] if n != '']"
+                "expr": "[n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(text_replace((regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner (.*?) confirm giúp em nha', 1) or regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner hệ thống \\\\((.*?)\\\\) cho yêu cầu', 1) or ''), ' và ', ','), ';', ','), '/', ','), ',')] if n != '']"
               },
               {
                 "as": "note_idx",
@@ -1590,7 +1591,7 @@
               },
               {
                 "as": "outcome",
-                "expr": "'cannot_check' if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if col['pic_agreed'] == 1 or col['need_received'] == 1 else ('ask_requester' if col['ask_ok'] == 1 else 'unresolved'))))"
+                "expr": "(('not_found' if col['reason'] == 'no_user' and col['conclusion_exists'] == 0 else 'cannot_check') if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if col['pic_agreed'] == 1 or col['need_received'] == 1 else ('ask_requester' if col['ask_ok'] == 1 else 'unresolved')))))"
               }
             ]
           }
@@ -1755,6 +1756,10 @@
                 "expr": "('[~' + cell_text(col['monitor_name']) + ']') if regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
               },
               {
+                "as": "req_call",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+              },
+              {
                 "as": "row",
                 "expr": "([r for r in (col['fields'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project']) and cell_text(map_value('use_case', r, '')) == 'SR-09.1'] + [{}])[0]"
               },
@@ -1764,7 +1769,7 @@
               },
               {
                 "as": "to_w102",
-                "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester'] else 0"
+                "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester', 'not_found'] else 0"
               },
               {
                 "as": "pl",
@@ -1776,11 +1781,11 @@
               },
               {
                 "as": "reply_only",
-                "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester'] else False"
+                "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester', 'not_found'] else False"
               },
               {
                 "as": "pl_classify_only",
-                "expr": "True if col['outcome'] == 'ask_requester' else False"
+                "expr": "True if col['outcome'] in ['ask_requester', 'not_found'] else False"
               },
               {
                 "as": "reply_to_testing",
@@ -1799,16 +1804,20 @@
                 "expr": "join_text(col['roles_now'], ', ') if col['outcome'] == 'has_role' else join_text([t for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n') if cell_text(t) != ''], ', ')"
               },
               {
+                "as": "not_found_what",
+                "expr": "'mã Inside ' + col['code']"
+              },
+              {
                 "as": "reply_result",
-                "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.'}, '')"
+                "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.', 'not_found': 'IAM không thấy người dùng hoặc ứng dụng theo thông tin trên ticket.'}, '')"
               },
               {
                 "as": "reply_cause",
-                "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.'}, '')"
+                "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.', 'not_found': 'Thông tin ' + col['not_found_what'] + ' trên ticket không khớp với dữ liệu IAM.'}, '')"
               },
               {
                 "as": "reply_action",
-                "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.'}, '')"
+                "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.', 'not_found': 'Nhờ anh/chị kiểm tra lại thông tin trên ticket.'}, '')"
               },
               {
                 "as": "reply_greeting",
@@ -1816,11 +1825,11 @@
               },
               {
                 "as": "reply_text",
-                "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ anh/ chị' + col['req_tag'] + ' lấy confirm của trưởng bộ phận hoặc owner ' + (col['confirm_names'] if col['confirm_names'] != '' else 'hệ thống') + ' confirm giúp em nha' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': col['who'] + ' Người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Em đã hỗ trợ phân quyền rồi, nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else ''), 'granted': col['who'] + ' Em đã hỗ trợ phân quyền rồi: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else '')}, '')"
+                "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ ' + col['req_call'] + ' cung cấp thêm confirm của trưởng bộ phận hoặc owner hệ thống' + ((' (' + col['confirm_names'] + ')') if col['confirm_names'] != '' else '') + ' cho yêu cầu phân quyền này trước khi AMS thực hiện trên hệ thống ạ.' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': 'Kiểm tra trên IAM thấy người dùng mã Inside ' + col['code'] + ' đã có sẵn role ' + col['role_text'] + ' trên ' + col['app_name'] + ' nên không cần cấp thêm. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'granted': 'Yêu cầu phân quyền đã được hỗ trợ hoàn tất: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'not_found': 'Nhờ ' + col['req_call'] + ' check lại thông tin ' + col['not_found_what'] + ' đang không khớp với thông tin AMS kiểm tra được trên IAM. Nếu vẫn cần phân quyền, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.'}, '')"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Phân quyền IAM: đã có confirm, chuyển dự án cập nhật tài liệu phân quyền.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Nhờ team dự án hỗ trợ cập nhật tài liệu phân quyền cho yêu cầu này giúp AMS ạ.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -2026,6 +2035,10 @@
                 "expr": "('[~' + cell_text(col['monitor_name']) + ']') if regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
               },
               {
+                "as": "req_call",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+              },
+              {
                 "as": "row",
                 "expr": "([r for r in (col['fields'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project']) and cell_text(map_value('use_case', r, '')) == 'SR-09.1'] + [{}])[0]"
               },
@@ -2035,7 +2048,7 @@
               },
               {
                 "as": "to_w102",
-                "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester'] else 0"
+                "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester', 'not_found'] else 0"
               },
               {
                 "as": "pl",
@@ -2047,11 +2060,11 @@
               },
               {
                 "as": "reply_only",
-                "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester'] else False"
+                "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester', 'not_found'] else False"
               },
               {
                 "as": "pl_classify_only",
-                "expr": "True if col['outcome'] == 'ask_requester' else False"
+                "expr": "True if col['outcome'] in ['ask_requester', 'not_found'] else False"
               },
               {
                 "as": "reply_to_testing",
@@ -2070,16 +2083,20 @@
                 "expr": "join_text(col['roles_now'], ', ') if col['outcome'] == 'has_role' else join_text([t for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n') if cell_text(t) != ''], ', ')"
               },
               {
+                "as": "not_found_what",
+                "expr": "'mã Inside ' + col['code']"
+              },
+              {
                 "as": "reply_result",
-                "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.'}, '')"
+                "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.', 'not_found': 'IAM không thấy người dùng hoặc ứng dụng theo thông tin trên ticket.'}, '')"
               },
               {
                 "as": "reply_cause",
-                "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.'}, '')"
+                "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.', 'not_found': 'Thông tin ' + col['not_found_what'] + ' trên ticket không khớp với dữ liệu IAM.'}, '')"
               },
               {
                 "as": "reply_action",
-                "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.'}, '')"
+                "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.', 'not_found': 'Nhờ anh/chị kiểm tra lại thông tin trên ticket.'}, '')"
               },
               {
                 "as": "reply_greeting",
@@ -2087,11 +2104,11 @@
               },
               {
                 "as": "reply_text",
-                "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ anh/ chị' + col['req_tag'] + ' lấy confirm của trưởng bộ phận hoặc owner ' + (col['confirm_names'] if col['confirm_names'] != '' else 'hệ thống') + ' confirm giúp em nha' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': col['who'] + ' Người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Em đã hỗ trợ phân quyền rồi, nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else ''), 'granted': col['who'] + ' Em đã hỗ trợ phân quyền rồi: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else '')}, '')"
+                "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ ' + col['req_call'] + ' cung cấp thêm confirm của trưởng bộ phận hoặc owner hệ thống' + ((' (' + col['confirm_names'] + ')') if col['confirm_names'] != '' else '') + ' cho yêu cầu phân quyền này trước khi AMS thực hiện trên hệ thống ạ.' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': 'Kiểm tra trên IAM thấy người dùng mã Inside ' + col['code'] + ' đã có sẵn role ' + col['role_text'] + ' trên ' + col['app_name'] + ' nên không cần cấp thêm. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'granted': 'Yêu cầu phân quyền đã được hỗ trợ hoàn tất: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'not_found': 'Nhờ ' + col['req_call'] + ' check lại thông tin ' + col['not_found_what'] + ' đang không khớp với thông tin AMS kiểm tra được trên IAM. Nếu vẫn cần phân quyền, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.'}, '')"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Phân quyền IAM: đã có confirm, chuyển dự án cập nhật tài liệu phân quyền.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Nhờ team dự án hỗ trợ cập nhật tài liệu phân quyền cho yêu cầu này giúp AMS ạ.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",

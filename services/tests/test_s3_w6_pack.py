@@ -148,7 +148,7 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     only ``ticket``, so no input is required (the target derives issue_key / project_key / issue_type)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "2.0.1"  # #2920: 2.0.1
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "2.2.0"  # #2920: 2.0.1; #2926: 2.2.0
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == set()
     assert {"issue_key", "project_key", "issue_type", "ticket"} <= {i["name"] for i in wf["definition"]["inputs"]}
