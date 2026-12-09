@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2724 (2026-12-09, bảng AMS verify): W1-01 1.109.5 — ams_required_fields 1.24.0 ở finished pack (SR-01.1 customer_code / full_name nhận mã LCV…). Overlay chỉ nâng version.",
     "#2916 (2026-12-09, VADS-35281): W1-02 1.64.1 — ams_pl_chain — VADS · PL Vaccine ghi Chuỗi «Vaccine» thay «Digital Space» (chủ dự án chốt), áp cho mọi ticket VADS PL Vaccine.",
     "#2845 (2026-12-09, TADS-68509): W1-01 1.109.4 — ams_use_case_fields 1.51.0 ở finished pack (TADS · SR-22.1 bật required_in_use_case = true để Bước 8 thiếu thông tin đi qua wf_ams_sr_22_1 → WF-W1-02 và chuyển Incident → Support Request). Overlay chỉ nâng version.",
     "#2724 Draft 4 (2026-12-09, spec ams-sr-01-1): W1-01 1.109.3 — ams_required_fields 1.23.0 ở finished pack (SR-01.1 còn hai dòng customer_code + full_name theo AMS Bước 2.1). Overlay chỉ nâng version.",
@@ -1588,7 +1589,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.109.4",
+      "version": "1.109.5",
       "status": "published"
     },
     "wf_ams_w1_02": {

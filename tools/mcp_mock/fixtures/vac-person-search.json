@@ -4,7 +4,7 @@
   "_comment": [
     "aegis vac-person-search (kong-routes/apis/vac-rsa-be-v2-health, aegis branch feat/vac-person-search, MR !512; CI only): ONE tool used here, searchVaccinePersonByCode(keyword), upstream RSA VAC GET /api/v1/customers?keyword=<code>&pageNumber=1&pageSize=2. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-01.1: the ticket Monitor's, item_actor_sso). Read only (L0). dataClass pii: the ONLY aegis tool of this API that answers a person NAME (spec ams-sr-01-1 OQ4-1); no phone, birthday, ID card, address or guardian.",
     "output_schema = the aegis response.select: {totalCount:data.totalCount,items:data.items.#.{lcvId,name,nationalVaccineCode,members:familyProfileDetails.#.{lcvId,name,nationalVaccineCode,isHost}}}. A family member's TCQG code returns the HOST's profile with the member in members (measured 07/12/2026): the caller matches the item AND its members. totalCount 0 = no person with the code; totalCount >= 2 = a data error (the workflow stops for a human). NOT yet called with a real employee token by this mock: verified_against stays null until the live check (spec ams-sr-01-1 T4-6).",
-    "SYNTHETIC (PII-free), keyed by the keyword (the default answer is one complete person, like vac-person-lookup): LP900000000000000011 an LP person with TCQG 790000000000011 and no family; 790000000000012 a TCQG keyword answering that person (LP900000000000000012); 790000000000023 a FAMILY MEMBER's TCQG code answering the HOST profile (LP900000000000000020) with the member in members; LP900000000000000008 and 790000000000008 not found (totalCount 0); LP900000000000000007 ambiguous (totalCount 2, two profiles); LP900000000000000009 an upstream failure (500). All names are invented."
+    "SYNTHETIC (PII-free), keyed by the keyword (the default answer is one complete person, like vac-person-lookup): LP900000000000000011 an LP person with TCQG 790000000000011 and no family; 790000000000012 a TCQG keyword answering that person (LP900000000000000012); 790000000000023 a FAMILY MEMBER's TCQG code answering the HOST profile (LP900000000000000020) with the member in members; LP900000000000000008 and 790000000000008 not found (totalCount 0); LP900000000000000007 ambiguous (totalCount 2, two profiles); LP900000000000000009 an upstream failure (500). LCV900031 a person whose LC Vaccine code has the LCV… form (RSA stores LP<digits> or LCV<digits>, spec ams-sr-01-1 2.4.0; the keyword is the UPPERCASE code), TCQG 790000000000031 and no family. All names are invented."
   ],
   "wire": {
     "mcp_path": "/mcp/vac-person-search",
@@ -200,6 +200,17 @@
         },
         "LP900000000000000009": {
           "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        },
+        "LCV900031": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LCV900031",
+              "name": "Đặng Thị Lan",
+              "nationalVaccineCode": "790000000000031",
+              "members": []
+            }
+          ]
         }
       },
       "annotations": {

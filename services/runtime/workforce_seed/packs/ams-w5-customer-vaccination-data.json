@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "wf_ams_sr_01_1 2.4.0 (#2724, bảng AMS verify 2026-12-09): ảnh Bước 4.3 (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) chỉ khi khớp; matched ⇒ PL Vaccine + Assignee anhblv1; mã LC Vaccine nhận LP… và LCV…. Bảng ams_w5_tcqg_conclusions 2.1.0.",
     "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; no workflow of this pack writes RSA any more (SR-01.1 is a read-only check since 2.3.0, #2724 Draft 4). SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
     "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
     "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
@@ -336,11 +337,11 @@
           "type": "boolean"
         }
       ],
-      "description": "W5 — kết luận của SR-01.1 (kiểm tra mã + họ tên khách, chỉ đọc; spec ams-sr-01-1 Draft 4, R4-4): project + kết luận → PL + đội phụ trách + Epic + câu phản hồi Requester. matched ⇒ PL Vaccine + đội rsa_vaccine (người phụ trách theo bảng ams_team_pic) + Epic VADS-998 + báo «khớp»; mismatch / not_found ⇒ nhờ Requester kiểm tra lại thông tin trên ticket so với hệ thống, không PL; need_info ⇒ nhờ bổ sung phần còn thiếu, không PL. ambiguous (từ 2 hồ sơ) và read_failed (lỗi đọc) không có dòng: dừng cho người xem, không bàn giao.",
+      "description": "W5 — kết luận của SR-01.1 (kiểm tra mã + họ tên khách, chỉ đọc; spec ams-sr-01-1 Draft 4, R4-4; bảng AMS verify 2026-12-09): project + kết luận → PL + người phụ trách + Epic + câu phản hồi Requester. matched ⇒ PL Vaccine + Assignee anhblv1 (AMS Bước 5; không giao theo đội) + Epic VADS-998 + báo «khớp»; mismatch / not_found ⇒ nhờ Requester kiểm tra lại thông tin trên ticket so với hệ thống (Bước 8), không PL; need_info ⇒ nhờ bổ sung phần còn thiếu, không PL. ambiguous (từ 2 hồ sơ) và read_failed (lỗi đọc) không có dòng: dừng cho người xem, không bàn giao.",
       "name": "ams_w5_tcqg_conclusions",
       "rows": [
         {
-          "assignee": "",
+          "assignee": "anhblv1",
           "conclusion": "matched",
           "epic": "VADS-998",
           "in_masterdata": true,
@@ -351,7 +352,7 @@
           "project": "VADS",
           "requester_reply_cause": "Ticket đã được chuyển cho đội phụ trách để xử lý tiếp theo yêu cầu.",
           "requester_reply_result": "thông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.",
-          "team": "rsa_vaccine",
+          "team": "",
           "use_case": "SR-01.1"
         },
         {
@@ -394,13 +395,13 @@
           "pl_classify_only": false,
           "priority": null,
           "project": "VADS",
-          "requester_reply_cause": "Nhờ anh/chị bổ sung đủ mã khách hàng (mã LC Vaccine LP… hoặc mã TCQG 15 số) và họ tên khách hàng trên ticket giúp em.",
+          "requester_reply_cause": "Nhờ anh/chị bổ sung đủ mã khách hàng (mã LC Vaccine LP…/LCV… hoặc mã TCQG 15 số) và họ tên khách hàng trên ticket giúp em.",
           "requester_reply_result": "ticket chưa đủ thông tin để kiểm tra khách hàng.",
           "team": "",
           "use_case": "SR-01.1"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     }
   ],
   "tenant_id": "long_chau",
@@ -423,7 +424,7 @@
         "ticket",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket và tìm khách hàng tiêm chủng Long Châu (RSA Vaccine) theo MỘT mã ghi trên ticket (mã LC Vaccine hoặc mã TCQG) bằng tài khoản của Monitor, chỉ để đối chiếu mã và họ tên khách trên ticket với hệ thống; họ tên từ hệ thống chỉ đi vào bước so khớp tất định, không vào ghi chú, phản hồi, ảnh, bàn giao hay nhật ký của quy trình; không lấy số điện thoại, ngày sinh, giấy tờ hay địa chỉ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
+      "data_purpose": "Đọc ticket và tìm khách hàng tiêm chủng Long Châu (RSA Vaccine) theo MỘT mã ghi trên ticket (mã LC Vaccine LP…/LCV… hoặc mã TCQG) bằng tài khoản của Monitor, chỉ để đối chiếu mã và họ tên khách trên ticket với hệ thống; khi khớp, họ tên, mã LC Vaccine và mã TCQG tra được từ hệ thống chỉ được ghi vào MỘT ảnh kết quả đính kèm ticket (AMS Bước 4.3), không vào ghi chú, phản hồi, bàn giao hay nhật ký của quy trình; không lấy số điện thoại, ngày sinh, giấy tờ, địa chỉ hay người giám hộ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -980,7 +981,7 @@
               "skill_id": "ams_ticket_required_check",
               "version": "1.2.0"
             },
-            "title": "Kiểm tra mục bắt buộc của SR-01.1 trên ticket (Bước 2.1): mã khách hàng (mã LC Vaccine LP… HOẶC mã TCQG 15 số) và họ tên khách hàng — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket với W1-01; giá trị nhập khi chạy thắng",
+            "title": "Kiểm tra mục bắt buộc của SR-01.1 trên ticket (Bước 2.1): mã khách hàng (mã LC Vaccine LP… / LCV… HOẶC mã TCQG 15 số) và họ tên khách hàng — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket với W1-01; giá trị nhập khi chạy thắng",
             "type": "ai_generated"
           },
           {
@@ -1062,7 +1063,7 @@
                 },
                 {
                   "as": "lp_raw",
-                  "expr": "[regex_extract(m, 'lp[0-9]{7,18}', 0) for m in col['cc_all']]"
+                  "expr": "[regex_extract(m, '(?:lp|lcv)[0-9]+', 0) for m in col['cc_all']]"
                 },
                 {
                   "as": "lp_hits",
@@ -1070,7 +1071,7 @@
                 },
                 {
                   "as": "tq_raw",
-                  "expr": "[regex_extract(m, '(?<![0-9])[0-9]{15}(?![0-9])', 0) for m in col['cc_all']]"
+                  "expr": "[regex_extract(m, '^[0-9]{15}$', 0) for m in col['cc_all']]"
                 },
                 {
                   "as": "tq_hits",
@@ -1082,7 +1083,7 @@
                 },
                 {
                   "as": "lp_list",
-                  "expr": "([col['pv_cc']] if regex_match(col['pv_cc'], '^lp[0-9]{7,18}$') else []) if col['pv_cc'] != '' else col['lp_hits']"
+                  "expr": "([col['pv_cc']] if regex_match(col['pv_cc'], '^(?:lp|lcv)[0-9]+$') else []) if col['pv_cc'] != '' else col['lp_hits']"
                 },
                 {
                   "as": "tq_list",
@@ -1122,7 +1123,7 @@
                 },
                 {
                   "as": "missing_list",
-                  "expr": "[x for x in [('mã khách hàng (mã LC Vaccine LP… hoặc mã TCQG 15 số)' if col['code_kind'] == '' and col['code_many'] == 0 else ''), ('đúng MỘT mã khách hàng (ticket đang ghi nhiều mã LC Vaccine hoặc nhiều mã TCQG)' if col['code_many'] == 1 else ''), ('họ tên khách hàng' if col['ticket_name'] == '' else '')] if x != '']"
+                  "expr": "[x for x in [('mã khách hàng (mã LC Vaccine LP…/LCV… hoặc mã TCQG 15 số)' if col['code_kind'] == '' and col['code_many'] == 0 else ''), ('đúng MỘT mã khách hàng (ticket đang ghi nhiều mã LC Vaccine hoặc nhiều mã TCQG)' if col['code_many'] == 1 else ''), ('họ tên khách hàng' if col['ticket_name'] == '' else '')] if x != '']"
                 },
                 {
                   "as": "missing_text",
@@ -1155,7 +1156,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#1",
-            "title": "Bước 2.1: mã khách hàng và họ tên ghi trên ticket (đúng mẫu và đúng chữ của hai dòng customer_code / full_name của cổng ams_required_fields, tìm theo tên trường, một nguồn #2398; mã LP ưu tiên khi ticket có cả hai loại mã; họ tên chuẩn hoá bỏ dấu, đ→d, chữ thường, gộp khoảng trắng); phạm vi (dự án có dòng SR-01.1 trong bảng kết luận); trạng thái need_info khi thiếu mã hoặc họ tên; danh sách tra MỘT dòng chỉ khi đủ dữ liệu và có Monitor",
+            "title": "Bước 2.1: mã khách hàng và họ tên ghi trên ticket (đúng mẫu và đúng chữ của hai dòng customer_code / full_name của cổng ams_required_fields, tìm theo tên trường, một nguồn #2398; mã LC Vaccine LP… / LCV… ưu tiên khi ticket có cả hai loại mã; viết hoa khi tra; họ tên chuẩn hoá bỏ dấu, đ→d, chữ thường, gộp khoảng trắng); phạm vi (dự án có dòng SR-01.1 trong bảng kết luận); trạng thái need_info khi thiếu mã hoặc họ tên; danh sách tra MỘT dòng chỉ khi đủ dữ liệu và có Monitor",
             "type": "ai_generated"
           },
           {
@@ -1265,12 +1266,16 @@
                   "expr": "'Khớp thông tin trên hệ thống' if col['verdict'] == 'matched' else ('Họ tên không khớp thông tin trên hệ thống' if col['verdict'] == 'mismatch' else 'Không tìm thấy trên hệ thống')"
                 },
                 {
+                  "as": "match_idx",
+                  "expr": "[i for i, v in enumerate(col['cand_code']) if v == 1 and col['cand_name'][i] == 1]"
+                },
+                {
                   "as": "evidence_rows",
-                  "expr": "[{'kind': 'Mã LC Vaccine' if col['code_kind'] == 'lp' else 'Mã TCQG', 'code': col['code'], 'found': 'Có' if col['hit_n'] > 0 else 'Không', 'result': col['overall']}]"
+                  "expr": "[{'lcv': upper_text(text_replace(cell_text(map_value('lcvId', p, '')), ' ', '')), 'name': cell_text(map_value('name', p, '')), 'tcqg': (text_replace(cell_text(map_value('nationalVaccineCode', p, '')), ' ', '') or 'chưa có'), 'result': col['overall']} for p in [(([col['rsa_items'][0]] + [m for m in (map_value('members', col['rsa_items'][0], []) or []) if m]) if col['shape'] == 'one' else [])[col['match_idx'][0]]]] if col['verdict'] == 'matched' else []"
                 },
                 {
                   "as": "evidence_job",
-                  "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': col['overall']}], 'key': col['issue_key']}] if col['verdict'] in ['matched', 'mismatch', 'not_found'] else []"
+                  "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': col['overall']}], 'key': col['issue_key']}] if col['verdict'] == 'matched' else []"
                 }
               ]
             },
@@ -1279,7 +1284,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2",
-            "title": "Bước 4.2: so mã trên ticket với hồ sơ tìm được: người khớp mã = hồ sơ hoặc một thành viên gia đình có lcvId / nationalVaccineCode đúng mã trên ticket; so họ tên (đã chuẩn hoá) của ĐÚNG người đó với họ tên trên ticket. Họ tên từ RSA chỉ ra cờ 0/1, không ra cột nào khác. Kết luận matched / mismatch / not_found / ambiguous (từ 2 hồ sơ) / read_failed + các dừng của phần đọc ticket; mã TCQG trên ticket so với hệ thống chỉ ghi chú (tcqg_rel), không đổi kết luận",
+            "title": "Bước 4.2: so mã trên ticket với hồ sơ tìm được: người khớp mã = hồ sơ hoặc một thành viên gia đình có lcvId / nationalVaccineCode đúng mã trên ticket; so họ tên (đã chuẩn hoá) của ĐÚNG người đó với họ tên trên ticket. Họ tên từ RSA chỉ ra cờ 0/1, không ra cột nào khác. Kết luận matched / mismatch / not_found / ambiguous (từ 2 hồ sơ) / read_failed + các dừng của phần đọc ticket; mã TCQG trên ticket so với hệ thống chỉ ghi chú (tcqg_rel), không đổi kết luận. Ảnh Bước 4.3 (evidence_job) CHỈ khi matched: dòng của đúng người khớp (mã LC Vaccine, họ tên đúng như RSA, mã TCQG hoặc «chưa có», kết quả); họ tên RSA chỉ nằm trong dòng ảnh này, không cột nào khác",
             "type": "ai_generated"
           },
           {
@@ -1443,28 +1448,28 @@
               "on_item_error": "continue",
               "over": "${s01b_compare.rows_derived.0.evidence_job}"
             },
-            "guard": "s01b_compare.rows_derived.0.verdict in ['matched', 'mismatch', 'not_found']",
+            "guard": "s01b_compare.rows_derived.0.verdict == 'matched'",
             "id": "s02c_evidence",
             "inputs": {
               "filename": "vac-customer-check-${run_id}.png",
               "header": "${job.header}",
               "rows": "${job.rows}",
               "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu bằng phiên đăng nhập của Monitor; không phải ảnh chụp màn hình",
-              "title": "Kết quả kiểm tra thông tin khách theo ticket ${job.key}"
+              "title": "Thông tin khách hàng tra cứu trên hệ thống theo ticket ${job.key}"
             },
             "params": {
               "column_map": [
                 {
-                  "as": "Loại mã",
-                  "from": "kind"
+                  "as": "Mã LC Vaccine",
+                  "from": "lcv"
                 },
                 {
-                  "as": "Mã trên ticket",
-                  "from": "code"
+                  "as": "Họ tên",
+                  "from": "name"
                 },
                 {
-                  "as": "Có trên hệ thống",
-                  "from": "found"
+                  "as": "Mã TCQG",
+                  "from": "tcqg"
                 },
                 {
                   "as": "Kết quả",
@@ -1472,15 +1477,11 @@
                 }
               ],
               "columns": [
-                "Loại mã",
-                "Mã trên ticket",
-                "Có trên hệ thống",
+                "Mã LC Vaccine",
+                "Họ tên",
+                "Mã TCQG",
                 "Kết quả"
               ],
-              "highlight": {
-                "column": "Kết quả",
-                "equals": "Họ tên không khớp thông tin trên hệ thống"
-              },
               "info": [
                 {
                   "from": "key",
@@ -1497,7 +1498,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#3.1",
-            "title": "Ảnh bằng chứng Bước 4.3 từ kết quả tra (không phải ảnh chụp màn hình; chỉ mã trên ticket, có / không trên hệ thống và kết luận; KHÔNG họ tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+            "title": "Ảnh Bước 4.3 «Auto chụp hình ảnh các thông tin đã tra cứu được tại bước 4.1 đính kèm lên ticket» (dựng từ kết quả tra RSA, không phải ảnh chụp màn hình): CHỈ khi khớp (matched); dòng của đúng người khớp: mã LC Vaccine, họ tên, mã TCQG, kết quả; không SĐT, ngày sinh, địa chỉ, người giám hộ; dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
             "type": "ai_generated"
           },
           {
@@ -1513,6 +1514,7 @@
             "inputs": {
               "rows": [
                 {
+                  "assignee_row": "${s02b_conclusion.rows_mapped.0.assignee?}",
                   "epic_row": "${s02b_conclusion.rows_mapped.0.epic?}",
                   "evidence_filename": "vac-customer-check-${run_id}.png",
                   "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
@@ -1561,7 +1563,7 @@
                 },
                 {
                   "as": "handoff_assignee",
-                  "expr": "(col['requester_user'] or None) if col['ask_back'] == 1 else None"
+                  "expr": "cell_text(col['assignee_row']) if col['is_matched'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['ask_back'] == 1 else None)"
                 },
                 {
                   "as": "handoff_confirmed",
@@ -1593,7 +1595,7 @@
                 },
                 {
                   "as": "evidence_files",
-                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['matched', 'mismatch', 'not_found'] else []"
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] == 'matched' else []"
                 },
                 {
                   "as": "tcqg_line",
@@ -1601,7 +1603,7 @@
                 },
                 {
                   "as": "team_comment",
-                  "expr": "(col['reply_greeting'] + '\\nThông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.' + col['tcqg_line'] + '\\nNhờ chị {assignee} hỗ trợ giúp.') if col['is_matched'] == 1 else ''"
+                  "expr": "(col['reply_greeting'] + '\\nThông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.' + col['tcqg_line'] + '\\nNhờ anh/chị {assignee} hỗ trợ giúp.') if col['is_matched'] == 1 else ''"
                 },
                 {
                   "as": "ticket_note",
@@ -1618,7 +1620,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#3.2",
-            "title": "Ghi chú cho dự án (Bước 5 «Comment»), câu phản hồi requester (Bước 8), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + đội + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found ⇒ không PL, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống",
+            "title": "Ghi chú cho dự án (Bước 5 «Comment»), câu phản hồi requester (Bước 8), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3)",
             "type": "ai_generated"
           },
           {
@@ -1696,14 +1698,14 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4",
-            "title": "Một bàn giao sang WF-W1-02 cho kết luận có kết quả: matched ⇒ PL Vaccine, đội RSA Vaccine, Epic, ảnh, ghi chú cho dự án, báo requester «khớp»; need_info / mismatch / not_found ⇒ không PL, không đội, assignee = requester, confirmed = false, nhờ requester bổ sung hoặc kiểm tra lại. ambiguous / read_failed / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem. Không ghi RSA, không bước duyệt",
+            "title": "Một bàn giao sang WF-W1-02 cho kết luận có kết quả: matched ⇒ PL Vaccine, Assignee anhblv1 (tường minh), Epic, ảnh Bước 4.3, ghi chú cho dự án, báo requester «khớp»; need_info / mismatch / not_found ⇒ không PL, không ảnh, không đội, assignee = requester, confirmed = false, nhờ requester bổ sung hoặc kiểm tra lại. ambiguous / read_failed / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem. Không ghi RSA, không bước duyệt",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_01_1"
       },
-      "description": "Use case «Cập nhật/gỡ mã TCQG trên profile khách hàng» (SR-01.1, phạm vi kiểm tra và phản hồi, AMS verify 2026-12-07): Bước 2.1 ticket phải có mã khách hàng (mã LC Vaccine LP… HOẶC mã TCQG 15 số) và họ tên khách hàng, thiếu ⇒ nhờ requester bổ sung (không gọi RSA); Bước 4.1 tìm khách trên RSA Vaccine theo MỘT mã (mã LP ưu tiên) bằng SSO của Monitor, chỉ đọc; Bước 4.2 so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket; khớp ⇒ một bàn giao sang WF-W1-02: PL Vaccine, đội RSA Vaccine, Epic VADS-998, ảnh kết quả (chỉ mã + kết luận), ghi chú, báo requester «khớp»; lệch họ tên hoặc không tìm thấy ⇒ nhờ requester kiểm tra lại thông tin so với hệ thống (không PL); từ 2 hồ sơ trở lên hoặc lỗi đọc ⇒ dừng cho người xem. Workflow không ghi RSA (team Vaccine sửa), không tự ghi Jira, không có bước duyệt riêng.",
+      "description": "Use case «Cập nhật/gỡ mã TCQG trên profile khách hàng» (SR-01.1, phạm vi kiểm tra và phản hồi, AMS verify 2026-12-09): Bước 2.1 ticket phải có mã khách hàng (mã LC Vaccine LP… / LCV… HOẶC mã TCQG 15 số) và họ tên khách hàng, thiếu ⇒ nhờ requester bổ sung (không gọi RSA); Bước 4.1 tìm khách trên RSA Vaccine theo MỘT mã (mã LC Vaccine ưu tiên) bằng SSO của Monitor, chỉ đọc; Bước 4.2 so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket; khớp ⇒ Bước 4.3 ảnh kết quả đính kèm ticket (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) rồi Bước 5: một bàn giao sang WF-W1-02: PL Vaccine, Assignee anhblv1, Epic VADS-998, ảnh, ghi chú, báo requester «khớp»; lệch họ tên hoặc không tìm thấy ⇒ Bước 8 nhờ requester kiểm tra lại thông tin so với hệ thống (không ảnh, không PL); từ 2 hồ sơ trở lên hoặc lỗi đọc ⇒ dừng cho người xem. Workflow không ghi RSA (team Vaccine sửa), không tự ghi Jira, không có bước duyệt riêng.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl",
       "id": "wf_ams_sr_01_1",
@@ -1733,7 +1735,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.1"
+      "version": "2.4.0"
     },
     {
       "id": "wf_ams_sr_01_2",

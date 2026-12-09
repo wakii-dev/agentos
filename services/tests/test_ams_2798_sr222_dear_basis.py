@@ -111,9 +111,9 @@ def test_the_comment_code_is_still_found_after_the_new_ask():
 
 def test_versions():
     w = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w["version"] == "1.109.4"
+    assert w["version"] == "1.109.5"
     assert (_w1_table("ams_ask_styles")["version"], _w1_table("ams_required_fields")["version"],
-            _w1_table("ams_use_case_fields")["version"]) == ("1.3.0", "1.23.0", "1.51.0")
+            _w1_table("ams_use_case_fields")["version"]) == ("1.3.0", "1.24.0", "1.51.0")
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     assert next(x for x in pack["workflows"] if x["id"] == SR)["version"] == "1.3.1"
     assert pack["pack_version"] == "0.7.47"
