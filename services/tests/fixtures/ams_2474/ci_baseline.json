@@ -1,0 +1,351 @@
+{
+ "_comment": [
+  "#2911: steps of origin/ci @ f4d1e879b6f6 that test_ams_2474 compares against (was git show origin/ci, absent in the EKS test pod). Refresh only when a reply change is intended."
+ ],
+ "ams-w2-order-payment-investigation": {
+  "workflows": [
+   {
+    "id": "wf_ams_sr_13_1",
+    "version": "2.5.1",
+    "definition": {
+     "steps": [
+      {
+       "depends_on": [
+        "s02_list_messages"
+       ],
+       "guard": "s00c_ticket_fields.rows_derived.0.state == 'ready'",
+       "id": "s02b_count",
+       "inputs": {
+        "rows": [
+         {
+          "messages": "${s02_list_messages.messages}",
+          "window_from": "${s00d_window.rows_derived.0.window_from}",
+          "window_to": "${s00d_window.rows_derived.0.window_to}"
+         }
+        ]
+       },
+       "params": {
+        "column_formats": {},
+        "derivations": [
+         {
+          "as": "all_count",
+          "expr": "len(col['messages'] or [])"
+         },
+         {
+          "as": "kept",
+          "expr": "[m for m in (col['messages'] or []) if not regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$') or (cell_text(col['window_from'])[0:19] <= (cell_text(m['at'])[0:16] + (cell_text(m['at'])[16:19] if cell_text(m['at'])[16:17] == ':' else ':00')) and (cell_text(m['at'])[0:16] + (cell_text(m['at'])[16:19] if cell_text(m['at'])[16:17] == ':' else ':00')) <= cell_text(col['window_to'])[0:19])]"
+         },
+         {
+          "as": "unchecked_count",
+          "expr": "len([m for m in (col['messages'] or []) if not regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$')])"
+         },
+         {
+          "as": "msg_count",
+          "expr": "len(col['kept'])"
+         },
+         {
+          "as": "excluded_count",
+          "expr": "col['all_count'] - col['msg_count']"
+         },
+         {
+          "as": "window_label",
+          "expr": "text_replace(cell_text(col['window_from'])[0:16], 'T', ' ') + ' – ' + text_replace(cell_text(col['window_to'])[0:16], 'T', ' ') + ' (giờ VN)'"
+         },
+         {
+          "as": "window_text",
+          "expr": "('ngày ' + cell_text(col['window_from'])[8:10] + '/' + cell_text(col['window_from'])[5:7] + '/' + cell_text(col['window_from'])[0:4]) if cell_text(col['window_from'])[11:16] == '00:00' and cell_text(col['window_to'])[11:16] == '23:59' and cell_text(col['window_from'])[0:10] == cell_text(col['window_to'])[0:10] else (('từ ' + cell_text(col['window_from'])[11:16] + ' đến ' + cell_text(col['window_to'])[11:16] + ' ngày ' + cell_text(col['window_from'])[8:10] + '/' + cell_text(col['window_from'])[5:7] + '/' + cell_text(col['window_from'])[0:4]) if cell_text(col['window_from'])[0:10] == cell_text(col['window_to'])[0:10] else ('từ ' + cell_text(col['window_from'])[11:16] + ' ngày ' + cell_text(col['window_from'])[8:10] + '/' + cell_text(col['window_from'])[5:7] + ' đến ' + cell_text(col['window_to'])[11:16] + ' ngày ' + cell_text(col['window_to'])[8:10] + '/' + cell_text(col['window_to'])[5:7] + '/' + cell_text(col['window_to'])[0:4]))"
+         },
+         {
+          "as": "status_labels",
+          "expr": "[map_value(fold_text(cell_text(m['status'])), {'delivered': 'đã tới máy khách', 'sent': 'đã gửi', 'failed': 'gửi lỗi', 'error': 'gửi lỗi', 'pending': 'đang chờ gửi'}, cell_text(m['status'])) for m in (col['kept'] or [])]"
+         },
+         {
+          "as": "failed_count",
+          "expr": "len([x for x in col['status_labels'] if x == 'gửi lỗi'])"
+         },
+         {
+          "as": "channels_text",
+          "expr": "join_text(sorted(set([upper_text(cell_text(m['channel'])) for m in (col['kept'] or []) if cell_text(m['channel']) != ''])), ' / ')"
+         },
+         {
+          "as": "lines",
+          "expr": "join_text([text_replace(cell_text(m['at'])[0:16], 'T', ' ') + ' ' + upper_text(cell_text(m['channel'])) + ' từ ' + cell_text(m['from_sys']) + ' (' + col['status_labels'][i] + ')' for i, m in enumerate((col['kept'] or [])[0:20])], '; ')"
+         },
+         {
+          "as": "sources",
+          "expr": "join_text(sorted(set([cell_text(m['from_sys']) for m in (col['kept'] or [])])), ', ')"
+         },
+         {
+          "as": "status_counts",
+          "expr": "join_text([cell_text(len([x for x in col['status_labels'] if x == s])) + ' ' + s for i, s in enumerate(col['status_labels']) if s not in col['status_labels'][:i]], ', ')"
+         },
+         {
+          "as": "burst_all",
+          "expr": "sorted([[cell_text(m['at'])[0:10], int(cell_text(m['at'])[11:13]) * 60 + int(cell_text(m['at'])[14:16]), 1 if (fold_text(cell_text(m['channel'])) == 'otp' or regex_match(fold_text(cell_text(map_value('template', m, ''))), 'otp')) else 0, cell_text(m['from_sys'])] for m in (col['kept'] or []) if regex_match(cell_text(m['at']), '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?([+]07:00)?$') and fold_text(cell_text(m['status'])) not in ['failed', 'error']])"
+         },
+         {
+          "as": "burst_times",
+          "expr": "col['burst_all'] if len(col['burst_all']) <= 60 else []"
+         },
+         {
+          "as": "burst_counts",
+          "expr": "[len([y for y in col['burst_times'] if y[0] == x[0] and y[3] == x[3] and 0 <= y[1] - x[1] <= 15]) for x in col['burst_times']]"
+         },
+         {
+          "as": "burst_n",
+          "expr": "max(col['burst_counts'] or [0])"
+         },
+         {
+          "as": "burst_start",
+          "expr": "[x for k, x in enumerate(col['burst_times']) if col['burst_counts'][k] == col['burst_n']][0] if col['burst_n'] >= 3 else []"
+         },
+         {
+          "as": "burst_run",
+          "expr": "[y for y in col['burst_times'] if y[0] == col['burst_start'][0] and y[3] == col['burst_start'][3] and 0 <= y[1] - col['burst_start'][1] <= 15] if col['burst_start'] else []"
+         },
+         {
+          "as": "burst_note",
+          "expr": "(' Số này nhận ' + cell_text(len(col['burst_run'])) + (' tin OTP' if all([y[2] == 1 for y in col['burst_run']]) else ' tin') + ((' trong khoảng ' + cell_text(col['burst_run'][-1][1] - col['burst_run'][0][1]) + ' phút (' + ('0' + cell_text(col['burst_run'][0][1] // 60))[-2:] + ':' + ('0' + cell_text(col['burst_run'][0][1] % 60))[-2:] + '–' + ('0' + cell_text(col['burst_run'][-1][1] // 60))[-2:] + ':' + ('0' + cell_text(col['burst_run'][-1][1] % 60))[-2:] + ')') if col['burst_run'][-1][1] > col['burst_run'][0][1] else (' trong cùng một phút (lúc ' + ('0' + cell_text(col['burst_run'][0][1] // 60))[-2:] + ':' + ('0' + cell_text(col['burst_run'][0][1] % 60))[-2:] + ')')) + ', có thể người dùng đã bấm gửi lại ' + ('mã ' if all([y[2] == 1 for y in col['burst_run']]) else '') + 'nhiều lần.') if len(col['burst_run']) >= 3 else ''"
+         },
+         {
+          "as": "evidence_rows",
+          "expr": "[{'Thời gian': text_replace(cell_text(m['at'])[0:16], 'T', ' '), 'Kênh': upper_text(cell_text(m['channel'])), 'Nguồn gửi': cell_text(m['from_sys']), 'Trạng thái': map_value(fold_text(cell_text(m['status'])), {'delivered': 'đã tới máy khách', 'sent': 'đã gửi', 'failed': 'gửi lỗi', 'error': 'gửi lỗi', 'pending': 'đang chờ gửi'}, cell_text(m['status']))} for m in (col['kept'] or [])[0:20]] if len(col['kept'] or []) > 0 else [{'Thời gian': col['window_label'], 'Kênh': '', 'Nguồn gửi': '', 'Trạng thái': 'Không có tin trong khung'}]"
+         }
+        ]
+       },
+       "skill_ref": {
+        "skill_id": "column_derive",
+        "version": "1.0.1"
+       },
+       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#2.1",
+       "title": "Lọc tin trong khung (giờ VN), đếm tin trong khung và tin bị loại, dựng danh sách tin (giờ · kênh · nguồn · trạng thái), danh sách nguồn gửi và bảng cho ảnh; không ghi SĐT; kênh thực có và số tin gửi lỗi cho câu ghi chú",
+       "type": "ai_generated"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "ams-w6-access-config-admin": {
+  "workflows": [
+   {
+    "id": "wf_ams_sr_05_1",
+    "version": "1.9.6",
+    "definition": {
+     "steps": [
+      {
+       "depends_on": [
+        "s06d_rows_in"
+       ],
+       "id": "s06e_result",
+       "params": {
+        "column_formats": {},
+        "derivations": [
+         {
+          "as": "found_exact",
+          "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+         },
+         {
+          "as": "absent",
+          "expr": "1 if find_total == 0 else 0"
+         },
+         {
+          "as": "shop_state",
+          "expr": "cell_text(forced) if cell_text(forced) != '' else ('updated' if cell_text(upd_id) else ('created' if cell_text(new_id) else ('skipped' if skipped == 1 else ('no_monitor' if has_monitor != 1 else ('unclear' if not (found_exact or absent) else ('value_mismatch' if cell_text(value_code) != shop_code else ('no_shop_type' if 'shopType' in (value_missing or []) else 'not_written')))))))"
+         },
+         {
+          "as": "wh_state",
+          "expr": "'created' if cell_text(wh_new_id) else ('exists' if wh_total == 1 and wh_code == shop_code else ('unclear' if wh_total not in (0, None, '') else ('waiting' if not (found_exact or cell_text(new_id)) else 'not_written')))"
+         },
+         {
+          "as": "shop_reason",
+          "expr": "'Shop ' + shop_code + ' đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu' if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: ticket chưa có Monitor nên chưa tra được DSMS' if shop_state == 'no_monitor' else ('Không ghi shop: bảng KSNH trên ticket có ' + str(ksnh_rows) + ' shop, nhiều hơn 200 shop mỗi lượt' if shop_state == 'too_many_shops' else ('Không ghi shop: chưa đọc được mã shop trên ticket (không có mã shop và không có bảng KSNH)' if shop_state == 'no_shop_code' else ('Không ghi shop: mã shop ' + shop_code + ' không có trong bảng KSNH của ticket' if shop_state == 'not_in_table' else ('Không ghi shop ' + shop_code + ' theo lựa chọn của AMS trên phiếu duyệt' if shop_state == 'skipped' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng)' if shop_state == 'unclear' else ('Không ghi shop: giá trị shop nhập vào có mã ' + cell_text(value_code) + ', khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: chưa có loại cửa hàng của shop ' + shop_code if shop_state == 'no_shop_type' else ('Không ghi shop: giá trị shop còn thiếu ' + cell_text(missing_text) if shop_state == 'not_written' else 'Không ghi shop'))))))))))"
+         },
+         {
+          "as": "shop_text",
+          "expr": "shop_reason + map_value(shop_state, {'unclear': ', AMS kiểm tay trên DSMS', 'no_shop_type': ' (AMS chọn trên phiếu duyệt)', 'not_written': ', AMS kiểm lại', 'too_many_shops': ', AMS xử lý tay từng shop', 'not_in_table': ', AMS kiểm lại bảng KSNH', 'no_shop_code': ', AMS kiểm lại ticket'}, '')"
+         },
+         {
+          "as": "wh_reason",
+          "expr": "'Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))"
+         },
+         {
+          "as": "wh_text",
+          "expr": "wh_reason + (', AMS kiểm tay trên DSMS' if wh_state == 'unclear' else '')"
+         },
+         {
+          "as": "reply",
+          "expr": "shop_text + '. ' + wh_text + '.'"
+         },
+         {
+          "as": "written",
+          "expr": "1 if shop_state in ['updated', 'created'] else 0"
+         },
+         {
+          "as": "rb_id",
+          "expr": "cell_text(new_id) if cell_text(new_id) != '' else cell_text(find_id)"
+         }
+        ]
+       },
+       "skill_ref": {
+        "skill_id": "column_derive",
+        "version": "1.0.1"
+       },
+       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.5",
+       "title": "Kết luận: shop và kho đã tạo, cập nhật, đã có hoặc không ghi (khớp ĐÚNG mã)",
+       "type": "ai_generated",
+       "inputs": {
+        "rows": "${s06d_rows_in.rows_derived.0.list}"
+       }
+      },
+      {
+       "depends_on": [
+        "s07c_evidence"
+       ],
+       "id": "s07d_ticket_text",
+       "params": {
+        "column_formats": {},
+        "derivations": [
+         {
+          "as": "shops_list",
+          "expr": "[{'code': map_value('shop_code', x, None), 'state': map_value('shop_state', x, None), 'shop_text': map_value('shop_text', x, None), 'wh_text': map_value('wh_text', x, None), 'shop_reason': map_value('shop_reason', x, None), 'wh_reason': map_value('wh_reason', x, None), 'connector': map_value('connector_code', x, None), 'wh_state': map_value('wh_state', x, None), 'rb': cell_text(map_value('code', (col['rbs'][i] if i < len(col['rbs'] or []) else {}) or {}, ''))} for i, x in enumerate(col['recs'])]"
+         },
+         {
+          "as": "multi",
+          "expr": "1 if len(col['shops_list']) > 1 else 0"
+         },
+         {
+          "as": "x0",
+          "expr": "col['shops_list'][0] if len(col['shops_list']) > 0 else {}"
+         },
+         {
+          "as": "shop_code",
+          "expr": "cell_text(map_value('code', col['x0'], ''))"
+         },
+         {
+          "as": "shop_state",
+          "expr": "cell_text(map_value('state', col['x0'], ''))"
+         },
+         {
+          "as": "shop_text",
+          "expr": "cell_text(map_value('shop_text', col['x0'], ''))"
+         },
+         {
+          "as": "wh_text",
+          "expr": "cell_text(map_value('wh_text', col['x0'], ''))"
+         },
+         {
+          "as": "shop_reason",
+          "expr": "cell_text(map_value('shop_reason', col['x0'], ''))"
+         },
+         {
+          "as": "wh_reason",
+          "expr": "cell_text(map_value('wh_reason', col['x0'], ''))"
+         },
+         {
+          "as": "readback_code",
+          "expr": "cell_text(map_value('rb', col['x0'], ''))"
+         },
+         {
+          "as": "written_1",
+          "expr": "1 if shop_state in ['updated', 'created'] else 0"
+         },
+         {
+          "as": "readback_ok",
+          "expr": "1 if cell_text(readback_code) == shop_code else 0"
+         },
+         {
+          "as": "written",
+          "expr": "col['written_1'] if col['multi'] == 0 else (1 if len([x for x in col['shops_list'] if x['state'] in ['updated', 'created']]) > 0 else 0)"
+         },
+         {
+          "as": "reply_result_1",
+          "expr": "(shop_text + '. ' + wh_text + '.' + ('' if readback_ok == 1 else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + shop_code + ', AMS kiểm tay trên DSMS.')) if written_1 == 1 else ('Chưa tạo / cập nhật shop ' + shop_code + ' trên DSMS.')"
+         },
+         {
+          "as": "reply_cause_1",
+          "expr": "('Ticket yêu cầu tạo / cập nhật shop ' + shop_code + ' và kho cửa hàng trên DSMS Long Châu; AMS đã duyệt trên AgentOS' + ('; dữ liệu đọc lại trên DSMS sau khi ghi có trong ảnh bằng chứng.' if cell_text(evidence_ref_raw) != '' else '; chưa có ảnh bằng chứng (đọc lại shop trên DSMS chưa được), AMS kiểm tay trên DSMS.')) if written_1 == 1 else (shop_text + '.')"
+         },
+         {
+          "as": "ticket_note_1",
+          "expr": "(shop_reason + '. ' + wh_reason + '.' + ('' if readback_ok == 1 else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + shop_code + '.') + ' Ticket yêu cầu tạo / cập nhật shop ' + shop_code + ' và kho cửa hàng trên DSMS Long Châu.') if written_1 == 1 else ('Chưa tạo / cập nhật shop ' + shop_code + ' trên DSMS. ' + shop_reason + '.')"
+         },
+         {
+          "as": "reply_result_n",
+          "expr": "join_text(['Shop ' + x['code'] + ': ' + ((map_value('shop_text', x, None) + '. ' + map_value('wh_text', x, None) + '.' + ('' if x['rb'] == x['code'] else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + x['code'] + ', AMS kiểm tay trên DSMS.')) if x['state'] in ['updated', 'created'] else (map_value('shop_text', x, None) + '.')) for x in col['shops_list']], '\\n')"
+         },
+         {
+          "as": "reply_cause_n",
+          "expr": "('Ticket yêu cầu tạo / cập nhật ' + str(len(col['shops_list'])) + ' shop (' + join_text([x['code'] for x in col['shops_list']], ', ') + ') và kho cửa hàng trên DSMS Long Châu; AMS đã duyệt trên AgentOS' + ('; dữ liệu đọc lại trên DSMS sau khi ghi có trong ảnh bằng chứng.' if cell_text(evidence_ref_raw) != '' else '; chưa có ảnh bằng chứng (đọc lại shop trên DSMS chưa được), AMS kiểm tay trên DSMS.')) if col['written'] == 1 else join_text([map_value('shop_text', x, None) + '.' for x in col['shops_list']], ' ')"
+         },
+         {
+          "as": "ticket_note_n",
+          "expr": "join_text(['Shop ' + x['code'] + ': ' + ((map_value('shop_reason', x, None) + '. ' + map_value('wh_reason', x, None) + '.' + ('' if x['rb'] == x['code'] else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + x['code'] + '.')) if x['state'] in ['updated', 'created'] else ('Chưa tạo / cập nhật shop ' + x['code'] + ' trên DSMS. ' + map_value('shop_reason', x, None) + '.')) for x in col['shops_list']], '\\n') + ' Ticket yêu cầu tạo / cập nhật ' + str(len(col['shops_list'])) + ' shop trên DSMS Long Châu.'"
+         },
+         {
+          "as": "reply_result",
+          "expr": "col['reply_result_1'] if col['multi'] == 0 else col['reply_result_n']"
+         },
+         {
+          "as": "reply_cause",
+          "expr": "col['reply_cause_1'] if col['multi'] == 0 else col['reply_cause_n']"
+         },
+         {
+          "as": "ticket_note",
+          "expr": "col['ticket_note_1'] if col['multi'] == 0 else col['ticket_note_n']"
+         },
+         {
+          "as": "reporter_tag",
+          "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+         },
+         {
+          "as": "done_lines",
+          "expr": "[(('Em đã hỗ trợ tạo shop mới ' + cell_text(x['code']) + ((' và kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn')) if x['state'] == 'created' else ('Shop ' + cell_text(x['code']) + ' đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu' + ((' và tạo kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn'))) if (x['state'] in ['created', 'updated'] and x['wh_state'] in ['created', 'exists'] and x['rb'] == x['code']) else '' for x in col['shops_list']]"
+         },
+         {
+          "as": "all_done",
+          "expr": "True if len(col['shops_list']) > 0 and len([l for l in col['done_lines'] if l != '']) == len(col['shops_list']) else False"
+         },
+         {
+          "as": "done_text",
+          "expr": "(join_text([l + '.' for l in col['done_lines']], '\\n') + '\\nNhờ ' + col['reporter_tag'] + ' check lại giúp em nhé') if col['all_done'] else ''"
+         },
+         {
+          "as": "to_testing",
+          "expr": "True if col['all_done'] else False"
+         },
+         {
+          "as": "evidence_ref",
+          "expr": "cell_text(evidence_ref_raw)"
+         },
+         {
+          "as": "evidence_filename",
+          "expr": "cell_text(evidence_filename_raw) if cell_text(evidence_ref_raw) != '' else ''"
+         }
+        ]
+       },
+       "skill_ref": {
+        "skill_id": "column_derive",
+        "version": "1.0.1"
+       },
+       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.4",
+       "title": "Kết quả, nguyên nhân và danh sách ảnh bằng chứng gửi WF-W1-04",
+       "type": "ai_generated",
+       "inputs": {
+        "rows": [
+         {
+          "recs": "${s06e_result.rows_derived.records}",
+          "rbs": "${s07a_get_dsms_shop.items?}",
+          "evidence_ref_raw": "${s07c_evidence.report.ref?}",
+          "evidence_filename_raw": "sr-05-1-${issue_key}-${run_id}.png",
+          "reporter_name": "${s01a_jira_get_issue.reporter_name?}"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
