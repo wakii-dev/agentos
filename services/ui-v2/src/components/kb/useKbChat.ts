@@ -41,6 +41,8 @@ const MSG = defineMessages({
 
 export interface LiveTurn {
   question: string;
+  /** Chữ bong bóng người dùng khi khác câu gửi đi — nhãn mục vừa chọn ở thẻ hỏi lại (#2966). */
+  shown?: string;
   /** Chữ đang stream, hoặc `done.reply` khi lượt bị từ chối. */
   text: string;
   toolNote: string;
@@ -263,7 +265,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       message: string,
       extra: {
         scopeId?: number | null; sectionId?: number | null; intentLabel?: string | null;
-        form?: KbChatForm;
+        form?: KbChatForm; shown?: string;
       } = {},
     ) => {
       const question = message.trim();
@@ -273,8 +275,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       abortRef.current = controller;
       sentAfterIdRef.current = lastMessageId;
       setStreamError("");
-      setLive({ question, text: "", toolNote: "", progress: null, standaloneQuestion: "", done: null, streaming: true });
-
+      setLive({ question, shown: extra.shown, text: "", toolNote: "", progress: null, standaloneQuestion: "", done: null, streaming: true });
       // Holder (không dùng biến thường): TypeScript không theo được phép gán bên
       // trong callback, nên biến thường sẽ bị hẹp kiểu xuống `null`.
       const result: { done: KbDone | null } = { done: null };
@@ -452,11 +453,9 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     [chooseScope, send],
   );
 
-  /** Chọn mục cho câu hỏi có nhiều trường hợp (R-31): hỏi lại đúng câu đó, giới hạn trong mục. */
-  const resendWithSection = useCallback(
-    (question: string, option: KbClarifyOption) => send(question, { sectionId: option.section_id }),
-    [send],
-  );
+  /** Chọn mục (R-31): hỏi lại đúng câu đó trong mục; bong bóng hiện nhãn mục đã chọn (#2966). */
+  const resendWithSection = useCallback((question: string, option: KbClarifyOption) =>
+    send(question, { sectionId: option.section_id, shown: option.label }), [send]);
 
   /** Chọn một việc trên thẻ hỏi lại của Cổng ý định: hỏi lại đúng câu đó, ghim nhãn. */
   const resendWithIntent = useCallback(

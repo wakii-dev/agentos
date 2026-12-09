@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chat quy định — hỏi lại đúng chủ đề</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chat quy định — hỏi lại đúng chủ đề</h1>
+  <div class="sub">Spec slug <code>kb-clarify-on-topic</code> · Issue #2966 · Born 2026-12-09</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-09</td><td>B duyệt kế hoạch qua chat (#2966). B07 (gợi ý lạc đề) + B02 (bong bóng sau khi chọn) làm xong; mặc định phạm vi web (quyết định 4) chuyển thành OQ-1 vì không có logic riêng của app để dùng chung; B03 ngoài phạm vi (quyết định 3).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>B07.</b> "Chính sách nghỉ không lương" được hỏi lại với 3 lựa chọn lạc đề: "ĐỔI TRẢ SẢN PHẨM…", "Gia đình là số 1", "hỗ trợ mua máy tính xách tay". Đo trên dữ liệu thật (dev EKS, section 2245 / 2283 / 3267):</p>
+    <ul>
+      <li><code>topic_terms</code> = {chinh, sach, nghi, luong}: bỏ dấu nên "lương" khớp "lượng" (2245: 0 "lương", 1 "số lượng"; 2283: "Chất Lượng", "số lượng") và "nghỉ" khớp "nghị"; "chính sách" bị tính là chủ đề.</li>
+      <li>Đường thật của sự cố là <code>kb_branch_family.decide</code>: ba tiêu đề "Chính sách …" có chung đoạn đầu {chinh, sach} ⇒ đủ <code>MIN_STEM_TERMS=2</code> và trùng chủ đề câu hỏi ⇒ bị coi là một "họ" văn bản, mỗi văn bản thành một nút. Nhãn trong sự cố đúng là tiêu đề đã cắt đoạn chung "Chính sách".</li>
+    </ul>
+    <p><b>B02.</b> Bấm một lựa chọn thì bong bóng người dùng hiện lại CÂU HỎI TRƯỚC (FE gửi lại câu gốc + <code>section_id</code>, và hàng <code>kb_message</code> của người dùng lưu câu gốc), nên mở lại hội thoại cũng vậy.</p>
+    <p><b>Mặc định phạm vi web (quyết định 4).</b> Đã tìm: web và app nhúng dùng CÙNG <code>useKbChat.activeScope</code> (lựa chọn cục bộ &gt; phạm vi của hội thoại &gt; <code>account_scope</code> của <code>GET /kb/scopes/mine</code>), cùng endpoint, cùng <code>ChatComposer</code>. Xem OQ-1.</p>
+    <p><b>B03</b> (từ chối): theo quyết định 3 của B, KHÔNG đổi — ngoài phạm vi spec này.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td>Một lựa chọn hỏi lại (mọi nơi sinh lựa chọn: <code>detect</code>, <code>topics</code>/<code>vague_topics</code>, <code>kb_branch_family.decide</code>) chỉ được đưa ra khi đúng chủ đề cụ thể của câu hỏi.</td><td>4 câu repro không ra lựa chọn lạc đề; tài liệu đúng chủ đề vẫn qua.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>So khớp giữ dấu: từ người dùng gõ CÓ dấu phải khớp đúng dấu (lương ≠ lượng, nghỉ ≠ nghị); gõ không dấu thì so bỏ dấu như cũ.</td><td>Test <code>mark_key</code> + repro.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Danh từ loại văn bản (chính sách, quy định, quy chế, chế độ, hướng dẫn, quy trình) không phải chủ đề.</td><td>Test <code>specific_topic</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Thiếu bằng chứng thì GIỮ hành vi hiện tại; không lựa chọn nào đạt thì đi đường không-hỏi-lại như hôm nay (B).</td><td>Cổng chỉ thu hẹp; danh sách test đỏ không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Sau khi chọn, bong bóng người dùng hiện nhãn lựa chọn (vd "cho cấp quản lý") — cả lúc đang trả lời lẫn khi mở lại hội thoại; request vẫn gửi câu gốc + <code>section_id</code>.</td><td>vitest web + app nhúng; pytest transcript.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Hướng dẫn sử dụng VN + EN có ghi chú.</td><td>2 file guide.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <svg viewBox="0 0 760 120" width="100%" role="img" aria-label="Cổng offerable đứng cuối mọi nơi sinh lựa chọn">
+      <style>.b{fill:var(--code-bg);stroke:var(--line)}.g{fill:var(--code-bg);stroke:var(--ok)}.t{fill:var(--ink);font:12px sans-serif}.m{fill:var(--muted);font:11px sans-serif}.a{stroke:var(--muted);marker-end:url(#h)}</style>
+      <defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs>
+      <rect class="b" x="5" y="10" width="200" height="30" rx="8"/><text class="t" x="15" y="30">kb_branch_family.decide (họ)</text>
+      <rect class="b" x="5" y="45" width="200" height="30" rx="8"/><text class="t" x="15" y="65">kb_clarify.detect (trường hợp)</text>
+      <rect class="b" x="5" y="80" width="200" height="30" rx="8"/><text class="t" x="15" y="100">kb_clarify.topics / vague</text>
+      <line class="a" x1="205" y1="25" x2="290" y2="55"/><line class="a" x1="205" y1="60" x2="290" y2="60"/><line class="a" x1="205" y1="95" x2="290" y2="65"/>
+      <rect class="g" x="290" y="35" width="240" height="50" rx="8"/><text class="t" x="300" y="55">kb_clarify_terms.offerable / on_topic</text><text class="m" x="300" y="72">giữ dấu · bỏ danh từ loại văn bản</text>
+      <line class="a" x1="530" y1="60" x2="590" y2="60"/>
+      <rect class="b" x="590" y="35" width="165" height="50" rx="8"/><text class="t" x="600" y="55">≥2 lựa chọn ⇒ hỏi lại</text><text class="m" x="600" y="72">ít hơn ⇒ đường cũ</text>
+    </svg>
+    <h3>Vị trí & file (G4.1)</h3>
+    <ul>
+      <li>Component: <b>Validation</b> (cổng tất định trước khi một ứng viên thành nút) + UI.</li>
+      <li><code>services/runtime/ai/kb_clarify_terms.py</code> — mới: <code>GENERIC_POLICY_NOUNS</code>, <code>mark_key</code>, <code>specific_topic</code>, <code>on_topic</code>, <code>offerable</code>.</li>
+      <li><code>kb_clarify.py</code> (<code>detect</code> lọc ứng viên qua <code>offerable</code> trước <code>option_cases</code>; <code>_qualified_topics</code> thêm <code>on_topic</code>; metric <code>agentos_kb_clarify_total{kind="not_a_case_off_topic"}</code>), <code>kb_branch_family.py</code> (<code>decide</code> lọc <code>chosen</code>).</li>
+      <li>B02: <code>kb_answer.py::_picked_option</code> (mới) — hàng user của lượt có <code>section_id</code> mang <code>clarify_options=[lựa chọn đã bấm]</code>, lấy từ thẻ hỏi lại cuối của CHÍNH hội thoại (không tin chữ client). FE: <code>kbTypes.ts::messageText</code> (mới, dùng chung 2 trang), <code>useKbChat.ts</code> (<code>LiveTurn.shown</code>), <code>pages/KbChat.tsx</code>, <code>embed/EmbedKbChatPage.tsx</code>.</li>
+      <li>Mẫu làm theo: <code>shared_words</code> / <code>_is_stop_word</code> (chính sách giữ dấu đã có ở kb-role-clarify Rev 3, #2818) và <code>competing</code> (#2839, luật chỉ-thu-hẹp có metric).</li>
+      <li>Canonical path: giữ <code>covers_topic</code>/<code>topic_terms</code> nguyên (15+ caller: follow-up, evidence, verify…); cổng mới chỉ đứng ở chỗ sinh NÚT.</li>
+    </ul>
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li><code>kb_message.clarify_options</code> (JSONB, shape <code>ClarifyOption.as_option()</code>) — trước chỉ có ở hàng assistant; nay hàng user của lượt chọn mang đúng 1 phần tử. Reader: transcript route (trả mọi cột trừ <code>turn_state</code>), FE <code>KbMessage.clarify_options</code> (đã nullable list). <code>kb_conversation_state</code> và rewrite chỉ đọc <code>content</code> — không đổi. Bubble user không bao giờ vẽ nút (ChatBubble chỉ vẽ khi <code>verdict==="needs_clarify"</code>).</li>
+      <li>Request <code>/kb/chat</code> không đổi (câu gốc + <code>section_id</code>).</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. Chỉ dùng <code>unicodedata</code> (stdlib) — N/A.</p>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: không sửa <code>topic_terms</code>/<code>covers_topic</code> toàn cục — đổi chúng chạm 15+ caller ngoài phạm vi; cổng riêng cho nút thu hẹp đúng chỗ B yêu cầu ("không bao giờ đưa lựa chọn lạc đề").</li>
+      <li>AD-2: <code>mark_key</code> = chữ bỏ dấu + đa tập dấu đã sắp ⇒ "hoà"/"hòa" vẫn khớp (vị trí dấu cũ/mới), "lương"/"lượng" khác.</li>
+      <li>AD-3: chưa làm khớp cụm hai âm tiết ("không lương"): đo trên dữ liệu thật thì giữ dấu + bỏ danh từ loại văn bản đã loại cả 3 section lạc đề và giữ cả 5 tài liệu đúng chủ đề; cụm quá chặt với văn bản diễn đạt khác (OQ-2).</li>
+      <li>AD-4: B02 cần ghi phía server — chỉ sửa FE thì bong bóng trở lại câu cũ ngay khi transcript nạp lại (<code>useKbChat</code> dọn lượt tạm khi thấy <code>message_id</code>).</li>
+      <li>AD-5: seam test <code>test_the_ci_incident_would_still_ask_without_the_two_gates</code> nay vô hiệu thêm <code>offerable</code> (cổng chủ đề mới, cùng namespace) — giữ đúng ý test.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Evidence</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Cổng <code>on_topic</code>/<code>offerable</code> giữ dấu + bỏ danh từ loại văn bản</td><td>R-2, R-3</td><td><code>test_kb_clarify_on_topic.py</code> 26/26 (local, pure)</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Nối cổng vào 3 nơi sinh lựa chọn</td><td>R-1, R-4</td><td>Gỡ nối ⇒ 2 test đỏ (family + repro 1); có nối ⇒ xanh. Danh sách lỗi pure-suite trùng baseline.</td><td>✅ (PG chờ EKS)</td></tr>
+      <tr><td>T-3</td><td>B02 server: hàng user mang lựa chọn đã bấm</td><td>R-5</td><td><code>test_kb_branch_family.py::test_the_pick_is_what_the_transcript_shows_for_the_user</code> — cần PG, chạy trên EKS</td><td>✅ code · ⬜ chạy</td></tr>
+      <tr><td>T-4</td><td>B02 FE: bong bóng lượt tạm + transcript (web + app nhúng)</td><td>R-5</td><td>vitest <code>KbChat.clarifyPick.test.tsx</code> 3/3, <code>EmbedKbChatPage.test.tsx</code> 11/11; gỡ fix ⇒ đỏ; <code>check:fe</code> OK; 198 file / 2245 test vitest xanh</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Hướng dẫn VN + EN</td><td>R-6</td><td><code>docs/guide/user-guide.html</code>, <code>agentops-user-guide.html</code></td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Mặc định phạm vi web = app</td><td>—</td><td>Không có logic riêng của app để dùng chung ⇒ OQ-1</td><td>❌ chờ B</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Trước / sau (dữ liệu thật, dev EKS, đọc read-only)</h3>
+    <table>
+      <tr><th>Văn bản</th><th>4 câu repro: cổng cũ <code>covers_topic</code></th><th>Cổng mới <code>on_topic</code></th></tr>
+      <tr><td>2245 Đổi trả</td><td>T, T, F, F</td><td>F, F, F, F</td></tr>
+      <tr><td>2283 Gia đình là số 1</td><td>T, F, T, F</td><td>F, F, F, F</td></tr>
+      <tr><td>3267 Máy tính xách tay</td><td>T, F, T, F</td><td>F, F, F, F</td></tr>
+      <tr><td>doc 392 Quy chế nghỉ phép</td><td>T, F, T, F</td><td>T, F, T, F</td></tr>
+      <tr><td>doc 413 Công tác phí</td><td>F, F, F, F</td><td>F, <b>T</b>, F, F (cũ đòi cả "chính sách")</td></tr>
+      <tr><td>doc 310 / 349 Luân chuyển</td><td>T ở câu 1, 3, 4</td><td>T chỉ câu 4 "luân chuyển"</td></tr>
+    </table>
+    <h3>Test</h3>
+    <ul>
+      <li>Pure (local, <code>--noconftest</code>): 12 file clarify/branch/cascade: trước 259 pass / 69 error (cần PG), sau 285 pass / cùng 69 error — danh sách y hệt.</li>
+      <li>PG (EKS — <code>scripts/test-eks.sh</code> bị chặn vì profile thiếu <code>ecr:GetAuthorizationToken</code>; orchestrator chạy):
+        <pre>services/tests/test_kb_clarify_on_topic.py services/tests/test_kb_clarify.py services/tests/test_kb_clarify_intent.py services/tests/test_kb_clarify_vague.py services/tests/test_kb_branch.py services/tests/test_kb_branch_family.py services/tests/test_kb_branch_rows.py services/tests/test_kb_answer_cascade.py services/tests/test_kb_conversation.py services/tests/test_kb_routes.py -n 4</pre></li>
+      <li>FE: <code>npm run check:fe</code> OK; vitest như T-4.</li>
+    </ul>
+    <h3>Sau deploy</h3>
+    <p>Không cần đổi dữ liệu hay re-index. Deploy <code>api</code> + <code>worker</code> + <code>ui-v2</code>. Kiểm: hỏi "Chính sách nghỉ không lương" trên /kb-chat (tenant long_chau) ⇒ không còn 3 nút lạc đề; hỏi một câu có hỏi lại, bấm một mục ⇒ bong bóng hiện nhãn mục, tải lại trang vẫn vậy. Hàng user CŨ (trước deploy) vẫn hiện câu gốc — không backfill.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Owner</th><th>Status</th></tr>
+      <tr><td>OQ-1</td><td>Mặc định phạm vi web. Web và app nhúng đã chung MỘT logic (<code>useKbChat.activeScope</code> ← <code>/kb/scopes/mine.account_scope</code> ← claim <code>departments</code>). "Long Châu · Toàn công ty" (id 4) không có <code>source_department_codes</code> nên không bao giờ là <code>account_scope</code>; app thấy nó là do phạm vi đã ghi trên hội thoại/lượt trước (<code>done.scope</code> ghim chip; 16 hội thoại long_chau 3 ngày qua có <code>scope_id=4</code>). Muốn mặc định = phạm vi toàn công ty của tenant thì phải đổi <code>kb_scope.account_scope</code> lùi về phạm vi gốc khi không ánh xạ được — điều ADR-0054 §2 hiện CẤM. B xác nhận sửa ADR-0054 (và áp cho cả hai bề mặt) không?</td><td>B</td><td>Mở</td></tr>
+      <tr><td>OQ-2</td><td>Có cần khớp theo cụm ("không lương") không? Hiện chưa cần theo số đo; bật sẽ chặt hơn với văn bản diễn đạt khác.</td><td>B</td><td>Mở</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue #2966; specs <code>kb-clarify-intent-first</code>, <code>kb-role-clarify-conflict-precision</code>; #2818, #2839.</li>
+      <li>ADR-0054 (phạm vi), ADR-0068 (phạm vi lồng nhau).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-09</h3>
+    <p>Tự review của Maker: drift sạch (file nằm trong danh sách §Design); kích thước <code>kb_clarify.py</code> 500, <code>useKbChat.ts</code> 499, <code>kb_clarify_terms.py</code> 472; ruff sạch. Chưa có senior review và chưa chạy PG trên EKS.</p>
+  </section>
+</div>
+</body>
+</html>

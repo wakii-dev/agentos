@@ -13,7 +13,7 @@
 import { useMemo, useState } from "react";
 import { History, SquarePen, X } from "lucide-react";
 import { ApiError } from "@/lib/http";
-import type { KbMessage, KbScopeOption } from "@/lib/kbTypes";
+import { messageText, type KbMessage, type KbScopeOption } from "@/lib/kbTypes";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { ChatBubble } from "@/components/kb/ChatBubble";
 import { ChatComposer } from "@/components/kb/ChatComposer";
@@ -164,7 +164,7 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
             <ChatBubble
               key={m.id}
               role={m.role}
-              text={m.content}
+              text={messageText(m)}
               verdict={m.verdict}
               tier={m.tier}
               citations={m.citations}
@@ -186,7 +186,7 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
 
           {chat.live && (
             <>
-              <ChatBubble role="user" text={chat.live.question} />
+              <ChatBubble role="user" text={chat.live.shown || chat.live.question} />
               <ChatBubble
                 role="assistant"
                 text={chat.live.text}

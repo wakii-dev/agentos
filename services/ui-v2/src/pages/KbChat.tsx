@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/lib/http";
 import { TIM } from "@/lib/kbLabels";
-import type { KbMessage, KbScopeOption } from "@/lib/kbTypes";
+import { messageText, type KbMessage, type KbScopeOption } from "@/lib/kbTypes";
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ChatBubble } from "@/components/kb/ChatBubble";
 import { ChatComposer } from "@/components/kb/ChatComposer";
@@ -204,7 +204,7 @@ export function KbChatPage() {
               <ChatBubble
                 key={m.id}
                 role={m.role}
-                text={m.content}
+                text={messageText(m)}
                 verdict={m.verdict}
                 tier={m.tier}
                 citations={m.citations}
@@ -228,7 +228,7 @@ export function KbChatPage() {
 
             {chat.live && (
               <>
-                <ChatBubble role="user" text={chat.live.question} />
+                <ChatBubble role="user" text={chat.live.shown || chat.live.question} />
                 <ChatBubble
                   role="assistant"
                   text={chat.live.text}

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 import unicodedata
-from typing import Collection
+from typing import Any, Collection, Iterable
 
 from services.runtime.knowledge import sheet_markdown
 
@@ -232,6 +232,81 @@ def covers_topic(text: str, terms: Collection[str]) -> bool:
     return len(found) >= need
 
 
+#: Generic policy-KIND nouns (#2966 B07): "chính sách", "quy định" … name the kind of
+#: document, never its subject — every policy title starts with one, so two of them
+#: count as "on topic" for any question that also says "chính sách". Matched as a
+#: whole two-word phrase (a lone "chính" or "sách" stays a topic word).
+GENERIC_POLICY_NOUNS: tuple[str, ...] = (
+    "chính sách", "quy định", "quy chế", "chế độ", "hướng dẫn", "quy trình",
+)
+_GENERIC_POLICY_FOLDED = frozenset(
+    tuple(scope_mod.fold(p).split()) for p in GENERIC_POLICY_NOUNS)
+
+
+def mark_key(word: str) -> str:
+    """``word`` folded PLUS its Vietnamese marks as a sorted multiset — equal for two
+    spellings of ONE word (old/new tone placement "hoà"/"hòa", any casing) and
+    different for two words folding merges ("lương"/"lượng", "nghỉ"/"nghị")."""
+    lowered = unicodedata.normalize("NFC", word or "").lower().strip(TRIM)
+    decomposed = unicodedata.normalize("NFD", lowered)
+    marks = sorted(c for c in decomposed if unicodedata.combining(c))
+    return f"{scope_mod.fold(lowered)}|{''.join(marks)}{'đ' * lowered.count('đ')}"
+
+
+def specific_topic(question: str) -> tuple[tuple[str, str | None], ...]:
+    """The question's topic words that may decide whether a candidate is an OPTION:
+    ``(folded token, mark key or None)`` per word, in order (#2966 B07).
+
+    Stricter than :func:`topic_terms` in two ways, both only ever NARROWING:
+    a word typed WITH marks must be met with the same marks (:func:`mark_key`;
+    ``None`` = typed without marks, folded match — same policy as
+    :func:`shared_words`), and the :data:`GENERIC_POLICY_NOUNS` phrases are dropped.
+    """
+    raw = [w.strip(TRIM) for w in unicodedata.normalize("NFC", question or "")
+           .replace("›", " ").replace(".", " ").split()]
+    raw = [w for w in raw if w]
+    folded = [scope_mod.fold(w) for w in raw]
+    skip: set[int] = set()
+    for at in range(len(raw) - 1):
+        if (folded[at], folded[at + 1]) in _GENERIC_POLICY_FOLDED:
+            skip.update((at, at + 1))
+    out: list[tuple[str, str | None]] = []
+    for at, word in enumerate(raw):
+        token = folded[at]
+        if (at in skip or len(token) < MIN_TOKEN or token.isdigit()
+                or _is_stop_word(word)):
+            continue
+        item = (token, mark_key(word) if _marked(word) else None)
+        if item not in out:
+            out.append(item)
+    return tuple(out)
+
+
+def on_topic(text: str, question: str) -> bool:
+    """May ``text`` (a candidate's passages + title) be OFFERED as a choice for
+    ``question``? The :func:`covers_topic` bar (all of a short topic, else
+    :data:`TOPIC_MIN_RATIO`) over :func:`specific_topic` words. No specific word ⇒
+    ``False`` — an unverifiable candidate is never a button (fail toward "do not
+    ask back"; the turn then answers or refuses as before)."""
+    wanted = specific_topic(question)
+    if not wanted:
+        return False
+    plain = set(words(text))
+    keyed = {mark_key(w) for w in _raw_words(text) if w}
+    found = sum(1 for token, key in wanted if (key in keyed if key else token in plain))
+    need = (len(wanted) if len(wanted) <= TOPIC_SHORT_TERMS
+            else math.ceil(len(wanted) * TOPIC_MIN_RATIO))
+    return found >= need
+
+
+def offerable(cases: Iterable[Any], question: str) -> list[Any]:
+    """The cases (``kb_branch.Section``-shaped: ``document_title``, ``path``, ``text``)
+    that may become a BUTTON (#2966): :func:`on_topic` over title + path + passages.
+    The one last gate of every option producer; it only ever NARROWS."""
+    return [c for c in cases
+            if on_topic(f"{c.document_title}\n{c.path}\n{c.text}", question)]
+
+
 def is_row(heading: str) -> bool:
     """Is ``heading`` one ROW of an ingested spreadsheet (R-2)?
 
@@ -389,7 +464,9 @@ __all__ = [
     "LABEL_CHARS", "MIN_TOKEN", "SHEET_ROW_HEADING", "STRUCTURE", "STRUCTURE_LABEL",
     "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS", "TOPIC_SHORT_TERMS", "TOPIC_STOP",
     "TOPIC_STOP_WORDS",
-    "TRIM", "covers_topic", "distinguishing_label", "is_row", "passage_words", "shared_words",
+    "GENERIC_POLICY_NOUNS",
+    "TRIM", "covers_topic", "distinguishing_label", "is_row", "mark_key", "offerable", "on_topic",
+    "passage_words", "shared_words", "specific_topic",
     "tokens",
     "topic_phrase", "topic_terms", "words",
 ]

@@ -64,6 +64,7 @@ from . import kb_answer_router as router
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_stages as stages
 from . import kb_answer_store as store
+from . import kb_clarify as clarify
 from . import kb_evidence_admit as admit
 from . import kb_followup_topic as followup
 from . import kb_persona
@@ -323,6 +324,23 @@ def _turn_body(
 # ── public door ──────────────────────────────────────────────────────────────
 
 
+def _picked_option(
+    conn: Any, tenant_id: str, conversation_id: str, section_id: int | None,
+) -> dict[str, Any] | None:
+    """#2966 B02 — the ask-back option a section-pinned turn answers, as ``done`` /
+    transcript shape, or ``None``. Read from the conversation's OWN last ask-back
+    (never from client text), so the user row's bubble reads as the choice ("cho cấp
+    quản lý") while ``content`` keeps the question the cascade and rewrite read."""
+    if section_id is None:
+        return None
+    rows = store.list_messages(conn, tenant_id, conversation_id, limit=4, newest=True)
+    for row in reversed(rows):
+        if row.get("role") == "assistant":
+            return next((o.as_option() for o in clarify.options_from_rows(
+                row.get("clarify_options")) if o.section_id == int(section_id)), None)
+    return None
+
+
 def run_kb_turn(
     conn: Any,
     *,
@@ -387,8 +405,10 @@ def run_kb_turn(
         # does not inherit it either (ADR-0054 §2 "đổi được bất kỳ lúc nào").
         store.set_conversation_scope(conn, tenant_id, conversation_id, None)
         kept_scope_id = None
+    picked = _picked_option(conn, tenant_id, conversation_id, section_id)
     user_message_id = store.insert_message(
-        conn, tenant_id, conversation_id, role="user", content=turn.question)
+        conn, tenant_id, conversation_id, role="user", content=turn.question,
+        clarify_options=[picked] if picked else None)
     store.touch_conversation(conn, tenant_id, conversation_id, title=turn.question)
     conn.commit()  # transcript durable before any model call; no long-lived txn
 
