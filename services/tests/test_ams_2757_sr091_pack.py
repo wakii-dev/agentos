@@ -83,7 +83,21 @@ def test_overlay_holds_the_draft_back_and_includes_both_fragments():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
     assert set(ov["include_workflows"]) == {WF, REMIND}
-    assert _wf(WF)["version"] == "2.0.0" and _wf(REMIND)["version"] == "1.0.0"
+    assert _wf(WF)["version"] == "2.0.1" and _wf(REMIND)["version"] == "1.0.0"  # 2.0.1 = #2920
+
+
+def test_ticket_is_read_with_the_runner_pat_not_the_owner_secret():
+    # #2920: the jira-requester-read override = skill_owner_secret needs a per-step connection of the worker owner
+    # nobody has (E2E FADS-53341: tool_error auth). No override => the server default runner_pat (as SR-14.1 #2773).
+    pack = _pack()
+    strat = _wf(WF, pack)["definition"]["mcp_server_strategies"]
+    assert strat == {"iam-catalog": "item_actor_sso", "iam-user-access": "item_actor_sso"}
+    jira = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-requester-read")
+    assert jira["token_strategy"] == "runner_pat"
+    frag = _load(PACKS / "authoring/fragments/wf_ams_sr_09_1.json")["workflow"]
+    assert frag["definition"]["mcp_server_strategies"] == strat
+
+
 
 
 def test_no_remnant_of_the_1_1_7_draft():
