@@ -93,13 +93,14 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.7.0" and shipped["status"] == "published"
-    assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
+    assert shipped["version"] == "2.8.0" and shipped["status"] == "published"
+    assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
     assert got == [s["id"] for s in frag["definition"]["steps"]]
     assert got == ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00l_comment_history", "s00l_line_values",
-                   "s00r_required", "s00v_requester_version", "s00b_ticket_facts", "s01a_get_person_by_lcv",
+                   "s00r_required", "s00v_requester_version", "s00b_ticket_facts", "s00c_image_candidates",
+                   "s00d_jira_get_attachment", "s00e_image_ocr", "s00f_image_text", "s00g_image_gate", "s01a_get_person_by_lcv",
                    "s01b_customer_facts", "s02a_detect", "s02c_evidence", "s02d_ticket_text", "s02e_handoff"]
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]  # the finish adds nothing to the steps
 
@@ -136,7 +137,7 @@ def test_the_workflow_never_uses_jira_confluence_writes_or_asks_for_an_approval(
     wf, steps = _wf(), _steps()
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
     assert not [s for s in skills if s.startswith("mcp_jira_confluence_")]
-    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", SKILL}
+    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", "mcp_jira_files_jira_get_attachment", SKILL}  # #2952: + the reporter's image
     assert "jira-confluence" not in json.dumps(wf["definition"])
     assert not [s for s in steps.values() if s.get("type") in ("approval", "human_task") or "approver_role" in s]
     assert "approver_role" not in wf
@@ -160,7 +161,7 @@ def test_no_step_hands_off_to_w1_04_and_the_only_hand_off_is_the_w1_02_card():
     assert p["business_keys"] == ["assignee_team", "pl", "monitor", "reply_cause", "reply_result"]
     assert p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
-    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer']"
+    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer', 'image_mismatch']"
     assert [s["id"] for s in definition["steps"] if "reply_handoff" in s["id"] or "w104" in s["id"]] == []
 
 
@@ -197,7 +198,8 @@ def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):  #
 
 def test_the_customer_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the_owner():
     pack, definition = _pack(), _wf()["definition"]
-    assert definition["mcp_server_strategies"] == {"jira-requester-read": "skill_owner_secret", SERVER: "item_actor_sso"}
+    assert definition["mcp_server_strategies"] == {"jira-files": "skill_owner_secret", "jira-requester-read": "skill_owner_secret",
+                                                          SERVER: "item_actor_sso"}  # #2952: jira-files = the reporter's images
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
     assert (server["allow_tools"], server["token_strategy"], server["transport"], server["delegation_level"]) == ([TOOL], "user", "aegis", "L0")
     assert server["base_url"].endswith(f"/mcp/{SERVER}")
@@ -343,10 +345,10 @@ def test_the_evidence_table_has_only_codes_and_the_result_never_a_name_phone_or_
 
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
     rules = _steps()["s02a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["missing_info", "no_monitor", "read_failed", "no_customer", "mismatch", "matched"]
+    assert [r["id"] for r in rules] == ["missing_info", "no_monitor", "read_failed", "no_customer", "image_mismatch", "mismatch", "matched"]
     assert all(len(r["conditions"]) == 1 and r["conditions"][0]["column"] == "verdict" for r in rules)
-    assert {r["conditions"][0]["value"] for r in rules} == set(VERDICTS)
-    for verdict in VERDICTS:
+    assert {r["conditions"][0]["value"] for r in rules} == {*VERDICTS, "image_mismatch"}  # #2952
+    for verdict in (*VERDICTS, "image_mismatch"):
         decisions = _derive("s02a_detect", {"verdict": verdict})
         assert [d["check_id"] for d in decisions] == [verdict], verdict
 
@@ -513,7 +515,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.7.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.8.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 

@@ -171,6 +171,21 @@
       "server_key": "vac-person-search",
       "token_strategy": "user",
       "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "jira_get_attachment"
+      ],
+      "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira — tệp đính kèm",
+      "server_key": "jira-files",
+      "token_strategy": "runner_pat",
+      "transport": "aegis"
     }
   ],
   "pack_id": "ams-w5-customer-vaccination-data",
@@ -7738,9 +7753,10 @@
       "data_classes": [
         "customer_personal_data",
         "health_data",
-        "ticket"
+        "ticket",
+        "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LCV ghi trên ticket, bằng tài khoản của Monitor, để biết mã LCV và mã TCQG trên ticket có khớp hồ sơ khách hay không; chỉ lấy khoá người, mã LCV, mã TCQG và cờ khớp, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, không sửa dữ liệu khách.",
+      "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LCV ghi trên ticket, bằng tài khoản của Monitor, để biết mã LCV và mã TCQG trên ticket có khớp hồ sơ khách hay không; chỉ lấy khoá người, mã LCV, mã TCQG và cờ khớp, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, không sửa dữ liệu khách. Ảnh reporter đính kèm được đọc chữ (OCR tự host) chỉ để đối chiếu mã LC Vaccine / mã TCQG trên ảnh với mã trên ticket; ảnh không khớp thì không chuyển dự án mà hỏi lại reporter, không lưu nội dung ảnh.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -8165,6 +8181,7 @@
           }
         ],
         "mcp_server_strategies": {
+          "jira-files": "skill_owner_secret",
           "jira-requester-read": "skill_owner_secret",
           "vac-person-lookup": "item_actor_sso"
         },
@@ -8187,6 +8204,7 @@
             "step": "s02a_detect",
             "value_labels": {
               "check_id": {
+                "image_mismatch": "Hình ảnh không khớp mã khách trên ticket",
                 "matched": "Mã trên ticket khớp hồ sơ khách",
                 "mismatch": "Mã trên ticket không khớp hồ sơ khách",
                 "missing_info": "Ticket thiếu thông tin",
@@ -8195,6 +8213,16 @@
                 "read_failed": "Chưa đọc được dữ liệu"
               }
             }
+          },
+          {
+            "columns": [
+              "image_check"
+            ],
+            "columns_only": true,
+            "labels": {
+              "image_check": "Đối chiếu hình ảnh đính kèm"
+            },
+            "step": "s00g_image_gate"
           },
           {
             "columns": [
@@ -8628,6 +8656,296 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00c_image_candidates",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1.1",
+            "title": "Ảnh đính kèm đọc được do reporter gửi (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh; không tính ảnh AgentOS tự đính)",
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00b_ticket_facts"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "go_in": "${s00b_ticket_facts.rows_derived.0.ready}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "go",
+                  "expr": "col['go_in']"
+                },
+                {
+                  "as": "max_images",
+                  "expr": "50"
+                },
+                {
+                  "as": "max_image_bytes",
+                  "expr": "3000000"
+                },
+                {
+                  "as": "evidence_file_pattern",
+                  "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+                },
+                {
+                  "as": "images_all",
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len(col['images_all'])"
+                },
+                {
+                  "as": "images_over",
+                  "expr": "1 if col['image_count'] > col['max_images'] else 0"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "[i for i in col['images_all'] if regex_match(i['mime'] + ' ' + i['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and i['size'] <= col['max_image_bytes']] if col['images_over'] == 0 else []"
+                },
+                {
+                  "as": "readable_count",
+                  "expr": "len(col['image_items'])"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00d_jira_get_attachment",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1.2",
+            "title": "Tải từng ảnh của reporter (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh)",
+            "depends_on": [
+              "s00c_image_candidates"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "params": {
+              "attachment_id": "${image.id}"
+            },
+            "for_each": {
+              "over": "${s00c_image_candidates.rows_derived.0.image_items}",
+              "as": "image",
+              "max_items": 50,
+              "on_item_error": "continue"
+            }
+          },
+          {
+            "id": "s00e_image_ocr",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1.3",
+            "title": "Đọc chữ trong từng ảnh (OCR, tier vision tự host)",
+            "depends_on": [
+              "s00d_jira_get_attachment"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0 and shot and shot.base64 and not shot.truncated",
+            "inputs": {
+              "attachments": [
+                {
+                  "ref": "${shot.base64}",
+                  "mime": "${shot.mime_type}"
+                }
+              ]
+            },
+            "params": {
+              "max_files": 1
+            },
+            "for_each": {
+              "over": "${s00d_jira_get_attachment.items}",
+              "as": "shot",
+              "max_items": 50,
+              "on_item_error": "continue"
+            }
+          },
+          {
+            "id": "s00f_image_text",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1.4",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh không đọc được ghi lại, không chặn)",
+            "depends_on": [
+              "s00e_image_ocr"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "inputs": {
+              "rows": [
+                {
+                  "images": "${s00c_image_candidates.rows_derived.0.image_items}",
+                  "ocr": "${s00e_image_ocr.items?}",
+                  "fetch": "${s00d_jira_get_attachment.report?}",
+                  "ocr_report": "${s00e_image_ocr.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "image_texts",
+                  "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')} for i, o in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []))]"
+                },
+                {
+                  "as": "failed_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                },
+                {
+                  "as": "ocr_failed_idx",
+                  "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['failed_idx'] and not regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')]"
+                },
+                {
+                  "as": "fetch_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'không tải / đọc được ảnh (lỗi hệ thống, không phải lỗi ảnh của reporter)'} for k in col['failed_idx'] + col['ocr_failed_idx'] if k < len(col['images'] or [])]"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00g_image_gate",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1.5",
+            "title": "Cổng ảnh Bước 4: mã LC Vaccine / mã TCQG trên ảnh của reporter có khớp ít nhất một mã trên ticket không (ảnh không đọc được mã thì không chặn)",
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s00c_image_candidates",
+              "s00f_image_text"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1",
+            "inputs": {
+              "rows": [
+                {
+                  "go": "${s00c_image_candidates.rows_derived.0.go}",
+                  "readable": "${s00c_image_candidates.rows_derived.0.readable_count}",
+                  "over": "${s00c_image_candidates.rows_derived.0.images_over}",
+                  "image_texts": "${s00f_image_text.rows_derived.0.image_texts?}",
+                  "fetch_failed": "${s00f_image_text.rows_derived.0.fetch_failed?}",
+                  "lcv_list": "${s00b_ticket_facts.rows_derived.0.lcv_list}",
+                  "tcqg_list": "${s00b_ticket_facts.rows_derived.0.tcqg_list}",
+                  "lcv_pattern": "${s00b_ticket_facts.rows_derived.0.lcv_pattern}",
+                  "tcqg_pattern": "${s00b_ticket_facts.rows_derived.0.tcqg_pattern}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lcv_mask",
+                  "expr": "col['lcv_pattern'] if col['lcv_pattern'] else '(?!)'"
+                },
+                {
+                  "as": "tcqg_mask",
+                  "expr": "col['tcqg_pattern'] if col['tcqg_pattern'] else '(?!)'"
+                },
+                {
+                  "as": "any_mask",
+                  "expr": "'(?:' + col['lcv_mask'] + ')|(?:' + col['tcqg_mask'] + ')'"
+                },
+                {
+                  "as": "files",
+                  "expr": "[cell_text(t['file']) for t in (col['image_texts'] or [])]"
+                },
+                {
+                  "as": "texts",
+                  "expr": "[fold_text(cell_text(t['text'])) for t in (col['image_texts'] or [])]"
+                },
+                {
+                  "as": "compact",
+                  "expr": "[text_replace(x, ' ', '') for x in col['texts']]"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "[fold_text(cell_text(c)) for c in (col['lcv_list'] or []) + (col['tcqg_list'] or []) if cell_text(c)]"
+                },
+                {
+                  "as": "img_codes",
+                  "expr": "[regex_findall(x, col['any_mask']) for x in col['texts']]"
+                },
+                {
+                  "as": "ticket_digits",
+                  "expr": "[regex_extract(c, '(\\\\d+)', 1) for c in col['ticket_codes']]"
+                },
+                {
+                  "as": "lcv_digits",
+                  "expr": "[regex_extract(fold_text(cell_text(c)), '(\\\\d+)', 1) or '' for c in (col['lcv_list'] or [])]"
+                },
+                {
+                  "as": "rel_codes",
+                  "expr": "[[1 if (len(d) >= 5 and any([td != '' and (d in td or td in d) for td in col['ticket_digits']])) or (c[:1] == 'l' and len(d) >= 3 and any([ld != '' and len(ld) >= len(d) and ld[-len(d):] == d for ld in col['lcv_digits']])) else 0 for c in cs for d in [regex_extract(c, '(\\\\d+)', 1) or '']] for cs in col['img_codes']]"
+                },
+                {
+                  "as": "min_len",
+                  "expr": "min([len(d) for d in col['ticket_digits'] if d != ''] + [99])"
+                },
+                {
+                  "as": "cmp_codes",
+                  "expr": "[[1 if r == 0 and (len(d) >= col['min_len'] or (c[:1] == 'l' and len(col['lcv_digits']) > 0 and len(d) >= 3)) else 0 for c, r in zip(cs, rs) for d in [regex_extract(c, '(\\\\d+)', 1) or '']] for cs, rs in zip(col['img_codes'], col['rel_codes'])]"
+                },
+                {
+                  "as": "has_code",
+                  "expr": "[1 if 1 in m else 0 for m in col['cmp_codes']]"
+                },
+                {
+                  "as": "hit",
+                  "expr": "[1 if any([c in x or c in y for c in col['ticket_codes']]) or 1 in r else 0 for x, y, r in zip(col['texts'], col['compact'], col['rel_codes'])]"
+                },
+                {
+                  "as": "any_hit",
+                  "expr": "1 if 1 in col['hit'] else 0"
+                },
+                {
+                  "as": "mismatch_n",
+                  "expr": "len([1 for h, c in zip(col['hit'], col['has_code']) if h == 0 and c == 1])"
+                },
+                {
+                  "as": "image_state",
+                  "expr": "'skipped' if col['go'] != 1 or col['over'] == 1 else 'ok' if col['any_hit'] == 1 else 'mismatch' if col['mismatch_n'] > 0 else 'unread'"
+                },
+                {
+                  "as": "mis_codes",
+                  "expr": "[c for cs, ms, h in zip(col['img_codes'], col['cmp_codes'], col['hit']) if h == 0 for c, m in zip(cs, ms) if m == 1]"
+                },
+                {
+                  "as": "other_codes",
+                  "expr": "[upper_text(c) for i, c in enumerate(col['mis_codes']) if c not in col['mis_codes'][:i]][:3]"
+                },
+                {
+                  "as": "unread_files",
+                  "expr": "[f for f, c in zip(col['files'], col['has_code']) if c == 0]"
+                },
+                {
+                  "as": "failed_text",
+                  "expr": "join_text([cell_text(x['file']) + ': ' + cell_text(x['why']) for x in (col['fetch_failed'] or [])], '; ')"
+                },
+                {
+                  "as": "image_check",
+                  "expr": "map_value(col['image_state'], {'ok': 'Ảnh của reporter có mã khớp mã trên ticket', 'mismatch': 'Ảnh của reporter có mã ' + join_text(col['other_codes'], ', ') + ' nhưng không có mã nào của ticket: không chuyển dự án, hỏi lại reporter', 'unread': 'Chưa đọc được mã trên ảnh của reporter (' + (join_text(col['unread_files'], ', ') or 'không có ảnh đọc được') + ') nên chưa đối chiếu với mã trên ticket, đi tiếp như thường; AMS xem lại ảnh' + ((' [' + col['failed_text'] + ']') if col['failed_text'] else '')}, '')"
+                }
+              ]
+            }
+          },
+          {
             "depends_on": [
               "s00b_ticket_facts"
             ],
@@ -8654,7 +8972,8 @@
           {
             "depends_on": [
               "s00b_ticket_facts",
-              "s01a_get_person_by_lcv"
+              "s01a_get_person_by_lcv",
+              "s00g_image_gate"
             ],
             "id": "s01b_customer_facts",
             "inputs": {
@@ -8675,7 +8994,8 @@
                   "status": "${s01a_get_person_by_lcv.report.0.status?}",
                   "tcqg_list": "${s00b_ticket_facts.rows_derived.0.tcqg_list}",
                   "tcqg_pick": "${s00b_ticket_facts.rows_derived.0.tcqg_pick}",
-                  "tcqg_show": "${s00b_ticket_facts.rows_derived.0.tcqg_show}"
+                  "tcqg_show": "${s00b_ticket_facts.rows_derived.0.tcqg_show}",
+                  "img_state": "${s00g_image_gate.rows_derived.0.image_state?}"
                 }
               ]
             },
@@ -8712,7 +9032,7 @@
                 },
                 {
                   "as": "verdict",
-                  "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if len([c for c in col['checks'] if c[1] and c[2] == '']) > 0 else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
+                  "expr": "col['pre_stop'] or ('image_mismatch' if cell_text(map_value('img_state', col, '')) == 'mismatch' else 'read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if len([c for c in col['checks'] if c[1] and c[2] == '']) > 0 else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
                 },
                 {
                   "as": "overall",
@@ -8793,6 +9113,18 @@
                   "id": "no_customer",
                   "reason": "Hệ thống tiêm chủng không có khách theo mã LCV trên ticket.",
                   "severity": "info"
+                },
+                {
+                  "id": "image_mismatch",
+                  "reason": "Hình ảnh reporter đính kèm có mã khách hàng nhưng không có mã nào của ticket.",
+                  "severity": "info",
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "image_mismatch"
+                    }
+                  ]
                 },
                 {
                   "conditions": [
@@ -8930,7 +9262,7 @@
                 },
                 {
                   "as": "reply_only",
-                  "expr": "True if col['verdict'] in ['mismatch', 'no_customer'] else False"
+                  "expr": "True if col['verdict'] in ['mismatch', 'no_customer', 'image_mismatch'] else False"
                 },
                 {
                   "as": "pl",
@@ -8958,19 +9290,19 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.', 'image_mismatch': 'Hình ảnh đính kèm không khớp với mã khách trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.', 'image_mismatch': 'Hình ảnh đính kèm không khớp với mã khách trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại giúp.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại giúp.', 'image_mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.'}, '')"
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại ' + col['kind_text'] + ' trên ticket đang không khớp với thông tin check được trên hệ thống' + (' (ảnh kết quả tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'no_customer': col['reply_greeting'] + ' nhờ anh/chị check lại mã khách trên ticket: hệ thống không tìm thấy khách hàng có mã này' + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại ' + col['kind_text'] + ' trên ticket đang không khớp với thông tin check được trên hệ thống' + (' (ảnh kết quả tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'no_customer': col['reply_greeting'] + ' nhờ anh/chị check lại mã khách trên ticket: hệ thống không tìm thấy khách hàng có mã này' + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'image_mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại hình ảnh đính kèm đang không khớp với mã khách trên ticket. Anh/chị vui lòng cập nhật lại mô tả / hình ảnh đính kèm cho chính xác ạ.'}, '')"
                 },
                 {
                   "as": "team_comment",
@@ -9048,7 +9380,7 @@
               "s00v_requester_version",
               "s00a_jira_get_issue"
             ],
-            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer']",
+            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer', 'image_mismatch']",
             "id": "s02e_handoff",
             "params": {
               "allowed_targets": [
@@ -9128,7 +9460,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
       "data_classes": [
