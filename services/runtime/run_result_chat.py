@@ -115,12 +115,12 @@ GENERIC_TABLE_TITLE = "Kết quả"
 
 #: A step position the team's process sheet uses: «(Bước 4.1 + 4.3 + 4.6)», «(Bước 5 / Bước 8)»,
 #: «(Bước 2.1)» anywhere in the title, and a leading «Bước 4.1: ». Not a word for the person.
-_STEP_PAREN = re.compile(r"\s*[(（][^()（）]*\bBước\s*\d[^()（）]*[)）]", re.IGNORECASE)
-_STEP_LEAD = re.compile(r"^\s*Bước\s*\d[0-9.\s+/→-]*[:.]\s*", re.IGNORECASE)
+_STEP_PAREN = re.compile(r"\s*[(（][^()（）]*\bBước\s*\d[^()（）]*[)）]")
+_STEP_LEAD = re.compile(r"^\s*Bước\s*\d[0-9.\s+/→-]*[:.]\s*")
 #: «của Bước 4» / «Bước 5» inside a sentence.
-_STEP_BARE = re.compile(r"\s+(?:của\s+)?Bước\s*\d+(?:\.\d+)*", re.IGNORECASE)
-#: A bare «(3.1)» / «(4.4)» left behind: a rule number of the sheet.
-_NUM_PAREN = re.compile(r"\s*\(\s*\d+(?:\.\d+)*\s*\)")
+_STEP_BARE = re.compile(r"\s+(?:của\s+)?Bước\s*\d+(?:\.\d+)*")
+#: A rule number of the sheet left behind, «(3.1)» / «(4.4)» (with a dot: «(2024)» stays).
+_NUM_PAREN = re.compile(r"\s*\(\s*\d+\.\d+(?:\.\d+)*\s*\)")
 
 
 def _chat_title(title: str) -> str:

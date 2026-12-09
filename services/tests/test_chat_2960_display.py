@@ -32,6 +32,10 @@ from services.tests.test_chat_run_chain import USER, _Conn, _run, _Store
 
 # ── 1. «Đã dừng giữa chừng» ───────────────────────────────────────────────────
 
+MAP_SKIPPED = {"count": 1, "items": [None], "failed": 0, "report": [{"index": 0,
+               "status": "skipped"}], "skipped": 1, "degraded": 0, "succeeded": 0}
+
+
 def _w1_02_run():
     """The shape of run_9dbfe095c5d14f89 from the shipped W1-02: every step that ran has a
     row, a step skipped by its guard has a ``skipped`` record in the outputs, and the
@@ -45,16 +49,17 @@ def _w1_02_run():
         if sid in vars_ and isinstance(vars_[sid], dict):
             result = vars_[sid]
         elif guard and _guard(guard, vars_) is not True:
-            result = {"skipped": True, "guard": guard}
+            # an approval is skipped by its guard; a map step reports «skipped: 1» (real run)
+            result = ({"skipped": True, "guard": guard} if sid.startswith("s05") else MAP_SKIPPED)
         else:
             result = {}
         vars_[sid] = outputs[sid] = result
         if sid == "s08k_reply_handoff":
             outputs[sid] = vars_[sid] = {"handoff": True, "run_id": "run_child", "reused": False}
-        elif result.get("skipped") is not True:
-            rows.append({"step_id": sid, "status": "succeeded", "outputs_json": result})
-        elif "approval" in sid or sid.startswith("s05"):
+        elif result.get("skipped") is True:
             rows.append({"step_id": sid, "status": "skipped", "outputs_json": result})
+        else:
+            rows.append({"step_id": sid, "status": "succeeded", "outputs_json": result})
     causes = degrade_causes(definition["steps"], outputs, vars_=vars_)
     run = {"status": "degraded", "error": join_reasons(causes), "inputs_json": {
         k: v for k, v in vars_.items() if k in ("issue_key", "monitor", "pl", "confirmed",
@@ -121,10 +126,10 @@ def test_the_transcript_card_of_that_run_says_business_stop(monkeypatch):
     class Store(_Store):
         def list_steps(self, run_id):
             return rows
-    monkeypatch.setattr(chat_run_followup, "recheck_of_run",
-                        lambda store, r: recheck_offered(definition, r, rows))
+    monkeypatch.setattr(runtime_load, "definition_for_activity",
+                        lambda store, wf, run_id="": (definition, "pinned"))
     stored = chat_cards.run_status(run_id="run_x", workflow_id="wf", phase="running")
-    live = viewer._live_status(stored, Store({**run, "run_id": "run_x"}))
+    live = viewer._live_status(stored, Store({**run, "run_id": "run_x", "workflow_id": "wf"}))
     assert live["status_text"] == chat_cards.DEGRADED_HANDOFF_TEXT
 
 
@@ -164,12 +169,15 @@ def test_no_shipped_result_title_shows_a_step_number_in_chat():
                                  "wf_ams_sr_13_1", "wf_ams_inc_26_1", "wf_ams_sr_01_1",
                                  "wf_ams_sr_01_2", "wf_ams_sr_09_1", "wf_ams_inc_18_1",
                                  "wf_ams_inc_12_1", "wf_ams_inc_08_1"])
-def test_two_tables_of_one_use_case_keep_different_names(wid):
-    titles = _result_titles().get(wid, [])
-    tables = [{"title": t} for t in titles]
-    run_result_chat._unique_titles(tables)
-    shown = [t["title"] for t in tables]
-    assert titles and len(set(shown)) == len(shown), shown
+def test_two_tables_of_one_use_case_keep_different_names(wid, monkeypatch):
+    """Cutting the step number must not make two titles of a card equal (checked BEFORE the
+    «(2)» suffix of ``_unique_titles``, which would hide it)."""
+    after = _result_titles().get(wid, [])
+    never = re.compile(r"(?!x)x")
+    for name in ("_STEP_PAREN", "_STEP_LEAD", "_STEP_BARE", "_NUM_PAREN"):
+        monkeypatch.setattr(run_result_chat, name, never)
+    before = _result_titles().get(wid, [])
+    assert after and len(set(after)) >= len(set(before)), (before, after)
 
 
 @pytest.mark.parametrize(("title", "shown"), [
@@ -181,6 +189,7 @@ def test_two_tables_of_one_use_case_keep_different_names(wid):
      "Kiểm tra mục bắt buộc trên ticket: mã LC (LP…)"),
     ("Bước 4.1: SĐT khách hàng có trên ticket chưa", "SĐT khách hàng có trên ticket chưa"),
     ("(Bước 5)", run_result_chat.GENERIC_TABLE_TITLE),
+    ("Danh sách theo bước của đơn (2024)", "Danh sách theo bước của đơn (2024)"),  # no sheet number
 ])
 def test_a_step_number_is_cut_from_a_table_title(title, shown):
     assert run_result_chat._chat_title(title) == shown
