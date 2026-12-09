@@ -25,7 +25,8 @@
     "#2783 (spec ams-inc-12-pim-type-check): wf_ams_inc_12_1 2.1.8→2.2.0, wf_ams_inc_12_2 1.3.5→1.4.0 — kiểm loại GD thật trên PIM sau định tuyến; mọi GD khớp thuộc họ workflow anh em ⇒ workflow_handoff 1 lần (input rerouted_from chống vòng lặp, item_key '<issue>:reroute'); 12_1 thêm s04a2 portal-read khi không có đơn trên PIS; câu chuyển hướng trong ticket_note của lượt anh em.",
     "#2783 và E2E 08/12 (FADS-53254/53255): wf_ams_inc_12_1 2.2.0→2.2.1, wf_ams_inc_12_2 1.4.0→1.4.1 — lượt chuyển hướng không còn gửi thẻ dự phòng «Chưa kiểm được» lên WF-W1-02. Lỗi: hợp đồng on_no_handback của W1-01 s07c (targets [w1_02, w1_04]) bắn tail vì bước chuyển anh em đích là wf_ams_inc_12_x (không nằm trong targets) ⇒ thẻ <issue>:conclusion chiếm khoá single_card, thẻ kết luận s06g của lượt anh em bị dedup. Sửa: s06g.degrade_when_skipped mất nhánh «or target_code != ''» khỏi unless và thêm case {when target_code != '', review inc12_rerouted} — lượt gốc dừng degraded + mở hàng «Cần xử lý» (đường dự phòng hợp lý: AMS xác nhận chuyển hướng), tail reviewed_stop ⇒ 0 thẻ W1-02 của lượt gốc. Handoff thất bại (s06h/s04e lỗi) ⇒ run failed ⇒ tail vẫn bắn thẻ dự phòng. Nhánh không chuyển hướng giữ nguyên (ict5-nopl / lookup_error / cần tin vẫn degrade không review ⇒ tail như cũ).",
     "#2302 AD-71 (owner duyệt 08/12, spec ams-inc-12-1-ncc-log SHA e2cda87c; aegis !363): wf_ams_inc_12_1 2.3.0 — bật lại bước tra log gọi NCC: s04c_search_pis_partner_call_logs (ict-log-read searchPisPartnerCallLogs, for_each ≤5, actor_from = Monitor, on_item_error continue — lỗi/không log ⇒ bỏ qua, không đổi kết luận) + s04d_log_rows (bảng log + log_note/log_summary cho comment + ảnh bằng chứng); cửa sổ ~24 giờ quanh lastModificationTime từng mã (dự phòng from_arg/to_arg mốc as_of), mã giao dịch che «…7 số cuối»; server ict-log-read (skill_owner_secret, credential log-center-ict) đã cấp UC-AO-001 trên aegis CI.",
-    "#2903 (spec ams-inc-12-ams-feedback, chủ duyệt 2026-12-09, phản hồi AMS): wf_ams_inc_12_1 2.5.0 / wf_ams_inc_12_2 1.5.0 — bỏ ảnh bảng kiểm (s06d_evidence, evidence_files); comment hỏi bổ sung (need_code / need_info) gọn: một câu mở đầu + gạch đầu dòng; ams_w3_conclusions 1.4.0 thêm cột epic (INC-12.x ict5 và ams_choose = FADS-20845), s06g truyền epic; câu «Đã kiểm» của 12_1 chỉ nêu «log gọi nhà cung cấp» khi log_checked = 1 và log_unread = 0 (log là đọc phụ, lỗi log không lộ lên ticket)."
+    "#2903 (spec ams-inc-12-ams-feedback, chủ duyệt 2026-12-09, phản hồi AMS): wf_ams_inc_12_1 2.5.0 / wf_ams_inc_12_2 1.5.0 — bỏ ảnh bảng kiểm (s06d_evidence, evidence_files); comment hỏi bổ sung (need_code / need_info) gọn: một câu mở đầu + gạch đầu dòng; ams_w3_conclusions 1.4.0 thêm cột epic (INC-12.x ict5 và ams_choose = FADS-20845), s06g truyền epic; câu «Đã kiểm» của 12_1 chỉ nêu «log gọi nhà cung cấp» khi log_checked = 1 và log_unread = 0 (log là đọc phụ, lỗi log không lộ lên ticket).",
+    "#2929 (spec ams-inc-12-2-one-image, chủ dự án duyệt 2026-12-09 «Sửa luôn 12.2/12.4»): wf_ams_inc_12_2 1.6.0 — ticket INC-12.2 / 12.4 thật chỉ có một ảnh chụp app mRSA; chỉ INC-12.01 (wf_ams_inc_12_1) có bước check với đối tác. s04c_facts: images_ok chỉ cần ảnh pending đọc được, đúng mã (bỏ part_ok / waived, bỏ mục hỏi «ảnh check với đối tác … hoặc xác nhận KTHO»); câu need_code, dòng «Đã kiểm», lý do rule need_info và mô tả quy trình bỏ chữ đối tác / KTHO. 12_1, bảng không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6357,16 +6358,8 @@
                   "expr": "[i for i in col['imgs'] if i['kind'] == 'pending_status' and i['code_ok']]"
                 },
                 {
-                  "as": "part_ok",
-                  "expr": "[i for i in col['imgs'] if i['kind'] in ['partner_check', 'ktho_confirm'] and i['is_partner'] == 'yes' and cell_text(i['result']) != '']"
-                },
-                {
-                  "as": "waived",
-                  "expr": "1 if cell_text(col['waiver_quote']) != '' else 0"
-                },
-                {
                   "as": "images_ok",
-                  "expr": "1 if col['ticket_read'] == 1 and col['images_over'] == 0 and len(col['pend_ok']) >= 1 and (col['is124'] == 1 or len(col['part_ok']) >= 1 or col['waived'] == 1) else 0"
+                  "expr": "1 if col['ticket_read'] == 1 and col['images_over'] == 0 and len(col['pend_ok']) >= 1 else 0"
                 },
                 {
                   "as": "img_claims",
@@ -6390,7 +6383,7 @@
                 },
                 {
                   "as": "asks",
-                  "expr": "(['thiếu ảnh trạng thái giao dịch đang pending (màn mRSA / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 and col['is124'] == 0 else []) + (['thiếu ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 and col['is124'] == 1 else []) + (['thiếu ảnh check với đối tác (bên xử lý là đối tác + kết quả phản hồi) hoặc xác nhận KTHO đã trừ tiền'] if len(col['part_ok']) == 0 and col['waived'] == 0 and col['is124'] == 0 else []) + [cell_text(u['why']) for u in (col['unusable'] or [])]"
+                  "expr": "(['thiếu ảnh trạng thái giao dịch đang pending (màn mRSA / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 and col['is124'] == 0 else []) + (['thiếu ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 and col['is124'] == 1 else []) + [cell_text(u['why']) for u in (col['unusable'] or [])]"
                 },
                 {
                   "as": "updated_text",
@@ -6402,7 +6395,7 @@
                 },
                 {
                   "as": "image_check",
-                  "expr": "('đạt: ' + cell_text(len(col['pend_ok'])) + ' ảnh pending, ' + ('nhánh online chỉ cần ảnh pending' if col['is124'] == 1 else cell_text(len(col['part_ok'])) + ' ảnh đối tác / KTHO' if len(col['part_ok']) > 0 else 'miễn ảnh đối tác theo câu trên ticket')) if col['images_ok'] == 1 else 'chưa kiểm được (tải / đọc ảnh lỗi)' if col['image_failed'] == 1 else ('chưa đạt: ' + join_text(col['asks'], '; '))"
+                  "expr": "('đạt: ' + cell_text(len(col['pend_ok'])) + ' ảnh pending') if col['images_ok'] == 1 else 'chưa kiểm được (tải / đọc ảnh lỗi)' if col['image_failed'] == 1 else ('chưa đạt: ' + join_text(col['asks'], '; '))"
                 },
                 {
                   "as": "detail",
@@ -6525,7 +6518,7 @@
                     }
                   ],
                   "id": "need_info",
-                  "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh requester chưa đạt (cửa hàng: pending + đối tác / KTHO; online shop 30298: ảnh pending); chuyển WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh pending của requester chưa đạt (thiếu, sai mã hoặc không đọc được); chuyển WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -6684,7 +6677,7 @@
                 },
                 {
                   "as": "img_line",
-                  "expr": "'' if col['cid'] in ['need_code', 'not_matched'] else ('- Ảnh trạng thái pending requester gửi: ' if col['is124'] == 1 else '- Ảnh requester gửi (trạng thái pending, check với đối tác hoặc xác nhận KTHO): ') + ('đạt.' if cell_text(map_value('images_ok', col, '')) == '1' else 'chưa kiểm được (tải / đọc ảnh lỗi).' if cell_text(map_value('image_failed', col, '')) == '1' else 'chưa đạt.')"
+                  "expr": "'' if col['cid'] in ['need_code', 'not_matched'] else '- Ảnh trạng thái pending requester gửi: ' + ('đạt.' if cell_text(map_value('images_ok', col, '')) == '1' else 'chưa kiểm được (tải / đọc ảnh lỗi).' if cell_text(map_value('image_failed', col, '')) == '1' else 'chưa đạt.')"
                 },
                 {
                   "as": "typed_line",
@@ -6732,7 +6725,7 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao dịch đang pending.') if col['cid'] == 'need_code' and col['ticket_branch'] == 'INC-12.4' else ('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT, ảnh trạng thái giao dịch đang pending và ảnh check với đối tác (hoặc xác nhận KTHO).') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(a), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for a in (col['asks'] or [])[:10]], '\\n'))[:9500] if col['cid'] == 'need_info' else ('Thông tin trạng thái trên được ghi nhận từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '); giao dịch đã ở trạng thái kết thúc nên không thuộc diện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ''"
+                  "expr": "('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao dịch đang pending.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(a), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for a in (col['asks'] or [])[:10]], '\\n'))[:9500] if col['cid'] == 'need_info' else ('Thông tin trạng thái trên được ghi nhận từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '); giao dịch đã ở trạng thái kết thúc nên không thuộc diện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ''"
                 },
                 {
                   "as": "reply_action",
@@ -6877,7 +6870,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_12_2"
       },
-      "description": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối: giao dịch thu hộ (Payoo, nộp tiền ngân hàng, …) đã thu tiền nhưng PIM vẫn Đang xử lý / Pending. Đầu vào: mã giao dịch FRT; ảnh trạng thái pending; ảnh check đối tác hoặc xác nhận KTHO. Kết quả: PL ICT5 khi PIM Đang xử lý, còn lại AMS chọn hoặc phản hồi requester.",
+      "description": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối: giao dịch thu hộ (Payoo, nộp tiền ngân hàng, …) đã thu tiền nhưng PIM vẫn Đang xử lý / Pending. Đầu vào: mã giao dịch FRT; ảnh trạng thái pending (một ảnh mRSA / PIM đọc được). Kết quả: PL ICT5 khi PIM Đang xử lý, còn lại AMS chọn hoặc phản hồi requester.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "id": "wf_ams_inc_12_2",
@@ -6907,7 +6900,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.6.0"
     },
     {
       "data_classes": [
