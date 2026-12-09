@@ -362,10 +362,18 @@ GET / POST / PUT only; never removes.
 
 There is no embed IdP any more (#2772). `frt-identity-embed` existed because FRT Identity's
 userinfo had no `tenantid`, so the portal IdPs' FORCE `chain-*` mappers stripped the tenant group
-on every exchange. Userinfo returns `tenantid` since 2026-12-07 and the group stays (measured on
+on every exchange. Userinfo returns it since 2026-12-07 and the group stays (measured on
 CI). The script leaves an existing `frt-identity-embed` alone; delete it by hand once no tenant of
 `AGENTOS_EMBED_SSO_TENANTS` points at it. Keycloak 24 does not store the external token on an
 exchange by itself: the server needs the `store-exchanged-token` provider (aegis#505).
+
+**The group mappers follow the userinfo spelling.** The `chain-*` mappers of the portal IdPs
+(`oidc-advanced-group-idp-mapper`, syncMode FORCE) match the claim name exactly, case included.
+A token exchange reads userinfo only; a browser login reads the ID token, then userinfo. On
+2026-12-09 FRT Identity renamed the userinfo field `tenantid` to `tenantId` (the token's claim
+stayed `tenantid`): the mappers removed the tenant group on every SSO login and every exchange
+(`/embed/session` 503) until their key was changed to `tenantId` (#2906). If the field is renamed
+again, change the key of the four mappers again; one mapper cannot accept both spellings.
 
 - Needs the Keycloak server features `token-exchange` + `admin-fine-grained-authz` (preview,
   off by default — DevOps). Read from `/admin/serverinfo`: disabled ⇒ `--apply` refuses

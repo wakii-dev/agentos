@@ -71,7 +71,7 @@ env:
   # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). Each tenant exchanges
   # through its own portal IdP (frt-identity-lc, frt-identity — #2772): the session reuses the
   # link a portal login made, and that IdP's group mapper keeps the tenant group now that FRT
-  # Identity's userinfo returns tenantid. The API still makes sure the session carries exactly
+  # Identity's userinfo returns the tenant id (as `tenantId` since 2026-12-09). The API still makes sure the session carries exactly
   # the tenant group of the verified tenantid. Exchange client + IdP permissions:
   # infra/keycloak/provision-embed-client.py --env dev-eks; its secret
   # (AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET) comes from the chart Secret, never from here.

@@ -38,8 +38,8 @@ Bốn thứ phải khớp nhau, thiếu một là hỏng:
 
 - Keycloak PROD đúng phiên bản **24.0.5**. Phiên bản khác: build và chạy lại bộ kiểm của provider trước (mục 9).
 - Keycloak PROD bật hai tính năng `token-exchange` và `admin-fine-grained-authz`.
-- Realm PROD đã có hai IdP portal, bật Store Tokens, có mapper nhóm theo `tenantid`.
-- Userinfo của FRT Identity PROD trả `tenantid`. Đây là điều kiện để không cần IdP riêng cho luồng nhúng.
+- Realm PROD đã có hai IdP portal, bật Store Tokens, có mapper nhóm `chain-*` khớp theo trường tenant của userinfo.
+- Userinfo của FRT Identity PROD trả trường tenant, và **khoá của mapper nhóm viết đúng y tên trường đó, kể cả hoa thường**. Trên beta, userinfo trả `tenantId` từ 2026-12-09 (trước đó `tenantid`); claim trong token vẫn là `tenantid`. Đây là điều kiện để không cần IdP riêng cho luồng nhúng.
 
 Kiểm userinfo (dùng token của chính mình, không dán token vào ticket hay chat):
 
@@ -47,7 +47,15 @@ Kiểm userinfo (dùng token của chính mình, không dán token vào ticket h
 curl -s -H "Authorization: Bearer $TOKEN" https://<identity-prod>/connect/userinfo | jq 'keys'
 ```
 
-Đạt khi danh sách có `tenantid`. Không có: dừng, báo đội FRT Identity. Không được lên PROD bằng cách bỏ mapper nhóm của IdP portal.
+Đạt khi danh sách có trường tenant (`tenantId` hoặc `tenantid`) **và** tên đó trùng với khoá của bốn mapper nhóm trên hai IdP portal:
+
+```bash
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" \
+  https://<keycloak-prod>/admin/realms/<realm-prod>/identity-provider/instances/<idp>/mappers \
+  | jq -r '.[] | select(.identityProviderMapper=="oidc-advanced-group-idp-mapper") | [.name, .config.claims] | @tsv'
+```
+
+Không có trường tenant: dừng, báo đội FRT Identity. Tên lệch nhau: đổi khoá của mapper cho khớp userinfo (việc này ảnh hưởng cả đăng nhập SSO của portal, làm cùng người vận hành realm). Không được lên PROD bằng cách bỏ mapper nhóm của IdP portal.
 
 ## 4. Bước 1: cài provider lên Keycloak PROD (IT)
 
@@ -146,7 +154,7 @@ Kết quả trên CI ngày 2026-12-07, tenant Long Châu, client `rsa-web-lc`: p
 |---|---|---|
 | `/api/embed/session` 403 `client_not_allowed` | `client_id` của token không có trong `AGENTOS_EMBED_SSO_CLIENT_IDS` | Thêm client (D-1) |
 | `/api/embed/session` 403 `account_conflict` | Keycloak có sẵn tài khoản trùng tên nhưng chưa liên kết với IdP dùng để đổi token, và token không có email để tự nối. Cũng có thể do client nhúng thiếu quyền đổi token trên IdP đó (chưa đo). | Đổi token qua IdP portal (đã là mặc định); người chưa từng vào portal thì cần email khớp; chạy lại `--plan` của bước 2 |
-| `/api/embed/session` 503 sau khi đổi token | Mapper nhóm của IdP gỡ nhóm tenant vì userinfo không có `tenantid` | Mục 3: userinfo phải trả `tenantid` |
+| `/api/embed/session` 503 sau khi đổi token; log API có `token still not on exactly tenant group`; người dùng mất nhóm `/chains/<tenant>` sau mỗi lần thử, kể cả sau khi đăng nhập SSO vào portal | Mapper nhóm của IdP gỡ nhóm tenant vì userinfo không có trường tenant, hoặc tên trường lệch với khoá của mapper (CI 2026-12-09: userinfo đổi `tenantid` thành `tenantId`) | Mục 3: so tên trường của userinfo với khoá của bốn mapper nhóm rồi sửa cho khớp; gán lại nhóm tenant cho người đã mất, hoặc để lần đăng nhập SSO kế tiếp tự gán |
 | Tool AgentOS từ chối `sso_required` | Token phiên không có `identity_provider` | Mapper `identity-provider` của client nhúng đọc ghi chú `EXTERNAL_IDENTITY_PROVIDER` (provisioner đã đặt) |
 | aegis 403 `token exchange failed`; broker 404 | Keycloak không lưu token công ty trên đường đổi token | Bước 1 |
 | Tool trả 403 `token not issued for this API` | Client của token không có trong `lcSso.clientId` của aegis | Bước 4 |
