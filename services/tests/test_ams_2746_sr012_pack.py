@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.6" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.7" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -201,9 +201,11 @@ def test_the_w1_gate_rows_are_the_image_and_one_two_branch_customer_code_row():
     text = json.dumps(_steps()["s00b_ticket_facts"], ensure_ascii=False)
     assert "s00r_required.rows_derived.0.rules" in text and "lp\\\\d" not in text  # the pattern is read from the gate row, not copied
 def _facts(ticket: str, *, typed: str = "", present=(1, 1, 1), complete: int = 1, monitor: str = MONITOR, error: str = "",
-           attachments=IMG, attachment_typed: str = "", summary: str = "", description: str = "") -> dict:
+           attachments=IMG, attachment_typed: str = "", summary: str = "", description: str = "",
+           comments=(), excluded_indexes: str = "") -> dict:
     rules = _rules()
-    row = {"attachment_typed": attachment_typed, "attachments": attachments, "cc_typed": typed, "description": description,
+    row = {"attachment_typed": attachment_typed, "attachments": attachments, "cc_typed": typed,
+           "comments": list(comments), "description": description, "excluded_indexes": excluded_indexes,
            "gate_complete": complete, "gate_missing": "" if complete else "ảnh đính kèm", "key": ticket.lower(),
            "monitor_email_raw": monitor, "present": list(present), "rules": rules, "summary": summary,
            "ticket_error": error, "ticket_raw": ticket}
@@ -620,3 +622,62 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
     assert out["reply_text"] == "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ [~baobtg] kiểm tra lại"
     assert _s02d("title_desc_mismatch", reporter_name="")["reply_text"] == (
         "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ anh/chị kiểm tra lại")
+
+
+def test_header_and_latest_human_comment_priority_matches_sr_22_1():
+    # 1) Matched Title & Description LP beats stale LP in older human comment (and stale typed code from W1-01)
+    s_ok = f"[58032] Inactive KH {LP}"
+    d_ok = f"||*Mô tả*|{LP} - {NAME} nhờ vô hiệu hóa|"
+    old_cmts = [{"body": f"Trước đó ghi nhầm {LP_INACTIVE}"}]
+    for typed_code in ("", LP_INACTIVE):
+        got = _facts(f"{s_ok}\n{d_ok}\n{old_cmts[0]['body']}", typed=typed_code,
+                     summary=s_ok, description=d_ok, comments=old_cmts)
+        assert (got["header_lp"], got["cc"], got["cc_ok"], got["pre_stop"], got["ready"]) == (LP.lower(), LP, 1, "", 1), typed_code
+
+    # 2) Single-sided Description LP beats stale LP in older comment
+    s_none = "[58032] Inactive KH"
+    got_single = _facts(f"{s_none}\n{d_ok}\n{old_cmts[0]['body']}", summary=s_none, description=d_ok, comments=old_cmts)
+    assert (got_single["header_lp"], got_single["cc"], got_single["cc_ok"], got_single["pre_stop"], got_single["ready"]) == (
+        LP.lower(), LP, 1, "", 1)
+
+    # 3) Neither Title nor Description has LP => latest human comment LP wins (skipping excluded bot comment)
+    d_none = "||*Mô tả*|Nhờ vô hiệu hóa profile khách hàng|"
+    cmts = [
+        {"body": f"Dear baobtg, kiểm tra {LP_INACTIVE} không tìm thấy"},  # index 0: excluded bot comment
+        {"body": f"Nhờ kiểm tra mã {LP_INACTIVE}"},                       # index 1: older human comment
+        {"body": f"Sửa lại mã đúng là {LP}"},                             # index 2: latest human comment
+    ]
+    got_cmt = _facts(f"{s_none}\n{d_none}\n{LP_INACTIVE}\n{LP}",
+                     summary=s_none, description=d_none, comments=cmts, excluded_indexes="0")
+    assert (got_cmt["header_lp"], got_cmt["latest_comment_lp"], got_cmt["cc"], got_cmt["pre_stop"], got_cmt["ready"]) == (
+        "", LP.lower(), LP, "", 1)
+
+    # 4) Phone-only tickets: matched/single-sided header phone beats stale comment phone (and stale comment LP)
+    s_ph = "[58032] Inactive KH 0100000202"
+    d_ph = "||*Mô tả*|0100000202 nhờ vô hiệu hóa|"
+    ph_cmts = [{"body": f"Bình luận cũ 0100000211 và {LP_INACTIVE}"}]
+    got_hph = _facts(f"{s_ph}\n{d_ph}\n0100000211\n{LP_INACTIVE}",
+                     summary=s_ph, description=d_ph, comments=ph_cmts)
+    assert (got_hph["header_phone"], got_hph["phone"], got_hph["cc"], got_hph["need_phone_lookup"], got_hph["pre_stop"]) == (
+        "0100000202", "0100000202", "", 1, "")
+
+    # Latest human comment phone wins when neither Title nor Description has LP/phone
+    ph_only_cmts = [
+        {"body": "SĐT cũ 0100000211"},
+        {"body": "SĐT đúng 0100000202"},
+    ]
+    got_cph = _facts(f"{s_none}\n{d_none}\n0100000211\n0100000202",
+                     summary=s_none, description=d_none, comments=ph_only_cmts)
+    assert (got_cph["latest_comment_phone"], got_cph["phone"], got_cph["need_phone_lookup"], got_cph["pre_stop"]) == (
+        "0100000202", "0100000202", 1, "")
+
+    # 5) Two LPs in same Description or same latest comment still yield need_lp; Title != Desc still yields title_desc_mismatch
+    d_two = f"||*Mô tả*|{LP} và {LP_INACTIVE} nhờ vô hiệu hóa|"
+    got_two_desc = _facts(f"{s_none}\n{d_two}", summary=s_none, description=d_two)
+    assert (got_two_desc["pre_stop"], got_two_desc["ready"]) == ("need_lp", 0)
+
+    two_in_latest = [{"body": f"Cũ {LP}"}, {"body": f"Mới {LP} và {LP_INACTIVE}"}]
+    got_two_cmt = _facts(f"{s_none}\n{d_none}\n{LP}\n{LP_INACTIVE}",
+                         summary=s_none, description=d_none, comments=two_in_latest)
+    assert (got_two_cmt["pre_stop"], got_two_cmt["ready"]) == ("need_lp", 0)
+
