@@ -88,7 +88,7 @@ def test_the_fragment_is_included_and_is_what_the_pack_ships():
     pack = _pack()
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"] and f"workflow:{WF}" in pack["intent_labels"]
     assert _fragment()["external_tables"] == ["ams_required_fields", "ams_reopen_statuses", "ams_confirmers"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.48"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.49"
 
 
 def test_the_steps_in_order():
