@@ -118,7 +118,8 @@ def test_route_row_and_version():
 def test_fields_row_is_the_sr_22_3_row_and_version():
     fields = _table("ams_use_case_fields")
     row = {"project": "TADS", "use_case": UC, "pl": "", "epic": "", "assignee": "",
-           "monitor_only": True, "monitor_ams_required": True}  # #2469: Monitor do người chạy chọn (khuôn #2218)
+           "monitor_only": True, "monitor_ams_required": True,  # #2469: Monitor do người chạy chọn (khuôn #2218)
+           "ack_comment": "", "required_in_use_case": False}  # + ack_comment (#2841), required_in_use_case (#2798)
     assert row in fields["rows"]
     sr223 = next(r for r in fields["rows"] if r["project"] == "TADS" and r["use_case"] == "SR-22.3")
     skip = {"use_case", "monitor_ams_required"}  # SR-22.3 still reads the ticket's Monitor; SR-24.01 takes the chosen one

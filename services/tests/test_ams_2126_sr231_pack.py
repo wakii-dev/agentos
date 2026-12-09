@@ -80,7 +80,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
             if r["use_case"] == "SR-23.1"]
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     version = next(w for w in _pack()["workflows"] if w["id"] == SR231)["version"]
-    assert (digest, version) == ("f7bc783d1ef1e4f2", "1.1.1")  # #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
+    assert (digest, version) == ("cb4510c078ee9a0f", "1.1.1")  # #2922: + empty columns ask_alt / ask_alt_when (was f7bc783d1ef1e4f2); #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
@@ -374,8 +374,7 @@ def test_d9_the_goldens_pin_the_finish_sentence_of_each_workflow():
         "outputs.s02b_check.rows_derived.0.finish_time"] == ""
     notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "")
              for c in _cases(SR232).values()]
-    assert any(f"\n{FINISH_LABEL}: 04/11/2026 10:20:00." in n for n in notes)
-    assert any(f"\n{FINISH_LABEL}: chưa có." in n for n in notes)
+    assert notes and not any(FINISH_LABEL in n for n in notes)  # #2567 dropped the line (owner-approved)
 
 
 # --------------------------------------------------------------------------- D-2 / T-4: the log status line
@@ -494,14 +493,14 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     w1 = _load(W1)
     assert {"use_case": "SR-23.1", "workflow_id": SR231, "needs_confirmation": 0, "concludes": True} in _w1_table("ams_use_case_routes")["rows"]
     assert {"project": "FADS", "use_case": "SR-23.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-            "monitor_ams_required": False} in \
+            "monitor_ams_required": False, "ack_comment": "", "required_in_use_case": False} in \
         _w1_table("ams_use_case_fields")["rows"]
     steps = _w1_steps()
     assert steps["s07c_order_action"]["params"]["allowed_targets"] == [SR231, "wf_ams_sr_23_3"]
     assert {SR231, "wf_ams_sr_23_3"}.isdisjoint(steps["s07c_action"]["params"]["allowed_targets"])
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.22.0", "ams_use_case_fields": "1.48.0", "ams_use_case_keywords": "1.41.0"}  # INC-12.4 Nháp 12 (routes 1.19.0, fields 1.36.0); #2579 INC-12.2 (routes 1.18.0, fields 1.34.0); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0);  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.22.0", "ams_use_case_fields": "1.53.0", "ams_use_case_keywords": "1.43.0"}  # #2746/#2798/#2841: fields 1.53.0 (+ required_in_use_case, ack_comment); #2909: keywords 1.43.0; INC-12.4 Nháp 12 (routes 1.19.0, fields 1.36.0); #2579 INC-12.2 (routes 1.18.0, fields 1.34.0); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0);  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]
