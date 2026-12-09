@@ -106,21 +106,21 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    # CI has 2.1.0 published (Portal bump) and ci #2860 took 2.2.0 for the old definition: this one is 2.3.0
-    assert shipped["version"] == "2.3.0" and shipped["status"] == "published"
+    # CI has 2.1.0 published (Portal bump) and ci #2860 took 2.2.0 for the old definition: this one is 2.3.0, and 2.3.1 (#2724, CI VADS-35267) takes the Monitor from the ticket
+    assert shipped["version"] == "2.3.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi" in shipped["data_purpose"].lower()
     got = [s["id"] for s in shipped["definition"]["steps"]]
     assert got == [s["id"] for s in frag["definition"]["steps"]]
-    assert got == ["s00a_jira_get_issue", "s00m_monitor_email", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
+    assert got == ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
                    "s00b_ticket_facts", "s01a_search_person", "s01b_compare", "s02a_detect", "s02b_conclusion", "s02c_evidence",
                    "s02d_ticket_text", "s02e_handoff"]
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]  # the finish adds nothing to the steps
     assert shipped["definition"]["mcp_server_strategies"] == frag["definition"]["mcp_server_strategies"]
     assert [s["name"] for s in _pack()["tables"] if s["name"] == TABLE] == [TABLE]
     assert _table() == next(t for t in _fragment()["tables"] if t["name"] == TABLE)
-    assert [s["server_key"] for s in _fragment()["mcp_servers"]] == ["jira-requester-read", "jira", SERVER]
+    assert [s["server_key"] for s in _fragment()["mcp_servers"]] == ["jira-requester-read", SERVER]
 
 
 def test_only_the_widened_inputs_differ_between_the_fragment_and_the_pack():
@@ -132,7 +132,7 @@ def test_only_the_widened_inputs_differ_between_the_fragment_and_the_pack():
     assert all(shipped[n] == frag[n] for n in frag)
     for n in widened:
         assert shipped[n]["handoff_only"] is True and shipped[n]["required"] is False, n
-    assert [i["name"] for i in shipped.values() if i.get("required")] == ["issue_key", "project_key", "issue_type", "monitor"]
+    assert [i["name"] for i in shipped.values() if i.get("required")] == ["issue_key", "project_key", "issue_type"]
     # a typed customer_code / full_name (chat run) win over the ticket; full_name is an ordinary optional input (not carried to other workflows)
     assert shipped["customer_code"]["required"] is False and shipped["full_name"]["required"] is False
     assert not shipped["full_name"].get("handoff_only") and not shipped["full_name"].get("handoff_carried")
@@ -158,12 +158,12 @@ def test_nothing_of_the_2_1_0_approval_and_write_workflow_is_left():
 def test_the_workflow_reads_only_asks_no_approval_and_runs_no_model():
     pack, wf, steps = _pack(), _wf(), _steps()
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
-    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", "mcp_jira_jira_get_user_access", SKILL}
+    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", SKILL}
     assert not [s for s in steps.values() if s.get("type") in ("approval", "human_task") or "approver_role" in s]
     assert {s.get("type") for s in steps.values()} == {"ai_generated"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
     assert (server["allow_tools"], server["token_strategy"], server["transport"], server["delegation_level"]) == ([TOOL], "user", "aegis", "L0")
-    assert wf["definition"]["mcp_server_strategies"] == {"jira": "runner_pat", SERVER: "item_actor_sso"}
+    assert wf["definition"]["mcp_server_strategies"] == {SERVER: "item_actor_sso"}
     compiled = compiled_definition(load_pack_file(PACK_FILE), WF)
     kinds = {op.get("kind") for s in compiled["steps"] for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert not kinds & {"extract", "llm_generate"}  # no model sees the data
@@ -524,7 +524,7 @@ def test_the_only_hand_off_is_the_w1_02_card():
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
     assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'not_found', 'need_info']"
     sent = p["handoff_inputs"]
-    assert not {"proof_note", "reply_only", "labels"} & set(sent) and sent["monitor"] == "${monitor}"
+    assert not {"proof_note", "reply_only", "labels"} & set(sent) and sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert sent["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
     assert sent["assignee"] == "${s02d_ticket_text.rows_derived.0.handoff_assignee?}"
     assert sent["confirmed"] == "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}"
@@ -549,24 +549,48 @@ def _w1_01_handoff_keys() -> list[str]:
 
 
 def _supplied(keys) -> dict:
-    required = {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Support Request", "monitor": "110803"}
+    required = {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Support Request", "monitor": MONITOR}
     return {k: required.get(k) for k in keys}
 
 
-def test_every_key_w1_01_hands_over_is_declared_by_this_workflow(monkeypatch):
+def test_every_key_w1_01_hands_over_is_declared_by_this_workflow():
     """Both sides: W1-01 ``s07c_action`` sends ONE key set to every target; the platform refuses an undeclared key at run time."""
-    from contextlib import nullcontext
-    from types import SimpleNamespace
-
-    from services.runtime.tools import table_options
     from services.runtime.triggers.targets import check_declared_inputs
 
-    monitors = _w1_table("ams_monitors")["rows"]
-    monkeypatch.setattr(table_options, "load_table_choices", lambda _c, raw, **_kw: (
-        [SimpleNamespace(value=r["username"]) for r in monitors] if raw.get("table") == "ams_monitors" else []))
     keys = _w1_01_handoff_keys()
     assert not set(keys) - {i["name"] for i in _wf()["definition"]["inputs"]}
-    check_declared_inputs(_wf()["definition"], _supplied(keys), store=SimpleNamespace(_conn=nullcontext), tenant_id="long_chau")  # does not raise
+    check_declared_inputs(_wf()["definition"], _supplied(keys), store=None, tenant_id="long_chau")  # does not raise
+
+
+def test_the_monitor_is_the_ticket_monitor_w1_01_hands_over_not_a_pick_from_ams_monitors():
+    """#2724 / CI VADS-35267: 2.3.0 asked for an ``ams_monitors`` username, W1-01 hands over the ticket Monitor's email, so the
+    hand-off died with HandoffInputInvalid. Same model as SR-18.1: a carried, optional input; the Monitor is read from the ticket."""
+    from services.runtime.triggers.targets import SpawnRefused, check_declared_inputs
+
+    definition = _wf()["definition"]
+    monitor = next(i for i in definition["inputs"] if i["name"] == "monitor")
+    assert "x-agentos-options-from" not in monitor and "pattern" not in monitor
+    assert monitor["required"] is False and monitor["handoff_only"] is True and monitor["advanced"] is True
+    assert monitor == next(i for i in _wf(wf_id="wf_ams_sr_18_1")["definition"]["inputs"] if i["name"] == "monitor")
+    handed = {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Support Request", "monitor": "someone@fpt.com"}
+    check_declared_inputs(definition, handed, store=None, tenant_id="long_chau")  # does not raise
+    check_declared_inputs(definition, {k: v for k, v in handed.items() if k != "monitor"}, store=None, tenant_id="long_chau")
+    # red on 2.3.0: the table-sourced, required monitor refuses the email (store=None ⇒ the table cannot be read ⇒ fail-closed)
+    old = json.loads(json.dumps(definition))
+    for i in old["inputs"]:
+        if i["name"] == "monitor":
+            i.pop("handoff_only", None)
+            i.update({"required": True, "x-agentos-options-from": {"label": "label", "table": "ams_monitors", "value": "username"}})
+    with pytest.raises(SpawnRefused) as err:
+        check_declared_inputs(old, handed, store=None, tenant_id="long_chau")
+    assert err.value.code == "HandoffInputInvalid"
+    # the Monitor comes from the ticket read, with no get_user_access step
+    steps = _steps()
+    assert "s00m_monitor_email" not in steps
+    assert not [s for s in steps.values() if "get_user_access" in s["skill_ref"]["skill_id"]]
+    facts = steps["s00b_ticket_facts"]
+    assert facts["inputs"]["rows"][0]["monitor_email_raw"] == "${s00a_jira_get_issue.monitor_email?}"
+    assert "s00m_monitor_email" not in json.dumps(_wf()["definition"])
 
 
 def test_the_check_is_red_when_the_widened_inputs_are_removed():

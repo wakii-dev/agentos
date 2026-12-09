@@ -1,12 +1,13 @@
 {
   "_comment": [
+    "2.3.1 (#2724, CI VADS-35267): Monitor lấy từ ticket như SR-18.1 — SR-01.1 được W1-01 chuyển sang với Monitor là email của ticket, nên đầu vào monitor là chuyển giao chung (không bắt buộc, không chọn từ ams_monitors), bỏ bước s00m_monitor_email (jira_get_user_access); s00b đọc monitor_email từ s00a và s02e bàn giao monitor_name của ticket. Bản 2.3.0 bắt buộc username ams_monitors nên bàn giao từ W1-01 lỗi HandoffInputInvalid.",
     "SR-01.1 2.3.0 (#2724, spec ams-sr-01-1 Draft 4, AMS verify 2026-12-07; B duyệt 2026-12-07): viết lại thành bước KIỂM TRA CHỈ ĐỌC, cùng khuôn wf_ams_sr_01_2 (#2746): bản 2.0.0 / 2.1.0 / 2.2.0 (hai mã KH, thẻ duyệt L3, gỡ / gán mã TCQG qua rsa-vaccine.update_customer, đọc lại) sai hướng và bị thay hoàn toàn. Workflow KHÔNG ghi RSA (team Vaccine sửa), KHÔNG bước duyệt, KHÔNG jira_add_comment, KHÔNG rsa-by-project / rsa-vaccine, KHÔNG extract / llm_generate. Ghi Jira chỉ qua MỘT thẻ WF-W1-02.",
     "Luồng: s00a đọc ticket (tài khoản người chạy) → s00r dòng ams_required_fields SR-01.1 (customer_code = MỘT dòng «mã LC Vaccine LP… hoặc mã TCQG 15 số», full_name = họ tên khách; giá trị nhập khi chạy thắng) → s00b tách mã và họ tên THEO TÊN TRƯỜNG trong luật của cổng (một nguồn #2398; LP ưu tiên khi có cả hai loại mã; họ tên chuẩn hoá bằng fold_text + split_text/join_text: bỏ dấu, đ→d, chữ thường, gộp khoảng trắng); thiếu mã hoặc họ tên (hoặc nhiều mã) ⇒ need_info, không gọi RSA → s01a MỘT lần gọi vac-person-search.searchVaccinePersonByCode(keyword = mã, phiên SSO của Monitor, item_actor_sso) → s01b so khớp: người khớp mã = hồ sơ HOẶC một thành viên gia đình (members) có lcvId / nationalVaccineCode đúng mã trên ticket (mã TCQG của thành viên trả hồ sơ CHỦ HỘ), rồi so họ tên chuẩn hoá của đúng người đó; họ tên từ RSA chỉ ra các cờ 0/1 (cand_name), không thành cột nào khác → s02a rule_table_decision → s02b table_lookup bảng ams_w5_tcqg_conclusions → s02c ảnh bằng chứng (mã, có / không trên hệ thống, kết luận; KHÔNG tên, KHÔNG SĐT) → s02d ghi chú Bước 5 + phản hồi Bước 8 → s02e MỘT bàn giao sang wf_ams_w1_02 (thẻ đơn, item_key = issue:conclusion, item_version = phiên bản nội dung phiếu).",
     "Kết luận (bảng ams_w5_tcqg_conclusions 2.0.0, MAJOR: thay sáu dòng chuyển mã TCQG bằng bốn dòng): matched ⇒ pl Vaccine + assignee_team rsa_vaccine (người theo ams_team_pic) + Epic VADS-998 + ảnh + ghi chú + báo «khớp»; mismatch (có mã nhưng họ tên lệch) / not_found (totalCount 0, hoặc hồ sơ không chứa mã) ⇒ nhờ requester kiểm tra lại thông tin so với hệ thống, không PL, assignee = requester, confirmed = false; need_info ⇒ nhờ bổ sung phần thiếu, cùng cách; ambiguous (totalCount >= 2) / read_failed (lỗi gọi, kết quả không rõ) / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem (degraded, mã review). Mã TCQG trên ticket (khi tìm bằng mã LP) so với hệ thống chỉ ghi vào ghi chú của kết luận matched, không đổi kết luận. Họ tên từ RSA không vào ticket_note, reply_*, ảnh hay bàn giao. mcp_servers: vac-person-search (searchVaccinePersonByCode)."
   ],
   "workflow": {
     "id": "wf_ams_sr_01_1",
-    "version": "2.3.0",
+    "version": "2.3.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
@@ -432,22 +433,16 @@
           "type": "string"
         },
         {
-          "label": "Monitor (AMS)",
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Người Monitor (tài khoản Jira)",
           "name": "monitor",
-          "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
-          "pattern": "^[A-Za-z0-9._-]{2,64}$",
-          "required": true,
-          "type": "string",
-          "x-agentos-options-from": {
-            "label": "label",
-            "table": "ams_monitors",
-            "value": "username"
-          },
-          "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "mcp_server_strategies": {
-        "jira": "runner_pat",
         "vac-person-search": "item_actor_sso"
       },
       "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
@@ -516,22 +511,6 @@
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#0",
           "title": "Đọc ticket Jira: tiêu đề, mô tả, đính kèm, bình luận (đọc bằng tài khoản của người chạy) — Bước 2.1",
-          "type": "ai_generated"
-        },
-        {
-          "depends_on": [
-            "s00a_jira_get_issue"
-          ],
-          "id": "s00m_monitor_email",
-          "params": {
-            "username": "${monitor}"
-          },
-          "skill_ref": {
-            "skill_id": "mcp_jira_jira_get_user_access",
-            "version": "1.0.2"
-          },
-          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#0.1m",
-          "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên tra khách trên RSA Vaccine, #2218)",
           "type": "ai_generated"
         },
         {
@@ -624,8 +603,7 @@
           "title": "Bước 2.1: mã khách hàng và họ tên ghi trên ticket (đúng mẫu và đúng chữ của hai dòng customer_code / full_name của cổng ams_required_fields, tìm theo tên trường, một nguồn #2398; mã LP ưu tiên khi ticket có cả hai loại mã; họ tên chuẩn hoá bỏ dấu, đ→d, chữ thường, gộp khoảng trắng); phạm vi (dự án có dòng SR-01.1 trong bảng kết luận); trạng thái need_info khi thiếu mã hoặc họ tên; danh sách tra MỘT dòng chỉ khi đủ dữ liệu và có Monitor",
           "depends_on": [
             "s00a_jira_get_issue",
-            "s00r_required",
-            "s00m_monitor_email"
+            "s00r_required"
           ],
           "inputs": {
             "rows": [
@@ -634,7 +612,7 @@
                 "conclusions": "${table.ams_w5_tcqg_conclusions}",
                 "fn_typed": "${full_name?}",
                 "key": "${s00r_required.rows_derived.0.key}",
-                "monitor_email_raw": "${s00m_monitor_email.email?}",
+                "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
                 "project": "${project_key}",
                 "rules": "${s00r_required.rows_derived.0.rules}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}"
@@ -1213,7 +1191,7 @@
               },
               {
                 "as": "stop_reason",
-                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'out_of_scope': 'Ticket ngoài phạm vi SR-01.1 (chỉ VADS) — không xử lý.', 'no_monitor': 'Không đọc được email tài khoản Jira của Monitor đã chọn để tra khách trên hệ thống tiêm chủng. Kiểm tra lại Monitor rồi chạy lại.', 'ambiguous': 'Hệ thống tiêm chủng trả về từ 2 hồ sơ trở lên cho mã trên ticket (lỗi dữ liệu). Không tự chọn khách và chưa kết luận gì; người xem kiểm tra mã trên hệ thống.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc kết quả tra không rõ ràng. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
+                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'out_of_scope': 'Ticket ngoài phạm vi SR-01.1 (chỉ VADS) — không xử lý.', 'no_monitor': 'Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'ambiguous': 'Hệ thống tiêm chủng trả về từ 2 hồ sơ trở lên cho mã trên ticket (lỗi dữ liệu). Không tự chọn khách và chưa kết luận gì; người xem kiểm tra mã trên hệ thống.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc kết quả tra không rõ ràng. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
               }
             ]
           }
@@ -1278,7 +1256,7 @@
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "monitor": "${monitor}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s02d_ticket_text.rows_derived.0.pl}",
               "pl_classify_only": "${s02d_ticket_text.rows_derived.0.pl_classify_only}",
               "project_key": "${project_key}",
@@ -1439,21 +1417,6 @@
       "display_name": "Jira — đọc ticket bằng PAT của người hỏi",
       "server_key": "jira-requester-read",
       "token_strategy": "runner_pat",
-      "transport": "aegis"
-    },
-    {
-      "allow_tools": [
-        "jira_get_user_access"
-      ],
-      "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
-      "credential_headers": [
-        "X-Jira-Token"
-      ],
-      "credential_system": "jira",
-      "delegation_level": "L0",
-      "display_name": "Jira",
-      "server_key": "jira",
-      "token_strategy": "skill_owner_secret",
       "transport": "aegis"
     },
     {
