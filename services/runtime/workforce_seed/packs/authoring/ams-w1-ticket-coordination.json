@@ -80,7 +80,10 @@
     "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1.",
     "#2681 (2026-12-08, rebase lên ci e33d6b007 sau khi #2762 merge): W1-01 1.106.0 (trên 1.105.0 của #2762), ams_use_case_fields 1.47.0 (trên 1.46.0 của #2762: giữ cả dòng TADS · SR-13.1 của #2762 lẫn dòng TADS · INC-26.1 của #2681), ams_required_fields 1.18.0 (trên 1.17.2). Keywords 1.41.0 của #2762 không đổi (INC-26.1 dùng lại từ khoá SR-13.1, kể cả dòng noti mới).",
     "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». W1-01 1.108.0 (s07d_fields rebind ams_ticket_fields_plan@1.4.0, s07e_fields_handoff chuyển ack_comment, ams_use_case_fields 1.49.0 thêm cột ack_comment) và W1-02 1.63.0 (input ack_comment + s06qa_ack_text, s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target, s06qe_jira_transition sau s05_approval, lượt fields_only) chỉ sửa ở finished pack, như #2062/#2154/#2378: overlay này chưa có s07d_fields / s07e_fields_handoff / s07x của W1-02 và thiếu input mới; chỉ nâng version W1-02 để bài test «overlay theo finished» còn đúng. Đưa về template trước khi --finish lại.",
-    "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi."
+    "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
+    "#2934 (2026-12-09, câu mẫu AMS dòng 10/11, Xác nhận kết quả · Bước 8): W1-04 1.15.0 — comment báo kết quả (s01b_reply_check.reply_text, nhánh Kết quả/Nguyên nhân) kết bằng đúng câu mẫu AMS: Incident «Trường hợp <tiêu đề ticket> đã được xử lý. Nhờ [~reporter] kiểm tra lại và theo dõi giúp em nhé.», Support Request «Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.» (reporter không có tên đăng nhập hợp lệ ⇒ «anh/chị»). Giữ Kết quả / Nguyên nhân và việc requester cần làm. Không thêm câu kết khi keep_status (câu hỏi requester / ghi chú Monitor, chưa xử lý xong), khi có reply_body soạn sẵn và khi chưa có loại ticket (người gọi cũ). Thêm 3 ô vào hàng s01b: summary, issuetype, reporter_name đọc từ s01_jira_get_issue.",
+    "#2934 (2026-12-09, câu mẫu AMS dòng 5/6, Chuyển dự án · Bước 6): W1-02 1.65.0 — comment chuyển team dự án (s04e_comment_text.base_body, dùng cho s06b / s06hb và s05cz.override_comment, và comment_body của lượt không kết luận) mở đầu bằng đúng câu mẫu AMS: Incident «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.», Support Request «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.» (không có người phụ trách hợp lệ ⇒ «team dự án»). Tóm tắt của mô hình / team_comment của use case giữ nguyên, đặt sau câu mẫu một dòng trống; không có nội dung nào để ghi ⇒ base_body vẫn rỗng, không đăng comment chỉ có câu mẫu (#2774). Thêm ô issue_type vào hàng s04e (đọc s02a_jira_get_issue.issuetype).",
+    "#2934 review (2026-12-09): W1-02 1.65.0 — câu mở đầu dòng 5/6 KHÔNG đặt khi phần thân (team_comment của use case, tóm tắt, nc_text) đã có chính câu mẫu đó (khớp sau khi bỏ dấu, tag, khoảng trắng: «kiểm tra và xử lý giúp AMS case này» / «hỗ trợ yêu cầu này giúp AMS»; INC-11.1 #2927, SR-13.1 / INC-26.1 #1323 tự đặt câu này trong team_comment). Thân đã tag người phụ trách ({assignee} đã thay) ⇒ câu mở đầu không tag lần hai (lead_tag)."
   ],
   "pack": {
     "_comment": [
@@ -2056,7 +2059,7 @@
         }
       },
       "status": "published",
-      "version": "1.64.3"
+      "version": "1.65.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -2286,7 +2289,7 @@
         }
       },
       "status": "published",
-      "version": "1.14.2"
+      "version": "1.15.0"
     }
   }
 }

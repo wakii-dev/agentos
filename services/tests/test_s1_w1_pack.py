@@ -371,7 +371,7 @@ NOTE_CAP = 4000
 def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | None]) -> dict:
     """``{case id: comment_body}`` W1-02 writes for the golden note case run once per
     ``notes`` entry (``None`` = no ``ticket_note`` passed), on the shared fake engine."""
-    from services.tests import _golden_fake_engine as fe
+    from services.tests import _ams_lead, _golden_fake_engine as fe
 
     lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
     base = next(json.loads(ln) for ln in lines if '"ticket_note_appended_to_comment"' in ln)
@@ -400,7 +400,7 @@ def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | N
     monkeypatch.setattr(fe.GoldenMocks, "run", run)
     rc, scores = _score(definitions, golden, tmp_path / "out")
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    return {cid: seen[f"TADS-{9300 + n}"].replace(f"TADS-{9300 + n}", "<key>")
+    return {cid: _ams_lead.strip_ams_lead(seen[f"TADS-{9300 + n}"]).replace(f"TADS-{9300 + n}", "<key>")
             for n, cid in enumerate(notes)}
 
 

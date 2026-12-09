@@ -65,18 +65,29 @@ def _steps() -> dict[str, dict]:
     return {s["id"]: s for s in _wf()["definition"]["steps"]}
 
 
+#: #2934: the AMS sheet row 5/6 sentence that now opens every comment to the project team.
+#: These #2360 / #2383 / #2587 tests are about the text AFTER it (posted verbatim), so the
+#: helpers strip it (``pic.strip_ams_lead``); the new tests below pin the sentence itself.
+strip_ams_lead = pic.strip_ams_lead
+
+
 def _derive(row: dict) -> dict:
-    """The step's derivations in order on one row, like ``column_derive`` does."""
+    """The step's derivations in order on one row, like ``column_derive`` does.
+    ``comment_body`` / ``base_body`` come back WITHOUT the #2934 opening sentence (see
+    ``strip_ams_lead``); the raw values are kept in ``*_with_lead``."""
     from services.runtime.specs.expr_engine import evaluate
 
     col = dict(row)
     for d in _steps()[STEP]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
+    for key in ("comment_body", "base_body"):
+        col[key + "_with_lead"] = col[key]
+        col[key] = strip_ams_lead(str(col[key]))
     return col
 
 
 def _comment(writes: list[tuple[str, dict]]) -> str:
-    return pic._sent(writes, "jira_add_comment")["comment_body"]
+    return pic._comment(writes)
 
 
 def _writes_and_summary(definitions, tmp_path, monkeypatch, case: str, **kw):
@@ -188,7 +199,7 @@ def test_a_voucher_line_of_the_hand_off_stays_in_the_comment(definitions, tmp_pa
     text = TEAM_COMMENT + VOUCHER_LINE
     writes = pic._w1_02_writes(
         definitions, tmp_path, monkeypatch, CASE, inputs={"team_comment": text},
-        expect={f"outputs.{STEP}.rows_derived.0.comment_body": text})
+        expect={f"outputs.{STEP}.rows_derived.0.comment_body": None})  # #2934: lead first, text after
     assert _comment(writes) == text and _comment(writes).endswith("VC-MOCK-0001: đã sử dụng")
 
 
@@ -240,3 +251,106 @@ def test_the_approval_card_shows_the_team_comment_and_the_fields_it_will_write(d
     got = {c["step_id"]: c for c in egress_candidates(steps, "s05_approval", vars_, _resolve_value)}
     assert got["s06b_jira_add_comment[0]"]["arguments"]["comment_body"] == TEAM_COMMENT
     assert got["s06c_jira_update_issue[0]"]["arguments"]["fields"] == fields
+
+
+def test_the_comment_opens_with_the_ams_sheet_sentence():
+    """#2934: AMS sheet row 5 (Incident) / row 6 (Support Request) opens the comment to the
+    project team; the team text / summary follows after one blank line, unchanged."""
+    row = {"assignee": "an.nv", "assignee_placeholder": "{assignee}", "old_body": "Tóm tắt.",
+           "team_comment": "", "uc_note": "", "nc_text": "", "no_conclusion": "",
+           "existing_comments": [], "issue_type": "Incident"}
+    inc = _derive(row)
+    assert inc["comment_body_with_lead"] == (
+        "Nhờ team dự án của [~an.nv] kiểm tra và xử lý giúp AMS case này ạ.\n\nTóm tắt.")
+    sr = _derive({**row, "issue_type": "Support Request"})
+    assert sr["comment_body_with_lead"] == (
+        "Nhờ [~an.nv] hỗ trợ yêu cầu này giúp AMS ạ.\n\nTóm tắt.")
+    none = _derive({**row, "assignee": ""})            # nobody to tag ⇒ «team dự án»
+    assert none["comment_body_with_lead"].startswith(
+        "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.\n\n")
+    team = _derive({**row, "team_comment": "Dear {assignee}, nội dung."})
+    assert team["comment_body_with_lead"].endswith("\n\nDear [~an.nv], nội dung.")
+    empty = _derive({**row, "old_body": ""})           # nothing to say ⇒ no comment (#2774)
+    assert empty["base_body_with_lead"] == ""
+
+
+def test_the_run_posts_the_ams_sheet_sentence_first(definitions, tmp_path, monkeypatch):
+    """#2934 on the golden engine: the posted comment = row 5/6 sentence, one blank line, then
+    the hand-off's team text verbatim."""
+    writes = pic._w1_02_writes(
+        definitions, tmp_path, monkeypatch, CASE,
+        expect={f"outputs.{STEP}.rows_derived.0.comment_body": None})
+    raw = pic._comment_raw(writes)
+    assert pic.AMS_LEAD.match(raw), raw[:120]
+    assert raw.endswith("\n\n" + TEAM_COMMENT)
+
+
+_ROW = {"assignee": "an.nv", "assignee_placeholder": "{assignee}", "old_body": "", "team_comment": "",
+        "uc_note": "", "nc_text": "", "no_conclusion": "", "existing_comments": [],
+        "issue_type": "Incident"}
+
+
+@pytest.mark.parametrize(("field", "text"), [
+    # INC-11.1 (#2927): the use case writes the row 5 sentence itself, «anh/chị» instead of a tag
+    ("team_comment", "Dear anh/chị {assignee},\nNhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.\nVấn đề: x"),
+    # tagged, other spacing / no diacritics / no final dot (compared after folding)
+    ("team_comment", "Nhờ  team dự án của [~dev.moi]   kiểm tra va xu ly giup AMS case nay a\nVấn đề: x"),
+    # row 6 (Support Request wording) inside the drafted summary
+    ("old_body", "Nhờ [~an.nv] hỗ trợ yêu cầu này giúp AMS ạ.\n\nTóm tắt."),
+    ("nc_text", "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.\n\nChưa có kết luận."),
+])
+def test_a_body_that_already_holds_the_sheet_sentence_gets_no_second_one(field, text):
+    """#2934 review P1: a use case that already writes the row 5 / 6 sentence (INC-11.1 #2927, SR-13.1 /
+    INC-26.1 #1323) must not get the opening sentence twice."""
+    got = _derive({**_ROW, field: text})
+    posted = got["comment_body_with_lead"]
+    expected = text.replace("{assignee}", "[~an.nv]")
+    assert posted == expected, posted
+    assert posted.count("Nhờ") == 1
+    # and without that sentence in the body the opening one IS added (control)
+    assert _derive({**_ROW, field: "Vấn đề: x"})["comment_body_with_lead"].startswith("Nhờ ")
+
+
+def test_the_assignee_is_not_tagged_twice_when_the_team_text_already_tags_it():
+    """#2934 review P3: ``{assignee}`` in the team text is replaced by the tag; the opening sentence
+    then names «team dự án» only."""
+    got = _derive({**_ROW, "team_comment": "Dear anh/chị {assignee}, nội dung."})
+    assert got["comment_body_with_lead"] == (
+        "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.\n\nDear anh/chị [~an.nv], nội dung.")
+    assert got["comment_body_with_lead"].count("[~an.nv]") == 1
+    sr = _derive({**_ROW, "issue_type": "Support Request", "team_comment": "Dear {assignee}, nội dung."})
+    assert sr["comment_body_with_lead"] == (
+        "Nhờ team dự án hỗ trợ yêu cầu này giúp AMS ạ.\n\nDear [~an.nv], nội dung.")
+    # a text without the placeholder still gets the tagged opening sentence
+    plain = _derive({**_ROW, "team_comment": "Dear anh/chị, nội dung."})
+    assert plain["comment_body_with_lead"].startswith("Nhờ team dự án của [~an.nv] kiểm tra")
+
+
+def test_a_no_conclusion_run_tags_the_assignee_when_only_the_team_text_did():
+    """#2934 review 2 P1: ``lead_tag`` follows the body that is really posted. On a no-conclusion run
+    the posted body is ``nc_text`` (no tag), so a ``{assignee}`` in the team text must not drop the
+    tag from the opening sentence there."""
+    row = {**_ROW, "team_comment": "Dear anh/chị {assignee}, nội dung.", "no_conclusion": True,
+           "nc_text": "Chưa kiểm được, AMS xử lý tay."}
+    got = _derive(row)
+    assert got["comment_body_with_lead"] == (
+        "Nhờ team dự án của [~an.nv] kiểm tra và xử lý giúp AMS case này ạ.\n\nChưa kiểm được, AMS xử lý tay.")
+    assert got["comment_body_with_lead"].count("[~an.nv]") == 1
+    # the team text itself (conclusion lane, override_comment) keeps the untagged opening sentence
+    assert got["base_body_with_lead"] == (
+        "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.\n\nDear anh/chị [~an.nv], nội dung.")
+
+
+@pytest.mark.parametrize("summary", [
+    "Team đã kiểm tra và xử lý giúp AMS case này rồi.",          # same words, not a request («Nhờ …»)
+    "Đã kiểm tra và xử lý giúp AMS case này, chờ phản hồi.",
+])
+def test_a_summary_that_only_resembles_the_sentence_does_not_swallow_it(summary):
+    got = _derive({**_ROW, "old_body": summary})["comment_body_with_lead"]
+    assert got == "Nhờ team dự án của [~an.nv] kiểm tra và xử lý giúp AMS case này ạ.\n\n" + summary
+
+
+def test_any_whitespace_between_the_words_is_normalised_when_looking_for_the_sentence():
+    text = "Nhờ\tteam dự án của anh/chị\t kiểm tra\r\nvà  xử lý giúp AMS\tcase này ạ.\nVấn đề: x"
+    got = _derive({**_ROW, "team_comment": text})["comment_body_with_lead"]
+    assert got == text

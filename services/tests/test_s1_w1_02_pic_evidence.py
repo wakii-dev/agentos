@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from services.tests import _ams_lead
 from services.tests import test_s1_w1_pack as base
 from services.tests.test_s1_w1_pack import GOLDEN, PACK_PATH, TENANT, _pack, _table
 
@@ -71,8 +72,20 @@ def _sent(writes: list[tuple[str, dict]], tool: str) -> dict:
     return next(args for name, args in writes if name == tool)
 
 
-def _comment(writes: list[tuple[str, dict]]) -> str:
+#: #2934: the AMS sheet row 5 / 6 sentence now opens every comment to the project team. The tests
+#: that import ``_comment`` check the text AFTER it (verbatim team text, summary, note); the lead
+#: itself is pinned by ``test_the_comment_opens_with_the_ams_sheet_sentence`` and
+#: ``test_the_run_posts_the_ams_sheet_sentence_first`` (test_ams_2360).
+AMS_LEAD = _ams_lead.AMS_LEAD
+strip_ams_lead = _ams_lead.strip_ams_lead
+
+
+def _comment_raw(writes: list[tuple[str, dict]]) -> str:
     return _sent(writes, "jira_add_comment")["comment_body"]
+
+
+def _comment(writes: list[tuple[str, dict]]) -> str:
+    return strip_ams_lead(_comment_raw(writes))
 
 
 def _no_project_line(writes: list[tuple[str, dict]]) -> None:
