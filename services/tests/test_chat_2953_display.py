@@ -156,7 +156,7 @@ def test_inc_08_1_keeps_all_seven_declared_columns_of_its_totals_table():
     ("Kiểm ticket đã đủ thông tin bắt buộc (bảng ams_required_fields — một nguồn chung)",
      "Kiểm ticket đã đủ thông tin bắt buộc"),
     ("Bước 4.1: SĐT khách hàng có trên ticket chưa — cùng kỹ năng, cùng bảng ams_required_fields",
-     "Bước 4.1: SĐT khách hàng có trên ticket chưa"),
+     "SĐT khách hàng có trên ticket chưa"),  # #2960: no step number either
     ("User thao tác theo từng bước OMS (nhãn từ bảng ams_oms_employee_steps, mã NV, giờ VN)",
      "User thao tác theo từng bước OMS"),
     ("Kết quả đối chiếu", "Kết quả đối chiếu"),          # no machine name: untouched

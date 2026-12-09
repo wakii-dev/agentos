@@ -113,14 +113,27 @@ _DASH_TAIL = re.compile(r"\s+[—–]\s+.*$")
 GENERIC_TABLE_TITLE = "Kết quả"
 
 
+#: A step position the team's process sheet uses: «(Bước 4.1 + 4.3 + 4.6)», «(Bước 5 / Bước 8)»,
+#: «(Bước 2.1)» anywhere in the title, and a leading «Bước 4.1: ». Not a word for the person.
+_STEP_PAREN = re.compile(r"\s*[(（][^()（）]*\bBước\s*\d[^()（）]*[)）]")
+_STEP_LEAD = re.compile(r"^\s*Bước\s*\d[0-9.\s+/→-]*[:.]\s*")
+#: «của Bước 4» / «Bước 5» inside a sentence.
+_STEP_BARE = re.compile(r"\s+(?:của\s+)?Bước\s*\d+(?:\.\d+)*")
+#: A rule number of the sheet left behind, «(3.1)» / «(4.4)» (with a dot: «(2024)» stays).
+_NUM_PAREN = re.compile(r"\s*\(\s*\d+\.\d+(?:\.\d+)*\s*\)")
+
+
 def _chat_title(title: str) -> str:
     """A table's title for the chat: the step's own title may explain itself with a machine
-    name («… (bảng ams_required_fields — một nguồn …)»). Cut the bracket / dash clause that
-    holds it and keep the Vietnamese in front; nothing left ⇒ :data:`GENERIC_TABLE_TITLE`.
-    A title without a machine name is returned as it is (the run page keeps every title)."""
-    if not _MACHINE_NAME.search(title):
-        return title
-    cut = title
+    name («… (bảng ams_required_fields — một nguồn …)») or point at the team's process sheet
+    («(Bước 4.1 + 4.3 + 4.6)», «Bước 4.1: …», #2960). Cut those and keep the Vietnamese in
+    front; nothing left ⇒ :data:`GENERIC_TABLE_TITLE`. A title with neither is returned as it
+    is (the run page keeps every title)."""
+    cut = _STEP_PAREN.sub("", title)
+    cut = _STEP_BARE.sub("", _NUM_PAREN.sub("", _STEP_LEAD.sub("", cut))).strip()
+    cut = cut.rstrip(" :;,-—–") if cut != title.strip() else cut
+    if not _MACHINE_NAME.search(cut):
+        return cut or (GENERIC_TABLE_TITLE if title.strip() else title)
     for clause in (_PAREN, _DASH_TAIL):
         for match in list(clause.finditer(cut))[::-1]:
             if _MACHINE_NAME.search(match.group(0)):

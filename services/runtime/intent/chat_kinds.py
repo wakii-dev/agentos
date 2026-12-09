@@ -36,7 +36,7 @@ TEACH_PATH = "/workflows/new/{session_id}"
 RUNS_PATH = "/runs"
 
 _RUNS_SQL = """
-    SELECT r.run_id, r.workflow_id, r.status, r.error, r.started_at,
+    SELECT r.run_id, r.workflow_id, r.status, r.error, r.started_at, r.inputs_json,
            w.name AS workflow_name, w.domain, w.definition_json
     FROM runs r JOIN workflows w ON w.id = r.workflow_id
     WHERE r.tenant_id = %(tenant)s AND r.initiator = %(sub)s

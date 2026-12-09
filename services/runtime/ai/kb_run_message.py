@@ -154,6 +154,7 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     from . import chat_cards
     from .chat_run_chain import chain_context, chain_from_store, definition_of, pending_approval
     from .chat_cards import display_title
+    from ..approval_ticket import ticket_key_of  # issue_key / ticket_key / ticket.key
     from .chat_run_followup import compose, request_params
     from .surface_cowork import guard_answer, workflow_context
 
@@ -199,8 +200,7 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     root = chain.runs[0]
     if root is not run:  # a conversation opened for the request is named after the request
         message = dataclasses.replace(message, title=name_of(root) or message.title)
-    ticket = str(request_params(root.get("inputs_json") or root.get("inputs")).get("issue_key")
-                 or "").strip()
+    ticket = ticket_key_of(request_params(root.get("inputs_json") or root.get("inputs"))) or ""
     if ticket and message.title:  # two workflows may read alike once the code is cut: the ticket tells
         message = dataclasses.replace(message, title=f"{ticket} · {message.title}")
     if message.kind == KIND_RESULT and not message.held:
