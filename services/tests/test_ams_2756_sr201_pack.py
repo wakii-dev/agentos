@@ -88,7 +88,7 @@ def test_the_fragment_is_included_and_is_what_the_pack_ships():
     pack = _pack()
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"] and f"workflow:{WF}" in pack["intent_labels"]
     assert _fragment()["external_tables"] == ["ams_required_fields", "ams_reopen_statuses", "ams_confirmers"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.49"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.50"
 
 
 def test_the_steps_in_order():
@@ -145,7 +145,7 @@ def test_pl_epic_come_from_the_conclusion_table_and_sentences_are_step_data():
         ("FADS", "all_passed", "ICT5", "FADS-3347", "", "", False)]  # assignee from W1 ams_assignee_by_pl FADS · ICT5
     overlay = _load(PACKS / f"authoring/{STEM}.json")
     over = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == over["version"] == "1.56.0"
+    assert table["version"] == over["version"] == "1.57.0"
     assert [r for r in over["rows"] if r["use_case"] == "SR-20.1"] == mine
     assert {"c1", "c2", "c3", "c6", "pos", "need"} <= set(row["texts"])
     exprs = json.dumps(step["params"]["derivations"], ensure_ascii=False)
