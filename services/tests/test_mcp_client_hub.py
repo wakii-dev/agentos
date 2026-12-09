@@ -226,3 +226,98 @@ async def test_loopback_base_url_is_blocked_by_the_real_ssrf_guard(pg_conn):
     with pytest.raises(mcp_client_hub.McpCallError) as err:
         await _call(pg_conn)
     assert err.value.reason == "ssrf"
+
+
+# ── #2904: client_credentials over aegis takes the tenant's runtime client token ──
+
+def _cc_policy(transport, effects="read"):
+    from types import SimpleNamespace
+    return SimpleNamespace(token_strategy="client_credentials", zone="internal",
+                           transport=transport, tenant_id=TENANT, server_key="mail-dispatch",
+                           tool_name="get_mail_dispatch", effects=effects)
+
+
+@pytest.fixture
+def cc_doubles(monkeypatch):
+    """Grant gate + runtime client + vault doubles; records what each was asked."""
+    from types import SimpleNamespace
+    from services.runtime.tools import mcp_gateway_identity, service_grants
+    seen = {"bearer": [], "vault": []}
+
+    def _gate(conn, **kw):
+        if kw["effects"] == "write":
+            raise service_grants.ServiceGrantDenied("write", reason="write_tool_requires_user_token")
+        if kw["tool_name"] == "no_grant_tool":
+            raise service_grants.ServiceGrantDenied("none", reason="no_grant")
+        return SimpleNamespace(id="wsg_1", accountable_sub="owner.person")
+
+    def _bearer(tenant):
+        seen["bearer"].append(tenant)
+        return "runtime-jwt"
+
+    def _vault_secret(*a, **kw):
+        seen["vault"].append(kw.get("op_ref"))
+        return "stored-token"
+
+    monkeypatch.setattr(service_grants, "assert_service_identity_allowed", _gate)
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", _bearer)
+    from services.runtime import api_credentials
+    monkeypatch.setattr(api_credentials, "load_api_secret", _vault_secret)
+    return seen
+
+
+@pytest.mark.asyncio
+async def test_aegis_client_credentials_uses_the_runtime_client_not_the_vault(cc_doubles):
+    ident = await mcp_client_hub._resolve_token(
+        _cc_policy("aegis"), principal_token=None, vault=object(), worker_id="wk_mail.fptshop",
+        conn=object())
+    assert ident.token == "runtime-jwt" and ident.kind == "service"
+    assert ident.grant_id == "wsg_1" and ident.sub == "owner.person"
+    assert cc_doubles["bearer"] == [TENANT] and cc_doubles["vault"] == []
+
+
+@pytest.mark.asyncio
+async def test_aegis_client_credentials_works_without_a_vault(cc_doubles):
+    ident = await mcp_client_hub._resolve_token(
+        _cc_policy("aegis"), principal_token=None, vault=None, worker_id="w", conn=object())
+    assert ident.token == "runtime-jwt"
+
+
+@pytest.mark.asyncio
+async def test_aegis_client_credentials_still_needs_a_grant(cc_doubles):
+    policy = _cc_policy("aegis")
+    policy.tool_name = "no_grant_tool"
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await mcp_client_hub._resolve_token(policy, principal_token=None, vault=object(),
+                                            worker_id="w", conn=object())
+    assert err.value.reason == "auth" and cc_doubles["bearer"] == []
+
+
+@pytest.mark.asyncio
+async def test_aegis_client_credentials_still_refuses_a_write_tool(cc_doubles):
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await mcp_client_hub._resolve_token(_cc_policy("aegis", effects="write"),
+                                            principal_token=None, vault=object(),
+                                            worker_id="w", conn=object())
+    assert err.value.reason == "not_permitted" and cc_doubles["bearer"] == []
+
+
+@pytest.mark.asyncio
+async def test_non_aegis_client_credentials_keeps_the_vault_token(cc_doubles):
+    ident = await mcp_client_hub._resolve_token(
+        _cc_policy(None), principal_token=None, vault=object(), worker_id="w", conn=object())
+    assert ident.token == "stored-token"
+    assert cc_doubles["vault"] and cc_doubles["bearer"] == []
+
+
+@pytest.mark.asyncio
+async def test_aegis_runtime_client_failure_is_auth(monkeypatch, cc_doubles):
+    from services.runtime.tools import mcp_gateway_identity
+
+    def _boom(tenant):
+        raise mcp_client_hub.McpCallError("no runtime client", reason="auth")
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", _boom)
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await mcp_client_hub._resolve_token(_cc_policy("aegis"), principal_token=None,
+                                            vault=object(), worker_id="w", conn=object())
+    assert err.value.reason == "auth"

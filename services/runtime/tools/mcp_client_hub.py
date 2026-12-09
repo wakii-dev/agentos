@@ -210,6 +210,10 @@ async def _resolve_token(
             reason = ("not_permitted"
                       if exc.reason == "write_tool_requires_user_token" else "auth")
             raise McpCallError(str(exc), reason=reason) from exc
+        if policy.transport == "aegis":  # #2904: fresh runtime-client token, never a stored one
+            from .mcp_gateway_identity import service_bearer
+            return CallIdentity(kind="service", sub=grant.accountable_sub,
+                                grant_id=grant.id, token=service_bearer(policy.tenant_id))
         if vault is None:
             raise McpCallError(
                 "Không có vault để đọc thông tin xác thực dịch vụ.", reason="auth")
