@@ -66,3 +66,50 @@ def test_sr221_step5_and_step8_w1_02_writes_issuetype_support_request_when_incid
     )
     assert same["s02e"]["type_to"] == ""
     assert "issuetype" not in same["s02e"]["fields"]
+
+
+def test_tads_68509_w1_01_hands_sr221_missing_info_to_uc_so_incident_converts_to_sr():
+    """TADS-68509: SR-22.1 missing order_code bypasses W1-01 required block -> SR-22.1 Step 8 -> W1-02 converts Incident -> Support Request."""
+    from services.tests.test_ams_2798_sr222_dear_basis import _w1_derive, _w1_table
+
+    rows = _w1_table("ams_use_case_fields")["rows"]
+    sr221 = next(r for r in rows if r["project"] == "TADS" and r["use_case"] == "SR-22.1")
+    assert sr221["required_in_use_case"] is True
+
+    # W1-01 s03l_line_values skips required list for SR-22.1 so s03_evaluator does not block before wf_ams_sr_22_1
+    req = _w1_table("ams_required_fields")["rows"]
+    s03l = _w1_derive(
+        "s03l_line_values",
+        {
+            "required": req,
+            "use_case": "SR-22.1",
+            "summary": "[AI TEST] SR-22.1 Check log thao tác của user trên đơn Long Châu",
+            "description": "User 66096\nNhờ anh/ chị kiểm tra log user nào đã thu tiền và hoàn tất đơn giúp em nha",
+            "comments": [],
+            "reporter": "baobtg",
+            "reporter_name": "baobtg",
+            "supplied": "",
+            "excluded_indexes": [],
+            "uc_fields": rows,
+        },
+    )
+    assert s03l["uc_required"] == 1
+    assert s03l["required"] == []
+
+    # SR-22.1 Step 8 (missing_info: missing order_code) -> W1-02 writes issuetype = Support Request + reply_only comment
+    out = _step5(check_id="missing_info", code_valid=0, order_code="", pl_row="", team_row="",
+                 missing=[], reporter_name="baobtg")
+    assert out["issue_type_to"] == SR
+    assert out["handoff_reply_only"] is True
+    assert out["handoff_reply_text"] == "Dear [~baobtg], nhờ anh/chị bổ sung thêm thông tin còn thiếu: Mã đơn hàng."
+
+    w = w102(
+        {"issue_key": "TADS-68509", "project_key": "TADS", "issue_type": "Incident",
+         "pl": "", "monitor": "90005", "reply_only": True,
+         "reply_text": out["handoff_reply_text"], "issue_type_to": out["issue_type_to"],
+         "ticket_note": out["ticket_note"], "_handoff_parent": "run_68509"},
+        ticket_monitor="90005",
+    )
+    assert w["s02e"]["type_to"] == SR
+    assert w["s02e"]["fields"]["issuetype"] == {"name": SR}
+    assert "Loại ticket: Incident → Support Request" in w["s02e"]["card_plan_note"]
