@@ -912,6 +912,26 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /workflows/{wf_id}/republish-latest-tables:
+    post:
+      operationId: republish_latest_tables
+      summary: "Republish the workflow with its latest reference table versions."
+      description: "Requires workflow.publish and, for department or wider visibility, workflow.publish_wide."
+      tags: [workflows]
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackTableRepublish' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
   /workflows/{wf_id}/publish:
     parameters:
       - $ref: '#/components/parameters/WorkflowId'
@@ -1309,6 +1329,125 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /v2/setup/workflows/{wf_id}/schedule/preview-dates:
+    post:
+      operationId: preview_v2_setup_workflow_schedule_dates
+      summary: "Preview the next firings of an existing workflow from the Portal."
+      tags: [workflows]
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchedulePreviewRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchedulePreview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /v2/setup/teach/{session_id}/activate:
+    post:
+      operationId: activate_v2_setup_workflow
+      summary: "Activate a workflow from the Portal setup wizard."
+      tags: [teach]
+      parameters:
+        - $ref: '#/components/parameters/TeachSessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeachActivationRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeachActivationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '409':
+          description: "The draft version has changed, or a publish precondition failed."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail: { type: string, enum: [draft_version_stale] }
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/KbProblem' }
+
+  /v2/setup/teach/{session_id}/recordings/{recording_id}/params:
+    get:
+      operationId: get_v2_setup_recording_params
+      summary: "Read the legacy parameters of a recording."
+      tags: [teach]
+      parameters:
+        - $ref: '#/components/parameters/TeachSessionId'
+        - $ref: '#/components/parameters/RecordingId'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegacyRecordingParamsResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: set_v2_setup_recording_params
+      summary: "Save parameters on a draft recording."
+      description: "Requires recording.manage. An active/frozen recording returns 409 RECORDING_FROZEN."
+      tags: [teach]
+      parameters:
+        - $ref: '#/components/parameters/TeachSessionId'
+        - $ref: '#/components/parameters/RecordingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LegacyRecordingParamsRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegacyRecordingParamsResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Body validation failed or a parameter is invalid for this recording.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    required: [detail]
+                    properties:
+                      detail:
+                        type: object
+                        required: [error, message]
+                        properties:
+                          error: { type: string, enum: [INVALID_RECORDING_PARAMS, UNKNOWN_RECORDING_PARAMS] }
+                          message: { type: string }
+        '409':
+          description: The active recording is frozen.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegacyRecordingFrozen' }
 
   /v2/setup/schedule/preview-dates:
     post:
@@ -2115,6 +2254,41 @@ paths:
                 anyOf:
                   - $ref: '#/components/schemas/TeachLessonError'
                   - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/activate:
+    post:
+      operationId: activate_taught_workflow
+      summary: "Activate a taught workflow and bind its owner."
+      tags: [teach]
+      parameters:
+        - $ref: '#/components/parameters/TeachSessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeachActivationRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeachActivationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '409':
+          description: "The draft version has changed, or a publish precondition failed."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail: { type: string, enum: [draft_version_stale] }
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/KbProblem' }
 
   /teach/{session_id}/lesson/exam:
     parameters:
@@ -9304,6 +9478,336 @@ paths:
               schema:
                 $ref: '#/components/schemas/KbErrorEnvelope'
         '503': { $ref: '#/components/responses/KbServiceUnavailable' }
+  /admin/pack-tables:
+    get:
+      operationId: list_pack_tables
+      summary: "List active reference tables in a tenant."
+      description: "Requires admin_flags.manage."
+      tags: [admin-pack-tables]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackTableList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
+  /admin/pack-tables/{name}:
+    get:
+      operationId: get_pack_table
+      summary: "Read the latest reference table, its version history and consumers."
+      description: "Requires admin_flags.manage."
+      tags: [admin-pack-tables]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackTableDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
+  /admin/pack-tables/{name}/versions:
+    post:
+      operationId: create_pack_table_version
+      summary: "Save a new version of the edited reference table."
+      description: "Requires admin_flags.manage. The write uses the latest base_version."
+      tags: [admin-pack-tables]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PackTableVersionWrite' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackTableVersionResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
+  /capabilities:
+    get:
+      operationId: list_capabilities_catalog
+      summary: "List the global capability catalog."
+      tags: [capabilities]
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCatalog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /capabilities/registry:
+    get:
+      operationId: list_capability_registry
+      summary: "List capabilities visible to the caller."
+      description: "Requires intent.route. Results are filtered to the caller and their tenant."
+      tags: [capabilities]
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: array, items: { type: string, enum: [workflow, skill, worker, tool] } }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityRegistryPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/cards:
+    get:
+      operationId: list_capability_cards
+      summary: "List the capability card queue and history."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, approved, retired] }
+        - name: label
+          in: query
+          schema: { type: string, maxLength: 256 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCardPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/cards/generate:
+    post:
+      operationId: generate_capability_cards
+      summary: "Generate capability card drafts."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CapabilityCardGenerateRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCardGeneration' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/cards/{card_id}/approve:
+    post:
+      operationId: approve_capability_card
+      summary: "Approve or re-index a capability card."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCardApproval' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/cards/{card_id}/retire:
+    post:
+      operationId: retire_capability_card
+      summary: "Withdraw a capability card."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CapabilityCardRetireRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCardRetirement' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/cards/{card_id}:
+    put:
+      operationId: revise_capability_card
+      summary: "Save a new draft of an existing capability card."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CapabilityCardRevisionRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCardRevision' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/curation:
+    get:
+      operationId: list_capability_curation
+      summary: "List suggested examples for curation."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 32, pattern: '^[0-9]+$' }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCurationPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/curation/{event_id}/approve:
+    post:
+      operationId: approve_capability_suggestion
+      summary: "Curate a suggested example."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilitySuggestionApproval' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/curation/{event_id}/reject:
+    post:
+      operationId: reject_capability_suggestion
+      summary: "Dismiss a suggested example."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CapabilitySuggestionRejectRequest' }
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilitySuggestionRejection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /capabilities/coverage:
+    get:
+      operationId: get_capability_coverage
+      summary: "Report workflows without examples or an approved current card."
+      description: "Requires capabilities.admin."
+      tags: [capabilities]
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityCoverage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 
 components:
   securitySchemes:
@@ -9443,6 +9947,27 @@ components:
       schema: { type: string, minLength: 1, maxLength: 128 }
 
   responses:
+    ContractRouteValidation:
+      description: Invalid input or a workflow precondition failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/KbProblem' }
+    ContractRouteConflict:
+      description: The request conflicts with the current state.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/KbProblem' }
+    ContractRouteNotFound:
+      description: The requested resource is missing or outside the caller’s scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/KbProblem' }
     Unauthorized:
       description: Missing or invalid bearer token.
       content:
@@ -13450,6 +13975,351 @@ components:
       additionalProperties: false
 
     # ── schedule preview (R-12, review MAP-11) ──────────────────────────────
+    TeachActivationRequest:
+      type: object
+      required: [worker_id]
+      properties:
+        worker_id: { type: string, minLength: 1, maxLength: 64 }
+        draft_version:
+          type: [integer, 'null']
+          minimum: 0
+          description: Version read by the client. A newer draft returns 409.
+        schedule: { type: string, default: '' }
+        department_scope: { type: array, items: { type: string }, default: [] }
+        notify_on: { type: array, items: { type: string }, default: [] }
+        supervisor: { type: string, default: '' }
+        workflow_name: { type: string, default: '' }
+        schedule_mode: { type: string, enum: [auto, manual], default: auto }
+        timezone: { type: string, default: '', description: IANA zone. Empty uses the tenant zone. }
+        schedule_spec:
+          anyOf:
+            - type: object
+              required: [freq, time]
+              properties:
+                freq: { type: string, enum: [daily, weekly, monthly] }
+                time: { type: string }
+                day_of_week: { type: [integer, 'null'] }
+                day_of_month: { type: [integer, string, 'null'] }
+            - type: 'null'
+    TeachActivationResult:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean, const: true }
+        data:
+          type: object
+          description: The activation result. May include the scheduling and trust data saved by the engine.
+          required: [workflow_id, worker_id]
+          properties:
+            workflow_id: { type: string }
+            worker_id: { type: string }
+            status: { type: string, enum: [active] }
+            schedule_mode: { type: string, enum: [auto, manual] }
+            cron: { type: [string, 'null'] }
+            next_run: { type: [string, 'null'] }
+            temporal_schedule_id: { type: [string, 'null'] }
+    LegacyRecordingParamsRequest:
+      type: object
+      properties:
+        params:
+          type: array
+          default: []
+          items: { type: object, additionalProperties: true }
+      description: Draft-session parameter rows validated against the recording's placeholders.
+    LegacyRecordingParamsResult:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean, const: true }
+        data:
+          type: object
+          required: [params]
+          properties:
+            params: { type: array, items: { type: object, additionalProperties: true } }
+    LegacyRecordingFrozen:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          required: [error, message]
+          properties:
+            error: { type: string, enum: [RECORDING_FROZEN] }
+            message: { type: string }
+    PackTableList:
+      type: object
+      required: [tenant_id, tables]
+      properties:
+        tenant_id: { type: string }
+        tables:
+          type: array
+          items:
+            type: object
+            required: [name, version, pack_id, description, row_count]
+            properties:
+              name: { type: string }
+              version: { type: string }
+              pack_id: { type: string }
+              description: { type: string }
+              row_count: { type: integer }
+    PackTableDetail:
+      type: object
+      required: [tenant_id, name, version, pack_id, description, columns, rows, content_hash, versions, bound_workflows]
+      properties:
+        tenant_id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        pack_id: { type: string }
+        description: { type: string }
+        columns: { type: array, items: { type: object, additionalProperties: true } }
+        rows: { type: array, items: { type: object, additionalProperties: true } }
+        content_hash: { type: string }
+        versions:
+          type: array
+          items:
+            type: object
+            required: [version, content_hash, installed_at]
+            properties:
+              version: { type: string }
+              content_hash: { type: string }
+              installed_at: { type: string, format: date-time }
+        bound_workflows:
+          type: array
+          items:
+            type: object
+            required: [workflow_id, workflow_name, workflow_status, bound_version, stale]
+            properties:
+              workflow_id: { type: string }
+              workflow_name: { type: string }
+              workflow_status: { type: string }
+              bound_version: { type: string }
+              stale: { type: boolean }
+    PackTableVersionWrite:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, base_version, rows]
+      properties:
+        tenant_id: { type: string }
+        base_version: { type: string, minLength: 5, maxLength: 32 }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { type: object, additionalProperties: true }
+    PackTableVersionResult:
+      allOf:
+        - $ref: '#/components/schemas/PackTableDetail'
+        - type: object
+          required: [flagged]
+          properties:
+            flagged: { type: array, items: { type: object, additionalProperties: true } }
+    PackTableRepublish:
+      type: object
+      required: [workflow_id, status, changed]
+      properties:
+        workflow_id: { type: string }
+        status: { type: string, enum: [unchanged, published] }
+        changed:
+          type: array
+          items:
+            type: object
+            required: [name, from_version, to_version]
+            properties:
+              name: { type: string }
+              from_version: { type: string }
+              to_version: { type: string }
+        version: { type: string }
+        version_id: { type: string }
+    CapabilityCatalog:
+      type: array
+      items:
+        type: object
+        required: [name, description, risk_level]
+        properties:
+          name: { type: string }
+          description: { type: string }
+          risk_level: { type: string }
+    CapabilityRegistryPage:
+      type: object
+      required: [items, has_more, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [kind, id, label, ref, version_hash, tenant_id, name, purpose, inputs, owner_sub, status, definition_ref, instances]
+            properties:
+              kind: { type: string, enum: [workflow, skill, worker, tool] }
+              id: { type: string }
+              label: { type: [string, 'null'] }
+              ref: { type: string }
+              version_hash: { type: string }
+              tenant_id: { type: string }
+              name: { type: string }
+              purpose: { type: string }
+              inputs: { type: array, items: { type: object, additionalProperties: true } }
+              owner_sub: { type: string }
+              status: { type: string }
+              definition_ref: { type: string }
+              instances:
+                type: array
+                items:
+                  type: object
+                  required: [tenant_id, id]
+                  properties:
+                    tenant_id: { type: string }
+                    id: { type: string }
+              visibility: { type: string }
+              worker_id: { type: [string, 'null'] }
+              tools: { type: array, items: { type: string } }
+              workflows: { type: array, items: { type: string } }
+              effects: { type: string }
+              delegation_level: { type: string }
+        has_more: { type: boolean }
+        next_cursor: { type: [string, 'null'] }
+    CapabilityCardPage:
+      type: object
+      required: [items, has_more, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, tenant_id, label, status, card_version, card_hash, body]
+            properties:
+              id: { type: string }
+              tenant_id: { type: string }
+              label: { type: string }
+              status: { type: string, enum: [draft, approved, retired] }
+              card_version: { type: integer }
+              card_hash: { type: string }
+              body: { type: object, additionalProperties: true }
+            additionalProperties: true
+        has_more: { type: boolean }
+        next_cursor: { type: [string, 'null'] }
+    CapabilityCardGenerateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        workflow_ids: { type: [array, 'null'], maxItems: 500, items: { type: string } }
+        system: { type: boolean, default: false }
+    CapabilityCardGenerationCounts:
+      type: object
+      required: [created, unchanged]
+      properties:
+        created: { type: integer }
+        unchanged: { type: integer }
+    CapabilityCardGeneration:
+      type: object
+      required: [workflows]
+      properties:
+        workflows: { $ref: '#/components/schemas/CapabilityCardGenerationCounts' }
+        system: { $ref: '#/components/schemas/CapabilityCardGenerationCounts' }
+    CapabilityCardApproval:
+      type: object
+      required: [card_id, status, indexed, superseded]
+      properties:
+        card_id: { type: string }
+        status: { type: string, enum: [approved] }
+        indexed: { type: boolean }
+        superseded: { type: array, items: { type: string } }
+        index_rows: { type: integer }
+    CapabilityCardRetireRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 200, default: rejected }
+    CapabilityCardRetirement:
+      type: object
+      required: [card_id, status]
+      properties:
+        card_id: { type: string }
+        status: { type: string, enum: [retired] }
+    CapabilityCardLanguageEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: [string, 'null'], maxLength: 500 }
+        purpose: { type: [string, 'null'], maxLength: 500 }
+        keys: { type: [array, 'null'], maxItems: 20, items: { type: string } }
+        examples: { type: [array, 'null'], maxItems: 3, items: { type: string } }
+        not_this:
+          type: [array, 'null']
+          maxItems: 2
+          items:
+            type: object
+            additionalProperties: false
+            required: [hint]
+            properties:
+              hint: { type: string, minLength: 1, maxLength: 500 }
+              see: { type: [string, 'null'], maxLength: 256 }
+    CapabilityCardRevisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        vi:
+          anyOf:
+            - $ref: '#/components/schemas/CapabilityCardLanguageEdit'
+            - type: 'null'
+        en:
+          anyOf:
+            - $ref: '#/components/schemas/CapabilityCardLanguageEdit'
+            - type: 'null'
+    CapabilityCardRevision:
+      type: object
+      required: [card_id, status, created, from_card]
+      properties:
+        card_id: { type: string }
+        status: { type: string, enum: [draft, approved, retired] }
+        created: { type: boolean }
+        from_card: { type: string }
+    CapabilityCurationPage:
+      type: object
+      required: [items, has_more, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [event_id, turn_id, text, label, routed_target, verdict, created_at]
+            properties:
+              event_id: { type: integer }
+              turn_id: { type: [string, 'null'] }
+              text: { type: string }
+              label: { type: string }
+              routed_target: { type: [string, 'null'] }
+              verdict: { type: string, enum: [confirmed, corrected] }
+              created_at: { type: string, format: date-time }
+        has_more: { type: boolean }
+        next_cursor: { type: [string, 'null'] }
+    CapabilitySuggestionApproval:
+      type: object
+      required: [event_id, status, example_id, label]
+      properties:
+        event_id: { type: integer }
+        status: { type: string, enum: [curated] }
+        example_id: { type: integer }
+        label: { type: string }
+    CapabilitySuggestionRejectRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 200 }
+    CapabilitySuggestionRejection:
+      type: object
+      required: [event_id, status]
+      properties:
+        event_id: { type: integer }
+        status: { type: string, enum: [rejected] }
+    CapabilityCoverage:
+      type: object
+      required: [tenant_id, missing_examples, uncovered_cards]
+      properties:
+        tenant_id: { type: string }
+        missing_examples: { type: array, items: { type: string } }
+        uncovered_cards: { type: array, items: { type: string } }
+
     SchedulePreviewRequest:
       type: object
       properties:
