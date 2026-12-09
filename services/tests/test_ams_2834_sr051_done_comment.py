@@ -46,7 +46,7 @@ def _text(recs: list[dict], rbs: list[dict] | None = None, reporter: str = "huon
 
 
 def test_the_version_is_1_9_6():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.10.0"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.10.1"
 
 
 @pytest.mark.parametrize("state,wh,want", [
@@ -54,29 +54,29 @@ def test_the_version_is_1_9_6():
      f"Em đã hỗ trợ tạo shop mới 58900 và kho con (mã kết nối VX900, {KHO})."),
     ("created", "exists", "Em đã hỗ trợ tạo shop mới 58900, kho con đã có sẵn."),
     ("updated", "created",
-     "Shop 58900 đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu "
+     "Shop 58900 đã tồn tại trên hệ thống nên em không tạo mới, em đã hỗ trợ cập nhật thông tin shop theo yêu cầu "
      f"và tạo kho con (mã kết nối VX900, {KHO})."),
     ("updated", "exists",
-     "Shop 58900 đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu, "
+     "Shop 58900 đã tồn tại trên hệ thống nên em không tạo mới, em đã hỗ trợ cập nhật thông tin shop theo yêu cầu, "
      "kho con đã có sẵn."),
 ])
 def test_the_done_text_of_one_shop_in_the_four_cases(state, wh, want):
     out = _text([_rec("58900", state, wh)])
-    assert out["done_text"] == want + "\nNhờ [~huongvtb] check lại giúp em nhé"
+    assert out["done_text"] == want + "\nNhờ [~huongvtb] kiểm tra lại giúp em nhé."
     assert out["all_done"] is True and out["to_testing"] is True
 
 
 def test_the_single_shop_example_of_the_ticket_is_exact():
     out = _text([_rec("58900", "created", "created")])
     assert out["done_text"] == ("Em đã hỗ trợ tạo shop mới 58900 và kho con (mã kết nối VX900, 9 kho con 010, 020, "
-                                "030, 040, 050, 060, 073, 077, 090).\nNhờ [~huongvtb] check lại giúp em nhé")
+                                "030, 040, 050, 060, 073, 077, 090).\nNhờ [~huongvtb] kiểm tra lại giúp em nhé.")
 
 
 @pytest.mark.parametrize("name", ["", "Nguyễn Văn A", "a", "x" * 65, "a b", "[~x]"])
 def test_a_reporter_without_a_valid_login_is_addressed_as_anh_chi(name):
     out = _text([_rec("58900", "created", "exists")], reporter=name)
     assert out["reporter_tag"] == "anh/chị"
-    assert out["done_text"].endswith("\nNhờ anh/chị check lại giúp em nhé")
+    assert out["done_text"].endswith("\nNhờ anh/chị kiểm tra lại giúp em nhé.")
 
 
 @pytest.mark.parametrize("name", ["huongvtb", "nv.mau-05_1", "ab"])
@@ -89,9 +89,9 @@ def test_several_shops_get_one_line_each_and_one_closing_line():
     lines = out["done_text"].split("\n")
     assert lines == [
         f"Em đã hỗ trợ tạo shop mới 58900 và kho con (mã kết nối VX900, {KHO}).",
-        "Shop 58901 đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu, "
+        "Shop 58901 đã tồn tại trên hệ thống nên em không tạo mới, em đã hỗ trợ cập nhật thông tin shop theo yêu cầu, "
         "kho con đã có sẵn.",
-        "Nhờ [~huongvtb] check lại giúp em nhé"]
+        "Nhờ [~huongvtb] kiểm tra lại giúp em nhé."]
     assert out["to_testing"] is True
 
 
@@ -118,8 +118,8 @@ def test_the_conclusion_columns_w1_needs_are_still_filled_when_all_is_done():
 def test_the_handoff_gives_w1_02_the_comment_and_the_testing_flags():
     keys = _steps()["s08b_handoff"]["params"]["handoff_inputs"]
     ref = "${s07d_ticket_text.rows_derived.0.%s}"
-    assert keys["reply_text"] == ref % "done_text"
-    assert keys["reply_only"] == ref % "to_testing" and keys["reply_to_testing"] == ref % "to_testing"
+    assert keys["reply_text"] == ref % "reply_text"  # #2928: done_text, or the #8 / #10 reply
+    assert keys["reply_only"] == ref % "reply_only" and keys["reply_to_testing"] == ref % "to_testing"
     assert keys["reply_result"] == ref % "reply_result" and keys["reply_cause"] == ref % "reply_cause"
     assert _steps()["s07d_ticket_text"]["inputs"]["rows"][0]["reporter_name"] == "${s01a_jira_get_issue.reporter_name?}"
 

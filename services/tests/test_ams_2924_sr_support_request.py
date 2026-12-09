@@ -27,7 +27,7 @@ SR = "Support Request"
 W5, W6 = "ams-w5-customer-vaccination-data", "ams-w6-access-config-admin"
 #: (pack stem, workflow, version, {W1-02 hand-off step: its ticket_text step})
 CASES = [
-    (W6, "wf_ams_sr_05_1", "1.10.0", {"s08b_handoff": "s07d_ticket_text"}),
+    (W6, "wf_ams_sr_05_1", "1.10.1", {"s08b_handoff": "s07d_ticket_text"}),  # 1.10.1: #2928
     (W6, "wf_ams_sr_09_1", "2.1.0", {"s06_handoff": "s05d_ticket_text",
                                      "s06r_handoff": "s05dr_ticket_text"}),
     (W5, "wf_ams_sr_18_1", "2.5.0", {"s02e_handoff": "s02d_ticket_text"}),

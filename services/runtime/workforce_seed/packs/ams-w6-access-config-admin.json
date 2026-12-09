@@ -52,7 +52,8 @@
     "#2672 tiếp (2026-12-04, owner 75981 + AMS anh Khải, ảnh form Shop trên DSMS): wf_ams_sr_05_1 1.9.3 — nhãn ô trên phiếu duyệt và trong tóm tắt «Còn thiếu» = đúng nhãn của form DSMS kèm tên trường, vd «Phạm vi cửa hàng (shopScope)». Ô chọn hiện tên của mã đề xuất (nền tảng: merge_suggested lấy tên nguồn cho đề xuất chỉ có mã).",
     "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội).",
     "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct.",
-    "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province."
+    "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province.",
+    "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4244,7 +4245,7 @@
                 },
                 {
                   "as": "done_lines",
-                  "expr": "[(('Em đã hỗ trợ tạo shop mới ' + cell_text(x['code']) + ((' và kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn')) if x['state'] == 'created' else ('Shop ' + cell_text(x['code']) + ' đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu' + ((' và tạo kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn'))) if (x['state'] in ['created', 'updated'] and x['wh_state'] in ['created', 'exists'] and x['rb'] == x['code']) else '' for x in col['shops_list']]"
+                  "expr": "[(('Em đã hỗ trợ tạo shop mới ' + cell_text(x['code']) + ((' và kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn')) if x['state'] == 'created' else ('Shop ' + cell_text(x['code']) + ' đã tồn tại trên hệ thống nên em không tạo mới, em đã hỗ trợ cập nhật thông tin shop theo yêu cầu' + ((' và tạo kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn'))) if (x['state'] in ['created', 'updated'] and x['wh_state'] in ['created', 'exists'] and x['rb'] == x['code']) else '' for x in col['shops_list']]"
                 },
                 {
                   "as": "all_done",
@@ -4252,11 +4253,39 @@
                 },
                 {
                   "as": "done_text",
-                  "expr": "(join_text([l + '.' for l in col['done_lines']], '\\n') + '\\nNhờ ' + col['reporter_tag'] + ' check lại giúp em nhé') if col['all_done'] else ''"
+                  "expr": "(join_text([l + '.' for l in col['done_lines']], '\\n') + '\\nNhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['all_done'] else ''"
                 },
                 {
                   "as": "to_testing",
                   "expr": "True if col['all_done'] else False"
+                },
+                {
+                  "as": "req_lines",
+                  "expr": "[(('Nhờ ' + col['reporter_tag'] + ' check lại thông tin shop ' + cell_text(x['code']) + ' trên ticket đang không khớp với bảng KSNH (không thấy mã ' + cell_text(x['code']) + ' trong bảng). Nếu vẫn cần tạo shop, anh/chị vui lòng cập nhật lại bảng KSNH trên ticket cho chính xác ạ.') if x['state'] == 'not_in_table' else ('Nhờ ' + col['reporter_tag'] + ' check lại thông tin trên ticket: em chưa đọc được mã shop cần tạo (không có mã shop và bảng KSNH). Nếu vẫn cần tạo shop, anh/chị vui lòng cập nhật lại mô tả cho chính xác ạ.')) for x in col['shops_list'] if x['state'] in ['not_in_table', 'no_shop_code']]"
+                },
+                {
+                  "as": "req_all",
+                  "expr": "True if len(col['shops_list']) > 0 and len(col['req_lines']) == len(col['shops_list']) else False"
+                },
+                {
+                  "as": "partial",
+                  "expr": "True if len(col['shops_list']) > 1 and len([l for l in col['done_lines'] if l != '']) > 0 and not col['all_done'] else False"
+                },
+                {
+                  "as": "pending_codes",
+                  "expr": "[cell_text(x['code']) for i, x in enumerate(col['shops_list']) if col['done_lines'][i] == '' and cell_text(x['code']) != '']"
+                },
+                {
+                  "as": "partial_text",
+                  "expr": "(join_text([l + '.' for l in col['done_lines'] if l != ''], '\\n') + '\\n' + (('Shop ' + join_text(col['pending_codes'], ', ')) if len(col['pending_codes']) > 0 else 'Shop còn lại') + ' em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.') if col['partial'] else ''"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "col['done_text'] if col['all_done'] else (join_text(col['req_lines'], '\\n') if col['req_all'] else col['partial_text'])"
+                },
+                {
+                  "as": "reply_ready",
+                  "expr": "True if col['reply_text'] != '' else False"
                 },
                 {
                   "as": "evidence_ref",
@@ -4269,6 +4298,10 @@
                 {
                   "as": "issue_type_to",
                   "expr": "'Support Request'"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "col['reply_ready']"
                 }
               ]
             },
@@ -4329,8 +4362,8 @@
                 "ticket_note": "${s07d_ticket_text.rows_derived.0.ticket_note}",
                 "evidence_ref": "${s07d_ticket_text.rows_derived.0.evidence_ref}",
                 "evidence_filename": "${s07d_ticket_text.rows_derived.0.evidence_filename}",
-                "reply_text": "${s07d_ticket_text.rows_derived.0.done_text}",
-                "reply_only": "${s07d_ticket_text.rows_derived.0.to_testing}",
+                "reply_text": "${s07d_ticket_text.rows_derived.0.reply_text}",
+                "reply_only": "${s07d_ticket_text.rows_derived.0.reply_only}",
                 "reply_to_testing": "${s07d_ticket_text.rows_derived.0.to_testing}"
               },
               "target_workflow": "wf_ams_w1_02",
@@ -4349,7 +4382,17 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.2)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "s07d_ticket_text.rows_derived.0.reply_ready",
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "SR-05.1 không comment lý do lên Jira: lượt này chưa xong việc nào để báo requester. Lý do (chỉ AMS xem): ${s07d_ticket_text.rows_derived.0.ticket_note}",
+                  "when": "not s07d_ticket_text.rows_derived.0.reply_ready"
+                }
+              ],
+              "reason": "SR-05.1 không comment lý do lên Jira: lượt này chưa xong việc nào để báo requester; AMS xem lý do trên phiếu và xử lý tay."
+            }
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -4385,7 +4428,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.10.1"
     },
     {
       "id": "wf_ams_sr_09_1",
