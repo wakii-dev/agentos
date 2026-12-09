@@ -7,6 +7,20 @@ from __future__ import annotations
 R, W = "read", "write"
 
 LC_AEGIS_READS: list[tuple] = [
+    (
+        "vac-reward-rule-read", "Long Châu — cơ cấu điểm thưởng tiêm chủng theo SKU",
+        "long_chau", "user (token người dùng, aegis kiểm lc-sso-user tenant lc)",
+        [("getVaccineRewardRulesBySku", R, "L0", "sku (bắt buộc, chữ và số)",
+          "items[]: quy tắc thưởng theo SKU, loại và giá trị thưởng, điều kiện áp dụng, "
+          "trạng thái và thời gian hiệu lực; danh sách rỗng nếu chưa có quy tắc")],
+    ),
+    (
+        "vac-reward-transaction-read", "Long Châu — giao dịch điểm thưởng tiêm chủng theo mã đơn",
+        "long_chau", "user (token người dùng, aegis kiểm lc-sso-user tenant lc)",
+        [("getVaccineRewardTransactionsByOrderCodes", R, "L0 (PII, sức khoẻ)",
+          "transactionCodes (bắt buộc, 1–10 mã đơn, mỗi mã 6–32 chữ số)",
+          "items[]: mã đơn, mã shop, ngày và trạng thái giao dịch, tổng tiền và các dòng điểm thưởng")],
+    ),
     ("lc-promotion-read", "Long Châu — cấu hình chương trình khuyến mãi", "long_chau", "user (token người dùng, aegis kiểm lc-sso-user tenant lc; service kiểm Promotion.View)", [("findPromotionByCode", R, "L0", "promotionCode (bắt buộc, chỉ chữ, số, - và _)", "totalCount (0 = không tìm thấy, > 1 = trùng mã), items[{id, code, name, status (1 Khởi tạo, 2 Còn hiệu lực, 3 Hết hiệu lực), fromDate, toDate, fromHour, toHour, promotionTypeCode, promotionTypeName, promotionClassName, campaignName, promotionExclude (chuỗi), drugAttrExclusions, customerGroup, channelIds, channelName, applicableMethod, typeApply, timeApply, quantityApply, maxQuantityApply, quotaQty, quotaQtyCurrent, quotaBill, quotaBillCurrent, activeAreas, activeProvinces, activeShops[{shopCode, activeDateFrom, activeDateTo}], createdBy, creationTime, updateBy, lastModificationTime}] (mã NV, không tên; cấu hình lúc gọi)"), ("getPromotionConditionById", R, "L0", "id (bắt buộc, GUID từ findPromotionByCode)", "productComboCode, input{include[{key, value[{qualifierCode, qualifierName, operatorCode, operatorName, value, quantity, unit, groupCode, whsType}]}], exclude[], drugAttrExclusions}, output{cùng dạng + minValue, maxValue, discount}")]),  # ams-sr-22-2-lc-promotion R-4 (aegis MR !219)
     ("lc-refund-read", "Long Châu — phiếu chi tiền của đơn", "long_chau", "user (token người dùng, aegis kiểm lc-sso-user tenant lc)", [("getRefundByOrderCode", R, "L0", "orderCode (bắt buộc, 23 chữ số)", "{} = không có phiếu chi; refundCode, status (0 chờ duyệt, 1 đã duyệt, 2 từ chối duyệt), refundType, refundTypeName, orderCode, shopCode, transactionCodeReference, refundAmount, depositAmount, paymentMethodId, paymentMethodName, paymentCode, depositPaymentMethodId, depositPaymentMethodName, depositPaymentCode, partnerId, partnerName, reasonReject (chữ tự do), createdDate, createdBy, modifiedDate, approvalOrRejectDate, approvalOrRejectBy (chỉ mã NV); không tên / SĐT khách, không tên NV")]),  # ams-inc-19-1 #2219 (aegis !315)
     ("lc-fund-report-read", "Long Châu — Báo cáo quỹ của đơn", "long_chau", "user (token người dùng, aegis kiểm lc-sso-user tenant lc; service tự kiểm token)", [("getFundReport", R, "L0", "shopCode (5 số đầu mã đơn), orderCode (23 chữ số), fromDate / toDate (YYYY-MM-DD, tối đa 3 ngày)", "totalCount, items[{orderCode, documentTypeId, documentTypeName (Thu tiền bán hàng / đặt cọc / giao hàng LCD, Chi tiền trả hàng / hủy cọc…), transactionType, shortPaymentType, transactionAmount, paymentCode, shopCode, transactionTime, transactionCreatedDate}], total[{tổng thu, tổng chi, theo phương thức}]; không nhân viên, không mô tả tự do")]),  # ams-inc-19-1 #2645 Bước 4.2 (aegis !465, chỉ CI)

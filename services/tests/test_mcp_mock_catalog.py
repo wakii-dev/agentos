@@ -355,6 +355,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-inventory-read", "lc-booking-read",
                        "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone", "iam-catalog", "iam-user-access",
                        "vac-person-search",  # ams-sr-01-1 Draft 4 (aegis MR !512): tìm theo mã LP / mã TCQG
+                       "vac-reward-rule-read", "vac-reward-transaction-read",  # SR-03.1
                        "vac-injection-history-read",  # ams-sr-14-1 R-2: lịch hẹn + lịch sử tiêm (aegis !463)
                        "lc-loyalty-exchange-read",
                        "dsms-master-data",
