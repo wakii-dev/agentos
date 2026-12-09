@@ -222,6 +222,10 @@
             "aegis"
           ]
         },
+        "tenant_via_args": {
+          "type": "boolean",
+          "description": "Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false."
+        },
         "allow_tools": {
           "type": "array",
           "items": {
@@ -236,6 +240,11 @@
             "$ref": "#/$defs/WorkerPackMcpTool"
           }
         }
+      },
+      "dependentRequired": {
+        "tenant_via_args": [
+          "transport"
+        ]
       }
     },
     "WorkerPackCredentialHeader": {
@@ -274,6 +283,10 @@
         "aegis_server": {
           "description": "Only with transport 'aegis' (dependentRequired): the aegis server key this server is served at, when it differs from server_key (access-request-chat-self-service R-21) — the seed writes AGENTOS_MCP_AEGIS_BASE_URL/mcp/<aegis_server>. Absent = server_key. Mirror of mcp_aegis_result.py::AEGIS_KEY_RE.",
           "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "tenant_via_args": {
+          "type": "boolean",
+          "description": "Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false."
         },
         "token_strategy": {
           "$ref": "#/$defs/WorkerPackTokenStrategy"
@@ -320,6 +333,9 @@
           "transport"
         ],
         "aegis_server": [
+          "transport"
+        ],
+        "tenant_via_args": [
           "transport"
         ]
       }

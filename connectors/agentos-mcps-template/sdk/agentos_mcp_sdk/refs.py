@@ -8,10 +8,11 @@ read). This module is the one way a server builds such a key:
 
     tenants/<tenant>/mcp/<server_key>/<part>/…   →   minio://<bucket>/<that key>
 
-The tenant comes ONLY from the platform's ``X-AgentOS-Tenant`` request header (set by the
-agentos client hub for every call). No header, or a header that is not one clean path
-segment ⇒ :class:`~.contract.ToolFailure` ``invalid_arguments`` — the server never writes
-an object it could not attribute to a tenant.
+The tenant comes from the platform's ``X-AgentOS-Tenant`` request header. Through Aegis,
+servers with ``tenant_via_args=True`` also accept the reserved argument ``_agentos_tenant``
+from the hub and move it into the context headers before the schema check (mail-worker AD-8).
+A missing or invalid tenant in the context headers raises :class:`~.contract.ToolFailure`
+with ``invalid_arguments``. Object writes require a tenant that is one clean path segment.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from .contract import ToolFailure
 #: Same name as agentos ``services.infra.object_key_scope.TENANT_HEADER`` (lower-case:
 #: the SDK hands handlers lower-cased header names).
 TENANT_HEADER = "x-agentos-tenant"
+TENANT_ARG = "_agentos_tenant"
 TENANT_ROOT = "tenants"
 MCP_SEGMENT = "mcp"
 
@@ -69,5 +71,5 @@ def render_tenant(value: Any, headers: Any) -> Any:
     return value
 
 
-__all__ = ["MCP_SEGMENT", "TENANT_HEADER", "TENANT_ROOT", "object_key", "object_ref",
+__all__ = ["MCP_SEGMENT", "TENANT_ARG", "TENANT_HEADER", "TENANT_ROOT", "object_key", "object_ref",
            "render_tenant", "tenant_of"]

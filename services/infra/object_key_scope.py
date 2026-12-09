@@ -21,6 +21,7 @@ TENANT_KEY_ROOT = "tenants"
 #: objects it answers with (refs) under ``tenants/{tenant}/mcp/{server}/`` (factory S2b).
 #: Set by the platform client hub only — a credential header may never take this name.
 TENANT_HEADER = "X-AgentOS-Tenant"
+TENANT_ARG = "_agentos_tenant"
 #: D-4: the platform run a call belongs to (opaque id, no personal data), sent beside the
 #: tenant by the client hub so a system log / the mock attributes calls to ONE run (and a
 #: detached hand-off child to its own run). A credential header may never take this name.
@@ -75,6 +76,7 @@ def is_tenant_scoped_key(key: Any, tenant_id: Any, *subpath: Any) -> bool:
 __all__ = [
     "ObjectKeyScopeError",
     "RUN_HEADER",
+    "TENANT_ARG",
     "TENANT_HEADER",
     "TENANT_KEY_ROOT",
     "is_tenant_scoped_key",

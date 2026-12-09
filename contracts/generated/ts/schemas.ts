@@ -3516,6 +3516,10 @@ export interface WorkerPackMcpServer {
    * Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
    */
   transport?: "aegis";
+  /**
+   * Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
+   */
+  tenant_via_args?: boolean;
   allow_tools?: string[];
   tools?: WorkerPackMcpTool[];
 }
@@ -3662,6 +3666,10 @@ export interface WorkerPackV2McpServer {
    */
   base_url?: string;
   aegis_server?: WorkerPackSlug1;
+  /**
+   * Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
+   */
+  tenant_via_args?: boolean;
   token_strategy?: WorkerPackTokenStrategy;
   delegation_level?: WorkerPackDelegationLevel;
   timeout_s?: number;

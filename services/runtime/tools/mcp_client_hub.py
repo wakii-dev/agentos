@@ -278,7 +278,8 @@ async def _dial(
     gateway URL (or ``aegis`` with no ``base_url``) is a configuration error
     (``reason="policy"``), never a fall back to another path."""
     from services.api.config_integrations import get_mcp_gateway_url, get_mcp_transport
-
+    from .mcp_aegis_result import wire_arguments
+    arguments = wire_arguments(policy, arguments)
     if policy.zone == "external":  # the external gateway only — never base_url, never internal
         from .mcp_external_call import dial_external
         return await dial_external(policy, arguments, token=token,

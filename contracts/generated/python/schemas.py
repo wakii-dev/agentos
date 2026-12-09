@@ -3306,6 +3306,10 @@ class WorkerPackV2McpServer(BaseModel):
     """
     Only with transport 'aegis' (dependentRequired): the aegis server key this server is served at, when it differs from server_key (access-request-chat-self-service R-21) — the seed writes AGENTOS_MCP_AEGIS_BASE_URL/mcp/<aegis_server>. Absent = server_key. Mirror of mcp_aegis_result.py::AEGIS_KEY_RE.
     """
+    tenant_via_args: bool | None = None
+    """
+    Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
+    """
     token_strategy: WorkerPackTokenStrategy | None = None
     delegation_level: WorkerPackDelegationLevel | None = None
     timeout_s: Annotated[int | None, Field(ge=1)] = None
@@ -4341,6 +4345,10 @@ class WorkerPackMcpServer(BaseModel):
     transport: Transport | None = None
     """
     Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+    """
+    tenant_via_args: bool | None = None
+    """
+    Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
     """
     allow_tools: list[AllowTool] | None = None
     tools: list[WorkerPackMcpTool] | None = None
