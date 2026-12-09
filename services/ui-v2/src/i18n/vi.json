@@ -3511,9 +3511,21 @@
     "defaultMessage": "Dùng mô hình quyết định để chọn việc",
     "description": "Nhãn intent.decision_enabled"
   },
+  "admin.intent.derive-hosts-hint": {
+    "defaultMessage": "Nhập tên miền, cách nhau bằng dấu phẩy.",
+    "description": "Cách nhập danh sách tên miền"
+  },
+  "admin.intent.derive-hosts-label": {
+    "defaultMessage": "Tên miền được phép cho liên kết {name}",
+    "description": "Nhãn danh sách tên miền theo loại liên kết; {name} = tên cấu hình"
+  },
   "admin.intent.intro": {
     "defaultMessage": "Cách hệ thống hiểu một câu chat và quyết định chạy quy trình, trả lời hay hỏi lại. Áp dụng theo từng chuỗi, có hiệu lực ngay và được ghi kiểm toán. Chưa đặt thì dùng giá trị mặc định.",
     "description": "Mô tả khối định tuyến ý định"
+  },
+  "admin.intent.invalid-stored": {
+    "defaultMessage": "Giá trị đã lưu “{raw}” không hợp lệ ({error}). Hệ thống chỉ áp dụng giá trị hợp lệ. Sửa rồi lưu lại.",
+    "description": "Cảnh báo cấu hình định tuyến không hợp lệ; {raw} = giá trị đã lưu; {error} = lý do"
   },
   "admin.intent.load-error": {
     "defaultMessage": "Không tải được cấu hình định tuyến ý định.",
@@ -19282,34 +19294,6 @@
   "teach.param-rules.too-long": {
     "defaultMessage": "Dài quá {max} ký tự.",
     "description": "Lỗi ô chữ quá dài; {max} = số ký tự tối đa"
-  },
-  "teach.param-rules.type-boolean": {
-    "defaultMessage": "Có / không",
-    "description": "Kiểu tham số: có / không"
-  },
-  "teach.param-rules.type-date": {
-    "defaultMessage": "Ngày",
-    "description": "Kiểu tham số: ngày"
-  },
-  "teach.param-rules.type-datetime": {
-    "defaultMessage": "Ngày giờ",
-    "description": "Kiểu tham số: ngày giờ"
-  },
-  "teach.param-rules.type-enum": {
-    "defaultMessage": "Danh sách chọn",
-    "description": "Kiểu tham số: danh sách chọn"
-  },
-  "teach.param-rules.type-integer": {
-    "defaultMessage": "Số nguyên",
-    "description": "Kiểu tham số: số nguyên"
-  },
-  "teach.param-rules.type-number": {
-    "defaultMessage": "Số",
-    "description": "Kiểu tham số: số"
-  },
-  "teach.param-rules.type-text": {
-    "defaultMessage": "Chữ",
-    "description": "Kiểu tham số: chữ"
   },
   "teach.param-schema-model.date-from": {
     "defaultMessage": "Từ ngày",
