@@ -22,7 +22,8 @@
     "#2783 và E2E 08/12 (FADS-53254/53255): wf_ams_inc_12_1→2.2.1, wf_ams_inc_12_2→1.4.1 — lượt chuyển hướng không còn gửi thẻ dự phòng «Chưa kiểm được» lên WF-W1-02. Lỗi: hợp đồng on_no_handback của W1-01 s07c (targets [w1_02, w1_04]) bắn tail vì bước chuyển anh em đích là wf_ams_inc_12_x (không nằm trong targets) ⇒ thẻ <issue>:conclusion chiếm khoá single_card, thẻ kết luận s06g của lượt anh em bị dedup. Sửa: s06g.degrade_when_skipped mất nhánh «or target_code != ''» khỏi unless và thêm case {when target_code != '', review inc12_rerouted} — lượt gốc dừng degraded + mở hàng «Cần xử lý» (đường dự phòng hợp lý: AMS xác nhận chuyển hướng), tail reviewed_stop ⇒ 0 thẻ W1-02 của lượt gốc. Handoff thất bại (s06h/s04e lỗi) ⇒ run failed ⇒ tail vẫn bắn thẻ dự phòng. Nhánh không chuyển hướng giữ nguyên (ict5-nopl / lookup_error / cần tin vẫn degrade không review ⇒ tail như cũ).",
     "#2302 AD-71 (owner duyệt 08/12, spec ams-inc-12-1-ncc-log SHA e2cda87c; aegis !363): wf_ams_inc_12_1 2.3.0 — bật lại bước tra log gọi NCC: s04c_search_pis_partner_call_logs (ict-log-read searchPisPartnerCallLogs, for_each ≤5, actor_from = Monitor, on_item_error continue — lỗi/không log ⇒ bỏ qua, không đổi kết luận) + s04d_log_rows (bảng log + log_note/log_summary cho comment + ảnh bằng chứng); cửa sổ ~24 giờ quanh lastModificationTime từng mã (dự phòng from_arg/to_arg mốc as_of), mã giao dịch che «…7 số cuối»; server ict-log-read (skill_owner_secret, credential log-center-ict) đã cấp UC-AO-001 trên aegis CI.",
     "#2903 (spec ams-inc-12-ams-feedback, chủ duyệt 2026-12-09, phản hồi AMS): wf_ams_inc_12_1 2.5.0 / wf_ams_inc_12_2 1.5.0 — bỏ ảnh bảng kiểm (s06d_evidence, evidence_files); comment hỏi bổ sung (need_code / need_info) gọn: một câu mở đầu + gạch đầu dòng; ams_w3_conclusions 1.4.0 thêm cột epic (INC-12.x ict5 và ams_choose = FADS-20845), s06g truyền epic; câu «Đã kiểm» của 12_1 chỉ nêu «log gọi nhà cung cấp» khi log_checked = 1 và log_unread = 0 (log là đọc phụ, lỗi log không lộ lên ticket).",
-    "#2929 (spec ams-inc-12-2-one-image, chủ dự án duyệt 2026-12-09 «Sửa luôn 12.2/12.4»): wf_ams_inc_12_2 1.6.0 — ticket INC-12.2 / 12.4 thật chỉ có một ảnh chụp app mRSA; chỉ INC-12.01 (wf_ams_inc_12_1) có bước check với đối tác. s04c_facts: images_ok chỉ cần ảnh pending đọc được, đúng mã (bỏ part_ok / waived, bỏ mục hỏi «ảnh check với đối tác … hoặc xác nhận KTHO»); câu need_code, dòng «Đã kiểm», lý do rule need_info và mô tả quy trình bỏ chữ đối tác / KTHO. 12_1, bảng không đổi."
+    "#2929 (spec ams-inc-12-2-one-image, chủ dự án duyệt 2026-12-09 «Sửa luôn 12.2/12.4»): wf_ams_inc_12_2 1.6.0 — ticket INC-12.2 / 12.4 thật chỉ có một ảnh chụp app mRSA; chỉ INC-12.01 (wf_ams_inc_12_1) có bước check với đối tác. s04c_facts: images_ok chỉ cần ảnh pending đọc được, đúng mã (bỏ part_ok / waived, bỏ mục hỏi «ảnh check với đối tác … hoặc xác nhận KTHO»); câu need_code, dòng «Đã kiểm», lý do rule need_info và mô tả quy trình bỏ chữ đối tác / KTHO. 12_1, bảng không đổi.",
+    "#2932 (spec ams-inc-12-inc081-align, chủ dự án duyệt 2026-12-09 «Sửa cả hai theo INC-08.1»): wf_ams_inc_12_1 2.6.0 / wf_ams_inc_12_2 1.7.0 — (a) sau kết luận ICT5, bàn giao WF-W1-02 truyền thêm reply_result / reply_cause / reply_greeting (+ business_keys reply_cause, reply_result) như INC-08.1 s03h_handoff: W1-02 ghi ghi chú cho team rồi chuyển WF-W1-04 phản hồi requester «Dear anh/chị [~reporter], Kết quả: … Nguyên nhân: …» (giữ trạng thái). 12_1 bỏ lời chào tag reporter khỏi ghi chú ICT5 (requester đã được tag ở lượt W1-04). Nhánh ams_choose của 12_2 không có reply_* nên W1-02 không chuyển W1-04. (b) wf_ams_inc_12_1: lookup_error không còn chuyển WF-W1-04 ghi comment công khai (s06f guard bỏ lookup_error, các nhánh reply_* của lookup_error và concl_err bị bỏ); rơi vào degrade → thẻ dự phòng #2517 như wf_ams_inc_12_2 và INC-08.1, lý do chỉ nằm trên phiếu (s06f degrade case lookup_error thay case cũ ở s06g)."
   ],
   "pack": {
     "_comment": [
@@ -845,7 +846,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.5.0",
+      "version": "2.6.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2223,19 +2224,19 @@
               },
               {
                 "as": "reply_greeting",
-                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['need_code', 'need_info', 'pis_not_found', 'not_matched'] else ''"
+                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'pis_not_found', 'not_matched'] else ''"
               },
               {
                 "as": "reply_result",
-                "expr": "('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Chưa kết luận được giao dịch của đơn ' + cell_text(col['code']) + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Quy trình kiểm tra chưa kết luận được đơn ' + cell_text(col['code']) + ' (lỗi hệ thống khi tra).') if col['cid'] == 'lookup_error' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': PIS không có giao dịch của đơn.') if col['cid'] == 'pis_not_found' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái đơn ' + (cell_text(col['order_status']) or 'chưa đọc được') + ', trạng thái nhà cung cấp ' + (cell_text(col['provider_status']) or 'không có giao dịch trên PIS') + '.') if col['cid'] == 'not_matched' else ''"
+                "expr": "('Đơn ' + cell_text(col['code'])[:40] + ' có giao dịch đang chờ nhà cung cấp trả kết quả.') if col['cid'] == 'ict5' else ('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Chưa kết luận được giao dịch của đơn ' + cell_text(col['code']) + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': PIS không có giao dịch của đơn.') if col['cid'] == 'pis_not_found' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái đơn ' + (cell_text(col['order_status']) or 'chưa đọc được') + ', trạng thái nhà cung cấp ' + (cell_text(col['provider_status']) or 'không có giao dịch trên PIS') + '.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "reply_cause",
-                "expr": "('Để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + a for a in col['asks_list']], '\\n')) if col['cid'] == 'need_info' else cell_text(col['detail']) if col['cid'] == 'lookup_error' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật.') if col['cid'] == 'pis_not_found' else ('Giao dịch treo chỉ được xử lý cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và nhà cung cấp ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó.') if col['cid'] == 'not_matched' else ''"
+                "expr": "('Đơn đúng điều kiện cập nhật giao dịch treo; đội dự án đang kiểm tra và cập nhật giao dịch.') if col['cid'] == 'ict5' else ('Để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + a for a in col['asks_list']], '\\n')) if col['cid'] == 'need_info' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật.') if col['cid'] == 'pis_not_found' else ('Giao dịch treo chỉ được xử lý cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và nhà cung cấp ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "reply_action",
-                "expr": "('Nhờ anh/chị bổ sung ' + cell_text(col['missing_text']) + ' vào mô tả ticket.') if col['cid'] == 'need_code' else 'Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) rồi phản hồi trên ticket.' if col['cid'] == 'need_info' else ('Monitor kiểm tra lỗi tra cứu trên rồi chạy lại quy trình cho ticket; quy trình giữ nguyên trạng thái ticket.') if col['cid'] == 'lookup_error' else cell_text(col['action_row']) if col['cid'] in ['pis_not_found', 'not_matched'] else ''"
+                "expr": "('Nhờ anh/chị bổ sung ' + cell_text(col['missing_text']) + ' vào mô tả ticket.') if col['cid'] == 'need_code' else 'Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) rồi phản hồi trên ticket.' if col['cid'] == 'need_info' else cell_text(col['action_row']) if col['cid'] in ['pis_not_found', 'not_matched'] else ''"
               },
               {
                 "as": "tx",
@@ -2283,7 +2284,7 @@
               },
               {
                 "as": "greet",
-                "expr": "('Dear anh/chị' + ((' ' + col['who_cut']) if col['who_cut'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'pis_not_found', 'not_matched'] else ''"
+                "expr": "('Dear anh/chị' + ((' ' + col['who_cut']) if col['who_cut'] != '' else '') + ',') if col['cid'] in ['need_code', 'need_info', 'pis_not_found', 'not_matched'] else ''"
               },
               {
                 "as": "order_ref",
@@ -2306,16 +2307,12 @@
                 "expr": "('còn ' + cell_text(col['n_pending']) + ' giao dịch Đang xử lý chờ nhà cung cấp trả kết quả, đúng điều kiện cập nhật giao dịch treo' + '.') if col['cid'] == 'ict5' else ('giao dịch treo chỉ được cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và giao dịch NCC ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó' + '.') if col['cid'] == 'not_matched' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật' + '.') if col['cid'] == 'pis_not_found' else ('chưa đủ thông tin để kết luận giao dịch treo' + '.') if col['cid'] == 'need_info' else ('để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text'])[:300] + '.') if col['cid'] == 'need_code' else ''"
               },
               {
-                "as": "concl_err",
-                "expr": "(join_text([t for t in [cell_text(col['order_error']), cell_text(col['pis_error_text']), cell_text(col['fetch_failed_text'])] if t != ''], '; ')[:400] + '.') if col['cid'] == 'lookup_error' else ''"
-              },
-              {
                 "as": "todo",
                 "expr": "cell_text(col['reply_action'])[:400] if col['cid'] != 'ict5' else ''"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else ''"
+                "expr": "join_text([x for x in ['Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else ''"
               },
               {
                 "as": "ask_items",
@@ -2327,7 +2324,7 @@
               },
               {
                 "as": "reply_body",
-                "expr": "col['ask_body'] if col['cid'] in ['need_code', 'need_info'] else join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + (col['concl'] or col['concl_err']), col['todo']] if x != ''], '\\n\\n') if col['cid'] in ['lookup_error', 'pis_not_found', 'not_matched'] else ''"
+                "expr": "col['ask_body'] if col['cid'] in ['need_code', 'need_info'] else join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl'], col['todo']] if x != ''], '\\n\\n') if col['cid'] in ['pis_not_found', 'not_matched'] else ''"
               },
               {
                 "as": "txns",
@@ -2337,7 +2334,7 @@
           }
         },
         "s06f_reply_handoff": {
-          "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'lookup_error', 'pis_not_found', 'not_matched'] and s04b2_find_facts.rows_derived.0.target_code == ''",
+          "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'pis_not_found', 'not_matched'] and s04b2_find_facts.rows_derived.0.target_code == ''",
           "degrade_when_skipped": {
             "cases": [
               {
@@ -2346,6 +2343,10 @@
               },
               {
                 "when": "s06a_detect.decisions.0.check_id == 'no_monitor'",
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
+              },
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'lookup_error'",
                 "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
               }
             ],
@@ -2376,21 +2377,19 @@
                 "when": "s04b2_find_facts.rows_derived.0.target_code != ''",
                 "reason": "${s04b2_find_facts.rows_derived.0.reroute_note} — lượt này không tự kết luận (đã chuyển WF anh em); AMS xác nhận chuyển hướng.",
                 "review": "inc12_rerouted"
-              },
-              {
-                "when": "s06a_detect.decisions.0.check_id == 'lookup_error'",
-                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái)."
               }
             ],
             "reason": "Khớp luật ICT5 nhưng không tra được PL cho ${s00b_ticket_facts.rows_derived.0.branch} của project ${project_key} trong bảng ams_w3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
-            "unless": "s06a_detect.decisions.0.check_id not in ['ict5', 'lookup_error'] and s04b2_find_facts.rows_derived.0.target_code == ''"
+            "unless": "s06a_detect.decisions.0.check_id != 'ict5' and s04b2_find_facts.rows_derived.0.target_code == ''"
           },
           "params": {
             "business_keys": [
               "assignee_team",
               "pl",
               "monitor",
-              "epic"
+              "epic",
+              "reply_cause",
+              "reply_result"
             ],
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -2405,7 +2404,10 @@
               "labels": "${s06b_conclusion.rows_mapped.0.labels?}",
               "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}",
               "skip_narrative": true,
-              "epic": "${s06b_conclusion.rows_mapped.0.epic?}"
+              "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
+              "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+              "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}"
             }
           }
         },
@@ -2727,7 +2729,7 @@
       ]
     },
     "wf_ams_inc_12_2": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "approver_role": "ams.approver",
@@ -3834,15 +3836,15 @@
               },
               {
                 "as": "reply_greeting",
-                "expr": "('Dear anh/chị' + ((' [~' + col['who'] + ']') if col['who'] != '' else '') + ',') if col['cid'] in ['need_code', 'need_info', 'not_matched'] else ''"
+                "expr": "('Dear anh/chị' + ((' [~' + col['who'] + ']') if col['who'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'not_matched'] else ''"
               },
               {
                 "as": "reply_result",
-                "expr": "('Chưa kiểm tra được giao dịch vì ticket chưa có ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['missing_text']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') + '.') if col['cid'] == 'need_code' else 'Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu.' if col['cid'] == 'need_info' else ('Kết quả kiểm tra theo dữ liệu tra cứu PIS:\\n' + '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||' + '\\n' + join_text(['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + r['svc'][:40] + ' · ' + r['result'] + '|' for r in col['cells']], '\\n'))[:9500] if col['cid'] == 'not_matched' else ''"
+                "expr": "'Giao dịch thu hộ trên ticket đang ở trạng thái chờ xử lý.' if col['cid'] == 'ict5' else ('Chưa kiểm tra được giao dịch vì ticket chưa có ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['missing_text']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') + '.') if col['cid'] == 'need_code' else 'Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu.' if col['cid'] == 'need_info' else ('Kết quả kiểm tra theo dữ liệu tra cứu PIS:\\n' + '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||' + '\\n' + join_text(['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + r['svc'][:40] + ' · ' + r['result'] + '|' for r in col['cells']], '\\n'))[:9500] if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "reply_cause",
-                "expr": "('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao dịch đang pending.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(a), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for a in (col['asks'] or [])[:10]], '\\n'))[:9500] if col['cid'] == 'need_info' else ('Thông tin trạng thái trên được ghi nhận từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '); giao dịch đã ở trạng thái kết thúc nên không thuộc diện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ''"
+                "expr": "'Giao dịch đúng điều kiện cập nhật giao dịch treo; đội dự án đang kiểm tra và cập nhật giao dịch.' if col['cid'] == 'ict5' else ('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao dịch đang pending.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(a), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for a in (col['asks'] or [])[:10]], '\\n'))[:9500] if col['cid'] == 'need_info' else ('Thông tin trạng thái trên được ghi nhận từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '); giao dịch đã ở trạng thái kết thúc nên không thuộc diện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "reply_action",
@@ -3930,7 +3932,9 @@
               "monitor",
               "pl",
               "pl_classify_only",
-              "epic"
+              "epic",
+              "reply_cause",
+              "reply_result"
             ],
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -3946,7 +3950,10 @@
               "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}",
               "skip_narrative": true,
               "pl_classify_only": false,
-              "epic": "${s06b_conclusion.rows_mapped.0.epic?}"
+              "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
+              "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+              "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}"
             }
           }
         },
