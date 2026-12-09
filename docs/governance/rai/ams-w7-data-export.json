@@ -2,23 +2,46 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence. Rev 2.0 for pack 1.1.0 (#2613, spec ams-sr-data-export Phase 1) replaces the 1.0.0 record (export + signed link): the pack no longer exports data.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "worker_id": "wk_ams_w7",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
   "signed_by": {
     "sub": "dieppnn",
+    "email": "DiepPNN@fpt.com",
     "capacity": [
-      "A (Approver) — ủy quyền của khoipd cho lần ký này"
+      "A (Approver) — người phụ trách #2830/#2664, ký bản 1.2.0 (#2900)"
     ]
   },
-  "signed_at": "2026-12-02",
-  "authority": "Người phụ trách #2613, chat 2026-12-02 (nguyên văn): \"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\". Bản 1.0.0 do khoipd ký 2026-10-25 (authority B 2026-10-25). Bản này chờ khoipd review lại (pending_review_by).",
+  "signed_at": "2026-12-09",
+  "authority": "A (người phụ trách #2830/#2664), chat 2026-12-09 (nguyên văn): \"mở mr ký rai nhé (mình ký)\" — ký pack_version 1.2.0 (#2900) bằng việc merge MR này. Bản 1.1.0 do người phụ trách ký 2026-12-02 theo uỷ quyền của khoipd (\"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"). Chờ khoipd review lại (pending_review_by).",
   "pending_review_by": "khoipd",
   "data_classes": {
-    "wf_ams_sr_06_1": ["customer_personal_data", "employee_identifier", "employee_personal_data", "ticket", "ticket_attachment"],
-    "wf_ams_sr_07_1": ["customer_personal_data", "employee_identifier", "employee_personal_data", "ticket", "ticket_attachment"],
-    "wf_ams_sr_08_1": ["customer_personal_data", "employee_identifier", "employee_personal_data", "ticket", "ticket_attachment"]
+    "wf_ams_sr_06_1": [
+      "customer_personal_data",
+      "employee_identifier",
+      "employee_personal_data",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "wf_ams_sr_07_1": [
+      "customer_personal_data",
+      "employee_identifier",
+      "employee_personal_data",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "wf_ams_sr_08_1": [
+      "customer_personal_data",
+      "employee_identifier",
+      "employee_personal_data",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "wf_ams_sr_data_export_mail_result": [
+      "employee_personal_data",
+      "ticket"
+    ]
   },
   "items": {
     "data_privacy_verified": true,
@@ -39,7 +62,9 @@
         "Pack 1.1.0 không xuất dữ liệu: bỏ server data-warehouse, bước export_by_template và link có hạn (R-17; golden đếm 0 lời gọi export).",
         "Template chỉ đọc TÊN CỘT (read_ref content_kind header: không trả, không log dòng dữ liệu nào); mail / phiếu chỉ ghi loại PII + tên cột ≤ 40 ký tự, không chép dòng OCR thô (review P2-1).",
         "Mọi lời gọi mô hình (OCR ảnh template, trích rule lấy data) qua tier tự host; workflow khai dữ liệu cá nhân ⇒ llm_data_class_guard chặn publish/gọi trên tier không tự host (fail-closed).",
-        "data_classes khai cả customer_personal_data vì chữ OCR đầy đủ của ảnh template nằm trong đầu ra bước OCR (không cắt được ở đầu ra tool)."
+        "data_classes khai cả customer_personal_data vì chữ OCR đầy đủ của ảnh template nằm trong đầu ra bước OCR (không cắt được ở đầu ra tool).",
+        "Mail chỉ gửi tới account @fpt.com cấu hình trong ams_data_export_chains (cột account_list, chỉ admin sửa); bản seed để trống ⇒ không gửi.",
+        "Thân mail và template đính kèm lưu dưới tenants/<tenant>/refs/ (write_ref), không log nội dung."
       ],
       "conditions": [
         "Trước dữ liệu thật: xác nhận trên CI tier vision và tier chữ (light/standard) trỏ endpoint tự host của công ty (ADR-0057); thiếu ⇒ publish bị từ chối (đã chặn bằng code).",
@@ -49,22 +74,23 @@
     "security_threats_assessed": {
       "status": "conditional",
       "evidence": [
-        "W7 không có server ghi nào (không jira-write / jira-files-write / mail / data-warehouse) — R-23, test pack + golden 0 lời gọi ghi.",
-        "Mọi phản hồi ticket qua hand-off WF-W1-04 (phiếu + PAT Monitor ở W1-04), khoá item ${issue_key}:reply + version theo ticket.",
-        "Tra chức danh: ICT qua aegis (Kong AI kiểm token lc-sso, aegis!460, điều kiện aegis#484: chỉ cấp cho use case pii, model tự host); LC qua gateway nền tảng tới mock, rule chỉ nhận token người dùng (jwt.azp = client BFF) và chỉ tool getEmployeeTitle.",
-        "Nội dung ticket / ảnh / tool là dữ liệu, không phải lệnh: mọi quyết định (PII, cấp chức danh, BOD, confirm, từ chối) là biểu thức bảng tất định, không LLM."
+        "Ghi ra ngoài duy nhất là mail qua wf_mail_send (Mail MCP qua aegis), sau phiếu duyệt; W7 không ghi Jira trực tiếp.",
+        "Giá trị lấy từ ticket được escape HTML trước khi vào thân mail; link ticket dựng sau escape, chỉ nhận host http/https từ self của jira_get_issue 1.2.0; tiêu đề bỏ CR/LF.",
+        "Nội dung thư trả lời là dữ liệu: chấm bằng bảng từ khoá (skill ams_reply_opinion, tất định), không gọi mô hình theo lời dặn trong thư.",
+        "Tra chức danh ICT và LC đều qua aegis (lc-sso-user, token SSO của Monitor), cấp trên use case UC-AO-001 (lớp personal, không model ngoài VN; aegis#484, aegis#487)."
       ],
       "conditions": [
-        "Tool chức danh LC chưa có trên aegis (aegis#483, chờ đo A0 PROD): tới khi có, LC chỉ chạy trên mock của dev EKS — không bật tenant long_chau với dữ liệu thật cho phần tra LC."
+        "Tool chức danh LC chưa có trên aegis (aegis#483, chờ đo A0 PROD): tới khi có, LC chỉ chạy trên mock của dev EKS — không bật tenant long_chau với dữ liệu thật cho phần tra LC.",
+        "Cấp mail / mail-dispatch / mail-replies trên aegis cho use case riêng (mail và mail-replies không chung một use case) trước khi gửi thật."
       ]
     },
     "human_oversight_defined": {
       "status": "pass",
       "evidence": [
-        "Phiếu AMS (ib_card, vai trò ams.approver, người duyệt = Monitor của ticket) xem trước nội dung mail, người confirm / lý do không cần confirm, cột PII đã đọc — trước bất kỳ việc gì gửi ra ngoài (R-21).",
-        "Phase 1 dừng sau phiếu ở «Cần xử lý» mail_deferred: AMS tự gửi mail cho người duyệt dữ liệu; hệ thống không tự gửi.",
-        "Ca không chắc (chức danh lạ, ảnh vừa xác nhận vừa có PII, template không đọc được, bình luận quá dài, thiếu Monitor / reporter) ⇒ «Cần xử lý» kèm mã review, không đoán.",
-        "Phiếu do hệ thống tự duyệt (policy) không tính là duyệt người ⇒ mail_card_auto_approved."
+        "Một lần duyệt người trước khi gửi: phiếu approve_send của wf_mail_send giao cho Monitor của ticket (approver_from), hiện To, CC, tiêu đề, tệp đính kèm, người confirm, link ticket (#2830 R-1/R-2). Từ chối ⇒ không gửi.",
+        "Không đường nào gửi mail mà không qua phiếu (test mail_flows: từ chối / thiếu duyệt ⇒ 0 lời gọi send_mail). Mỗi ticket gửi một lần.",
+        "Phản hồi mơ hồ, hết hạn 3 ngày, lỗi quét hoặc không đọc được thư ⇒ «Cần xử lý», không tự chuyển W1-02 / W1-04.",
+        "Ca không chắc ở bước confirm (chức danh lạ, ảnh vừa xác nhận vừa có PII, template không đọc được, thiếu Monitor / To) ⇒ «Cần xử lý» kèm mã review."
       ]
     },
     "bias_fairness_evaluated": {
@@ -137,13 +163,16 @@
     "Tier vision + chữ trên CI trỏ endpoint tự host (ADR-0057).",
     "E2E thật T-8 với 3 ticket [AI TEST] FADS / VADS / TADS bằng SSO công ty (#1596).",
     "Use case AMS trên Console aegis được cấp ict-employee-title, khai dataClasses có pii, model tự host (aegis#484).",
-    "LC: aegis#483 xong trước khi tra LC trên dữ liệu thật.",
     "Danh sách BOD thật (6 người) + bảng chức danh được AMS/HR xác nhận (OQ-11).",
-    "khoipd review bản ký 1.1.0."
+    "khoipd review bản ký 1.1.0.",
+    "Gọi thử getEmployeeTitle qua aegis bằng token nhân viên lc và fsh (aegis#487 mục 1); team-lc xác nhận path (mục 2).",
+    "E2E mail thật (#2830 T-6) với hộp thư và ticket thử, không dùng hộp thư thật của lãnh đạo.",
+    "Điền To/CC và mẫu mail thật trên Portal cho SR-06.1, 07.1, 08.1."
   ],
   "residual_risks_accepted": [
     "Nhận diện confirm bằng từ khoá có thể sót cách viết lạ (#2639) — giảm thiểu: Monitor duyệt phiếu thấy người confirm / ảnh confirm trước khi AMS gửi mail.",
-    "OCR ảnh template có thể sót cột PII ⇒ «không PII» sai — giảm thiểu: mail đính kèm chính ảnh template và liệt kê cột đã đọc cho người duyệt dữ liệu (người kiểm cuối)."
+    "OCR ảnh template có thể sót cột PII ⇒ «không PII» sai — giảm thiểu: mail đính kèm chính ảnh template và liệt kê cột đã đọc cho người duyệt dữ liệu (người kiểm cuối).",
+    "Phân loại đồng ý / từ chối trong thư trả lời bằng từ khoá có thể sai với cách viết lạ — giảm thiểu: chỉ hai kết luận rõ mới chuyển W1-02 / W1-04, còn lại «Cần xử lý»."
   ],
   "sources": [
     "docs/specs/ams-sr-data-export.html",
@@ -153,10 +182,13 @@
     "services/tests/test_s1_w7_pack.py",
     "services/tests/test_ams_2613_w7_flow.py",
     "services/tests/test_ams_2613_w7_review_fixes.py",
-    "services/tests/test_ams_2613_golden.py"
+    "services/tests/test_ams_2613_golden.py",
+    "docs/specs/ams-w7-mail-send.html",
+    "services/tests/test_mail_flows.py",
+    "services/tests/test_write_ref.py"
   ],
   "notes": [
-    "Phase 1: không gửi mail, không ghi Jira từ W7. Phase 2 (mail + chọn assignee ở W1-02) cần bản ký mới khi pack đổi version."
+    "Pack 1.2.0: mail xin duyệt gửi qua wf_mail_send sau một lần duyệt của Monitor, nhận và phân loại phản hồi (#2830); LC tra chức danh qua aegis (#2664)."
   ],
   "revisions": [
     {
@@ -173,6 +205,16 @@
         "Bỏ xuất dữ liệu và link có hạn; W7 chỉ đọc + hand-off WF-W1-04 + phiếu AMS.",
         "data_classes: bỏ sales_data, thêm employee_identifier, employee_personal_data, ticket_attachment.",
         "Duyệt người: 2 phiếu cố định (BOD + owner dữ liệu) ⇒ luật confirm theo bảng + 1 phiếu AMS do Monitor duyệt."
+      ]
+    },
+    {
+      "revision": "3.0",
+      "date": "2026-12-09",
+      "source": "#2830 spec ams-w7-mail-send + #2664",
+      "changes": [
+        "Phase 2: gửi mail qua wf_mail_send (một phiếu approve_send cho Monitor), bỏ ib_card và mail_deferred.",
+        "Thêm workflow wf_ams_sr_data_export_mail_result (đọc phản hồi, chuyển W1-02 / W1-04 / Cần xử lý).",
+        "LC tra chức danh qua aegis như ICT; bỏ route gateway nền tảng."
       ]
     }
   ]
