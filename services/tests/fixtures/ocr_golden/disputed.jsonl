@@ -1,0 +1,3 @@
+{"key": "img1", "what": "field", "kind": "other_code", "value": "X9", "in_B": false, "legible": "yes"}
+{"key": "img1", "what": "pack_field", "name": "wallet", "A": "VI TEST", "B": null}
+{"key": "img2", "what": "doc_type", "A": "phone_ewallet", "B": "phone_bank_transfer"}

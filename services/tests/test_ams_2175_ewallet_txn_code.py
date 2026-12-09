@@ -250,7 +250,9 @@ def test_the_golden_has_the_wallet_cases(wf):
     # #2252: the picture printing the wallet's NAME is paid by its amount; the name is still
     # no code — the case pins the codes read (txn_codes) so the revert below stays red
     assert named["outputs.s06a_detect.decisions.0.state"] == "ok"
-    assert named["outputs.s06a_detect.decisions.0.image_refs"] == "MoMo"
+    # #2823 R-11: the wallet's name does not match the transaction_ref pattern, so it is no
+    # transaction code on the picture either (the wallet still shows as the wallet)
+    assert named["outputs.s06a_detect.decisions.0.image_refs"] == {"$present": False}
     assert named["outputs.s04i_order_facts.rows_derived.0.facts.0.match_rule"] == "amount"
     assert "MoMo" not in named["outputs.s04i_order_facts.rows_derived.0.facts.0.txn_codes"]
 

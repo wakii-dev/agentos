@@ -7,6 +7,16 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .grounding_datetime import (  # noqa: F401 — the one grounding API re-exports them
+    _DATE_PATTERN,
+    _date_from_quote,
+    _datetime_relation,
+    datetime_iso,
+    datetime_parts,
+    document_date,
+    document_datetime,
+)
+
 
 @dataclass
 class Claim:
@@ -187,12 +197,6 @@ def _normalize_number(val: str) -> str:
 _WS_PATTERN = re.compile(r"\s+", re.UNICODE)
 _CURRENCY_SUFFIX = re.compile(r"\s*(?:đ|đồng|vnd)\s*$", re.IGNORECASE)
 _SIGNED_DIGITS = r"[+-]?\d+"
-_DATE_PATTERN = re.compile(
-    r"(?P<iso>\b\d{4}-\d{1,2}-\d{1,2}\b)"
-    r"|(?P<numeric>\b\d{1,2}[/-]\d{1,2}[/-]\d{4}\b)"
-    r"|(?P<words>\bngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}\b)",
-    re.IGNORECASE,
-)
 _TRUE_LITERALS = frozenset({"true", "yes", "có", "đúng"})
 _FALSE_LITERALS = frozenset({"false", "no", "không", "sai"})
 _EXTRACTION_NUMBER_PATTERN = re.compile(
@@ -300,30 +304,6 @@ def _decimal_candidates(raw_value: str) -> set[Decimal]:
     return candidates
 
 
-def _date_from_quote(quote: str) -> date | None:
-    matches = list(_DATE_PATTERN.finditer(quote))
-    if len(matches) != 1:
-        return None
-    match = matches[0]
-    try:
-        if match.group("iso"):
-            year, month, day = map(int, match.group("iso").split("-"))
-        elif match.group("numeric"):
-            day, month, year = map(int, re.split(r"[/-]", match.group("numeric")))
-        else:
-            day, month, year = map(int, re.findall(r"\d+", match.group("words")))
-        return date(year, month, day)
-    except (TypeError, ValueError):
-        return None
-
-
-def document_date(text: str) -> date | None:
-    """The ONE date written in ``text`` in a document format the platform reads (ISO,
-    ``dd/mm/yyyy`` / ``dd-mm-yyyy`` — Vietnamese day-first — or ``ngày d tháng m năm y``);
-    ``None`` when there is none, more than one, or it is not a calendar date."""
-    return _date_from_quote(text) if isinstance(text, str) else None
-
-
 def _type_relation(quote: str, value: Any, field_type: str) -> bool:
     if field_type == "string":
         return (
@@ -364,6 +344,8 @@ def _type_relation(quote: str, value: Any, field_type: str) -> bool:
         except ValueError:
             return False
         return _date_from_quote(quote) == expected_date
+    if field_type == "datetime":
+        return _datetime_relation(quote, value)
     return False
 
 
@@ -385,11 +367,23 @@ def ground_value_in_source(source_text: str, value: Any, field_type: str) -> dic
     A short labelled value (``User: 39668``) is often returned without a usable quote.
     The platform does not trust the model here: it looks for ``value`` itself as a whole
     token in the source and, if present, quotes the source line that holds it. The result
-    still goes through :func:`verify_span`. Only string/number/integer/code are recovered —
-    booleans and dates have no unambiguous literal form. A value absent from the source
+    still goes through :func:`verify_span`. Only string/number/integer/code/datetime are
+    recovered — booleans and dates have no unambiguous literal form. A ``datetime`` is
+    looked for as its typed parts: one line, or two adjacent non-blank lines, holding its
+    date and its time (ocr-core-quality R-6). A value absent from the source
     (or only inside a longer token, ``4211`` in ``42113``) returns ``None`` and stays demoted.
     """
     if not isinstance(source_text, str) or not source_text:
+        return None
+    if field_type == "datetime":
+        lines = [line.strip() for line in source_text.splitlines() if line.strip()]
+        # one line first (a time alone needs no second line), then two adjacent lines
+        for quote in [*lines, *("\n".join(pair) for pair in zip(lines, lines[1:]))]:
+            if not _datetime_relation(quote, value):
+                continue  # cheap typed check first: verify_span re-normalises the whole source
+            span = {"quote": quote}
+            if verify_span(source_text, value, span, field_type)["status"] == "verified":
+                return span
         return None
     if field_type == "code":
         # A code may be written across separators, even a line break (R-2b): the quote is

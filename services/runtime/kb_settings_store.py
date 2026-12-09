@@ -106,6 +106,25 @@ FAQ_MAX_PER_SECTION_ASPECT_DEFAULT = FAQ_ASPECT_K_DEFAULT * FAQ_PER_ASPECT_DEFAU
 #: 0 pauses the nightly replay. Equal to ``knowledge.kb_regression_replay.CAP_DEFAULT``
 #: (pinned by ``test_kb_regression_cases``).
 REGRESSION_MAX_CASES_DEFAULT = 300
+#: Vision budget per image (spec ocr-core-quality R-2; rule in ``ai/image_budget.py``).
+#: The soft-token values Gemma 4 on vLLM accepts. Every default is 280 = the server
+#: default every image call got before R-2, so shipping changes nothing; the measured
+#: choice (runner, T-6) is one audited admin save. 1120 = the closer second read.
+OCR_IMAGE_TOKEN_CHOICES = ("70", "140", "280", "560", "1120")
+OCR_IMAGE_TOKENS_DEFAULT = "280"
+OCR_IMAGE_TOKENS_RETRY_DEFAULT = "1120"
+#: Images of at least this many megapixels use ``kb.ocr.image_tokens_dense``. With both
+#: budgets at 280 the split is a no-op today; 1.5 MP is the spec's starting hypothesis.
+OCR_DENSE_MIN_MEGAPIXELS_DEFAULT = 1.5
+#: How a dense LANDSCAPE page image is read (R-10; rule in ``knowledge/ocr_page.py``,
+#: geometry in ``ai/image_tiles.py`` — the non-``off`` choices are pinned equal to
+#: ``image_tiles.TILE_LAYOUTS`` by ``test_ocr_tiling``). ``grid_3x2`` = 6 overlapping
+#: tiles, each one model call (measured: RSA .726 → .912, ~×1.5 p50 latency, up to ×6
+#: calls per dense image). Default ``off`` = one call per image, exactly as before:
+#: turning tiling on multiplies vision calls, so it is one audited admin save, never a
+#: silent change of every tenant's cost on deploy.
+OCR_TILE_LAYOUTS = ("off", "grid_3x2")
+OCR_TILE_LAYOUT_DEFAULT = "off"
 
 
 def _embedding_backend() -> object:
@@ -159,6 +178,19 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
          _tun("kb_ocr_max_pages"), minimum=1, maximum=500, unit="pages"),
     _def("kb.ocr.jpeg_quality", "AGENTOS_KB_OCR_JPEG_QUALITY", "int", "ocr",
          _tun("kb_ocr_jpeg_quality"), minimum=1, maximum=100),
+    # ocr-core-quality R-2: vision budget per image (admin/DB-only, no env seed).
+    _def("kb.ocr.image_tokens", "", "enum", "ocr", _const(OCR_IMAGE_TOKENS_DEFAULT),
+         choices=OCR_IMAGE_TOKEN_CHOICES, unit="tokens"),
+    _def("kb.ocr.image_tokens_dense", "", "enum", "ocr", _const(OCR_IMAGE_TOKENS_DEFAULT),
+         choices=OCR_IMAGE_TOKEN_CHOICES, unit="tokens"),
+    _def("kb.ocr.dense_min_megapixels", "", "float", "ocr",
+         _const(OCR_DENSE_MIN_MEGAPIXELS_DEFAULT), minimum=0.0, maximum=100.0,
+         min_exclusive=True, unit="MP"),
+    _def("kb.ocr.image_tokens_retry", "", "enum", "ocr", _const(OCR_IMAGE_TOKENS_RETRY_DEFAULT),
+         choices=OCR_IMAGE_TOKEN_CHOICES, unit="tokens"),
+    # ocr-core-quality R-10: tiled read of dense landscape images (admin/DB-only).
+    _def("kb.ocr.tile_layout", "", "enum", "ocr", _const(OCR_TILE_LAYOUT_DEFAULT),
+         choices=OCR_TILE_LAYOUTS),
     # ── Rerank (endpoint itself is deploy-time) ────────────────────────────
     _def("kb.rerank.backend", "AGENTOS_RERANK_BACKEND", "enum", "rerank",
          _tun("get_rerank_backend"), choices=RERANK_ADMIN_BACKENDS),

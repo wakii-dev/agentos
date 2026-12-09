@@ -14,11 +14,18 @@ from services.runtime.text_utils import slugify_vi
 
 logger = logging.getLogger("agentos.runtime.ai.extraction_contract")
 
-FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date", "enum", "code"})
+FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date", "datetime", "enum",
+                         "code"})
 #: ``enum``: one label out of the field's ``options`` (a classification the document does
 #: not write verbatim — checked by membership, not by quote). ``code``: an identifier
 #: compared without spaces / line breaks / ``.`` / ``-`` (spec document-image-read R-2).
-ENUM_TYPE, CODE_TYPE = "enum", "code"
+#: ``datetime``: one calendar date and a time of day — or a time of day alone (a phone
+#: screen often shows only the time) — normalised to ISO ``YYYY-MM-DDTHH:MM[:SS]`` /
+#: ``HH:MM[:SS]``; verified when every part it carries is in the source, the date and the
+#: time possibly on two adjacent lines (spec ocr-core-quality R-6, T-13, ``grounding``).
+ENUM_TYPE, CODE_TYPE, DATETIME_TYPE = "enum", "code", "datetime"
+#: Longest ``pattern`` a ``code`` field may declare (spec ocr-core-quality R-11).
+PATTERN_MAX_CHARS = 200
 _FIELD_NAME = re.compile(r"^[^\W\s][\w]*$", re.UNICODE)
 
 
@@ -81,8 +88,8 @@ def validate_field_config(fields: Any, *, limits: Any) -> list[dict[str, Any]]:
 
 
 def _field_checks(name: str, field_type: str, raw: dict) -> dict[str, Any]:
-    """``options`` (an ``enum`` field, required there and only there) and ``cross_check``
-    (``True`` only) of one configured field — a key the field does not carry stays absent,
+    """``options`` (an ``enum`` field, required there and only there), ``cross_check``
+    (``True`` only) and ``pattern`` (a ``code`` field only, R-11) of one configured field — a key the field does not carry stays absent,
     so a field without them is byte-identical to before. A wrong value fails loud: a typo
     would silently disable the check it names."""
     out: dict[str, Any] = {}
@@ -104,7 +111,37 @@ def _field_checks(name: str, field_type: str, raw: dict) -> dict[str, Any]:
         raise _error(f"Trường {name!r} kiểu enum không đọc kép (cross_check).")
     if cross_check:
         out["cross_check"] = True
+    pattern = raw.get("pattern")
+    if pattern is not None:
+        out["pattern"] = _checked_pattern(name, field_type, pattern)
     return out
+
+
+def _checked_pattern(name: str, field_type: str, pattern: Any) -> str:
+    """R-11: the ``pattern`` of a ``code`` field — a Python regex the WHOLE normalised code
+    must match (:func:`matches_pattern`). Any other type, a non-string, an over-long or an
+    uncompilable pattern fails loud: a typo would silently pass every value."""
+    if field_type != CODE_TYPE:
+        raise _error(f"Trường {name!r}: pattern chỉ dùng cho kiểu code.")
+    if not isinstance(pattern, str) or not pattern or len(pattern) > PATTERN_MAX_CHARS:
+        raise _error(f"Trường {name!r}: pattern phải là chuỗi 1–{PATTERN_MAX_CHARS} ký tự.")
+    try:
+        re.compile(pattern)
+    except re.error as exc:
+        raise _error(f"Trường {name!r}: pattern không hợp lệ ({exc}).") from exc
+    return pattern
+
+
+def matches_pattern(field: dict[str, Any], value: Any) -> bool:
+    """R-11: ``True`` when ``field`` declares no ``pattern`` or ``value``, normalised like
+    every code (``grounding.normalize_code``), matches it whole (``re.fullmatch``). Checked
+    after decode only — the pattern never enters the tool schema (:func:`build_tool`)."""
+    pattern = field.get("pattern")
+    if pattern is None:
+        return True
+    from services.runtime.ai.eval.grounding import normalize_code
+
+    return isinstance(value, str) and re.fullmatch(pattern, normalize_code(value)) is not None
 
 
 def build_tool(fields: list[dict[str, Any]]) -> dict[str, Any]:
@@ -112,7 +149,11 @@ def build_tool(fields: list[dict[str, Any]]) -> dict[str, Any]:
     evidence_properties: dict[str, Any] = {}
     for field in fields:
         name, field_type = field["name"], field["type"]
-        json_type = "string" if field_type in {"date", ENUM_TYPE, CODE_TYPE} else field_type
+        # ``datetime`` carries no JSON-schema ``format``: a decoder enforcing ``date-time``
+        # (RFC 3339) would force a time zone the document never writes. ``pattern`` (R-11)
+        # is never sent either: it is checked after decode (matches_pattern).
+        json_type = ("string" if field_type in {"date", DATETIME_TYPE, ENUM_TYPE, CODE_TYPE}
+                     else field_type)
         value_schema: dict[str, Any] = {"type": [json_type, "null"]}
         if field_type == "date":
             value_schema["format"] = "date"
@@ -281,6 +322,13 @@ def validate_raw_result(result: Any, fields: list[dict[str, Any]], *,
             # reader, is normalised to ISO; anything else (two dates, prose, an impossible
             # day) still fails loud below. Phase C still grounds it against the quote.
             value = data[name] = _normalise_date(value)
+        if field_type == DATETIME_TYPE:
+            # Same rule as ``date``: the document's own writing (``14:35 05/10/2026``,
+            # possibly composed from two lines, or ``9:05`` alone) normalised to ISO by the
+            # one reader (``grounding.datetime_iso``). Any other text (a date alone, two
+            # times) stays as written and Phase C holds it for a person (no typed relation) — one field
+            # the model wrote oddly must not fail the whole read (#1717).
+            value = data[name] = _normalise_datetime(value)
         _validate_value(name, value, field_type)
     return {
         "data": {name: data[name] for name in names},
@@ -308,9 +356,20 @@ def _normalise_date(value: Any) -> Any:
     return parsed.isoformat() if parsed is not None else value
 
 
+def _normalise_datetime(value: Any) -> Any:
+    """ISO ``YYYY-MM-DDTHH:MM[:SS]`` or ``HH:MM[:SS]`` of the date-time / time of day
+    ``value`` writes (``grounding.datetime_iso``), else ``value`` unchanged."""
+    from services.runtime.ai.eval.grounding import datetime_iso
+
+    if not isinstance(value, str):
+        return value
+    iso = datetime_iso(value)
+    return iso if iso is not None else value
+
+
 def _validate_value(name: str, value: Any, field_type: str) -> None:
     ok = False
-    if field_type in ("string", CODE_TYPE):
+    if field_type in ("string", CODE_TYPE, DATETIME_TYPE):
         ok = isinstance(value, str)
     elif field_type == "date":
         try:

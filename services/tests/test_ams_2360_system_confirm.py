@@ -64,16 +64,23 @@ def _detail(number: str, **extra) -> dict:
     return {"screen": "detail", "order_number": number, "amount": "184,000 đ", **extra}
 
 
+#: ocr-core-quality R-5: a code's second read is the tile re-read (``tiles``, the double's
+#: source (b)), no longer the OCR text; the pictures below lose the same digit there too, so
+#: the code stays unverified (reason code_crosscheck) and the system data decides (#2360).
 IMAGES = {
     CK: _ck(),
-    MISREAD: _detail("6875008", ocr={"order_number": "687500đ"}),
-    OTHER_NUMBER: _detail("6875009", ocr={"order_number": "687500đ"}),   # ends no ticket code
+    MISREAD: _detail("6875008", ocr={"order_number": "687500đ"},
+                     tiles={"order_number": "687500"}),
+    OTHER_NUMBER: _detail("6875009", ocr={"order_number": "687500đ"},   # ends no ticket code
+                          tiles={"order_number": "687500"}),
     DETAIL_OK: _detail("6875008"),
     CK_AMOUNT_OCR: _ck(ocr={"amount": "164.000đ"}),     # the read 184.000đ = the RSA total
     CK_AMOUNT_OFF: _ck(amount="190.000đ", ocr={"amount": "160.000đ"}),   # 6.000đ off RSA
-    CK_CODE_OCR: _ck(ocr={"order_code": "99001000000000006875000"}),     # read = ticket code
+    CK_CODE_OCR: _ck(ocr={"order_code": "99001000000000006875000"},      # read = ticket code
+                     tiles={"order_code": "99001000000000006875000"}),
     CK_CODE_OTHER: _ck(order_code="99001000000000001111111",
-                       ocr={"order_code": "99001000000000001111112"}),   # on no ticket
+                       ocr={"order_code": "99001000000000001111112"},    # on no ticket
+                       tiles={"order_code": "99001000000000001111112"}),
 }
 PACKS = [(path, wf) for path in (W2, W2_OVERLAY) for wf in WORKFLOWS]
 #: the concluding order / ticket rule of each workflow for a matched, paid order
@@ -163,8 +170,9 @@ def test_the_decision_step_reads_the_pending_pictures_and_the_text_follows_it(pa
     text = steps["s06f_ticket_text"]["inputs"]["rows"][0]
     assert text["unconfirmed_text"] == "${s04i_order_facts.rows_derived.0.unconfirmed_text?}"
     assert text["sys_note"] == "${s04i_order_facts.rows_derived.0.sys_note?}"
-    # the image read takes the picture and its own OCR text only — no ticket code, no RSA amount
-    assert set(steps["s02d_image_fields"]["inputs"]) == {"image", "cross_text"}
+    # the image read takes the picture, its own OCR text and (ocr-core-quality R-5 source c,
+    # #2823 T-5c) the ticket's own codes — never an RSA amount
+    assert set(steps["s02d_image_fields"]["inputs"]) == {"image", "cross_text", "code_candidates"}
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)

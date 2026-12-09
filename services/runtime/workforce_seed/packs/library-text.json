@@ -12,7 +12,8 @@
     "1.3.0 (factory Wave L, WL-gen): document_ocr_fields@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied.",
     "document-image-read T-1 (#2305): + document_image_extract@1.0.0 — the extract op reads the fields straight off ONE image (vision tier, self-hosted only), field types enum (+ options) / code, cross_check against the OCR text of the same image (cross_text), image {width, height} from the header. Every other entry unchanged. Contract case: packs/trials/library-text.json.",
     "#2323 (E2E TADS-67302: «đọc trên ảnh: 6875008; OCR: 6875008» still unverified): + document_image_extract@1.1.0 — cross_text is declared source \"user\" (type string), so the interpreter's ONE scalar-param seam (specs/interpreter._substitute_scalar_params, which binds only source \"user\" non-table inputs) puts the OCR text a usage binds through inputs into the extract op; in 1.0.0 (source \"skill\") the op received the literal token \"${cross_text}\", so every cross_check field was unverified. Same op-chain, I/O names/types/required and outputs as 1.0.0 (infer_bump = patch); 1.1.0 rather than 1.0.1 because a library 1.0.1 is an alias-only republish (test_wl_gen). The extract op now refuses an unsubstituted cross_text token (fail-loud). 1.0.0 is unchanged (published, immutable); its contract case binds cross_text as a literal param, the only way 1.0.0 can receive it.",
-    "1.4.0 (#2570): + text_draft@1.1.0 — same prompt, system prompt, tier and token cap as 1.0.0; adds op params ground_identifiers (every long number / code in the drafted text must be in the data, else the fixed fallback sentence replaces it) and the optional input fallback_tail (bound through step inputs, source skill) appended to that sentence. 1.0.0 is unchanged (published, immutable). Contract case: packs/trials/library-text.json."
+    "1.4.0 (#2570): + text_draft@1.1.0 — same prompt, system prompt, tier and token cap as 1.0.0; adds op params ground_identifiers (every long number / code in the drafted text must be in the data, else the fixed fallback sentence replaces it) and the optional input fallback_tail (bound through step inputs, source skill) appended to that sentence. 1.0.0 is unchanged (published, immutable). Contract case: packs/trials/library-text.json.",
+    "#2823 (2026-12-08, spec ocr-core-quality R-5, nguồn c): + document_image_extract@1.2.0 — thêm đầu vào TUỲ CHỌN code_candidates (array, source \"user\", required false) nối vào param code_candidates của op read_image_fields; interpreter (_substitute_scalar_params) giữ nguyên list cho một token ${…} trọn vẹn kiểu array và bỏ slot của tham số tuỳ chọn vắng mặt, nên lượt dùng không nối ⇒ op không nhận khoá này (như 1.1.0). Cùng op-chain + cross_text như 1.1.0; 1.0.0 / 1.1.0 không đổi (published, immutable). pack_version giữ 1.4.0 như #2323. Contract case: packs/trials/library-text.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -595,6 +596,86 @@
             "params": {
               "fields": "${fields}",
               "cross_text": "${cross_text}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "double_read",
+            "kind": "invariant",
+            "expect": "Mọi giá trị khác null đã qua kiểm tất định (enum thuộc options, hoặc có trong chữ OCR của cùng ảnh); trường cross_check lệch ⇒ null, evidence.reason = cross_check, evidence.read_value giữ giá trị đọc được; image.width/height đọc từ header ảnh."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "extractor:đọc trường trên ảnh chứng từ"
+        }
+      }
+    },
+    {
+      "skill_id": "document_image_extract",
+      "version": "1.2.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "fields",
+          "description": "Danh sách trường cần đọc trên ảnh: {name, type, instruction} — type thêm enum (kèm options) và code; cross_check: true cho trường then chốt (do lượt dùng khai)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "document_image_extract",
+        "name": "Đọc trường trên ảnh chứng từ, đối chiếu chữ OCR",
+        "skill_type": "extractor",
+        "mission": "Đọc thẳng trên một ảnh chứng từ (PNG/JPEG) các trường lượt dùng khai, qua tier vision tự host; chỉ ghi điều nhìn thấy, không đoán. Đọc kép: trường then chốt (cross_check) chỉ được nhận khi giá trị có trong chữ OCR độc lập của cùng ảnh (so theo kiểu: mã bỏ khoảng trắng/./-, số theo giá trị, chữ không phân biệt hoa thường); lệch ⇒ để trống và giữ giá trị đọc được cho người xem. Trường chọn trong danh sách (enum) chỉ nhận giá trị thuộc danh sách. Kết quả có kích thước ảnh (pixel) để quy trình tự đặt ngưỡng ảnh kém.",
+        "inputs": [
+          {
+            "name": "image",
+            "type": "object",
+            "source": "skill",
+            "required": true,
+            "description": "Một ảnh chứng từ đã tải: {ref, mime} (ref trên kho đối tượng của nền tảng)"
+          },
+          {
+            "name": "cross_text",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Chữ OCR của chính ảnh đó (lần đọc thứ hai, độc lập; lượt dùng nối qua inputs, vd chữ OCR của mục đang lặp); rỗng ⇒ mọi trường chưa kiểm được"
+          },
+          {
+            "name": "code_candidates",
+            "type": "array",
+            "source": "user",
+            "required": false,
+            "description": "Mã quy trình đã biết chắc (vd mã đơn ghi trên ticket; danh sách chuỗi), lượt dùng nối qua inputs; một mã đọc trên ảnh trùng một mã ở đây là nguồn đối chiếu (c) của ocr-core-quality R-5. Vắng ⇒ bỏ khỏi lời gọi, như 1.1.0"
+          },
+          {
+            "name": "fields",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Trường cần đọc (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "extraction",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_image_fields",
+            "kind": "extract",
+            "input_ref": "image",
+            "description": "Đọc trường trên ảnh (vision tự host); kiểm tất định: enum ∈ options, trường cross_check phải có trong chữ OCR, trường mã (code) cần 2 trong 3 nguồn khớp (đọc toàn ảnh, đọc lại theo dải, code_candidates), còn lại đối chiếu chữ OCR; kèm image {width, height}.",
+            "params": {
+              "fields": "${fields}",
+              "cross_text": "${cross_text}",
+              "code_candidates": "${code_candidates}"
             }
           }
         ],

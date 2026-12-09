@@ -163,9 +163,10 @@ def _ticket(steps: dict, got: dict) -> dict:
 
 def test_s02d_reads_each_picture_on_the_image_against_its_own_ocr_text(steps):
     s02d = steps["s02d_image_fields"]
-    assert s02d["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.1.0"}  # #2323
+    assert s02d["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.2.0"}  # #2323, #2823 T-5c
     assert s02d["inputs"] == {"image": {"ref": "${img.ref}", "mime": "${img.mime}"},
-                              "cross_text": "${img.text}"}
+                              "cross_text": "${img.text}",
+                              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"}  # #2823 T-5c
     assert s02d["for_each"]["over"] == "${s02c_image_text.rows_derived.0.read_items}"
     assert s02d["for_each"]["as"] == "img"
     fields = {f["name"]: f for f in s02d["params"]["fields"]}
@@ -223,8 +224,11 @@ def test_the_image_read_is_checked_by_the_extract_op_not_by_the_double(steps):
     misread = image_extraction(IMAGES, MISREAD, fields, ocr_text(IMAGES, MISREAD))
     assert misread["data"]["order_number"] is None
     ev = misread["evidence"]["order_number"]
-    assert (ev["status"], ev["reason"], ev["read_value"]) == (
-        "unverified", "cross_check", "0000335")
+    # ocr-core-quality R-5: a code read on the image is checked against the tile re-read, not
+    # the OCR text — reason code_crosscheck, the image read in offered_value, the tile read in
+    # read_value (was: reason cross_check, read_value = the image read 0000335)
+    assert (ev["status"], ev["reason"], ev["offered_value"], ev["read_value"]) == (
+        "unverified", "code_crosscheck", "0000335", "000033")
     assert misread["data"]["doc_type"] == "order_detail"
     assert misread["data"]["amount"] == "184,000 đ"
     assert misread["image"] == {"width": 1919, "height": 916}

@@ -1,5 +1,6 @@
 """Degenerate-OCR guard for ONE page (issue #2354, spec document-image-read R-8; the
-in-line phrase ceiling was raised to 16 tokens by #2696, R-18).
+in-line phrase ceiling was raised to 16 tokens by #2696, R-18; character runs, empty-cell
+runs and the ``max_tokens`` tail were added by #2823, spec ocr-core-quality R-4).
 
 A vision model that cannot read a region sometimes locks into a loop: it transcribes the
 head of a table, then repeats one phrase ("[không đọc được]") until ``max_tokens`` is
@@ -9,6 +10,9 @@ a guarantee (rules G0, inv. 2); the harness checks instead:
 
     detect (deterministic)  →  ONE retry of the same page  →  keep the better text
     →  CUT what still repeats (one occurrence stays; the readable text before/after stays)
+
+A page that stopped at ``max_tokens`` WITHOUT a loop is retried once with the larger retry
+budget the caller hands in; the better read is kept whole (only a repeat is ever cut).
 
 Nothing here guesses or invents text: a repeat is only ever REMOVED, never replaced, and
 every decision is counted (``OCR_SANITIZED{kind=degenerate_*}``) and logged without text.
@@ -46,8 +50,23 @@ OCR_RETRY_HINT = (
     "không đọc được thì bỏ qua, KHÔNG ghi chú và KHÔNG lặp lại."
 )
 
+#: R-4 (#2823): one non-space character written back to back this many times is a loop
+#: even though it is a single giant token without a letter (S1 baseline, ``008-1.png``:
+#: 47.304 ``-`` until ``max_tokens=3000``). Starting value, kept well above a real rule
+#: line / table separator / leader dots; fixed by the golden runner (spec T-6: 0 false
+#: positives on the golden).
+OCR_CHAR_RUN_MIN = 200
+#: R-4 (#2823): this many EMPTY cells in a row inside ONE line (``| | | …``) is a loop, not
+#: a table: S1 measured 39/935 ``image_ocr`` steps with >= 40 consecutive empty cells and a
+#: read that wrote ``| |`` until 3.000 tokens. Empty cells across LINES (rows of a form
+#: table) stay legitimate. Starting value from S1; fixed by the golden runner (spec T-6).
+OCR_EMPTY_CELL_RUN_MIN = 40
+
 _TOKEN = re.compile(r"\S+")
 _LETTER = re.compile(r"[^\W\d_]")
+_CHAR_RUN = re.compile(r"(\S)\1{%d,}" % (OCR_CHAR_RUN_MIN - 1))
+_EMPTY_CELL = re.compile(r"\|[ \t]*(?=\|)")
+_EMPTY_CELL_RUN = re.compile(r"(?:\|[ \t]*){%d,}\|" % OCR_EMPTY_CELL_RUN_MIN)
 
 
 @dataclass(frozen=True)
@@ -112,11 +131,22 @@ def _runs(units: list[_Unit], max_period: int) -> list[tuple[int, int]]:
     return spans
 
 
+def _absolute_runs(text: str) -> list[tuple[int, int]]:
+    """R-4 spans that need no letter: a character run (one character stays) and a run of
+    empty cells in one line (the first empty cell ``| |`` stays, the last border too)."""
+    spans = [(m.start() + 1, m.end()) for m in _CHAR_RUN.finditer(text)]
+    for m in _EMPTY_CELL_RUN.finditer(text):
+        first = _EMPTY_CELL.match(text, m.start())
+        spans.append((first.end() + 1, m.end()))
+    return spans
+
+
 def find_repeat_spans(text: str) -> list[tuple[int, int]]:
     """Merged ``(start, end)`` char spans of ``text`` that are REPEATS of an earlier
     occurrence (the first occurrence is outside every span). ``[]`` = not degenerate."""
     spans = sorted(_runs(_line_units(text), 1)
-                   + _runs(_token_units(text), OCR_REPEAT_MAX_PERIOD_TOKENS))
+                   + _runs(_token_units(text), OCR_REPEAT_MAX_PERIOD_TOKENS)
+                   + _absolute_runs(text))
     merged: list[tuple[int, int]] = []
     for start, end in spans:
         if merged and start <= merged[-1][1]:
@@ -133,40 +163,59 @@ def cut_repeats(text: str, spans: list[tuple[int, int]] | None = None) -> str:
     return text.strip()
 
 
+#: What a page read (and the retry callback) returns: ``(text, tokens)`` or
+#: ``(text, tokens, cap_hit)`` — ``cap_hit`` = the call stopped at ``max_tokens``.
+PageRead = tuple[str, int] | tuple[str, int, bool]
+
+
 def resolve_degenerate(
-    text: str, tokens: int, retry: Callable[[], tuple[str, int] | None], *,
-    page_no: int, total: int,
+    text: str, tokens: int, retry: Callable[..., PageRead | None], *,
+    page_no: int, total: int, cap_hit: bool = False, retry_image_tokens: int | None = None,
 ) -> tuple[str, int]:
     """One page's OCR ``text`` → ``(final_text, total_tokens)``.
 
-    Not degenerate ⇒ returned untouched, ``retry`` never called. Degenerate ⇒ ``retry()``
-    ONCE (``None`` = the retry failed). A clean, non-empty retry replaces the text;
-    otherwise the better of the two (non-empty first, then fewer repeated chars, then more
-    readable chars) is CUT — never kept with the loop, never filled in."""
+    Not degenerate and not ``cap_hit`` ⇒ returned untouched, ``retry`` never called.
+    Otherwise ``retry`` runs ONCE (``None`` = the retry failed): ``retry()`` for a loop
+    below the cap (same parameters, R-8), ``retry(image_tokens=retry_image_tokens)`` when
+    the first read hit ``max_tokens`` (R-4; the budget is the caller's, ``None`` with
+    ``cap_hit`` raises). A non-empty retry with no repeat and no cap replaces the text;
+    otherwise the better read (non-empty first, then fewer repeated chars, then off the
+    cap, then more readable chars) is kept with ONLY its repeats cut — a read without a
+    repeat is kept whole, never filled in. ``token_cap_hit`` is counted by the call that
+    hit the cap, not here."""
+    if cap_hit and retry_image_tokens is None:
+        raise ValueError("resolve_degenerate: cap_hit needs the caller's retry_image_tokens")
     spans = find_repeat_spans(text)
-    if not spans:
+    if not spans and not cap_hit:
         return text, tokens
-    OCR_SANITIZED.labels(kind="degenerate_detected").inc()
-    logger.warning("kb ocr page %d/%d: degenerate repeat (>=%d back-to-back, %d chars) — "
-                   "retrying the page once", page_no, total, OCR_REPEAT_MIN,
-                   sum(e - s for s, e in spans))
-    candidates = [(text, spans)]
-    second = retry()
+    if spans:
+        OCR_SANITIZED.labels(kind="degenerate_detected").inc()
+    logger.warning("kb ocr page %d/%d: %s — retrying the page once", page_no, total,
+                   f"degenerate repeat ({sum(e - s for s, e in spans)} chars)" if spans
+                   else "hit max_tokens without a repeat")
+    candidates = [(text, spans, cap_hit)]
+    second = retry(image_tokens=retry_image_tokens) if cap_hit else retry()
     if second is not None:
-        tokens += second[1]
-        spans2 = find_repeat_spans(second[0])
-        if second[0] and not spans2:
-            OCR_SANITIZED.labels(kind="degenerate_recovered").inc()
-            return second[0], tokens
-        candidates.append((second[0], spans2))
-    scored = [(cut_repeats(t, s), sum(e - b for b, e in s)) for t, s in candidates]
-    best = min(scored, key=lambda c: (not c[0], c[1], -len(c[0])))[0]
-    OCR_SANITIZED.labels(kind="degenerate_truncated").inc()
-    logger.warning("kb ocr page %d/%d: still degenerate after %s — cut the repeat, kept "
-                   "%d readable chars", page_no, total,
-                   "retry" if second is not None else "a failed retry", len(best))
+        text2, tokens2, *rest = second
+        tokens += tokens2
+        spans2, cap2 = find_repeat_spans(text2), bool(rest and rest[0])
+        if text2 and not spans2 and not cap2:
+            if spans:
+                OCR_SANITIZED.labels(kind="degenerate_recovered").inc()
+            return text2, tokens
+        candidates.append((text2, spans2, cap2))
+    scored = [(cut_repeats(t, s) if s else t, sum(e - b for b, e in s), c)
+              for t, s, c in candidates]
+    best, repeated, _ = min(scored, key=lambda c: (not c[0], c[1], c[2], -len(c[0])))
+    if spans:
+        kind = "degenerate_truncated" if repeated else "degenerate_recovered"
+        OCR_SANITIZED.labels(kind=kind).inc()
+    logger.warning("kb ocr page %d/%d: after %s kept %d readable chars (%s)", page_no,
+                   total, "retry" if second is not None else "a failed retry", len(best),
+                   "repeat cut" if repeated else "kept whole")
     return best, tokens
 
 
-__all__ = ["OCR_REPEAT_MAX_PERIOD_TOKENS", "OCR_REPEAT_MIN", "OCR_RETRY_HINT",
-           "cut_repeats", "find_repeat_spans", "resolve_degenerate"]
+__all__ = ["OCR_CHAR_RUN_MIN", "OCR_EMPTY_CELL_RUN_MIN", "OCR_REPEAT_MAX_PERIOD_TOKENS",
+           "OCR_REPEAT_MIN", "OCR_RETRY_HINT", "PageRead", "cut_repeats",
+           "find_repeat_spans", "resolve_degenerate"]

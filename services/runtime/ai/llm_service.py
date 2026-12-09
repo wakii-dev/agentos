@@ -238,6 +238,7 @@ class LLMService:
             tools=tools, tool_choice=tool_choice, temperature=temperature,
             images=images, image_mode=tier_cfg.get("image_mode", "auto"),
             extra_body=tier_cfg.get("extra_body") or None, timeout=tier_cfg.get("timeout"),
+            image_tokens=tier_cfg.get("image_tokens"),  # ocr-core-quality R-2
         )
 
     def complete(
@@ -258,6 +259,7 @@ class LLMService:
         temperature: float | None = None,
         images: list[str] | None = None,
         timeout: float | None = None,
+        image_tokens: int | None = None,  # vision budget (image_budget); anthropic ignores it
     ) -> LLMResponse:
         from .dataset_gate import verify_synthetic_dataset
         # Honour a per-tenant ai.synthetic_only override when the call carries a
@@ -275,6 +277,7 @@ class LLMService:
         check_call(_tier, feature)
         model, provider = tier_cfg["model"], tier_cfg["provider"]
         tier_cfg = {**tier_cfg, "timeout": timeout} if timeout else tier_cfg  # openai_compat only
+        tier_cfg = tier_cfg if image_tokens is None else {**tier_cfg, "image_tokens": image_tokens}
         _check_breaker(tenant_id)
         with llm_slot(feature):  # TD-0313: cap concurrent LLM calls (keeps /health responsive)
             t0 = time.time()
@@ -365,6 +368,7 @@ class LLMService:
         max_tokens: int = 4096, temperature: float | None = None,  # None = endpoint default
         json_schema_output: bool = False,
         images: list[str] | None = None,
+        image_tokens: int | None = None,
     ) -> LLMResponse:
         """Complete with forced tool_use — returns parsed tool input in LLMResponse.tool_input.
 
@@ -379,22 +383,24 @@ class LLMService:
         ``images`` (a structured read of an image, document-image-read R-1) go with the
         call AND with its recovery retry — a retry without the image would answer blind.
         """
+        from .image_budget import carry_image_tokens
         from .llm_structured_fallback import complete_json_schema, tool_path_input
 
+        svc = carry_image_tokens(self, image_tokens)  # budget rides every follow-up call too
         call = dict(feature=feature, system_prompt=system_prompt, user_prompt=user_prompt,
                     model_tier=model_tier, cache_static=cache_static, metadata=metadata,
                     max_tokens=max_tokens)
         if images:
             call["images"] = list(images)
         if json_schema_output:
-            constrained = complete_json_schema(self, tools=tools, temperature=temperature, **call)
+            constrained = complete_json_schema(svc, tools=tools, temperature=temperature, **call)
             if constrained is not None:
                 return constrained
             from .llm_openai_compat import inline_tool_refs
             tools = inline_tool_refs(tools)  # opt-in callers' model reads the fields (rc1)
-        resp = self.complete(tools=tools, tool_choice=tool_choice, temperature=temperature, **call)
+        resp = svc.complete(tools=tools, tool_choice=tool_choice, temperature=temperature, **call)
         return replace(resp, tool_input=tool_path_input(
-            self, resp, tools=tools, temperature=temperature, **call))
+            svc, resp, tools=tools, temperature=temperature, **call))
 
     def complete_stream(
         self,

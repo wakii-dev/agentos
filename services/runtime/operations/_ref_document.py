@@ -10,9 +10,11 @@ Reuse, never a second path (rules §13.1):
   ``LLMService`` vision tier, image-deliverability guard, page cap, metrics). The page images
   land under ``tenants/<t>/workflow-ocr/<run_id>/`` (``workflow_ocr.page_key``, never the KB
   prefix), expire after the tenant's retention, and each OCR is audited ``workflow.ocr``.
-  An image attachment is wrapped into a one-page PDF (PyMuPDF) and goes the same way. Its type
-  is read from its BYTES (png / jpeg / webp), never from the mime or extension a person typed
-  (#2697); WEBP, which PyMuPDF cannot open, is first re-saved as PNG with Pillow in memory;
+  An image attachment is OCR'd straight from its own bytes as one page
+  (``pdf_ocr.ocr_image_to_markdown``, spec ocr-core-quality R-3: no PDF wrapper, no render,
+  same self-hosted gate, deliverability check, page-image key and audit). Its type is read
+  from its BYTES (png / jpeg / webp), never from the mime or extension a person typed
+  (#2697); WEBP is re-saved as PNG with Pillow in memory, nothing else is changed;
 * DOCX / HTML / Markdown — ``document_content.materialize_document``.
 
 Rules that differ from KB ingest, on purpose: a chứng từ is read for FIELDS, so EVERY page
@@ -146,8 +148,9 @@ def _sniff_image(body: bytes) -> str | None:
 
 
 def _webp_to_png(body: bytes) -> bytes:
-    """PNG bytes of a WEBP (first frame if animated): ``pymupdf`` cannot open WEBP, Pillow
-    can (#2697). Done in memory; a broken file is OUR loud ``[image_bad]``."""
+    """PNG bytes of a WEBP (first frame if animated): the one conversion an image gets
+    before OCR / extract (#2697; spec ocr-core-quality R-3). Done in memory; a broken file
+    is OUR loud ``[image_bad]``."""
     try:
         from PIL import Image
 
@@ -177,26 +180,6 @@ def normalize_image(body: bytes, declared: str) -> tuple[bytes, str]:
     return (_webp_to_png(body) if real == "webp" else body), f"image/{real}"
 
 
-def _image_pdf(body: bytes, declared: str) -> tuple[bytes, str]:
-    """``(one-page PDF, real media type)`` of an image attachment declared as ``declared``."""
-    image, media = normalize_image(body, declared)
-    return _image_to_pdf(image, "jpeg" if media == "image/jpeg" else "png"), media
-
-
-def _image_to_pdf(body: bytes, fmt: str) -> bytes:
-    try:
-        import pymupdf
-
-        image = pymupdf.open(stream=body, filetype=fmt)
-        try:
-            return bytes(image.convert_to_pdf())
-        finally:
-            image.close()
-    except Exception as exc:  # noqa: BLE001 — a broken image is OUR loud error
-        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] không mở được ảnh "
-                             f"({type(exc).__name__})", kind=KIND) from exc
-
-
 def _require_self_hosted_vision() -> None:
     from services.api.config_llm import tier_is_self_hosted  # the ONE classification (GOV2)
 
@@ -221,6 +204,36 @@ def _split_pages(markdown: str) -> dict[int, str]:
     return {k: v.strip() for k, v in out.items()}
 
 
+def _simulated(ctx: OpContext) -> None:
+    """A trial never calls a model: record the OCR it skipped."""
+    ctx.extra.setdefault("_llm_simulated", []).append(ctx.extra.get("_current_op_id") or KIND)
+
+
+def _run_ocr(ctx: OpContext, tenant: str, pages: int, call: Any) -> dict[int, str]:
+    """``{page: text}`` of ONE OCR run — the gate, key, refusal codes and audit shared by a
+    PDF and an image. ``call(page_key) -> OcrResult`` does the OCR itself."""
+    from services.runtime import workflow_ocr
+    from services.runtime.knowledge import pdf_ocr
+
+    _require_self_hosted_vision()
+    if not tenant:
+        raise OperationError("read_ref (document): thiếu tenant — ảnh trang OCR phải "
+                             "nằm dưới tiền tố của tenant (fail-closed)", kind=KIND)
+    run_id = str(ctx.extra.get("run_id") or "unscoped")
+    try:
+        result = call(lambda digest, n: workflow_ocr.page_key(tenant, run_id, digest, n))
+    except pdf_ocr.OcrPageCapExceeded as exc:
+        raise OperationError(f"read_ref (document): {exc.page_count} trang cần OCR, "
+                             f"vượt giới hạn {exc.cap}", kind=KIND) from exc
+    except pdf_ocr.OcrUnavailable as exc:
+        code = IMAGE_BAD if exc.reason in _FILE_OCR_REASONS else OCR_SERVICE_FAILED
+        raise OperationError(f"read_ref (document): [{code}:{exc.reason}] OCR không chạy "
+                             f"được ({exc.reason})", kind=KIND) from exc
+    workflow_ocr.audit_ocr(ctx.extra.get("store"), tenant_id=tenant,
+                           run_id=ctx.extra.get("run_id"), pages=pages)
+    return _split_pages(result.markdown)
+
+
 def _pdf_pages(body: bytes, name: str, ctx: OpContext, tenant: str) -> list[tuple[int, str, str]]:
     """``[(page, text, source)]`` of one PDF: text layer, OCR for the thin pages."""
     from services.runtime.knowledge import pdf_ocr
@@ -233,33 +246,30 @@ def _pdf_pages(body: bytes, name: str, ctx: OpContext, tenant: str) -> list[tupl
     ocr: dict[int, str] = {}
     source = "ocr"
     if thin and ctx.extra.get("trial"):
-        ctx.extra.setdefault("_llm_simulated", []).append(
-            ctx.extra.get("_current_op_id") or KIND)
+        _simulated(ctx)
         source = "simulated"
     elif thin:
-        _require_self_hosted_vision()
-        if not tenant:
-            raise OperationError("read_ref (document): thiếu tenant — ảnh trang OCR phải "
-                                 "nằm dưới tiền tố của tenant (fail-closed)", kind=KIND)
-        from services.runtime import workflow_ocr
-
-        run_id = str(ctx.extra.get("run_id") or "unscoped")
-        try:
-            result = pdf_ocr.ocr_pdf_to_markdown(
-                body, filename=name, tenant_id=tenant, page_count=len(thin), pages=thin,
-                page_key=lambda digest, n: workflow_ocr.page_key(tenant, run_id, digest, n))
-        except pdf_ocr.OcrPageCapExceeded as exc:
-            raise OperationError(f"read_ref (document): {exc.page_count} trang cần OCR, "
-                                 f"vượt giới hạn {exc.cap}", kind=KIND) from exc
-        except pdf_ocr.OcrUnavailable as exc:
-            code = IMAGE_BAD if exc.reason in _FILE_OCR_REASONS else OCR_SERVICE_FAILED
-            raise OperationError(f"read_ref (document): [{code}:{exc.reason}] OCR không chạy "
-                                 f"được ({exc.reason})", kind=KIND) from exc
-        ocr = _split_pages(result.markdown)
-        workflow_ocr.audit_ocr(ctx.extra.get("store"), tenant_id=tenant,
-                               run_id=ctx.extra.get("run_id"), pages=len(thin))
+        ocr = _run_ocr(ctx, tenant, len(thin), lambda key: pdf_ocr.ocr_pdf_to_markdown(
+            body, filename=name, tenant_id=tenant, page_count=len(thin), pages=thin,
+            page_key=key))
     return [(p.number, ocr.get(p.number, "") if p.number in thin else p.text,
              source if p.number in thin else "text_layer") for p in pages]
+
+
+def _image_pages(body: bytes, declared: str, name: str, ctx: OpContext,
+                 tenant: str) -> tuple[list[tuple[int, str, str]], str]:
+    """``([(1, text, source)], real media type)`` of one image: OCR'd as ONE page straight
+    from the :func:`normalize_image` bytes (R-3) — never wrapped into a PDF."""
+    from services.runtime.knowledge import pdf_ocr
+
+    image, media = normalize_image(body, declared)
+    if ctx.extra.get("trial"):
+        _simulated(ctx)
+        return [(1, "", "simulated")], media
+    sent = "image/jpeg" if media == "image/jpeg" else "image/png"  # WEBP arrives as PNG
+    ocr = _run_ocr(ctx, tenant, 1, lambda key: pdf_ocr.ocr_image_to_markdown(
+        image, media_type=sent, filename=name, tenant_id=tenant, page_key=key))
+    return [(1, ocr.get(1, ""), "ocr")], media
 
 
 def _plain_text(body: bytes, name: str) -> str:
@@ -270,6 +280,7 @@ def _plain_text(body: bytes, name: str) -> str:
     except UnicodeDecodeError as exc:
         raise OperationError(f"read_ref (document): [{IMAGE_BAD}] tệp {name} không phải chữ "
                              f"UTF-8 (byte {exc.start})", kind=KIND) from exc
+
 
 def _office_pages(body: bytes, name: str, fmt: str, ctx: OpContext) -> list[tuple[int, str, str]]:
     from services.runtime.document_content import materialize_document
@@ -315,8 +326,8 @@ def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
             _check_magic(body, "pdf")
             pages = _pdf_pages(body, name, ctx, tenant)
         elif family.startswith("image:"):
-            pdf, media = _image_pdf(body, family.split(":", 1)[1])  # real type, not the claim
-            pages = _pdf_pages(pdf, name, ctx, tenant)
+            pages, media = _image_pages(body, family.split(":", 1)[1], name, ctx,
+                                        tenant)  # real type, not the claim
         elif family == "text":
             pages = [(1, _plain_text(body, name), "text_layer")]
         else:

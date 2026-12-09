@@ -8,8 +8,9 @@ webp), turns WEBP into PNG with Pillow in memory, and refuses bytes that are non
 three, loud, naming the declared type.
 
 Each test is RED when the sniff / WEBP code is removed. Images are built here with Pillow
-(synthetic); the OCR is a recorder double that also proves the page handed to it is a real
-one-page PDF built from the image (so the real ``_image_to_pdf`` + Pillow conversion run).
+(synthetic); the OCR is a recorder double of ``pdf_ocr.ocr_image_to_markdown`` that proves
+the image handed to it is a PNG / JPEG of the source size (spec ocr-core-quality R-3: the
+image goes to OCR as is, no PDF wrapper — the real Pillow conversion runs for a WEBP).
 """
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ from services.runtime.operations._image_meta import image_size
 from services.runtime.operations.base import OpContext, OperationError
 from services.runtime.specs.expr_engine import ExprEngine
 
-pymupdf = pytest.importorskip("pymupdf", reason="pymupdf is a pinned dependency")
 pytestmark = pytest.mark.skipif(not features.check("webp"), reason="Pillow built without webp")
 
 SIZE = (64, 48)
@@ -47,28 +47,33 @@ def _image(fmt: str, *, mode: str = "RGB", frames: int = 1) -> bytes:
 
 
 class _Ocr:
-    """Stands in for ``_pdf_pages`` (object store + vision tier): records the PDF it gets."""
+    """Stands in for ``pdf_ocr.ocr_image_to_markdown`` (object store + vision tier): records
+    the image bytes and byte type it gets."""
 
     def __init__(self) -> None:
-        self.pdfs: list[bytes] = []
+        self.images: list[tuple[bytes, str]] = []
 
-    def pages(self, pdf: bytes, _name: str, _ctx: OpContext, _tenant: str):
-        self.pdfs.append(pdf)
-        return [(1, OCR_TEXT, "ocr")]
+    def read(self, image: bytes, *, media_type: str, **_kw):
+        from types import SimpleNamespace
+
+        self.images.append((image, media_type))
+        return SimpleNamespace(markdown=f"<!-- page: 1 -->\n\n{OCR_TEXT}")
 
     def assert_one_page_image(self) -> None:
-        [pdf] = self.pdfs
-        with pymupdf.open(stream=pdf, filetype="pdf") as doc:
-            assert doc.page_count == 1
-            [image] = doc[0].get_images(full=True)
-            assert (image[2], image[3]) == SIZE     # width, height of the source image
+        [(image, media_type)] = self.images
+        assert media_type == ("image/jpeg" if image.startswith(b"\xff\xd8") else "image/png")
+        assert image.startswith((b"\x89PNG", b"\xff\xd8"))     # png / jpeg bytes, never a PDF
+        assert image_size(image) == {"width": SIZE[0], "height": SIZE[1]}
 
 
 @pytest.fixture
 def read(monkeypatch):
     """``read(bytes, filename, mime) -> (envelope, ocr recorder)``."""
+    from services.runtime.knowledge import pdf_ocr
+
     ocr = _Ocr()
-    monkeypatch.setattr(rd, "_pdf_pages", ocr.pages)
+    monkeypatch.setattr(pdf_ocr, "ocr_image_to_markdown", ocr.read)
+    monkeypatch.setattr(rd, "_require_self_hosted_vision", lambda: None)
 
     def _read(body: bytes, name: str, mime: str):
         monkeypatch.setattr(object_refs, "read_ref_bytes", lambda *_a, **_k: body)

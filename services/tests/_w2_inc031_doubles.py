@@ -22,6 +22,15 @@ from __future__ import annotations
 #: extract op (``extraction_contract.validate_field_config`` +
 #: ``extraction_validation.validate_extraction_result`` with ``cross_text`` = the OCR text of
 #: the same picture, as the step wires it).
+#:
+#: ocr-core-quality R-5: a ``code`` field read on the image is verified only by a second
+#: source — (b) the re-read of the same picture cut into tiles (the op's own call), or (c)
+#: the pack's ``code_candidates``; the OCR text no longer counts. ``tiles`` is what that
+#: re-read answers; by default it reads what the picture PRINTS, i.e. the vision values. An
+#: entry overrides it (a) where the whole-image read is WRONG — ``tiles`` = the true value, so
+#: the misread is caught — or (b) where the ticket documents a second read that lost a digit
+#: (TADS-67274 / 67321) — ``tiles`` = that same loss (one model: OQ-1). A code the
+#: picture does not print is read on no tile.
 #: The 23-digit codes are the mock's aliases of the LC-MOCK orders (tools/mcp_mock/fixtures/
 #: lc-rsa-order-read.json): …0330 = LC-MOCK-0300 · …0331 = 0301 · …0334 = 0304 · …0335 = 0305 ·
 #: …0336 = 0306.
@@ -148,14 +157,18 @@ INC031_IMAGES: dict[str, dict] = {
     # added) ⇒ the two reads disagree ⇒ the Monitor looks at the picture
     "e2e-chi-tiet-doc-nham-0305.png": {"screen": "detail", "order_number": "0000335",
                                        "amount": "184,000 đ", "status": "Hoàn tất cọc",
-                                       "ocr": {"order_number": "000033đ"}},
+                                       "ocr": {"order_number": "000033đ"},
+                                       # R-5 (b): the tile re-read loses the same digit
+                                       "tiles": {"order_number": "000033"}},
     # #2360 (document-image-read R-10): the image read 0000335 IS the end of the ticket code
     # …0335, so e2e-chi-tiet-doc-nham-0305.png is confirmed by the system and the order is paid.
     # A misread that ends NO ticket code (0000353) with the OCR disagreeing still goes to the
     # Monitor (golden e2e_detail_number_read_twice_differs_goes_to_the_monitor)
     "e2e-chi-tiet-doc-nham-khac-0305.png": {"screen": "detail", "order_number": "0000353",
                                             "amount": "184,000 đ", "status": "Hoàn tất cọc",
-                                            "ocr": {"order_number": "000035đ"}},
+                                            "ocr": {"order_number": "000035đ"},
+                                            # R-5 (a): the picture prints the order's 0000335
+                                            "tiles": {"order_number": "0000335"}},
     # TADS-67274 when the OCR reads the number right ⇒ both reads agree ⇒ the order concludes
     "e2e-chi-tiet-0305.png": {"screen": "detail", "order_number": "0000335",
                               "amount": "184,000 đ", "status": "Hoàn tất cọc"},
@@ -240,6 +253,24 @@ def ocr_text(images: dict[str, dict], name: str) -> str | None:
     return BLANK_SCREEN if screen == "blank" else OTHER_SCREEN
 
 
+def _tile_seen(f: dict) -> dict:
+    """The entry as the tile re-read sees it: the vision values, overridden by ``tiles``."""
+    return {**f, **(f.get("tiles") or {})}
+
+
+def tile_reads(images: dict[str, dict], name: str, fields: list[dict], raw: dict,
+               candidates: list[str]) -> dict[str, list[str]]:
+    """Source (b) of R-5 as the op gathers it (``_code_crosscheck.reread_codes``): only the
+    code fields ``fields_to_reread`` picks (a value read, not one of the candidates); each
+    reads on one tile what the entry's tiles see (:func:`_tile_seen`), nothing where they
+    see none."""
+    from services.runtime.operations._code_crosscheck import fields_to_reread
+
+    seen = _tile_seen(images.get(name) or {})
+    return {fd["name"]: [str(seen[fd["name"]])] if seen.get(fd["name"]) else []
+            for fd in fields_to_reread(fields, raw, candidates)}
+
+
 def vision_answer(images: dict[str, dict], name: str, fields: list[dict]) -> dict:
     """The RAW answer of the vision read (the model's tool input) on one picture: the declared
     fields' values of that entry, no quote (an image has no text to quote)."""
@@ -250,11 +281,14 @@ def vision_answer(images: dict[str, dict], name: str, fields: list[dict]) -> dic
     return {"data": data, "evidence": {n: {"source_span": None} for n in data}}
 
 
-def image_extraction(images: dict[str, dict], name: str, fields: list, cross_text) -> dict:
+def image_extraction(images: dict[str, dict], name: str, fields: list, cross_text,
+                     candidates: list[str] | None = None) -> dict:
     """What the ``extract`` op returns for one picture (spec document-image-read R-1…R-4): the
     vision answer through the REAL deterministic checks — the field contract, then
     ``validate_extraction_result`` with ``cross_text`` (enum ∈ options, a ``cross_check``
-    field found in the OCR text, the rest grounded in it) — plus the pixel size."""
+    field found in the OCR text, the rest grounded in it) and, for a ``code`` field, the
+    tile re-read (:func:`tile_reads`) + ``candidates`` (ocr-core-quality R-5) — plus the
+    pixel size."""
     from services.api.config import settings
     from services.runtime.ai.eval.extraction_validation import validate_extraction_result
     from services.runtime.ai.extraction_contract import validate_field_config
@@ -262,8 +296,11 @@ def image_extraction(images: dict[str, dict], name: str, fields: list, cross_tex
 
     clean = validate_field_config(fields, limits=settings)
     source = cross_text or ""
-    out = validate_extraction_result(source, vision_answer(images, name, clean), clean,
-                                     cross_text=cross_text, image_input=True)
+    raw = vision_answer(images, name, clean)
+    known = list(candidates or [])
+    out = validate_extraction_result(
+        source, raw, clean, cross_text=cross_text, image_input=True,
+        code_reads=tile_reads(images, name, clean, raw, known), code_candidates=known)
     width, height = (images.get(name) or {}).get("size", DEFAULT_SIZE)
     out = {**out, "image": {"width": width, "height": height}}
     return _restore_and_derive_provenance(out, redactor=None, token_map=None, source_text=source)
@@ -289,8 +326,10 @@ def image_model(images: dict[str, dict]):
         seen = images
         if sid.startswith("s02d4_detail_reread") and name in images:
             seen = {**images, name: {**images[name], **(images[name].get("reread") or {})}}
+        # #2823 T-5c: source (c) as the op receives it — the step's own code_candidates
         return {"extraction": image_extraction(seen, name, op["params"]["fields"],
-                                               wired["cross_text"])}
+                                               wired["cross_text"],
+                                               wired.get("code_candidates"))}
     return _model
 
 

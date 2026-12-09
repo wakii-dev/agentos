@@ -1,0 +1,2 @@
+{"key": "add1", "round": 1, "tenant": "tenant_test", "mime": "image/png", "filenames": ["add1.png"], "image_file": "add1.png", "shrunk_file": "add1.png", "pack_workflow": "wf_test_image_read.tenant_test", "workflow": "wf_test_image_read.tenant_test"}
+{"key": "add2", "round": 1, "tenant": "tenant_test", "mime": "image/png", "filenames": ["add2.png"], "image_file": "add2.png", "shrunk_file": "add2.png", "pack_workflow": null, "workflow": "wf_test_text_only.tenant_test"}

@@ -107,12 +107,16 @@ INC032_IMAGES: dict[str, dict] = {
     # #2305 (TADS-67274 shape): the image read says 0000351, the OCR text «000035đ» ⇒ the two
     # reads disagree ⇒ the Monitor looks at the picture, no voucher is read
     "chi-tiet-doc-nham-0351.png": {"screen": "detail", "order_number": "0000351",
-                                   "amount": "500.000 đ", "ocr": {"order_number": "000035đ"}},
+                                   "amount": "500.000 đ", "ocr": {"order_number": "000035đ"},
+                                   # ocr-core-quality R-5 (b): the tile re-read loses the digit
+                                   "tiles": {"order_number": "000035"}},
     # #2360 (document-image-read R-10): 0000351 ends the ticket code ⇒ the picture above is
     # confirmed by the system; this misread (0000315) ends no ticket code ⇒ still the Monitor
     "chi-tiet-doc-nham-khac-0351.png": {"screen": "detail", "order_number": "0000315",
                                         "amount": "500.000 đ",
-                                        "ocr": {"order_number": "000035đ"}},
+                                        "ocr": {"order_number": "000035đ"},
+                                        # R-5 (a): the picture prints the order's 0000351
+                                        "tiles": {"order_number": "0000351"}},
     # #2420: the large photos aegis answers shrunk to JPEG (same screens as the 0321 / 0351 pair)
     "ck-voucher-used-lon-0321.jpg": {"screen": "transfer", "order_code": C0321,
                                      "amount": "500.000 đ", "paid_at": "10:03 05/11/2026",

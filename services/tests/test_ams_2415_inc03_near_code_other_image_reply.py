@@ -82,9 +82,11 @@ PICTURES: dict[str, tuple[dict, str]] = {
     CK_NOCODE: (_transfer(), "Lời nhắn thanh toan don hang"),
     # the image read gives a 23-digit code, the OCR text prints only the 22 digits of «Lời nhắn»
     # (``ocr`` hides the code from the OCR double, as on TADS-67440)
-    CK_VISION: (_transfer(order_code=CODE, ocr={"order_code": None}), f"Lời nhắn {OCR_22}"),
-    CK_VISION_OTHER: (_transfer(order_code=CODE[:-1] + "6", ocr={"order_code": None}),
-                      f"Lời nhắn {OCR_22}"),
+    # (ocr-core-quality R-5: the tile re-read sees what the picture prints, the 22 digits)
+    CK_VISION: (_transfer(order_code=CODE, ocr={"order_code": None},
+                          tiles={"order_code": OCR_22}), f"Lời nhắn {OCR_22}"),
+    CK_VISION_OTHER: (_transfer(order_code=CODE[:-1] + "6", ocr={"order_code": None},
+                                tiles={"order_code": OCR_22}), f"Lời nhắn {OCR_22}"),
     OTHER_IMG: ({"screen": "other"}, ""),
     DETAIL: ({"screen": "detail", "order_number": "8242925", "amount": "537,000 đ"}, ""),
 }
@@ -248,12 +250,14 @@ def test_the_reread_step_is_wired_between_the_image_read_and_the_image_rows():
         # #2426: the detail re-read (s02d3 candidates → s02d4) sits between s02d2 and s02e
         assert steps["s02d3_detail_candidates"]["depends_on"] == [REREAD]
         assert steps["s02e_image_rows"]["depends_on"] == ["s02d4_detail_reread"]
-        assert step["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.1.0"}
+        assert step["skill_ref"] == {"skill_id": "document_image_extract",
+                                     "version": "1.2.0"}  # #2823 T-5c
         assert step["for_each"]["over"] == "${s02c_image_text.rows_derived.0.near_items}"
         assert step["for_each"]["on_item_error"] == "continue"
         assert "near_count or 0) > 0" in step["guard"]
         assert step["inputs"] == {"image": {"ref": "${near.ref}", "mime": "${near.mime}"},
-                                  "cross_text": "${near.text}"}
+                                  "cross_text": "${near.text}",
+                                  "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"}  # #2823 T-5c
         assert [(f["name"], f["type"], f["cross_check"]) for f in step["params"]["fields"]] == [
             ("order_code", "code", True)]
         row = steps["s02e_image_rows"]["inputs"]["rows"][0]

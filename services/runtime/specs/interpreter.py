@@ -102,14 +102,14 @@ _DATA_REF_KEYS = frozenset({"input_ref", "left_ref", "right_ref"})
 
 
 def _coerce_param_value(name: str, value: Any, ptype: str) -> Any:
-    """Coerce a user-supplied run value to its DECLARED param type (fail-loud).
-
-    A run input arrives from the form as a string; a numeric/boolean param must become a
-    real number/bool so the op composes/compares by value (a ``keep_rows`` ``>=`` on a
-    numeric column). ``date``/``enum``/``string`` pass through as their string form. An
-    uncoercible value (e.g. ``"abc"`` into an ``int`` param) raises — never silently
-    compares wrong."""
+    """Coerce a run value to its DECLARED param type (fail-loud): int/decimal/bool from the
+    form's string, ``array`` stays a list (a bound upstream list, never ``str(list)``),
+    date/enum/string as text. An uncoercible value raises — never compares wrong."""
     t = (ptype or "string").lower()
+    if t in ("array", "list"):
+        if isinstance(value, (list, tuple)):
+            return list(value)
+        raise InterpreterError(f"giá trị tham số {name!r} phải là danh sách: {value!r}")
     try:
         if t in ("int", "integer"):
             return int(str(value).strip())
@@ -132,40 +132,36 @@ def _coerce_param_value(name: str, value: Any, ptype: str) -> Any:
 def _substitute_scalar_params(
     operations: list, namespace: dict[str, Any], declared_inputs: list | None
 ) -> list:
-    """Substitute a user-supplied SCALAR run-input into op params (B1 — user-parameter
-    binding).
+    """Substitute a user-supplied run-input (B1) into op params: a declared ``source: "user"``
+    non-table input referenced as ``${name}`` in ``params`` gets the run value, coerced by
+    ``_coerce_param_value``, fail-loud on a missing / uncoercible value — at the SAME seam
+    as ``_ground_operations`` so the trial and the run substitute IDENTICALLY.
 
-    A declared ``source: "user"`` scalar input (type int/decimal/date/bool/enum/string —
-    NOT a table/file[] data input) referenced as ``${name}`` inside an op's ``params`` is
-    replaced with the run value, type-coerced (``_coerce_param_value``) and fail-loud on a
-    missing / uncoercible value. This is the scalar mirror of ``_ground_operations`` and
-    runs at the SAME single interpreter seam so the trial and the run substitute
-    IDENTICALLY.
-
-    Contract, kept narrow so it can never corrupt data wiring:
-    - ONLY names declared as scalar user-params are substituted (an unrelated ``${x}`` is
-      left untouched); a workflow with no such params is an IDENTITY no-op (backward-compat
-      — no existing op-param carries a ``${}`` today).
-    - The DATA-ref keys (``input_ref`` / ``left_ref`` / ``right_ref``) are NEVER rewritten —
-      those are frame refs owned by ``_resolve_data``.
-    - A WHOLE-token ``"${name}"`` becomes the coerced NATIVE value (so a numeric param
-      composes as a numeric literal); an EMBEDDED ``"Năm ${name}"`` is string-replaced.
+    Contract: ONLY declared non-table user-params are substituted (an unrelated ``${x}``
+    stays; none declared ⇒ identity); the DATA-ref keys (``input_ref``/``left_ref``/
+    ``right_ref``) are never rewritten; a WHOLE-token ``"${name}"`` becomes the coerced
+    NATIVE value (number, list), an EMBEDDED ``"Năm ${name}"`` is string-replaced (never a
+    list). A whole-token slot of an absent OPTIONAL (``required: false``) param is left out
+    of the call, like ``skill_library.apply_params`` does for an unbound optional input.
     """
-    param_types = {
-        i["name"]: (i.get("type") or "string")
-        for i in (declared_inputs or [])
-        if isinstance(i, dict) and i.get("name") and i.get("source") == "user"
-        and str(i.get("type") or "string").lower() not in ("table", "file", "file[]")
-    }
+    decls = [i for i in (declared_inputs or []) if isinstance(i, dict) and i.get("name")
+             and i.get("source") == "user"
+             and str(i.get("type") or "string").lower() not in ("table", "file", "file[]")]
+    param_types = {i["name"]: (i.get("type") or "string") for i in decls}
     if not param_types:
         return operations
+    absent = {i["name"] for i in decls if i.get("required") is False
+              and namespace.get(i["name"]) is None}
 
     def _value_for(name: str) -> Any:
-        if name not in namespace:
+        if name not in namespace or name in absent:
             raise InterpreterError(
-                f"tham số bắt buộc {name!r} chưa có giá trị (chưa nhập trên form chạy)"
-            )
+                f"tham số bắt buộc {name!r} chưa có giá trị (chưa nhập trên form chạy)")
         return namespace[name]
+
+    def _gone(v: Any) -> bool:
+        m = _WHOLE_PARAM_REF.match(v) if isinstance(v, str) else None
+        return bool(m and m.group(1) in absent)
 
     def _sub(v: Any) -> Any:
         if isinstance(v, str):
@@ -177,14 +173,18 @@ def _substitute_scalar_params(
             def _rep(mo: "re.Match[str]") -> str:
                 nm = mo.group(1)
                 if nm in param_types:
-                    return str(_coerce_param_value(nm, _value_for(nm), param_types[nm]))
+                    val = _coerce_param_value(nm, _value_for(nm), param_types[nm])
+                    if isinstance(val, list):
+                        raise InterpreterError(f"tham số danh sách {nm!r} nằm giữa chữ: {v!r}")
+                    return str(val)
                 return mo.group(0)
 
             return _SCALAR_PARAM_REF.sub(_rep, v)
         if isinstance(v, dict):
-            return {k: (val if k in _DATA_REF_KEYS else _sub(val)) for k, val in v.items()}
+            return {k: (val if k in _DATA_REF_KEYS else _sub(val)) for k, val in v.items()
+                    if k in _DATA_REF_KEYS or not _gone(val)}
         if isinstance(v, list):
-            return [_sub(x) for x in v]
+            return [_sub(x) for x in v if not _gone(x)]
         return v
 
     out: list = []

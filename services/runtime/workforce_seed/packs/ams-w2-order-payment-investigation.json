@@ -151,7 +151,11 @@
     "#2681 (2026-12-08, rebase lần 4 lên ci 95a66b384): pack 0.7.41, ams_w2_conclusions 1.55.0 — ci đã dùng 0.7.40 / 1.54.0 (#2837 SR-03.1 …); dòng INC-26.01 không đổi.",
     "#2681 (2026-12-08, senior review lượt 2 P0): 5 dòng SR-03.1 · VADS của #2837 (has_reward_rule PL GORIC, no_reward_rule, order_not_completed, order_not_found, missing_info) trước chỉ có ở pack hoàn chỉnh; nay khai ở overlay, giữ nguyên từng chữ, để bộ sinh không làm mất chúng khi bảng ams_w2_conclusions được sinh lại.",
     "#2862 (2026-12-08, W2 pack không cài được trên CI: pack_sync_state failed «AttributeError: 'str' object has no attribute 'get'»): wf_ams_sr_03_1 2.0.1 — s01a_get_vaccine_order_check / s02a_get_reward_rules / s02b_get_reward_transactions viết for_each là CHUỖI (over) với max_items / on_item_error / actor_from ở cấp bước; engine chỉ đọc for_each là đối tượng {over, as, max_items, on_item_error, actor_from} (step_for_each.config_problems), actor_from cấp bước không được đọc ở đâu cả (⇒ lời gọi item_actor_sso không có actor). Nay mỗi bước khai for_each đối tượng, actor_from = ${item.monitor_email} (mục đã mang monitor_email); tham số ${item.x}, over, giới hạn không đổi. step_for_each.for_each_config: for_each không phải đối tượng ⇒ lỗi kiểm tra có tên bước, không còn AttributeError. pack_version 0.7.41 → 0.7.42.",
-    "#2762 (2026-12-08, tester test 08/12 TADS-68480 / TADS-68485, chủ chốt người nhận): wf_ams_sr_13_1 2.5.1 + pack 0.7.44 — comment kết luận not_sent bắt đầu «Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị [~người nhận] kiểm tra.»; người nhận = Assignee hiện tại của ticket, chưa có thì Monitor (assignee_from_monitor), không lấy VietHQ3 của dòng bảng; bàn giao W1-02 truyền thẳng người đó (W1-02 không còn lùi về người duy nhất của ams_assignee_by_pl · PL2.3). ams_w2_conclusions (5 dòng SR-03.1, INC-26.01) và các kết luận khác không đổi. Số 0.7.44 đứng sau 0.7.43 của ci 774a5bee2 (#2848 INC-11.1 2.5.0). Senior review: not_sent truyền team_comment cho W1-02 (chỗ giữ {assignee}) để comment Jira là đúng câu này, không kèm đoạn tóm tắt của mô hình, và tag đúng người W1-02 ghi làm Assignee."
+    "#2762 (2026-12-08, tester test 08/12 TADS-68480 / TADS-68485, chủ chốt người nhận): wf_ams_sr_13_1 2.5.1 + pack 0.7.44 — comment kết luận not_sent bắt đầu «Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị [~người nhận] kiểm tra.»; người nhận = Assignee hiện tại của ticket, chưa có thì Monitor (assignee_from_monitor), không lấy VietHQ3 của dòng bảng; bàn giao W1-02 truyền thẳng người đó (W1-02 không còn lùi về người duy nhất của ams_assignee_by_pl · PL2.3). ams_w2_conclusions (5 dòng SR-03.1, INC-26.01) và các kết luận khác không đổi. Số 0.7.44 đứng sau 0.7.43 của ci 774a5bee2 (#2848 INC-11.1 2.5.0). Senior review: not_sent truyền team_comment cho W1-02 (chỗ giữ {assignee}) để comment Jira là đúng câu này, không kèm đoạn tóm tắt của mô hình, và tag đúng người W1-02 ghi làm Assignee.",
+    "#2823 R-5b (2026-12-09, spec ocr-core-quality R-5b): INC-03.1 2.19.1 + INC-03.2 2.18.1 — s02e code_source đọc evidence source của lõi extract (ocr_text ⇒ ocr_extract, band_read ⇒ reread), s04i confirm giữ đúng nguồn.",
+    "#2823 T-13 (2026-12-08, spec ocr-core-quality R-11/R-5b/R-6b): INC-03.1 2.19.0 + INC-03.2 2.18.0 (pack_version giữ 0.7.40) — s02d_image_fields khai hợp đồng trường: order_code pattern \\d{23} (mã đơn 23 chữ số như regex của pack), transaction_ref kiểu code + pattern \\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32} (hình dạng nhãn golden đã review: chỉ số 10–18 chữ số, có chữ cái 16–32 ký tự; chặn chuỗi hai mã dính liền ≥ 38 ký tự và không nhận một mã đơn 23 chữ số — mã ticket (nguồn c) không gắn theo trường), paid_at kiểu datetime (ISO ngày+giờ, hoặc chỉ giờ HH:MM khi màn chỉ đọc được giờ). Sai shape ⇒ unverified, reason shape; mã giao dịch đọc trên ảnh được xác nhận như mọi code (đọc lại theo dải / mã ticket), không còn bằng chữ OCR. s02e đọc paid_at ISO bằng pat_c sẵn có; giờ không kèm ngày vẫn không ghép cửa sổ thời gian như trước.",
+    "#2823 T-5c (2026-12-08, spec ocr-core-quality R-5, nguồn c): INC-03.1 2.18.0 + INC-03.2 2.17.0 (pack_version giữ 0.7.40) — s02d_image_fields / s02d2_code_reread / s02d4_detail_reread dùng document_image_extract@1.2.0 và nối inputs.code_candidates = ${s00b_ticket_facts.rows_derived.0.run_codes} (mã đơn của ticket, danh sách chuỗi): một mã đọc trên ảnh trùng một mã đơn của ticket là nguồn (c), cùng nguồn (a) đọc toàn ảnh ⇒ verified, không cần lần đọc lại theo dải. Các expr s02e / s04i không đổi.",
+    "#2823 (2026-12-08, spec ocr-core-quality R-5): INC-03.1 2.17.0 + INC-03.2 2.16.0 (pack_version giữ 0.7.40) — mã đọc trên ảnh (kiểu code) không còn được chữ OCR của cùng model xác nhận; lõi extract đọc lại theo dải (nguồn b), lệch ⇒ evidence unverified, reason code_crosscheck, offered_value = giá trị đọc toàn ảnh, read_value = giá trị nguồn kia. s02e: (1) pending nhận reason code_crosscheck như cross_check (xác nhận bằng dữ liệu hệ thống #2360); (2) giá trị đọc trên ảnh lấy offered_value trước read_value (s02d3 shots, s02e reread / detail_reread / unconfirmed / pending) — với cross_check hai khoá bằng nhau, với code_crosscheck read_value là giá trị đọc lại theo dải. Chưa truyền mã ticket làm code_candidates (nguồn c): skill document_image_extract 1.1.0 chưa khai đầu vào đó."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5809,7 +5813,8 @@
               "image": {
                 "mime": "${img.mime}",
                 "ref": "${img.ref}"
-              }
+              },
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
             },
             "params": {
               "fields": [
@@ -5827,7 +5832,8 @@
                   "cross_check": true,
                   "instruction": "Mã đơn hàng Long Châu in trên ảnh (chuỗi 23 chữ số, có thể bị tách thành nhiều đoạn hoặc xuống dòng), chép đúng các chữ số như trên ảnh; không có thì để trống",
                   "name": "order_code",
-                  "type": "code"
+                  "type": "code",
+                  "pattern": "\\d{23}"
                 },
                 {
                   "cross_check": true,
@@ -5844,12 +5850,13 @@
                 {
                   "instruction": "Thời gian của giao dịch trên ảnh (giờ và ngày), chép nguyên văn như trên ảnh; không có thì để trống",
                   "name": "paid_at",
-                  "type": "string"
+                  "type": "datetime"
                 },
                 {
                   "instruction": "Mã giao dịch / mã tham chiếu / mã giao dịch của ví hoặc ngân hàng trên ảnh, chép nguyên văn như trên ảnh; KHÔNG lấy số tài khoản, tên chủ tài khoản, số thẻ, số điện thoại hay nội dung chuyển khoản; không có thì để trống",
                   "name": "transaction_ref",
-                  "type": "string"
+                  "type": "code",
+                  "pattern": "\\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32}"
                 },
                 {
                   "instruction": "Tên ví điện tử / ứng dụng thanh toán thực hiện giao dịch trên ảnh (tên nhà cung cấp ví), chép nguyên văn như trên ảnh; KHÔNG lấy tên ngân hàng, tên người nhận, tên cửa hàng hay tên chủ tài khoản; giao dịch không qua ví điện tử thì để trống",
@@ -5860,7 +5867,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
             "title": "Đọc từng ảnh trên chính ảnh (vision tự host) và đối chiếu chữ OCR của cùng ảnh: loại màn, mã đơn, số đơn góc trái màn chi tiết đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán",
@@ -5883,7 +5890,8 @@
               "image": {
                 "mime": "${near.mime}",
                 "ref": "${near.ref}"
-              }
+              },
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
             },
             "params": {
               "fields": [
@@ -5897,7 +5905,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
             "title": "Đọc lại mã đơn trên chính ảnh (vision tự host) cho ảnh có dãy số gần trùng mã đơn của ticket; chỉ nhận khi lần đọc lại trùng đúng mã đơn",
@@ -5947,7 +5955,7 @@
                 },
                 {
                   "as": "shots",
-                  "expr": "[{'idx': k, 'file': cell_text(map_value('file', r, '')), 'ref': cell_text(map_value('ref', r, '')), 'mime': cell_text(map_value('mime', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'kind': cell_text(map_value('doc_type', d, '')), 'number': nb} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for rn in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for nb in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')]]"
+                  "expr": "[{'idx': k, 'file': cell_text(map_value('file', r, '')), 'ref': cell_text(map_value('ref', r, '')), 'mime': cell_text(map_value('mime', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'kind': cell_text(map_value('doc_type', d, '')), 'number': nb} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for rn in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, ''))] for nb in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')]]"
                 },
                 {
                   "as": "detail_codes",
@@ -5992,7 +6000,8 @@
               "image": {
                 "mime": "${det.mime}",
                 "ref": "${det.ref}"
-              }
+              },
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
             },
             "params": {
               "fields": [
@@ -6022,7 +6031,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
             "title": "Đọc lại loại màn, số đơn góc trái và số tiền (kể cả nền bị popup làm tối) trên chính ảnh (vision tự host); chỉ nhận khi số đơn trùng đúng số cuối một mã đơn của ticket và có số tiền",
@@ -6153,7 +6162,7 @@
                 },
                 {
                   "as": "reread",
-                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'run': cell_text(q['run']), 'code': cell_text(q['code']), 'value': v, 'match': 1 if v != '' and v == cell_text(q['code']) else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('near_items', col, None) or [], (map_value('rr', col, None) or []) + [None] * len(map_value('near_items', col, None) or []), (map_value('rr_report', col, None) or []) + [None] * len(map_value('near_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for ev in [map_value('order_code', map_value('evidence', e, {}) or {}, {}) or {}] for raw in [cell_text(map_value('order_code', map_value('data', e, {}) or {}, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for v in [join_text([ch for ch in raw[:200] if not regex_match(ch, col['code_strip'])], '')]]"
+                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'run': cell_text(q['run']), 'code': cell_text(q['code']), 'value': v, 'match': 1 if v != '' and v == cell_text(q['code']) else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('near_items', col, None) or [], (map_value('rr', col, None) or []) + [None] * len(map_value('near_items', col, None) or []), (map_value('rr_report', col, None) or []) + [None] * len(map_value('near_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for ev in [map_value('order_code', map_value('evidence', e, {}) or {}, {}) or {}] for raw in [cell_text(map_value('order_code', map_value('data', e, {}) or {}, '')) or cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, ''))] for v in [join_text([ch for ch in raw[:200] if not regex_match(ch, col['code_strip'])], '')]]"
                 },
                 {
                   "as": "fields_read",
@@ -6169,7 +6178,7 @@
                 },
                 {
                   "as": "detail_reread",
-                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'type': tp, 'value': v, 'ev': ev, 'amt': am, 'amt_ev': aev, 'hit': 1 if tp == 'order_detail' and regex_match(v, '^[0-9]+$') and len(v) >= col['suffix_min'] and len(v) <= col['suffix_max'] and len([t for t in col['ticket_codes'] if t[-len(v):] == v]) > 0 else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('dr_items', col, None) or [], (map_value('dr', col, None) or []) + [None] * len(map_value('dr_items', col, None) or []), (map_value('dr_report', col, None) or []) + [None] * len(map_value('dr_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for aev in [map_value('amount', map_value('evidence', e, {}) or {}, {}) or {}] for tp in [cell_text(map_value('doc_type', d, ''))] for raw in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for v in [join_text([ch for ch in raw[:50] if not regex_match(ch, col['code_strip'])], '')] for am in [(cell_text(map_value('amount', d, '')) or cell_text(map_value('read_value', aev, '')) or cell_text(map_value('offered_value', aev, '')))[:100]]]"
+                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'type': tp, 'value': v, 'ev': ev, 'amt': am, 'amt_ev': aev, 'hit': 1 if tp == 'order_detail' and regex_match(v, '^[0-9]+$') and len(v) >= col['suffix_min'] and len(v) <= col['suffix_max'] and len([t for t in col['ticket_codes'] if t[-len(v):] == v]) > 0 else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('dr_items', col, None) or [], (map_value('dr', col, None) or []) + [None] * len(map_value('dr_items', col, None) or []), (map_value('dr_report', col, None) or []) + [None] * len(map_value('dr_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for aev in [map_value('amount', map_value('evidence', e, {}) or {}, {}) or {}] for tp in [cell_text(map_value('doc_type', d, ''))] for raw in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, ''))] for v in [join_text([ch for ch in raw[:50] if not regex_match(ch, col['code_strip'])], '')] for am in [(cell_text(map_value('amount', d, '')) or cell_text(map_value('offered_value', aev, '')) or cell_text(map_value('read_value', aev, '')))[:100]]]"
                 },
                 {
                   "as": "fields_dr",
@@ -6193,7 +6202,7 @@
                 },
                 {
                   "as": "images",
-                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'none'), 'code_source': (('ocr_extract' if 'order_code' in f['extracted'] else 'reread' if map_value('reread', f, 0) == 1 else 'image') if cd != '' else ''), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', ''), 'wallet': wl, 'kind': kd if kd in col['need'] else 'other', 'low': lw, 'number': sx, 'suffix': sf, 'ex': f['ok']} for f, kd, lw in zip(col['fields_raw'], col['kinds'], col['low']) for oc in [join_text([c for c in cell_text(map_value('order_code', f['d'], ''))[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else ''] for wl in [cell_text(map_value('wallet', f['d'], ''))] for sx in [join_text([c for c in cell_text(map_value('order_number', f['d'], ''))[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else '']]"
+                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'none'), 'code_source': (('ocr_extract' if 'order_code' in f['extracted'] or src == 'ocr_text' else 'reread' if map_value('reread', f, 0) == 1 or src == 'band_read' else 'image') if cd != '' else ''), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', ''), 'wallet': wl, 'kind': kd if kd in col['need'] else 'other', 'low': lw, 'number': sx, 'suffix': sf, 'ex': f['ok']} for f, kd, lw in zip(col['fields_raw'], col['kinds'], col['low']) for src in [cell_text(map_value('source', map_value('order_code', f['ev'], {}), ''))] for oc in [join_text([c for c in cell_text(map_value('order_code', f['d'], ''))[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else ''] for wl in [cell_text(map_value('wallet', f['d'], ''))] for sx in [join_text([c for c in cell_text(map_value('order_number', f['d'], ''))[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else '']]"
                 },
                 {
                   "as": "near_unconfirmed",
@@ -6201,7 +6210,7 @@
                 },
                 {
                   "as": "unconfirmed",
-                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'field': fn, 'read': rv, 'ocr': oc, 'text': 'Chưa đọc chắc ' + map_value(fn, col['field_labels'], fn) + ' trên ảnh ' + i['file'] + ' (đọc trên ảnh: ' + (rv or 'chưa đọc được') + '; OCR: ' + (oc or 'không có') + ') — nhờ Monitor xem ảnh và xác nhận'} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] for fn in col['checked'] for ev in [map_value(fn, f['ev'], {}) or {}] if cell_text(map_value('status', ev, '')) == 'unverified' or (fn == 'amount' and fn in col['need'][i['kind']] and cell_text(map_value(fn, f['d'], '')) != '' and is_null(i['amount'])) for rv in [cell_text(map_value('read_value', ev, '')) or cell_text(map_value(fn, f['d'], ''))] for rd in [text_replace(text_replace(regex_extract(rv, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] for ws in [[w for w in split_text(f['text'][:2000], ' ') for wd in [text_replace(text_replace(regex_extract(w, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] if rd != '' and wd != '' and abs(len(wd) - len(rd)) <= col['near_len'] and wd[:col['near_prefix']] == rd[:col['near_prefix']]]] for oc in [join_text([w for k, w in enumerate(ws) if w not in ws[:k]], ', ')]] + [{'file': i['file'], 'kind': '', 'field': '', 'read': '', 'ocr': '', 'text': 'Chưa đọc được nội dung trên ảnh ' + i['file'] + ' (lỗi khi đọc trên ảnh) — nhờ Monitor xem ảnh và xác nhận'} for i in col['images'] if i['ex'] == 0 and i['low'] == 0] + col['near_unconfirmed']"
+                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'field': fn, 'read': rv, 'ocr': oc, 'text': 'Chưa đọc chắc ' + map_value(fn, col['field_labels'], fn) + ' trên ảnh ' + i['file'] + ' (đọc trên ảnh: ' + (rv or 'chưa đọc được') + '; OCR: ' + (oc or 'không có') + ') — nhờ Monitor xem ảnh và xác nhận'} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] for fn in col['checked'] for ev in [map_value(fn, f['ev'], {}) or {}] if cell_text(map_value('status', ev, '')) == 'unverified' or (fn == 'amount' and fn in col['need'][i['kind']] and cell_text(map_value(fn, f['d'], '')) != '' and is_null(i['amount'])) for rv in [cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value(fn, f['d'], ''))] for rd in [text_replace(text_replace(regex_extract(rv, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] for ws in [[w for w in split_text(f['text'][:2000], ' ') for wd in [text_replace(text_replace(regex_extract(w, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] if rd != '' and wd != '' and abs(len(wd) - len(rd)) <= col['near_len'] and wd[:col['near_prefix']] == rd[:col['near_prefix']]]] for oc in [join_text([w for k, w in enumerate(ws) if w not in ws[:k]], ', ')]] + [{'file': i['file'], 'kind': '', 'field': '', 'read': '', 'ocr': '', 'text': 'Chưa đọc được nội dung trên ảnh ' + i['file'] + ' (lỗi khi đọc trên ảnh) — nhờ Monitor xem ảnh và xác nhận'} for i in col['images'] if i['ex'] == 0 and i['low'] == 0] + col['near_unconfirmed']"
                 },
                 {
                   "as": "uc_files",
@@ -6221,7 +6230,7 @@
                 },
                 {
                   "as": "pending",
-                  "expr": "[{**i, 'code': cd, 'number': sx, 'suffix': sf, 'amount': amt, 'uv': uv} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] in col['uc_files'] for uv in [[u['field'] for u in col['unconfirmed'] if u['file'] == i['file']]] if len([fn for fn in uv if fn not in col['sys_fields'] or cell_text(map_value('reason', map_value(fn, f['ev'], {}) or {}, '')) != 'cross_check']) == 0 for rc in [cell_text(map_value('order_code', f['d'], '')) or cell_text(map_value('read_value', map_value('order_code', f['ev'], {}) or {}, ''))] for rn in [cell_text(map_value('order_number', f['d'], '')) or cell_text(map_value('read_value', map_value('order_number', f['ev'], {}) or {}, ''))] for ra in [cell_text(map_value('amount', f['d'], '')) or cell_text(map_value('read_value', map_value('amount', f['ev'], {}) or {}, ''))] for oc in [join_text([c for c in rc[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for sx in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else ''] for a in [regex_extract(ra, '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None]]"
+                  "expr": "[{**i, 'code': cd, 'number': sx, 'suffix': sf, 'amount': amt, 'uv': uv} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] in col['uc_files'] for uv in [[u['field'] for u in col['unconfirmed'] if u['file'] == i['file']]] if len([fn for fn in uv if fn not in col['sys_fields'] or cell_text(map_value('reason', map_value(fn, f['ev'], {}) or {}, '')) not in ['cross_check', 'code_crosscheck']]) == 0 for rc in [cell_text(map_value('order_code', f['d'], '')) or cell_text(map_value('offered_value', map_value('order_code', f['ev'], {}) or {}, '')) or cell_text(map_value('read_value', map_value('order_code', f['ev'], {}) or {}, ''))] for rn in [cell_text(map_value('order_number', f['d'], '')) or cell_text(map_value('offered_value', map_value('order_number', f['ev'], {}) or {}, '')) or cell_text(map_value('read_value', map_value('order_number', f['ev'], {}) or {}, ''))] for ra in [cell_text(map_value('amount', f['d'], '')) or cell_text(map_value('offered_value', map_value('amount', f['ev'], {}) or {}, '')) or cell_text(map_value('read_value', map_value('amount', f['ev'], {}) or {}, ''))] for oc in [join_text([c for c in rc[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for sx in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else ''] for a in [regex_extract(ra, '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None]]"
                 },
                 {
                   "as": "unusable",
@@ -8171,7 +8180,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.16.1"
+      "version": "2.19.1"
     },
     {
       "data_classes": [
@@ -9175,7 +9184,8 @@
               "image": {
                 "mime": "${img.mime}",
                 "ref": "${img.ref}"
-              }
+              },
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
             },
             "params": {
               "fields": [
@@ -9193,7 +9203,8 @@
                   "cross_check": true,
                   "instruction": "Mã đơn hàng Long Châu in trên ảnh (chuỗi 23 chữ số, có thể bị tách thành nhiều đoạn hoặc xuống dòng), chép đúng các chữ số như trên ảnh; không có thì để trống",
                   "name": "order_code",
-                  "type": "code"
+                  "type": "code",
+                  "pattern": "\\d{23}"
                 },
                 {
                   "cross_check": true,
@@ -9210,12 +9221,13 @@
                 {
                   "instruction": "Thời gian của giao dịch trên ảnh (giờ và ngày), chép nguyên văn như trên ảnh; không có thì để trống",
                   "name": "paid_at",
-                  "type": "string"
+                  "type": "datetime"
                 },
                 {
                   "instruction": "Mã giao dịch / mã tham chiếu / mã giao dịch của ví hoặc ngân hàng trên ảnh, chép nguyên văn như trên ảnh; KHÔNG lấy số tài khoản, tên chủ tài khoản, số thẻ, số điện thoại hay nội dung chuyển khoản; không có thì để trống",
                   "name": "transaction_ref",
-                  "type": "string"
+                  "type": "code",
+                  "pattern": "\\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32}"
                 },
                 {
                   "instruction": "Tên ví điện tử / ứng dụng thanh toán thực hiện giao dịch trên ảnh (tên nhà cung cấp ví), chép nguyên văn như trên ảnh; KHÔNG lấy tên ngân hàng, tên người nhận, tên cửa hàng hay tên chủ tài khoản; giao dịch không qua ví điện tử thì để trống",
@@ -9226,7 +9238,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
             "title": "Đọc từng ảnh trên chính ảnh (vision tự host) và đối chiếu chữ OCR của cùng ảnh: loại màn, mã đơn, số đơn góc trái màn chi tiết đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán",
@@ -9249,7 +9261,8 @@
               "image": {
                 "mime": "${near.mime}",
                 "ref": "${near.ref}"
-              }
+              },
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
             },
             "params": {
               "fields": [
@@ -9263,7 +9276,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
             "title": "Đọc lại mã đơn trên chính ảnh (vision tự host) cho ảnh có dãy số gần trùng mã đơn của ticket; chỉ nhận khi lần đọc lại trùng đúng mã đơn",
@@ -9313,7 +9326,7 @@
                 },
                 {
                   "as": "shots",
-                  "expr": "[{'idx': k, 'file': cell_text(map_value('file', r, '')), 'ref': cell_text(map_value('ref', r, '')), 'mime': cell_text(map_value('mime', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'kind': cell_text(map_value('doc_type', d, '')), 'number': nb} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for rn in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for nb in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')]]"
+                  "expr": "[{'idx': k, 'file': cell_text(map_value('file', r, '')), 'ref': cell_text(map_value('ref', r, '')), 'mime': cell_text(map_value('mime', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'kind': cell_text(map_value('doc_type', d, '')), 'number': nb} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for rn in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, ''))] for nb in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')]]"
                 },
                 {
                   "as": "detail_codes",
@@ -9358,7 +9371,8 @@
               "image": {
                 "mime": "${det.mime}",
                 "ref": "${det.ref}"
-              }
+              },
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
             },
             "params": {
               "fields": [
@@ -9388,7 +9402,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
             "title": "Đọc lại loại màn, số đơn góc trái và số tiền (kể cả nền bị popup làm tối) trên chính ảnh (vision tự host); chỉ nhận khi số đơn trùng đúng số cuối một mã đơn của ticket và có số tiền",
@@ -9519,7 +9533,7 @@
                 },
                 {
                   "as": "reread",
-                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'run': cell_text(q['run']), 'code': cell_text(q['code']), 'value': v, 'match': 1 if v != '' and v == cell_text(q['code']) else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('near_items', col, None) or [], (map_value('rr', col, None) or []) + [None] * len(map_value('near_items', col, None) or []), (map_value('rr_report', col, None) or []) + [None] * len(map_value('near_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for ev in [map_value('order_code', map_value('evidence', e, {}) or {}, {}) or {}] for raw in [cell_text(map_value('order_code', map_value('data', e, {}) or {}, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for v in [join_text([ch for ch in raw[:200] if not regex_match(ch, col['code_strip'])], '')]]"
+                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'run': cell_text(q['run']), 'code': cell_text(q['code']), 'value': v, 'match': 1 if v != '' and v == cell_text(q['code']) else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('near_items', col, None) or [], (map_value('rr', col, None) or []) + [None] * len(map_value('near_items', col, None) or []), (map_value('rr_report', col, None) or []) + [None] * len(map_value('near_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for ev in [map_value('order_code', map_value('evidence', e, {}) or {}, {}) or {}] for raw in [cell_text(map_value('order_code', map_value('data', e, {}) or {}, '')) or cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, ''))] for v in [join_text([ch for ch in raw[:200] if not regex_match(ch, col['code_strip'])], '')]]"
                 },
                 {
                   "as": "fields_read",
@@ -9535,7 +9549,7 @@
                 },
                 {
                   "as": "detail_reread",
-                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'type': tp, 'value': v, 'ev': ev, 'amt': am, 'amt_ev': aev, 'hit': 1 if tp == 'order_detail' and regex_match(v, '^[0-9]+$') and len(v) >= col['suffix_min'] and len(v) <= col['suffix_max'] and len([t for t in col['ticket_codes'] if t[-len(v):] == v]) > 0 else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('dr_items', col, None) or [], (map_value('dr', col, None) or []) + [None] * len(map_value('dr_items', col, None) or []), (map_value('dr_report', col, None) or []) + [None] * len(map_value('dr_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for aev in [map_value('amount', map_value('evidence', e, {}) or {}, {}) or {}] for tp in [cell_text(map_value('doc_type', d, ''))] for raw in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for v in [join_text([ch for ch in raw[:50] if not regex_match(ch, col['code_strip'])], '')] for am in [(cell_text(map_value('amount', d, '')) or cell_text(map_value('read_value', aev, '')) or cell_text(map_value('offered_value', aev, '')))[:100]]]"
+                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'type': tp, 'value': v, 'ev': ev, 'amt': am, 'amt_ev': aev, 'hit': 1 if tp == 'order_detail' and regex_match(v, '^[0-9]+$') and len(v) >= col['suffix_min'] and len(v) <= col['suffix_max'] and len([t for t in col['ticket_codes'] if t[-len(v):] == v]) > 0 else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('dr_items', col, None) or [], (map_value('dr', col, None) or []) + [None] * len(map_value('dr_items', col, None) or []), (map_value('dr_report', col, None) or []) + [None] * len(map_value('dr_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for aev in [map_value('amount', map_value('evidence', e, {}) or {}, {}) or {}] for tp in [cell_text(map_value('doc_type', d, ''))] for raw in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, ''))] for v in [join_text([ch for ch in raw[:50] if not regex_match(ch, col['code_strip'])], '')] for am in [(cell_text(map_value('amount', d, '')) or cell_text(map_value('offered_value', aev, '')) or cell_text(map_value('read_value', aev, '')))[:100]]]"
                 },
                 {
                   "as": "fields_dr",
@@ -9559,7 +9573,7 @@
                 },
                 {
                   "as": "images",
-                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'none'), 'code_source': (('ocr_extract' if 'order_code' in f['extracted'] else 'reread' if map_value('reread', f, 0) == 1 else 'image') if cd != '' else ''), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', ''), 'wallet': wl, 'kind': kd if kd in col['need'] else 'other', 'low': lw, 'number': sx, 'suffix': sf, 'ex': f['ok']} for f, kd, lw in zip(col['fields_raw'], col['kinds'], col['low']) for oc in [join_text([c for c in cell_text(map_value('order_code', f['d'], ''))[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else ''] for wl in [cell_text(map_value('wallet', f['d'], ''))] for sx in [join_text([c for c in cell_text(map_value('order_number', f['d'], ''))[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else '']]"
+                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'none'), 'code_source': (('ocr_extract' if 'order_code' in f['extracted'] or src == 'ocr_text' else 'reread' if map_value('reread', f, 0) == 1 or src == 'band_read' else 'image') if cd != '' else ''), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', ''), 'wallet': wl, 'kind': kd if kd in col['need'] else 'other', 'low': lw, 'number': sx, 'suffix': sf, 'ex': f['ok']} for f, kd, lw in zip(col['fields_raw'], col['kinds'], col['low']) for src in [cell_text(map_value('source', map_value('order_code', f['ev'], {}), ''))] for oc in [join_text([c for c in cell_text(map_value('order_code', f['d'], ''))[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else ''] for wl in [cell_text(map_value('wallet', f['d'], ''))] for sx in [join_text([c for c in cell_text(map_value('order_number', f['d'], ''))[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else '']]"
                 },
                 {
                   "as": "near_unconfirmed",
@@ -9567,7 +9581,7 @@
                 },
                 {
                   "as": "unconfirmed",
-                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'field': fn, 'read': rv, 'ocr': oc, 'text': 'Chưa đọc chắc ' + map_value(fn, col['field_labels'], fn) + ' trên ảnh ' + i['file'] + ' (đọc trên ảnh: ' + (rv or 'chưa đọc được') + '; OCR: ' + (oc or 'không có') + ') — nhờ Monitor xem ảnh và xác nhận'} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] for fn in col['checked'] for ev in [map_value(fn, f['ev'], {}) or {}] if cell_text(map_value('status', ev, '')) == 'unverified' or (fn == 'amount' and fn in col['need'][i['kind']] and cell_text(map_value(fn, f['d'], '')) != '' and is_null(i['amount'])) for rv in [cell_text(map_value('read_value', ev, '')) or cell_text(map_value(fn, f['d'], ''))] for rd in [text_replace(text_replace(regex_extract(rv, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] for ws in [[w for w in split_text(f['text'][:2000], ' ') for wd in [text_replace(text_replace(regex_extract(w, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] if rd != '' and wd != '' and abs(len(wd) - len(rd)) <= col['near_len'] and wd[:col['near_prefix']] == rd[:col['near_prefix']]]] for oc in [join_text([w for k, w in enumerate(ws) if w not in ws[:k]], ', ')]] + [{'file': i['file'], 'kind': '', 'field': '', 'read': '', 'ocr': '', 'text': 'Chưa đọc được nội dung trên ảnh ' + i['file'] + ' (lỗi khi đọc trên ảnh) — nhờ Monitor xem ảnh và xác nhận'} for i in col['images'] if i['ex'] == 0 and i['low'] == 0] + col['near_unconfirmed']"
+                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'field': fn, 'read': rv, 'ocr': oc, 'text': 'Chưa đọc chắc ' + map_value(fn, col['field_labels'], fn) + ' trên ảnh ' + i['file'] + ' (đọc trên ảnh: ' + (rv or 'chưa đọc được') + '; OCR: ' + (oc or 'không có') + ') — nhờ Monitor xem ảnh và xác nhận'} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] for fn in col['checked'] for ev in [map_value(fn, f['ev'], {}) or {}] if cell_text(map_value('status', ev, '')) == 'unverified' or (fn == 'amount' and fn in col['need'][i['kind']] and cell_text(map_value(fn, f['d'], '')) != '' and is_null(i['amount'])) for rv in [cell_text(map_value('offered_value', ev, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value(fn, f['d'], ''))] for rd in [text_replace(text_replace(regex_extract(rv, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] for ws in [[w for w in split_text(f['text'][:2000], ' ') for wd in [text_replace(text_replace(regex_extract(w, '[0-9][0-9.,]*[0-9]|[0-9]'), '.', ''), ',', '')] if rd != '' and wd != '' and abs(len(wd) - len(rd)) <= col['near_len'] and wd[:col['near_prefix']] == rd[:col['near_prefix']]]] for oc in [join_text([w for k, w in enumerate(ws) if w not in ws[:k]], ', ')]] + [{'file': i['file'], 'kind': '', 'field': '', 'read': '', 'ocr': '', 'text': 'Chưa đọc được nội dung trên ảnh ' + i['file'] + ' (lỗi khi đọc trên ảnh) — nhờ Monitor xem ảnh và xác nhận'} for i in col['images'] if i['ex'] == 0 and i['low'] == 0] + col['near_unconfirmed']"
                 },
                 {
                   "as": "uc_files",
@@ -9587,7 +9601,7 @@
                 },
                 {
                   "as": "pending",
-                  "expr": "[{**i, 'code': cd, 'number': sx, 'suffix': sf, 'amount': amt, 'uv': uv} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] in col['uc_files'] for uv in [[u['field'] for u in col['unconfirmed'] if u['file'] == i['file']]] if len([fn for fn in uv if fn not in col['sys_fields'] or cell_text(map_value('reason', map_value(fn, f['ev'], {}) or {}, '')) != 'cross_check']) == 0 for rc in [cell_text(map_value('order_code', f['d'], '')) or cell_text(map_value('read_value', map_value('order_code', f['ev'], {}) or {}, ''))] for rn in [cell_text(map_value('order_number', f['d'], '')) or cell_text(map_value('read_value', map_value('order_number', f['ev'], {}) or {}, ''))] for ra in [cell_text(map_value('amount', f['d'], '')) or cell_text(map_value('read_value', map_value('amount', f['ev'], {}) or {}, ''))] for oc in [join_text([c for c in rc[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for sx in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else ''] for a in [regex_extract(ra, '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None]]"
+                  "expr": "[{**i, 'code': cd, 'number': sx, 'suffix': sf, 'amount': amt, 'uv': uv} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] in col['uc_files'] for uv in [[u['field'] for u in col['unconfirmed'] if u['file'] == i['file']]] if len([fn for fn in uv if fn not in col['sys_fields'] or cell_text(map_value('reason', map_value(fn, f['ev'], {}) or {}, '')) not in ['cross_check', 'code_crosscheck']]) == 0 for rc in [cell_text(map_value('order_code', f['d'], '')) or cell_text(map_value('offered_value', map_value('order_code', f['ev'], {}) or {}, '')) or cell_text(map_value('read_value', map_value('order_code', f['ev'], {}) or {}, ''))] for rn in [cell_text(map_value('order_number', f['d'], '')) or cell_text(map_value('offered_value', map_value('order_number', f['ev'], {}) or {}, '')) or cell_text(map_value('read_value', map_value('order_number', f['ev'], {}) or {}, ''))] for ra in [cell_text(map_value('amount', f['d'], '')) or cell_text(map_value('offered_value', map_value('amount', f['ev'], {}) or {}, '')) or cell_text(map_value('read_value', map_value('amount', f['ev'], {}) or {}, ''))] for oc in [join_text([c for c in rc[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for sx in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else ''] for a in [regex_extract(ra, '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None]]"
                 },
                 {
                   "as": "unusable",
@@ -11825,7 +11839,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.15.1"
+      "version": "2.18.1"
     },
     {
       "data_classes": [

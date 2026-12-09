@@ -287,6 +287,12 @@ def evaluate_rubric(
             images = extract_image_urls(text)
     call_tier = vision_tier if images else tier
     call_images = images or None
+    # ocr-core-quality R-2: the vision budget comes from the kb.ocr.* settings. Pixels are
+    # unknown here (the server fetches the urls itself) ⇒ the regular-image budget.
+    call_image_tokens = None
+    if call_images:
+        from services.runtime.ai.image_budget import image_tokens_for
+        call_image_tokens = image_tokens_for(None)
 
     svc = service or LLMService()
     resp = svc.complete(
@@ -300,6 +306,7 @@ def evaluate_rubric(
         cache_static=False,
         metadata=metadata,
         images=call_images,
+        image_tokens=call_image_tokens,
     )
     ev = _normalise(_parse_judgement(resp.text), rubric, intent)
     return _apply_autopass_gating(ev, rubric, facts)

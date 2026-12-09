@@ -41,10 +41,8 @@ the image and the model would have invented the page from the prompt (TD-0451).
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import logging
-import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -52,54 +50,36 @@ from typing import Any
 from .metrics_extra import (  # declared once (T-3); imported, never redeclared
     OCR_DOCUMENT_SECONDS,
     OCR_FAILURES,
-    OCR_PAGES,
-    OCR_SANITIZED,
+    OCR_PAGES,  # noqa: F401 — re-exported: the shared series (test_kb_v2_port_ingest_wiring)
+    OCR_SANITIZED,  # noqa: F401 — re-exported, as above
     OCR_STAGE_SECONDS,
-    OCR_TOKENS,
+    OCR_TOKENS,  # noqa: F401 — re-exported, as above
 )
 from .object_keys import KB_PREFIX, ObjectKeyError, safe_filename, validate_kb_object_key
-from .ocr_degenerate import OCR_RETRY_HINT, resolve_degenerate
+# The page call lives in ``ocr_page`` (spec ocr-core-quality T-3); its names stay
+# importable from here so every ``pdf_ocr.X`` caller and test keeps working.
+from .ocr_page import (
+    OCR_FEATURE,
+    OCR_MAX_TOKENS_PER_PAGE,
+    OCR_PAGE_TIMEOUT_S,
+    SYSTEM_PROMPT,
+    OcrUnavailable,
+    _complete_page,  # noqa: F401 — re-exported
+    _ocr_page,  # noqa: F401 — re-exported (tests call pdf_ocr._ocr_page)
+    data_uri,
+    pixel_size,  # noqa: F401 — re-exported
+    read_page_image,
+    sanitize_ocr_markdown,
+)
 
 logger = logging.getLogger("agentos.knowledge.pdf_ocr")
 
-#: Gateway feature id — the label every ``ai_invocations`` row + cost metric for
-#: this path carries (R-10).
-OCR_FEATURE = "kb.ocr"
-#: Output ceiling for ONE page (R-5). The densest measured page produced 674
-#: completion tokens, so 3000 leaves ~4x headroom while bounding a runaway page.
-OCR_MAX_TOKENS_PER_PAGE = 3000
-#: Read timeout for ONE page call (R-5). Measured 2.5–3.9 s/page; 120 s only
-#: trips on a wedged endpoint, and the gateway's own retry sits inside it.
-OCR_PAGE_TIMEOUT_S = 120.0
 #: Length of the content-hash segment in the object key (collision-safe for a
 #: per-tenant document set, short enough to stay readable in a bucket listing).
 OCR_HASH_LEN = 32
-
-SYSTEM_PROMPT = (
-    "Bạn là công cụ OCR cho văn bản nội bộ tiếng Việt (quy định, quy trình, hợp đồng).\n"
-    "Nhiệm vụ: đọc ảnh một TRANG tài liệu và ghi lại nguyên văn nội dung dưới dạng Markdown.\n"
-    "Quy tắc bắt buộc:\n"
-    "- Giữ NGUYÊN VĂN chữ, số, ngày, mã hiệu trên ảnh. Không diễn giải, không tóm tắt, "
-    "không sửa chính tả, không bổ sung thông tin không có trên ảnh.\n"
-    "- Giữ cấu trúc: tiêu đề (CHƯƠNG, Mục, Điều, Khoản) thành dòng riêng; danh sách "
-    "thành gạch đầu dòng; bảng thành bảng Markdown đúng số cột.\n"
-    "- Không thêm lời bình, không thêm tiêu đề 'Trang N', không mô tả ảnh.\n"
-    "- Chữ không đọc được: ghi [không đọc được] tại đúng vị trí đó.\n"
-    "- Trang trắng hoặc không có chữ: trả về chuỗi rỗng."
-)
-
-
-
-
-class OcrUnavailable(Exception):
-    """OCR could not run (or could not finish) for this document.
-
-    The caller keeps the pre-existing ``scanned_pdf`` refusal — a document is
-    never ingested with a missing page."""
-
-    def __init__(self, message: str, *, reason: str) -> None:
-        self.reason = reason
-        super().__init__(message)
+#: What :func:`ocr_image_to_markdown` sends as is (``_ref_document.normalize_image`` output:
+#: PNG or JPEG bytes; a WEBP arrives already re-saved as PNG).
+_IMAGE_MEDIA = frozenset({"image/png", "image/jpeg"})
 
 
 class OcrPageCapExceeded(Exception):
@@ -157,9 +137,10 @@ def page_object_key(tenant_id: str, content_hash: str, page_no: int) -> str:
     return validate_kb_object_key(key, tenant_id)
 
 
-def _store_page_image(key: str, data: bytes) -> str:
+def _store_page_image(key: str, data: bytes, *, media_type: str = "image/jpeg") -> str:
     """Write the page image (provenance) and return the image FOR THE MODEL as a
-    ``data:image/jpeg;base64`` URI built from the very bytes just rendered.
+    ``data:<media_type>;base64`` URI built from the very bytes just stored (a rendered
+    JPEG page, or an image attachment's own PNG / JPEG bytes, R-3).
 
     Why not a presigned url (#1120): signed against the EXTERNAL endpoint, it made the
     VL server (or, inline mode, the worker) fetch the page back through the public
@@ -173,9 +154,8 @@ def _store_page_image(key: str, data: bytes) -> str:
     bucket = get_s3_bucket()
     started = time.perf_counter()
     try:
-        _s3_client().put_object(Bucket=bucket, Key=key, Body=data,
-                                ContentType="image/jpeg")
-        url = f"data:image/jpeg;base64,{base64.b64encode(data).decode('ascii')}"
+        _s3_client().put_object(Bucket=bucket, Key=key, Body=data, ContentType=media_type)
+        url = data_uri(media_type, data)
     except Exception as exc:  # noqa: BLE001 — one reason, re-raised as our own type
         OCR_FAILURES.labels(reason="store_failed").inc()
         raise OcrUnavailable(
@@ -241,145 +221,6 @@ def _render_page_jpeg(doc: Any, index: int, *, dpi: int, quality: int) -> bytes:
         ) from exc
     finally:
         OCR_STAGE_SECONDS.labels(stage="render").observe(time.perf_counter() - started)
-
-
-# ── The model call (the gateway, one door) ───────────────────────────────────
-
-
-def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
-              tenant_id: str, image_bytes: int | None = None) -> tuple[str, int]:
-    """One page → ``(markdown, tokens)`` via the vision tier.
-
-    The image is proven DELIVERABLE first (TD-0451): ``images=[url]`` is best-effort
-    inside the gateway, so a url its SSRF guard refuses — or a render over
-    ``AGENTOS_IMAGE_MAX_BYTES`` — was dropped there and the model answered from the
-    prompt alone, fabricating a page nobody read (measured ``tokens_in=242``,
-    ``tokens_out=3000``). Asking before calling makes that a loud failure with no
-    model call for this page at all.
-
-    Any other failure also raises :class:`OcrUnavailable`: the gateway already
-    retried, so a hard failure here means this page has no text — and a document
-    with a silently missing page is worse than a refused one."""
-    from services.runtime.ai.image_fetch import can_deliver_image
-
-    if not can_deliver_image(image_url, size_bytes=image_bytes):
-        OCR_FAILURES.labels(reason="image_undelivered").inc()
-        raise OcrUnavailable(
-            f"Ảnh trang {page_no}/{total} không giao được cho model (URL không phải "
-            "https, host ngoài AGENTOS_IMAGE_HOST_ALLOWLIST, hoặc ảnh vượt "
-            f"AGENTOS_IMAGE_MAX_BYTES: {image_bytes} byte) ⇒ gateway sẽ bỏ ảnh và "
-            "model sẽ 'đọc' trang bằng suy diễn.",
-            reason="image_undelivered")
-    text, tokens = _complete_page(service, image_url, page_no=page_no, total=total,
-                                  tenant_id=tenant_id)
-
-    def _retry() -> tuple[str, int] | None:
-        try:
-            return _complete_page(service, image_url, page_no=page_no, total=total,
-                                  tenant_id=tenant_id, hint=OCR_RETRY_HINT)
-        except OcrUnavailable as exc:  # the first read is still there to be cut
-            logger.warning("kb ocr page %d/%d: degenerate-retry failed (%s)", page_no,
-                           total, exc.reason)
-            return None
-
-    # R-8 (#2354): a looping read is retried ONCE, then cut — never kept whole.
-    text, tokens = resolve_degenerate(text, tokens, _retry, page_no=page_no, total=total)
-    OCR_PAGES.labels(outcome="ok" if text else "empty").inc()
-    return text, tokens
-
-
-def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
-                   tenant_id: str, hint: str = "") -> tuple[str, int]:
-    """ONE gateway call for one page → ``(sanitized markdown, tokens)``. ``hint`` extends
-    the user prompt (the degenerate retry); every other parameter is identical."""
-    started = time.perf_counter()
-    try:
-        resp = service.complete(
-            feature=OCR_FEATURE,
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=(
-                f"Đây là ảnh trang {page_no}/{total} của một văn bản nội bộ. "
-                "Ghi lại nguyên văn nội dung trang này dưới dạng Markdown."
-                + (f" {hint}" if hint else "")
-            ),
-            model_tier="vision",
-            images=[image_url],
-            temperature=0,
-            max_tokens=OCR_MAX_TOKENS_PER_PAGE,
-            cache_static=False,
-            timeout=OCR_PAGE_TIMEOUT_S,
-            metadata={"tenant_id": tenant_id, "dataset_kind": "synthetic",
-                      "page_no": page_no},
-        )
-    except Exception as exc:  # noqa: BLE001 — re-raised as our own loud type
-        OCR_FAILURES.labels(reason="model_failed").inc()
-        raise OcrUnavailable(
-            f"OCR trang {page_no}/{total} thất bại: {type(exc).__name__}: {exc}",
-            reason="model_failed",
-        ) from exc
-    finally:
-        OCR_STAGE_SECONDS.labels(stage="model").observe(time.perf_counter() - started)
-
-    usage = getattr(resp, "usage", None) or {}
-    tokens_in = int(usage.get("input_tokens") or 0)
-    tokens_out = int(usage.get("output_tokens") or 0)
-    if tokens_in:
-        OCR_TOKENS.labels(direction="input").inc(tokens_in)
-    if tokens_out:
-        OCR_TOKENS.labels(direction="output").inc(tokens_out)
-    if tokens_out >= OCR_MAX_TOKENS_PER_PAGE:
-        # Measured 2026-10-15: 5/8 pages of a real scan stopped exactly at the cap
-        # while the transcription itself was complete (trailing runaway, TD-0350
-        # class). The page text is kept — the human OCR review (R-8) reads it — but
-        # the event is counted and logged so a genuinely cut-off page is visible.
-        OCR_SANITIZED.labels(kind="token_cap_hit").inc()
-        logger.warning("kb ocr page %d/%d hit max_tokens=%d — review this page for "
-                       "truncation", page_no, total, OCR_MAX_TOKENS_PER_PAGE)
-    raw = (getattr(resp, "text", "") or "").replace("\r\n", "\n").replace("\r", "\n")
-    text, dropped = sanitize_ocr_markdown(raw)
-    if dropped:
-        OCR_SANITIZED.labels(kind="fabricated_image").inc(dropped)
-        logger.warning("kb ocr page %d/%d: dropped %d markdown image embed(s) the model "
-                       "produced — a scan carries no image URLs", page_no, total, dropped)
-    return text, tokens_in + tokens_out
-
-
-# A markdown image embed ``![alt](target)``. A scanned page is pixels: it cannot
-# carry an image URL, so ANY embed in OCR output is model-invented (measured
-# 2026-10-15 on a real scan: a signature stamp came back as
-# ``![con dấu](https://files.catbox.moe/…png)`` — a host that is not in the
-# document). Kept as the bracketed alt text so the reader still sees "[con dấu]".
-_MD_IMAGE = re.compile(r"!\[([^\]\n]*)\]\([^)\n]*\)")
-# Runs of horizontal whitespace the model pads lines with (seen: 130 chars).
-_WS_RUN = re.compile(r"[ \t]{4,}")
-
-
-def sanitize_ocr_markdown(text: str) -> tuple[str, int]:
-    """Deterministic clean-up of one OCR page → ``(text, image_embeds_dropped)``.
-
-    Validation, not prompting: the model is told to transcribe only what is on the
-    page, but that is a request, not a guarantee — so the two failure shapes seen on
-    a real scan are removed here, where the rule holds for every model:
-
-    * markdown image embeds are replaced by their alt text in brackets (a scan has
-      no URLs to embed; a fabricated one would make the UI fetch a foreign host and
-      put invented content behind a citation);
-    * horizontal whitespace runs collapse to one space.
-
-    Plain-text URLs are KEPT: real policy documents print them (e.g. an SSC portal
-    address), and the human OCR review (R-8) is where a wrong one is caught.
-    """
-    dropped = 0
-
-    def _alt(m: re.Match[str]) -> str:
-        nonlocal dropped
-        dropped += 1
-        alt = m.group(1).strip()
-        return f"[{alt}]" if alt else ""
-
-    text = _MD_IMAGE.sub(_alt, text)
-    text = _WS_RUN.sub(" ", text)
-    return text.strip(), dropped
 
 
 # ── Entry point ──────────────────────────────────────────────────────────────
@@ -451,8 +292,9 @@ def ocr_pdf_to_markdown(
             key = (page_key(digest, page_no) if page_key is not None
                    else page_object_key(tenant_id, digest, page_no))
             url = _store_page_image(key, image)
-            text, page_tokens = _ocr_page(service, url, page_no=page_no, total=total,
-                                          tenant_id=tenant_id, image_bytes=len(image))
+            text, page_tokens = read_page_image(service, image, "image/jpeg", url,
+                                                page_no=page_no, total=total,
+                                                tenant_id=tenant_id)
             tokens += page_tokens
             if text:
                 blocks.append(text)
@@ -461,6 +303,15 @@ def ocr_pdf_to_markdown(
     finally:
         doc.close()
 
+    return _finish(blocks, filename=filename, tenant_id=tenant_id, digest=digest,
+                   total=total, sent=len(targets), with_text=with_text, chars=chars,
+                   tokens=tokens, started=started, settings=f"dpi={dpi} q={quality}")
+
+
+def _finish(blocks: list[str], *, filename: str, tenant_id: str, digest: str, total: int,
+            sent: int, with_text: int, chars: int, tokens: int, started: float,
+            settings: str) -> OcrResult:
+    """Observe + log one OCR'd document and build its :class:`OcrResult` (PDF and image)."""
     elapsed = time.perf_counter() - started
     OCR_DOCUMENT_SECONDS.observe(elapsed)
     if not chars:
@@ -471,21 +322,54 @@ def ocr_pdf_to_markdown(
         logger.warning(
             "kb ocr produced NO text for %s (%d/%d pages sent, tenant=%s, hash=%s) — "
             "check that the vision tier really is a VL model",
-            filename or "?", len(targets), total, tenant_id, digest)
+            filename or "?", sent, total, tenant_id, digest)
     else:
         logger.info(
             "kb ocr %s: %d/%d OCR'd pages with text (%d total), %d chars, %d tokens, "
-            "%.1fs (dpi=%d q=%d tenant=%s)", filename or "?", with_text, len(targets),
-            total, chars, tokens, elapsed, dpi, quality, tenant_id)
+            "%.1fs (%s tenant=%s)", filename or "?", with_text, sent, total, chars, tokens,
+            elapsed, settings, tenant_id)
     return OcrResult(
-        markdown="\n\n".join(blocks).strip(), page_count=total,
-        pages_with_text=with_text, characters=chars, tokens=tokens, elapsed_s=elapsed,
-        ocr_page_count=len(targets),
+        markdown="\n\n".join(blocks).strip(), page_count=total, pages_with_text=with_text,
+        characters=chars, tokens=tokens, elapsed_s=elapsed, ocr_page_count=sent,
     )
+
+
+def ocr_image_to_markdown(
+    image: bytes, *, media_type: str, filename: str, tenant_id: str, service: Any = None,
+    page_key: Any = None,
+) -> OcrResult:
+    """OCR ONE image straight from its own bytes — no PDF wrapper, no render (R-3).
+
+    ``image`` is what ``_ref_document.normalize_image`` returned (type read from the
+    bytes; a WEBP already re-saved as PNG) and ``media_type`` its byte type
+    (``image/png`` | ``image/jpeg``). The bytes are stored as the page image (provenance,
+    ``page_key(digest, 1)``; default = KB key) and the model receives exactly them as a
+    data URI, through the same page-image read as a PDF page (:func:`read_page_image`:
+    a dense landscape image as a grid of tiles when ``kb.ocr.tile_layout`` says so, R-10;
+    each read via ``_ocr_page``: deliverability check, vision budget, sanitiser,
+    degenerate guard). The result has the
+    shape of a one-page :func:`ocr_pdf_to_markdown` (``<!-- page: 1 -->``)."""
+    if media_type not in _IMAGE_MEDIA:
+        raise ValueError(f"ocr_image_to_markdown: media_type must be one of "
+                         f"{sorted(_IMAGE_MEDIA)}, got {media_type!r}")
+    digest = hashlib.sha256(image).hexdigest()[:OCR_HASH_LEN]
+    started = time.perf_counter()
+    if service is None:
+        from services.runtime.ai.llm_service import LLMService
+
+        service = LLMService()
+    key = page_key(digest, 1) if page_key is not None else page_object_key(tenant_id, digest, 1)
+    url = _store_page_image(key, image, media_type=media_type)
+    text, tokens = read_page_image(service, image, media_type, url, page_no=1, total=1,
+                                   tenant_id=tenant_id)
+    return _finish(["<!-- page: 1 -->", text] if text else ["<!-- page: 1 -->"],
+                   filename=filename, tenant_id=tenant_id, digest=digest, total=1,
+                   sent=1, with_text=int(bool(text)), chars=len(text), tokens=tokens,
+                   started=started, settings="image")
 
 
 __all__ = [
     "OCR_FEATURE", "OCR_MAX_TOKENS_PER_PAGE", "OCR_PAGE_TIMEOUT_S", "OcrPageCapExceeded",
-    "OcrResult", "OcrUnavailable", "SYSTEM_PROMPT", "ocr_pdf_to_markdown",
-    "open_pdf", "page_object_key", "sanitize_ocr_markdown",
+    "OcrResult", "OcrUnavailable", "SYSTEM_PROMPT", "ocr_image_to_markdown",
+    "ocr_pdf_to_markdown", "open_pdf", "page_object_key", "sanitize_ocr_markdown",
 ]

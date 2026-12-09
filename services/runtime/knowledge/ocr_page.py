@@ -1,0 +1,337 @@
+"""ONE page image → Markdown through the vision tier: the single model door of OCR.
+
+Split out of ``pdf_ocr`` (spec ocr-core-quality T-3) so a scanned PDF page and an image
+attachment (R-3) share the same call, the same deliverability check, the same sanitiser,
+the same degenerate guard and the same vision budget — one path, no second one.
+``pdf_ocr`` re-exports every public name below, so ``pdf_ocr.X`` keeps working.
+
+Per call (``_ocr_page``):
+
+* the image must be DELIVERABLE first (``ai.image_fetch.can_deliver_image``, TD-0451),
+  otherwise the gateway would drop it and the model would invent the page;
+* the vision budget comes from the admin settings by the image's pixel size
+  (``ai.image_budget``, R-2): ``kb.ocr.image_tokens`` / ``_dense`` for the read,
+  ``kb.ocr.image_tokens_retry`` for the one retry of a page that hit ``max_tokens`` (R-4);
+* the read is sanitised (``sanitize_ocr_markdown``) and run through
+  ``ocr_degenerate.resolve_degenerate`` (loop ⇒ retry once ⇒ cut; cap ⇒ retry once with
+  the retry budget, never cut text that does not repeat).
+
+Per page IMAGE (``read_page_image``, R-10): a dense landscape image is read as a grid of
+overlapping tiles (``kb.ocr.tile_layout``), each tile through the same ``_ocr_page``.
+
+Failures are loud: :class:`OcrUnavailable` (``image_undelivered`` / ``model_failed``).
+"""
+from __future__ import annotations
+
+import base64
+import logging
+import re
+import time
+from typing import Any
+
+from .metrics_extra import (
+    OCR_FAILURES, OCR_PAGES, OCR_SANITIZED, OCR_STAGE_SECONDS, OCR_TILED_IMAGES, OCR_TOKENS,
+)
+from .ocr_degenerate import OCR_RETRY_HINT, resolve_degenerate
+
+logger = logging.getLogger("agentos.knowledge.pdf_ocr")  # one log stream for the OCR path
+
+#: Gateway feature id — the label every ``ai_invocations`` row + cost metric for
+#: this path carries (R-10).
+OCR_FEATURE = "kb.ocr"
+#: Output ceiling for ONE page (R-5). The densest measured page produced 674
+#: completion tokens, so 3000 leaves ~4x headroom while bounding a runaway page.
+OCR_MAX_TOKENS_PER_PAGE = 3000
+#: Read timeout for ONE page call (R-5). Measured 2.5–3.9 s/page; 120 s only
+#: trips on a wedged endpoint, and the gateway's own retry sits inside it.
+OCR_PAGE_TIMEOUT_S = 120.0
+
+SYSTEM_PROMPT = (
+    "Bạn là công cụ OCR cho văn bản nội bộ tiếng Việt (quy định, quy trình, hợp đồng).\n"
+    "Nhiệm vụ: đọc ảnh một TRANG tài liệu và ghi lại nguyên văn nội dung dưới dạng Markdown.\n"
+    "Quy tắc bắt buộc:\n"
+    "- Giữ NGUYÊN VĂN chữ, số, ngày, mã hiệu trên ảnh. Không diễn giải, không tóm tắt, "
+    "không sửa chính tả, không bổ sung thông tin không có trên ảnh.\n"
+    "- Giữ cấu trúc: tiêu đề (CHƯƠNG, Mục, Điều, Khoản) thành dòng riêng; danh sách "
+    "thành gạch đầu dòng; bảng thành bảng Markdown đúng số cột.\n"
+    "- Không thêm lời bình, không thêm tiêu đề 'Trang N', không mô tả ảnh.\n"
+    "- Chữ không đọc được: ghi [không đọc được] tại đúng vị trí đó.\n"
+    "- Trang trắng hoặc không có chữ: trả về chuỗi rỗng."
+)
+
+
+class OcrUnavailable(Exception):
+    """OCR could not run (or could not finish) for this document.
+
+    The caller keeps the pre-existing ``scanned_pdf`` refusal — a document is
+    never ingested with a missing page."""
+
+    def __init__(self, message: str, *, reason: str) -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+def pixel_size(image: bytes) -> tuple[int, int] | None:
+    """``(width, height)`` of PNG / JPEG bytes from the header, ``None`` when unknown —
+    the same header rule ``extract`` measures images with (``operations._image_meta``).
+    Unknown ⇒ the regular budget (``image_budget.choose_image_tokens``)."""
+    from services.runtime.operations._image_meta import image_size
+
+    size = image_size(image)
+    width, height = size["width"], size["height"]
+    return (width, height) if width and height else None
+
+
+# ── The model call (the gateway, one door) ───────────────────────────────────
+
+
+def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
+              tenant_id: str, image_bytes: int | None = None,
+              image_size: tuple[int, int] | None = None,
+              image_tokens: int | None = None) -> tuple[str, int]:
+    """One page → ``(markdown, tokens)`` via the vision tier.
+
+    The image is proven DELIVERABLE first (TD-0451): ``images=[url]`` is best-effort
+    inside the gateway, so a url its SSRF guard refuses — or a render over
+    ``AGENTOS_IMAGE_MAX_BYTES`` — was dropped there and the model answered from the
+    prompt alone, fabricating a page nobody read (measured ``tokens_in=242``,
+    ``tokens_out=3000``). Asking before calling makes that a loud failure with no
+    model call for this page at all.
+
+    ``image_size`` (pixels) picks the vision budget (R-2); the retry of a page that
+    stopped at ``max_tokens`` gets ``kb.ocr.image_tokens_retry`` (R-4). ``image_tokens``
+    overrides the size rule for the read (a tile of a dense image reads at
+    ``kb.ocr.image_tokens_dense``, R-10); ``None`` = the size rule. Any other failure
+    also raises :class:`OcrUnavailable`: the gateway already retried, so a hard failure
+    here means this page has no text — and a document with a silently missing page is
+    worse than a refused one."""
+    from services.runtime.ai.image_budget import choose_image_tokens, load_budget
+    from services.runtime.ai.image_fetch import can_deliver_image
+
+    if not can_deliver_image(image_url, size_bytes=image_bytes):
+        OCR_FAILURES.labels(reason="image_undelivered").inc()
+        raise OcrUnavailable(
+            f"Ảnh trang {page_no}/{total} không giao được cho model (URL không phải "
+            "https, host ngoài AGENTOS_IMAGE_HOST_ALLOWLIST, hoặc ảnh vượt "
+            f"AGENTOS_IMAGE_MAX_BYTES: {image_bytes} byte) ⇒ gateway sẽ bỏ ảnh và "
+            "model sẽ 'đọc' trang bằng suy diễn.",
+            reason="image_undelivered")
+    budget = load_budget()  # one settings read for both budgets of this page
+    read_tokens = (choose_image_tokens(image_size, budget) if image_tokens is None
+                   else image_tokens)
+    text, tokens, cap_hit = _complete_page(service, image_url, page_no=page_no, total=total,
+                                           tenant_id=tenant_id, image_tokens=read_tokens)
+
+    def _retry(image_tokens: int | None = None) -> tuple[str, int, bool] | None:
+        """The one retry: the read's budget for a loop (R-8), the retry budget after a
+        cap (``resolve_degenerate`` passes it)."""
+        try:
+            return _complete_page(service, image_url, page_no=page_no, total=total,
+                                  tenant_id=tenant_id, hint=OCR_RETRY_HINT,
+                                  image_tokens=read_tokens if image_tokens is None
+                                  else image_tokens)
+        except OcrUnavailable as exc:  # the first read is still there to be cut
+            logger.warning("kb ocr page %d/%d: degenerate-retry failed (%s)", page_no,
+                           total, exc.reason)
+            return None
+
+    # R-8 (#2354) + R-4 (#2823): a looping read or a read that hit the cap is retried
+    # ONCE; a repeat is cut, text that does not repeat is never cut.
+    text, tokens = resolve_degenerate(text, tokens, _retry, page_no=page_no, total=total,
+                                      cap_hit=cap_hit,
+                                      retry_image_tokens=budget.image_tokens_retry)
+    OCR_PAGES.labels(outcome="ok" if text else "empty").inc()
+    return text, tokens
+
+
+# ── One page IMAGE: whole, or as a grid of tiles (R-10) ──────────────────────
+
+
+def data_uri(media_type: str, data: bytes) -> str:
+    """``data:<media_type>;base64,…`` — how an image's bytes are handed to the model."""
+    return f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def tile_plan(size: tuple[int, int] | None, layout: str,
+              dense_min_megapixels: float) -> list[tuple[int, int, int, int]] | None:
+    """The tile boxes for an image of ``size`` pixels, or ``None`` = read it whole.
+
+    Tiled only when ALL hold (the measured rule, E1c): ``layout`` is not ``off``; the
+    image is LANDSCAPE (``w > h`` — portrait phone screens read worse when cut);
+    ``w × h ≥ kb.ocr.dense_min_megapixels`` (the one "dense image" threshold, shared
+    with the vision budget). An unknown size is never tiled. A layout the geometry
+    does not know raises (settings and ``image_tiles.TILE_LAYOUTS`` drifted)."""
+    from services.runtime.ai.image_tiles import OCR_TILE_OVERLAP, TILE_LAYOUTS, grid_boxes
+
+    if layout == "off" or size is None:
+        return None
+    if layout not in TILE_LAYOUTS:
+        raise ValueError(f"kb.ocr.tile_layout {layout!r} has no geometry in image_tiles")
+    width, height = size
+    if width <= height or width * height < dense_min_megapixels * 1_000_000:
+        return None
+    cols, rows = TILE_LAYOUTS[layout]
+    return grid_boxes(width, height, cols, rows, OCR_TILE_OVERLAP)
+
+
+def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, *,
+                    page_no: int, total: int, tenant_id: str) -> tuple[str, int]:
+    """ONE page image (a PDF page render or an image attachment) → ``(markdown, tokens)``.
+
+    Not eligible for tiling (:func:`tile_plan`) ⇒ exactly the one ``_ocr_page`` call of
+    before. Eligible ⇒ the image (``data``, already stored once by the caller as
+    provenance) is cut into overlapping tiles in memory; each tile goes through the
+    SAME ``_ocr_page`` (deliverability, sanitiser, degenerate/cap guard per tile) at
+    ``kb.ocr.image_tokens_dense``, with the prompt of the measured run (tile ``i/n``);
+    texts are joined in reading order with a blank line, no marker. One tile failing
+    ⇒ :class:`OcrUnavailable` for the whole image (same reason), never a partial text
+    and never a silent whole-image read. Pillow unable to cut ⇒ the whole-image read,
+    logged + counted ``crop_failed`` (resolvable, visible)."""
+    from services.runtime.ai.image_budget import load_budget
+    from services.runtime.ai.image_tiles import TileCropError, crop
+
+    from ..kb_settings_store import effective
+
+    size = pixel_size(data)
+    layout = str(effective("kb.ocr.tile_layout"))
+    budget = load_budget()
+    boxes = tile_plan(size, layout, budget.dense_min_megapixels)
+
+    def _whole() -> tuple[str, int]:
+        return _ocr_page(service, image_url, page_no=page_no, total=total,
+                         tenant_id=tenant_id, image_bytes=len(data), image_size=size)
+
+    if boxes is None:
+        return _whole()
+    try:
+        tiles = crop(data, media_type, boxes)
+    except TileCropError as exc:
+        OCR_TILED_IMAGES.labels(layout=layout, outcome="crop_failed").inc()
+        logger.warning("kb ocr page %d/%d: image not tiled (%s) — read whole", page_no,
+                       total, exc)
+        return _whole()
+    parts: list[str] = []
+    tokens = 0
+    for i, (tile, tile_size) in enumerate(tiles, start=1):
+        try:
+            text, tile_tokens = _ocr_page(
+                service, data_uri(media_type, tile), page_no=i, total=len(tiles),
+                tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
+                image_tokens=budget.image_tokens_dense)
+        except OcrUnavailable as exc:
+            OCR_TILED_IMAGES.labels(layout=layout, outcome="failed").inc()
+            raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{len(tiles)} ({layout}): "
+                                 f"{exc}", reason=exc.reason) from exc
+        tokens += tile_tokens
+        if text:
+            parts.append(text)
+    OCR_TILED_IMAGES.labels(layout=layout, outcome="tiled").inc()
+    return "\n\n".join(parts), tokens
+
+
+def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
+                   tenant_id: str, hint: str = "",
+                   image_tokens: int | None = None) -> tuple[str, int, bool]:
+    """ONE gateway call for one page → ``(sanitized markdown, tokens, cap_hit)``.
+
+    ``hint`` extends the user prompt (the degenerate retry); ``image_tokens`` is the
+    vision budget (R-2); every other parameter is identical. ``cap_hit`` = the call
+    stopped at ``OCR_MAX_TOKENS_PER_PAGE`` (counted ``token_cap_hit`` here, R-4)."""
+    started = time.perf_counter()
+    try:
+        resp = service.complete(
+            feature=OCR_FEATURE,
+            system_prompt=SYSTEM_PROMPT,
+            user_prompt=(
+                f"Đây là ảnh trang {page_no}/{total} của một văn bản nội bộ. "
+                "Ghi lại nguyên văn nội dung trang này dưới dạng Markdown."
+                + (f" {hint}" if hint else "")
+            ),
+            model_tier="vision",
+            images=[image_url],
+            temperature=0,
+            max_tokens=OCR_MAX_TOKENS_PER_PAGE,
+            cache_static=False,
+            timeout=OCR_PAGE_TIMEOUT_S,
+            image_tokens=image_tokens,
+            metadata={"tenant_id": tenant_id, "dataset_kind": "synthetic",
+                      "page_no": page_no},
+        )
+    except Exception as exc:  # noqa: BLE001 — re-raised as our own loud type
+        OCR_FAILURES.labels(reason="model_failed").inc()
+        raise OcrUnavailable(
+            f"OCR trang {page_no}/{total} thất bại: {type(exc).__name__}: {exc}",
+            reason="model_failed",
+        ) from exc
+    finally:
+        OCR_STAGE_SECONDS.labels(stage="model").observe(time.perf_counter() - started)
+
+    usage = getattr(resp, "usage", None) or {}
+    tokens_in = int(usage.get("input_tokens") or 0)
+    tokens_out = int(usage.get("output_tokens") or 0)
+    if tokens_in:
+        OCR_TOKENS.labels(direction="input").inc(tokens_in)
+    if tokens_out:
+        OCR_TOKENS.labels(direction="output").inc(tokens_out)
+    cap_hit = tokens_out >= OCR_MAX_TOKENS_PER_PAGE
+    if cap_hit:
+        # Measured 2026-10-15: 5/8 pages of a real scan stopped exactly at the cap
+        # while the transcription itself was complete (trailing runaway, TD-0350
+        # class). The page text is kept — the human OCR review (R-8) reads it — but
+        # the event is counted and logged so a genuinely cut-off page is visible;
+        # the caller retries it once with the retry budget (R-4).
+        OCR_SANITIZED.labels(kind="token_cap_hit").inc()
+        logger.warning("kb ocr page %d/%d hit max_tokens=%d — review this page for "
+                       "truncation", page_no, total, OCR_MAX_TOKENS_PER_PAGE)
+    raw = (getattr(resp, "text", "") or "").replace("\r\n", "\n").replace("\r", "\n")
+    text, dropped = sanitize_ocr_markdown(raw)
+    if dropped:
+        OCR_SANITIZED.labels(kind="fabricated_image").inc(dropped)
+        logger.warning("kb ocr page %d/%d: dropped %d markdown image embed(s) the model "
+                       "produced — a scan carries no image URLs", page_no, total, dropped)
+    return text, tokens_in + tokens_out, cap_hit
+
+
+# A markdown image embed ``![alt](target)``. A scanned page is pixels: it cannot
+# carry an image URL, so ANY embed in OCR output is model-invented (measured
+# 2026-10-15 on a real scan: a signature stamp came back as
+# ``![con dấu](https://files.catbox.moe/…png)`` — a host that is not in the
+# document). Kept as the bracketed alt text so the reader still sees "[con dấu]".
+_MD_IMAGE = re.compile(r"!\[([^\]\n]*)\]\([^)\n]*\)")
+# Runs of horizontal whitespace the model pads lines with (seen: 130 chars).
+_WS_RUN = re.compile(r"[ \t]{4,}")
+
+
+def sanitize_ocr_markdown(text: str) -> tuple[str, int]:
+    """Deterministic clean-up of one OCR page → ``(text, image_embeds_dropped)``.
+
+    Validation, not prompting: the model is told to transcribe only what is on the
+    page, but that is a request, not a guarantee — so the two failure shapes seen on
+    a real scan are removed here, where the rule holds for every model:
+
+    * markdown image embeds are replaced by their alt text in brackets (a scan has
+      no URLs to embed; a fabricated one would make the UI fetch a foreign host and
+      put invented content behind a citation);
+    * horizontal whitespace runs collapse to one space.
+
+    Plain-text URLs are KEPT: real policy documents print them (e.g. an SSC portal
+    address), and the human OCR review (R-8) is where a wrong one is caught.
+    """
+    dropped = 0
+
+    def _alt(m: re.Match[str]) -> str:
+        nonlocal dropped
+        dropped += 1
+        alt = m.group(1).strip()
+        return f"[{alt}]" if alt else ""
+
+    text = _MD_IMAGE.sub(_alt, text)
+    text = _WS_RUN.sub(" ", text)
+    return text.strip(), dropped
+
+
+__all__ = [
+    "OCR_FEATURE", "OCR_MAX_TOKENS_PER_PAGE", "OCR_PAGE_TIMEOUT_S", "OcrUnavailable",
+    "SYSTEM_PROMPT", "data_uri", "pixel_size", "read_page_image", "sanitize_ocr_markdown",
+    "tile_plan",
+]

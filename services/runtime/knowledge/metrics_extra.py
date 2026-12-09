@@ -35,7 +35,8 @@ def record_infra_error(stage: str) -> None:
 # ── Scanned-PDF OCR via the vision tier (v2 kb-ocr-scanned-pdf; ``pdf_ocr``) ─
 OCR_PAGES = Counter(
     "agentos_kb_ocr_pages_total",
-    "Scanned PDF pages sent to the vision tier, by outcome",
+    "OCR page reads sent to the vision tier (a PDF page, an image, or one tile of a "
+    "tiled image — R-10), by outcome",
     ["outcome"],  # ok | empty
 )
 OCR_STAGE_SECONDS = Histogram(
@@ -57,7 +58,17 @@ OCR_TOKENS = Counter(
 OCR_SANITIZED = Counter(
     "agentos_kb_ocr_sanitized_total",
     "Model-produced artefacts removed from OCR pages by the deterministic sanitiser",
-    ["kind"],  # fabricated_image | token_cap_hit
+    # fabricated_image | token_cap_hit | degenerate_detected | degenerate_recovered |
+    # degenerate_truncated (ocr_page + ocr_degenerate, R-4)
+    ["kind"],
+)
+OCR_TILED_IMAGES = Counter(
+    "agentos_kb_ocr_tiled_images_total",
+    "Page images read as a grid of tiles (ocr-core-quality R-10), by layout and outcome",
+    # layout = a kb.ocr.tile_layout choice other than ``off``;
+    # outcome = tiled | failed (a tile failed ⇒ the image fails) | crop_failed (Pillow
+    # could not cut ⇒ read whole, logged)
+    ["layout", "outcome"],
 )
 OCR_FAILURES = Counter(
     "agentos_kb_ocr_failures_total",

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ocr-core-quality — Lõi OCR đạt ngưỡng golden</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lõi OCR / đọc ảnh: tiền xử lý → OCR → hậu xử lý đạt ngưỡng đo trên golden</h1>
+  <div class="sub">Spec slug <code>ocr-core-quality</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-12-08</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-08</td><td>Bản nháp từ RCA TADS-68439 và baseline S1: golden 82 ảnh, nhãn Opus 5.5, 7 cấu hình. <span class="gate">CHỜ <code>approve spec ocr-core-quality</code></span></td></tr>
+      <tr><td>2026-12-08</td><td>Senior review Pass 1–2 (§Reviewer Log): sửa số K2/K5/K6/§Verification cho khớp báo cáo; tách DAG theo file (T-3/T-4 cùng chạm <code>pdf_ocr.py</code>); budget LOC; hợp đồng <code>mm_processor_kwargs</code> ↔ <code>LLM_EXTRA_BODY</code>; bảng thay thế tường minh cho <code>document-image-read</code> R-3 / R-8 / R-18 / AD-10 / R-19; setting vô hướng + nhãn UI; bỏ EXIF/trần pixel (không truy được về số đo); bỏ trường <code>sources</code>; thêm OQ-3..OQ-5.</td></tr>
+      <tr><td>2026-12-08</td><td>B trả lời OQ-3/4/5: (3) giai đoạn đầu benchmark liên tục bằng Opus 5.5 (mở rộng phép gửi ảnh cho skill R-8); (4) dùng tạm 82 ảnh làm cổng, ảnh mới từ R-8 bổ sung dần thành held-out; (5) ưu tiên chất lượng hơn thời gian ⇒ K7 thôi là cổng chặn, chỉ báo cáo. Sửa R-7, R-8, K7, T-0, T-8; chỗ lưu golden (bucket) ghi ở Autonomous Decisions.</td></tr>
+      <tr><td>2026-12-08</td><td>T-6 hai vòng chưa đạt ⇒ dừng, research + A/B 6 cấu hình (<code>tmp/ocr-core/research/report-2026-12-08.md</code>): lưới 3×2 ảnh ngang RSA .726 → .912, K4 .821 → .911; dải ngang + cả ảnh kém hơn (RSA .834); cắt màn dọc xấu đi; K3 hụt do lượt đọc cả ảnh trả rỗng + nhãn, không do chữ OCR; đọc lại khi rỗng không có hình dạng field ⇒ 19 ảnh điền mã 23 số vào <code>order_number</code>. B duyệt (2026-12-08, nguyên văn): "Chính xác rồi đó, làm đi em, xong đo rồi báo lại anh". Thêm R-10, R-11, R-5b, R-6b, T-10..T-13; rà nhãn độc lập (T-13).</td></tr>
+      <tr><td>2026-12-09</td><td>Đo t13-prod (golden 82): K1 .991, K2 0, RSA .904 đạt; K3 .877, mã đơn .649, K4 .908 chưa đạt. Gốc mã đơn: đọc lại theo ô hiếm khi thấy mã trên màn chuyển khoản điện thoại (thí nghiệm E4: 3/12 và 4/12). B duyệt (2026-12-09, nguyên văn): "Ok cả 2" cho hai đề xuất: (1) R-5b — chữ OCR của ảnh được tính là một lượt đọc lại cho field mã RỖNG, qua cùng cổng ứng viên (c) + <code>pattern</code>; (2) R-6b — <code>paid_at</code> chỉ có giờ được tính là đã xác minh khi giờ có trong nguồn.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (B, 2026-12-08):</b> "phải sửa luôn cái phần core OCR này luôn ấy, bao gồm pre-processing - OCR - post-processing các kiểu; dựa vào lịch sử, những cái đã OCR, dùng Opus 5.5 ở đây để làm golden data set, rồi improve theo ROOT toàn bộ phần OCR này, đạt được ngưỡng, ví dụ &gt;90%, &gt;95%". B chốt: "tạm 82 ảnh đi cũng OK".</p>
+    <p><b>Hiện trạng đo trên hệ thật</b> (dev EKS, H100 <code>google/gemma-4-26B-A4B-it</code>; chi tiết + bằng chứng: <code>tmp/ams/image-ocr-rca.md</code>, <code>tmp/ocr-core/baseline.md</code>):</p>
+    <table>
+      <tr><th>Chỉ số (golden 82 ảnh)</th><th>Production hôm nay (P280)</th></tr>
+      <tr><td>Recall OCR (field Opus hai lượt khớp có trong chữ OCR)</td><td>78,5% · màn RSA desktop 57,5%</td></tr>
+      <tr><td>Extract: độ đúng field được chấp nhận / độ phủ</td><td>90,3% / 74,7%</td></tr>
+      <tr><td>Sai nhưng được chấp nhận (<code>verified</code>)</td><td>6 field (mã đơn, mã GD, doc_type)</td></tr>
+      <tr><td>OCR chạm <code>max_tokens</code> / lặp không bị bắt</td><td>4 / 3 ảnh</td></tr>
+    </table>
+    <p><b>Gốc lỗi theo tầng (đo được):</b></p>
+    <ul>
+      <li><b>L1 serving.</b> Mọi lời gọi có ảnh dùng ngân sách thị giác mặc định 280 token của Gemma 4 (input p5–p95 = 500–511 token trên 939 lượt). Đặt 560 ⇒ recall 86,1%; 1120 ⇒ 88,5%. Không ngân sách nào một mình vượt 93% độ đúng.</li>
+      <li><b>L3 render.</b> Ảnh bị đổi thành PDF rồi render 150 dpi (phóng ×1,56–2,08, nén JPEG lần 2). Bỏ vòng này: recall gần như không đổi (P280 78,5 → 77,3; O560 84,8 → 85,3), CER p50 0,15 → 0,10, model p50 861 → 801 ms.</li>
+      <li><b>L4 kiểm định.</b> Bộ bắt lặp bỏ qua chuỗi không chữ (<code>| | |</code>, <code>-</code>×47.304). "Đọc kép" hiện tại (document-image-read R-3) so giá trị VLM với chữ OCR <em>của cùng model</em>, nên không độc lập: 6 ca sai vẫn <code>verified</code>; mã 23 số có chuỗi số lặp (vd <code>…888…</code>) cả model lẫn Opus đọc lệch.</li>
+      <li><b>L5 pack.</b> Mỗi workflow tự vá triệu chứng: <code>ocr_unread</code> 50 lần/6 pack, <code>detail_reread</code> 37/3, <code>code_reread</code> 23/3, <code>image_max_px_ocr</code> 6/2 (sàn 2400px riêng INC-12.2, #2782), <code>code_in_text</code> 6/2.</li>
+      <li><b>L2 thu nhỏ</b> (NGỜ): ảnh gốc không tốt hơn bản production trên golden này (65/82 ảnh production đã đủ pixel). Cổng jira-files lỗi 500 khi tệp gốc &gt; ~330 KB: lỗi upstream aegis.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Golden + runner là cổng chất lượng.</b> Golden ảnh (ảnh gốc + nhãn Opus 5.5 hai lượt + kết quả rà) lưu MinIO dev prefix eval riêng (không vào git, có PII). Runner chạy đúng hàm production (<code>read_document</code> + <code>extract</code> op) như một <b>Job trên dev EKS</b> qua <code>scripts/lib/eks-job.sh</code> (không <code>kubectl exec</code> ad-hoc, không gọi <code>Store()</code>/migrate, không import <code>services.api.app</code>: ba sự cố §6 baseline), model thật trên H100, chấm theo field, exit≠0 khi dưới ngưỡng R-7; <code>--compare</code> với lượt trước. Đây là eval mức thành phần; đường vào thật (ingress, Temporal) được đo ở golden workflow (R-6, §Verification).</td><td>Trên nhãn S1 chưa rà, runner tái lập số P280 của <code>baseline.md</code> trong ±1 điểm ở K1, K3, K4; sau khi rà (T-0) ghi baseline P280 mới vào §Verification; runner exit≠0 trên P280 (dưới ngưỡng R-7). Test score tất định đỏ khi đổi luật chấm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Ngân sách ảnh là setting, theo ảnh.</b> Mọi lời gọi có ảnh (OCR <code>pdf_ocr</code>, extract trên ảnh, chấm QA <code>scoring/evaluate.py</code>) truyền ngân sách thị giác qua gateway (một chỗ); openai_compat ⇒ <code>mm_processor_kwargs.max_soft_tokens</code>; anthropic bỏ qua. Giá trị chọn tất định theo kích thước pixel của ảnh từ setting admin <code>kb.ocr.*</code> (DB + audit; khoá mới là admin/DB-only, mặc định code = 280 = hành vi hôm nay, đổi giá trị = một lần lưu có kiểm toán sau khi runner chốt).</td><td>Test gateway (đỏ khi gỡ): có ảnh + openai_compat ⇒ body có <code>mm_processor_kwargs.max_soft_tokens</code> đúng setting, giữ khoá khác của <code>mm_processor_kwargs</code> trong <code>LLM_EXTRA_BODY_*</code>; anthropic / không ảnh ⇒ không có khoá. Runner: không loại màn (doc_type) nào mất quá 1 field đúng so với P280 (đếm field, không đếm %, vì ô 5–22 ảnh).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Ảnh đi thẳng, không qua PDF.</b> Đầu vào là ảnh (png/jpeg/webp) ⇒ OCR một lần trên chính byte của <code>normalize_image</code> (loại theo byte, WEBP → PNG; không thêm bước biến đổi nào khác), cùng chốt "chỉ tự host", cùng kiểm "giao được ảnh" (<code>can_deliver_image</code>), cùng audit <code>workflow.ocr</code> và lưu ảnh dưới <code>workflow_ocr.page_key</code>. Envelope giữ nguyên shape (1 trang, <code>anchors.source="ocr"</code>). PDF giữ đường render hiện có. Thay <code>document-image-read</code> R-19 ở vế "png/jpeg ⇒ pymupdf → PDF → OCR".</td><td>Test (đỏ khi gỡ): ảnh ⇒ 0 lần gọi <code>_image_to_pdf</code>/render, byte gửi lưu = byte <code>normalize_image</code>; PDF và envelope không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Bắt suy biến mọi dạng.</b> Thay <code>document-image-read</code> R-8/R-18 ở vế "không chữ ⇒ không lặp" và AD-10 ("chạm <code>max_tokens</code> không lặp ⇒ không thử lại"): (1) một ký tự lặp liền (vd <code>-</code>×47.304, một token khổng lồ) hoặc chuỗi ô rỗng liên tiếp vượt hằng số độ dài tuyệt đối (khai trong <code>ocr_degenerate</code>, giá trị khởi điểm từ phép đo S1 "≥40 ô", chốt bằng runner = 0 báo nhầm trên golden) là lặp ⇒ thử lại 1 lần ⇒ còn lặp thì cắt phần lặp; (2) đuôi chạm <code>max_tokens</code> ⇒ thử lại 1 lần với ngân sách ảnh <code>kb.ocr.image_tokens_retry</code>; vẫn chạm cap mà không lặp ⇒ giữ bản tốt hơn, KHÔNG cắt chữ không lặp, đếm <code>token_cap_hit</code> như nay. Bảng thật (có dòng khác nhau) không bị cắt. Áp chung cho OCR KB (PDF scan) và quy trình.</td><td>Test đỏ khi gỡ: <code>|</code>×3000, <code>-</code>×47k ⇒ phát hiện + cắt; đuôi cap ⇒ đúng 1 lần thử lại với ngân sách retry; bảng 12 dòng "| | |" ⇒ 1 lần gọi, không cắt; test cũ <code>test_ocr_degenerate_2696.py</code> giữ xanh. Runner: chạm cap còn lại / lặp sót = 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Mã định danh cần hai nguồn độc lập.</b> Field kiểu <code>code</code> đọc trên ảnh (<code>image_input=True</code>; mã đơn, số đơn, mã GD) chỉ <code>verified</code> khi khớp (chuẩn hoá <code>code</code> của <code>grounding</code>) ≥2 nguồn trong: (a) đọc VLM toàn ảnh (lời gọi extract hiện có), (b) đọc lại bằng VLM trên các ô cắt tất định, chồng lấn, ở ngân sách <code>kb.ocr.image_tokens_retry</code> (không cần toạ độ; cùng model nên chỉ độc lập một phần ⇒ OQ-1), (c) danh sách mã ứng viên tất định do pack truyền vào (mã ticket gõ tay, kết quả tra hệ thống nguồn của pack). Chữ OCR của cùng model (<code>cross_text</code>) không còn đủ để <code>verified</code> một <code>code</code> (thay <code>document-image-read</code> R-3 cho kiểu <code>code</code>; kiểu khác giữ R-3). Lệch ⇒ <code>unverified</code>, reason <code>code_crosscheck</code>, giữ <code>offered_value</code> + <code>read_value</code> (giá trị nguồn kia). Một chỗ, dùng chung mọi pack.</td><td>Golden: sai-chấp nhận mã = 0; test đỏ khi gỡ: (a)≠(b) lệch 1 số ⇒ <code>unverified</code> + hai giá trị; (a)=(c) ⇒ <code>verified</code>; chỉ (a) + <code>cross_text</code> khớp ⇒ <code>unverified</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Gỡ bản vá theo pack.</b> Khi R-1..R-5 đạt ngưỡng, các bước/biểu thức pack bù OCR (<code>code_reread</code>, <code>detail_reread</code> ở W2; <code>code_in_text</code>, <code>image_max_px_ocr</code> ở W3) được gỡ, pack dùng lõi chung (truyền mã ticket làm nguồn (c) của R-5); golden workflow của pack vẫn xanh. Mỗi ca TADS/FADS mà test pack bị gỡ đang giữ (<code>test_ams_2368</code>, <code>_2415</code>, <code>_2426</code>, <code>_2782</code>) phải còn trong bộ hồi quy (test lõi hoặc dòng golden) trước khi gỡ — không xoá test để xanh. <code>image_max_px_ocr</code> thuộc tầng lấy ảnh (L2, NGỜ): chỉ gỡ khi golden workflow INC-12.2 xanh không có nó; không thì giữ và ghi lý do đo được.</td><td>grep không còn khoá vá (hoặc khoá còn lại có lý do đo được trong §Verification); <code>workflow_golden_run</code> từng pack W2/W3 xanh trên dev EKS.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td><b>Ngưỡng</b> (field Opus hai lượt khớp + đã rà; mẫu số: recall OCR trên field generic của 82 ảnh, extract trên field pack của 57 ảnh có bước đọc trường): độ đúng field được chấp nhận ≥ <b>98%</b>; mã định danh sai-chấp nhận = <b>0</b>; độ phủ ≥ <b>90%</b>; recall OCR ≥ <b>92%</b> (RSA ≥ 90%); chạm cap/lặp sót = 0. Tổng thời gian model mỗi ảnh (mọi lời gọi: OCR, thử lại, extract, đọc lại mã) p50/p95 được <b>báo cáo, không chặn</b> (B 2026-12-08, OQ-5: ưu tiên chất lượng); mỗi lời gọi vẫn có timeout và trần token (G6).</td><td>Runner exit 0 trên dev EKS sau deploy; bảng trước/sau trong §Verification.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Golden lớn dần.</b> Skill offline (như <code>kb-faq-curate</code>) gom ảnh ticket mới chưa có trong golden, gắn nhãn Opus 5.5 hai lượt, đưa dòng lệch vào hàng rà; không có lời gọi Anthropic trong runtime (ADR-0057). Giai đoạn đầu chạy <b>benchmark liên tục</b> (B 2026-12-08, OQ-3): mỗi lượt gắn nhãn ảnh mới rồi chạy runner trên cả golden lẫn phần mới, báo xu hướng K1–K4. Ảnh mới chưa dùng để chọn tham số là tập held-out bổ sung (OQ-4).</td><td>Chạy skill trên ảnh mới ⇒ golden thêm dòng, runner đọc được; báo cáo tách số golden 82 và số phần mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Đọc theo ô cho ảnh ngang dày chữ.</b> Ảnh ngang (w &gt; h) có w×h ≥ <code>kb.ocr.dense_min_megapixels</code> được OCR thành lưới 3 cột × 2 hàng chồng lấn, mỗi ô qua đúng lời gọi trang (<code>ocr_page</code>, ngân sách <code>image_tokens_dense</code>, guard R-4 trên từng ô), chữ ghép theo thứ tự đọc. Setting admin <code>kb.ocr.tile_layout</code> (<code>off</code> | <code>grid_3x2</code>). Ảnh dọc (màn điện thoại) không cắt: cắt dọc làm xấu đi (E1a), dải ngang không tăng (E1e). Một ô lỗi ⇒ cả ảnh lỗi, không âm thầm quay về đọc cả ảnh.</td><td>Golden: RSA ≥ .90, K4 không giảm ở màn điện thoại; test đỏ khi gỡ: ngang ≥ ngưỡng ⇒ 6 ô; dọc / dưới ngưỡng / setting off ⇒ 1 lời gọi; một ô lỗi ⇒ lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Hình dạng field mã.</b> Field <code>code</code> có thể khai <code>pattern</code>, kiểm tất định SAU decode trên giá trị đã chuẩn hoá (<code>re.fullmatch</code>); không đưa vào tool schema (ép độ dài lúc decode biến chỗ đọc không ra thành giá trị bịa). Lệch ⇒ <code>unverified</code>, reason <code>shape</code>, giá trị null, grounding không cứu. Pack W2: <code>order_code</code> 23 chữ số; <code>transaction_ref</code> thành kiểu <code>code</code>.</td><td>Golden: K2 = 0; test đỏ khi gỡ: mã 17 số / chuỗi 38 số ghép ⇒ <code>shape</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5b</td><td><b>Đọc lại khi field mã rỗng</b> (mở rộng R-5). Lượt đọc cả ảnh trả rỗng mà có ứng viên (c) ⇒ đọc lại theo dải; một giá trị dải chỉ thành giá trị field khi bằng một ứng viên (c) VÀ khớp <code>pattern</code> của chính field đó; chữ OCR của chính ảnh (<code>cross_text</code>) cũng được tính là một lượt đọc lại cho field RỖNG: một ứng viên (c) khớp <code>pattern</code> có trong chữ OCR như một token nguyên (cùng phép khớp mã của <code>grounding</code>) là một lượt đọc (B 2026-12-09); hai ứng viên khác nhau cùng được đọc ⇒ mơ hồ, không điền; chữ OCR vẫn không xác minh một mã mà lượt đọc cả ảnh đã điền (R-5); field không có <code>pattern</code> ⇒ không bao giờ điền; mã được điền giữ nguồn trong evidence (<code>source</code> = <code>band_read</code> | <code>ocr_text</code>; lượt đọc cả ảnh không có <code>source</code>) để workflow hiện đúng nguồn (pack W2 s02e: <code>ocr_text</code> ⇒ <code>code_source</code> <code>ocr_extract</code>, <code>band_read</code> ⇒ <code>reread</code>). (b)+(c) đồng ý về con số, không xác nhận field; hình dạng là phép xác nhận field.</td><td>Test đỏ khi gỡ: mã 23 số không được điền vào <code>order_number</code> (ca E3, 19 ảnh); field rỗng + một ứng viên trong chữ OCR ⇒ điền + <code>verified</code>; ứng viên nằm trong số dài hơn / hai ứng viên / không có <code>pattern</code> ⇒ rỗng; evidence mang đúng <code>source</code>; golden workflow <code>e2e_transfer_code_empty_on_image_taken_from_ocr_paid</code> giữ <code>confirm</code> <code>ocr_extract</code>; golden mã đơn ≥ .85, K1 ≥ .98.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6b</td><td><b>Kiểm ngày-giờ theo nghĩa.</b> Giá trị ngày-giờ được kiểm như một thời điểm (ngày + giờ có trong nguồn, có thể ở hai dòng), không so chuỗi nguyên văn. Giá trị chỉ có giờ (HH:MM, không ngày) được <code>verified</code> khi giờ đó có trong nguồn (B 2026-12-09; rủi ro đã biết: đồng hồ thanh trạng thái điện thoại có thể trùng giờ). Một khai báo kiểu trong hợp đồng field; kiểu <code>date</code> / <code>string</code> giữ hành vi cũ. Pack W2 khai <code>paid_at</code> theo kiểu này.</td><td>Test đỏ khi gỡ: giờ + ngày ở hai dòng ⇒ <code>verified</code>; sai giờ hoặc sai ngày ⇒ <code>unverified</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>KPI đo liên tục.</b> Các KPI ở bảng dưới được đo bằng lệnh tất định (runner golden + truy vấn <code>runs</code>/<code>ai_invocations</code>), ghi baseline và kết quả sau mỗi lượt sửa vào §Verification; KPI vận hành đo lại sau 14 ngày chạy thật.</td><td>Mỗi KPI có lệnh đo, baseline, đích; báo cáo trước/sau.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h3>KPI (baseline đo 2026-12-08 → đích)</h3>
+  <section class="card">
+    <table>
+      <tr><th>KPI</th><th>Định nghĩa</th><th>Baseline (nguồn)</th><th>Đích</th><th>Đo bằng</th></tr>
+      <tr><td>K1</td><td>Độ đúng field được chấp nhận (verified) trên golden</td><td>90,3% (P280, S1)</td><td>≥ 98%</td><td>runner <code>ocr_golden_score</code></td></tr>
+      <tr><td>K2</td><td>Mã định danh sai mà được chấp nhận (silent-wrong)</td><td>2 mã (order_number đổi 1 số <code>…098</code>/<code>…008</code>, transaction_ref thừa 1 số) trong 6 ca sai-chấp nhận (S1, P280; P1120 còn 3 ca tổng)</td><td>0</td><td>runner, ô silent-wrong lọc <code>type=code</code></td></tr>
+      <tr><td>K3</td><td>Độ phủ: field nhãn có giá trị mà pipeline trả verified</td><td>74,7%; order_code chỉ 43,8% (S1)</td><td>≥ 90%; order_code ≥ 85%</td><td>runner</td></tr>
+      <tr><td>K4</td><td>Recall chữ OCR so <code>full_text</code> nhãn</td><td>78,5%; màn RSA 57,5% (S1)</td><td>≥ 92%; RSA ≥ 90%</td><td>runner</td></tr>
+      <tr><td>K5</td><td>Tỉ lệ lượt AMS có ảnh bị giữ "chưa đọc chắc ảnh" (vận hành, 30 ngày)</td><td>57/491 = 11,6% (30 ngày đến 2026-12-08, T-1 <code>ocr_golden_report --k5</code>; mẫu số = lượt AMS có bước OCR ảnh, bỏ W1 vì pack W1 không có trạng thái "giữ"; riêng INC-03.1 57/396 = 14,4%)</td><td>≤ 3% (lỗi tải ảnh theo T-9, đo riêng)</td><td>truy vấn <code>runs</code>/<code>run_steps</code> workflow AMS có bước ảnh, 14 ngày sau deploy</td></tr>
+      <tr><td>K6</td><td>Lời gọi <code>kb.ocr</code> chạm <code>max_tokens</code> (cap) hoặc lặp</td><td>chạm cap 70/939 = 7,5% lượt <code>kb.ocr</code>; lặp: 39/935 bước <code>image_ocr</code> có ≥40 ô rỗng liên tiếp (30 ngày, RCA §2 L4); golden: cap 4, lặp 3. Feature <code>kb.ocr</code> gồm cả OCR KB (PDF scan) lẫn quy trình</td><td>≤ 0,5% vận hành; 0 trên golden</td><td><code>ai_invocations</code> feature <code>kb.ocr</code> <code>output_tokens ≥ cap</code></td></tr>
+      <tr><td>K7</td><td>Latency model mỗi ảnh p95 · chi phí</td><td>p50 861 ms / p95 2.635 ms (P280, S1); $0 (tự host)</td><td>báo cáo p50/p95 (không chặn, OQ-5); $0, không gọi API ngoài lúc chạy</td><td>runner + <code>ai_invocations.latency_ms</code></td></tr>
+      <tr><td>K8</td><td>Số khoá vá OCR theo pack còn lại</td><td>4 loại (<code>code_reread</code>, <code>detail_reread</code>, <code>code_in_text</code>, <code>image_max_px_ocr</code>)</td><td>0 (khoá còn lại phải có lý do đo được, R-6)</td><td><code>grep</code> trong pack</td></tr>
+    </table>
+    <p class="muted">K1–K4, K6 (golden) là cổng (runner exit≠0). K7 chỉ báo cáo (B ưu tiên chất lượng hơn thời gian). K5, K6 (vận hành), K8 là KPI kết quả, báo sau 14 ngày; không chặn merge. Golden 82 ảnh ⇒ 1 field ≈ 0,3–0,5 điểm; nhãn <code>disputed</code> không vào mẫu số.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi sửa</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Lấy ảnh</span><span class="d">jira-files (giữ); lỗi &gt;330 KB ⇒ issue aegis</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chuẩn hoá</span><span class="d">loại theo byte (<code>normalize_image</code>); không qua PDF (R-3)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">OCR / extract</span><span class="d">gateway + ngân sách ảnh theo ảnh (R-2)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Hậu xử lý</span><span class="d">bắt suy biến mọi dạng (R-4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Kiểm mã</span><span class="d">hai nguồn độc lập (R-5)</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Golden + runner</span><span class="d">MinIO eval, exit≠0 dưới ngưỡng (R-1, R-7)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Skill gắn nhãn</span><span class="d">offline Opus 5.5, golden lớn dần (R-8)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Bản vá theo pack</span><span class="d">gỡ khi lõi đạt (R-6)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span><span class="l-err">Gỡ</span></div>
+    </div>
+
+    <h3>Vị trí, đường chuẩn, file</h3>
+    <p class="muted">Budget LOC (G5, không file nào trong <code>scripts/.code-health-size-baseline.tsv</code> ⇒ trần 500): <code>pdf_ocr.py</code> 491 · <code>llm_service.py</code> 493 · <code>config_tunables.py</code> 494 · <code>config_llm.py</code> 500 · <code>llm_openai_compat.py</code> 451 · <code>extract.py</code> 378 · <code>_ref_document.py</code> 338 · <code>scoring/evaluate.py</code> 352 · <code>kb_settings_store.py</code> 313 · <code>ocr_degenerate.py</code> 172 · <code>extraction_validation.py</code> 142 (đếm <code>wc -l</code> 2026-12-08). Vì vậy: <code>pdf_ocr.py</code> tách trước khi thêm; <code>llm_service.py</code> chỉ được thêm ≤7 dòng (mang giá trị qua <code>tier_cfg</code> như <code>timeout</code> đang làm), vượt thì tách; <code>config_tunables.py</code>, <code>config_llm.py</code> không đụng.</p>
+    <table>
+      <tr><th>R</th><th>Harness</th><th>File (tạo/sửa)</th><th>Đường chuẩn dùng lại</th></tr>
+      <tr><td>R-1, R-7</td><td>Validation / eval</td><td>tạo <code>services/runtime/ai/eval/ocr_golden_run.py</code>, <code>ocr_golden_score.py</code>, <code>ocr_golden_report.py</code> (<code>--compare</code>), test <code>services/tests/test_ocr_golden_score.py</code></td><td>khuôn ba bước run/score/report của <code>workflow_golden_{run,score,report}</code> và <code>kb_golden_*</code>; exit≠0 như <code>guard_bakeoff</code>; Job qua <code>scripts/lib/eks-job.sh</code>. Driver S1 <code>tmp/ocr-core/drivers/</code> chỉ là tham chiếu luật chấm (không import, không commit)</td></tr>
+      <tr><td>R-2</td><td>Tool / gateway</td><td><code>ai/llm_service.py</code> (tham số <code>image_tokens</code> cho <code>complete</code> + <code>complete_with_tool</code>, đi qua <code>tier_cfg</code>), <code>ai/llm_openai_compat.py</code> (ghép vào body), tạo <code>ai/image_budget.py</code> (hàm thuần chọn ngân sách theo <code>(w, h)</code> + đọc setting), <code>kb_settings_store.py</code> (4 khoá mới, dưới), caller <code>scoring/evaluate.py</code>; FE nhãn: <code>services/ui-v2/src/components/admin/KbSettingsPanel.messages.ts</code>, <code>src/i18n/en/admin.json</code>, <code>src/i18n/vi.json</code> (sinh bằng <code>npm run i18n:extract</code>); tài liệu <code>docs/guide/user-guide.html</code> + <code>docs/guide/agentops-user-guide.html</code> (P4)</td><td>gateway một cửa <code>LLMService</code>; setting admin <code>kb_settings_store</code> nhóm <code>ocr</code> có sẵn (DB + audit, <code>routes_admin_kb_settings.py</code>, <code>KbSettingsPanel</code>); khoá DB-only theo khuôn <code>_const(...)</code> như <code>kb.faq.*</code> ⇒ không thêm env, không đụng <code>config_tunables.py</code></td></tr>
+      <tr><td>R-3</td><td>Context / Tool</td><td>tách trước: tạo <code>knowledge/ocr_page.py</code> (chuyển nguyên <code>_ocr_page</code>, <code>_complete_page</code>, <code>sanitize_ocr_markdown</code> + test hiện có vẫn import được qua <code>pdf_ocr</code>); rồi <code>knowledge/pdf_ocr.py</code> thêm <code>ocr_image_to_markdown</code> (một ảnh ⇒ lưu ảnh ⇒ <code>_ocr_page</code>); <code>operations/_ref_document.py</code> (nhánh ảnh gọi hàm mới, bỏ <code>_image_pdf</code>/<code>_image_to_pdf</code> khỏi đường ảnh)</td><td><code>normalize_image</code>, <code>_require_self_hosted_vision</code>, <code>workflow_ocr.page_key</code>/<code>audit_ocr</code>, <code>can_deliver_image</code>, <code>_ocr_page</code> (một cửa tới gateway)</td></tr>
+      <tr><td>R-4</td><td>Validation</td><td><code>knowledge/ocr_degenerate.py</code> (phát hiện ký tự lặp liền / ô rỗng; <code>resolve_degenerate</code> nhận cờ <code>cap_hit</code>); nối cờ cap + ngân sách retry ở <code>knowledge/ocr_page.py</code></td><td><code>resolve_degenerate</code> (retry 1 lần rồi cắt), metric <code>OCR_SANITIZED{kind=degenerate_*|token_cap_hit}</code>, không metric mới</td></tr>
+      <tr><td>R-5</td><td>Validation</td><td>tạo <code>operations/_code_crosscheck.py</code> (đọc lại theo ô ở ngân sách cao qua <code>LLMService</code>); <code>operations/extract.py</code> (<code>_execute_image</code> gọi nó cho field <code>code</code>, truyền <code>image_tokens</code>); <code>ai/eval/extraction_validation.py</code> (phán quyết ≥2 nguồn, reason <code>code_crosscheck</code>); <code>specs/schemas/operation_kinds.schema.json</code> (<code>params_extract.code_candidates</code>, tạo mới)</td><td><code>validate_extraction_result</code> + <code>grounding.ground_value_in_source</code> (một chỗ kiểm, chuẩn hoá <code>code</code>); <code>CODE_TYPE</code> của <code>extraction_contract</code></td></tr>
+      <tr><td>R-6</td><td>Orchestration</td><td><code>workforce_seed/packs/ams-w2-order-payment-investigation.json</code>, <code>ams-w3-finance-reconciliation.json</code> + bản <code>authoring/</code> (+ <code>drafts/</code> W2); test pack liên quan</td><td>khuôn nâng version pack hiện có; <code>workflow_golden_run</code></td></tr>
+      <tr><td>R-8</td><td>Governance (offline)</td><td>skill local <code>~/.claude/skills/ocr-golden-curate</code> (ngoài repo)</td><td>khuôn <code>kb-faq-curate</code></td></tr>
+    </table>
+    <p><b>Setting mới (tạo mới, nhóm <code>ocr</code>, admin/DB-only, <code>SETTING_KINDS</code> không có kiểu bảng nên tách vô hướng):</b> <code>kb.ocr.image_tokens</code> (enum 70/140/280/560/1120, mặc định 280) · <code>kb.ocr.image_tokens_dense</code> (enum, mặc định 280) · <code>kb.ocr.dense_min_megapixels</code> (float) · <code>kb.ocr.image_tokens_retry</code> (enum, mặc định 1120). Luật chọn: ảnh ≥ <code>dense_min_megapixels</code> ⇒ <code>image_tokens_dense</code>, còn lại <code>image_tokens</code>. Ví dụ "ngang &gt; 1,3 / ≥ 1,5 MP" chỉ là giả thuyết; giá trị chốt bằng runner (T-6) và ghi vào đây. Đọc lại mã (R-5 b) dùng <code>image_tokens_retry</code>.</p>
+    <p><b>Không đụng:</b> luật nghiệp vụ AMS trong pack (ngoài R-6), đường KB chat, <code>config_llm.py</code>, <code>config_tunables.py</code>, chart/values. <b>Chạm có chủ đích:</b> OCR PDF scan của KB dùng chung <code>_ocr_page</code> nên nhận cùng ngân sách ảnh (R-2) và cùng luật suy biến (R-4) — đây là lớp chung (ROOT: phủ mọi chỗ cùng lớp); kiểm bằng test KB OCR hiện có + K6 vận hành.</p>
+
+    <h3>Thay thế tường minh <code>document-image-read</code></h3>
+    <table>
+      <tr><th>Luật cũ</th><th>Giữ</th><th>Thay bằng</th></tr>
+      <tr><td>R-3 đọc kép (<code>cross_check</code> so chữ OCR cùng model)</td><td>kiểu <code>number</code>, <code>string</code>, <code>date</code></td><td>kiểu <code>code</code> trên ảnh: R-5 (≥2 nguồn a/b/c); <code>cross_text</code> không đủ</td></tr>
+      <tr><td>R-8 + R-18 "bảng rỗng / cột số không là lặp"</td><td>cụm có chữ, ngưỡng <code>OCR_REPEAT_MIN</code>/16 token, không bịa chữ</td><td>R-4 (1): ký tự lặp liền và ô rỗng liên tiếp vượt hằng số tuyệt đối là lặp</td></tr>
+      <tr><td>AD-10 "chạm <code>max_tokens</code> không lặp ⇒ không thử lại"</td><td>không cắt chữ không lặp</td><td>R-4 (2): thử lại 1 lần với <code>image_tokens_retry</code></td></tr>
+      <tr><td>R-19 "png/jpeg ⇒ pymupdf → PDF → OCR"</td><td>loại theo byte, WEBP → PNG</td><td>R-3: ảnh đi thẳng</td></tr>
+    </table>
+
+    <h3>Hợp đồng ở biên</h3>
+    <ul>
+      <li><b>Caller ↔ LLMService:</b> tham số mới <code>image_tokens: int | None</code> trên <code>complete</code> + <code>complete_with_tool</code>; <code>None</code> ⇒ hành vi cũ. Caller tính giá trị bằng <code>image_budget</code> từ kích thước pixel (<code>pdf_ocr</code>: ảnh render/ảnh gốc; <code>extract</code>: <code>_image_meta.image_size</code> đã có).</li>
+      <li><b>LLMService ↔ openai_compat body:</b> chỉ khi có ảnh và provider <code>openai_compat</code>: <code>payload["mm_processor_kwargs"] = {**extra_body.get("mm_processor_kwargs", {}), "max_soft_tokens": image_tokens}</code> — khoá khác trong <code>LLM_EXTRA_BODY_VISION</code> giữ nguyên, giá trị theo lời gọi thắng. <code>mm_processor_kwargs</code> không thuộc <code>_EXTRA_BODY_RESERVED</code> (đã đọc <code>config_llm</code>) nên không đổi danh sách đó; vLLM gộp khoá request với <code>--mm-processor-kwargs</code> của server (Context7). Không đặt trong <code>LLM_EXTRA_BODY_*</code> (giá trị theo ảnh, không theo tier). Ảnh bị gateway loại (không còn image part) ⇒ không gửi khoá.</li>
+      <li><b>LLMService ↔ anthropic:</b> bỏ qua <code>image_tokens</code> (không có khái niệm tương ứng); test chốt không có khoá lạ trong request Anthropic.</li>
+      <li><b>Server H100 ↔ giá trị 1120:</b> vLLM chỉ nhận ngân sách ≤ dung lượng tower cấu hình lúc khởi động (<code>hf_overrides</code> / <code>vision_soft_tokens_per_image</code>); đo S1 cho thấy 1120 chạy được hôm nay. Server đổi cấu hình ⇒ lời gọi lỗi ⇒ <code>OcrUnavailable</code> / <code>ocr_service_failed</code> (fail-loud, không âm thầm hạ ngân sách).</li>
+      <li><b>extract ↔ consumer evidence:</b> shape evidence không đổi (<code>status</code>, <code>source_span</code>; unverified thêm <code>offered_value</code>, <code>read_value</code>, <code>reason</code> như nay). Reason mới <code>code_crosscheck</code>: <code>unverified_question_projector._grounding_reason_code</code> ánh xạ về <code>unverified</code> (từ vựng công khai không đổi); <code>report_delivery/resolvers.py</code>, <code>resolution_corrections.py</code> và pack đọc <code>status</code> không đổi. Không thêm trường <code>sources</code> (không consumer nào đọc).</li>
+      <li><b>Pack ↔ extract:</b> <code>code_candidates</code> (danh sách chuỗi, tuỳ chọn; tạo mới trong <code>params_extract</code>) — giá trị chưa thay <code>${…}</code> ⇒ lỗi to như <code>cross_text</code>.</li>
+      <li><b>Golden ↔ runner:</b> <code>items.jsonl</code>, <code>labels.jsonl</code> (schema S1), <code>review.jsonl</code> (quyết định rà); ảnh tại MinIO <code>eval/ocr-golden/&lt;sha&gt;</code> (bucket/retention: §Design Autonomous Decisions). Golden chưa chắc mang mã ticket ⇒ runner đo R-5 với nguồn (a)+(b); nguồn (c) đo ở golden workflow.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Ngưỡng R-7 lấy theo đề xuất S1 §4 (cao hơn ví dụ 90/95% của B ở độ đúng, vì sai-chấp nhận là silent-wrong).</li>
+      <li>Rà 57 dòng <code>review_queue</code> + 403 dòng <code>disputed</code> (385 generic + 12 pack + 6 doc_type): một bên độc lập (sub-agent Claude đọc ảnh, không phải bên gắn nhãn) quyết; dòng không quyết được ⇒ loại khỏi mẫu số, liệt kê cho B.</li>
+      <li>Nguồn (c) tra hệ thống nguồn (RSA/ICT) chỉ dùng khi pack đã có bước tra; lõi chỉ nhận <code>code_candidates</code>, không gọi MCP.</li>
+      <li>(Review) Bỏ "định hướng EXIF" và "trần pixel theo setting" khỏi R-3: không số đo nào trong RCA/baseline chỉ ra lỗi xoay ảnh hay ảnh quá cỡ; ảnh quá byte đã bị <code>can_deliver_image</code> chặn to. Có bằng chứng ⇒ thêm requirement sau.</li>
+      <li>(Review) Mặc định code của mọi khoá ngân sách = 280 (hành vi hôm nay); đổi sang giá trị runner chọn là một lần lưu admin có kiểm toán, không phải deploy.</li>
+      <li>(OQ-3b, B chưa nêu ⇒ phương án chặt nhất) Golden lưu MinIO <b>dev EKS</b>, bucket riêng không public, prefix <code>eval/ocr-golden/</code>; chỉ ServiceAccount của Job runner và PMO đọc; không copy sang uat/prod; giữ trong thời gian spec còn mở + 90 ngày, sau đó rà lại với B. Bản trên Mac giữ ở <code>tmp/ocr-core/golden/</code> (0700). Ghi quyết định gửi ảnh ra Opus vào issue của T-8.</li>
+      <li>(T-2) <code>scoring/evaluate.py</code> không có kích thước ảnh ⇒ dùng <code>kb.ocr.image_tokens</code> (ngân sách thường).</li>
+      <li>(T-0) 11 dòng rà <code>paid_at</code> ép undecidable (loại khỏi mẫu số): định nghĩa pack "Thời gian của giao dịch trên ảnh" mơ hồ giữa giờ giao dịch và giờ đặt đơn; các lô rà độc lập hiểu khác nhau.</li>
+      <li>(T-1) Model H100 không tất định giữa các lượt (cùng ảnh, khác chữ ở 42–45/82 ảnh); tiêu chí tái lập P280 ±1 chỉ giữ được trên ảnh không chạy loạn ⇒ T-6 so ≥ 2 lượt và đọc K6 cùng K4.</li>
+      <li>(OQ-4) Báo cáo runner luôn ghi "chưa có held-out độc lập" tới khi phần ảnh mới từ R-8 đủ ≥ 20 ảnh; từ đó báo K1–K4 tách hai cột golden 82 / held-out.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Dùng</th><th>Kiểm</th><th>Status</th></tr>
+      <tr><td>vLLM Gemma 4 (<code>mm_processor_kwargs.max_soft_tokens</code> 70/140/280/560/1120)</td><td>server H100 hiện tại</td><td>Context7 <code>/vllm-project/recipes</code> Gemma4.md (Dynamic Vision Resolution: giá trị hỗ trợ 70/140/280/560/1120, mặc định 280; trần do <code>hf_overrides</code> lúc khởi động); <code>/vllm-project/vllm</code> <code>ChatCompletionRequest.mm_processor_kwargs</code> "merged with the engine-level <code>mm_processor_kwargs</code>" — khoá top-level của body <code>/chat/completions</code>, không deprecated (2026-12-08); đo thật S1: 280/560/1120 ⇒ input 511/791/1351</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Pillow (đọc kích thước ảnh, WEBP → PNG)</td><td>đã có, pin <code>pillow&gt;=13,&lt;14</code> (<code>services/requirements.txt:148</code>)</td><td>không thêm thư viện; không gọi API Pillow mới (EXIF đã bỏ)</td><td><span class="ok">OK (pin có sẵn)</span></td></tr>
+      <tr><td>Anthropic Messages API (<code>claude-opus-5-5</code>, ảnh ≤ ~3,6 MP)</td><td>chỉ skill offline R-8</td><td>đo <code>count_tokens</code> ở S1; tài liệu chưa tra</td><td>unverified</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>File ghi</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Rà độc lập review_queue + disputed; chốt golden v1; tải lên MinIO eval</td><td>ngoài repo (MinIO dev)</td><td>M (PMO)</td><td>—</td><td>✅ 460/460 dòng rà, review.jsonl trên MinIO</td></tr>
+      <tr><td>T-1</td><td>Runner + score + report (R-1, R-7) + test; tái lập baseline P280; đo lại K5</td><td><code>ai/eval/ocr_golden_{run,score,report}.py</code>, <code>services/tests/test_ocr_golden_score.py</code></td><td>M</td><td>T-0</td><td>✅ 38 test; scorer tái lập S1 đúng từng số</td></tr>
+      <tr><td>T-2</td><td>Ngân sách ảnh qua gateway + setting + nhãn UI (R-2)</td><td><code>ai/llm_service.py</code>, <code>ai/llm_openai_compat.py</code>, <code>ai/image_budget.py</code>, <code>kb_settings_store.py</code>, <code>scoring/evaluate.py</code>, FE nhãn + i18n, user guide VN/EN, test</td><td>M</td><td>—</td><td>✅ 367 test Stage 1 xanh</td></tr>
+      <tr><td>T-4</td><td>Bắt suy biến mọi dạng — phần thuần (R-4)</td><td><code>knowledge/ocr_degenerate.py</code>, test</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Tách <code>ocr_page.py</code>; ảnh đi thẳng (R-3); nối <code>image_tokens</code> (R-2) + cờ cap/ngân sách retry (R-4) vào lời gọi trang</td><td><code>knowledge/ocr_page.py</code>, <code>knowledge/pdf_ocr.py</code>, <code>operations/_ref_document.py</code>, test</td><td>M</td><td>T-2, T-4</td><td>✅ Stage 2 (gate toàn suite EKS <code>20261208-170900-486</code>: 0 đỏ mới)</td></tr>
+      <tr><td>T-5</td><td>Kiểm mã ≥2 nguồn (R-5) + nối <code>image_tokens</code> cho extract</td><td><code>operations/_code_crosscheck.py</code>, <code>operations/extract.py</code>, <code>ai/eval/extraction_validation.py</code>, <code>specs/schemas/operation_kinds.schema.json</code>, test</td><td>M</td><td>T-2</td><td>✅ Stage 2 (+T-5b pack W2 2.17.0/2.16.0; nguồn (c) <code>code_candidates</code> từ ticket chưa nối → T-7)</td></tr>
+      <tr><td>T-6</td><td>Deploy dev, runner tới ngưỡng (vòng đo–sửa theo ROOT, luật 2 lần); chốt giá trị setting, ghi §Design</td><td>(chỉ setting admin + spec)</td><td>M</td><td>T-1, T-3, T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Gỡ bản vá theo pack (R-6), chuyển ca hồi quy, golden workflow xanh</td><td>pack W2/W3 (+ authoring/drafts), test pack</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Skill offline gắn nhãn + benchmark liên tục (R-8)</td><td>ngoài repo</td><td>M (PMO)</td><td>T-0, T-1</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Issue aegis: jira-files 500 khi tệp &gt; ~330 KB</td><td>— (issue)</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Đọc theo ô ảnh ngang dày chữ (R-10) + setting <code>kb.ocr.tile_layout</code></td><td><code>knowledge/pdf_ocr.py</code>, <code>knowledge/ocr_page.py</code>, <code>ai/image_tiles.py</code> (mới), module setting, test</td><td>M</td><td>T-6</td><td>✅ RSA .726 → .909 (run <code>r5ocr-prod-1120</code>); nhãn FE/i18n/guide của <code>kb.ocr.tile_layout</code> còn ❌ (#2897)</td></tr>
+      <tr><td>T-11</td><td>Lõi: <code>pattern</code> (R-11), đọc lại khi rỗng có điều kiện (R-5b), kiểu ngày-giờ (R-6b)</td><td><code>ai/extraction_contract.py</code>, <code>ai/eval/extraction_validation.py</code>, <code>ai/eval/grounding.py</code>, <code>operations/_code_crosscheck.py</code>, <code>operations/extract.py</code>, schema, test</td><td>M</td><td>T-6</td><td>✅ <code>order_number</code> điền nhầm 19 → 0; <code>paid_at</code> .765 → .941; chữ OCR đọc lại mã rỗng (B 2026-12-09): mã đơn .649 → .865, 0 mã sai; test <code>test_code_crosscheck.py</code> (149 passed cùng <code>test_extraction_validation_grounding.py</code>)</td></tr>
+      <tr><td>T-12</td><td>Nguồn (c) mã ticket tới op <code>extract</code> (R-5): interpreter giữ kiểu list, library <code>document_image_extract</code> 1.2.0, pack W2, runner golden</td><td><code>specs/interpreter.py</code>, <code>packs/library-text.json</code>, pack W2, <code>ai/eval/ocr_golden_run.py</code>, test</td><td>M</td><td>T-6</td><td>✅ <code>test_ocr_2823_code_candidates_wiring.py</code></td></tr>
+      <tr><td>T-13</td><td>Pack W2 khai R-11/R-6b (<code>order_code</code> pattern, <code>transaction_ref</code> code, <code>paid_at</code> ngày-giờ) sau T-11 + T-12; rà nhãn golden độc lập (wallet, 4 nhãn mã đơn, ca K2); đo lại golden, chốt setting</td><td>pack W2 (+ authoring), <code>tmp/ocr-core/golden/review.jsonl</code></td><td>M</td><td>T-10, T-11, T-12</td><td>✅ pack W2 INC-03.1 2.19.1 / INC-03.2 2.18.1 (evidence <code>source</code> của mã R-5b ⇒ <code>code_source</code>); golden 82 (<code>r5ocr-prod-1120</code>): K1 .988, K2 0, K3 .908, mã đơn .865, RSA .909 đạt; K4 .909 ❌ (màn POS desktop / app khác, #2896); <code>wallet</code> chờ định nghĩa "ví trả sau"</td></tr>
+    </table>
+    <p class="muted">DAG theo file (G2, không file chung giữa nhánh song song): <b>Stage 1</b> T-1 ∥ T-2 ∥ T-4 (T-1 chờ T-0; tập file rời nhau). <b>Stage 2</b> T-3 ∥ T-5 (T-3 sở hữu <code>pdf_ocr.py</code>/<code>ocr_page.py</code>/<code>_ref_document.py</code>; T-5 sở hữu <code>extract.py</code>/<code>extraction_validation.py</code>/<code>_code_crosscheck.py</code>/schema; cả hai đọc handoff stage 1). <b>Stage 3</b> T-6 → <b>Stage 4</b> T-7. Bản cũ để T-3 ∥ T-4 sai: cờ cap + ngân sách retry của R-4 phải nối ở <code>_complete_page</code>, cùng file với R-3. T-8, T-9 độc lập. Status: ⬜ Pending · 🔄 · ✅ · ❌</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Unit (đỏ khi gỡ) cho R-2..R-5 cạnh test hiện có của từng module; chạy trên EKS (<code>scripts/test-eks.sh</code>).</li>
+      <li>Runner <code>ocr_golden_run</code> trên dev EKS sau deploy: exit 0 với ngưỡng R-7; <code>--compare</code> với baseline P280.</li>
+      <li>E2E: chạy lại W2 INC-03.1 trên 3 ticket TADS-68439 / 68219 / 68375 qua lối vào thật (<code>workflow_golden_run</code>, ingress dev EKS); kết luận không còn do lỗi đọc ảnh. Golden workflow W2 + W3 (INC-03.1, 12.1, 12.2) xanh trước và sau T-7.</li>
+      <li>KB OCR (PDF scan) không hồi quy: test hiện có của <code>pdf_ocr</code> / <code>ocr_degenerate</code> (gồm <code>test_ocr_degenerate_2696.py</code>) xanh; K6 vận hành tách theo nguồn KB / quy trình khi báo.</li>
+      <li>K5 baseline: lệnh truy vấn + kết quả ghi vào đây ở T-1 (thay số NGỜ trong bảng KPI).</li>
+    </ul>
+    <table>
+      <tr><th>Chỉ số</th><th>Trước (P280)</th><th>Sau</th></tr>
+      <tr><td>Độ đúng field được chấp nhận</td><td>90,3%</td><td>—</td></tr>
+      <tr><td>Mã sai-chấp nhận</td><td>2</td><td>—</td></tr>
+      <tr><td>Độ phủ</td><td>74,7%</td><td>—</td></tr>
+      <tr><td>Recall OCR (RSA)</td><td>78,5% (57,5%)</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nếu R-5 với hai nguồn VLM (toàn ảnh + đọc lại theo ô) không đạt sai-chấp nhận = 0: thêm engine OCR tất định trên CPU (thư viện mới, image worker lớn hơn) làm nguồn độc lập thứ ba?</td><td>— (hỏi B khi có số)</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Golden mở rộng từ ảnh prod / CI (≥300) khi có quyền đọc?</td><td>B 2026-12-08: tạm 82</td><td>2026-12-08</td></tr>
+      <tr><td>OQ-3</td><td>Golden là ảnh khách hàng thật (PII) và R-8 gửi ảnh đó tới Anthropic (Opus 5.5) offline; ảnh không redact được (G6). B đã duyệt gửi ảnh ra Opus 5.5 CHỈ cho lượt gắn nhãn golden S1 (brief S1, 2026-12-08). Cần B ký thêm: (a) mở rộng cho skill R-8 chạy định kỳ trên ảnh mới (ghi ADR như ADR-0084, hay chỉ ghi quyết định vào issue); (b) nơi lưu golden trên MinIO dev (bucket, ai đọc được, thời hạn giữ). T-0 tải lên và T-8 chạy chỉ sau khi có câu trả lời.</td><td>Đã chốt (a): giai đoạn đầu benchmark liên tục bằng Opus 5.5 trên ảnh mới (R-8). (b) chưa nêu ⇒ M chọn phương án an toàn nhất, ghi ở Autonomous Decisions.</td><td>B 2026-12-08</td></tr>
+      <tr><td>OQ-4</td><td>G7 đòi bộ held-out độc lập; R-2 chọn ngưỡng ngân sách và R-4 chọn hằng số lặp trên chính 82 ảnh dùng làm cổng ⇒ có nguy cơ khớp quá. Chấp nhận (ghi rõ "chưa có held-out" trong báo cáo), hay chia golden (vd 60 chọn / 22 cổng), hay chờ ảnh mới từ R-8 làm held-out?</td><td>Đã chốt: dùng tạm 82 ảnh làm cổng, báo cáo ghi "chưa có held-out độc lập"; ảnh mới từ R-8 bổ sung dần thành held-out.</td><td>B 2026-12-08</td></tr>
+      <tr><td>OQ-5</td><td>p95 ≤ 4 s/ảnh tính cả đọc lại mã (R-5 b) và thử lại (R-4). Nếu đọc lại theo ô làm p95 vượt 4 s: nới ngưỡng thời gian hay giới hạn đọc lại chỉ cho field <code>code</code> mà (a) và (c) không khớp?</td><td>Đã chốt: ưu tiên chất lượng; p95 chỉ báo cáo, không chặn; không giới hạn đọc lại để giữ latency.</td><td>B 2026-12-08</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/document-image-read.html</code> (R-3, R-8, R-18, R-19, AD-10: phần bị thay liệt kê ở §Design "Thay thế tường minh")</li>
+      <li><code>docs/specs/ams-inc-12-image-check-fix.html</code> (#2782, bản vá pack sẽ gỡ ở R-6)</li>
+      <li>RCA <code>tmp/ams/image-ocr-rca.md</code>; baseline <code>tmp/ocr-core/baseline.md</code> (local, có PII nên không commit)</li>
+      <li>vLLM recipes Gemma 4 (Dynamic Vision Resolution); vLLM <code>ChatCompletionRequest.mm_processor_kwargs</code> (Context7)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-08</h3>
+    <p>Chưa rà.</p>
+
+    <h3>Pass 1 — 2026-12-08 · senior review (bên không viết spec)</h3>
+    <p class="muted">Đã đọc: <code>_ref_document.py</code>, <code>pdf_ocr.py</code>, <code>ocr_degenerate.py</code>, <code>extract.py</code>, <code>ai/eval/extraction_validation.py</code>, <code>grounding.cross_check_span</code>, <code>extraction_contract.py</code>, <code>llm_service.py</code>, <code>llm_openai_compat.py</code>, <code>kb_settings_store.py</code>, <code>admin_settings.SETTING_KINDS</code>, <code>unverified_question_projector.py</code>, pack W2/W3, <code>document-image-read.html</code>; số đối chiếu <code>tmp/ocr-core/baseline.md</code> + <code>tmp/ams/image-ocr-rca.md</code>. Không mở golden, không mở ảnh.</p>
+    <table>
+      <tr><th>Sev</th><th>Chỗ</th><th>Finding</th><th>Đã sửa</th></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>Tasks / DAG</td><td>T-3 ∥ T-4 cùng phải sửa <code>pdf_ocr._complete_page</code> (cờ cap + ngân sách retry của R-4 sống ở đó, <code>resolve_degenerate</code> không biết cap); caller <code>extract</code> gán T-5 nhưng caller QA <code>scoring/evaluate.py</code> không ai nhận.</td><td>DAG theo file 4 stage; cột "File ghi"; T-3 sau T-2, T-4; <code>evaluate.py</code> vào T-2.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>Design / G5</td><td><code>pdf_ocr.py</code> 491, <code>llm_service.py</code> 493, <code>config_tunables.py</code> 494 LOC (trần 500, không có trong baseline ratchet) — spec định thêm code vào cả ba.</td><td>Tách <code>knowledge/ocr_page.py</code> trước; <code>llm_service</code> ≤7 dòng qua <code>tier_cfg</code>; bỏ <code>config_tunables.py</code> (khoá DB-only theo khuôn <code>_const</code>).</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>R-2 / setting</td><td>"Bảng ngưỡng là dữ liệu" nhưng <code>SETTING_KINDS = (int, float, bool, enum, str)</code> không có kiểu bảng; khoá chưa có tên; nhãn UI là từng khoá trong <code>KbSettingsPanel.messages.ts</code> + i18n, spec ghi "UI có sẵn" và thiếu user guide (P4).</td><td>4 khoá vô hướng có tên (tạo mới), file FE/i18n/user guide vào T-2.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>Biên gateway</td><td>Không định nghĩa va chạm <code>mm_processor_kwargs</code> với <code>LLM_EXTRA_BODY_*</code> (payload = <code>{**extra_body, …}</code>); không nói anthropic / ảnh bị loại.</td><td>Luật gộp (khoá khác giữ, giá trị lời gọi thắng), không đổi <code>_EXTRA_BODY_RESERVED</code>, test chốt cả hai provider; trần server 1120 fail-loud.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>References / R-3, R-4, R-5</td><td>Thay thế <code>document-image-read</code> không tường minh; R-4 trái AD-10 ("cap không lặp ⇒ không thử lại") và R-18; R-3 trái R-19; R-4 cũ "thử lại ⇒ cắt" có thể cắt chữ không lặp của trang chạm cap.</td><td>Bảng "Thay thế tường minh"; R-4 tách (1) lặp ⇒ cắt phần lặp, (2) cap ⇒ thử lại, không cắt chữ không lặp.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>KPI K5, K6</td><td>K5 52/445 và K6 74/961 không có trong hai báo cáo (RCA ghi 70/939 cap, 39/935 lặp).</td><td>K6 theo RCA; K5 gắn NGỜ, T-1 đo lại và ghi lệnh vào §Verification.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>R-1 / G7</td><td>"Chạy trong pod worker" mở lại đúng ba sự cố baseline §6 (Store() DDL, READ ONLY chặn DDL, import app); runner mức op bỏ qua ingress không được giải thích.</td><td>Job qua <code>eks-job.sh</code>, cấm ba việc đó; ghi rõ eval mức thành phần + golden workflow qua ingress.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>R-5</td><td>"Crop vùng chứa mã" cần toạ độ mà VLM/evidence không có (<code>source_span</code> là offset chữ); nguồn (c) cần tham số op chưa tồn tại; <code>validate_extraction_result</code> nằm ở <code>ai/eval/extraction_validation.py</code> không ở <code>extract.py</code>.</td><td>(b) = đọc lại theo ô chồng lấn; <code>code_candidates</code> (tạo mới) + schema; file đúng.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>R-6</td><td>Gỡ test pack có thể làm mất ca hồi quy; <code>image_max_px_ocr</code> là tầng lấy ảnh (L2, NGỜ) mà R-1..R-5 không thay; "W1" không chứa khoá vá nào.</td><td>Ca hồi quy phải chuyển trước khi gỡ; gỡ <code>image_max_px_ocr</code> có điều kiện; danh sách pack W2/W3 đúng.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>R-3 (gold-plating)</td><td>EXIF + "trần pixel theo setting" không truy được về số đo nào.</td><td>Bỏ; ghi Autonomous Decision.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>Biên evidence</td><td>Trường <code>sources</code> không consumer nào đọc; reason mới phải qua <code>_grounding_reason_code</code>.</td><td>Bỏ <code>sources</code>; dùng <code>offered_value</code>/<code>read_value</code> + reason <code>code_crosscheck</code> → <code>unverified</code>.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>R-2 acceptance</td><td>"Không ô màn nào giảm &gt;1 điểm" trên ô 5–22 ảnh = cổng nhiễu (1 field = 2–11 điểm, N1).</td><td>Đếm field (≤1 field mất / doc_type).</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>R-7 / K7</td><td>Mẫu số (82 vs 57 ảnh) và "model p95" (một lời gọi hay cả ảnh) mơ hồ.</td><td>Ghi rõ mẫu số; p95 = tổng mọi lời gọi của một ảnh; OQ-5.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>G6 / G7</td><td>Ảnh PII gửi Anthropic (R-8) chưa có quyết định ghi lại; ngưỡng chọn trên chính tập cổng (không held-out).</td><td>OQ-3, OQ-4; T-0/T-8 chờ OQ-3.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>§Verification</td><td>"Mã sai-chấp nhận ≥3" trái K2 = 2; thiếu kiểm hồi quy OCR KB (dùng chung <code>_ocr_page</code>).</td><td>Sửa 2; thêm mục KB OCR + golden W2/W3.</td></tr>
+      <tr><td><span class="pill p3">P3</span></td><td>G1 format</td><td>Khối đầu template lặp (<code>&lt;body&gt;</code>, <code>&lt;h1&gt;</code> rỗng, <code>owner@example.com</code>).</td><td>Xoá khối lặp.</td></tr>
+      <tr><td><span class="pill p3">P3</span></td><td>Context</td><td>"Bỏ PDF không đổi recall" che −1,2 điểm ở P280; thiếu số 6/2 của <code>image_max_px_ocr</code>.</td><td>Ghi số thật.</td></tr>
+    </table>
+    <p><b>Bốn câu bắt buộc (sau patch):</b> (a) vá triệu chứng / ca đặc biệt? Không — mọi R ở tầng chung (gateway, <code>ocr_degenerate</code>, <code>extraction_validation</code>), R-6 gỡ ca đặc biệt theo pack. (b) thứ không truy về requirement? Đã bỏ EXIF, trần pixel, <code>sources</code>; còn lại truy về R-1..R-9. (c) symbol chưa xác nhận? Đã grep: <code>normalize_image</code>, <code>_image_to_pdf</code>, <code>_ocr_page</code>, <code>_complete_page</code>, <code>resolve_degenerate</code>, <code>OCR_SANITIZED</code>, <code>validate_extraction_result</code>, <code>cross_check_span</code>, <code>CODE_TYPE</code>, <code>_const</code>, <code>SETTING_KINDS</code>, <code>_EXTRA_BODY_RESERVED</code>, <code>eks-job.sh</code>, <code>workflow_golden_run</code>, <code>image_size</code>; cái chưa có đều ghi "tạo mới" (<code>ocr_page.py</code>, <code>image_budget.py</code>, <code>_code_crosscheck.py</code>, <code>ocr_golden_*</code>, 4 khoá <code>kb.ocr.*</code>, <code>code_candidates</code>, <code>ocr_image_to_markdown</code>). (d) theo khuôn + đường chuẩn? Có — LLMService một cửa, <code>kb_settings_store</code>, <code>_ocr_page</code>, khuôn golden run/score/report.</p>
+    <p class="muted">Context7 (G3): <code>/vllm-project/recipes</code> Gemma4.md + <code>/vllm-project/vllm</code> <code>ChatCompletionRequest.mm_processor_kwargs</code> — cơ chế per-request còn hiện hành; ghi ở §Design Technology verification.</p>
+
+    <h3>Pass 2 — 2026-12-08 · rà lại chính bản vá Pass 1</h3>
+    <table>
+      <tr><th>Sev</th><th>Chỗ</th><th>Finding</th><th>Đã sửa</th></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>§Design sơ đồ</td><td>Ô "Chuẩn hoá" còn ghi EXIF / trần pixel sau khi đã bỏ khỏi R-3.</td><td>Sửa nội dung ô.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>R-1 acceptance</td><td>"Tái lập P280 ±1 điểm" sẽ đỏ hợp lệ khi T-0 rà đổi nhãn (mẫu số đổi).</td><td>Tái lập trên nhãn S1 chưa rà; sau rà ghi baseline mới.</td></tr>
+      <tr><td><span class="pill p3">P3</span></td><td>R-5 (b)</td><td>"Đọc lại tất định" sai nghĩa: lời gọi VLM không tất định, chỉ cách cắt ô là tất định; ngân sách chưa gắn khoá.</td><td>Viết lại, gắn <code>kb.ocr.image_tokens_retry</code>.</td></tr>
+    </table>
+    <p>Rà lại sau Pass 2: 0 finding P0–P3 còn hành động được trong phạm vi spec; phần chỉ B quyết nằm ở OQ-1, OQ-3, OQ-4, OQ-5. Verdict: <b>sẵn sàng đưa B duyệt</b> (<code>approve spec ocr-core-quality</code>), T-0/T-8 chờ OQ-3.</p>
+  </section>
+</div>
+</body>
+</html>

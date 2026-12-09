@@ -36,7 +36,7 @@ SO_NOERR_SENTENCE = ("Ảnh đính kèm đúng đơn {so} nhưng chưa thấy th
                      "(ảnh chụp màn hình có thông báo lỗi khi thanh toán).")
 REAL = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_35243_scrubbed.json").read_text("utf-8"))
 SO_LINE = f"\nMã đơn {SO}\n"  # a line that prints the ticket's full SO
-INC03_SHA = "dfa4255cae5061e52537bb6c344c47482f8fdd736f8deca7d1ed978058b6304d"
+INC03_SHA = "f49174c6cc3bd27f52049ab0fdcae879ce96cb9dabddc323a025c73b13e0d7df"  # #2823 R-5b source: INC-03.1 2.19.1; T-13 2.19.0: 4e3b0aa5… (2.18.0: 2f71ff2c…)
 _ENGINE = ExprEngine()
 
 
