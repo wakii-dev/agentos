@@ -34,6 +34,7 @@ WF, W3, W1 = "wf_ams_inc_12_1", "ams-w3-finance-reconciliation", "ams-w1-ticket-
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden" / f"{WF}.jsonl"
 N_ROWS = 10
 TABLE_HEAD, TABLE_ROW = "||Mục||Kết quả||", re.compile(r"^\|[^|\n]+\|[^|\n]+\|$")
+SHORT = ("need_code", "need_info")
 TO_W1_04 = ("need_code", "need_info", "lookup_error", "pis_not_found", "not_matched")
 
 
@@ -71,8 +72,7 @@ ORDER = "30001" + "MOCKSO" + "0" * 13 + "123"
 
 def _row(**kw) -> dict:
     row = {"action_row": "", "asks": [], "branch": "INC-12.1", "channel_note": "", "check_id": "ict5",
-           "code": ORDER, "detail": "", "evidence_filename": "pis-check-run_mock.png",
-           "evidence_ref": "ref-mock", "fetch_failed_text": "", "image_check": "đạt (mẫu)",
+           "code": ORDER, "detail": "", "missing": [], "fetch_failed_text": "", "image_check": "đạt (mẫu)",
            "log_note": "NCC đã trả kết quả cho giao dịch …1230456 (mẫu)", "mismatch_text": "",
            "missing_text": "", "mixed_note": "", "need_partner": "1", "order_error": "",
            "order_lines": "", "order_status": "Hoàn tất cọc (6)", "order_suffix": ORDER[-7:],
@@ -109,7 +109,7 @@ def _cases(st: dict) -> dict[str, dict]:
                                    order_status=None, partner_text=None, typed_note=None,
                                    reporter_name=None, asks=["thiếu mã đơn"]),
         "need_code": _row(check_id="need_code", txns=None, images_ok=0, code="", shop="",
-                          order_status="", missing_text="mã shop, mã đơn hàng", evidence_ref="",
+                          order_status="", missing_text="mã shop, mã đơn hàng", missing=["mã shop", "mã đơn hàng"],
                           pis_found=None, pis_not_found=None, order_found=None, image_check="",
                           log_note=""),
         "not_matched": _row(check_id="not_matched", txns=[t(1, 3), t(2, 9)], order_status="Hoàn tất (3)",
@@ -152,6 +152,11 @@ def _w1_04(w1: dict, out: dict) -> str:
 
 def _problems(cid: str, comment: str, txns: list) -> list[str]:
     bad = []
+    if cid in SHORT:  # #2903: one sentence + the missing items, no result block
+        head, *items = comment.split("\n")
+        ok = head.endswith(", nhờ anh/chị bổ sung thông tin còn thiếu:") and items \
+            and all(x.startswith("- ") for x in items) and len(comment) <= 1200
+        return [] if ok else ["sai khuôn hỏi bổ sung"]
     if len(comment) > 4000 or "đã cắt" in comment:
         bad.append(f"dài {len(comment)} / bị cắt")
     if not re.search(r"(?m)^Kết luận: \S", comment):
@@ -166,8 +171,6 @@ def _problems(cid: str, comment: str, txns: list) -> list[str]:
     if first.startswith("Dear anh/chị [~") and not first.endswith("],"):
         bad.append("tag requester cắt dở")
     lines = comment.split("\n")
-    if cid == "need_code":
-        return bad + (["need_code có bảng"] if TABLE_HEAD in lines else [])
     if TABLE_HEAD not in lines:
         bad.append("thiếu tiêu đề bảng")
     rows = [ln for ln in lines if ln.startswith("|") and not ln.startswith("||")]
@@ -210,14 +213,14 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.3.0"  # 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.4.0"  # 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_body"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
     assert s06g["skip_narrative"] is True
     assert s06g["ticket_note"] == "${s06e_ticket_text.rows_derived.0.ticket_note}"
     # unchanged: the old W1-04 fields are still sent
-    for key in ("result", "cause", "requester_action", "greeting", "keep_status", "evidence_files"):
+    for key in ("result", "cause", "requester_action", "greeting", "keep_status"):
         assert key in s06f, key
     step = _step(w3, WF, "s06e_ticket_text")
     assert "note_facts" not in step["inputs"]["rows"][0]
@@ -264,7 +267,8 @@ def test_the_golden_pins_the_new_comment():
               if key + "reply_body" in c["expect"]["decisions"]]
     assert len(notes) >= 4 and len(bodies) >= 30
     assert all(TABLE_HEAD in n.split("\n") and "\nKết luận: " in n for n in notes)
-    assert all("\nKết luận: " in b for b in bodies)
+    short = [b for b in bodies if "bổ sung thông tin còn thiếu:" in b]
+    assert short and all("\nKết luận: " in b for b in bodies if b not in short)
     assert not [t for t in notes + bodies if "luật PL" in t]
     skips = [c for c in cases if c["expect"]["decisions"].get("outputs.s06g_handoff.target_workflow")]
     assert skips and all(c["expect"]["decisions"].get("outputs.s06g_handoff.inputs.skip_narrative") is True

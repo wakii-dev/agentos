@@ -1223,22 +1223,6 @@
             "depends_on": [
               "s06c_result"
             ],
-            "id": "s06d_evidence",
-            "params": {
-              "columns": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.4",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3; chưa có bảng log NCC)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06d_evidence"
-            ],
             "id": "s06e_ticket_text",
             "params": {
               "column_formats": "TODO_AUTHOR",
@@ -1249,7 +1233,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.5",
-            "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng",
+            "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm)",
             "type": "ai_generated"
           },
           {
@@ -1642,22 +1626,6 @@
             "depends_on": [
               "s06c_result"
             ],
-            "id": "s06d_evidence",
-            "params": {
-              "columns": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.4",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06d_evidence"
-            ],
             "id": "s06e_ticket_text",
             "params": {
               "column_formats": "TODO_AUTHOR",
@@ -1668,7 +1636,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.5",
-            "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester và tệp bằng chứng",
+            "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester",
             "type": "ai_generated"
           },
           {

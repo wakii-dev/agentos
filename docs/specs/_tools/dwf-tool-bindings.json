@@ -1559,14 +1559,14 @@
    "skill": "Báo: Ảnh thông tin đã check ở bước 4.1 và 4.2 lên ticket",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-8 / R-9: Bước 4.3 là thao tác GHI (đính kèm ảnh lên Jira) — không phát lại. Ảnh bằng chứng sinh từ dữ liệu đọc của lượt (table_evidence_image ở #6) và chỉ lên ticket qua WF-W1-02 / WF-W1-04 sau khi AMS duyệt; không thêm bước.",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-8 / R-9: Bước 4.3 là thao tác GHI (đính kèm ảnh lên Jira) — không phát lại. Spec ams-inc-12-ams-feedback (#2903, AMS 09/12): bỏ ảnh bảng kiểm, không đính tệp lên ticket; không thêm bước.",
    "no_step": true
   },
   "INC-12.1#6": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-7 / R-8 / R-14 (AD-16, AD-18): bảng luật trên dòng dữ kiện; PL + hướng phản hồi tra ở ams_w3_conclusions; bảng kết quả; ảnh bằng chứng (thay Bước 4.3); ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ICT5 ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02'), thiếu thông tin / không khớp luật ⇒ WF-W1-04 (Bước 8, keep_status, evidence_files khi đã tra). · Spec ams-inc-12-pim-type-check (#2783): thêm thẻ chuyển wf_ams_inc_12_2 khi loại giao dịch thuộc họ thu hộ (item «mã gốc:reroute», rerouted_from chống lặp, allow_reentry mở đoạn chuyển giao mới cho độ sâu) — vẫn đúng một thẻ kết luận mỗi lượt (s06f / s06g / s06h loại trừ nhau).",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-7 / R-8 / R-14 (AD-16, AD-18): bảng luật trên dòng dữ kiện; PL + hướng phản hồi tra ở ams_w3_conclusions; bảng kết quả; ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ICT5 ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02'), thiếu thông tin / không khớp luật ⇒ WF-W1-04 (Bước 8, keep_status). · Spec ams-inc-12-pim-type-check (#2783): thêm thẻ chuyển wf_ams_inc_12_2 khi loại giao dịch thuộc họ thu hộ (item «mã gốc:reroute», rerouted_from chống lặp, allow_reentry mở đoạn chuyển giao mới cho độ sâu) — vẫn đúng một thẻ kết luận mỗi lượt (s06f / s06g / s06h loại trừ nhau).",
    "after": {
     "definition:rule_table_decision": [
      {
@@ -1580,14 +1580,9 @@
       "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)"
      },
      {
-      "definition": "table_evidence_image",
-      "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)"
-     },
-     {
       "definition": "column_derive",
       "suffix": "ticket_text",
-      "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng"
+      "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm)"
      },
      {
       "definition": "workflow_handoff",
@@ -1709,7 +1704,7 @@
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "added",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-7 / R-9 / §6: bảng luật trên dòng dữ kiện; PL tra ở ams_w3_conclusions; bảng kết quả; ảnh bằng chứng; ghi chú ticket ≤ 3.900 ký tự + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ict5 / ams_choose ⇒ WF-W1-02 (skip_narrative), need_code / need_info / not_matched ⇒ WF-W1-04 (keep_status). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-7 / R-9 / §6: bảng luật trên dòng dữ kiện; PL tra ở ams_w3_conclusions; bảng kết quả; ghi chú ticket ≤ 3.900 ký tự + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ict5 / ams_choose ⇒ WF-W1-02 (skip_narrative), need_code / need_info / not_matched ⇒ WF-W1-04 (keep_status). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
    "after": {
     "definition:rule_table_decision": [
      {
@@ -1723,14 +1718,9 @@
       "title": "Kết quả kiểm tra từng mã giao dịch (PIM + ảnh)"
      },
      {
-      "definition": "table_evidence_image",
-      "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt"
-     },
-     {
       "definition": "column_derive",
       "suffix": "ticket_text",
-      "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester và tệp bằng chứng"
+      "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester"
      },
      {
       "definition": "workflow_handoff",

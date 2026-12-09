@@ -163,8 +163,7 @@ def _text(cid: str, is124: int, rows: list[dict], **kw) -> dict:
     """s06e_ticket_text's real derivations for one ticket (1.3.4 comment format, spec Nháp 13)."""
     row = {"check_id": cid, "rows": rows, "choose": [], "asks": [], "updated_text": "19/08/2026 14:52 (giờ theo PIM)",
            "total_codes": len(rows), "unqueried": [], "waiver_quote": "", "missing_text": "", "typed_note": "",
-           "reporter_name": "nv.mau02", "evidence_ref": "minio://agentos/x.png",
-           "evidence_filename": "inc122-check-run_x.png", "is124": is124,
+           "reporter_name": "nv.mau02", "missing": [], "is124": is124,
            "ticket_branch": "INC-12.4" if is124 else "INC-12.2", "paid_quote": "", "images_ok": 1, "image_failed": 0}
     row.update(kw)
     return _derive(_step(_pack(), "s06e_ticket_text"), row)
@@ -187,8 +186,7 @@ def test_the_12_4_ict5_comment_of_fads_53102_follows_the_new_format():
                    '- Requester ghi: "Khách đã thanh toán đủ tiền, SĐT liên hệ ∗∗∗, nhưng giao dịch vẫn Pending '
                    'trên màn giao dịch thu hộ online."']),
         _TABLE_HEAD + f"\n|{tx}|Điện Lực Miền Nam|Đang xử lý (2)|19/08/2026 14:52|Chờ ICT5 xử lý|",
-        "*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý. "
-        "Ảnh bằng chứng đính kèm ticket."]), note
+        "*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý."]), note
     assert "0900" not in note and not re.search(r"(?i)\brsa\b|aegis|nhánh|khớp luật", note), note
 
 def test_the_12_2_ict5_comment_uses_the_same_format():
@@ -202,18 +200,12 @@ def test_the_12_2_ict5_comment_uses_the_same_format():
     assert parts[2] == _TABLE_HEAD + f"\n|{OTHER}|Điện Lực Miền Nam|Đang xử lý (2)|19/08/2026 14:52|Chờ ICT5 xử lý|"
     assert parts[3].startswith("*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại") and len(parts) == 4
 
-def test_the_ask_to_the_requester_uses_the_same_format_through_w1_04():
+def test_the_ask_to_the_requester_is_short_and_goes_through_w1_04():
     ask = "thiếu ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)"
     got = _text("need_info", 1, [_row(ONLINE, "Đang xử lý (2)", "Khớp luật ICT5")], images_ok=0, asks=[ask])
     assert got["ticket_note"] == ""                                       # W1-02 only on ict5 / ams_choose
-    parts = got["reply_body"].split("\n\n")
-    assert parts[0] == "Dear anh/chị [~nv.mau02],"
-    assert parts[1] == "*Kết quả:* Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu."
-    assert parts[2].split("\n") == ["*Đã kiểm:*", _SRC, "- Ảnh trạng thái pending requester gửi: chưa đạt."]
-    assert parts[3].startswith(_TABLE_HEAD + "\n|" + ONLINE + "|")
-    assert parts[4].split("\n") == ["*Kết luận:* Còn thiếu hoặc chưa đúng:", "- " + ask,
-                                    "Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) "
-                                    "rồi phản hồi trên ticket. Ảnh bằng chứng đính kèm ticket."]
+    assert got["reply_body"] == ("Dear anh/chị [~nv.mau02], nhờ anh/chị bổ sung thông tin còn thiếu:\n- "
+                                 + ask[len("thiếu "):])                   # #2903 short format
     # the structured reply (result / cause / action) is unchanged and still sent
     assert got["reply_result"] == "Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu."
     assert got["reply_cause"] == "Còn thiếu hoặc chưa đúng:\n- " + ask
@@ -229,11 +221,10 @@ def test_ams_choose_need_code_and_not_matched_change_only_the_result_and_conclus
     empty = _text("ams_choose", 1, [_row(ONLINE, "chưa lấy được thông tin giao dịch từ dữ liệu tra cứu PIS",
                                          "Cần chọn hướng xử lý")])["ticket_note"]
     assert empty.startswith("*Kết quả:* Chưa lấy được thông tin giao dịch trên PIM, nhờ kiểm tra thêm.")
-    code_ = _text("need_code", 1, [], missing_text="mã giao dịch thu hộ FRT")["reply_body"].split("\n\n")
-    assert code_[1:] == ["*Kết quả:* Chưa kiểm tra được giao dịch vì ticket chưa có mã giao dịch thu hộ FRT.",
-                         "*Đã kiểm:*\n- Mô tả ticket; chưa tra PIM vì ticket chưa đủ thông tin.",
-                         "*Kết luận:* Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao "
-                         "dịch đang pending. Nhờ anh/chị bổ sung mã giao dịch thu hộ FRT vào mô tả ticket."]
+    code_ = _text("need_code", 1, [], missing_text="mã giao dịch thu hộ FRT",
+                  missing=["mã giao dịch thu hộ FRT"])["reply_body"]
+    assert code_ == ("Dear anh/chị [~nv.mau02], nhờ anh/chị bổ sung thông tin còn thiếu:\n"
+                     "- mã giao dịch thu hộ FRT")
     end = _text("not_matched", 0, [_row(OTHER, "Hoàn tất (3)", "Trạng thái kết thúc", "INC-12.2")])["reply_body"]
     assert "*Kết quả:* Giao dịch thu hộ đã ở trạng thái kết thúc trên PIM" in end
     assert f"|{OTHER}|Điện Lực Miền Nam|Hoàn tất (3)|19/08/2026 14:52|Trạng thái kết thúc|" in end
@@ -401,7 +392,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.4.1"  # 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.5.0"  # 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone
@@ -413,27 +404,20 @@ def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "ict-pis-portal-read")
     assert server["allow_tools"] == ["findTransactionStatusByCode"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w3_conclusions")
-    assert table["version"] == "1.3.0"
-    assert {"use_case": "INC-12.4", "project": "FADS", "conclusion": "ict5", "pl": "ICT5", "in_masterdata": True,
+    assert table["version"] == "1.4.0"
+    assert {"use_case": "INC-12.4", "project": "FADS", "conclusion": "ict5", "pl": "ICT5", "in_masterdata": True, "epic": "FADS-20845",
             "labels": [], "requester_action": ""} in table["rows"]
     assert _step(pack, "s04c_facts")["inputs"]["rows"][0]["use_case"] == "${s00b_ticket_facts.rows_derived.0.ticket_branch}"
 
-SOURCE_NOTE = ("Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor, không phải ảnh chụp màn hình; "
-               "không có thông tin khách, số hợp đồng, số tiền.")
+def test_no_evidence_image_and_the_asks_never_name_the_source_system():
+    """#2903: neither branch builds an image (so no image title / source line); pack_lint still forbids «rsa»
+    and «aegis» in the ticket note."""
+    assert "s06d_evidence" not in {s["id"] for s in _wf()["definition"]["steps"]}
+    for branch in ("INC-12.4", "INC-12.2"):
+        got = _facts([2], [{"label": "Đang xử lý"}], branch=branch)
+        assert "image_title" not in got and "source_note" not in got
+        assert not re.search(r"(?i)\brsa\b|aegis", " ".join(got["asks"]))
 
-def test_the_evidence_image_and_the_note_name_pim_as_the_source():
-    """R-16 / §11.5, 1.3.4 (spec Nháp 13): both branches' image carries one short source line: PIM, read at run
-    time, not a screenshot. pack_lint forbids «rsa» on evidence images and ticket notes, «aegis» in the note."""
-    step = _step(_pack(), "s06d_evidence")
-    assert step["inputs"]["title"] == "${s04c_facts.rows_derived.0.image_title}"
-    assert step["inputs"]["source_note"] == "${s04c_facts.rows_derived.0.source_note}"
-    assert [i["from"] for i in step["params"]["info"]] == ["reason", "images", "pl"]   # as 1.0.1
-    on = _facts([2], [{"label": "Đang xử lý"}])
-    assert on["image_title"].startswith("INC-12.4") and on["source_note"] == SOURCE_NOTE
-    off = _facts([2], [{"label": "Đang xử lý"}, {"kind": "partner_check", "is_partner": "yes", "result": "ok"}],
-                 branch="INC-12.2")
-    assert off["source_note"] == SOURCE_NOTE and off["image_title"].startswith("INC-12.2")
-    assert not re.search(r"(?i)\brsa\b|aegis", on["source_note"] + " ".join(on["asks"]))
 
 def test_w1_rows_of_12_2_and_12_4_are_equal():
     w1 = load_pack("ams-w1-ticket-coordination")
@@ -465,7 +449,7 @@ def test_the_note_of_five_online_codes_and_a_long_quote_stays_under_3900():
     assert sum(1 for ln in lines if ln.startswith("|30298")) == 5
     assert any(ln.startswith('- Requester ghi: "') for ln in lines)
     assert lines[-1].startswith("*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại") and lines[-1].endswith(
-        "Ảnh bằng chứng đính kèm ticket.")
+        "trước khi xử lý.")
     for ln in lines:
         if ln.startswith("|30298"):
             assert ln.count("|") == 6 and ln.endswith("|Chờ ICT5 xử lý|"), ln     # 5 cells, never broken

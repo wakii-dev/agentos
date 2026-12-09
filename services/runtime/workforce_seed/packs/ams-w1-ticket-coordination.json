@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2903 (spec ams-inc-12-ams-feedback, 2026-12-09): W1-01 1.109.5 (trên ci 1.109.4), ams_use_case_fields 1.52.0 (trên ci 1.51.0) — bốn dòng FADS · INC-12.1/12.2/12.3/12.4 thêm epic FADS-20845 (12.2 / 12.4 giữ monitor_only nên lượt quét không ghi Epic). Không đổi bước nào.",
     "#2909 (2026-12-09, AMS 24 ticket VADS): ams_use_case_keywords 1.43.0 — dòng VADS · SR-18.1 «gỡ (mã) (TCQG) (<15 số>) (ra) khỏi» không còn bắt buộc mã 15 số (tiêu đề phổ biến «Gỡ mã TCQG ra khỏi profile …», VADS-35260 vào SR-01.1). W1-01 1.110.0 chỉ để đọc bảng mới.",
     "#2724 (2026-12-09, bảng AMS verify): W1-01 1.109.5, ams_required_fields 1.24.0 — SR-01.1 customer_code nhận mã LC Vaccine LP… và LCV… (số chữ số không cố định, như SR-18.1 #2824) hoặc mã TCQG 15 số; full_name nhận tên đứng trước LP… / LCV….",
     "#2916 (2026-12-09, VADS-35281, chủ dự án chốt): ams_pl_chain 1.3.0 (trên ci 1.2.0), W1-02 1.64.1 — VADS · PL Vaccine ghi Chuỗi «Vaccine» thay «Digital Space» (giá trị cũ từ d53aa1e04, Q-W1-01/02), áp cho mọi ticket VADS PL Vaccine.",
@@ -4764,7 +4765,7 @@
           "project": "FADS",
           "use_case": "INC-12.1",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
@@ -4775,7 +4776,7 @@
           "project": "FADS",
           "use_case": "INC-12.3",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
@@ -4786,7 +4787,7 @@
           "project": "FADS",
           "use_case": "INC-12.2",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
@@ -4797,7 +4798,7 @@
           "project": "FADS",
           "use_case": "INC-12.4",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": true,
           "monitor_ams_required": false,
@@ -5069,7 +5070,7 @@
           "required_in_use_case": false
         }
       ],
-      "version": "1.51.0"
+      "version": "1.52.0"
     },
     {
       "columns": [

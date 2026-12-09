@@ -321,15 +321,6 @@ def test_putting_not_matched_before_ams_choose_turns_the_golden_red(tmp_path, mo
     assert code_ == 1
 
 
-def test_dropping_the_evidence_files_turns_the_golden_red(tmp_path, monkeypatch):
-    pack = copy.deepcopy(_pack())
-    d = next(x for x in _step(pack, "s06e_ticket_text")["params"]["derivations"]
-             if x["as"] == "evidence_files")
-    d["expr"] = "[]"
-    code_, _, _ = _run(tmp_path, monkeypatch, pack=pack)
-    assert code_ == 1
-
-
 # ── R-3.3 (1.0.1): a pending image may show only the 7 last characters of the code ────────────
 # Each case runs s02a → s02b (OCR double) → s02c (masking) → s02d (extractor double + Phase-C) →
 # s02e → s04c on the shared fake engine; the golden cases are c122_*short_code*.
@@ -449,8 +440,7 @@ def _note(rows: list[dict], why: list[str], unqueried: list[str], cid: str = "am
     row = {"check_id": cid, "rows": rows, "choose": why, "asks": [], "updated_text": "18/11/2026 10:10 (giờ theo PIM)",
            "total_codes": len(rows) + len(unqueried), "unqueried": unqueried, "waiver_quote": quote,
            "missing_text": "", "typed_note": "", "reporter_name": "nv.mau02",
-           "evidence_ref": "minio://agentos/x.png", "evidence_filename": "inc122-check-run_x.png",
-           "is124": 0, "ticket_branch": "INC-12.2", "paid_quote": ""}
+           "missing": [], "is124": 0, "ticket_branch": "INC-12.2", "paid_quote": ""}
     return _derive(step, row)
 
 
@@ -521,7 +511,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.4.1" and wf["status"] == "published"  # 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.5.0" and wf["status"] == "published"  # 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
