@@ -1,6 +1,6 @@
 {
   "pack_id": "library-log-center",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for reading a Log Center through aegis, for EVERY chain (spec ams-log-trace-multi-chain R-5 / R-6 / R-7, AD-4 / AD-7, T-2): ONE definition per tool ROLE — search (tier A rows), profile (counts per time cell), views (grouped reads), errors (message of a failed request) — not one per log source. The server and the tool come from the run's data (a log_index_registry row) as ONE ${…} each, bound only inside the allowed_targets list declared here (tools/mcp_targets, McpTargetNotAllowed at run time); adding a chain or a source = a registry row + an aegis server/tool + its pair in this list, no workflow step.",
@@ -8,6 +8,7 @@
     "Read only (L0), credential required (the ES key the admin binds per server), on_tool_error degrade on every role: a missing key, a server the tenant has not enabled, a timeout or a 5xx ends the call with tool_error and the run names the source it could not read (R-8) — and a usage that only degrades does not block publish on a missing key (tools/mcp_soft_read), so a tenant is never asked for another chain's key.",
     "Replaces library-ict-log (retired in stage 2b: its 8 per-source definitions had no other user, and its 4 error definitions named ict-log-read while aegis serves the error tools on ict-log-errors). Contract test: services/tests/test_ict_log_library_defs.py.",
     "1.1.0 (spec ams-inc-12-1-aegis T-4, AD-13, #2302): ONE one-tool definition @1.0.0 APPENDED, the four role definitions untouched — mcp_ict_log_read_search_pis_partner_call_logs (mcp_server ict-log-read, tool searchPisPartnerCallLogs: the provider calls of one PIS transaction code, hits[{id, ts (UTC), kind ∈ controller_request | partner_request | partner_response_type | partner_http | http, partner_client, path, method, status, response_type}], total — never a body, a provider URL or a header). Named after the tool, not the use case (P1.2); the PIS integration index is no log_index_registry row, so it joins no role definition's allowed_targets. Read L0, credential required (log-center-ict key), on_tool_error degrade («chưa đọc được log», the run goes on).",
+    "1.2.0 (spec ams-sr-23-ict-order-checks R-11, AD-17, #2912): ONE one-tool definition @1.0.0 APPENDED, the role definitions and the PIS one untouched — mcp_ict_log_read_search_rsa_order_logs (mcp_server ict-log-read, tool searchRsaOrderLogs, the same arguments as mcp_log_search minus server / tool, the same outputs hits / total / truncated). For a workflow that reads ONE fixed source (SR-23.2: who chose / changed a promotion on an order): the compile gate refuses a literal server / tool on a role definition (allowed_targets that can never match), so a fixed read takes a one-tool definition, as INC-12.1 does. Read L0, credential required (log-center-ict key), on_tool_error degrade.",
     "Deployment ho_shared fptshop + long_chau like every library pack."
   ],
   "deployment": {
@@ -750,6 +751,122 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-log-read.searchPisPartnerCallLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchRsaOrderLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng FPT Shop (4–40 ký tự chữ, số, '-', '_')",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa mỗi lần gọi (1–500)",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "description": "Tầng lấy: actions (dòng ghi + lỗi) | all",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+        "name": "Tra log HTTP của RSA ICT theo mã đơn (Log Center, aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) theo một mã đơn trong khoảng from–to (aegis ict-log-read, tool searchRsaOrderLogs; index cố định ở aegis): mỗi dòng chỉ có trường tầng ngoài — id, index, giờ (ts, UTC), method, path, status, mã NV (employee_code), trace / request id, loại dòng kind; không bao giờ body, header, tên hay số điện thoại; scope=actions chỉ lấy dòng ghi hoặc lỗi; tối đa size dòng (1–500), truncated = còn dòng chưa trả. Không có dòng nào ⇒ hits rỗng. Chỉ đọc; khoá đọc ES của chuỗi ICT (log-center-ict); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt vẫn tiếp tục và nêu «chưa tra được log» (on_tool_error degrade). Dùng khi workflow gọi ĐÚNG một nguồn (server + tool cố định); đọc nhiều nguồn theo dữ liệu thì dùng mcp_log_search.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng FPT Shop (4–40 ký tự chữ, số, '-', '_')"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": true,
+            "description": "Số dòng log tối đa mỗi lần gọi (1–500)"
+          },
+          {
+            "name": "scope",
+            "type": "string",
+            "required": true,
+            "description": "Tầng lấy: actions (dòng ghi + lỗi) | all"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_rsa_order_logs",
+            "kind": "fetch",
+            "description": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) theo một mã đơn trong khoảng from–to (aegis ict-log-read, tool searchRsaOrderLogs; index cố định ở aegis): mỗi dòng chỉ có trường tầng ngoài — id, index, giờ (ts, UTC), method, path, status, mã NV (employee_code), trace / request id, loại dòng kind; không bao giờ body, header, tên hay số điện thoại; scope=actions chỉ lấy dòng ghi hoặc lỗi; tối đa size dòng (1–500), truncated = còn dòng chưa trả. Không có dòng nào ⇒ hits rỗng. Chỉ đọc; khoá đọc ES của chuỗi ICT (log-center-ict); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt vẫn tiếp tục và nêu «chưa tra được log» (on_tool_error degrade). Dùng khi workflow gọi ĐÚNG một nguồn (server + tool cố định); đọc nhiều nguồn theo dữ liệu thì dùng mcp_log_search.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchRsaOrderLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}",
+                "scope": "${scope}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchRsaOrderLogs"
         }
       }
     }

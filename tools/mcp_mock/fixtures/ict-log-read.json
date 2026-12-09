@@ -20,7 +20,8 @@
     "ams-log-trace-multi-chain T-4 (AD-3, AD-12, AD-14, AD-9): search*Logs takes the optional scope enum [actions, all] (default all; the mock ignores it — every phrase answers the same rows), output may carry partial (absent normally, AD-15). NEW profile*Logs (size 0, cells {ts,count,writes,failed,reads} + total; the mock answers 5-minute cells whatever interval is asked) and summarize*Views (groups {path,employee_code,count,first_ts,last_ts,max_status}, after cursor absent on the last page, missing_path_count). For every existing phrase the profile/views answers are DERIVED from the same search rows (profile total = search total, extra rows counted as reads in the last cell). search*ErrorLogs moved to ict-log-errors (aegis: its own server). SYNTHETIC.",
     "HEAVY-0001 (RsaOrder only): profile = 24 cells of 5 min from 2026-11-10T01:00Z, total 5000, one dense cell 01:30Z = 1350; search = the 32 write/failed rows (2 × HTTP 500 finish-order); summarize views page 1 = 3 groups (one count 1000) + after 'HEAVY-0001:page-2'; page 2 = override 'HEAVY-0001|HEAVY-0001:page-2' (fixture_by_argument [phrase, after]: the call that passes the cursor back gets page 2; mode heavy_page_2 kept). HEAVY-TIMEOUT-0001: profile 2 cells / 590 rows; search (fixture_by_argument [phrase, from, to], times read in UTC) answers a 504 timeout tool error ONLY for the wide range 2026-11-10T05:00Z..05:10Z, and normally for its two halves (05:00..05:05 = 3 write rows, 05:05..05:10 = 4 write rows, one HTTP 500 finish-order) and for any other range (all 7 rows) — so a bisect can succeed. Mode __timeout__ on every search*Logs forces the 504 for all calls. Employee codes NV-TEST-01xx are placeholders.",
     "ams-log-trace-multi-chain stage 2b: search*Logs honour scope (AD-14 tier A) AS DATA: fixture_by_argument [phrase, scope, from, to]; '<phrase>|actions' = only the rows with a method outside GET/HEAD/OPTIONS or HTTP >= 400 (total = those rows), '<phrase>' = every row (scope all / absent). HEAVY-TIMEOUT-0001 keys carry the scope: '<phrase>|actions|<from>|<to>'. Reads are what summarize*Views groups. 00000TEST00000009: the REDIS GET record is in no group and no profile cell (aegis drops non-HTTP records in the query, AD-14 C); its REDIS SET rows stay in tier A so the pack's second net (log_record_kinds) is still exercised. HEAVY-TIMEOUT-0001 profile = 140 + 150 rows (reads 137 + 146; views = 2 groups of 200 + 83 so the accounting closes) (one slice 05:00..05:10 of <= 300 rows, which times out, then its halves are read).",
-    "ams-inc-12-1-aegis (AD-13, #2302, ADD-only): searchPisPartnerCallLogs — REST agentos-mcps ict-log-center POST /v1/ict/pis-integration/partner-calls/search behind aegis; the provider calls of one PIS transaction code, hits[{id, ts UTC, kind ∈ controller_request | partner_request | partner_response_type | partner_http | http, partner_client?, path?, method?, status?, response_type?}], size 1–20, never a body / provider URL / header. Keyed on phrase: PIS-MOCK-1210001 / -1210007 / -1210008 / -1210009 / -1230001 / -1230004 = CI shape, the provider answered (controller_request, partner_request, partner_response_type, http 200); PIS-MOCK-1210002 = CI shape, partner_request without partner_response_type (gọi NCC lỗi); -1210003 / -1210008B / -1230002 / -1230003 = PROD shape (partner_http 200 + http 200 only); -1210004 = PROD shape, partner_http 500; -1210013 = PROD shape, partner_http 200 + http 500 (the PIS integration API failed); -1210005 and any other code = no hit. Mode __timeout__ = the tool error (degrade)."
+    "ams-inc-12-1-aegis (AD-13, #2302, ADD-only): searchPisPartnerCallLogs — REST agentos-mcps ict-log-center POST /v1/ict/pis-integration/partner-calls/search behind aegis; the provider calls of one PIS transaction code, hits[{id, ts UTC, kind ∈ controller_request | partner_request | partner_response_type | partner_http | http, partner_client?, path?, method?, status?, response_type?}], size 1–20, never a body / provider URL / header. Keyed on phrase: PIS-MOCK-1210001 / -1210007 / -1210008 / -1210009 / -1230001 / -1230004 = CI shape, the provider answered (controller_request, partner_request, partner_response_type, http 200); PIS-MOCK-1210002 = CI shape, partner_request without partner_response_type (gọi NCC lỗi); -1210003 / -1210008B / -1230002 / -1230003 = PROD shape (partner_http 200 + http 200 only); -1210004 = PROD shape, partner_http 500; -1210013 = PROD shape, partner_http 200 + http 500 (the PIS integration API failed); -1210005 and any other code = no hit. Mode __timeout__ = the tool error (degrade).",
+    "#2912 (SR-23.2 R-11, golden wf_ams_sr_23_2 l*_): ICT-MOCK-0201|actions with the window of SR-23.2 (order created 2026-11-04T03:00Z ⇒ from 09:55+07:00 = key 02:55Z; the mock keys a date-time in UTC) — to = end of as_of: 2026-11-05 ⇒ promotion choices of two employees + an internal line without employee + a line without employee + another action; 2026-11-06 ⇒ only another action; 2026-11-07 ⇒ one choice and truncated. SYNTHETIC."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -4087,6 +4088,110 @@
           ],
           "total": 4,
           "truncated": false
+        },
+        "ICT-MOCK-0201|actions|2026-11-04T02:55:00Z|2026-11-05T16:59:59Z": {
+          "hits": [
+            {
+              "id": "mock-log-2301",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:02:00.000Z",
+              "kind": "NestLogger",
+              "method": "POST",
+              "path": "/api/v1/cart/selected-promotion",
+              "status": 200,
+              "trace_id": "trace-mock-2301",
+              "employee_code": "NV-MOCK-012"
+            },
+            {
+              "id": "mock-log-2302",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:05:10.100Z",
+              "kind": "NestLogger",
+              "method": "POST",
+              "path": "/api/v1/cart/selected-promotion?sessionId=s-mock",
+              "status": 200,
+              "trace_id": "trace-mock-2302",
+              "employee_code": "NV-MOCK-011"
+            },
+            {
+              "id": "mock-log-2303",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:05:10.180Z",
+              "kind": "CoreService",
+              "method": "POST",
+              "path": "http://ict-be-rca-service.service-application.svc.cluster.local/api/v2/cart/selected-promotion",
+              "status": 200,
+              "trace_id": "trace-mock-2303"
+            },
+            {
+              "id": "mock-log-2304",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:05:10.900Z",
+              "kind": "NestLogger",
+              "method": "POST",
+              "path": "/api/v1/cart/selected-promotion",
+              "status": 200,
+              "trace_id": "trace-mock-2304",
+              "employee_code": "NV-MOCK-011"
+            },
+            {
+              "id": "mock-log-2305",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:07:00.000Z",
+              "kind": "NestLogger",
+              "method": "POST",
+              "path": "/api/v1/cart/selected-promotion",
+              "status": 200,
+              "trace_id": "trace-mock-2305"
+            },
+            {
+              "id": "mock-log-2306",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:08:00.000Z",
+              "kind": "NestLogger",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/ICT-MOCK-0201",
+              "status": 200,
+              "trace_id": "trace-mock-2306",
+              "employee_code": "NV-MOCK-011"
+            }
+          ],
+          "total": 6,
+          "truncated": false
+        },
+        "ICT-MOCK-0201|actions|2026-11-04T02:55:00Z|2026-11-06T16:59:59Z": {
+          "hits": [
+            {
+              "id": "mock-log-2306",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:08:00.000Z",
+              "kind": "NestLogger",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/ICT-MOCK-0201",
+              "status": 200,
+              "trace_id": "trace-mock-2306",
+              "employee_code": "NV-MOCK-011"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "ICT-MOCK-0201|actions|2026-11-04T02:55:00Z|2026-11-07T16:59:59Z": {
+          "hits": [
+            {
+              "id": "mock-log-2301",
+              "index": "logs-test-ict-rsa-v2-2026.11.04",
+              "ts": "2026-11-04T03:02:00.000Z",
+              "kind": "NestLogger",
+              "method": "POST",
+              "path": "/api/v1/cart/selected-promotion",
+              "status": 200,
+              "trace_id": "trace-mock-2301",
+              "employee_code": "NV-MOCK-012"
+            }
+          ],
+          "total": 900,
+          "truncated": true
         }
       },
       "annotations": {
