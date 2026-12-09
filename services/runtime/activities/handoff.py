@@ -365,7 +365,15 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
             existing = live_handoff(store, tenant_id=tenant_id, target_id=target_id,
                                     item_key=item_key, inputs=inputs,
                                     item_version=item_version)
-        fresh_reason = ""
+        fresh_reason, taken_over = "", None
+        if existing is not None and not single_card and existing["spawn_key"] != own_key:
+            from .handoff_takeover import TAKEOVER, takeover   # TADS-68504: person ⇒ new card
+            superseded_runs = takeover(store, found=existing, tenant_id=tenant_id,
+                                       parent_run_id=parent_run_id, step_id=step_id,
+                                       target_id=target_id, item_key=item_key, actor=subject)
+            if superseded_runs:
+                taken_over = {"run_id": existing["run_id"]}
+                existing, fresh_reason = None, TAKEOVER
         if existing is not None and rerun_on_upgrade:   # #2379: opt-in, per step
             from .handoff_version import TARGET_UPGRADED, target_upgraded
             if target_upgraded(store, existing, target_id):
@@ -406,7 +414,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                     "child_status": existing["status"]}
         # #2190: the hand this one replaces (the item changed after its chain ended), if
         # any; #2259: the run whose card ``single_card`` cancelled.
-        superseded = ({"run_id": superseded_runs[0]} if superseded_runs else
+        superseded = taken_over or ({"run_id": superseded_runs[0]} if superseded_runs else
                       latest_hand(store, tenant_id=tenant_id, target_id=target_id,
                                   item_key=item_key) if item_key and item_version else None)
         spawned = mint_spawned_run(
