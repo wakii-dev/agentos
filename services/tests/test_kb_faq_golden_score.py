@@ -15,9 +15,12 @@ Pinned here, on a synthetic golden (no HR text, no model, no network):
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -173,6 +176,42 @@ def test_unmeasured_max_tokens_is_not_checkable_and_fails(golden):
     _write_run(golden, GOOD, hits=None)
     assert _score(golden) == 1
     assert _gates(golden)["max_tokens_hits"] == "NOT_CHECKABLE"
+
+
+def test_only_new_document_preserves_previous_run_truncations(golden, monkeypatch):
+    from services.runtime.ai.eval import kb_faq_golden_run as run
+
+    _write_run(golden, GOOD, hits=3)
+    data = golden["data"]
+    gd.write_json(data / gd.rel_meta(), {})
+    out = golden["run"]
+    results = out / "results.jsonl"
+    first, _ = results.read_text(encoding="utf-8").splitlines()
+    results.write_text(first + "\n", encoding="utf-8")
+    monkeypatch.setattr(run, "ensure_isolation", AsyncMock(return_value={}))
+    monkeypatch.setattr(run, "scrape", AsyncMock(side_effect=[100, 102, None, None]))
+    document = AsyncMock(return_value={"key": "doc-009", "job_status": "ready", "elapsed_s": 0})
+    monkeypatch.setattr(run, "run_document", document)
+    args = SimpleNamespace(
+        manifest=golden["manifest"], data_dir=data, out=out, only=["doc-009"], limit=None,
+        base_url="http://localhost", user="test", http_timeout=1, worker_metrics_url=None,
+        doc_timeout_s=1, poll_s=0, settle_s=0, zero_wait_s=0, keep=False,
+    )
+    assert asyncio.run(run.execute(args, "test"))["max_tokens_hits"] == 5
+    assert asyncio.run(run.execute(args, "test"))["max_tokens_hits"] == 5
+    assert document.await_count == 1
+
+
+@pytest.mark.parametrize("settle", ["timeout", "truncated"])
+def test_incomplete_derive_blocks_the_release_gate(golden, settle):
+    from services.runtime.ai.eval.kb_release_check_faq import grade
+
+    _write_run(golden, GOOD, negative={"settle": settle})
+    assert _score(golden) == 1
+    scores = gd.read_json(golden["run"] / "scores.json")
+    assert scores["overall"]["settle"] == {settle: 1}
+    assert any(row["metric"] == "incomplete_derives" and row["status"] == "NOT_CHECKABLE"
+               for row in grade(scores, {}))
 
 
 def test_max_tokens_hit_fails(golden):

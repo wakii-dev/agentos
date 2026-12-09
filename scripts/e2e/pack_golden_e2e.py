@@ -177,8 +177,17 @@ def _mock_missing(plan: Plan) -> list[str]:
 def _requesters_without_sso(plan: Plan) -> list[str]:
     from services.runtime.tools.mcp_requester_identity import token_signed_in_via_sso
 
-    return [f"{role}={L.user(plan.roles[role])}" for role in plan.requester_roles
-            if not token_signed_in_via_sso(T.mint_token(plan.roles[role]))]
+    without_sso = []
+    for role in plan.requester_roles:
+        persona = plan.roles[role]
+        try:
+            token = T.mint_token(persona)
+        except SystemExit as exc:
+            # The shared CLI helper exits on login errors. Here only this row failed.
+            raise RuntimeError(f"SSO check for {role}: {exc}") from exc
+        if not token_signed_in_via_sso(token):
+            without_sso.append(f"{role}={L.user(persona)}")
+    return without_sso
 
 
 def skip_reason(plan: Plan) -> str:
