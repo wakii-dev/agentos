@@ -321,6 +321,10 @@
         {
           "kind": "exact",
           "value": ".dc.toml"
+        },
+        {
+          "kind": "exact",
+          "value": ".gitattributes"
         }
       ],
       "required_jobs": [

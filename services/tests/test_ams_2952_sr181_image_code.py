@@ -36,7 +36,7 @@ def _gate(*texts: str, lcv=(LCV.lower(),), tcqg=(T1,), go=1, over=0) -> dict:
     ((f"Khách {OTHER_LCV}", f"Khách {OTHER_T}"), "mismatch"),
     ((f"Mã LCV: {LCV[:10]}",), "ok"),  # RSA shows the LC Vaccine code abbreviated: a prefix of the ticket's code is the same customer
     ((f"Mã LCV: {LCV[:2]}{LCV[-9:]}",), "ok"),  # ... and so is a tail kept after the prefix
-    ((f"Mã LCV: LP5800111222",), "mismatch"),
+    (("Mã LCV: LP5800111222",), "mismatch"),
     (("Mã LC Vaccine: LP0002",), "ok"),  # RSA shortens LP…0002 to LP + the last digits
     (("Mã LC Vaccine: LP0057",), "mismatch"),
     (("Mã LC Vaccine: LP0000",), "mismatch"),  # inside the ticket's code but not its tail: not the same customer

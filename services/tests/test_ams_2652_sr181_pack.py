@@ -641,7 +641,8 @@ def test_every_lcv_is_paired_with_the_tcqg_it_holds_now_and_looked_up_once(name)
 def test_a_mismatch_on_any_pair_is_a_mismatch_and_a_missing_profile_is_no_customer():
     pairs = [[_A.lower(), _T[0]], [_B.lower(), _T[1]], [_C.lower(), ""]]
     rsa = [{"lcvId": _A, "nationalVaccineCode": _T[0]}, {"lcvId": _B, "nationalVaccineCode": _T[1]}, {"lcvId": _C, "nationalVaccineCode": _T[5]}]
-    run = lambda items: _derive("s01b_customer_facts", {"count": 3, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": items, "pairs": pairs})
+    def run(items):
+        return _derive("s01b_customer_facts", {"count": 3, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": items, "pairs": pairs})
     ok = run(rsa)
     assert ok["verdict"] == "matched" and len(ok["evidence_job"][0]["rows"]) == 3  # #2930: one row per LCV ↔ TCQG pair
     assert run([rsa[0], {"lcvId": _B, "nationalVaccineCode": _T[3]}, rsa[2]])["verdict"] == "mismatch"

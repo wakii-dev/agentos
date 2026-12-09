@@ -3,7 +3,7 @@
  * MỘT bước mỗi lúc, và thanh dưới cố định (spec `ui-ux-polish-wave-2` R-A1..R-A4).
  *
  * Bố cục: cột flex-col có chiều cao xác định (trang cho từ `lg`); thanh bước và thanh dưới `shrink-0`,
- * tabpanel là vùng cuộn DUY NHẤT (`min-h-0 flex-1 overflow-y-auto`). Không được thêm chủ cuộn thứ hai
+ * tabpanel là vùng cuộn DUY NHẤT (`min-h-0 scrollbar-ui lg:flex-1 lg:overflow-y-auto`). Không được thêm chủ cuộn thứ hai
  * bên trong nó: một khung cuộn lồng trong flex đang cuộn co về `clientHeight = 0`, mọi thứ bên trong —
  * kể cả nút "Chạy thử" — nằm ngoài hộp cắt, trông thấy mà không bấm được (`e2e/teach.spec.ts`,
  * "chạy thử ⇒ có phán quyết"). Dưới `lg` không đặt chiều cao nên cột hiện đủ, trang cuộn như thường.

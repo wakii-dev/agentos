@@ -499,8 +499,8 @@ def test_lc_employee_title_is_an_aegis_server_like_ict():
         assert srv["base_url"] == (f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000"
                                    f"/mcp/{key}")
         assert srv["allow_tools"] == ["getEmployeeTitle"]
-    shape = lambda s: {k: v for k, v in s.items() if k not in ("server_key", "display_name",
-                                                               "base_url")}
+    def shape(s):
+        return {k: v for k, v in s.items() if k not in ("server_key", "display_name", "base_url")}
     assert shape(servers["lc-employee-title"]) == shape(servers["ict-employee-title"])
 
 def test_every_review_code_and_outcome_is_labelled():
