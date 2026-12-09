@@ -148,7 +148,8 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
     # jira-requester-read reads with the runner's PAT
     assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
             if s["token_strategy"] != "skill_owner_secret"} == {
-        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
+        "jira-files": "runner_pat",  # #2952 SR-18.1 2.8.0: the reporter's images
+            "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
         "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user",  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
         "vac-person-search": "user",  # #2724 SR-01.1 2.2.0: same, search by LP / TCQG code
         "vac-injection-history-read": "user"}  # #2731 SR-14.1: same, open appointments + doses
