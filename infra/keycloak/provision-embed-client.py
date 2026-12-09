@@ -25,7 +25,8 @@ NON-DESTRUCTIVELY (GET / POST / PUT only, same transport + reporter as
    aegis gateway reads the company token of a session through the broker of that IdP.
    There is no separate embed IdP any more (#2772): it existed because FRT Identity's userinfo
    had no ``tenantid``, so the portal IdPs' ``chain-*`` group mappers (syncMode FORCE) removed
-   the tenant group on every exchange. Userinfo returns ``tenantid`` since 2026-12-07 and the
+   the tenant group on every exchange. Userinfo returns it since 2026-12-07 (renamed ``tenantId`` on 2026-12-09; the mappers match
+   the name exactly, case included, so their key must follow the userinfo spelling) and the
    mappers keep the group (measured on CI). ``frt-identity-embed`` is left alone by this
    script: delete it by hand once no tenant points at it;
 3. one client policy ``<client>-token-exchange`` (realm-management authz) naming the client;
