@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.3.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -301,14 +301,14 @@ def test_the_verdict_for_every_case(kwargs, verdict):
     assert (len(got["evidence_job"]) == 1) == (verdict in ("matched", "already_inactive"))  # an image only when a record was read
 def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
     job = _s01b(active=False, tcqg="790000000000011", ticket_name=NAME)["evidence_job"][0]
-    assert job["rows"] == [{"kind": "Mã LP", "code": LP, "name": NAME, "tcqg": "790000000000011", "state": "Đã inactive", "result": "Có trên hệ thống RSA Vaccine"}]
+    assert job["rows"] == [{"code": LP, "name": NAME, "tcqg": "790000000000011", "state": "Đã inactive", "result": "Có trên hệ thống RSA Vaccine"}]
     no_tcqg_no_name = _s01b(active=True, tcqg=None, ticket_name="")["evidence_job"][0]["rows"][0]
     assert no_tcqg_no_name["tcqg"] == "—" and no_tcqg_no_name["name"] == "—"
     ev = _steps()["s02c_evidence"]
     assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
     assert ev["inputs"]["title"] == "Kết quả kiểm tra thông tin KH theo ticket ${job.key}"
     assert "không phải ảnh chụp màn hình" not in ev["inputs"]["source_note"].lower()
-    assert ev["params"]["columns"] == ["Mã", "Mã LP", "Tên KH", "Mã TCQG", "Trạng thái", "Kết quả"]
+    assert ev["params"]["columns"] == ["Mã LCV", "Tên KH", "Mã TCQG", "Trạng thái", "Kết quả"]
     assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']"
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():

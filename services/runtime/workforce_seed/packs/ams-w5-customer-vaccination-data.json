@@ -1741,7 +1741,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -2948,7 +2948,7 @@
                 },
                 {
                   "as": "evidence_rows",
-                  "expr": "[{'kind': 'Mã LP', 'code': col['cc'], 'name': col['customer_name'], 'tcqg': col['sys_tcqg'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống RSA Vaccine'}]"
+                  "expr": "[{'code': col['cc'], 'name': col['customer_name'], 'tcqg': col['sys_tcqg'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống RSA Vaccine'}]"
                 },
                 {
                   "as": "evidence_job",
@@ -3114,11 +3114,7 @@
             "params": {
               "column_map": [
                 {
-                  "as": "Mã",
-                  "from": "kind"
-                },
-                {
-                  "as": "Mã LP",
+                  "as": "Mã LCV",
                   "from": "code"
                 },
                 {
@@ -3139,8 +3135,7 @@
                 }
               ],
               "columns": [
-                "Mã",
-                "Mã LP",
+                "Mã LCV",
                 "Tên KH",
                 "Mã TCQG",
                 "Trạng thái",
