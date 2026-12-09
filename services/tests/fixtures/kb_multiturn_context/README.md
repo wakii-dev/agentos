@@ -19,7 +19,7 @@ prompts (R-16), so the chains measure behaviour, not the implementation.
 | `switch_subject` | 6 | keep topic + conditions, change ONLY the subject/audience (incl. the #2817 shape `mt_switch_subject_01`) |
 | `switch_unit` | 5 | keep the topic, change ONLY the unit |
 | `followup_dossier` | 6 | dossier / deadline of the topic just answered |
-| `calc_prior` | 6 | compute from a figure of the previous answer (`expect.derivation` shows the sum) |
+| `calc_prior` | 6 | compute from a figure of the previous answer (`expect.derivation` shows the sum). While showing computed totals is switched off (`AGENTOS_KB_CALC_DISPLAY`, default OFF, #2871) a turn that carries `derivation` is scored on the intended behaviour instead (`eval/kb_golden_computed.py`): the reply must say the "chưa tính được" gap line and must NOT state the computed total; set the same variable when scoring a run made with the display on, and the total is required again |
 | `unrelated_new` | 6 | a new, unrelated question — nothing of the old topic may carry over |
 | `ambiguous` | 5 | genuinely ambiguous turn — the bot must ask back |
 

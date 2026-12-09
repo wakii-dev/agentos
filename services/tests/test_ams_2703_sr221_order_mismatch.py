@@ -175,3 +175,71 @@ def test_tads_68404_order_not_found_sends_reply_only_tagging_reporter():
     assert no_reporter["handoff_reply_text"] == (
         "Dear anh/chị check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
     )
+
+
+def test_tads_68479_matched_header_ignores_stale_comment_code_and_4b_latest_comment_wins():
+    """TADS-68479: once Summary & Description agree on one 23-digit order code, an earlier human comment
+    with a different 23-digit code must NOT trap W1-01 or SR-22.1 in missing order_code.
+    Option 4b: when neither Summary nor Description has an order code, the latest human comment with
+    a single 23-digit code wins (bot comments excluded; two codes in one comment stays ambiguous)."""
+    from services.tests._ams_required_check import required_check
+    from services.tests.test_ams_2333_required_data import _derive as _w1_derive, _rows, _steps as _w1_steps
+
+    steps = _w1_steps()
+    c_6524 = "80006523641796138406524"
+    c_6525 = "80006523641796138406525"
+    c_6526 = "80006523641796138406526"
+
+    def w1_vals(summary: str, description: str, comments: list[dict], ledger: list[dict] | None = None) -> dict:
+        req_row = required_check([{
+            "use_case": "SR-22.1", "required": _rows(), "summary": summary, "description": description,
+            "attachments": [], "comments": comments, "provided": {}, "agent_comment_times": ledger or [],
+        }])[0]
+        return _w1_derive(steps["s03r_required_values"], {
+            "s03r_required": {"rows_derived": [req_row]},
+            "s01a_jira_get_issue": {"summary": summary, "description": description, "comments": comments},
+            "s07a_project_key": {"rows_derived": [{"use_case": "SR-22.1"}]},
+        })
+
+    # 1) Exact TADS-68479 scenario: Summary & Description fixed to 6525, stale human comment has 6524
+    stale_comments = [{"created": "2026-12-08T09:57:22.451Z", "body": c_6524}]
+    v1 = w1_vals(
+        f"[AI TEST] SR-22.1 Check log thao tác của user trên đơn Long Châu {c_6525}",
+        f"Mã đơn {c_6525}.\nNhờ anh/ chị kiểm tra log user nào đã thu tiền và hoàn tất đơn giúp em nha",
+        stale_comments,
+    )
+    assert v1["order_mismatch"] == 0 and v1["values"]["order_code"] == c_6525 and v1["present"][0] == 1
+
+    # SR-22.1 s00b_ticket_facts also picks 6525 even when order_code input is empty and stale comment has 6524
+    sr1 = _derive(WF, "s00b_ticket_facts", [{
+        "summary": f"Check log đơn {c_6525}", "description": f"Mã đơn {c_6525}.\nUser: 66096\nNhờ kiểm tra đơn",
+        "comments": stale_comments, "order_code": "", "goal": "", "required": _table("ams_required_fields")["rows"],
+        "ticket_error": "", "monitor_email": "m@mock.example",
+    }])[0]
+    assert sr1["order_mismatch"] == 0 and sr1["code"] == c_6525 and sr1["code_valid"] == 1
+
+    # 2) Rule 3: only Description has 1 code (Title has none), stale comment has 6524 -> picks Description's 6525
+    v2 = w1_vals("Check log thao tác user", f"Mã đơn {c_6525}.", stale_comments)
+    assert v2["order_mismatch"] == 0 and v2["values"]["order_code"] == c_6525
+
+    # 3) Rule 4b: neither Title nor Description has order code; Comment 1=6524, Comment 2=6525 -> picks latest 6525
+    two_comments = [
+        {"created": "2026-12-08T09:57:22.451Z", "body": c_6524},
+        {"created": "2026-12-08T10:10:07.484Z", "body": c_6525},
+        {"created": "2026-12-08T10:11:00.000Z", "body": f"Bot reply {c_6526}"},
+    ]
+    bot_ledger = [{"created": "2026-12-08T10:11:00.000000Z", "unresolved": 0}]
+    v3 = w1_vals("Check log thao tác user", "Nhờ kiểm tra đơn giúp em", two_comments, bot_ledger)
+    assert v3["values"]["order_code"] == c_6525 and v3["present"][0] == 1
+
+    sr3 = _derive(WF, "s00b_ticket_facts", [{
+        "summary": "Check log thao tác user", "description": "Nhờ kiểm tra đơn giúp em",
+        "comments": two_comments, "excluded_indexes": "2", "order_code": "", "goal": "",
+        "required": _table("ams_required_fields")["rows"], "ticket_error": "", "monitor_email": "m@mock.example",
+    }])[0]
+    assert sr3["code"] == c_6525 and sr3["code_valid"] == 1
+
+    # 4) Ambiguous single comment (two distinct 23-digit codes in the latest comment) -> stays empty
+    v4 = w1_vals("Check log thao tác user", "Nhờ kiểm tra đơn", [{"created": "2026-12-08T10:12:00.000Z",
+                                                                 "body": f"Đơn {c_6524} hay {c_6525}"}])
+    assert v4["values"]["order_code"] == "" and v4["present"][0] == 0

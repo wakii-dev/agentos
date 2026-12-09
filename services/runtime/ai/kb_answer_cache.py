@@ -320,6 +320,15 @@ def cache_write(
         # T-11: ``emit_done`` holds this turn (no source) — never cache it either.
         logger.warning("kb_answer_cache: answered outcome has no valid citation — not cached")
         return
+    from . import kb_answer_calc as calc_mod   # lazy: only this write needs it
+
+    if calc_mod.proven_calcs(turn):
+        # #2871: a ``kb_calc`` total was shown in this body. A replay runs neither
+        # the judge nor the display switch, so such a body is never stored —
+        # switching the display off (or tightening the judge) then needs no cache
+        # rotation to take effect.
+        logger.info("kb_answer_cache: body carries a computed kb_calc total — not cached")
+        return
     if not outcome.body.strip():
         logger.error("kb_answer_cache: answered outcome carries no frame-less body "
                      "— not cached (ComposeOutcome.body plumbing missing?)")

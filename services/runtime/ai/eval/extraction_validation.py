@@ -21,6 +21,10 @@ from .grounding import cross_check_span, ground_value_in_source, normalize_code,
 #: model's self-reported confidence is never read (rules §0: reliability from the harness).
 VERIFIED_CONFIDENCE = 1.0
 ROUTE_HUMAN, ROUTE_AUTO = "human", "auto"
+#: ``evidence[name]["source"]`` of an EMPTY code filled by :func:`promoted_code` (R-5b): a
+#: tile read of the image, or a candidate found in the OCR text. A model read has no source.
+BAND_READ = "band_read"
+OCR_TEXT = "ocr_text"
 #: Reason of a code read on an image that no second source confirms (ocr-core-quality R-5).
 CODE_CROSSCHECK = "code_crosscheck"
 #: Reason of a value whose shape breaks its field's ``pattern`` (ocr-core-quality R-11).
@@ -140,14 +144,15 @@ def validate_extraction_result(
         name = field["name"]
         value = data[name]
         source_span = raw_evidence[name]["source_span"]
+        recovered_from = None  # how an EMPTY code was filled (R-5b), kept as provenance
         if value is None and image_input:
             band_reads = (code_reads or {}).get(name, ())
             value = promoted_code(field, band_reads, code_candidates, cross_text)
             if value is not None:  # verified below by the one code verdict (a read == (c))
                 by_band = normalize_code(value) in {normalize_code(r) for r in band_reads
                                                     if isinstance(r, str)}
-                EXTRACTION_SPAN_RECOVERED.labels(
-                    "code_band_read" if by_band else "code_ocr_text").inc()
+                recovered_from = BAND_READ if by_band else OCR_TEXT
+                EXTRACTION_SPAN_RECOVERED.labels(f"code_{recovered_from}").inc()
         if value is None:
             output_data[name] = None
             output_evidence[name] = {"status": "empty", "source_span": None}
@@ -187,6 +192,8 @@ def validate_extraction_result(
                 "status": "verified",
                 "source_span": source_span,
             }
+            if recovered_from is not None:
+                output_evidence[name]["source"] = recovered_from
             continue
 
         output_data[name] = None
@@ -225,5 +232,6 @@ def validate_extraction_result(
     return out
 
 
-__all__ = ["CODE_CROSSCHECK", "ROUTE_AUTO", "ROUTE_HUMAN", "SHAPE", "VERIFIED_CONFIDENCE",
-           "code_verdict", "promoted_code", "review_fields", "validate_extraction_result"]
+__all__ = ["BAND_READ", "CODE_CROSSCHECK", "OCR_TEXT", "ROUTE_AUTO", "ROUTE_HUMAN", "SHAPE",
+           "VERIFIED_CONFIDENCE", "code_verdict", "promoted_code", "review_fields",
+           "validate_extraction_result"]

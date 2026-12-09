@@ -333,7 +333,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        # hr-12-fptshop-tenant R-5: FPT Shop twins (aegis MR !436)
                        "ict-inside-hr", "ict-hr-maternity", "ict-hr-long-leave",
                        "ict-hr-profile",  # hr-07-fptshop R-2: FPT Shop twin of lc-hr-profile (aegis MR !441)
-                       # ams-sr-data-export T-1: job title by employee code (aegis!460; LC twin aegis#483)
+                       # ams-sr-data-export T-1: job title by employee code (aegis!460; LC twin aegis!466)
                        "ict-employee-title", "lc-employee-title",
                        "ict-order-read", "ict-product-read", "ict-product-search",
                        "ict-pim-portal-read",  # ams-inc-02-2-aegis AD-15: PIM portal SKU / UPC / template
@@ -354,6 +354,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
                        "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone", "iam-catalog", "iam-user-access",
+                       "vac-person-search",  # ams-sr-01-1 Draft 4 (aegis MR !512): tìm theo mã LP / mã TCQG
                        "vac-injection-history-read",  # ams-sr-14-1 R-2: lịch hẹn + lịch sử tiêm (aegis !463)
                        "lc-loyalty-exchange-read",
                        "dsms-master-data",

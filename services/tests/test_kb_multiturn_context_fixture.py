@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 import yaml
 
+from services.runtime.ai import kb_persona
 from services.runtime.ai.eval import kb_golden_chain as chain
 from services.runtime.ai.eval import kb_golden_report as report_mod
 from services.runtime.ai.eval import kb_golden_score as scorer
@@ -147,9 +148,13 @@ def test_fixture_is_pii_clean(path):
 
 
 def _done(expect: dict[str, Any]) -> dict[str, Any]:
-    """A reply that satisfies ``expect`` exactly."""
+    """A reply that satisfies ``expect`` exactly. #2871: showing a computed total is
+    switched off (owner 2026-12-09), so the right reply to a turn that carries a
+    ``derivation`` is the rule + the "chưa tính được" gap line, not the total."""
     if expect["outcome"] == chain.ANSWER:
-        reply = "Dạ, theo quy định: " + "; ".join(expect["key_facts"] or ["có"]) + "."
+        facts = ["có", kb_persona.partial_gap_line(kb_persona.CALC_GAP_ABOUT)] \
+            if expect.get("derivation") else expect["key_facts"] or ["có"]
+        reply = "Dạ, theo quy định: " + "; ".join(facts) + "."
         cites = [{"title": expect["cited_docs"][0], "snippet": reply}]
         return {"verdict": "answered", "reply": reply, "citations": cites}
     if expect["outcome"] == chain.ASK_BACK:

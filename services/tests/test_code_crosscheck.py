@@ -73,6 +73,7 @@ def test_a_candidate_of_the_pack_is_the_second_source():
     out = _image(CODE, candidates=[CODE_SPACED])
     assert out["data"] == {"order_code": CODE}
     assert out["evidence"]["order_code"]["status"] == "verified"
+    assert "source" not in out["evidence"]["order_code"]  # a model read carries no source
 
 
 def test_the_ocr_text_alone_no_longer_verifies_a_code_read_on_an_image():
@@ -408,7 +409,8 @@ def test_an_empty_code_takes_the_band_read_equal_to_a_candidate_of_its_shape():
                  field=SHAPED)
     ev = out["evidence"]["order_code"]
     assert out["data"] == {"order_code": CODE_SPACED}
-    assert ev["status"] == "verified" and ev["source_span"] == {"quote": CODE_SPACED}
+    assert ev == {"status": "verified", "source_span": {"quote": CODE_SPACED},
+                  "source": "band_read"}  # provenance: not the model's whole-image read
 
 
 @pytest.mark.parametrize("field", [
@@ -449,7 +451,8 @@ def test_an_empty_code_takes_the_one_candidate_of_its_shape_found_in_the_ocr_tex
     out = _image(None, reads={}, candidates=[CODE], field=SHAPED)
     ev = out["evidence"]["order_code"]
     assert out["data"] == {"order_code": CODE}
-    assert ev["status"] == "verified" and ev["source_span"] == {"quote": CODE_SPACED}
+    assert ev == {"status": "verified", "source_span": {"quote": CODE_SPACED},
+                  "source": "ocr_text"}  # the W2 pack shows it as code_source ocr_extract
     assert (count("code_ocr_text"), count("code_band_read")) == (before[0] + 1, before[1])
 
 

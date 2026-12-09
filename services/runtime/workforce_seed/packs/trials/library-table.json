@@ -2438,6 +2438,49 @@
           "match": "max_items"
         }
       ]
+    },
+    {
+      "skill_id": "write_ref",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "files": [
+          {
+            "filename": "noi-dung-thu.txt",
+            "text": "Kính gửi anh chị,\nDữ liệu đã sẵn sàng.\n",
+            "mime_type": "text/plain"
+          },
+          {
+            "filename": "../mau.csv",
+            "base64": "bWEsdGVuCk1PQ0stMDEsbWF1Cg==",
+            "mime_type": "text/csv"
+          }
+        ]
+      },
+      "expect": {
+        "refs": [
+          {
+            "name": "noi-dung-thu.txt",
+            "ref": "minio://trial/tenants/trial/refs/trial/ab0912069a89d3b4/noi-dung-thu.txt",
+            "size_bytes": 53,
+            "content_type": "text/plain"
+          },
+          {
+            "name": "mau.csv",
+            "ref": "minio://trial/tenants/trial/refs/trial/c1b5c131c6c18a66/mau.csv",
+            "size_bytes": 19,
+            "content_type": "text/csv"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "max_files": 500
+          },
+          "match": "operations/0/params/max_files"
+        }
+      ]
     }
   ]
 }

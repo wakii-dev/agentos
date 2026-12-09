@@ -255,6 +255,7 @@ def test_rewrite_phase_releases_pool_connection_during_model_call(monkeypatch, f
         tenant_id="fptshop", conversation_id="c1", turn_id="kbt_test",
         security_events=[], standalone_question="", search_question="xin chào",
         clean_question="xin chào", redacted_question="xin chào",
+        redacted_search_question="xin chào",
     )
     monkeypatch.setattr(stages, "_local_unit_switch", lambda t, v: None)
     monkeypatch.setattr(stages, "model_history", lambda t: [])

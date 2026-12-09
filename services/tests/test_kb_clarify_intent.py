@@ -400,6 +400,18 @@ def test_the_topic_is_a_whole_span_between_sentence_boundaries(question, phrase)
     assert kb_tone.lint(reply) == []
 
 
+def test_a_span_cut_by_a_figure_loses_a_tie_to_a_whole_span():
+    """#2879: the rewritten follow-up of mt_calc_prior_01 (ci 2026-12-09, verbatim).
+    "nhân viên làm | 7 | năm" is half of the word group "làm 7 năm"; it ties
+    "ngày phép năm" on topic words and used to win as the first span, so the
+    refusal read "… nói rõ về nhân viên làm". A figure still wins nothing on its
+    own: a figure-bounded span with MORE topic words is kept ("nghỉ phép")."""
+    rewritten = ("Nếu nhân viên làm 7 năm đã nghỉ 4 ngày rồi thì còn lại bao nhiêu "
+                 "ngày phép năm?")
+    assert clarify.topic_phrase(rewritten) == "ngày phép năm"
+    assert clarify.topic_phrase("nghỉ phép 12 ngày đúng không") == "nghỉ phép"
+
+
 def test_an_unmarked_question_is_not_quoted_back():
     """Without marks "may" (how many) and "máy" (machine) are one token, so a span
     boundary there is a guess — the generic refusal is the safe copy."""

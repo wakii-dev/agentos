@@ -48,8 +48,8 @@ from typing import Any, Literal
 from services.runtime import redis_keys as rk
 
 from .policy_store import get_guard_policy
-from .prompt import (build_input_prompt, build_output_prompt, parse_guard_verdict,
-                     policy_fingerprint)
+from .prompt import (build_input_prompt, build_output_prompt, format_output_shown,
+                     parse_guard_verdict, policy_fingerprint)
 from .retry import CODE_RETRY_ATTEMPT, CODE_RETRY_RECOVERED, is_transient_connection
 
 logger = logging.getLogger("agentos.runtime.ai.guard.engine")
@@ -156,12 +156,9 @@ def _cache_ttl() -> int:
 def _cache_key(direction: str, surface: str, tenant_id: str | None,
                policy_version: int, *parts: str,
                fingerprint: str | None = None) -> str:
-    """Guard verdict cache key, built by the central :mod:`redis_keys`
-    (``guard:v<ver>:<tenant>:<direction>:<surface>:pv<policy_version>:<sha256(parts)>``).
-
-    ``parts`` are the normalised message (+ follow-up context: a different context
-    forks the key). ``fingerprint`` (R-15, :func:`.prompt.policy_fingerprint`) is a
-    leading hashed part: a policy/prompt content edit at the same version rotates it."""
+    """Guard verdict cache key via :mod:`redis_keys` (``guard:v<ver>:…:<sha256(parts)>``).
+    ``parts``: the normalised text(s) + any context (a different context forks the key);
+    ``fingerprint`` (R-15) leads, so a policy/prompt edit at the same version rotates it."""
     if fingerprint:
         parts = (f"pf={fingerprint}", *parts)
     return rk.guard_verdict_key(direction, surface, tenant_id, policy_version, *parts)
@@ -451,17 +448,20 @@ def check_input(text: str, *, conn, surface: str, tenant_id: str | None,
 
 
 def check_output(question: str, answer: str, *, conn, surface: str,
-                 tenant_id: str | None, turn_id: str | None) -> GuardVerdict:
-    """Judge the assistant's ANSWER only (R-4). cache → guard model. No fast-path:
-    an answer is composed text, not a greeting."""
+                 tenant_id: str | None, turn_id: str | None,
+                 shown: str | None = None) -> GuardVerdict:
+    """Judge the assistant's ANSWER only (R-4). cache → guard model. No fast-path: an
+    answer is composed text, not a greeting. ``shown`` (#2878): the answer text already on
+    screen that ``answer`` continues — judged together, keyed like input context (T-15)."""
     t0 = time.perf_counter()
     policy = get_guard_policy(conn, tenant_id, surface)
     version = int(policy.get("version", 0) or 0)
     direction = "output"
 
     client = _redis()
-    key = _cache_key(direction, surface, tenant_id, version,
-                     _normalize(question), _normalize(answer),
+    ctx = format_output_shown(shown)
+    key = _cache_key(direction, surface, tenant_id, version, _normalize(question),
+                     _normalize(answer), *([_normalize(ctx)] if ctx else []),
                      fingerprint=policy_fingerprint(policy))
     cached = _cache_get(client, key)
     if cached is not None:
@@ -471,7 +471,7 @@ def check_output(question: str, answer: str, *, conn, surface: str,
                          turn_id=turn_id, text=answer, model="",
                          elapsed=time.perf_counter() - t0)
 
-    system, user = build_output_prompt(policy, question, answer)
+    system, user = build_output_prompt(policy, question, answer, shown=ctx)
     try:
         raw, model = _call_model("guard.output", system, user, tenant_id)
     except Exception as exc:  # noqa: BLE001 - endpoint fault → fail-closed (R-11)

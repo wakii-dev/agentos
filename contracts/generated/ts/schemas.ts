@@ -4153,16 +4153,16 @@ export interface WorkerPackTable {
     {
       name: string;
       /**
-       * array = a list of short texts (e.g. Jira labels)
+       * array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
        */
-      type: "string" | "number" | "integer" | "boolean" | "array";
+      type: "string" | "number" | "integer" | "boolean" | "array" | "account_list";
     },
     ...{
       name: string;
       /**
-       * array = a list of short texts (e.g. Jira labels)
+       * array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
        */
-      type: "string" | "number" | "integer" | "boolean" | "array";
+      type: "string" | "number" | "integer" | "boolean" | "array" | "account_list";
     }[]
   ];
   /**

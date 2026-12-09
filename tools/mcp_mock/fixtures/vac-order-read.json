@@ -5,7 +5,8 @@
     "aegis vac-order-read (spec ams-inc-11-1-aegis T-1; aegis MR !154, kong-routes/apis/vac-rsa-be-v2, merged + delivered CI 2026-11-12): ONE tool, getVaccineOrderByTicket(orderCode in path, ticketCode in query, both required), upstream RSA VAC back end GET /api/v1/orders/es/{orderCode}?ticketCode=… (headers shop-code / order-channel / cart-type / lcv-id NOT sent, spec OQ-9). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (for INC-11.1 the ticket Monitor's, ADR-0103 item_actor_sso). Read only (L0).",
     "output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes/apis/vac-rsa-be-v2/tools.yaml origin/main, 2026-11-14), keys in the select's order: data.* flat, paymentInfo.{depositedAmount, remainingAmount, totalBillAfterVoucher} lifted to the top, orderPaymentCreate → orderPayments, details → lines. GJSON multipath OMITS a missing field ⇒ every field optional and nullable, required []. Types follow the openapi snapshot (GetOrderEsRes, PaymentInfoForClient, OrderPaymentCreate, PaymentMethodDto, DetailLib) key by key (GitLab #1810); the one exception is paymentMethods[].dateOfPayment, which the DTO declares `object` (a NestJS Date, no JSON type of its own) and which is a date string on the wire ⇒ string|null. verified_against stays null until the first real answer through AgentOS on CI (spec T-A).",
     "No customer (custCode, custName, phone, email, custAddress, taxCode, taxNumber, lcvId), employee (createdBy/ByName, modifiedBy/ByName, employees, paymentMethods[].employeeName/employeeCode), image (paymentMethods[].url), accounting or untyped screening field (immediateVaccines, subsequentVaccines, appointmentSchedulesOrder) — cut at aegis. lines[] = vaccine names tied to an order ⇒ the use case declares health_data (spec AD-9).",
-    "SYNTHETIC, PII-free. Keyed on [orderCode, ticketCode] (fixture_by_argument list ⇒ override key 'orderCode|ticketCode'; no order-only key, so a wrong ticket answers the default): VAC-MOCK-1101|TK-MOCK-1101 one unpaid code PC-MOCK-1101 (payment 500000, depositedAmount 0, remainingAmount 500000); VAC-MOCK-1102|TK-MOCK-1102 one code PC-MOCK-1102 already paid (top-level payment 4, paymentStatus 4, paymentAmount 500000, remainingAmount 0, isCompleted true); VAC-MOCK-1103|TK-MOCK-1103 two codes PC-MOCK-1131 (paid, 500000) + PC-MOCK-1132 (open, 1000000); VAC-MOCK-1104|TK-MOCK-1104 no orderPayments (key absent); VAC-MOCK-1105|TK-MOCK-1105 unknown pair ⇒ {}; VAC-MOCK-1106|TK-MOCK-1106 one unpaid code PC-MOCK-1106 with remainingAmount ABSENT. Any other pair answers the default VAC-MOCK-1100 (paid, PC-MOCK-1100, every key present — the contract trial). paymentStatus is the RSA VAC PaymentStatus enum: 1 = Pending (open), 2 = Canceled, 4 = Confirmed (paid) — read on the RSA VAC source (spec ams-inc-11-1-aegis OQ-2, #2097); 3 is not defined. The mock uses 1 for an open code, 4 for a paid one and 2 only for the canceled code of VAC-MOCK-1112. Copies of 1101 that differ only in their one open code, so the INC-11.1 golden reaches each conclusion with the code the order itself carries (a typed payment_code must belong to the order): VAC-MOCK-1107 PC-MOCK-1107 · 1108 PC-MOCK-1108 · 1109 PC-MOCK-1109 · 1110 PC-MOCK-1110 with `payment` and `depositedAmount` ABSENT (remainingAmount 500000) · 1111 PC-MOCK-1111 (the payment gateway answers {} for it). VAC-MOCK-1112|TK-MOCK-1112 two codes: PC-MOCK-1121 CANCELED (status 2, payment 500000) + PC-MOCK-1122 open (status 1, payment 500000, remainingAmount 500000) — a canceled code is never the round, so the round is PC-MOCK-1122 (its payment record is in lc-payment-read.json). Stops of the pick (#2097 round 2, no payment record for any of these codes — the payment is never read): VAC-MOCK-1113 only canceled codes PC-MOCK-1141 + PC-MOCK-1142; VAC-MOCK-1114 PC-MOCK-1143 canceled + PC-MOCK-1144 paid; VAC-MOCK-1115 one code PC-MOCK-1145 with paymentStatus ABSENT (GJSON omits a missing key); VAC-MOCK-1116 PC-MOCK-1146 open (1) + PC-MOCK-1147 with status 3 (not in the source enum) — an unknown status is never auto-picked; VAC-MOCK-1117 PC-MOCK-1148 canceled + PC-MOCK-1149 paid + PC-MOCK-1150 open (two live codes, the canceled one is not listed in the 'which one?' stop). Their payment answers are the PC-MOCK-11xx records of lc-payment-read.json."
+    "SYNTHETIC, PII-free. Keyed on [orderCode, ticketCode] (fixture_by_argument list ⇒ override key 'orderCode|ticketCode'; no order-only key, so a wrong ticket answers the default): VAC-MOCK-1101|TK-MOCK-1101 one unpaid code PC-MOCK-1101 (payment 500000, depositedAmount 0, remainingAmount 500000); VAC-MOCK-1102|TK-MOCK-1102 one code PC-MOCK-1102 already paid (top-level payment 4, paymentStatus 4, paymentAmount 500000, remainingAmount 0, isCompleted true); VAC-MOCK-1103|TK-MOCK-1103 two codes PC-MOCK-1131 (paid, 500000) + PC-MOCK-1132 (open, 1000000); VAC-MOCK-1104|TK-MOCK-1104 no orderPayments (key absent); VAC-MOCK-1105|TK-MOCK-1105 unknown pair ⇒ {}; VAC-MOCK-1106|TK-MOCK-1106 one unpaid code PC-MOCK-1106 with remainingAmount ABSENT. Any other pair answers the default VAC-MOCK-1100 (paid, PC-MOCK-1100, every key present — the contract trial). paymentStatus is the RSA VAC PaymentStatus enum: 1 = Pending (open), 2 = Canceled, 4 = Confirmed (paid) — read on the RSA VAC source (spec ams-inc-11-1-aegis OQ-2, #2097); 3 is not defined. The mock uses 1 for an open code, 4 for a paid one and 2 only for the canceled code of VAC-MOCK-1112. Copies of 1101 that differ only in their one open code, so the INC-11.1 golden reaches each conclusion with the code the order itself carries (a typed payment_code must belong to the order): VAC-MOCK-1107 PC-MOCK-1107 · 1108 PC-MOCK-1108 · 1109 PC-MOCK-1109 · 1110 PC-MOCK-1110 with `payment` and `depositedAmount` ABSENT (remainingAmount 500000) · 1111 PC-MOCK-1111 (the payment gateway answers {} for it). VAC-MOCK-1112|TK-MOCK-1112 two codes: PC-MOCK-1121 CANCELED (status 2, payment 500000) + PC-MOCK-1122 open (status 1, payment 500000, remainingAmount 500000) — a canceled code is never the round, so the round is PC-MOCK-1122 (its payment record is in lc-payment-read.json). Stops of the pick (#2097 round 2, no payment record for any of these codes — the payment is never read): VAC-MOCK-1113 only canceled codes PC-MOCK-1141 + PC-MOCK-1142; VAC-MOCK-1114 PC-MOCK-1143 canceled + PC-MOCK-1144 paid; VAC-MOCK-1115 one code PC-MOCK-1145 with paymentStatus ABSENT (GJSON omits a missing key); VAC-MOCK-1116 PC-MOCK-1146 open (1) + PC-MOCK-1147 with status 3 (not in the source enum) — an unknown status is never auto-picked; VAC-MOCK-1117 PC-MOCK-1148 canceled + PC-MOCK-1149 paid + PC-MOCK-1150 open (two live codes, the canceled one is not listed in the 'which one?' stop). Their payment answers are the PC-MOCK-11xx records of lc-payment-read.json.",
+    "#2848 (INC-11.1 without «mã phiếu khám», 2026-12-08): second tool getVaccineOrderByCode(orderCode in path), upstream RSA VAC GET /api/v1/orders/es/for-stc/{orderCode} (no ticketCode), same server and data class (aegis MR !515, kong-routes/apis/vac-rsa-be-v2/tools.yaml, branch feat/vac-order-by-code, not merged when this fixture was written). output_schema = the aegis select of the new tool = the getVaccineOrderByTicket select WITHOUT depositedAmount and remainingAmount (paymentInfo.depositedAmount / remainingAmount are ticket-scoped: CI 2026-12-08, order …0222234 answered 3885000 by ticket and 0 on for-stc while totalDeposit was 3885000). An unknown order code answers a tool error (403 + OMSAPI:00602), not {}. SYNTHETIC, PII-free, keyed on [orderCode] alone: VAC-MOCK-1101 · 1102 · 1103 · 1104 · 1106 · 1112 = the by-ticket orders of the same code without the two cut fields; VAC-MOCK-1105 the 403 not-found error; VAC-MOCK-1120 shaped like the real order …0222234 (totalDeposit 3885000, two paid codes PC-MOCK-1102 type 1 + PC-MOCK-1131 type 2, no depositedAmount; the amounts of the lc-payment-read records of these two codes are unrelated). Any other code answers the default (VAC-MOCK-1100, paid, PC-MOCK-1100)."
   ],
   "wire": {
     "mcp_path": "/mcp/vac-order-read",
@@ -1061,6 +1062,667 @@
               "vaccinatedNowTotal": 500000,
               "preOrderTotal": 0,
               "preOrderQuantity": 0
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getVaccineOrderByCode",
+      "description": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) chỉ theo mã đơn (không cần mã phiếu khám): trạng thái đơn, tổng tiền, số tiền thanh toán, cọc, các mã thanh toán của đơn (orderPayments), các lần thu theo phương thức và các dòng mũi tiêm. KHÔNG có số khách đã trả và số cần trả thêm của một đợt (depositedAmount, remainingAmount thuộc về một phiếu khám): cần số đó và có mã phiếu khám thì dùng getVaccineOrderByTicket. Mã đơn không tồn tại ⇒ lỗi (status 403, OMSAPI:00602); trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng tiêm chủng (dãy số, không dấu cách)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn (vắng = không đọc được đơn)"
+          },
+          "orderStatus": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Mã trạng thái đơn (số, theo RSA VAC)"
+          },
+          "orderStatusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái đơn"
+          },
+          "orderType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loại đơn (chuỗi mã của RSA VAC)"
+          },
+          "isCompleted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Đơn đã hoàn tất"
+          },
+          "totalBill": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền sau giảm giá"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền đơn hàng (tiền sản phẩm)"
+          },
+          "payment": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số tiền thanh toán của đơn"
+          },
+          "totalDeposit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền đặt cọc"
+          },
+          "paymentRequestCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã yêu cầu thanh toán của đơn"
+          },
+          "totalBillAfterVoucher": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền sau giảm giá và voucher (paymentInfo)"
+          },
+          "orderPayments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các mã thanh toán của đơn, mỗi mã một dòng (orderPaymentCreate)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "paymentCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã thanh toán (khoá sang lc-payment-read.getPaymentHistory)"
+                },
+                "paymentAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền của mã thanh toán"
+                },
+                "paymentType": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Loại thanh toán (mã số)"
+                },
+                "paymentStatus": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Trạng thái thanh toán (mã số theo RSA VAC: 1 = chờ thanh toán, 2 = đã huỷ, 4 = đã xác nhận thanh toán)"
+                },
+                "paymentDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Ngày thanh toán"
+                },
+                "totalBillBase": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tổng tiền gốc của đơn tại lúc tạo mã"
+                }
+              }
+            }
+          },
+          "paymentMethods": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các lần thu/chi theo phương thức",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thu/chi: 1 = thu, 2 = chi"
+                },
+                "paymentMethod": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức thanh toán"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền"
+                },
+                "dateOfPayment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Ngày thanh toán. DTO khai `object` (kiểu Date của NestJS, không có kiểu JSON riêng); trên dây JSON là chuỗi ngày ISO nên khai string"
+                }
+              }
+            }
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các dòng mũi tiêm của đơn (details)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã hàng"
+                },
+                "itemName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên hàng"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng"
+                },
+                "price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Đơn giá"
+                },
+                "total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền"
+                },
+                "totalBill": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền sau giảm giá"
+                },
+                "vaccinatedNowTotal": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền tiêm ngay"
+                },
+                "preOrderTotal": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền đặt trước"
+                },
+                "preOrderQuantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng đặt trước"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "VAC-MOCK-1100",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "isCompleted": true,
+          "totalBill": 1500000,
+          "total": 1500000,
+          "payment": 1500000,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1100",
+          "totalBillAfterVoucher": 1500000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1100",
+              "paymentAmount": 1500000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-11-10T09:00:00",
+              "totalBillBase": 1500000
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Chuyển khoản",
+              "amount": 1500000,
+              "dateOfPayment": "2026-11-10T09:00:00"
+            }
+          ],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            },
+            {
+              "itemCode": "VAC-SKU-MOCK-02",
+              "itemName": "Vắc xin mẫu B (đặt trước 2 liều)",
+              "quantity": 2,
+              "price": 500000,
+              "total": 1000000,
+              "totalBill": 1000000,
+              "vaccinatedNowTotal": 0,
+              "preOrderTotal": 1000000,
+              "preOrderQuantity": 2
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "VAC-MOCK-1101": {
+          "orderCode": "VAC-MOCK-1101",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "1",
+          "isCompleted": false,
+          "totalBill": 500000,
+          "total": 500000,
+          "payment": 500000,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1101",
+          "totalBillAfterVoucher": 500000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1101",
+              "paymentAmount": 500000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-11-10T09:00:00",
+              "totalBillBase": 500000
+            }
+          ],
+          "paymentMethods": [],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            }
+          ]
+        },
+        "VAC-MOCK-1102": {
+          "orderCode": "VAC-MOCK-1102",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "isCompleted": true,
+          "totalBill": 500000,
+          "total": 500000,
+          "payment": 4,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1102",
+          "totalBillAfterVoucher": 500000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1102",
+              "paymentAmount": 500000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-11-10T09:00:00",
+              "totalBillBase": 500000
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Chuyển khoản",
+              "amount": 500000,
+              "dateOfPayment": "2026-11-10T09:00:00"
+            }
+          ],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            }
+          ]
+        },
+        "VAC-MOCK-1103": {
+          "orderCode": "VAC-MOCK-1103",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "1",
+          "isCompleted": false,
+          "totalBill": 1500000,
+          "total": 1500000,
+          "payment": 1000000,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1103",
+          "totalBillAfterVoucher": 1500000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1131",
+              "paymentAmount": 500000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-11-01T09:00:00",
+              "totalBillBase": 1500000
+            },
+            {
+              "paymentCode": "PC-MOCK-1132",
+              "paymentAmount": 1000000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-11-10T09:00:00",
+              "totalBillBase": 1500000
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Chuyển khoản",
+              "amount": 500000,
+              "dateOfPayment": "2026-11-01T09:00:00"
+            }
+          ],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            },
+            {
+              "itemCode": "VAC-SKU-MOCK-02",
+              "itemName": "Vắc xin mẫu B (đặt trước 2 liều)",
+              "quantity": 2,
+              "price": 500000,
+              "total": 1000000,
+              "totalBill": 1000000,
+              "vaccinatedNowTotal": 0,
+              "preOrderTotal": 1000000,
+              "preOrderQuantity": 2
+            }
+          ]
+        },
+        "VAC-MOCK-1104": {
+          "orderCode": "VAC-MOCK-1104",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "1",
+          "isCompleted": false,
+          "totalBill": 500000,
+          "total": 500000,
+          "payment": 500000,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1104",
+          "totalBillAfterVoucher": 500000,
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            }
+          ]
+        },
+        "VAC-MOCK-1106": {
+          "orderCode": "VAC-MOCK-1106",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "1",
+          "isCompleted": false,
+          "totalBill": 500000,
+          "total": 500000,
+          "payment": 500000,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1106",
+          "totalBillAfterVoucher": 500000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1106",
+              "paymentAmount": 500000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-11-10T09:00:00",
+              "totalBillBase": 500000
+            }
+          ],
+          "paymentMethods": [],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            }
+          ]
+        },
+        "VAC-MOCK-1112": {
+          "orderCode": "VAC-MOCK-1112",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "1",
+          "isCompleted": false,
+          "totalBill": 500000,
+          "total": 500000,
+          "payment": 500000,
+          "totalDeposit": 0,
+          "paymentRequestCode": "PR-MOCK-1112",
+          "totalBillAfterVoucher": 500000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1121",
+              "paymentAmount": 500000,
+              "paymentType": 1,
+              "paymentStatus": 2,
+              "paymentDate": "2026-11-09T09:00:00",
+              "totalBillBase": 500000
+            },
+            {
+              "paymentCode": "PC-MOCK-1122",
+              "paymentAmount": 500000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-11-10T09:00:00",
+              "totalBillBase": 500000
+            }
+          ],
+          "paymentMethods": [],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            }
+          ]
+        },
+        "VAC-MOCK-1105": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode VAC-MOCK-1105 không tồn tại\",\"details\":\"Lỗi hệ thống tích hợp\"},\"path\":\"/api/v1/orders/es/for-stc/VAC-MOCK-1105\",\"method\":\"GET\"}"
+        },
+        "VAC-MOCK-1120": {
+          "orderCode": "VAC-MOCK-1120",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "isCompleted": true,
+          "totalBill": 5920000,
+          "total": 5920000,
+          "payment": 4,
+          "totalDeposit": 3885000,
+          "paymentRequestCode": "PR-MOCK-1120",
+          "totalBillAfterVoucher": 5920000,
+          "orderPayments": [
+            {
+              "paymentCode": "PC-MOCK-1102",
+              "paymentAmount": 3885000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-11-20T09:00:00",
+              "totalBillBase": 5920000
+            },
+            {
+              "paymentCode": "PC-MOCK-1131",
+              "paymentAmount": 2035000,
+              "paymentType": 2,
+              "paymentStatus": 4,
+              "paymentDate": "2026-11-28T09:00:00",
+              "totalBillBase": 5920000
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Chuyển khoản",
+              "amount": 3885000,
+              "dateOfPayment": "2026-11-20T09:00:00"
+            }
+          ],
+          "lines": [
+            {
+              "itemCode": "VAC-SKU-MOCK-01",
+              "itemName": "Vắc xin mẫu A (liều 1)",
+              "quantity": 1,
+              "price": 500000,
+              "total": 500000,
+              "totalBill": 500000,
+              "vaccinatedNowTotal": 500000,
+              "preOrderTotal": 0,
+              "preOrderQuantity": 0
+            },
+            {
+              "itemCode": "VAC-SKU-MOCK-02",
+              "itemName": "Vắc xin mẫu B (đặt trước 2 liều)",
+              "quantity": 2,
+              "price": 500000,
+              "total": 1000000,
+              "totalBill": 1000000,
+              "vaccinatedNowTotal": 0,
+              "preOrderTotal": 1000000,
+              "preOrderQuantity": 2
             }
           ]
         }

@@ -9,25 +9,14 @@ import pytest
 from services.tests.test_ams_2172_sr131_pack import _derivation, _derive_step, _s05, _steps
 
 
-# ------------------------------------------------------------------- #2762 (2.3.1): epic on not_sent, named recipient
-def _ask_who(assignee) -> str:
-    """The ``ask_who`` derivation of s05_text over a not_sent row with ``assignee`` as the table's Assignee.
-    Chạy ``ask_who`` thật với Assignee của dòng bảng."""
-    out, = _derive_step("s05_text", [{
-        "check_id": "not_sent", "pl_row": "PL2.3", "assignee_row": assignee, "epic_row": "TADS-2424", "msg_count": 0,
-        "window_label": "2026-11-06 15:10 – 2026-11-06 19:10 (giờ VN)", "lines": "", "sources": "", "need_text": "",
-        "reply_result_row": "", "reply_cause_row": "", "channels": "", "failed_count": 0, "ticket_assignee": "", "reporter_user": "nv.mau13",
-        "excluded_count": 0, "unchecked_count": 0, "window_text": "từ 15:10 đến 19:10 ngày 06/11/2026",
-        "burst_note": ""}])
-    return out["ticket_note"]
-
-
-@pytest.mark.parametrize("conclusion", ["not_sent", "noti_not_received"])
-def test_the_tads_not_sent_hand_off_makes_w1_02_write_pl_epic_and_the_named_assignee(conclusion):
-    """Boundary SR-13.1 s06_handoff → WF-W1-02 (offline, W1-02's own expressions) for TADS not_sent (#2762): the card
-    carries PL2.3, Assignee VietHQ3 and Epic TADS-2424 — W1-02 writes the epic (``epic_ok``) and the Assignee, and
-    nothing asks W1-04 to move the ticket to «3. Testing» (that is system_sent only).
-    Ranh giới SR-13.1 → W1-02 cho TADS không có tin: PL2.3 + Assignee + epic, không chuyển 3. Testing."""
+# ------------------------------------------------------------------- #2762 (2.3.1): epic on noti_not_received, named recipient
+@pytest.mark.parametrize("conclusion", ["noti_not_received"])
+def test_the_noti_hand_off_makes_w1_02_write_pl_epic_and_the_named_assignee(conclusion):
+    """Boundary SR-13.1 s06_handoff → WF-W1-02 (offline, W1-02's own expressions) for TADS noti_not_received (#2762):
+    the card carries PL2.3, Assignee VietHQ3 and Epic TADS-2424 — W1-02 writes the epic (``epic_ok``) and the Assignee,
+    and nothing asks W1-04 to move the ticket to «3. Testing» (system_sent only). not_sent left this rule in 2.5.1
+    (its recipient is the ticket's Assignee / the Monitor: test_ams_2762_sr131_not_sent_note.py).
+    Ranh giới SR-13.1 → W1-02 cho TADS noti: PL2.3 + Assignee + epic, không chuyển 3. Testing."""
     from services.runtime.specs.expr_engine import evaluate
     from services.tests._ams_need_info_w102 import resolve_handoff
     from services.tests.test_ams_w1_02_conclusion_approval import _resolve, _run_vars, _steps as w1_steps, _tables
@@ -61,25 +50,12 @@ def test_the_tads_not_sent_hand_off_makes_w1_02_write_pl_epic_and_the_named_assi
     assert col["fields"].get("assignee") == {"name": "VietHQ3"}
 
 
-def test_the_not_sent_note_asks_the_named_assignee_and_never_invents_one():
-    """Tester TADS-68345: «Nhờ dự án kiểm tra» ⇒ «Nhờ [assignee] kiểm tra». The name is the table's Assignee (a Jira
-    mention, like W1-02's greeting); an empty Assignee, or one that is not a Jira user name, keeps the generic «dự án»
-    (no name to give, no «Nhờ  kiểm tra», no free text).
-    Red when reverted: the note still says «Nhờ dự án kiểm tra» for VietHQ3.
-    Tên người nhận lấy từ bảng; trống ⇒ giữ «dự án», không bịa tên."""
-    ask = " kiểm tra giúp em vì sao khách không nhận được tin."
-    assert _ask_who("VietHQ3").endswith(" Nhờ [~VietHQ3]" + ask)
-    assert _ask_who("").endswith(" Nhờ anh/chị bên dự án" + ask)
-    assert _ask_who("Việt HQ").endswith(" Nhờ anh/chị bên dự án" + ask)
-    assert _ask_who(" VietHQ3 ").endswith(" Nhờ anh/chị bên dự án" + ask)
-    for note in (_ask_who("VietHQ3"), _ask_who("")):
-        assert "Nhờ  " not in note and "[~]" not in note
-
-
 def test_the_ask_who_derivation_sits_between_the_assignee_and_the_note_and_names_no_one():
+    """noti_not_received still asks the table's Assignee (``ask_who``); an empty / non-Jira name stays «anh/chị bên dự án»."""
     names = [d["as"] for d in _steps()["s05_text"]["params"]["derivations"]]
     assert names.index("handoff_assignee") < names.index("ask_who") < names.index("ticket_note")
     assert "Nhờ dự án kiểm tra" not in _derivation("s05_text", "ticket_note")
+
 
 
 # ------------------------------------------------------------------- #2762 (2.4.0): natural comment, OTP bursts
@@ -164,7 +140,8 @@ def test_the_comments_read_like_a_person_wrote_them():
         for bad in ("Tra log PTT", "khung", "(giờ VN)", "PL2.", "Bước", "s0", "đã loại", "{", "[~]", "  ", "Hệ thống PTT",
                     "Hệ thống phát tin", "ams_", "check_id"):
             assert bad not in note, (bad, note)
-    assert all(n.startswith("Em ") or n.startswith("Hệ thống ") or n.startswith("Các tin") for n in notes), notes
+    # 2.5.1: the not_sent comment opens with the tester's sentence (test_ams_2762_sr131_not_sent_note.py)
+    assert all(n.startswith(("Em ", "Hệ thống ", "Các tin", "Khách hàng báo có nhận được OTP")) for n in notes), notes
 
 
 def test_many_messages_never_break_the_run_and_failed_ones_are_not_counted():

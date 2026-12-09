@@ -25,7 +25,8 @@
     "1.4.9 (gop du thong tin thieu trong 1 comment + dong bo ams_required_fields 1.10.1): ams_required_fields them dong order_code (23 chu so) cho SR-22.1 va mo rong goal nhan dong tu xem/tra; s00b_ticket_facts.missing loc field != 'order_code' de tranh trung lap Ma don hang voi code_valid, dong thoi re-bind bang moi.",
     "1.4.10 (edit tieu de / description van lech ma don thi bao lai + gom chung thong tin thieu khi lech ma don): kem ma don lech o Tieu de (...) va Description (...) trong cau bao lech => moi lan user sua ma don van lech se ra noi dung moi (posted_before=0) va khong spam khi khong sua; neu dong thoi thieu User/thong tin khac thi gom chung trong 1 comment duy nhat (TADS-68316, TADS-68319).",
     "1.4.11 (TADS-68404): (1) khi vua lech ma don vua thieu thong tin khac thi bo cum ', nhờ anh/ chị kiểm tra lại', noi thang 'và bổ sung thêm thông tin: ...' (chi lech ma don van giu ', nhờ anh/ chị kiểm tra lại'); (2) nhanh order_not_found chuyen sang reply_only=true voi cau 'Dear [~reporter] check thấy đơn hàng <mã đơn> không tồn tại, nhờ anh/ chị check lại giúp em'.",
-    "1.4.12 (TADS-68474): truyen issue_type_to='Support Request' sang WF-W1-02 o ca Buoc 5 (order_read) va Buoc 8 (missing_info / order_not_found / info_incomplete) => ticket Type Incident tu dong chuyen ve Type Support Request."
+    "1.4.12 (TADS-68474): truyen issue_type_to='Support Request' sang WF-W1-02 o ca Buoc 5 (order_read) va Buoc 8 (missing_info / order_not_found / info_incomplete) => ticket Type Incident tu dong chuyen ve Type Support Request.",
+    "1.4.13 (TADS-68479): s00b_ticket_facts uu tien ma don 23 so da khop o Tieu de & Description (hoac 1 ben duy nhat), bo qua ma don cu trong comment; neu ca Tieu de & Description khong co ma don thi lay ma don duy nhat trong comment nguoi dung moi nhat (phuong an 4b)."
   ],
   "workflow": {
     "data_classes": [
@@ -644,7 +645,9 @@
                 "text": "${s00r_required.rows_derived.0.text}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
-                "description": "${s00a_jira_get_issue.description?}"
+                "description": "${s00a_jira_get_issue.description?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${s00r_required.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -680,8 +683,20 @@
                 "expr": "1 if len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
               },
               {
+                "as": "human_comment_code_groups",
+                "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+              },
+              {
+                "as": "latest_comment_code",
+                "expr": "(col['human_comment_code_groups'][-1][0] if len(col['human_comment_code_groups'][-1]) == 1 else '') if len(col['human_comment_code_groups']) > 0 else ''"
+              },
+              {
+                "as": "header_order_code",
+                "expr": "'' if col['order_mismatch'] == 1 else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 1 and col['summary_order_codes'] == col['desc_order_codes'] else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 0 else (col['desc_order_codes'][0] if len(col['desc_order_codes']) == 1 and len(col['summary_order_codes']) == 0 else '')))"
+              },
+              {
                 "as": "code",
-                "expr": "'' if col['order_mismatch'] == 1 else (col['code_in'] if regex_match(col['code_in'], '^\\\\d{23}$') else (col['text_order_codes'][0] if len(col['text_order_codes']) == 1 else col['code_in']))"
+                "expr": "'' if col['order_mismatch'] == 1 else (col['header_order_code'] if col['header_order_code'] != '' else (col['code_in'] if regex_match(col['code_in'], '^\\\\d{23}$') else (col['latest_comment_code'] if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and col['latest_comment_code'] != '' else (col['text_order_codes'][0] if len(col['text_order_codes']) == 1 and len(map_value('comments', col, []) or []) == 0 else col['code_in']))))"
               },
               {
                 "as": "code_valid",
@@ -1593,7 +1608,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.12"
+      "version": "1.4.13"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1627,7 +1642,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.12"
+    "version": "1.4.13"
   },
   "external_tables": [
     "ams_required_fields",

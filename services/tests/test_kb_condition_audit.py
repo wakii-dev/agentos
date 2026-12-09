@@ -366,6 +366,10 @@ class TestAVerbatimMissingCondition:
 
         assert any(CONDITION in prompt for prompt in double.output_prompts), \
             double.output_prompts
+        # #2878: the added clause is judged IN the answer it extends (the display the
+        # user already sees), never as a bare fragment.
+        assert any(CONDITION in prompt and "nghỉ 12 ngày phép mỗi năm" in prompt
+                   for prompt in double.output_prompts), double.output_prompts
 
     def test_two_clauses_are_both_appended_under_one_label(
             self, pg_conn, monkeypatch, guard):
@@ -698,6 +702,36 @@ class TestCitedPassages:
 
     def test_a_hit_without_a_chunk_id_is_ignored(self):
         assert audit.cited_passages([{"text": "a"}], (7,)) == []
+
+
+class TestAuditPassagesStayInTheCitedDocuments:
+    """#2877 (CI 09/12): the audit appended "Lưu ý thêm: Khiếu nại sai sót gửi trước
+    ngày 5…" from GMT-HS-01 under a GMT-DL-01 travel-allowance answer. The widened
+    pool may add SIBLING passages of a cited document, never another document's."""
+
+    CITED = {"chunk_id": 1, "document_id": 10, "text": "Khối Lyra: 650.000 đồng/tháng."}
+    SIBLING = {"chunk_id": 2, "document_id": 10,
+               "text": "Nhân viên có đủ 26 ngày công trong tháng được hưởng mức tháng."}
+    FOREIGN = {"chunk_id": 3, "document_id": 20,
+               "text": "Khiếu nại sai sót gửi trước ngày 5 của tháng kế tiếp."}
+
+    def test_a_sibling_of_a_cited_document_is_kept_and_another_document_is_not(self):
+        hits = [self.FOREIGN, self.CITED, self.SIBLING]
+        assert [p["chunk_id"] for p in audit.audit_passages(hits, (1,))] == [1, 2]
+
+    def test_a_verbatim_clause_of_another_document_is_never_accepted(self):
+        hits = [self.CITED, self.FOREIGN]
+        payload = _payload({"source_id": 3, "quote": self.FOREIGN["text"]})
+        assert audit.accepted_quotes(payload, audit.audit_passages(hits, (1,))) == []
+
+    def test_every_cited_document_may_contribute_a_sibling(self):
+        other_cited = {"chunk_id": 4, "document_id": 20, "text": "x"}
+        hits = [self.CITED, other_cited, self.FOREIGN, self.SIBLING]
+        assert [p["chunk_id"] for p in audit.audit_passages(hits, (1, 4))] == [1, 4, 3, 2]
+
+    def test_an_uncited_hit_with_no_document_id_is_not_widened_to(self):
+        hits = [self.CITED, {"chunk_id": 5, "text": "y"}]
+        assert [p["chunk_id"] for p in audit.audit_passages(hits, (1,))] == [1]
 
 
 class TestThePromptAndTheMetric:

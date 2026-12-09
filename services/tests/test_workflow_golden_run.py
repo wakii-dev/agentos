@@ -326,7 +326,8 @@ OFFLINE_DOUBLES = {"agentos-dataset", "agentos-device"}
 PUBLISHED_OFFLINE_EXEMPT = {
     ("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)",
     **{(workflow, "agentos-tool-invocations"): "#2479 (ledger double)"
-       for workflow in ("wf_ams_inc_21_1", "wf_ams_sr_04_2", "wf_ams_sr_13_1", "wf_ams_sr_15_1")},
+       for workflow in ("wf_ams_inc_21_1", "wf_ams_sr_04_2", "wf_ams_sr_13_1", "wf_ams_sr_15_1",
+                        "wf_ams_inc_26_1")},  # #2681: same steps as wf_ams_sr_13_1 / cùng bước với SR-13.1
 }
 
 

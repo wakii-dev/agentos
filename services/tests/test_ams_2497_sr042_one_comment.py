@@ -33,6 +33,7 @@ def test_sr_04_2_asks_start_with_dear_and_other_use_cases_keep_the_old_body():
         {"use_case": "SR-04.2", "ask_style": "dear"},
         {"use_case": "SR-18.1", "ask_style": "dear"},  # #2824
         {"use_case": "SR-22.1", "ask_style": "dear_ams"},
+        {"use_case": "SR-22.2", "ask_style": "dear_basis"},  # #2798
     ]
     sr181 = next(r["ask"] for r in _table("ams_required_fields")["rows"] if r["use_case"] == "SR-18.1" and r["field"] == "image")
     body = _derive(W1, "wf_ams_w1_01", "s03b_ask_reasons", {

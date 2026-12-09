@@ -9,10 +9,15 @@
  *   Trang → host : kênh `KbChatHost` (`postMessage(<JSON>)`), thông điệp `HostMessage`.
  *   Host → trang : `window.__kbChat.setToken(token, expiresAtEpochSec)`, `.setLocale("vi"|"en")`.
  *
+ * Trang nằm trong `<iframe>` của một web host (không có `KbChatHost`) dùng kênh thứ hai `iframeHost.ts`
+ * (`window.postMessage`, spec §3b) — cùng bộ thông điệp, cùng `createHostBridge`, cùng bộ kiểm token.
+ *
  * Token chỉ nằm trong BIẾN của module này: không storage, không cookie, không URL, không log.
  * Mọi giá trị host đưa vào đều bị kiểm (kiểu, độ dài, ký tự) trước khi dùng.
  */
 import { LOCALES, setLocale, type Locale } from "@/lib/i18n";
+import { createIframeChannel, isFramed } from "@/embed/iframeHost";
+import { getEmbedFrameAncestors } from "@/lib/runtimeConfig";
 
 /** Thông điệp trang gửi cho host. */
 export type HostMessage =
@@ -184,11 +189,27 @@ interface HostWindow {
   __kbChat?: KbChatHostApi;
 }
 
-/** Có kênh tới app host không (trang chạy trong WebView có `KbChatHost`)? */
-export function hasHostChannel(win: Window = window): boolean {
+/** Kênh tới host: WebView (`KbChatHost`), iframe (`postMessage` tới trang cha) hoặc không có. */
+export type HostChannelKind = "webview" | "iframe" | "none";
+
+/**
+ * Chọn kênh (spec §3b): có `KbChatHost` ⇒ WebView, kể cả khi (hiếm) cũng nằm trong khung (R-12);
+ * không có mà trang nằm trong khung ⇒ iframe; còn lại ⇒ không có host.
+ */
+export function selectHostChannel(win: Window = window): HostChannelKind {
   const host = win as unknown as HostWindow;
-  return typeof host.KbChatHost?.postMessage === "function"
-    || typeof host.webkit?.messageHandlers?.KbChatHost?.postMessage === "function";
+  if (typeof host.KbChatHost?.postMessage === "function"
+    || typeof host.webkit?.messageHandlers?.KbChatHost?.postMessage === "function") {
+    return "webview";
+  }
+  return isFramed(win as unknown as { parent?: unknown }) ? "iframe" : "none";
+}
+
+/** Host đổi ngôn ngữ: chỉ nhận đúng một giá trị trong `LOCALES`, còn lại bỏ qua. */
+function applyHostLocale(locale: unknown): void {
+  if (typeof locale === "string" && (LOCALES as readonly string[]).includes(locale)) {
+    void setLocale(locale as Locale);
+  }
 }
 
 /** Kênh gửi tới host: `window.KbChatHost` (webview_flutter), rồi `webkit.messageHandlers`. */
@@ -211,22 +232,30 @@ function postToHost(win: HostWindow, message: HostMessage): boolean {
 }
 
 /**
- * Bridge gắn vào cửa sổ thật: cài `window.__kbChat` cho host gọi vào. PHẢI gọi trước khi gửi
+ * Bridge gắn vào cửa sổ thật: chọn kênh MỘT lần (`selectHostChannel`), cài `window.__kbChat` cho host
+ * WebView gọi vào, và — khi kênh là iframe — nghe `message` của trang cha. PHẢI gọi trước khi gửi
  * `ready` (host chỉ đưa token sau khi thấy `ready`).
  */
-export function installWindowBridge(win: Window & typeof globalThis = window): HostBridge {
+export function installWindowBridge(
+  win: Window & typeof globalThis = window,
+  kind: HostChannelKind = selectHostChannel(win),
+): HostBridge {
   const host = win as unknown as HostWindow;
-  const bridge = createHostBridge({ post: (message) => postToHost(host, message) });
+  // Trang cha localhost http chỉ được nhận khi `frame-ancestors` của môi trường liệt kê nó (spec AD-30).
+  const iframe = kind === "iframe"
+    ? createIframeChannel({ win, isDev: import.meta.env.DEV, frameAncestors: getEmbedFrameAncestors() })
+    : null;
+  const bridge = createHostBridge({
+    post: (message) => (iframe ? iframe.post(message) : postToHost(host, message)),
+  });
+  // Giữ cả với kênh iframe (vô hại): trang cha khác origin không gọi được vào đây.
   host.__kbChat = {
     setToken: (token, expiresAtEpochSec) => {
       bridge.receiveToken(token, expiresAtEpochSec);
     },
-    setLocale: (locale) => {
-      if (typeof locale === "string" && (LOCALES as readonly string[]).includes(locale)) {
-        void setLocale(locale as Locale);
-      }
-    },
+    setLocale: applyHostLocale,
   };
+  iframe?.attach(bridge, applyHostLocale);
   // Chỉ `vite dev`: chạy trang trong trình duyệt thường với một token thử (không bao giờ vào bản build).
   const devToken = import.meta.env.DEV ? import.meta.env.VITE_EMBED_DEV_TOKEN : undefined;
   if (devToken) bridge.receiveToken(devToken);

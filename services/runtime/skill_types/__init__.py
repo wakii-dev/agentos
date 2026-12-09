@@ -140,7 +140,7 @@ SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
                             "interval_continuity", "comment_staleness", "requester_version", "actor_readiness", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection"}),  # + read_ref in fetch: factory S2b
     "reconcile": frozenset({"reconcile"}),
-    "fetch": frozenset({"fetch", "read_ref"}),
+    "fetch": frozenset({"fetch", "read_ref", "write_ref"}),  # write_ref: ams-w7-mail-send T-2
     "report": frozenset({"report"}),
     "narrative": frozenset({"llm_generate"}),
     "extractor": frozenset({"extract"}),

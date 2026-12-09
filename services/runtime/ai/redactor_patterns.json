@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-29.1",
+  "version": "2026-12-08.1",
   "owner": "Security component (ai/redactor) — business vocabulary of the deterministic recognisers. Removing an entry un-masks a class of personal data: measure on services/tests/fixtures/redaction_heldout first.",
   "employee_code": {
     "note": "Employee codes are a letter prefix + digits ('NV0099999'). Prefixes are matched case-insensitively, with an optional '-' or '_' before the digits.",
@@ -27,12 +27,12 @@
     ]
   },
   "name_markers": {
-    "note": "Vietnamese middle-name words. A LOWER-CASE name ('nguyễn văn thử', 'tran van mau') is recognised only as family name + one of these + 1-2 given-name words; lower-case prose is everywhere, so the marker is the name signal.",
-    "markers": ["văn", "thị"]
+    "note": "Vietnamese middle-name words. A LOWER-CASE name ('nguyễn văn thử', 'tran van mau') is recognised only as family name + one of these + 1-2 given-name words; lower-case prose is everywhere, so the marker is the name signal. A word typed WITH diacritics is a marker only in one of these spellings (#2840: 'thì', 'vẫn', 'vận' are prose); typed without, it matches folded. 'vân' is listed because it is a name word of its own ('trần vân anh') that the folded comparison used to catch.",
+    "markers": ["văn", "thị", "vân"]
   },
   "lowercase_name_blockers": {
     "note": "marker + next word pairs that are ordinary words, not a name ('ngày mai thị trường': 'mai' is also a family name). Compared WITH diacritics (lower case): 'văn thư' (clerk) blocks, 'văn thử' (a given name) does not. A pair typed without diacritics is ambiguous and never blocks — it masks (the safe direction).",
-    "pairs": ["văn bản", "văn phòng", "văn hóa", "văn hoá", "văn kiện", "văn thư", "văn học",
+    "pairs": ["vân tay", "vân vân", "văn bản", "văn phòng", "văn hóa", "văn hoá", "văn kiện", "văn thư", "văn học",
               "thị trường", "thị xã", "thị trấn", "thị thực", "thị lực", "thị phần",
               "thị hiếu", "thị sát", "thị giác", "thị chính"]
   },

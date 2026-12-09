@@ -188,17 +188,35 @@ SECURITY_HEADERS = {"X-Content-Type-Options", "X-Frame-Options", "Referrer-Polic
                     "Permissions-Policy", "Content-Security-Policy-Report-Only"}
 
 
-@pytest.mark.parametrize("values", ["values-dev-eks.yaml", "values-prod-eks.yaml"])
-def test_every_route_sets_the_same_security_headers(values: str) -> None:
-    """Deny routes included: no path of the host answers without the headers. Removing the
-    helper from one route (or the map from values) turns this red."""
+#: Route of the iframe-embedded chat page (spec kb-chat-mobile-embed §3c, #2849): the ONLY route
+#: that drops keys, and only these two (nginx sends the page's real CSP with frame-ancestors).
+EMBED_ROUTE = "embed-page"
+EMBED_PAGE = "/embed-kb-chat.html"
+EMBED_OMITTED = {"X-Frame-Options", "Content-Security-Policy-Report-Only"}
+
+ENV_VALUES = ["values-dev-eks.yaml", "values-prod-eks.yaml"]
+
+
+def _env_http(values: str) -> list[dict]:
     args = ["-f", str(CHART / values)]
     if values == "values-prod-eks.yaml":
         args += ["--set", "gateway.ref=istio-system/istio-external-gateway"]
-    http = _vs(_render(*args))["spec"]["http"]
+    return _vs(_render(*args))["spec"]["http"]
+
+
+@pytest.mark.parametrize("values", ENV_VALUES)
+def test_every_route_sets_the_same_security_headers(values: str) -> None:
+    """Deny routes included: no path of the host answers without the headers. Removing the
+    helper from one route (or the map from values) turns this red. embed-page is the one route
+    with the set minus EMBED_OMITTED, rendered by the same helper from the same map."""
+    http = _env_http(values)
     sets = []
+    embed = None
     for r in http:
         got = ((r.get("headers") or {}).get("response") or {}).get("set") or {}
+        if r["name"] == EMBED_ROUTE:
+            embed = got
+            continue
         assert set(got) == SECURITY_HEADERS, (r["name"], sorted(got))
         sets.append(got)
     assert all(s == sets[0] for s in sets), "one header set for every route"
@@ -207,3 +225,36 @@ def test_every_route_sets_the_same_security_headers(values: str) -> None:
     assert h["X-Frame-Options"] == "SAMEORIGIN"
     assert "frame-ancestors 'self'" in h["Content-Security-Policy-Report-Only"]
     assert not {k.lower() for k in h} & {"content-security-policy", "strict-transport-security"}
+    assert embed is not None, "embed-page route missing"
+    assert embed == {k: v for k, v in h.items() if k not in EMBED_OMITTED}
+
+
+@pytest.mark.parametrize("values", ENV_VALUES)
+def test_embed_page_route_precedes_the_spa_and_hits_the_same_backend(values: str) -> None:
+    http = _env_http(values)
+    names = [r["name"] for r in http]
+    assert names.count(EMBED_ROUTE) == 1
+    i, ui = names.index(EMBED_ROUTE), names.index("ui-v2")
+    assert i == ui - 1, "embed-page sits right before the SPA catch-all, after every deny route"
+    embed, spa = http[i], http[ui]
+    assert embed["match"] == [{"uri": {"exact": EMBED_PAGE}}]
+    assert "rewrite" not in embed and "directResponse" not in embed
+    assert embed["route"] == spa["route"]
+    assert _route(http, EMBED_PAGE) == (None, UI, EMBED_PAGE)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["//embed-kb-chat.html", "/embed-kb-chat.html/", "/embed-kb-chat.htm", "/x/embed-kb-chat.html",
+     "/EMBED-KB-CHAT.HTML", "/", "/kb-chat"],
+)
+def test_only_the_exact_embed_path_drops_the_frame_headers(path: str) -> None:
+    """Every other path (look-alikes included) lands on a route with X-Frame-Options."""
+    http = _env_http("values-dev-eks.yaml")
+    for r in http:
+        if any(_match(m, path) is not None for m in r.get("match") or []):
+            assert r["name"] != EMBED_ROUTE, path
+            assert "X-Frame-Options" in r["headers"]["response"]["set"], (path, r["name"])
+            break
+    else:
+        raise AssertionError(f"no route matched {path}")

@@ -127,18 +127,31 @@ TENANT = "fptshop"
 WF = "wf_mail_send_pgtest"
 
 
-def _seed_run(store, run_id="run_mail_1"):
+#: The send step's place in wf_mail_send (#2873): after the approval, never inside it.
+_GATED_DEF = {"steps": [{"id": "approve_send", "type": "approval"},
+                        {"id": "send", "type": "activity", "activity": "mail_send",
+                         "depends_on": ["approve_send"]}]}
+
+def _seed_run(store, run_id="run_mail_1", *, decided_by="approver@example.invalid",
+              status="approved"):
+    """A run of a gated send. ``decided_by=None`` ⇒ no approval row at all."""
     now = store._now()
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name, domain, status, tenant_id, owner_sub, "
                        "created_by, definition_json, created_at, updated_at) "
                        "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
                     (WF, "Gửi mail", "platform", "published", TENANT, "owner", "owner",
-                     store._json({}), now, now))
+                     store._json(_GATED_DEF), now, now))
         store._exec(c, "INSERT INTO runs (run_id, tenant_id, workflow_id, status, initiator, "
                        "inputs_json, started_at) VALUES (?,?,?,?,?,?,?)",
                     (run_id, TENANT, WF, "running", "user:owner", store._json({}), now))
-    return {"store": store, "run_id": run_id, "approval_decision": {"status": "approved"}}
+        if decided_by is not None:
+            store._exec(c, "INSERT INTO approvals (approval_id, run_id, step_id, status, "
+                           "payload_json, decided_by, decided_at, created_at) "
+                           "VALUES (?,?,?,?,?,?,?,?)",
+                        (f"appr-{run_id}", run_id, "approve_send", status, store._json({}),
+                         decided_by, now, now))
+    return {"store": store, "run_id": run_id, "task_id": "send"}
 
 
 MAIL = {"request_id": "req-1", "to": ["to@example.invalid"], "subject": "s", "body_ref": "b"}
@@ -360,3 +373,120 @@ async def test_a_request_id_from_the_use_case_wins_over_the_handoff_key(pg_store
 def test_an_empty_or_non_text_request_id_is_refused(bad):
     with pytest.raises(mail_flows.ApplicationError, match="request_id"):
         mail_flows._with_request_id({**MAIL, "request_id": bad}, None)
+
+# ── ams-w7 R-1/R-2/R-6: caller's approver + summary on the ONE send approval ──────────
+import json as _json  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+from services.runtime.approval_assignee import ASSIGNEE_KEY, with_assignee  # noqa: E402
+from services.runtime.tools.option_exclusions import card_text  # noqa: E402
+from services.runtime.workflow_resolve import _resolve  # noqa: E402
+
+_PACK = _json.loads((_Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed"
+                     / "packs" / "mail-worker.json").read_text(encoding="utf-8"))
+_DEFS = {w["id"]: w["definition"] for w in _PACK["workflows"]}
+_APPROVE = _DEFS["wf_mail_send"]["steps"][0]
+_SEND = _DEFS["wf_mail_send"]["steps"][1]
+W7_RESULT = "wf_ams_sr_data_export_mail_result"
+FULL = {**MAIL, "cc": ["cc@example.invalid"], "attachments": ["minio://t/a.xlsx"],
+        "approver": "monitor.a", "approval_summary": "Ticket SR-1: xuất dữ liệu."}
+
+def _card(mail):
+    vars_ = {"mail": mail}
+    return with_assignee(card_text(_APPROVE, vars_, _DEFS["wf_mail_send"], _resolve),
+                         _APPROVE, vars_, _resolve)
+
+def test_caller_approver_gets_the_one_send_approval_with_a_full_summary():
+    card = _card(FULL)
+    assert card[ASSIGNEE_KEY] == {"expr": "${mail.approver?}", "value": "monitor.a"}
+    for part in ("to@example.invalid", "cc@example.invalid", "s", "minio://t/a.xlsx",
+                 "Ticket SR-1: xuất dữ liệu."):
+        assert part in card["summary"]
+
+@pytest.mark.parametrize("approver", [None, "", "  "])
+def test_no_approver_keeps_the_role_inbox(approver):
+    mail = {**MAIL, "approver": approver} if approver is not None else MAIL
+    card = _card(mail)
+    assert ASSIGNEE_KEY not in card and "${" not in card["summary"]
+    assert _APPROVE["approver_role"] == "ams.approver"
+
+@pytest.mark.asyncio
+async def test_approval_keys_are_not_forwarded_to_the_mail_server(pg_store, monkeypatch):
+    seen = []
+
+    async def tool(ctx, tenant, name, args, *, write=False):
+        seen.append(args)
+        return SENT_META
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    await mail_flows.send_mail(_seed_run(pg_store), mail=FULL, allowed_targets=[])
+    assert not {"approver", "approval_summary", "request_id"} & set(seen[0])
+
+@pytest.mark.parametrize("key", ["approver", "approval_summary"])
+def test_non_text_approval_key_fails_loud(key):
+    with pytest.raises(mail_flows.ApplicationError, match=key):
+        mail_flows._validate({**MAIL, key: ["x"]}, [], TENANT)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("seed", [{"status": "rejected"}, {"decided_by": None},
+                                  {"decided_by": "system:policy"}])
+async def test_rejected_missing_or_system_approval_never_sends(pg_store, monkeypatch, seed):
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    with pytest.raises(mail_flows.ApplicationError, match="approval"):
+        await mail_flows.send_mail(_seed_run(pg_store, **seed), mail=FULL, allowed_targets=[])
+    assert calls == []
+
+@pytest.mark.asyncio
+async def test_auto_approved_gate_never_sends(pg_store, monkeypatch):
+    """An auto-approve rule is no person confirming THIS send (approver_sso refuses it too)."""
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    ctx = _seed_run(pg_store, decided_by="system:auto")
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE approvals SET payload_json = ? WHERE run_id = ?",
+                       (pg_store._json({"on_behalf_of": "owner@example.invalid"}), ctx["run_id"]))
+    with pytest.raises(mail_flows.ApplicationError, match="approval"):
+        await mail_flows.send_mail(ctx, mail=FULL, allowed_targets=[])
+    assert calls == []
+
+@pytest.mark.asyncio
+async def test_a_send_step_with_no_approval_before_it_never_sends(pg_store, monkeypatch):
+    """The send inside the approval (the old on_approve shape) has no gate ancestor."""
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    ctx = {**_seed_run(pg_store), "task_id": "approve_send"}
+    with pytest.raises(mail_flows.ApplicationError, match="approval"):
+        await mail_flows.send_mail(ctx, mail=FULL, allowed_targets=[])
+    assert calls == []
+
+def test_w7_result_flow_is_an_allowed_target_of_send_and_track():
+    send = _SEND["inputs"]["allowed_targets"]
+    track = _DEFS["wf_mail_track_replies"]["steps"][0]["inputs"]["allowed_targets"]
+    for targets in (send, track):
+        assert targets == ["wf_mail_test_result", W7_RESULT]
+    # Canonical id listed; the handoff check also accepts the tenant instance id.
+    from services.runtime.activities.handoff import allowed_target
+    assert allowed_target({"allowed_targets": send}, W7_RESULT, TENANT) == W7_RESULT
+
+
+def test_send_runs_after_the_approval_as_the_approver():
+    """#2873: a write tool never runs as the platform. The send is its own step behind the
+    approval, and the send server takes the approver's SSO token."""
+    assert "on_approve" not in _APPROVE
+    assert _SEND["activity"] == "mail_send" and _SEND["depends_on"] == ["approve_send"]
+    assert _DEFS["wf_mail_send"]["result_steps"] == ["send"]
+    strategies = {s["server_key"]: s["token_strategy"] for s in _PACK["mcp_servers"]}
+    assert strategies == {"mail": "approver_sso", "mail-dispatch": "client_credentials",
+                          "mail-replies": "client_credentials"}
+
+
+def test_the_platform_identity_refuses_the_send_tool():
+    """Why the send server is approver_sso: the service-identity gate refuses a write first,
+    with no grant or DB row able to open it."""
+    from services.runtime.tools.service_grants import (
+        ServiceGrantDenied, assert_service_identity_allowed)
+    with pytest.raises(ServiceGrantDenied) as err:
+        assert_service_identity_allowed(None, tenant_id=TENANT, worker_id="w",
+                                        server_key="mail", tool_name="send_tracked_mail",
+                                        effects="write")
+    assert err.value.reason == "write_tool_requires_user_token"

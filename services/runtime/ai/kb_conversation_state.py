@@ -174,24 +174,64 @@ def turn_state_payload(
     return payload
 
 
+def follow_up(question: str, settled: ConversationState = EMPTY) -> bool:
+    """THE one answer to "does this question need the thread?" (#2861).
+
+    Both readers ask HERE: the rewrite gate (:func:`kb_rewrite.is_standalone_question`)
+    and :func:`rewrite_inputs`. Before #2861 the gate decided from frame words alone
+    while the anchor, in the same turn, treated the thread as settled — so an elided
+    follow-up ("đi 3 ngày thì tổng được bao nhiêu?") was searched as typed and abstained.
+
+    * Nothing settled yet ⇒ the structural reading only
+      (:func:`kb_anaphora.self_contained`, unchanged — it is what keeps #36 gated).
+    * A settled thread ⇒ the question is STANDALONE only when that is certain: no
+      anaphoric frame, no quantity asked in a condition's consequent
+      (:func:`kb_anaphora.elided_quantity`), a topic LONGER than
+      :data:`kb_clarify_terms.TOPIC_SHORT_TERMS` words (1–3 topic words is the size of
+      an elided follow-up — "hạn nộp", "thủ tục hồ sơ" — so their absence from the
+      state proves nothing), and that topic NOT covered by the state's settled
+      question (:func:`kb_clarify_terms.covers_topic`, the KB's one topic bar).
+
+    Uncertain ⇒ follow-up: the cost is one rewrite call, and an echo of an earlier
+    question is still caught by :func:`kb_anaphora.question_swapped`. Pure; reads no
+    DB (the state is already memoised for the turn)."""
+    from . import kb_anaphora as anaphora
+    from .kb_clarify_terms import TOPIC_SHORT_TERMS, covers_topic, topic_terms
+
+    if not anaphora.self_contained(question):
+        return True
+    if not settled.settled:
+        return False
+    if anaphora.elided_quantity(question):
+        return True
+    terms = topic_terms(question)
+    if len(terms) <= TOPIC_SHORT_TERMS:
+        return True
+    return covers_topic(f"{settled.asked_question}\n{settled.standalone_question}", terms)
+
+
 def rewrite_inputs(turn: Any) -> tuple[ConversationState, tuple[str, ...]]:
     """What the rewrite stage hands :func:`kb_rewrite.rewrite_question` for D-10: the
     state with its questions REDACTED by this turn's map (the candidate is redacted
     text, the two must be compared in one form) and the cited documents' passages.
 
-    Passages are read only when they can matter — a settled thread and a follow-up
-    that is not already self-contained (a gated question never reaches the model,
-    so nothing is checked) — and BEFORE the caller parks its connection."""
-    from . import kb_anaphora as anaphora
+    Passages are read only when they can matter — a settled thread and a
+    :func:`follow_up` (a gated question never reaches the model, so nothing is
+    checked) — and BEFORE the caller parks its connection. The decision is taken on
+    the SAME (redacted question, redacted state) the rewrite gate reads, so the two
+    can never disagree (#2861)."""
     from . import kb_rewrite_slots as slots
 
     settled = state(turn)
-    if not settled.settled or anaphora.self_contained(getattr(turn, "clean_question", "")):
+    if not settled.settled:
+        return settled, ()
+    red = turn.red
+    settled = replace(settled, standalone_question=red.redact_text(settled.standalone_question),
+                      asked_question=red.redact_text(settled.asked_question))
+    if not follow_up(getattr(turn, "redacted_question", ""), settled):
         return settled, ()
     passages = slots.evidence_passages(turn.conn, turn.tenant_id, sorted(settled.document_ids))
-    red = turn.red
-    return replace(settled, standalone_question=red.redact_text(settled.standalone_question),
-                   asked_question=red.redact_text(settled.asked_question)), passages
+    return settled, passages
 
 
 def record_rewrite(turn: Any, result: Any) -> None:
@@ -211,7 +251,9 @@ def record_rewrite(turn: Any, result: Any) -> None:
     elif outcome == rw.OUTCOME_GATED:
         source = SOURCE_GATED
     elif outcome in (rw.OUTCOME_APPLIED, rw.OUTCOME_UNCHANGED, rw.OUTCOME_INVALID,
-                     rw.OUTCOME_UNSURE, rw.OUTCOME_SWAP_REJECTED, rw.OUTCOME_CACHE_HIT):
+                     rw.OUTCOME_UNSURE, rw.OUTCOME_SWAP_REJECTED, rw.OUTCOME_STALE_REJECTED,
+                     rw.OUTCOME_LEAK_REJECTED,
+                     rw.OUTCOME_CACHE_HIT):
         source = SOURCE_MODEL
     else:
         source = SOURCE_NONE
@@ -227,6 +269,6 @@ def record_rewrite(turn: Any, result: Any) -> None:
 __all__ = [
     "ANCHORING_VERDICT", "EMPTY", "SOURCE_GATED", "SOURCE_MODEL", "SOURCE_NONE",
     "SOURCE_SLOT", "SOURCE_UNIT_SWITCH", "TURN_STATE_VERSION", "ConversationState",
-    "document_ids_of", "record_rewrite", "rewrite_inputs", "state", "state_from_rows",
+    "document_ids_of", "follow_up", "record_rewrite", "rewrite_inputs", "state", "state_from_rows",
     "turn_state_payload",
 ]

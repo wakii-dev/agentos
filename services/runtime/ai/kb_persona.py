@@ -410,6 +410,10 @@ _PARTIAL_GAP_TMPL = (
     "đầu mối giúp Tím nha."
 )
 PARTIAL_GAP_REPLY = _PARTIAL_GAP_TMPL.format(about="còn lại của câu hỏi")
+#: #2835 — the ``about`` of the gap line when a question asks for a calculation and
+#: no total could be computed AND proven (``kb_answer_calc``): the regulation is
+#: quoted, the computed figure is what is missing — never a silent "answered".
+CALC_GAP_ABOUT = "kết quả tính cụ thể"
 
 
 def partial_gap_line(about: str = "") -> str:
@@ -434,7 +438,7 @@ PERSONA_FRAME_LINES = frozenset(
 
 __all__ = [
     "ACTION_NOT_SUPPORTED_REPLY", "ADDRESS", "ALLOWED_EMOJI",
-    "ASK_BACK_LIMIT_REPLY", "CLARIFY_ESCAPE_LABEL", "CLOSER_EVERY",
+    "ASK_BACK_LIMIT_REPLY", "CALC_GAP_ABOUT", "CLARIFY_ESCAPE_LABEL", "CLOSER_EVERY",
     "CONTACT_PREFIX", "DEFAULT_CONTACT",
     "FAQ_CLOSERS", "FAQ_OPENERS", "FAQ_SENSITIVE_OPENERS", "FIXED_COPY",
     "GENERIC_CONTACT_NOTE",

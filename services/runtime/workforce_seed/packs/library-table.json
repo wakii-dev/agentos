@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.32.0",
+  "pack_version": "1.33.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -34,7 +34,8 @@
     "1.29.0 (spec hr-07b-econtract-signing-reminder T-9, #2319): portal_session_read@1.0.0 — new: read a portal's JSON API with the RUNNER's saved login session through the live capability portal_session_api (GET only, same origin, server Set-Cookie renewal saved back, 401 ⇒ one browser refresh then awaiting_login; optional per-row mode each_input = rows with {column} slots in path, max_items). Contract case: packs/trials/library-table.json.",
     "1.30.0 (#2559, spec target-readiness): table_lookup@1.1.0 — the 1.0.0 merge op byte-identical + the generic op target_readiness (operations/target_readiness.py) on its result: per row target_cause ('' | not_published | not_found) + target_unready_id, by THE runnable rule of the hand-off gate (triggers/targets.py), tenant = the run's; a row whose target cannot run in the run's tenant becomes an exact left-only row (right-side columns null, _join_status left_only) — the existing 'no route' state. NEW OPTIONAL const workflow_column (default workflow_id: the lookup column holding the workflow id — optional so 1.0.0 → 1.1.0 is a compatible minor, R-20 / the 1.22.0 precedent); every other usage stays on 1.0.0 (declares NO library key, so the generator keeps resolving 1.0.0 — the path_template_lookup 1.0.0 → 1.1.0 precedent, 1.15.0); 1.0.0 unchanged (immutable). The merge op of 1.1.0 equals 1.0.0's (test_ams_2559_route_not_runnable.py). Contract case: packs/trials/library-table.json (declares `workflows` + `tenant`, the table the op reads; contract_trial_cases._WorkflowRows) + test_target_readiness_op.py + the PG test.",
     "1.31.0 (#2613, spec ams-sr-data-export T-2): ref_table_header@1.0.0 — new: the header row (column names) of the spreadsheet files a tool returns as an object-store ref or as text, through the read_ref op content_kind \"header\" (csv_io reader): {columns: merged names, files: [{name, columns}]}, never a data row; a file that is not a table, cannot be read or has no header fails loud with [table_unreadable], never a guess; no model call. Contract case: packs/trials/library-table.json.",
-    "1.32.0 (#2763, spec file-password-check T-4): file_password_check@1.0.0 — new: ONE object-store ref of the run's tenant → {protected: yes | no | unknown, format, reason} through the new op file_protection (operations/file_protection.py + office_container.py): a CFB with EncryptionInfo + EncryptedPackage (MS-OFFCRYPTO) ⇒ yes, an OOXML zip with a workbook part ⇒ no, anything else (another format, empty, corrupt, over 25 MiB) ⇒ unknown + reason, never a guess. Structure only: nothing decrypted, decompressed or read from a cell, no model, only size + result logged. No library key (a workflow references it by skill_ref). Contract case: packs/trials/library-table.json."
+    "1.32.0 (#2763, spec file-password-check T-4): file_password_check@1.0.0 — new: ONE object-store ref of the run's tenant → {protected: yes | no | unknown, format, reason} through the new op file_protection (operations/file_protection.py + office_container.py): a CFB with EncryptionInfo + EncryptedPackage (MS-OFFCRYPTO) ⇒ yes, an OOXML zip with a workbook part ⇒ no, anything else (another format, empty, corrupt, over 25 MiB) ⇒ unknown + reason, never a guess. Structure only: nothing decrypted, decompressed or read from a cell, no model, only size + result logged. No library key (a workflow references it by skill_ref). Contract case: packs/trials/library-table.json.",
+    "1.33.0 (#2830, spec ams-w7-mail-send T-2): write_ref@1.0.0 — new: content a step holds (text, or base64 a read tool answered) → one object-store ref per row of the run's tenant, through the new op write_ref (operations/write_ref.py): name basename-sanitized, size / content-type / zip guards of the ingest door (mcp_file_ingest), key tenants/<tenant>/refs/<run>/<sha256[:16]>/<name>, audit + metric, no content in logs; a trial never touches the store (deterministic minio://trial/… ref). Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1154,6 +1155,76 @@
         "version": 1,
         "provenance": {
           "library_key": "fetch:đọc tên cột từ tệp tham chiếu"
+        }
+      }
+    },
+    {
+      "skill_id": "write_ref",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "max_files",
+          "description": "Số tệp tối đa",
+          "required": false,
+          "default": 10
+        }
+      ],
+      "spec": {
+        "skill_id": "write_ref",
+        "name": "Lưu nội dung thành tệp tham chiếu",
+        "skill_type": "fetch",
+        "mission": "Lưu nội dung mà bước trước đang giữ (chữ, hoặc base64 do hệ thống trả về) thành tệp trong kho đối tượng của nền tảng, dưới vùng dữ liệu của đơn vị đang chạy, và trả tham chiếu tệp (minio://…) cho bước sau dùng (gửi thư, đính kèm…). Mỗi dòng một tệp: tên tệp được làm sạch; nội dung rỗng, base64 hỏng, quá cỡ hay loại tệp không được phép ⇒ dừng, không bao giờ trả tham chiếu rỗng; không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "files",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Các dòng tệp: {filename, text | base64, mime_type?} (một dòng mỗi tệp)"
+          },
+          {
+            "name": "max_files",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Số tệp tối đa",
+            "default": 10
+          }
+        ],
+        "outputs": [
+          {
+            "name": "refs",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "write_files",
+            "kind": "write_ref",
+            "input_ref": "files",
+            "description": "Mỗi dòng: lấy nội dung (base64 trước, không có thì text), kiểm tên/cỡ/loại tệp như cổng nhận tệp, lưu vào tenants/<tenant>/refs/<run>/<sha256>/<tên>; ra {name, ref, size_bytes, content_type}.",
+            "params": {
+              "name_field": "filename",
+              "text_field": "text",
+              "base64_field": "base64",
+              "content_type_field": "mime_type",
+              "max_files": "${max_files}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "ref_per_file",
+            "kind": "invariant",
+            "expect": "Mỗi dòng vào có đúng một tham chiếu minio:// dưới vùng của đơn vị đang chạy; nội dung lỗi ⇒ lỗi, không có tham chiếu rỗng."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "fetch:lưu nội dung thành tệp tham chiếu"
         }
       }
     },

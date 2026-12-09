@@ -117,7 +117,7 @@ def test_slot_spans_are_stored_only_when_restorable():
 
 def _turn(question, rows):
     turn = SimpleNamespace(conn=object(), tenant_id="fptshop", turn_id="kbt_s",
-                           clean_question=question, red=_Red())
+                           clean_question=question, redacted_question=question, red=_Red())
     setattr(turn, "_kb_history_rows", rows)  # the one memoised transcript read
     return turn
 

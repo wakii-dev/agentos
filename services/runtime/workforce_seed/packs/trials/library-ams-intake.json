@@ -1377,6 +1377,145 @@
       }
     },
     {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.4.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-103",
+            "project_key": "MOCK",
+            "use_case": "",
+            "route": "",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": true,
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": "",
+            "ack_comment": "Em nhận tin mẫu."
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": false,
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic",
+            "ack_comment": ""
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "monitor_source": "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02",
+            "assignee": "",
+            "assignee_from_monitor": true,
+            "assign_pending": false,
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "",
+            "ack_comment": ""
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_requester_ask_text",
       "version": "1.0.0",
       "params": {},
@@ -2152,6 +2291,462 @@
             "created": "2026-11-22T04:18:38.713000Z",
             "id": "1603855",
             "unresolved": 0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "ams_use_case_route",
+      "version": "1.3.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "TADS-1",
+            "text": "Khách không nhận được OTP",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ],
+            "issue_type": "Incident",
+            "variants": [
+              {
+                "project": "TADS",
+                "issue_type": "Incident",
+                "use_case": "SR-13.1",
+                "variant_use_case": "INC-26.1"
+              }
+            ]
+          },
+          {
+            "key": "TADS-2",
+            "text": "Khách không nhận được OTP",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ],
+            "issue_type": "Support Request",
+            "variants": [
+              {
+                "project": "TADS",
+                "issue_type": "Incident",
+                "use_case": "SR-13.1",
+                "variant_use_case": "INC-26.1"
+              }
+            ]
+          },
+          {
+            "key": "VADS-3",
+            "text": "Khách không nhận được OTP",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ],
+            "issue_type": "Incident",
+            "variants": [
+              {
+                "project": "TADS",
+                "issue_type": "Incident",
+                "use_case": "SR-13.1",
+                "variant_use_case": "INC-26.1"
+              }
+            ]
+          },
+          {
+            "key": "TADS-4",
+            "text": "Thiếu phiếu thu",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ],
+            "issue_type": "Incident",
+            "variants": [
+              {
+                "project": "TADS",
+                "issue_type": "Incident",
+                "use_case": "SR-13.1",
+                "variant_use_case": "INC-26.1"
+              }
+            ]
+          },
+          {
+            "key": "TADS-5",
+            "text": "Khách không nhận được OTP",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ],
+            "issue_type": "incident",
+            "variants": [
+              {
+                "project": "TADS",
+                "issue_type": "Incident",
+                "use_case": "SR-13.1",
+                "variant_use_case": "INC-26.1"
+              }
+            ]
+          },
+          {
+            "key": "TADS-6",
+            "text": "Khách không nhận được OTP",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ]
+          },
+          {
+            "key": "TADS-7",
+            "text": "Ticket mẫu",
+            "use_case_code": "SR13.1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "SR-13.1",
+                "all_of": [
+                  "(?i)OTP"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "(?i)phiếu thu"
+                ],
+                "none_of": [],
+                "weight": 1,
+                "project": ""
+              }
+            ],
+            "route_keys": [
+              {
+                "use_case": "SR-13.1"
+              },
+              {
+                "use_case": "UC-B"
+              },
+              {
+                "use_case": "INC-26.1"
+              }
+            ],
+            "issue_type": "Incident",
+            "variants": [
+              {
+                "project": "TADS",
+                "issue_type": "Incident",
+                "use_case": "SR-13.1",
+                "variant_use_case": "INC-26.1"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "project_key": "TADS",
+            "use_case_base": "SR-13.1",
+            "use_case": "INC-26.1",
+            "route_reason": ""
+          },
+          {
+            "project_key": "TADS",
+            "use_case": "SR-13.1",
+            "route_reason": ""
+          },
+          {
+            "project_key": "VADS",
+            "use_case": "SR-13.1",
+            "route_reason": ""
+          },
+          {
+            "project_key": "TADS",
+            "use_case": "UC-B",
+            "route_reason": ""
+          },
+          {
+            "project_key": "TADS",
+            "use_case": "INC-26.1"
+          },
+          {
+            "project_key": "TADS",
+            "use_case": "SR-13.1"
+          },
+          {
+            "project_key": "TADS",
+            "use_case_code_norm": "SR-13.1",
+            "use_case": "INC-26.1"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "ams_reply_opinion",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "comments": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A",
+                "raw": "Chào AMS. Em đồng ý xuất dữ liệu."
+              },
+              {
+                "account": "nv.mau.b",
+                "name": "NV Mẫu B",
+                "raw": "Không đồng ý."
+              },
+              {
+                "account": "nv.mau.c",
+                "name": "NV Mẫu C",
+                "raw": "Đồng ý chưa?"
+              },
+              {
+                "account": "nv.mau.d",
+                "name": "NV Mẫu D",
+                "raw": "Đã nhận."
+              }
+            ],
+            "words": [
+              {
+                "pattern": "dong y",
+                "kind": "confirm"
+              },
+              {
+                "pattern": "khong",
+                "kind": "negation"
+              },
+              {
+                "pattern": "\\?",
+                "kind": "question"
+              }
+            ],
+            "max_chars": 10000
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "confirmers": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A"
+              }
+            ],
+            "verdicts": [
+              {
+                "account": "nv.mau.a",
+                "name": "NV Mẫu A",
+                "verdict": "agree"
+              },
+              {
+                "account": "nv.mau.b",
+                "name": "NV Mẫu B",
+                "verdict": "refuse"
+              },
+              {
+                "account": "nv.mau.c",
+                "name": "NV Mẫu C",
+                "verdict": "question"
+              },
+              {
+                "account": "nv.mau.d",
+                "name": "NV Mẫu D",
+                "verdict": "unclear"
+              }
+            ]
           }
         ]
       }

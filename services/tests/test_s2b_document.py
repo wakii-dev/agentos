@@ -216,6 +216,36 @@ def test_an_unsupported_or_disguised_file_is_refused(object_store, vision, ref, 
         _read({"ref": ref, "mime": mime})
 
 
+TXT_REF = f"minio://mock/tenants/{TENANT}/mail/replies/MOCK-REPLY-0001/reply.txt"
+
+def test_a_plain_text_reply_is_read_as_utf8_without_any_model_call(object_store, vision):
+    gateway = vision["install"](["must not be used"])
+    put(object_store, TXT_REF, "\ufeffDạ em đồng ý xuất dữ liệu (thư mẫu).\n".encode("utf-8"))
+    for mime in ("text/plain", "text/plain; charset=utf-8", ""):  # "" ⇒ by the .txt name
+        doc, _ = _read({"ref": TXT_REF, "mime": mime})
+        assert doc["text"] == ("<!-- attachment: 1 -->\n<!-- page: 1 -->\n"
+                               "Dạ em đồng ý xuất dữ liệu (thư mẫu).")
+        [att] = doc["metadata"]["attachments"]
+        assert (att["media_type"], att["pages"], att["ocr_pages"]) == ("text/plain", 1, [])
+    assert gateway.calls == []
+
+@pytest.mark.parametrize("body,match", [
+    (b"\xff\xfe not utf-8", "không phải chữ UTF-8"),
+    (b"   \n", "không đọc được chữ nào"),
+])
+def test_a_plain_text_that_is_not_utf8_or_empty_fails_loud(object_store, vision, body, match):
+    put(object_store, TXT_REF, body)
+    with pytest.raises(OperationError, match=match):
+        _read({"ref": TXT_REF, "mime": "text/plain"})
+
+def test_a_plain_text_over_the_ref_cap_is_refused(object_store, vision, monkeypatch):
+    from services.runtime.operations import read_ref
+
+    monkeypatch.setattr(read_ref, "MAX_REF_BYTES", 8)
+    put(object_store, TXT_REF, b"0123456789 qua gioi han")
+    with pytest.raises(OperationError):
+        _read({"ref": TXT_REF, "mime": "text/plain"})
+
 def test_too_many_attachments_and_a_bad_shape_are_refused(object_store):
     ctx = OpContext(expr=ExprEngine(), extra={"tenant_id": TENANT})
     with pytest.raises(OperationError, match="vượt giới hạn 1"):

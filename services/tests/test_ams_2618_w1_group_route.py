@@ -90,13 +90,13 @@ def _derived(key: str, text: str, code: str, rules: list | None = None,
 
 def test_s07a_binds_the_group_route_skill_and_feeds_the_route_keys():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.106.0"
+    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.109.3"  # #2681: W1-01 1.107.0 (route@1.3.0 + issue_type/variants, trên 1.106.0 của ci)
     step = _steps()["s07a_project_key"]
-    assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.2.2"}
+    assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.3.0"}
     inputs = step["inputs"]["rows"][0]
     assert inputs["route_keys"] == "${table.ams_use_case_routes}"
     assert inputs["kw_rules"] == "${table.ams_use_case_keywords}"
-    # 1.2.2 ships in the library next to the versions the other packs still pin (1.2.0
+    # 1.2.2 (group route) + 1.3.0 (#2681 variants) ship in the library next to the versions the other packs still pin (1.2.0
     # lived only on this branch — never on ci — and is replaced, not kept)
     versions = [(s["skill_id"], s["version"])
                 for s in json.loads(LIB.read_text("utf-8"))["skills"]]

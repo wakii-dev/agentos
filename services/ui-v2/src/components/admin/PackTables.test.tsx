@@ -135,6 +135,10 @@ describe("cellValue", () => {
   it("parses a cell by its column type", () => {
     expect(cellValue("array", " a, b ,, ")).toEqual(["a", "b"]);
     expect(cellValue("array", "")).toEqual([]);
+    expect(cellValue("account_list", " nguyenvana, tran.b ,, ")).toEqual(["nguyenvana", "tran.b"]);
+    expect(cellValue("account_list", "")).toEqual([]);
+    expect(cellValue("account_list", "a@fpt.com")).toBeUndefined();
+    expect(cellValue("account_list", Array.from({ length: 21 }, (_, i) => `a${i}`).join(","))).toBeUndefined();
     expect(cellValue("number", "1,5")).toBe(1.5);
     expect(cellValue("integer", "x")).toBeUndefined();
     expect(cellValue("number", "")).toBeNull();

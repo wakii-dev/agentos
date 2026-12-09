@@ -53,7 +53,18 @@ import hashlib
 #: v4 entries hold answers composed from the whole pool (CI 2026-10-29: "nhân viên
 #: bán thuốc" answered from the TVDVKH document) and a replay runs no verifier, so
 #: without the rotation the fix would be silently undone on every hit for the TTL.
-ANSWER_SCHEMA_VERSION = 5        # verified-answer cache (+ reverse index); was v4
+#: v6 (#2877): the condition audit now adds a clause only from a DOCUMENT the answer
+#: cited; v5 entries may hold a "Lưu ý thêm" line quoted from an unrelated document
+#: (GMT-HS-01 under a GMT-DL-01 answer), and a replay re-runs no audit.
+#: v7 (#2871): showing a ``kb_calc`` total is switched off (owner 2026-12-09) and a
+#: body carrying such a block is no longer cached at all. v6 entries may hold a
+#: calculation block — including the wrong totals this issue is about (13.4, 11) —
+#: and a replay runs neither the judge nor the display switch.
+#: v8 (#2889): a question naming a table ROW ("CBQL") is now answered from that row's
+#: document only. v7 entries hold answers composed from the whole pool (CI 2026-12-09:
+#: "CBQL hỗ trợ mỗi lần sinh con" replayed as "nhân viên nữ 3.200.000 đồng" on
+#: T2_cache) and a replay runs no verifier.
+ANSWER_SCHEMA_VERSION = 8        # verified-answer cache (+ reverse index); was v7
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
 #: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
 #: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a
@@ -65,12 +76,18 @@ GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no s
 #: carried the old subject's condition (served as ``applied``, the check skipped).
 #: v5 (#2843): a stored rewrite has passed the referent rule; v4 entries may hold a
 #: guessed referent ("còn mức kia?" → one branch of several) served as ``applied``.
-REWRITE_SCHEMA_VERSION = 5       # follow-up rewrite cache; was v4
+#: v6 (#2850): the referent rule now also reads the noun of a fixed deictic phrase
+#: ("còn mức này?"); v5 entries may hold such a guess served as ``applied``.
+#: v7 (#2868): a stored rewrite has passed the stale-subject rule; v6 entries may hold
+#: a follow-up that carries a term of a subject the thread left, served as ``applied``.
+#: v8 (#2876): a stored rewrite has passed the answer-leak rule; v7 entries may hold a
+#: follow-up whose referent was taken from the assistant's reply, served as ``applied``.
+REWRITE_SCHEMA_VERSION = 8       # follow-up rewrite cache; was v7
 #: Bumped WITH the answer version: the semantic index does not store a reply, it
 #: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
 #: retired entry and could still win the cosine race, shadowing a fresh one (a
 #: miss, never a wrong answer — but a pointless one).
-SEMANTIC_SCHEMA_VERSION = 4      # answer-cache semantic index; was v3
+SEMANTIC_SCHEMA_VERSION = 7      # answer-cache semantic index; was v6
 SINGLEFLIGHT_SCHEMA_VERSION = 1  # singleflight lock / result; was unversioned "sf:"
 
 # ── per-feature TTL defaults (seconds) ───────────────────────────────────────

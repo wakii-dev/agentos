@@ -26,6 +26,7 @@ from services.tests._golden_fake_engine import (
 PACK_ID = "ams-w7-data-export"
 PACK_FILE = f"{PACK_ID}.json"
 OVERLAY = PACKS / "authoring" / PACK_FILE
+RESULT = "wf_ams_sr_data_export_mail_result"  # #2830
 ALL = ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")
 SCOPE = {"wf_ams_sr_06_1": {"fptshop"}, "wf_ams_sr_07_1": {"long_chau"},
          "wf_ams_sr_08_1": {"long_chau"}}
@@ -54,14 +55,28 @@ def test_the_pack_lints_clean_but_for_the_rai_record_of_its_new_version():
 def test_the_drafts_are_held_back_and_the_fragments_replace_them():
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
     assert overlay["workflows"] == {wf: {"deploy": False} for wf in ALL}
-    assert overlay["include_workflows"] == list(ALL)
-    assert [w["id"] for w in _pack()["workflows"]] == list(ALL)
-    assert {(w["version"], w["status"]) for w in _pack()["workflows"]} == {("2.0.1", "published")}
-    assert _pack()["pack_version"] == "1.1.0"
+    assert overlay["include_workflows"] == [*ALL, RESULT]
+    assert [w["id"] for w in _pack()["workflows"]] == [*ALL, RESULT]
+    assert {(w["version"], w["status"]) for w in _sr()} == {("2.1.0", "published")}  # #2830
+    assert (_result()["version"], _result()["status"]) == ("1.0.0", "published")
+    assert _pack()["pack_version"] == "1.2.0"
 
+def test_the_result_flow_takes_exactly_the_mail_hand_off_inputs():
+    # #2830 R-6: the 7 inputs of wf_mail_track_replies' hand-off, as the platform test target
+    mail = json.loads((PACKS / "mail-worker.json").read_text(encoding="utf-8"))
+    target = next(w for w in mail["workflows"] if w["id"] == "wf_mail_test_result")
+    assert _result()["definition"]["inputs"] == target["definition"]["inputs"]
+    assert _result()["triggers"] == []  # started only by the hand-off
+
+
+def _sr() -> list[dict]:
+    return [w for w in _pack()["workflows"] if w["id"] in ALL]
+
+def _result() -> dict:
+    return next(w for w in _pack()["workflows"] if w["id"] == RESULT)
 
 def test_the_ticket_envelope_is_the_only_required_input():
-    for wf in _pack()["workflows"]:
+    for wf in _sr():
         required = [i["name"] for i in wf["definition"]["inputs"] if i.get("required")]
         assert required == ["issue_key", "project_key", "issue_type"], wf["id"]
         monitor = next(i for i in wf["definition"]["inputs"] if i["name"] == "monitor")
@@ -73,7 +88,7 @@ def test_every_input_w1_01_hands_over_is_declared():
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")
     keys = set(dispatch["params"]["handoff_inputs"])
-    for wf in _pack()["workflows"]:
+    for wf in _sr():
         assert wf["id"] in dispatch["params"]["allowed_targets"]
         assert keys - {i["name"] for i in wf["definition"]["inputs"]} == set(), wf["id"]
 
@@ -81,7 +96,7 @@ def test_every_input_w1_01_hands_over_is_declared():
 def test_personal_data_is_declared_including_the_template_image_text():
     # review pass 2 (P3): the full OCR text of a template image (customer columns, sample rows)
     # stays in the ib_image_ocr / ib_template outputs, so the class is declared
-    for wf in _pack()["workflows"]:
+    for wf in _sr():
         assert wf["data_classes"] == ["customer_personal_data", "employee_identifier",
                                       "employee_personal_data", "ticket", "ticket_attachment"]
 

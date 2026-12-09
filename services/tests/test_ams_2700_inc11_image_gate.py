@@ -36,7 +36,7 @@ SO_NOERR_SENTENCE = ("Ảnh đính kèm đúng đơn {so} nhưng chưa thấy th
                      "(ảnh chụp màn hình có thông báo lỗi khi thanh toán).")
 REAL = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_35243_scrubbed.json").read_text("utf-8"))
 SO_LINE = f"\nMã đơn {SO}\n"  # a line that prints the ticket's full SO
-INC03_SHA = "4e3b0aa53b25675be34bb145fe67225c3289b29ec7e54c64f830ad4fc30bd27a"  # #2823 T-13: INC-03.1 2.19.0 (2.18.0: 2f71ff2c…)
+INC03_SHA = "f49174c6cc3bd27f52049ab0fdcae879ce96cb9dabddc323a025c73b13e0d7df"  # #2823 R-5b source: INC-03.1 2.19.1; T-13 2.19.0: 4e3b0aa5… (2.18.0: 2f71ff2c…)
 _ENGINE = ExprEngine()
 
 
@@ -65,7 +65,8 @@ def run_gate(reads, ex="ran", *, pack=None, **kw) -> dict:
     that ran on every picture and found nothing; pass ``[]`` / garbage for a vision that did not run."""
     if ex == "ran":
         ex = _ran(len(reads))
-    row = {"go": 1, "order_code": SO, "original_lookup": [{"order_code": SO}], "summary": "Pay_Core.00908",
+    row = {"go": 1, "order_code": SO, "original_lookup": [{"order_code": SO}], "original_lookup_code": [],  # #2848: the by-code list, own input of s00d
+           "summary": "Pay_Core.00908",
            "description": "Pay_core.00907", "reporter_name": "abc", "reporter": "abc@x.test",
            "reads": [{"file": f"{i}.png", "text": "", "raw": t} for i, t in enumerate(reads)],
            "ex": ex, "fetch_failed": [], "ocr_unread": [], "not_read": [], "images_over": 0, "clips": []}
@@ -399,7 +400,7 @@ def test_epic_vads_8214_on_the_two_inc111_vads_rows():
     tables = [next(t for t in ov["pack"]["tables"] if t["name"] == "ams_w2_conclusions"),
               next(t for t in fin["tables"] if t["name"] == "ams_w2_conclusions")]
     for t in tables:
-        assert t["version"] == "1.54.0"
+        assert t["version"] == "1.56.0"
         rows = [r for r in t["rows"] if r["use_case"] == "INC-11.1" and r["project"] == "VADS"]
         assert {r["conclusion"] for r in rows} == {"payment_recorded", "payment_not_recorded"}
         assert [r["epic"] for r in rows] == ["VADS-8214", "VADS-8214"]
@@ -442,7 +443,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.4.0" and pack["pack_version"] == "0.7.40"
+    assert _wf(pack, INC11)["version"] == "2.5.0" and pack["pack_version"] == "0.7.46"
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 

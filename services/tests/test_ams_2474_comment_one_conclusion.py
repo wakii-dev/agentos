@@ -48,7 +48,7 @@ W6 = "ams-w6-access-config-admin"
 REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_11_1", "s03c_handoff"),
     (W2, "wf_ams_inc_08_1", "s03h_handoff"), (W2, "wf_ams_inc_21_1", "s05h_handoff"),
-    (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"),
+    (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"), (W2, "wf_ams_inc_26_1", "s06_handoff"),
     (W2, "wf_ams_sr_02_1_vac", "s03e_handoff"),  # #2086 SR-02.1 VAC
     (W2, "wf_ams_sr_02_2_vac", "s03e_handoff"),  # #2087 SR-02.2 VAC
     (W2, "wf_ams_sr_23_1", "s03e_handoff"), (W2, "wf_ams_sr_23_3", "s03e_handoff"),  # #2554
@@ -58,7 +58,7 @@ REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_24_1", "s03e_handoff"),  # INC-24.1 1.0.0 phân công sau giờ đẩy đơn (#2536)
     (W4, "wf_ams_inc_02_2", "s03f_handoff"), (W4, "wf_ams_inc_02_3", "s03e_handoff"), (W5, "wf_ams_sr_04_2", "s07a_handoff_w102"),
     (W5, "wf_ams_sr_15_1", "s06_handoff"), (W5, "wf_ams_sr_18_1", "s02e_handoff"),
-    (W5, "wf_ams_sr_01_1", "s09_handoff"),  # #2724 SR-01.1 2.0.0 TCQG move (one W1-02 card)
+    (W5, "wf_ams_sr_01_1", "s02e_handoff"),  # #2724 SR-01.1 2.2.0 read-only check (one W1-02 card; was s09_handoff of the 2.0.0 TCQG move)
     (W6, "wf_ams_sr_05_1", "s08b_handoff"),
 }
 #: Words a project-team note must not carry: a request to the requester / shop.
@@ -300,7 +300,7 @@ def _sr13(check_id: str) -> dict:
                if (r["use_case"], r["project"], r["conclusion"]) == ("SR-13.1", "TADS", check_id))
     return _derive(_uc_step(W2, "wf_ams_sr_13_1", "s05_text"), [{
         "assignee_row": row.get("assignee", ""), "check_id": check_id, "lines": count["lines"],
-        "ticket_assignee": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
+        "ticket_assignee": "", "monitor_name": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
         "msg_count": count["msg_count"], "need_text": "Ticket chưa có SĐT khách",
         "pl_row": row["pl"], "reply_cause_row": row["requester_reply_cause"],
         "reply_result_row": row["requester_reply_result"], "sources": count["sources"],
@@ -624,7 +624,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.1"),
-    (W2, "wf_ams_sr_13_1", "2.4.0"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
+    (W2, "wf_ams_sr_13_1", "2.5.1"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

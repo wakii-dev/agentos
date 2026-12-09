@@ -61,6 +61,10 @@ spec:
               value: {{ .Values.endpoints.jiraBrowseBase | default "" | quote }}
             - name: AGENTOS_EMBED_API_BASE
               value: {{ .Values.endpoints.embedApiBase | default "" | quote }}
+            # frame-ancestors of /embed-kb-chat.html (kb-chat-mobile-embed §3c, #2849); the
+            # entrypoint accepts only 'none' / https: / https://host[:port] list, else 'none'.
+            - name: AGENTOS_EMBED_FRAME_ANCESTORS
+              value: {{ .Values.endpoints.embedFrameAncestors | default "'none'" | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.containerPort }}

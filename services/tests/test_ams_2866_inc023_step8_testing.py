@@ -1,0 +1,80 @@
+"""#2866 — INC-02.3 follows the AMS sheet 4.1–4.4 and AMS 08/12 (spec ams-inc-02-3-aegis AD-35):
+
+* 4.1 right or wrong → 4.2; 4.2 «không thấy lỗi như mô tả» (data_ok: product, web image and CMS image config all present)
+  → Bước 8: comment «Dear anh/chị [requester], em check theo thông tin mình cung cấp thì không thấy bị lỗi. Nhờ anh/chị
+  kiểm tra lại giúp em.», Assignee = the ticket Monitor, Open → Testing;
+* 4.2 thấy lỗi → 4.3/4.4 CMS → Bước 5 PL ICT2.1 (unchanged).
+
+The whole branch is DATA on the conclusion table (columns ``to_testing`` / ``assignee_monitor``) handed to W1-02's own
+inputs ``reply_to_testing`` / ``assignee`` — no W1 change. Runs the pack's own ``s03c_ticket_text`` derivations.
+Offline, no DB. Red when reverted.
+"""
+from __future__ import annotations
+
+import asyncio
+
+import pandas as pd
+import pytest
+
+from services.runtime.workforce_seed import load_pack
+
+PACK_ID, WF, TABLE = "ams-w4-channel-integration-check", "wf_ams_inc_02_3", "ams_w4_inc_02_3_conclusions"
+AMS_REPLY = ("Dear anh/chị [~nvmau02],\nEm check theo thông tin mình cung cấp thì không thấy bị lỗi. "
+             "Nhờ anh/chị kiểm tra lại giúp em.")
+
+
+def _steps() -> dict:
+    w = next(x for x in load_pack(PACK_ID)["workflows"] if x["id"] == WF)
+    return {s["id"]: s for s in w["definition"]["steps"]}
+
+
+def _rows() -> dict:
+    t = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == TABLE)
+    return {r["conclusion"]: r for r in t["rows"]}
+
+
+def _s03c(conclusion: str, monitor: str = "monitor.mau023") -> dict:
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    r = _rows()[conclusion]
+    row = {"cms": "yes", "found": "yes", "ref": "https://fptshop.com.vn/a/b", "web": "yes",
+           "reply_cause": r["requester_reply_cause"], "reply_result": r["requester_reply_result"],
+           "reporter_user": "nvmau02", "monitor_user": monitor, "assignee_monitor": r["assignee_monitor"]}
+    out = asyncio.run(derive_column.execute(_steps()["s03c_ticket_text"]["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    return out.to_dict("records")[0]
+
+
+def test_only_data_ok_is_the_step_8_no_error_branch():
+    rows = _rows()
+    assert {k: (r["to_testing"], r["assignee_monitor"]) for k, r in rows.items()} == {
+        "data_ok": (True, True), "cms_not_published": (False, False),
+        "web_image_missing": (False, False), "product_unresolved": (False, False)}
+    # 4.2 thấy lỗi → Bước 5: the two data faults still move to «1. Confirm» (AD-31)
+    assert {k: r["confirmed"] for k, r in rows.items()} == {
+        "data_ok": False, "cms_not_published": True, "web_image_missing": True, "product_unresolved": False}
+
+
+def test_data_ok_replies_the_ams_sentence_and_hands_the_monitor_as_assignee():
+    got = _s03c("data_ok")
+    assert got["reply_text"] == AMS_REPLY
+    assert got["assignee_user"] == "monitor.mau023"
+
+
+@pytest.mark.parametrize("conclusion", ["cms_not_published", "web_image_missing", "product_unresolved"])
+def test_other_conclusions_hand_no_assignee(conclusion):
+    assert _s03c(conclusion)["assignee_user"] == ""
+
+
+def test_the_hand_off_uses_w1_02_own_inputs():
+    from services.runtime.triggers.targets import check_declared_inputs  # noqa: F401  (contract helper exists)
+
+    hi = _steps()["s03e_handoff"]["params"]["handoff_inputs"]
+    assert hi["reply_to_testing"] == "${s03b_conclusion.rows_mapped.0.to_testing || false}"
+    assert hi["assignee"] == "${s03c_ticket_text.rows_derived.0.assignee_user}"
+    w102 = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"] if w["id"] == "wf_ams_w1_02")
+    declared = {i["name"]: i for i in w102["definition"]["inputs"]}
+    assert declared["reply_to_testing"]["type"] == "boolean" and declared["assignee"]["type"] == "string"
+    assert set(hi) <= set(declared), sorted(set(hi) - set(declared))
