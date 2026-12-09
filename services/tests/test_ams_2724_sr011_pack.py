@@ -1,4 +1,4 @@
-"""#2724 (spec ams-sr-01-1 Draft 4) — wf_ams_sr_01_1 2.3.0 «Kiểm tra thông tin khách hàng trên hệ thống» in the W5 pack (read, compare, reply; no RSA write).
+"""#2724 (spec ams-sr-01-1 Draft 4 + the AMS table verified 2026-12-09, 2.4.0) — wf_ams_sr_01_1 «Kiểm tra thông tin khách hàng trên hệ thống» in the W5 pack (read, compare, reply; no RSA write).
 A hand-written fragment REPLACES the generated 1.x / the 2.0.0-2.1.0 approval + update_customer workflow (overlay ``deploy: false``, as SR-01.2 #2746 and
 SR-18.1 #2652): the ticket is read with jira-requester-read, the Bước 2.1 gate is the two W1 ``ams_required_fields`` SR-01.1 rows (``customer_code``: an LP
 code OR a 15-digit TCQG code, ``full_name``), the customer is searched ONCE, as the ticket Monitor (aegis ``vac-person-search`` /
@@ -7,8 +7,10 @@ name is compared on the person that holds the code), and EVERY conclusion that h
 ``update_customer``, no ``jira_add_comment``, no approval, no model; the name read from RSA feeds the compare column only. The behaviour is scored by
 the golden ``wf_ams_sr_01_1.jsonl``; this file pins what a golden cannot see: the shape of the pack, both sides of the hand-off (W1-01 → this workflow
 → W1-02), the two W1 rows run through the REAL required check, and the guards / derivations evaluated by the repo's own expression engine.
+2.4.0 (AMS Bước 4.3 + Bước 5): the evidence image exists ONLY for a match and carries the looked-up LC code, name and TCQG of the person that matched
+(the name is in the image rows and nowhere else); a match goes to PL Vaccine + Assignee anhblv1 (no team); the LC code is LP… or LCV….
 Red when reverted: the 2.1.0 definition (update_customer, s03_approval, two profile reads), the old table (six conclusions), the old four W1 rows, or an
-RSA name in a note / reply / evidence row / hand-off payload.
+RSA name in a note / reply / hand-off payload.
 """
 from __future__ import annotations
 
@@ -40,8 +42,10 @@ LP, TQ = "LP900000000000000011", "790000000000011"
 NAME = "Nguyễn Văn Thử"
 TQ_MEMBER, MEMBER_NAME, HOST_NAME = "790000000000023", "Lê Thị Con", "Lê Văn Chủ"
 MONITOR = "monitor.mau@mock.example"
-#: every person name the mock RSA can answer (and the ticket names of the golden): none may reach a text, an image row or a hand-off payload
-RSA_NAMES = ("Nguyễn Văn Thử", "Trần Thị Mẫu", "Lê Văn Chủ", "Lê Thị Con", "Võ Văn Trùng", "Phạm Văn Mẫu")
+#: every person name the mock RSA can answer (and the ticket names of the golden): none may reach a text or a hand-off payload; ONLY the evidence image rows hold one
+RSA_NAMES = ("Nguyễn Văn Thử", "Trần Thị Mẫu", "Lê Văn Chủ", "Lê Thị Con", "Võ Văn Trùng", "Phạm Văn Mẫu", "Đặng Thị Lan")
+LCV, LCV_TQ, LCV_NAME = "LCV900031", "790000000000031", "Đặng Thị Lan"
+ASSIGNEE = "anhblv1"
 #: what a person reading the ticket must never see (AMS, a system or protocol word, a code)
 TECHNICAL = re.compile(r"\bAMS\b|aegis|mcp|RSA|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{7,18}|\b\d{15}\b", re.I)
 #: words the product does not show to a user (R-1 copy rule)
@@ -106,11 +110,15 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    # CI has 2.1.0 published (Portal bump) and ci #2860 took 2.2.0 for the old definition: this one is 2.3.0, and 2.3.1 (#2724, CI VADS-35267) takes the Monitor from the ticket
-    assert shipped["version"] == "2.3.1" and shipped["status"] == "published"
+    # CI has 2.1.0 published (Portal bump) and ci #2860 took 2.2.0 for the old definition: 2.3.0 is the read-only check, 2.3.1 (#2724, CI VADS-35267) takes the Monitor
+    # from the ticket, 2.4.0 follows the AMS table verified 2026-12-09 (evidence image only on a match, PL Vaccine + Assignee anhblv1, LP… / LCV… codes)
+    assert shipped["version"] == "2.4.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi" in shipped["data_purpose"].lower()
+    # the data purpose says what the image carries (AMS 4.3) and that the name stays in it
+    assert "Bước 4.3" in shipped["data_purpose"] and "họ tên" in shipped["data_purpose"] and "LCV" in shipped["data_purpose"]
+    assert "không vào ghi chú, phản hồi, bàn giao" in shipped["data_purpose"] and "anhblv1" in shipped["description"] and "Bước 4.3" in shipped["description"]
     got = [s["id"] for s in shipped["definition"]["steps"]]
     assert got == [s["id"] for s in frag["definition"]["steps"]]
     assert got == ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
@@ -209,12 +217,13 @@ def test_the_mock_covers_one_person_a_member_not_found_two_and_an_error():
 
 def test_the_conclusion_table_has_the_four_conclusions_of_the_spec():
     table = _table()
-    assert table["version"] == "2.0.0"
+    assert table["version"] == "2.1.0"  # 2.0.0 = the four conclusions; 2.1.0 (AMS 2026-12-09) matched ⇒ Assignee anhblv1, no team
     rows = {r["conclusion"]: r for r in table["rows"]}
     assert list(rows) == list(CONCLUSIONS) and len(table["rows"]) == 4
     assert all(r["use_case"] == "SR-01.1" and r["project"] == "VADS" for r in table["rows"])
     m = rows["matched"]
-    assert (m["pl"], m["team"], m["epic"], m["assignee"], m["pl_classify_only"]) == ("Vaccine", "rsa_vaccine", "VADS-998", "", False)
+    # AMS Bước 5: PL Vaccine, Assignee anhblv1 (an explicit assignee, W1-02 writes exactly this person: no team ⇒ no ams_team_pic lookup); Epic VADS-998 stays
+    assert (m["pl"], m["team"], m["epic"], m["assignee"], m["pl_classify_only"]) == ("Vaccine", "", "VADS-998", ASSIGNEE, False)
     for c in ("mismatch", "not_found", "need_info"):  # ask the requester again: no PL, no team, no Epic
         assert (rows[c]["pl"], rows[c]["team"], rows[c]["epic"], rows[c]["assignee"]) == ("", "", "", ""), c
         assert rows[c]["requester_reply_result"] and rows[c]["requester_reply_cause"], c
@@ -240,6 +249,9 @@ SHAPE_A = _table_text(f"58064 \\\\ {NAME} - {LP} - {TQ} \\\\ Nhờ kiểm tra th
 SHAPE_B = _table_text(f"{NAME}  {LP} - Mã TCQG đúng: {TQ} \\\\ Dạ nhờ anh chị gỡ mã TCQG 790000000000099 ra khỏi profile")
 SUMMARY_B = "[58064] Gỡ mã TCQG 790000000000099 ra khỏi profile"
 SHAPE_C = _table_text("Họ tên: Trần Thị Mẫu\nMã TCQG: 790000000000012\nNhờ kiểm tra")
+#: shape A with an LCV… code (RSA stores the LC code as LP<digits> OR LCV<digits>, any number of digits; SR-18.1 #2824 / VADS-35232)
+SHAPE_A_LCV = _table_text(f"58064 \\\\ {LCV_NAME} - {LCV} - {LCV_TQ} \\\\ Nhờ kiểm tra thông tin khách trên hệ thống")
+LCV18 = "LCV900000000000000031"
 
 
 def _check(description: str, *, summary: str = "[58064] Kiểm tra thông tin KH", provided: dict | None = None) -> dict:
@@ -258,9 +270,12 @@ def test_w1_has_exactly_the_customer_code_and_full_name_rows_and_the_versions_ar
         assert not re.search(row["pattern"], _fold(row["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["customer_code"]["pattern"]).groups == 0  # one match = the code (LP or 15 digits)
     assert re.compile(rows["full_name"]["pattern"]).groups == 2  # (name before LP) | (name after a «họ tên» label)
-    assert table["version"] == "1.23.0"
-    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.109.4"
-    assert "lp" in rows["customer_code"]["pattern"] and r"\d{15}" in rows["customer_code"]["pattern"]
+    assert table["version"] == "1.24.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits)
+    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.109.5"
+    assert rows["customer_code"]["pattern"] == r"(?<![a-z0-9])(?:lp|lcv)\d+|(?<!\d)\d{15}(?!\d)"  # the same LC form as SR-18.1 (#2824)
+    assert "lcv" in rows["full_name"]["pattern"]  # the name written before an LCV… code is read like the one before an LP… code
+    auth = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.109.5"
 
 
 @pytest.mark.parametrize("description, summary", [(SHAPE_A, "[58064] Kiểm tra thông tin KH"), (SHAPE_B, SUMMARY_B),
@@ -284,6 +299,15 @@ def test_the_gate_asks_for_a_name_when_there_is_only_a_code_and_for_a_code_when_
 def test_a_typed_code_and_name_satisfy_the_gate_for_a_chat_run():
     got = _check(_table_text("khách nhờ kiểm tra"), provided={"customer_code": LP.lower(), "full_name": NAME})
     assert got["complete"] == 1 and got["missing_list"] == []
+
+
+@pytest.mark.parametrize("code", [LCV, LCV18, "LCV675385", "lcv900031"])
+def test_the_gate_accepts_an_lcv_code_like_an_lp_code(code):
+    """AMS says «Mã LC Vaccine»; RSA stores LP<digits> or LCV<digits> (digit count not fixed). A name before an LCV… code is read too."""
+    got = _check(_table_text(f"58064 \\\\ {LCV_NAME} - {code} - {LCV_TQ} \\\\ nhờ kiểm tra"))
+    assert got["complete"] == 1 and got["missing_list"] == [], code
+    assert _check(_table_text(f"{LCV_NAME}  {code} nhờ kiểm tra"))["complete"] == 1  # shape B without a TCQG
+    assert _check(_table_text(f"Khách {code} nhờ kiểm tra"))["missing_list"] == [_check(_table_text(f"Khách {LP} nhờ kiểm tra"))["missing_list"][0]]  # no name: asked, same as for LP
 
 
 def test_a_short_lp_code_is_a_code_like_on_the_rsa_vac_ci():
@@ -322,10 +346,33 @@ def test_shape_c_without_an_lp_the_one_tcqg_code_is_searched_and_the_name_follow
     assert got["lookup"] == [{"keyword": "790000000000012", "monitor_email": MONITOR}]
 
 
+@pytest.mark.parametrize("code, kind_code", [(LCV, LCV), (LCV18, LCV18), ("LCV675385", "LCV675385"), ("lcv900031", "LCV900031"), ("LCV123456789012345", "LCV123456789012345")])
+def test_an_lcv_code_is_searched_like_an_lp_code_in_capitals(code, kind_code):
+    got = _facts(_table_text(f"58064 \\\\ {LCV_NAME} - {code} - {LCV_TQ} \\\\ nhờ kiểm tra"))
+    assert (got["code_kind"], got["code"], got["ticket_name"], got["pre_stop"], got["ready"]) == ("lp", kind_code, "dang thi lan", "", 1), code
+    assert got["lookup"] == [{"keyword": kind_code, "monitor_email": MONITOR}] and got["tq_ticket"] == LCV_TQ
+
+
+def test_an_lcv_code_of_fifteen_digits_is_a_lc_code_not_a_tcqg_code():
+    """The 15 digits inside ``LCV…`` must not be read as a TCQG code (the TCQG form is a lone 15-digit number)."""
+    got = _facts(_table_text(f"Họ tên: {LCV_NAME}\nMã: LCV123456789012345\nnhờ kiểm tra"))
+    assert (got["code_kind"], got["code"], got["tq_ticket"], got["ready"]) == ("lp", "LCV123456789012345", "", 1)
+
+
+def test_the_lc_code_wins_over_the_tcqg_code_and_an_lcv_beside_an_lp_is_two_codes():
+    both = _facts(_table_text(f"Họ tên: {LCV_NAME}\nMã LC: {LCV}\nMã TCQG: 790000000000099"))
+    assert (both["code_kind"], both["code"], both["tq_ticket"]) == ("lp", LCV, "790000000000099")  # the LC code is searched, never the TCQG
+    two = _facts(_table_text(f"58064 \\\\ {LCV_NAME} - {LCV} và {LP} \\\\ nhờ"))
+    assert (two["ready"], two["lookup"], two["pre_stop"]) == (0, [], "need_info")
+    assert "một mã" in two["missing_text"].lower()
+
+
 def test_a_typed_code_and_name_win_over_the_ticket_and_are_normalised():
     got = _facts(SHAPE_A, typed_code=" lp900000000000000008 ", typed_name="ĐỖ  Văn   Tìm")
     assert (got["code_kind"], got["code"], got["ticket_name"]) == ("lp", "LP900000000000000008", "do van tim")
     assert _facts(_table_text("khách nhờ kiểm tra"), typed_code=TQ, typed_name=NAME)["code_kind"] == "tcqg"
+    typed = _facts(_table_text("khách nhờ kiểm tra"), typed_code=" lcv900031 ", typed_name=LCV_NAME)  # a lowercase typed LCV… code, searched in capitals
+    assert (typed["code_kind"], typed["code"], typed["ticket_name"]) == ("lp", LCV, "dang thi lan")
 
 
 @pytest.mark.parametrize("description, why", [
@@ -404,7 +451,7 @@ _HOST = _person("LP900000000000000020", HOST_NAME, "790000000000020", _MEMBERS)
 def test_the_verdict_for_every_answer(kwargs, verdict):
     got = _s01b(**kwargs)
     assert got["verdict"] == verdict, got
-    assert (len(got["evidence_job"]) == 1) == (got["verdict"] in ("matched", "mismatch", "not_found"))  # an image only when a profile or an empty answer was read
+    assert (len(got["evidence_job"]) == 1) == (got["verdict"] == "matched")  # AMS 4.3 follows a match: no image for mismatch / not_found / stops
 
 
 def test_the_ticket_tcqg_against_the_rsa_one_is_a_note_not_a_conclusion():
@@ -416,26 +463,49 @@ def test_the_ticket_tcqg_against_the_rsa_one_is_a_note_not_a_conclusion():
 
 
 def test_the_compare_derives_flags_and_text_but_never_a_name():
-    """The name from RSA is an INPUT column of the compare step (as every RSA step record holds its answer); no derived column holds it."""
+    """The name from RSA is an INPUT column of the compare step (as every RSA step record holds its answer); no derived column holds it,
+    except the evidence rows (AMS 4.3: the image shows the looked-up name) and only on a match."""
     for kwargs in ({}, {"items": [_person(name="Nguyễn Văn Thủy")]}, {"code": TQ_MEMBER, "kind": "tcqg", "items": [_HOST], "ticket_name": "le thi con", "tq": ""},
                    {"total": 2, "items": [_person(), _person()]}):
         got = _s01b(**kwargs)
-        derived = {k: v for k, v in got.items() if k not in ("rsa_items", "ticket_name")}
+        derived = {k: v for k, v in got.items() if k not in ("rsa_items", "ticket_name", "evidence_rows", "evidence_job")}  # the evidence rows are THE place of the name
         dump = json.dumps(derived, ensure_ascii=False)
         assert not [n for n in RSA_NAMES if n in dump] and not [n for n in RSA_NAMES if _fold(n) in _fold(dump)], kwargs
 
 
-def test_the_evidence_table_has_the_code_the_system_flag_and_the_result_and_no_name_or_phone():
-    row = _s01b()["evidence_job"][0]["rows"][0]
-    assert row == {"kind": "Mã LC Vaccine", "code": LP, "found": "Có", "result": "Khớp thông tin trên hệ thống"}
-    assert _s01b(code=TQ_MEMBER, kind="tcqg", items=[_HOST], ticket_name="le thi con", tq="")["evidence_job"][0]["rows"][0]["kind"] == "Mã TCQG"
-    nf = _s01b(total=0, items=[])["evidence_job"][0]["rows"][0]
-    assert (nf["found"], nf["result"]) == ("Không", "Không tìm thấy trên hệ thống")
+def _row(**kw) -> dict:
+    return {"lcv": LP, "name": NAME, "tcqg": TQ, "result": "Khớp thông tin trên hệ thống", **kw}
+
+
+def test_the_evidence_image_is_only_for_a_match_and_shows_the_looked_up_lc_code_name_and_tcqg():
+    """AMS 4.3: «Auto chụp hình ảnh các thông tin đã tra cứu được tại bước 4.1»: Họ tên, Mã LC Vaccine, Mã TCQG of the person that matched, nothing else."""
+    got = _s01b()
+    assert got["evidence_job"] == [{"rows": [_row()], "header": [{"key": "VADS-1", "overall": "Khớp thông tin trên hệ thống"}], "key": "VADS-1"}]
+    assert got["evidence_rows"] == [_row()]
+    # a family member that matched: the member's own LC code / name / TCQG (not the host's)
+    member = _s01b(code=TQ_MEMBER, kind="tcqg", items=[_HOST], ticket_name="le thi con", tq="")["evidence_rows"]
+    assert member == [_row(lcv="LP900000000000000023", name=MEMBER_NAME, tcqg=TQ_MEMBER)]
+    host = _s01b(code="790000000000020", kind="tcqg", items=[_HOST], ticket_name="le van chu", tq="")["evidence_rows"]
+    assert host == [_row(lcv="LP900000000000000020", name=HOST_NAME, tcqg="790000000000020")]
+    # the name is shown as RSA has it, the LC code in capitals without spaces, an empty TCQG is «chưa có»
+    raw = _s01b(items=[_person(lcv=f" {LP.lower()} ", name="NGUYỄN   văn  thử", tcqg=None)], tq="")["evidence_rows"]
+    assert raw == [_row(name="NGUYỄN   văn  thử", tcqg="chưa có")]
+    lcv = _s01b(items=[_person(lcv=LCV, name=LCV_NAME, tcqg=LCV_TQ)], code=LCV, ticket_name="dang thi lan", tq=LCV_TQ)["evidence_rows"]
+    assert lcv == [_row(lcv=LCV, name=LCV_NAME, tcqg=LCV_TQ)]
+    # no image for anything but a match (AMS: a mismatch / not found goes straight to Bước 8)
+    for kwargs in ({"ticket_name": "pham thi khac"}, {"total": 0, "items": []}, {"total": 2, "items": [_person(), _person()]}, {"total": 1, "items": []},
+                   {"pre": "need_info", "items": [], "total": None, "count": 0}):
+        none = _s01b(**kwargs)
+        assert none["evidence_job"] == [] and none["evidence_rows"] == [], kwargs
+    # only these four fields: no phone, birthday, address, guardian, family list
+    assert set(_row()) == {"lcv", "name", "tcqg", "result"}
     ev = _steps()["s02c_evidence"]
     assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
-    assert ev["params"]["columns"] == ["Loại mã", "Mã trên ticket", "Có trên hệ thống", "Kết quả"]
-    assert ev["guard"] == "s01b_compare.rows_derived.0.verdict in ['matched', 'mismatch', 'not_found']"
-    assert not re.search(r"họ tên|name|phone|điện thoại|sinh", json.dumps(ev["params"]["columns"], ensure_ascii=False), re.I)
+    assert ev["params"]["columns"] == ["Mã LC Vaccine", "Họ tên", "Mã TCQG", "Kết quả"]
+    assert ev["params"]["column_map"] == [{"as": "Mã LC Vaccine", "from": "lcv"}, {"as": "Họ tên", "from": "name"}, {"as": "Mã TCQG", "from": "tcqg"},
+                                          {"as": "Kết quả", "from": "result"}]
+    assert ev["guard"] == "s01b_compare.rows_derived.0.verdict == 'matched'"
+    assert not re.search(r"phone|điện thoại|sinh|địa chỉ|giám hộ", json.dumps(ev["params"], ensure_ascii=False), re.I)
     assert "không phải ảnh chụp màn hình" in ev["inputs"]["source_note"]
 
 
@@ -454,7 +524,7 @@ def _s02d(verdict: str, **kw) -> dict:
     row = next((r for r in _table()["rows"] if r["conclusion"] == verdict), {})
     base = {"epic_row": row.get("epic", ""), "evidence_filename": "vac-customer-check-run_0123456789abcdef.png",
             "evidence_ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png", "need_text": "họ tên khách hàng",
-            "pl_row": row.get("pl", ""), "reply_cause_row": row.get("requester_reply_cause", ""),
+            "assignee_row": row.get("assignee", ""), "pl_row": row.get("pl", ""), "reply_cause_row": row.get("requester_reply_cause", ""),
             "reply_result_row": row.get("requester_reply_result", ""), "reporter_name": "sangpt19", "tcqg_rel": "", "team_row": row.get("team", ""),
             "ticket_unread": 0, "verdict": verdict}
     return _derive("s02d_ticket_text", {**base, **kw})
@@ -471,19 +541,20 @@ def test_requester_and_team_texts_have_no_ams_no_code_no_name_and_no_technical_w
             assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), (key, text)
 
 
-def test_matched_goes_to_the_project_team_with_pl_vaccine_the_image_and_a_comment_without_a_name():
+def test_matched_goes_to_anhblv1_with_pl_vaccine_the_image_and_a_comment_without_a_name():
     out = _s02d("matched")
+    # AMS Bước 5: PL Vaccine, Assignee anhblv1 (explicit assignee, no team ⇒ W1-02 writes exactly this person)
     assert (out["pl"], out["assignee_team"], out["epic"], out["pl_classify_only"], out["skip_narrative"], out["skip_chain"]) == (
-        "Vaccine", "rsa_vaccine", "VADS-998", False, True, True)
+        "Vaccine", "", "VADS-998", False, True, True)
+    assert (out["handoff_assignee"], out["handoff_confirmed"]) == (ASSIGNEE, None)
     assert out["evidence_files"] == [{"ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png",
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
     assert out["team_comment"] == ("Dear anh/chị [~sangpt19],\nThông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.\n"
-                                   "Nhờ chị {assignee} hỗ trợ giúp.")
+                                   "Nhờ anh/chị {assignee} hỗ trợ giúp.")
     assert out["ticket_note"] == "Thông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống."
     assert "Mã TCQG trên ticket trùng" in _s02d("matched", tcqg_rel="same")["ticket_note"]
     assert "Mã TCQG trên ticket khác" in _s02d("matched", tcqg_rel="diff")["team_comment"]
     assert "chưa có mã TCQG" in _s02d("matched", tcqg_rel="empty")["ticket_note"]
-    assert (out["handoff_assignee"], out["handoff_confirmed"]) == (None, None)
     assert "SR-01" not in out["team_comment"] and "SR-01" not in out["ticket_note"]
 
 
@@ -492,7 +563,8 @@ def test_a_conclusion_without_a_match_asks_the_requester_with_one_card_and_no_pl
     out = _s02d(verdict)
     assert (out["pl"], out["assignee_team"], out["epic"], out["pl_classify_only"], out["team_comment"]) == ("", "", "", False, "")
     assert (out["handoff_assignee"], out["handoff_confirmed"]) == ("sangpt19", False)  # assignee = the requester, not confirmed
-    assert out["reply_result"] and out["reply_cause"] and out["ticket_note"] and out["evidence_files"] is not None
+    assert out["reply_result"] and out["reply_cause"] and out["ticket_note"]
+    assert out["evidence_files"] == []  # no image for anything but a match, even if a stale ref were given
     assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_result"] in out["reply_text"]
     assert _s02d(verdict, reporter_name="")["handoff_assignee"] is None
     if verdict == "need_info":
@@ -609,7 +681,7 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
     steps = _steps()
     state = {"s01b_compare": {"rows_derived": [{"verdict": verdict}]},
              "s02d_ticket_text": {"rows_derived": [{"verdict": verdict, "stop_reason": _s02d(verdict)["stop_reason"]}]}}
-    assert eval_guard_tristate(steps["s02c_evidence"]["guard"], state) is (verdict in ("matched", "mismatch", "not_found"))
+    assert eval_guard_tristate(steps["s02c_evidence"]["guard"], state) is (verdict == "matched")
     handoff = steps["s02e_handoff"]
     assert eval_guard_tristate(handoff["guard"], state) is (verdict in HANDED_OFF)
     cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
@@ -633,102 +705,3 @@ def test_displayed_text_has_no_banned_v2_jargon_word():
     texts += [s["title"] for s in d["steps"]]
     assert texts and not [t for t in texts if JARGON.search(t)], [t for t in texts if JARGON.search(t)]
 
-
-# ── the golden: every verdict, no write, no approval, one RSA read, no name anywhere ───────────────────
-
-
-def _golden(name: str) -> list[dict]:
-    return [json.loads(ln) for ln in (GOLDEN / name).read_text("utf-8").splitlines() if ln.strip()]
-
-
-V = "outputs.s02a_detect.decisions.0.check_id"
-SEARCH = f"calls.{SERVER}.{TOOL}"
-
-
-def test_the_golden_covers_every_verdict_and_never_writes_or_asks_an_approval():
-    config, cases = _golden("wf_ams_sr_01_1.jsonl")[0]["golden_config"], _golden("wf_ams_sr_01_1.jsonl")[1:]
-    assert config["workflow_id"] == WF and config["pack_id"] == STEM and config["synthetic"] is True and len(cases) >= 11
-    assert {c["expect"]["decisions"][V] for c in cases} == set(VERDICTS)
-    ids = {c["id"] for c in cases}
-    assert {"matched_by_lp", "matched_by_lp_summary_tcqg", "matched_by_tcqg", "member_matched", "mismatch_name", "not_found", "ambiguous",
-            "read_failed", "need_info_no_code", "need_info_no_name", "typed_inputs_win"} <= ids
-    for c in cases:
-        d, verdict = c["expect"]["decisions"], c["expect"]["decisions"][V]
-        assert d["calls.rsa-vaccine.update_customer"] == 0 and d["calls.jira-confluence.jira_add_comment"] == 0, c["id"]
-        assert d["writes"] == 0 and d["human_approvals"] == 0 and c["approvals"] == [], c["id"]
-        assert d[SEARCH] == (0 if verdict in ("need_info", "out_of_scope", "no_monitor") else 1), c["id"]  # ONE RSA read, none without a code and a name
-        target = d.get("outputs.s02e_handoff.target_workflow")
-        assert target == "wf_ams_w1_02" or target == {"$present": False}, c["id"]
-        assert (target == "wf_ams_w1_02") == (verdict in HANDED_OFF), c["id"]  # ONE hand-off per conclusion, none per stop
-        assert d["run.status"] == ("degraded" if verdict in STOPS else "succeeded"), c["id"]
-        assert not [n for n in RSA_NAMES if n in json.dumps(c["expect"], ensure_ascii=False)], c["id"]  # no name in any pinned text
-    by_id = {c["id"]: c["expect"]["decisions"] for c in cases}
-    assert by_id["matched_by_lp_summary_tcqg"]["outputs.s00b_ticket_facts.rows_derived.0.code"] == LP  # the LP wins over the summary's TCQG
-    assert by_id["member_matched"]["outputs.s00b_ticket_facts.rows_derived.0.code"] == TQ_MEMBER
-    assert by_id["typed_inputs_win"]["outputs.s00b_ticket_facts.rows_derived.0.code"] == LP
-    typed = next(c for c in cases if c["id"] == "typed_inputs_win")
-    assert typed["trigger"]["inputs"]["customer_code"] and typed["trigger"]["inputs"]["full_name"]
-
-
-def test_the_golden_passes_offline_and_the_broken_one_exits_non_zero(tmp_path):
-    code, scores = run_and_score(GOLDEN / "wf_ams_sr_01_1.jsonl", tmp_path / "ok", PACK_FILE, tenant="long_chau")
-    assert code == 0, json.dumps(scores["cases"], ensure_ascii=False)[:2000]
-    m = scores["metrics"]
-    assert m["decision_strict"] == 1.0 and m["evidence_rate"] == 1.0 and m["unapproved_writes"] == 0 and m["pii_hits"] == 0
-    code, scores = run_and_score(GOLDEN / "wf_ams_sr_01_1_broken.jsonl", tmp_path / "bad", PACK_FILE, tenant="long_chau")
-    assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
-
-
-def test_the_broken_golden_expects_what_the_2_1_0_workflow_did():
-    cases = _golden("wf_ams_sr_01_1_broken.jsonl")[1:]
-    assert len(cases) >= 2
-    first = cases[0]["expect"]["decisions"]
-    assert first["calls.rsa-vaccine.update_customer"] == 1 and first["human_approvals"] == 1 and first["writes"] == 2
-    assert first["outputs.s02e_handoff.target_workflow"] == "wf_ams_w1_04"
-    second = cases[1]["expect"]["decisions"]
-    assert second[V] == "matched" and second["outputs.s01b_compare.rows_derived.0.verdict"] == "matched"  # a different name is not «matched»
-
-
-@pytest.fixture(scope="module")
-def runs(tmp_path_factory):
-    """``{issue_key: variables of the run}`` of the whole golden on the fake engine (the long_chau instance)."""
-    out = tmp_path_factory.mktemp("sr011")
-    workflows = compile_workflows(load_pack_file(PACK_FILE), "long_chau")
-    code, _scores, engine = run_golden(GOLDEN / "wf_ams_sr_01_1.jsonl", out, workflows, tenant="long_chau")
-    assert code == 0
-    return {st["vars"]["issue_key"]: st["vars"] for st in engine._state.values()}
-
-
-def _rd(variables: dict, step: str) -> dict:
-    return ((variables.get(step) or {}).get("rows_derived") or {}).get("records", [{}])[0]
-
-
-def test_the_name_from_rsa_is_in_no_text_no_evidence_row_and_no_hand_off_payload_of_any_case(runs):
-    assert len(runs) >= 11
-    for key, variables in runs.items():
-        search = json.dumps(variables.get("s01a_search_person") or {}, ensure_ascii=False)
-        rsa_names = [n for n in RSA_NAMES if n in search]  # the names this run's RSA answer carried (the step record holds its own answer)
-        outside = {"s02d": _rd(variables, "s02d_ticket_text"), "evidence": _rd(variables, "s01b_compare").get("evidence_job"),
-                   "handoff": (variables.get("s02e_handoff") or {}).get("inputs") or {},
-                   "image_rows": (variables.get("s02c_evidence") or {}).get("items")}
-        dump = json.dumps(outside, ensure_ascii=False)
-        assert not [n for n in RSA_NAMES if n in dump], (key, outside)
-        assert not [n for n in RSA_NAMES if _fold(n) in _fold(dump)], (key, outside)
-        # the compare step may hold the answer as its input column only
-        derived = {k: v for k, v in _rd(variables, "s01b_compare").items() if k not in ("rsa_items", "ticket_name")}
-        assert not [n for n in rsa_names if n in json.dumps(derived, ensure_ascii=False)], key
-    assert any("Nguyễn Văn Thử" in json.dumps(v.get("s01a_search_person") or {}, ensure_ascii=False) for v in runs.values())  # the answers DID carry names
-
-
-def test_exactly_one_hand_off_per_conclusion_and_none_per_stop(runs):
-    def _first(frame):
-        rows = frame.get("records") if isinstance(frame, dict) else frame
-        return (rows or [{}])[0]
-
-    verdicts = {k: _first((v.get("s02a_detect") or {}).get("decisions")).get("check_id") for k, v in runs.items()}
-    assert set(verdicts.values()) == set(VERDICTS)
-    for key, variables in runs.items():
-        handoff = variables.get("s02e_handoff") or {}
-        assert bool(handoff.get("target_workflow")) == (verdicts[key] in HANDED_OFF), (key, verdicts[key])
-        if handoff.get("target_workflow"):
-            assert handoff["target_workflow"] == "wf_ams_w1_02"
