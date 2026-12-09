@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2947 (2026-12-09, retest INC-18.1 chat, FADS-53383): W1-01 1.113.1, W1-02 1.64.2, W1-04 1.14.2 — chữ người dùng thấy trong lý do dừng (degrade_when_skipped) bỏ mã quy trình: «… đã chuyển AMS gắn Monitor (W1-02)» → «… đã chuyển AMS gắn Monitor» (s07c_action, s07c_exam_action, s07c_order_action); W1-02 s08_reply_handoff, s08k_reply_handoff, s09_continue_w1_01 bỏ «WF-W1-04» / «WF-W1-01»; W1-04 s07t_target.stop_reason bỏ «W1-04». Lint user_text quét thêm lý do dừng + payload.why và mẫu mã quy trình. Phiếu chat KHÔNG có ô PL (theo #2569).",
     "#2746 (2026-12-09, VADS-35320): W1-01 1.112.1 — ams_use_case_fields 1.53.0 ở finished pack (bật required_in_use_case = true cho VADS · SR-01.2 giống TADS · SR-22.1 #2845). Overlay chỉ nâng version.",
     "#2922 (2026-12-10, sheet AMS v02 «Kịch bản comment», anh Minh 09/12): ams_required_fields 1.27.0 — thêm cột ask_alt / ask_alt_when (regex trên tiêu đề + mô tả đã fold_text; khớp ⇒ hỏi ask_alt thay ask; mọi dòng khác để trống); bốn dòng SR-18.1 đổi `ask` thành danh từ («hình ảnh mã khách trên RSA và mã TCQG», «mã LC Vaccine của khách», «mã TCQG (15 số) của khách», «mã shop (5 số)»); dòng SR-18.1 · image: ticket có «gỡ» và không có «gộp / xoá / gắn / cập nhật» ⇒ «hình ảnh mã khách trên RSA». ams_ask_styles 1.4.0 — SR-18.1 = 'dear_info' («Dear anh/chị [~reporter], nhờ anh/chị cung cấp thêm <mục>, <mục> cho yêu cầu này trước khi thực hiện trên hệ thống ạ.»); SR-04.2 giữ 'dear'. W1-01 1.112.0 (trên ci 1.111.2) — s03b_ask_reasons đọc thêm summary / description, chọn ask_alt khi khớp, thêm nhánh style dear_info. Bắt buộc mã TCQG không đổi.",
     "#2746 (2026-12-09, SR-01.2): W1-01 1.111.2 — ams_required_fields 1.26.0 ở finished pack (bỏ dòng image bắt buộc của SR-01.2, chỉ còn customer_code và description). Overlay chỉ nâng version.",
@@ -1597,7 +1598,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.113.0",
+      "version": "1.113.1",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2055,7 +2056,7 @@
         }
       },
       "status": "published",
-      "version": "1.64.1"
+      "version": "1.64.2"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -2285,7 +2286,7 @@
         }
       },
       "status": "published",
-      "version": "1.14.1"
+      "version": "1.14.2"
     }
   }
 }

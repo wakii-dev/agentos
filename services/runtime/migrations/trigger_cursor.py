@@ -78,6 +78,11 @@ def statements() -> tuple[str, ...]:
         """,
         f"CREATE INDEX IF NOT EXISTS idx_run_spawns_pending ON {TABLE_SPAWNS} "
         f"(tenant_id, origin, source_ref) WHERE dispatched_at IS NULL",
+        # #2947: a ticket deferred behind a chain a person started — the ledger row WITHOUT a run
+        # (``run_id`` NULL) keeps the ticket as read until the chain ends (``triggers.ticket_hold``).
+        f"ALTER TABLE {TABLE_SPAWNS} ADD COLUMN IF NOT EXISTS held_item JSONB",
+        f"CREATE INDEX IF NOT EXISTS idx_run_spawns_held ON {TABLE_SPAWNS} "
+        f"(tenant_id, origin, source_ref) WHERE run_id IS NULL AND held_item IS NOT NULL",
         # Platform jobs that must run at most once per calendar day (no tenant: the job
         # itself spans tenants). The Temporal Schedule fires the job; this row decides.
         f"""

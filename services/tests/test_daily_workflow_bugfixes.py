@@ -76,9 +76,12 @@ def test_bind_worker_403_not_owner(client):
 # ── #6 stale-run reaper ───────────────────────────────────────────────────────
 
 def _backdate(pg_store, run_id: str, hours: float) -> None:
+    """The run started ``hours`` ago AND did nothing since (#2948: the reaper reads the last
+    audit event of the run too, so an "orphan" must have no recent one)."""
     old = pg_store._now() - datetime.timedelta(hours=hours)
     with pg_store._conn() as c:
         pg_store._exec(c, "UPDATE runs SET started_at=%s WHERE run_id=%s", (old, run_id))
+        pg_store._exec(c, "UPDATE audit_events SET created_at=%s WHERE run_id=%s", (old, run_id))
 
 
 def _seed_workflow(pg_store, wf_id: str = "wf_reaptest") -> str:
@@ -116,3 +119,24 @@ def test_reap_stale_runs_is_idempotent(pg_store):
     # Already terminal → a second pass reaps nothing (and never clobbers).
     assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == []
     assert pg_store.get_run(rid)["status"] == "failed"
+
+
+def test_reap_stale_runs_spares_a_run_that_just_resumed_after_a_long_wait(pg_store):
+    """#2948: a card waited 5 h, the decision put the run back to 'running' a minute ago — an
+    old ``started_at`` alone must not make it an orphan."""
+    wf = _seed_workflow(pg_store, "wf_reaptest_resumed")
+    rid = pg_store.create_run(wf, "1.0.0", {"chain": "fptshop"}, "/tmp", "finance.lead")
+    _backdate(pg_store, rid, hours=5)
+    pg_store.audit(run_id=rid, event_type="approval.rejected", actor="finance.lead")
+
+    assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == []
+    assert pg_store.get_run(rid)["status"] != "failed"
+
+
+def test_reap_stale_runs_still_reaps_a_run_with_no_activity_for_the_window(pg_store):
+    wf = _seed_workflow(pg_store, "wf_reaptest_silent")
+    rid = pg_store.create_run(wf, "1.0.0", {"chain": "fptshop"}, "/tmp", "finance.lead")
+    _backdate(pg_store, rid, hours=5)           # last audit event is as old as the start
+
+    assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == [rid]
+    assert "no activity for 4h" in pg_store.get_run(rid)["error"]
