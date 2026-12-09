@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_09_1_remind",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-09.1 - Nhắc requester lấy confirm phân quyền IAM",
@@ -136,11 +136,11 @@
               },
               {
                 "as": "per",
-                "expr": "[{'key': cell_text(map_value('key', i, '')), 'reporter': cell_text(map_value('reporter_name', i, '')), 'monitor': cell_text(map_value('monitor_name', i, '')), 'rem_n': len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'giup em nha') and not regex_match(fold_text(cell_text(map_value('body', c, ''))), 'truong bo phan')]), 'has_note': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'da nhac 3 lan')]) > 0 else 0, 'names': ([''] + [regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner (.*?) confirm giúp em nha', 1) or '' for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua truong bo phan hoac owner')])[-1]} for i in (col['issues'] or []) if i and cell_text(map_value('key', i, '')) in col['stale_keys']]"
+                "expr": "[{'key': cell_text(map_value('key', i, '')), 'reporter': cell_text(map_value('reporter_name', i, '')), 'monitor': cell_text(map_value('monitor_name', i, '')), 'rem_n': len([c for c in (map_value('comments', i, []) or []) if c and ((regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'giup em nha') and not regex_match(fold_text(cell_text(map_value('body', c, ''))), 'truong bo phan')) or (regex_match(fold_text(cell_text(map_value('body', c, ''))), 'bo sung confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'nhu da trao doi ben tren')))]), 'has_note': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'da nhac 3 lan')]) > 0 else 0, 'has_close': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'ams xin phep dong ticket')]) > 0 else 0, 'names': ([''] + [(regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner (.*?) confirm giúp em nha', 1) or regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner hệ thống \\\\((.*?)\\\\) cho yêu cầu', 1) or 'hệ thống') for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'confirm cua truong bo phan hoac owner')])[-1]} for i in (col['issues'] or []) if i and cell_text(map_value('key', i, '')) in col['stale_keys']]"
               },
               {
                 "as": "todo",
-                "expr": "[{'key': p['key'], 'n': p['rem_n'] + 1, 'purpose': 'remind', 'body': ('Nhờ anh/chị' + ((' [~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else '') + ' lấy confirm của ' + (p['names'] if p['names'] != 'hệ thống' else 'trưởng bộ phận') + ' giúp em nha' + (('\\ncc [~' + p['monitor'] + ']') if regex_match(p['monitor'], '^[A-Za-z0-9._-]{2,64}$') else '')), 'result': 'Ticket đang chờ confirm phân quyền.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] < 3]"
+                "expr": "[{'key': p['key'], 'n': p['rem_n'] + 1, 'purpose': 'remind', 'body': ('Nhờ ' + (('[~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ' bổ sung confirm của ' + (p['names'] if p['names'] != 'hệ thống' else 'trưởng bộ phận') + ' như đã trao đổi bên trên để AMS có thể tiếp tục kiểm tra và hỗ trợ ạ.' + (('\\ncc [~' + p['monitor'] + ']') if regex_match(p['monitor'], '^[A-Za-z0-9._-]{2,64}$') else '')), 'result': 'Ticket đang chờ confirm phân quyền.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] < 3] + [{'key': p['key'], 'n': 4, 'purpose': 'close', 'body': ('Do chưa nhận được thông tin phản hồi sau thời gian chờ theo quy định, AMS xin phép đóng ticket. Trường hợp vẫn cần phân quyền, nhờ ' + (('[~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ' log ticket mới để được tiếp tục hỗ trợ ạ.'), 'result': 'Ticket phân quyền chưa nhận phản hồi của requester sau 3 lần nhắc.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3 and p['has_close'] == 0]"
               },
               {
                 "as": "count",
@@ -148,7 +148,7 @@
               },
               {
                 "as": "stopped",
-                "expr": "[p['key'] for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3]"
+                "expr": "[p['key'] for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3 and p['has_close'] == 1]"
               },
               {
                 "as": "stopped_count",
@@ -156,7 +156,7 @@
               },
               {
                 "as": "stop_reason",
-                "expr": "'Đã nhắc ' + str(3) + ' lần, requester chưa phản hồi (ticket: ' + join_text(col['stopped'], ', ') + '). Không nhắc thêm; theo dõi tay.'"
+                "expr": "'Đã nhắc ' + str(3) + ' lần và đã comment xin đóng ticket, requester chưa phản hồi (ticket: ' + join_text(col['stopped'], ', ') + '). Không nhắc thêm; AMS đóng ticket trên Jira.'"
               }
             ]
           },

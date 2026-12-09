@@ -28,8 +28,8 @@ WF, REMIND = "wf_ams_sr_09_1", "wf_ams_sr_09_1_remind"
 LBL_PROJECT, LBL_CONFIRM = "ams-sr-09-1-awaiting-project", "ams-sr-09-1-awaiting-confirm"
 #: keys W1 sets once at the scan; SR-09.1 never passes them (Assignee = Monitor comes from ams_use_case_fields monitor_only)
 SCAN_ONLY = ("assignee", "monitor_only")
-OUTCOMES = ("has_role", "granted", "to_project", "ask_requester", "cannot_check", "not_granted", "unresolved", "waiting")
-TO_W102 = {"has_role", "granted", "to_project", "ask_requester"}
+OUTCOMES = ("has_role", "granted", "to_project", "ask_requester", "not_found", "cannot_check", "not_granted", "unresolved", "waiting")
+TO_W102 = {"has_role", "granted", "to_project", "ask_requester", "not_found"}
 
 
 def _load(path: Path) -> dict:
@@ -83,7 +83,7 @@ def test_overlay_holds_the_draft_back_and_includes_both_fragments():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
     assert set(ov["include_workflows"]) == {WF, REMIND}
-    assert _wf(WF)["version"] == "2.1.0" and _wf(REMIND)["version"] == "1.0.0"  # 2.1.0: #2924 issue_type_to; 2.0.1 = #2920
+    assert _wf(WF)["version"] == "2.2.0" and _wf(REMIND)["version"] == "1.1.0"  # 2.0.1 = #2920; 2.2.0 / 1.1.0 = #2926
 
 
 def test_ticket_is_read_with_the_runner_pat_not_the_owner_secret():
@@ -255,3 +255,53 @@ def test_grant_card_6_1_requires_the_granted_role():
     fields = {f["name"]: f for f in card["editable_inputs"]}
     assert set(fields) == {"granted_roles"} and fields["granted_roles"]["required"] is True
     assert fields["granted_roles"]["multiple"] is True
+
+# ── #2926: câu comment Jira theo «Kịch bản comment» của sheet AMS v02 ─────────────────────────────────
+EVID = " (Ảnh kết quả đính kèm ticket.)"
+
+
+def _say(outcome: str, **over) -> dict:
+    return _derive("s05d_ticket_text", {**_text_row(outcome), "evidence_ref": "ref-1", **over})
+
+
+def test_ask_requester_comment_follows_the_sheet_with_and_without_a_pic():
+    rec = _say("ask_requester")
+    assert rec["reply_text"] == ("Nhờ [~nv.mau09] cung cấp thêm confirm của trưởng bộ phận hoặc owner hệ thống (HuyTN20) cho yêu cầu "
+                                 "phân quyền này trước khi AMS thực hiện trên hệ thống ạ.\ncc [~monitor.mau09]")
+    rec = _say("ask_requester", confirm_names="")  # không có PIC: bỏ «(X)»
+    assert "owner hệ thống cho yêu cầu" in rec["reply_text"] and "()" not in rec["reply_text"]
+    rec = _say("ask_requester", reporter_name="", monitor_name="")  # không có mention: «anh/chị», không dòng cc
+    assert rec["reply_text"].startswith("Nhờ anh/chị cung cấp thêm confirm") and "cc" not in rec["reply_text"]
+
+
+def test_project_note_asks_the_project_without_tagging_the_assignee():
+    note = _say("to_project", confirm_names="HuyTN20", doc_link="https://x.example/doc", title_text="chức danh 01096")["ticket_note"]
+    assert note.splitlines()[0] == "Nhờ team dự án hỗ trợ cập nhật tài liệu phân quyền cho yêu cầu này giúp AMS ạ."
+    assert note.splitlines()[1:] == ["Người dùng: mã Inside 90001, chức danh 01096.", "Hệ thống: Mock Billing.",
+                                     "Người confirm: HuyTN20.", "Tài liệu phân quyền: https://x.example/doc"]
+    assert "@" not in note and "[~" not in note
+
+
+def test_conclusion_comments_follow_the_sheet_and_has_role_no_longer_claims_a_grant():
+    granted = _say("granted", roles_now=[], declared="Mock Editor")["reply_text"]
+    assert granted == ("Yêu cầu phân quyền đã được hỗ trợ hoàn tất: người dùng mã Inside 90001 đã có role Mock Editor trên Mock Billing. "
+                       "Nhờ [~nv.mau09] kiểm tra lại giúp em nhé." + EVID)
+    has_role = _say("has_role")["reply_text"]
+    assert has_role == ("Kiểm tra trên IAM thấy người dùng mã Inside 90001 đã có sẵn role Mock Editor trên Mock Billing nên không cần cấp thêm. "
+                        "Nhờ [~nv.mau09] kiểm tra lại giúp em nhé." + EVID)
+    assert "Em đã hỗ trợ" not in has_role  # câu cũ sai sự thật khi chưa cấp gì
+    assert _say("has_role", evidence_ref="")["reply_text"].endswith("giúp em nhé.")  # không có ảnh: bỏ câu ảnh
+
+
+def test_not_found_comment_is_only_for_an_answer_from_iam_and_goes_to_the_requester():
+    rec = _derive("s05d_ticket_text", _text_row("not_found", "no_user"))
+    assert rec["reply_text"] == ("Nhờ [~nv.mau09] check lại thông tin mã Inside 90001 đang không khớp với thông tin AMS kiểm tra được trên IAM. "
+                                 "Nếu vẫn cần phân quyền, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.")
+    assert (rec["reply_only"], rec["pl_classify_only"], rec["reply_to_testing"], rec["labels"], rec["to_w102"], rec["attention"]) == (
+        True, True, False, [], 1, 0)
+    # lỗi IAM / thiếu quyền vẫn là dừng có lý do cho Monitor, không comment đổ lỗi cho requester
+    for reason in ("iam_failed", "apps_failed", "roles_failed", "no_app"):
+        rec = _derive("s05d_ticket_text", _text_row("cannot_check", reason))
+        assert rec["to_w102"] == 0 and rec["attention"] == 1 and rec["reply_text"] == ""
+    s05a = {d["as"]: d["expr"] for d in _steps(WF)["s05a_outcome"]["params"]["derivations"]}["outcome"]
+    assert "'not_found' if col['reason'] == 'no_user' and col['conclusion_exists'] == 0" in s05a
