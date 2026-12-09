@@ -39,7 +39,7 @@ NO_ROUTE = ("Chưa nhận diện được quy trình xử lý cho ticket này ({
             "và chạy tay.")
 TRACKED = ("Ticket đã giao team dự án (nhãn {label}) và đang Re-Open — không tự chạy lại; muốn "
            "kiểm lại thì chạy tay từ chat.")
-MONITOR_MISSING = "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02)."
+MONITOR_MISSING = "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor."
 MISSING_INFO = ("Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow "
                 "use case.")
 #: words a person on AMS must never read in the route sentence (the cause is technical)

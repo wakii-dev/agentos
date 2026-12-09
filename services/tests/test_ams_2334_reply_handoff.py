@@ -144,7 +144,7 @@ def test_a_reply_missing_its_cause_or_result_degrades_with_the_reason(inputs, mi
     assert _s00(vars_)["reply_run"] is True and _s00(vars_)["reply_missing"] == missing
     assert _both(vars_) == (False, False)
     assert _causes(vars_) == [f"Kết luận của quy trình kiểm tra chưa có {missing} — chưa "
-                              "chuyển WF-W1-04 phản hồi requester; AMS bổ sung kết luận rồi "
+                              "chuyển phản hồi requester; AMS bổ sung kết luận rồi "
                               "chạy lại."]
 
 

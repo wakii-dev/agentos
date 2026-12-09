@@ -12,6 +12,7 @@
     {"label": "customfield", "scope": "text", "pattern": "\\bcustomfield_\\d+"},
     {"label": "mã bước", "scope": "text", "pattern": "\\bs\\d{2}[a-z]?_[a-z0-9_]+"},
     {"label": "tên tool / trường", "scope": "text", "pattern": "\\b[a-z][a-z0-9]*_[a-z0-9]+(?:_[a-z0-9]+)*\\b|\\b[a-z]+(?:-[a-z]+)+\\.[a-z][A-Za-z]+\\b"},
+    {"label": "mã quy trình", "scope": "text", "pattern": "\\bw\\d+-\\d{2}\\b"},
     {"label": "(bước N)", "scope": "text", "pattern": "\\(\\s*bước\\s*\\d+\\s*\\)"},
     {"label": "tên múi giờ", "scope": "text", "pattern": "\\(\\s*(?:asia|europe|america|utc)[/\\w+-]*\\s*\\)"}
   ]
