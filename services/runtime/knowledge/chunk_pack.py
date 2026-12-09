@@ -17,6 +17,8 @@ Pure functions, no I/O, no LLM: the same Markdown always yields the same chunks.
 """
 from __future__ import annotations
 
+import re
+
 # The repo's one plain-text token estimator (~4 chars/token). Imported, not re-derived:
 # two heuristics would let the same Điều be "short" in one place and "long" in another.
 from services.runtime.cost_optimization.context_compressor import _estimate_tokens
@@ -172,19 +174,44 @@ def pack_bodies(
     return out
 
 
-def chunk_embedding_text(section_path: str, text: str) -> str:
-    """The text a chunk is EMBEDDED as: breadcrumb, newline, then the body (R-8).
+#: An HTML line break inside a Markdown table cell (``<br>``, ``<br/>``, ``<br />``) —
+#: how the PDF/Office renderers keep a cell's line wrap inside one ``|…|`` row.
+_CELL_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
+
+
+def index_body(text: str) -> str:
+    """The chunk body AS INDEXED (#2967 B10): cell line breaks become spaces.
+
+    A hotel-limit cell rendered ``Khách<br>sạn<br>tối đa`` embeds as markup glued to
+    the words around it; the stored/cited text keeps the ``<br>`` (the display needs
+    the line breaks), only the vector input is normalised. The lexical leg already
+    drops the tag (``to_tsvector('simple', …)`` parses ``<br>`` as a tag token), so
+    this aligns the vector leg with it.
+    """
+    return _CELL_BREAK.sub(" ", text or "")
+
+
+def chunk_embedding_text(section_path: str, text: str, title: str = "") -> str:
+    """The text a chunk is EMBEDDED as: ``title › breadcrumb``, newline, body (R-8).
 
     Stored and cited text stays the body — the breadcrumb only enters the vector, so
     "Điều 5 › Khoản 2" is part of what a question is matched against without being
     quoted back at the user. The lexical leg already works this way (``kb_chunk.tsv`` is
-    generated over ``section_path || ' ' || text``), so this aligns the two legs rather
-    than inventing a rule for one of them. Must stay the ONE composer: ingest and the
-    re-embed CLI both call it, and a vector built from different text than the live
+    generated over ``doc_title || section_path || text``), so this aligns the two legs
+    rather than inventing a rule for one of them. Must stay the ONE composer: ingest and
+    the re-embed CLI both call it, and a vector built from different text than the live
     write path depresses every score with nothing failing loudly.
+
+    #2967 B10: the DOCUMENT TITLE leads the head. A one-chunk table document
+    ("Chính sách khám sức khoẻ cho cấp quản lý 2026") names its subject ("quản lý")
+    only in the title, so a chunk indexed without it cannot be found by that subject.
     """
-    path = (section_path or "").strip()
-    return f"{path}\n{text or ''}" if path else (text or "")
+    path, title = (section_path or "").strip(), (title or "").strip()
+    if title and path.startswith(title):
+        title = ""  # a Markdown H1 already put the title at the head of the breadcrumb
+    head = PATH_SEPARATOR.join(p for p in (title, path) if p)
+    body = index_body(text)
+    return f"{head}\n{body}" if head else body
 
 
-__all__ = ["ARTICLE_BUDGET_TOKENS", "chunk_embedding_text", "pack_bodies"]
+__all__ = ["ARTICLE_BUDGET_TOKENS", "chunk_embedding_text", "index_body", "pack_bodies"]

@@ -142,6 +142,7 @@ from .kb_faq_delete_wave4 import apply_postgres as _apply_kb_faq_delete_wave4_po
 from .kb_shorthand_group import apply_postgres as _apply_kb_shorthand_group_postgres
 from .kb_category_wave4 import apply_postgres as _apply_kb_category_wave4_postgres
 from .kb_chunk_status import apply_postgres as _apply_kb_chunk_status_postgres
+from .kb_chunk_title import apply_postgres as _apply_kb_chunk_title_postgres
 from .kb_retire_status import apply_postgres as _apply_kb_retire_status_postgres
 from .kb_sod_self_edit import apply_postgres as _apply_kb_sod_self_edit_postgres
 from .kb_doc_faq_lifecycle import apply_postgres as _apply_kb_doc_faq_lifecycle_postgres
@@ -488,6 +489,7 @@ def _apply_all(conn) -> None:
     _apply_kb_shorthand_group_postgres(conn)  # kb_shorthand.group_id + synonym components
     _apply_kb_category_wave4_postgres(conn)  # kb_category_suggestion (HITL verdict counter)
     _apply_kb_chunk_status_postgres(conn)  # kb_chunk.status soft-retire (AD-S4-3)
+    _apply_kb_chunk_title_postgres(conn)  # kb_chunk.doc_title in tsv (#2967 B10)
     _apply_kb_retire_status_postgres(conn)  # soft-retire section/audience/… (AD-S4-5)
     _apply_kb_sod_self_edit_postgres(conn)  # sod_mode admits no_self_edit (R-9)
     _apply_kb_tenant_vocabulary_postgres(conn)  # kb-learning-loop R-9: redaction vocab

@@ -108,9 +108,9 @@ def write_sections(
 def write_chunks(
     conn: Any, document_id: int, chunks: Sequence[Chunk],
     section_ids: dict[int, int], embeddings: Sequence[Sequence[float]],
-    metadata: dict[str, Any] | None = None,
+    metadata: dict[str, Any] | None = None, *, doc_title: str = "",
 ) -> int:
-    """Insert ``kb_chunk`` rows (embedding + section linkage + page). Returns count."""
+    """Insert ``kb_chunk`` rows (embedding + section + page + ``doc_title``, #2967)."""
     if len(chunks) != len(embeddings):
         raise ValueError(
             f"chunk/embedding mismatch: {len(chunks)} chunks vs {len(embeddings)} vectors"
@@ -120,11 +120,11 @@ def write_chunks(
         for chunk, embedding in zip(chunks, embeddings):
             cur.execute(
                 "INSERT INTO kb_chunk (document_id, ord, text, embedding, metadata, "
-                "section_path, page_from, section_id) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "section_path, page_from, section_id, doc_title) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (document_id, chunk.ord, chunk.text, json.dumps(list(embedding)),
                  meta_json, chunk.section_path, chunk.page_from,
-                 section_ids.get(chunk.section_ord)),
+                 section_ids.get(chunk.section_ord), doc_title or ""),
             )
     return len(chunks)
 
