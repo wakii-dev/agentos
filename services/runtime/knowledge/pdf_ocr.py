@@ -41,7 +41,6 @@ the image and the model would have invented the page from the prompt (TD-0451).
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import logging
 import time
@@ -66,8 +65,10 @@ from .ocr_page import (
     SYSTEM_PROMPT,
     OcrUnavailable,
     _complete_page,  # noqa: F401 — re-exported
-    _ocr_page,
-    pixel_size,
+    _ocr_page,  # noqa: F401 — re-exported (tests call pdf_ocr._ocr_page)
+    data_uri,
+    pixel_size,  # noqa: F401 — re-exported
+    read_page_image,
     sanitize_ocr_markdown,
 )
 
@@ -154,7 +155,7 @@ def _store_page_image(key: str, data: bytes, *, media_type: str = "image/jpeg") 
     started = time.perf_counter()
     try:
         _s3_client().put_object(Bucket=bucket, Key=key, Body=data, ContentType=media_type)
-        url = f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}"
+        url = data_uri(media_type, data)
     except Exception as exc:  # noqa: BLE001 — one reason, re-raised as our own type
         OCR_FAILURES.labels(reason="store_failed").inc()
         raise OcrUnavailable(
@@ -291,9 +292,9 @@ def ocr_pdf_to_markdown(
             key = (page_key(digest, page_no) if page_key is not None
                    else page_object_key(tenant_id, digest, page_no))
             url = _store_page_image(key, image)
-            text, page_tokens = _ocr_page(service, url, page_no=page_no, total=total,
-                                          tenant_id=tenant_id, image_bytes=len(image),
-                                          image_size=pixel_size(image))
+            text, page_tokens = read_page_image(service, image, "image/jpeg", url,
+                                                page_no=page_no, total=total,
+                                                tenant_id=tenant_id)
             tokens += page_tokens
             if text:
                 blocks.append(text)
@@ -343,8 +344,10 @@ def ocr_image_to_markdown(
     bytes; a WEBP already re-saved as PNG) and ``media_type`` its byte type
     (``image/png`` | ``image/jpeg``). The bytes are stored as the page image (provenance,
     ``page_key(digest, 1)``; default = KB key) and the model receives exactly them as a
-    data URI, through the same page call as a PDF page (:func:`_ocr_page`: deliverability
-    check, vision budget by pixel size, sanitiser, degenerate guard). The result has the
+    data URI, through the same page-image read as a PDF page (:func:`read_page_image`:
+    a dense landscape image as a grid of tiles when ``kb.ocr.tile_layout`` says so, R-10;
+    each read via ``_ocr_page``: deliverability check, vision budget, sanitiser,
+    degenerate guard). The result has the
     shape of a one-page :func:`ocr_pdf_to_markdown` (``<!-- page: 1 -->``)."""
     if media_type not in _IMAGE_MEDIA:
         raise ValueError(f"ocr_image_to_markdown: media_type must be one of "
@@ -357,8 +360,8 @@ def ocr_image_to_markdown(
         service = LLMService()
     key = page_key(digest, 1) if page_key is not None else page_object_key(tenant_id, digest, 1)
     url = _store_page_image(key, image, media_type=media_type)
-    text, tokens = _ocr_page(service, url, page_no=1, total=1, tenant_id=tenant_id,
-                             image_bytes=len(image), image_size=pixel_size(image))
+    text, tokens = read_page_image(service, image, media_type, url, page_no=1, total=1,
+                                   tenant_id=tenant_id)
     return _finish(["<!-- page: 1 -->", text] if text else ["<!-- page: 1 -->"],
                    filename=filename, tenant_id=tenant_id, digest=digest, total=1,
                    sent=1, with_text=int(bool(text)), chars=len(text), tokens=tokens,

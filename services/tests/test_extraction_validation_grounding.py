@@ -276,3 +276,169 @@ def test_a_quote_given_as_a_bare_string_is_the_same_evidence():
         doc, {"data": {"code": "DH-9"}, "evidence": {"code": {"source_span": "  "}}}, fields)
     assert blank_invented["data"]["code"] is None
     assert blank_invented["evidence"]["code"]["source_span"] is None
+
+
+# ── ocr-core-quality R-6: `datetime`, one instant whose parts may sit on two lines ──
+
+from types import SimpleNamespace  # noqa: E402
+
+from services.runtime.ai.extraction_contract import build_tool, validate_field_config  # noqa: E402
+from services.runtime.ai.eval.grounding import (  # noqa: E402
+    cross_check_span,
+    datetime_iso,
+    document_datetime,
+    ground_value_in_source,
+)
+
+_LIMITS = SimpleNamespace(extract_max_fields=10, extract_max_field_name_chars=64,
+                          extract_max_instruction_chars=200)
+#: synthetic bank-transfer screen OCR: the time and the date on two lines
+_SCREEN = "Chuyển tiền thành công\n14:35\n\n05/10/2026\nSố tiền 184.000 đ"
+_PAID_AT = validate_field_config([{"name": "paid_at", "type": "datetime", "instruction": ""}],
+                                 limits=_LIMITS)
+
+
+@pytest.mark.parametrize("text, iso, seconds", [
+    ("14:35 05/10/2026", "2026-10-05T14:35", False),
+    ("05/10/2026 14:35:20", "2026-10-05T14:35:20", True),
+    ("2026-10-05T14:35", "2026-10-05T14:35", False),
+    ("14h35 ngày 5 tháng 10 năm 2026", "2026-10-05T14:35", False),
+    ("02:35 PM 05-10-2026", "2026-10-05T14:35", False),
+])
+def test_document_datetime_reads_one_date_and_one_time(text, iso, seconds):
+    instant, has_seconds = document_datetime(text)
+    assert instant.isoformat(timespec="seconds" if seconds else "minutes") == iso
+    assert has_seconds is seconds
+
+
+@pytest.mark.parametrize("text", ["14:35", "05/10/2026", "14:35 15:00 05/10/2026",
+                                  "2026-10-05T14:35+07:00", "25:10 05/10/2026"])
+def test_document_datetime_refuses_anything_but_one_local_instant(text):
+    assert document_datetime(text) is None
+
+
+def _paid_at(value, quote=None, source=_SCREEN, image=False):
+    result = {"data": {"paid_at": value},
+              "evidence": {"paid_at": {"source_span": {"quote": quote} if quote else None}}}
+    if image:
+        return validate_extraction_result(source, result, _PAID_AT, cross_text=source,
+                                          image_input=True)
+    return validate_extraction_result(source, result, _PAID_AT)
+
+
+@pytest.mark.parametrize("image", [False, True])
+def test_a_datetime_composed_from_two_lines_is_verified(image):
+    """The model writes ``<time> <date>`` from two OCR lines; the verbatim string is not
+    in the source, the typed instant is."""
+    quoted = _paid_at("14:35 05/10/2026", quote="14:35 05/10/2026", image=image)
+    assert quoted["data"] == {"paid_at": "2026-10-05T14:35"}
+    assert quoted["evidence"]["paid_at"]["status"] == "verified"
+    # no quote at all: the two lines are found in the source by their typed parts
+    bare = _paid_at("14:35 05/10/2026", image=image)
+    ev = bare["evidence"]["paid_at"]
+    assert bare["data"] == {"paid_at": "2026-10-05T14:35"}
+    assert ev["status"] == "verified" and ev["source_span"] == {"quote": "14:35\n05/10/2026"}
+
+
+@pytest.mark.parametrize("value", ["14:36 05/10/2026", "14:35 06/10/2026", "14:35:20 05/10/2026"])
+def test_a_wrong_time_or_date_is_unverified(value):
+    out = _paid_at(value, quote=value)
+    assert out["data"] == {"paid_at": None}
+    assert out["evidence"]["paid_at"]["status"] == "unverified"
+
+
+def test_parts_far_apart_or_ambiguous_do_not_verify():
+    far = "14:35\nNgười nhận\nNgân hàng\n05/10/2026"
+    assert ground_value_in_source(far, "2026-10-05T14:35", "datetime") is None
+    two_dates = "14:35 05/10/2026 06/10/2026"
+    assert ground_value_in_source(two_dates, "2026-10-05T14:35", "datetime") is None
+    assert cross_check_span(_SCREEN, "2026-10-05T14:35", "datetime") == {
+        "quote": "14:35\n05/10/2026"}
+
+
+@pytest.mark.parametrize("value", ["05/10/2026", "14:35 15:00", "ngày mai"])
+def test_a_value_that_is_not_one_datetime_is_held_not_a_failed_run(value):
+    """A date alone (no time of day), two times or prose: kept as written, held."""
+    out = _paid_at(value, quote=value)
+    ev = out["evidence"]["paid_at"]
+    assert out["data"] == {"paid_at": None}
+    assert (ev["status"], ev["offered_value"]) == ("unverified", value)
+
+
+# ── ocr-core-quality T-13: a `datetime` may carry a time of day alone ──
+
+#: synthetic bank screen: the time with a leading zero, the date in a form not read
+_BANK = "Chuyển khoản thành công\n09:05 - 08 thg 9, 2026\nSố tiền 184.000 đ"
+
+
+@pytest.mark.parametrize("text, iso", [
+    ("14:35 05/10/2026", "2026-10-05T14:35"), ("2026-10-05T14:35:20", "2026-10-05T14:35:20"),
+    ("9:05", "09:05"), ("09:05:20", "09:05:20"), ("02:35 PM", "14:35"), ("lúc 14h35", "14:35"),
+    ("05/10/2026", None), ("9:05 10:00", None), ("9:05 05/10/2026 06/10/2026", None),
+    ("9:05 13/13/2026", None), ("09:05+07:00", None), ("", None), (None, None),
+])
+def test_datetime_iso_is_date_and_time_or_time_alone(text, iso):
+    assert datetime_iso(text) == iso
+
+
+@pytest.mark.parametrize("image", [False, True])
+@pytest.mark.parametrize("value", ["9:05", "09:05", "09:05 08 thg 9, 2026", "9:05 SA"])
+@pytest.mark.parametrize("quoted", [True, False])
+def test_a_time_alone_is_verified_when_the_time_is_in_the_source(image, value, quoted):
+    """The model writes the time without its leading zero, or with a date the platform
+    does not read: the value is the time of day, verified by the time in the source —
+    with the model's quote, or without one on the source line that holds it."""
+    out = _paid_at(value, quote=value if quoted else None, source=_BANK, image=image)
+    assert out["data"] == {"paid_at": "09:05"}
+    ev = out["evidence"]["paid_at"]
+    assert ev["status"] == "verified"
+    if not quoted:
+        assert ev["source_span"] == {"quote": "09:05 - 08 thg 9, 2026"}
+
+
+@pytest.mark.parametrize("value", ["9:06", "09:05:20", "21:05"])
+def test_a_wrong_time_alone_is_unverified(value):
+    out = _paid_at(value, quote=value, source=_BANK)
+    assert out["data"] == {"paid_at": None}
+    assert out["evidence"]["paid_at"]["status"] == "unverified"
+
+
+def test_a_time_alone_is_grounded_on_its_line_and_a_date_still_needs_its_date():
+    assert ground_value_in_source(_BANK, "09:05", "datetime") == {
+        "quote": "09:05 - 08 thg 9, 2026"}
+    assert ground_value_in_source("Số tiền 905.000 đ", "09:05", "datetime") is None
+    # a value WITH a date is never verified by the time alone
+    assert ground_value_in_source(_BANK, "2026-09-08T09:05", "datetime") is None
+
+
+def test_datetime_is_a_plain_string_in_the_tool_and_date_is_unchanged():
+    schema = build_tool(_PAID_AT)["input_schema"]["properties"]["data"]["properties"]["paid_at"]
+    assert schema["type"] == ["string", "null"] and "format" not in schema
+    date_field = validate_field_config([{"name": "d", "type": "date", "instruction": ""}],
+                                       limits=_LIMITS)
+    # `date` still compares one date and is never recovered from the source by itself
+    out = validate_extraction_result(_SCREEN, {"data": {"d": "05/10/2026"},
+                                               "evidence": {"d": {"source_span": None}}},
+                                     date_field)
+    assert out["data"] == {"d": None}
+    assert ground_value_in_source(_SCREEN, "2026-10-05", "date") is None
+
+
+def test_datetime_recovery_runs_verify_span_only_on_lines_that_hold_the_instant(monkeypatch):
+    """Red if the typed check stops short-circuiting: ``verify_span`` re-normalises the
+    WHOLE source per candidate quote, so a long text would cost O(lines × length)."""
+    from services.runtime.ai.eval import grounding
+
+    calls = []
+    real = grounding.verify_span
+
+    def _count(*args, **kwargs):
+        calls.append(args[2])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(grounding, "verify_span", _count)
+    source = "\n".join([f"Dòng {i} không có giờ" for i in range(300)]
+                       + ["Thời gian 14:35 05/10/2026"])
+    span = ground_value_in_source(source, "2026-10-05T14:35", "datetime")
+    assert span == {"quote": "Thời gian 14:35 05/10/2026"}
+    assert len(calls) == 1

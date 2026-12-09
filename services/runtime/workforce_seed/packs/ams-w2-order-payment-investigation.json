@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2823 T-13 (2026-12-08, spec ocr-core-quality R-11/R-5b/R-6b): INC-03.1 2.19.0 + INC-03.2 2.18.0 (pack_version giữ 0.7.40) — s02d_image_fields khai hợp đồng trường: order_code pattern \\d{23} (mã đơn 23 chữ số như regex của pack), transaction_ref kiểu code + pattern \\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32} (hình dạng nhãn golden đã review: chỉ số 10–18 chữ số, có chữ cái 16–32 ký tự; chặn chuỗi hai mã dính liền ≥ 38 ký tự và không nhận một mã đơn 23 chữ số — mã ticket (nguồn c) không gắn theo trường), paid_at kiểu datetime (ISO ngày+giờ, hoặc chỉ giờ HH:MM khi màn chỉ đọc được giờ). Sai shape ⇒ unverified, reason shape; mã giao dịch đọc trên ảnh được xác nhận như mọi code (đọc lại theo dải / mã ticket), không còn bằng chữ OCR. s02e đọc paid_at ISO bằng pat_c sẵn có; giờ không kèm ngày vẫn không ghép cửa sổ thời gian như trước.",
+    "#2823 T-5c (2026-12-08, spec ocr-core-quality R-5, nguồn c): INC-03.1 2.18.0 + INC-03.2 2.17.0 (pack_version giữ 0.7.40) — s02d_image_fields / s02d2_code_reread / s02d4_detail_reread dùng document_image_extract@1.2.0 và nối inputs.code_candidates = ${s00b_ticket_facts.rows_derived.0.run_codes} (mã đơn của ticket, danh sách chuỗi): một mã đọc trên ảnh trùng một mã đơn của ticket là nguồn (c), cùng nguồn (a) đọc toàn ảnh ⇒ verified, không cần lần đọc lại theo dải. Các expr s02e / s04i không đổi.",
     "#2823 (2026-12-08, spec ocr-core-quality R-5): INC-03.1 2.17.0 + INC-03.2 2.16.0 (pack_version giữ 0.7.40) — mã đọc trên ảnh (kiểu code) không còn được chữ OCR của cùng model xác nhận; lõi extract đọc lại theo dải (nguồn b), lệch ⇒ evidence unverified, reason code_crosscheck, offered_value = giá trị đọc toàn ảnh, read_value = giá trị nguồn kia. s02e: (1) pending nhận reason code_crosscheck như cross_check (xác nhận bằng dữ liệu hệ thống #2360); (2) giá trị đọc trên ảnh lấy offered_value trước read_value (s02d3 shots, s02e reread / detail_reread / unconfirmed / pending) — với cross_check hai khoá bằng nhau, với code_crosscheck read_value là giá trị đọc lại theo dải. Chưa truyền mã ticket làm code_candidates (nguồn c): skill document_image_extract 1.1.0 chưa khai đầu vào đó.",
     "#2842 (2026-12-08, VADS-35243 run_9b3bcbba19aa488c): pack 0.7.40 — INC-11.1 2.4.0 + ams_w2_conclusions 1.54.0 (2.3.0 trên CI là bản publish tay lại của 2.2.0). Chủ dự án chốt «bắt buộc có hình ảnh báo lỗi»: ảnh đúng đơn của ticket mà không có thông báo lỗi (màn RSA «7566770 Hoàn tất», vision đọc xong, trường lỗi rỗng) KHÔNG còn là bằng chứng để tra RSA ⇒ so_noerr; chỉ ảnh có thông báo lỗi (err) mới tra RSA. s00d_image_gate: cờ độc lập thay cho «so trước, err sau, trúng đầu thắng» — thứ tự lớp: unread ⇒ refused ⇒ err ⇒ weak (chữ cảnh báo / vision lỗi chưa xác nhận) ⇒ so_noerr (mã đơn đúng: cả mã, hoặc token đúng 7–9 số cuối, hoặc vision xác nhận; có kết quả vision) ⇒ so_uncertain (chỉ gần mã đơn: Hamming 1 hoặc mảnh 8 ký tự ⇒ tra RSA kèm ghi chú) ⇒ clear | unconfirmed; mảnh 8 ký tự tách khỏi weak (t_piece) để ảnh có mã đơn không bị coi là weak; không có kết quả vision ⇒ không bao giờ so_noerr; has_pass = có ảnh err; bỏ mã ngắn 7 số khỏi «Ảnh đang là đơn …» (B1 «3758213»), other_code chỉ nhận đúng một dãy ≥ 20 số (không trích số điện thoại); so_noerr ⇒ câu «Ảnh đính kèm đúng đơn <SO> nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi …». ams_w2_conclusions 1.54.0: epic VADS-8214 («1.5.24.VR. Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"») cho hai hàng INC-11.1 / VADS (payment_recorded, payment_not_recorded) — W2 viết Epic Link khi bàn giao W1-02; bảng W1 ams_use_case_fields và monitor_only không đổi.",
     "#2795 (2026-12-08): pack 0.7.38 — INC-06.1 2.9.0: «Lịch sử book NVC» (đơn đã đặt lại NVC, tối đa 5 lần gần nhất / đơn; aegis !503 plannings + lc-shipment-read theo planningId).",
@@ -5680,6 +5682,7 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02c_image_text.rows_derived.0.read_count or 0) > 0",
             "id": "s02d_image_fields",
             "inputs": {
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}",
               "cross_text": "${img.text}",
               "image": {
                 "mime": "${img.mime}",
@@ -5702,6 +5705,7 @@
                   "cross_check": true,
                   "instruction": "Mã đơn hàng Long Châu in trên ảnh (chuỗi 23 chữ số, có thể bị tách thành nhiều đoạn hoặc xuống dòng), chép đúng các chữ số như trên ảnh; không có thì để trống",
                   "name": "order_code",
+                  "pattern": "\\d{23}",
                   "type": "code"
                 },
                 {
@@ -5719,12 +5723,13 @@
                 {
                   "instruction": "Thời gian của giao dịch trên ảnh (giờ và ngày), chép nguyên văn như trên ảnh; không có thì để trống",
                   "name": "paid_at",
-                  "type": "string"
+                  "type": "datetime"
                 },
                 {
                   "instruction": "Mã giao dịch / mã tham chiếu / mã giao dịch của ví hoặc ngân hàng trên ảnh, chép nguyên văn như trên ảnh; KHÔNG lấy số tài khoản, tên chủ tài khoản, số thẻ, số điện thoại hay nội dung chuyển khoản; không có thì để trống",
                   "name": "transaction_ref",
-                  "type": "string"
+                  "pattern": "\\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32}",
+                  "type": "code"
                 },
                 {
                   "instruction": "Tên ví điện tử / ứng dụng thanh toán thực hiện giao dịch trên ảnh (tên nhà cung cấp ví), chép nguyên văn như trên ảnh; KHÔNG lấy tên ngân hàng, tên người nhận, tên cửa hàng hay tên chủ tài khoản; giao dịch không qua ví điện tử thì để trống",
@@ -5735,7 +5740,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
             "title": "Đọc từng ảnh trên chính ảnh (vision tự host) và đối chiếu chữ OCR của cùng ảnh: loại màn, mã đơn, số đơn góc trái màn chi tiết đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán",
@@ -5754,6 +5759,7 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02c_image_text.rows_derived.0.near_count or 0) > 0 and near and near.ref",
             "id": "s02d2_code_reread",
             "inputs": {
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}",
               "cross_text": "${near.text}",
               "image": {
                 "mime": "${near.mime}",
@@ -5772,7 +5778,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
             "title": "Đọc lại mã đơn trên chính ảnh (vision tự host) cho ảnh có dãy số gần trùng mã đơn của ticket; chỉ nhận khi lần đọc lại trùng đúng mã đơn",
@@ -5863,6 +5869,7 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02d3_detail_candidates.rows_derived.0.detail_count or 0) > 0 and det and det.ref",
             "id": "s02d4_detail_reread",
             "inputs": {
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}",
               "cross_text": "${det.text}",
               "image": {
                 "mime": "${det.mime}",
@@ -5897,7 +5904,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
             "title": "Đọc lại loại màn, số đơn góc trái và số tiền (kể cả nền bị popup làm tối) trên chính ảnh (vision tự host); chỉ nhận khi số đơn trùng đúng số cuối một mã đơn của ticket và có số tiền",
@@ -8046,7 +8053,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.17.0"
+      "version": "2.19.0"
     },
     {
       "data_classes": [
@@ -9046,6 +9053,7 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02c_image_text.rows_derived.0.read_count or 0) > 0",
             "id": "s02d_image_fields",
             "inputs": {
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}",
               "cross_text": "${img.text}",
               "image": {
                 "mime": "${img.mime}",
@@ -9068,6 +9076,7 @@
                   "cross_check": true,
                   "instruction": "Mã đơn hàng Long Châu in trên ảnh (chuỗi 23 chữ số, có thể bị tách thành nhiều đoạn hoặc xuống dòng), chép đúng các chữ số như trên ảnh; không có thì để trống",
                   "name": "order_code",
+                  "pattern": "\\d{23}",
                   "type": "code"
                 },
                 {
@@ -9085,12 +9094,13 @@
                 {
                   "instruction": "Thời gian của giao dịch trên ảnh (giờ và ngày), chép nguyên văn như trên ảnh; không có thì để trống",
                   "name": "paid_at",
-                  "type": "string"
+                  "type": "datetime"
                 },
                 {
                   "instruction": "Mã giao dịch / mã tham chiếu / mã giao dịch của ví hoặc ngân hàng trên ảnh, chép nguyên văn như trên ảnh; KHÔNG lấy số tài khoản, tên chủ tài khoản, số thẻ, số điện thoại hay nội dung chuyển khoản; không có thì để trống",
                   "name": "transaction_ref",
-                  "type": "string"
+                  "pattern": "\\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32}",
+                  "type": "code"
                 },
                 {
                   "instruction": "Tên ví điện tử / ứng dụng thanh toán thực hiện giao dịch trên ảnh (tên nhà cung cấp ví), chép nguyên văn như trên ảnh; KHÔNG lấy tên ngân hàng, tên người nhận, tên cửa hàng hay tên chủ tài khoản; giao dịch không qua ví điện tử thì để trống",
@@ -9101,7 +9111,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
             "title": "Đọc từng ảnh trên chính ảnh (vision tự host) và đối chiếu chữ OCR của cùng ảnh: loại màn, mã đơn, số đơn góc trái màn chi tiết đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán",
@@ -9120,6 +9130,7 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02c_image_text.rows_derived.0.near_count or 0) > 0 and near and near.ref",
             "id": "s02d2_code_reread",
             "inputs": {
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}",
               "cross_text": "${near.text}",
               "image": {
                 "mime": "${near.mime}",
@@ -9138,7 +9149,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
             "title": "Đọc lại mã đơn trên chính ảnh (vision tự host) cho ảnh có dãy số gần trùng mã đơn của ticket; chỉ nhận khi lần đọc lại trùng đúng mã đơn",
@@ -9229,6 +9240,7 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02d3_detail_candidates.rows_derived.0.detail_count or 0) > 0 and det and det.ref",
             "id": "s02d4_detail_reread",
             "inputs": {
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}",
               "cross_text": "${det.text}",
               "image": {
                 "mime": "${det.mime}",
@@ -9263,7 +9275,7 @@
             },
             "skill_ref": {
               "skill_id": "document_image_extract",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
             "title": "Đọc lại loại màn, số đơn góc trái và số tiền (kể cả nền bị popup làm tối) trên chính ảnh (vision tự host); chỉ nhận khi số đơn trùng đúng số cuối một mã đơn của ticket và có số tiền",
@@ -11700,7 +11712,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.16.0"
+      "version": "2.18.0"
     },
     {
       "data_classes": [

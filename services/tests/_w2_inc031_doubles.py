@@ -326,8 +326,10 @@ def image_model(images: dict[str, dict]):
         seen = images
         if sid.startswith("s02d4_detail_reread") and name in images:
             seen = {**images, name: {**images[name], **(images[name].get("reread") or {})}}
+        # #2823 T-5c: source (c) as the op receives it — the step's own code_candidates
         return {"extraction": image_extraction(seen, name, op["params"]["fields"],
-                                               wired["cross_text"])}
+                                               wired["cross_text"],
+                                               wired.get("code_candidates"))}
     return _model
 
 

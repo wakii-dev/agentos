@@ -4,7 +4,14 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, Mapping, Sequence
 
-from services.runtime.ai.extraction_contract import CODE_TYPE, ENUM_TYPE, validate_raw_result
+from services.runtime.ai.extraction_contract import (
+    CODE_TYPE,
+    ENUM_TYPE,
+    EXTRACTION_DEMOTED,
+    EXTRACTION_SPAN_RECOVERED,
+    matches_pattern,
+    validate_raw_result,
+)
 
 from .grounding import cross_check_span, ground_value_in_source, normalize_code, verify_span
 
@@ -16,9 +23,35 @@ VERIFIED_CONFIDENCE = 1.0
 ROUTE_HUMAN, ROUTE_AUTO = "human", "auto"
 #: Reason of a code read on an image that no second source confirms (ocr-core-quality R-5).
 CODE_CROSSCHECK = "code_crosscheck"
+#: Reason of a value whose shape breaks its field's ``pattern`` (ocr-core-quality R-11).
+SHAPE = "shape"
 #: Machine reasons decided here: the read value is not grounded in a quote, so the human
-#: gets ``offered_value`` (+ ``read_value``) and the quote recovery below never applies.
-_SOURCE_REASONS = frozenset({"enum", "cross_check", CODE_CROSSCHECK})
+#: gets ``offered_value`` (+ ``read_value``) and the quote recovery below never applies —
+#: a wrong-shaped value printed verbatim in the source is still the wrong field (R-11).
+_SOURCE_REASONS = frozenset({"enum", "cross_check", CODE_CROSSCHECK, SHAPE})
+
+
+def promoted_code(field: dict[str, Any], reads: Sequence[str], candidates: Sequence[str],
+                  cross_text: str | None = None) -> str | None:
+    """R-5 extension: the value of a ``code`` field the WHOLE-image read left EMPTY, or
+    ``None``. A re-read becomes the value only when it equals, after ``normalize_code``, a
+    candidate (c) that matches the field's OWN ``pattern`` — two sources agree on the
+    number AND the field's shape says the number belongs to this field. The re-reads are
+    the tile reads (b) and, for an EMPTY field only (B 2026-12-09), the OCR text of the
+    image: a candidate of the field's shape found in ``cross_text`` as a whole token
+    (:func:`cross_check_span`, the same code match as every quote) counts as one read. No
+    ``pattern`` ⇒ never promoted (two sources agreeing on a number do not say which field
+    it is); reads agreeing with two different candidates ⇒ ambiguous, never."""
+    if field.get("type") != CODE_TYPE or field.get("pattern") is None:
+        return None
+    shaped = [c for c in candidates if isinstance(c, str) and matches_pattern(field, c)]
+    allowed = {normalize_code(c) for c in shaped}
+    text_reads = [c for c in shaped if cross_check_span(cross_text, c, CODE_TYPE) is not None]
+    hits = [r for r in (*reads, *text_reads)
+            if isinstance(r, str) and normalize_code(r) in allowed]
+    if len({normalize_code(r) for r in hits}) != 1:
+        return None
+    return hits[0]
 
 
 def code_verdict(value: str, reads: Sequence[str], candidates: Sequence[str]
@@ -87,7 +120,13 @@ def validate_extraction_result(
     read on an image is verified only by :func:`code_verdict` — ``code_reads`` (source (b),
     ``{name: [tile reads]}``) or ``code_candidates`` (source (c)); ``cross_text`` (OCR of the
     same model) only places the display quote. A mismatch is unverified, reason
-    ``code_crosscheck``, with ``offered_value`` and ``read_value`` (the other source).
+    ``code_crosscheck``, with ``offered_value`` and ``read_value`` (the other source). A
+    ``code`` field the whole-image read left empty takes a tile read, or a candidate found
+    in ``cross_text``, only through :func:`promoted_code`.
+
+    R-11: a field with a ``pattern`` whose value does not match it is unverified, reason
+    ``shape`` (value null, ``offered_value`` kept, no ``read_value``), before any other
+    verdict — text or image input alike.
     """
     validated = validate_raw_result(result, fields, source_text=source_text,
                                     image_input=image_input)
@@ -101,13 +140,26 @@ def validate_extraction_result(
         name = field["name"]
         value = data[name]
         source_span = raw_evidence[name]["source_span"]
+        if value is None and image_input:
+            band_reads = (code_reads or {}).get(name, ())
+            value = promoted_code(field, band_reads, code_candidates, cross_text)
+            if value is not None:  # verified below by the one code verdict (a read == (c))
+                by_band = normalize_code(value) in {normalize_code(r) for r in band_reads
+                                                    if isinstance(r, str)}
+                EXTRACTION_SPAN_RECOVERED.labels(
+                    "code_band_read" if by_band else "code_ocr_text").inc()
         if value is None:
             output_data[name] = None
             output_evidence[name] = {"status": "empty", "source_span": None}
             continue
 
         read_value = value
-        if image_input and field["type"] == CODE_TYPE:
+        if not matches_pattern(field, value):
+            # R-11, before every other verdict: a value of the wrong shape is not this
+            # field's value, whichever source would confirm the characters.
+            verdict, source_span = {"status": "unverified", "reason": SHAPE}, None
+            EXTRACTION_DEMOTED.labels(SHAPE).inc()
+        elif image_input and field["type"] == CODE_TYPE:
             verified, read_value = code_verdict(value, (code_reads or {}).get(name, ()),
                                                 code_candidates)
             source_span = cross_check_span(cross_text, value, CODE_TYPE) if verified else None
@@ -173,5 +225,5 @@ def validate_extraction_result(
     return out
 
 
-__all__ = ["CODE_CROSSCHECK", "ROUTE_AUTO", "ROUTE_HUMAN", "VERIFIED_CONFIDENCE",
-           "code_verdict", "review_fields", "validate_extraction_result"]
+__all__ = ["CODE_CROSSCHECK", "ROUTE_AUTO", "ROUTE_HUMAN", "SHAPE", "VERIFIED_CONFIDENCE",
+           "code_verdict", "promoted_code", "review_fields", "validate_extraction_result"]

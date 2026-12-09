@@ -247,12 +247,13 @@ def test_the_two_steps_sit_between_the_code_reread_and_the_image_rows():
         assert steps[CANDIDATES]["skill_ref"] == {"skill_id": "column_derive", "version": "1.0.1"}
         step = steps[REREAD]
         assert step["skill_ref"] == steps["s02d2_code_reread"]["skill_ref"] == {
-            "skill_id": "document_image_extract", "version": "1.1.0"}
+            "skill_id": "document_image_extract", "version": "1.2.0"}  # #2823 T-5c
         assert step["for_each"] == {"over": f"${{{CANDIDATES}.rows_derived.0.detail_items}}",
                                     "as": "det", "max_items": 50, "on_item_error": "continue"}
         assert "detail_count or 0) > 0" in step["guard"]
         assert step["inputs"] == {"image": {"ref": "${det.ref}", "mime": "${det.mime}"},
-                                  "cross_text": "${det.text}"}
+                                  "cross_text": "${det.text}",
+                                  "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"}  # #2823 T-5c
         assert [(f["name"], f["type"], f.get("cross_check", False)) for f in
                 step["params"]["fields"]] == [("doc_type", "enum", False),
                                               ("order_number", "code", True),

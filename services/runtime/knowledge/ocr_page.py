@@ -16,16 +16,22 @@ Per call (``_ocr_page``):
   ``ocr_degenerate.resolve_degenerate`` (loop ⇒ retry once ⇒ cut; cap ⇒ retry once with
   the retry budget, never cut text that does not repeat).
 
+Per page IMAGE (``read_page_image``, R-10): a dense landscape image is read as a grid of
+overlapping tiles (``kb.ocr.tile_layout``), each tile through the same ``_ocr_page``.
+
 Failures are loud: :class:`OcrUnavailable` (``image_undelivered`` / ``model_failed``).
 """
 from __future__ import annotations
 
+import base64
 import logging
 import re
 import time
 from typing import Any
 
-from .metrics_extra import OCR_FAILURES, OCR_PAGES, OCR_SANITIZED, OCR_STAGE_SECONDS, OCR_TOKENS
+from .metrics_extra import (
+    OCR_FAILURES, OCR_PAGES, OCR_SANITIZED, OCR_STAGE_SECONDS, OCR_TILED_IMAGES, OCR_TOKENS,
+)
 from .ocr_degenerate import OCR_RETRY_HINT, resolve_degenerate
 
 logger = logging.getLogger("agentos.knowledge.pdf_ocr")  # one log stream for the OCR path
@@ -81,7 +87,8 @@ def pixel_size(image: bytes) -> tuple[int, int] | None:
 
 def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
               tenant_id: str, image_bytes: int | None = None,
-              image_size: tuple[int, int] | None = None) -> tuple[str, int]:
+              image_size: tuple[int, int] | None = None,
+              image_tokens: int | None = None) -> tuple[str, int]:
     """One page → ``(markdown, tokens)`` via the vision tier.
 
     The image is proven DELIVERABLE first (TD-0451): ``images=[url]`` is best-effort
@@ -92,7 +99,9 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
     model call for this page at all.
 
     ``image_size`` (pixels) picks the vision budget (R-2); the retry of a page that
-    stopped at ``max_tokens`` gets ``kb.ocr.image_tokens_retry`` (R-4). Any other failure
+    stopped at ``max_tokens`` gets ``kb.ocr.image_tokens_retry`` (R-4). ``image_tokens``
+    overrides the size rule for the read (a tile of a dense image reads at
+    ``kb.ocr.image_tokens_dense``, R-10); ``None`` = the size rule. Any other failure
     also raises :class:`OcrUnavailable`: the gateway already retried, so a hard failure
     here means this page has no text — and a document with a silently missing page is
     worse than a refused one."""
@@ -108,7 +117,8 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
             "model sẽ 'đọc' trang bằng suy diễn.",
             reason="image_undelivered")
     budget = load_budget()  # one settings read for both budgets of this page
-    read_tokens = choose_image_tokens(image_size, budget)
+    read_tokens = (choose_image_tokens(image_size, budget) if image_tokens is None
+                   else image_tokens)
     text, tokens, cap_hit = _complete_page(service, image_url, page_no=page_no, total=total,
                                            tenant_id=tenant_id, image_tokens=read_tokens)
 
@@ -132,6 +142,91 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
                                       retry_image_tokens=budget.image_tokens_retry)
     OCR_PAGES.labels(outcome="ok" if text else "empty").inc()
     return text, tokens
+
+
+# ── One page IMAGE: whole, or as a grid of tiles (R-10) ──────────────────────
+
+
+def data_uri(media_type: str, data: bytes) -> str:
+    """``data:<media_type>;base64,…`` — how an image's bytes are handed to the model."""
+    return f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def tile_plan(size: tuple[int, int] | None, layout: str,
+              dense_min_megapixels: float) -> list[tuple[int, int, int, int]] | None:
+    """The tile boxes for an image of ``size`` pixels, or ``None`` = read it whole.
+
+    Tiled only when ALL hold (the measured rule, E1c): ``layout`` is not ``off``; the
+    image is LANDSCAPE (``w > h`` — portrait phone screens read worse when cut);
+    ``w × h ≥ kb.ocr.dense_min_megapixels`` (the one "dense image" threshold, shared
+    with the vision budget). An unknown size is never tiled. A layout the geometry
+    does not know raises (settings and ``image_tiles.TILE_LAYOUTS`` drifted)."""
+    from services.runtime.ai.image_tiles import OCR_TILE_OVERLAP, TILE_LAYOUTS, grid_boxes
+
+    if layout == "off" or size is None:
+        return None
+    if layout not in TILE_LAYOUTS:
+        raise ValueError(f"kb.ocr.tile_layout {layout!r} has no geometry in image_tiles")
+    width, height = size
+    if width <= height or width * height < dense_min_megapixels * 1_000_000:
+        return None
+    cols, rows = TILE_LAYOUTS[layout]
+    return grid_boxes(width, height, cols, rows, OCR_TILE_OVERLAP)
+
+
+def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, *,
+                    page_no: int, total: int, tenant_id: str) -> tuple[str, int]:
+    """ONE page image (a PDF page render or an image attachment) → ``(markdown, tokens)``.
+
+    Not eligible for tiling (:func:`tile_plan`) ⇒ exactly the one ``_ocr_page`` call of
+    before. Eligible ⇒ the image (``data``, already stored once by the caller as
+    provenance) is cut into overlapping tiles in memory; each tile goes through the
+    SAME ``_ocr_page`` (deliverability, sanitiser, degenerate/cap guard per tile) at
+    ``kb.ocr.image_tokens_dense``, with the prompt of the measured run (tile ``i/n``);
+    texts are joined in reading order with a blank line, no marker. One tile failing
+    ⇒ :class:`OcrUnavailable` for the whole image (same reason), never a partial text
+    and never a silent whole-image read. Pillow unable to cut ⇒ the whole-image read,
+    logged + counted ``crop_failed`` (resolvable, visible)."""
+    from services.runtime.ai.image_budget import load_budget
+    from services.runtime.ai.image_tiles import TileCropError, crop
+
+    from ..kb_settings_store import effective
+
+    size = pixel_size(data)
+    layout = str(effective("kb.ocr.tile_layout"))
+    budget = load_budget()
+    boxes = tile_plan(size, layout, budget.dense_min_megapixels)
+
+    def _whole() -> tuple[str, int]:
+        return _ocr_page(service, image_url, page_no=page_no, total=total,
+                         tenant_id=tenant_id, image_bytes=len(data), image_size=size)
+
+    if boxes is None:
+        return _whole()
+    try:
+        tiles = crop(data, media_type, boxes)
+    except TileCropError as exc:
+        OCR_TILED_IMAGES.labels(layout=layout, outcome="crop_failed").inc()
+        logger.warning("kb ocr page %d/%d: image not tiled (%s) — read whole", page_no,
+                       total, exc)
+        return _whole()
+    parts: list[str] = []
+    tokens = 0
+    for i, (tile, tile_size) in enumerate(tiles, start=1):
+        try:
+            text, tile_tokens = _ocr_page(
+                service, data_uri(media_type, tile), page_no=i, total=len(tiles),
+                tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
+                image_tokens=budget.image_tokens_dense)
+        except OcrUnavailable as exc:
+            OCR_TILED_IMAGES.labels(layout=layout, outcome="failed").inc()
+            raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{len(tiles)} ({layout}): "
+                                 f"{exc}", reason=exc.reason) from exc
+        tokens += tile_tokens
+        if text:
+            parts.append(text)
+    OCR_TILED_IMAGES.labels(layout=layout, outcome="tiled").inc()
+    return "\n\n".join(parts), tokens
 
 
 def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
@@ -237,5 +332,6 @@ def sanitize_ocr_markdown(text: str) -> tuple[str, int]:
 
 __all__ = [
     "OCR_FEATURE", "OCR_MAX_TOKENS_PER_PAGE", "OCR_PAGE_TIMEOUT_S", "OcrUnavailable",
-    "SYSTEM_PROMPT", "pixel_size", "sanitize_ocr_markdown",
+    "SYSTEM_PROMPT", "data_uri", "pixel_size", "read_page_image", "sanitize_ocr_markdown",
+    "tile_plan",
 ]

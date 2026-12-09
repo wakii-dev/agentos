@@ -9,8 +9,9 @@ số; tiền là số nguyên VND; ngày giờ ISO"), so a run re-scored here re
 * code — letters and digits only, upper-cased (``"DH-12 34"`` → ``"DH1234"``);
 * amount — an integer number of VND (``"1.250.000đ"`` → ``1250000``; a trailing ``,00`` /
   ``.5`` decimal part is dropped first);
-* date / time — ``YYYY-MM-DD``, ``HH:MM`` or ``YYYY-MM-DDTHH:MM`` (seconds dropped: not every
-  screen shows them; ``dd/mm/yyyy`` is read day-first, ``PM``/``CH`` add 12 h);
+* date / time — ``YYYY-MM-DD``, ``HH:MM`` or ``YYYY-MM-DDTHH:MM`` read by the pipeline's
+  ``datetime`` reader (``grounding.datetime_parts``; seconds dropped: not every screen shows
+  them; ``dd/mm/yyyy`` is read day-first, ``PM``/``CH`` add 12 h);
 * enum — the stripped string; anything else — NFC case-folded words.
 
 Pure: no I/O, no model, no clock.
@@ -20,6 +21,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any
+
+from .grounding import datetime_parts
 
 #: Label kinds compared as identifiers (letters + digits only).
 CODE_KINDS = frozenset({"order_code", "order_number", "transaction_ref", "invoice_no",
@@ -32,11 +35,6 @@ DATE_KINDS = frozenset({"datetime", "date", "time"})
 _NULL_WORDS = frozenset({"null", "none", "n/a"})
 
 _DECIMAL_TAIL = re.compile(r"[.,]\d{1,2}\s*(đ|VND|vnd|₫)?\s*$")
-_DATES = (
-    (re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})"), "dmy"),
-    (re.compile(r"(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})"), "ymd"),
-)
-_TIME = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|SA|CH)?", re.I)
 
 
 def norm_code(value: Any) -> str:
@@ -53,29 +51,18 @@ def norm_amount(value: Any) -> int | None:
 
 
 def norm_datetime(value: Any) -> str | None:
-    text = str(value)
-    date = None
-    for rx, order in _DATES:
-        m = rx.search(text)
-        if m:
-            a, b, c = (int(x) for x in m.groups())
-            y, mo, d = (c, b, a) if order == "dmy" else (a, b, c)
-            date = f"{y:04d}-{mo:02d}-{d:02d}"
-            text = text[:m.start()] + " " + text[m.end():]
-            break
-    clock = None
-    m = _TIME.search(text)
-    if m:
-        hour, minute = int(m.group(1)), int(m.group(2))
-        half = (m.group(4) or "").upper()
-        if half in ("PM", "CH") and hour < 12:
-            hour += 12
-        if half in ("AM", "SA") and hour == 12:
-            hour = 0
-        clock = f"{hour:02d}:{minute:02d}"
-    if date and clock:
-        return f"{date}T{clock}"
-    return date or clock
+    """``YYYY-MM-DD``, ``HH:MM`` or ``YYYY-MM-DDTHH:MM`` — read by the pipeline's own
+    ``datetime`` reader (:func:`.grounding.datetime_parts`, spec ocr-core-quality T-13), so a
+    label and a read value are parsed by ONE rule; seconds dropped (not every screen shows
+    them). ``None`` when the text is not one date and / or one time of day."""
+    parts = datetime_parts(str(value))
+    if parts is None:
+        return None
+    day, clock = parts[0], parts[1]
+    hhmm = clock.strftime("%H:%M") if clock else None
+    if day and hhmm:
+        return f"{day.isoformat()}T{hhmm}"
+    return day.isoformat() if day else hhmm
 
 
 def norm_text(value: Any) -> str:

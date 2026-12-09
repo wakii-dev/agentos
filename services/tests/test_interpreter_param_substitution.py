@@ -99,12 +99,56 @@ class TestSubstituteScalarParams:
             _substitute_scalar_params(self._ops("${nam_sinh}"), {"nam_sinh": "abc"}, self._inputs())
 
 
+class TestArrayAndOptionalParams:
+    """#2823 T-5c (ocr-core-quality R-5 c): a whole ``${name}`` of an ``array`` user-param
+    keeps the bound LIST (was ``str(list)``); an absent OPTIONAL param leaves the call."""
+
+    def _decl(self, required=True):
+        return [{"name": "codes", "type": "array", "source": "user", "required": required}]
+
+    def _ops(self, value):
+        return [{"id": "o", "kind": "extract", "params": {"fields": [], "codes": value}}]
+
+    def test_whole_token_array_stays_a_list(self):
+        out = _substitute_scalar_params(self._ops("${codes}"), {"codes": ["A1", "B2"]},
+                                        self._decl())
+        assert out[0]["params"]["codes"] == ["A1", "B2"]
+
+    def test_an_empty_list_stays_an_empty_list(self):
+        out = _substitute_scalar_params(self._ops("${codes}"), {"codes": []}, self._decl(False))
+        assert out[0]["params"]["codes"] == []
+
+    def test_a_non_list_value_for_an_array_param_fails_loud(self):
+        with pytest.raises(InterpreterError, match="danh sách"):
+            _substitute_scalar_params(self._ops("${codes}"), {"codes": "A1"}, self._decl())
+
+    def test_an_array_param_inside_text_fails_loud(self):
+        with pytest.raises(InterpreterError, match="giữa chữ"):
+            _substitute_scalar_params(self._ops("mã ${codes}"), {"codes": ["A1"]}, self._decl())
+
+    @pytest.mark.parametrize("namespace", [{}, {"codes": None}])
+    def test_an_absent_optional_param_leaves_the_call(self, namespace):
+        ops = [{"id": "o", "kind": "extract",
+                "params": {"fields": [], "codes": "${codes}", "keep": ["${codes}", "x"]}}]
+        out = _substitute_scalar_params(ops, namespace, self._decl(False))
+        assert out[0]["params"] == {"fields": [], "keep": ["x"]}
+
+    def test_an_absent_optional_param_inside_text_fails_loud(self):
+        with pytest.raises(InterpreterError):
+            _substitute_scalar_params(self._ops("mã ${codes}"), {}, self._decl(False))
+
+    def test_an_absent_required_array_param_still_fails_loud(self):
+        with pytest.raises(InterpreterError):
+            _substitute_scalar_params(self._ops("${codes}"), {}, self._decl())
+
+
 class TestCoerceParamValue:
     @pytest.mark.parametrize("t,v,exp", [
         ("int", "1990", 1990), ("integer", " 42 ", 42),
         ("decimal", "12.5", 12.5), ("number", "3.14", 3.14),
         ("bool", "true", True), ("bool", "0", False), ("bool", "Có", True),
         ("date", "01/02/2026", "01/02/2026"), ("string", "x", "x"), ("enum", "a", "a"),
+        ("array", ["a", "b"], ["a", "b"]), ("list", ("a",), ["a"]),
     ])
     def test_coerce(self, t, v, exp):
         assert _coerce_param_value("p", v, t) == exp

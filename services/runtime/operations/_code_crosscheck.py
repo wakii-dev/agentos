@@ -10,7 +10,9 @@ A ``code`` field (order code, order number, transaction reference) read on an im
   (c) ``params.code_candidates`` — codes the pack already knows deterministically (typed in
       the ticket, returned by its source system).
 
-The OCR text of the same model (``cross_text``) no longer counts for a code. This module
+The OCR text of the same model (``cross_text``) does not verify a code the whole-image read
+filled; it counts only as a re-read of an EMPTY code field, through the same candidate and
+``pattern`` gate as (b) (``extraction_validation.promoted_code``, B 2026-12-09). This module
 gathers (b) and parses (c); the ONE verdict is ``validate_extraction_result``
 (``ai/eval/extraction_validation.py``).
 """
@@ -18,13 +20,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import io
 import logging
 import re
 from typing import Any, Callable
 
 from services.runtime.ai.eval.grounding import normalize_code
-from services.runtime.ai.extraction_contract import CODE_TYPE, build_tool, validate_raw_result
+from services.runtime.ai.extraction_contract import (
+    CODE_TYPE,
+    build_tool,
+    matches_pattern,
+    validate_raw_result,
+)
 
 from .base import OperationError
 
@@ -67,42 +73,43 @@ def tile_boxes(width: int, height: int) -> list[tuple[int, int, int, int]]:
 
 
 def crop_tiles(body: bytes, media: str) -> list[tuple[bytes, tuple[int, int]]]:
-    """``[(tile bytes, (w, h))]`` cut from ``body`` (same format, in memory). An image
-    Pillow cannot open has no tiles: source (b) is then simply absent (the code stays
-    unverified — resolvable by a person), never an error of the whole read."""
-    try:
-        from PIL import Image
+    """``[(tile bytes, (w, h))]`` cut from ``body`` (same format, in memory) through the one
+    crop loop (``ai.image_tiles.crop``) with the :func:`tile_boxes` plan. An image Pillow
+    cannot open has no tiles: source (b) is then simply absent (the code stays unverified
+    — resolvable by a person), never an error of the whole read."""
+    from services.runtime.ai.image_tiles import TileCropError, crop
 
-        with Image.open(io.BytesIO(body)) as image:
-            image.load()
-            fmt = "JPEG" if media == "image/jpeg" else "PNG"
-            if fmt == "JPEG" and image.mode not in ("RGB", "L"):
-                image = image.convert("RGB")
-            out = []
-            for box in tile_boxes(*image.size):
-                buf = io.BytesIO()
-                tile = image.crop(box)
-                tile.save(buf, format=fmt, **({"quality": 95} if fmt == "JPEG" else {}))
-                out.append((buf.getvalue(), tile.size))
-            return out
-    except Exception as exc:  # noqa: BLE001 — degrade to "no source (b)", logged
-        logger.warning("code re-read: image not tiled (%s)", type(exc).__name__)
+    try:
+        return crop(body, media, tile_boxes)
+    except TileCropError as exc:  # degrade to "no source (b)", logged
+        logger.warning("code re-read: image not tiled (%s)", str(exc).split(":", 1)[0])
         return []
 
 
 def fields_to_reread(fields: list[dict], raw: Any, candidates: list[str]) -> list[dict]:
-    """The ``code`` fields whose whole-image value (a) is not already one of (c)."""
+    """The ``code`` fields the tiles can still decide: a whole-image value (a) that is not
+    already one of (c) and has the field's ``pattern`` (a wrong shape is held whatever the
+    tiles read, R-11); or an EMPTY value when a candidate (c) matches the field's own
+    ``pattern`` — the only case a tile read may become the value
+    (``extraction_validation.promoted_code``). No pattern or no candidates ⇒ no re-read
+    of an empty field."""
     data = raw.get("data") if isinstance(raw, dict) else None
     if not isinstance(data, dict):
         return []
     known = {normalize_code(c) for c in candidates}
     out = []
     for field in fields:
+        if field["type"] != CODE_TYPE:
+            continue
         value = data.get(field["name"])
         if isinstance(value, int) and not isinstance(value, bool):
             value = str(value)
-        if field["type"] == CODE_TYPE and isinstance(value, str) and normalize_code(value) \
-                and normalize_code(value) not in known:
+        code = normalize_code(value) if isinstance(value, str) else ""
+        if code:
+            if code not in known and matches_pattern(field, value):
+                out.append(field)
+        elif field.get("pattern") is not None \
+                and any(matches_pattern(field, c) for c in candidates):
             out.append(field)
     return out
 

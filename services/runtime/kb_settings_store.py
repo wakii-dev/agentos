@@ -116,6 +116,15 @@ OCR_IMAGE_TOKENS_RETRY_DEFAULT = "1120"
 #: Images of at least this many megapixels use ``kb.ocr.image_tokens_dense``. With both
 #: budgets at 280 the split is a no-op today; 1.5 MP is the spec's starting hypothesis.
 OCR_DENSE_MIN_MEGAPIXELS_DEFAULT = 1.5
+#: How a dense LANDSCAPE page image is read (R-10; rule in ``knowledge/ocr_page.py``,
+#: geometry in ``ai/image_tiles.py`` — the non-``off`` choices are pinned equal to
+#: ``image_tiles.TILE_LAYOUTS`` by ``test_ocr_tiling``). ``grid_3x2`` = 6 overlapping
+#: tiles, each one model call (measured: RSA .726 → .912, ~×1.5 p50 latency, up to ×6
+#: calls per dense image). Default ``off`` = one call per image, exactly as before:
+#: turning tiling on multiplies vision calls, so it is one audited admin save, never a
+#: silent change of every tenant's cost on deploy.
+OCR_TILE_LAYOUTS = ("off", "grid_3x2")
+OCR_TILE_LAYOUT_DEFAULT = "off"
 
 
 def _embedding_backend() -> object:
@@ -179,6 +188,9 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
          min_exclusive=True, unit="MP"),
     _def("kb.ocr.image_tokens_retry", "", "enum", "ocr", _const(OCR_IMAGE_TOKENS_RETRY_DEFAULT),
          choices=OCR_IMAGE_TOKEN_CHOICES, unit="tokens"),
+    # ocr-core-quality R-10: tiled read of dense landscape images (admin/DB-only).
+    _def("kb.ocr.tile_layout", "", "enum", "ocr", _const(OCR_TILE_LAYOUT_DEFAULT),
+         choices=OCR_TILE_LAYOUTS),
     # ── Rerank (endpoint itself is deploy-time) ────────────────────────────
     _def("kb.rerank.backend", "AGENTOS_RERANK_BACKEND", "enum", "rerank",
          _tun("get_rerank_backend"), choices=RERANK_ADMIN_BACKENDS),

@@ -19,6 +19,7 @@ import pytest
 from services.runtime.ai.eval import ocr_golden_report as report
 from services.runtime.ai.eval import ocr_golden_run as run
 from services.runtime.ai.eval import ocr_golden_score as sc
+from services.runtime.ai.eval.grounding import datetime_iso
 from services.runtime.ai.eval.ocr_golden_data import (
     GoldenError, apply_review, load_golden, pack_fields, read_jsonl,
 )
@@ -72,6 +73,24 @@ def _scores(run_dir: Path) -> dict:
 ])
 def test_norm_follows_the_s1_rules(kind, value, expected):
     assert norm(kind, value) == expected
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("9:05", "09:05"),                          # a time alone, no leading zero
+    ("09:05 08 thg 9, 2026", "09:05"),          # a date the reader does not read: the time
+    ("2026-09-08T09:05:20", "2026-09-08T09:05"),  # the pipeline's ISO value
+    ("05/10/2026", "2026-10-05"),               # a date alone (labels of kind date)
+    ("14:35 13/13/2026", None),                 # not a calendar day: refused, as the pipeline
+    ("9:05 10:00", None),                       # two times: not one value
+])
+def test_datetime_kinds_are_read_by_the_pipelines_one_reader(value, expected):
+    """ocr-core-quality T-13: the scorer parses a date / time with the pipeline's own
+    ``grounding.datetime_parts`` — a label and the value the pipeline stores (its
+    ``datetime_iso``) always land on the same comparable form."""
+    assert norm("datetime", value) == expected
+    stored = datetime_iso(value)
+    if stored is not None:
+        assert norm("datetime", stored) == expected
 
 
 def test_in_text_reads_a_code_across_table_pipes_and_a_split_date():
@@ -277,6 +296,24 @@ def test_the_shipped_w2_pack_resolves_its_image_fields_step():
                                                     "amount", "paid_at", "transaction_ref",
                                                     "wallet"])
     assert got["step_id"] == "s02d_image_fields"
+    assert got["code_candidates"] is True  # #2823 T-5c: the step binds the ticket's codes
+    # #2823 T-13: the field contracts reach the runner as the pack declares them
+    by = {f["name"]: f for f in got["fields"]}
+    assert (by["order_code"]["type"], by["order_code"]["pattern"]) == ("code", r"\d{23}")
+    assert (by["transaction_ref"]["type"], by["transaction_ref"]["pattern"]) == (
+        "code", r"\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32}")
+    assert by["paid_at"]["type"] == "datetime" and "pattern" not in by["paid_at"]
+
+
+def test_pack_fields_reports_whether_the_step_binds_code_candidates(tmp_path):
+    bound = _step("s2_fields", ["a"])
+    bound["inputs"] = {"code_candidates": "${s0.rows_derived.0.run_codes}"}
+    d = _pack(tmp_path, [bound])
+    assert pack_fields("wf_test_image_read", ["a"], packs_dir=d)["code_candidates"] is True
+    bound.pop("inputs")
+    (d / "test-pack.json").write_text(json.dumps({"workflows": [{
+        "id": "wf_test_image_read", "definition": {"steps": [bound]}}]}), encoding="utf-8")
+    assert pack_fields("wf_test_image_read", ["a"], packs_dir=d)["code_candidates"] is False
 
 
 # ── sandbox: production code, no app boot, no write ─────────────────────────
@@ -390,6 +427,40 @@ def test_runner_feeds_the_ocr_text_to_extract_with_the_pack_fields(monkeypatch):
     assert rec["extraction"]["data"] == {"order_code": "DH0001"}
     assert [c["feature"] for c in rec["calls"]] == ["kb.ocr"]
     assert rec["pack"] == {"pack": "p.json", "version": "1", "step_id": "s"}
+
+
+@pytest.mark.parametrize("binds,codes,expected", [
+    (True, ["DH-0001", "DH-0002"], ["DH-0001", "DH-0002"]),  # mirrors s02d of the W2 pack
+    (True, None, []),  # an item without ticket codes: an empty list, as the pack binds
+    (False, ["DH-0001"], None),  # a step that binds none: never sent
+])
+def test_runner_passes_the_ticket_codes_as_code_candidates(monkeypatch, binds, codes, expected):
+    """#2823 T-5c (R-5 source c): the item's ``ticket_codes`` reach op ``extract`` as
+    ``code_candidates`` exactly when the pack step binds that input."""
+    from services.runtime.operations import _ref_document
+    from services.runtime.operations import extract as extract_op
+
+    sandbox = Sandbox()
+    item = {**read_jsonl(FIXTURES / "items.jsonl")[0]}
+    if codes is not None:
+        item["ticket_codes"] = codes
+    seen = {}
+
+    async def fake_extract(params, data, ctx):
+        seen["params"] = params
+        return {"data": {}, "evidence": {}, "validation": {}}
+
+    monkeypatch.setattr(_ref_document, "read_document", lambda data, params, ctx: {
+        "content_kind": "document", "text": "DH-0001", "metadata": {}})
+    monkeypatch.setattr(extract_op, "execute", fake_extract)
+    sandbox.raw_s3 = type("S3", (), {"get_object": lambda self, **kw: {
+        "Body": io.BytesIO(_png("DH-0001"))}})()
+    spec = {"pack": "p.json", "version": "1", "step_id": "s", "code_candidates": binds,
+            "fields": [{"name": "order_code", "type": "code"}]}
+    run.Runner(sandbox, golden_uri="s3://bucket/ocr-golden/v1/", input_kind="shrunk",
+               run_id="t", fields_for={item["pack_workflow"]: spec}).one(item)
+    assert seen["params"].get("code_candidates") == expected
+    assert ("code_candidates" in seen["params"]) is binds
 
 
 def test_runner_refuses_more_than_four_calls_in_flight(tmp_path):

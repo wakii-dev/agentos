@@ -43,6 +43,8 @@ _EDITABLE = {
     # ocr-core-quality R-2 (vision budget per image, admin/DB-only)
     "kb.ocr.image_tokens", "kb.ocr.image_tokens_dense", "kb.ocr.dense_min_megapixels",
     "kb.ocr.image_tokens_retry",
+    # ocr-core-quality R-10 (tiled read of dense landscape images, admin/DB-only)
+    "kb.ocr.tile_layout",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 
@@ -336,3 +338,28 @@ class TestOcrImageBudgetSettings:
         assert image_tokens_for((2000, 1000)) == 1120
         assert image_tokens_for((1999, 1000)) == 560
         assert retry_image_tokens() == 560
+
+
+class TestOcrTileLayoutSetting:
+    """ocr-core-quality R-10: ``kb.ocr.tile_layout`` is admin/DB-only, default ``off``
+    (one call per image, as before); an unknown layout is 422; a save is audited."""
+
+    def test_listed_off_by_default_with_the_measured_choices(self, client):
+        row = _row(client, "kb.ocr.tile_layout")
+        assert (row["group"], row["read_only"], row["env_key"]) == ("ocr", False, "")
+        assert (row["value"], row["source"]) == ("off", "default")
+        assert row["choices"] == ["off", "grid_3x2"]
+
+    @pytest.mark.parametrize("value", ["grid_2x2", "strips_3", "", 3])
+    def test_unknown_layout_is_422(self, client, value):
+        r = client.put("/admin/kb-settings/kb.ocr.tile_layout", json={"value": value},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _audits() == []
+
+    def test_put_is_audited_and_read_live(self, client):
+        r = client.put("/admin/kb-settings/kb.ocr.tile_layout", json={"value": "grid_3x2"},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 200, r.text
+        assert [a["payload"]["key"] for a in _audits()] == ["kb.ocr.tile_layout"]
+        assert kbs.effective("kb.ocr.tile_layout", get_store()) == "grid_3x2"

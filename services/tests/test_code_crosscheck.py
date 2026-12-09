@@ -191,6 +191,22 @@ def test_tiles_are_cut_from_the_image_and_a_broken_image_has_none():
     assert crop_tiles(b"not an image", "image/png") == []
 
 
+def test_band_tiles_go_through_the_one_crop_loop(monkeypatch):
+    """Red if ``crop_tiles`` grows its own Pillow loop again (second path to
+    ``ai.image_tiles.crop``): the band plan is handed to the shared cutter."""
+    from services.runtime.ai import image_tiles
+
+    seen = []
+
+    def _spy(body, media, boxes):
+        seen.append(boxes(480, 1000) if callable(boxes) else boxes)
+        return [(b"t", (480, 500))]
+
+    monkeypatch.setattr(image_tiles, "crop", _spy)
+    assert crop_tiles(b"img", "image/png") == [(b"t", (480, 500))]
+    assert seen == [tile_boxes(480, 1000)]
+
+
 # ── the op: (a) + (b) + (c) wired, budgets sent ──────────────────────────────
 
 
@@ -304,3 +320,210 @@ def test_an_unbound_candidates_wiring_fails_before_any_call(vision):
     with pytest.raises(OperationError, match="chưa được thay"):
         _run({"code_candidates": "${codes}"})
     assert _Gateway.calls == []
+
+
+# ── R-11: the field's own shape (`pattern`, a code field only) ───────────────
+
+#: synthetic: a 20-digit code (the wrong shape for a 23-digit order code)
+SHORT = "99001000000000006875"
+SHAPED = {**CODE_FIELD, "pattern": r"\d{23}"}
+
+
+def test_pattern_is_kept_on_a_code_field_and_absent_otherwise():
+    (field,) = _fields(SHAPED)
+    assert field["pattern"] == r"\d{23}"
+    (plain,) = _fields(CODE_FIELD)
+    assert "pattern" not in plain
+
+
+@pytest.mark.parametrize("raw, match", [
+    ({"name": "ref", "type": "string", "pattern": r"\d+", "instruction": ""}, "chỉ dùng cho kiểu code"),
+    ({"name": "ref", "type": "date", "pattern": r"\d+", "instruction": ""}, "chỉ dùng cho kiểu code"),
+    ({**CODE_FIELD, "pattern": 23}, "pattern phải là chuỗi"),
+    ({**CODE_FIELD, "pattern": ""}, "pattern phải là chuỗi"),
+    ({**CODE_FIELD, "pattern": "x" * 201}, "pattern phải là chuỗi"),
+    ({**CODE_FIELD, "pattern": r"[0-9"}, "pattern không hợp lệ"),
+])
+def test_a_wrong_pattern_declaration_fails_loud(raw, match):
+    with pytest.raises(OperationError, match=match):
+        _fields(raw)
+
+
+def test_the_pattern_is_never_sent_to_the_model():
+    from services.runtime.ai.extraction_contract import build_tool
+
+    assert "pattern" not in json.dumps(build_tool(_fields(SHAPED)))
+
+
+def test_a_code_of_the_pattern_shape_is_judged_as_before():
+    out = _image(CODE, reads={"order_code": [CODE_SPACED]}, field=SHAPED)
+    assert out["data"] == {"order_code": CODE}
+    assert out["evidence"]["order_code"]["status"] == "verified"
+    # separators are removed before the pattern applies
+    assert _image(CODE_SPACED, candidates=[CODE], field=SHAPED)["evidence"]["order_code"][
+        "status"] == "verified"
+
+
+def test_a_wrong_shape_is_held_even_when_a_second_source_agrees():
+    from services.runtime.ai.extraction_contract import EXTRACTION_DEMOTED
+
+    before = EXTRACTION_DEMOTED.labels("shape")._value.get()
+    out = _image(SHORT, reads={"order_code": [SHORT]}, candidates=[SHORT], field=SHAPED)
+    ev = out["evidence"]["order_code"]
+    assert out["data"] == {"order_code": None}
+    assert ev == {"status": "unverified", "source_span": None, "offered_value": SHORT,
+                  "offered_quote": None, "reason": "shape"}
+    assert EXTRACTION_DEMOTED.labels("shape")._value.get() == before + 1
+    # without the pattern the same two sources verify it (the check is the pattern's)
+    assert _image(SHORT, reads={"order_code": [SHORT]})["evidence"]["order_code"][
+        "status"] == "verified"
+
+
+def test_a_wrong_shape_printed_verbatim_in_a_text_source_is_not_rescued():
+    """Red if ``shape`` leaves ``_SOURCE_REASONS``: ``ground_value_in_source`` would find
+    the 20 digits in the text and verify the wrong field value."""
+    source = f"Mã đơn hàng: {SHORT}"
+    out = validate_extraction_result(
+        source, _result(order_code=(SHORT, None)),
+        _fields({"name": "order_code", "type": "code", "pattern": r"\d{23}", "instruction": ""}))
+    ev = out["evidence"]["order_code"]
+    assert out["data"] == {"order_code": None}
+    assert (ev["status"], ev["reason"]) == ("unverified", "shape")
+
+
+def test_shape_keeps_the_public_reason_vocabulary():
+    from services.runtime.unverified_question_projector import from_grounding
+
+    (question,) = from_grounding(_image(SHORT, field=SHAPED), "run:step")
+    assert question.reason_code == "unverified"
+
+
+# ── R-5 extension: an EMPTY whole-image code, a band read and a candidate ────
+
+ORDER_NUMBER = {"name": "order_number", "type": "code", "instruction": "Số đơn"}
+
+
+def test_an_empty_code_takes_the_band_read_equal_to_a_candidate_of_its_shape():
+    out = _image(None, reads={"order_code": ["", CODE_SPACED]}, candidates=[CODE],
+                 field=SHAPED)
+    ev = out["evidence"]["order_code"]
+    assert out["data"] == {"order_code": CODE_SPACED}
+    assert ev["status"] == "verified" and ev["source_span"] == {"quote": CODE_SPACED}
+
+
+@pytest.mark.parametrize("field", [
+    ORDER_NUMBER,                                  # no pattern: never promoted
+    {**ORDER_NUMBER, "pattern": r"\d{10}"},        # the candidate is not this field's shape
+])
+def test_two_sources_agreeing_on_a_number_do_not_put_it_in_another_field(field):
+    """The e3 class: the band read and the ticket's order code agree on 23 digits, but
+    ``order_number`` is not the order code — it must stay empty, never verified."""
+    out = _image(None, reads={"order_number": [CODE]}, candidates=[CODE], field=field)
+    assert out["data"] == {"order_number": None}
+    assert out["evidence"]["order_number"] == {"status": "empty", "source_span": None}
+
+
+def test_no_promotion_without_an_agreeing_read_or_with_two_candidates_read():
+    other = "99001000000000006875111"
+    assert _image(None, reads={"order_code": [OFF_BY_ONE]}, candidates=[CODE],
+                  field=SHAPED, cross_text="")["data"] == {"order_code": None}
+    assert _image(None, reads={"order_code": [CODE, other]}, candidates=[CODE, other],
+                  field=SHAPED)["data"] == {"order_code": None}  # ambiguous
+    assert _image(None, reads={"order_code": [CODE]}, candidates=[CODE], field=SHAPED,
+                  cross_text="")["data"] == {"order_code": CODE}  # a band read == (c), no OCR text
+
+
+# ── R-5 amendment (B 2026-12-09): the OCR text counts as a re-read of an EMPTY code ──
+
+
+def test_an_empty_code_takes_the_one_candidate_of_its_shape_found_in_the_ocr_text():
+    """Red if ``promoted_code`` ignores ``cross_text``: no tile read, the ticket's code is
+    printed (with a separator) in the OCR text of the same image. Counted apart from a
+    band read, so the dashboard tells the two sources apart."""
+    from services.runtime.ai.extraction_contract import EXTRACTION_SPAN_RECOVERED
+
+    def count(reason: str) -> float:
+        return EXTRACTION_SPAN_RECOVERED.labels(reason)._value.get()
+
+    before = (count("code_ocr_text"), count("code_band_read"))
+    out = _image(None, reads={}, candidates=[CODE], field=SHAPED)
+    ev = out["evidence"]["order_code"]
+    assert out["data"] == {"order_code": CODE}
+    assert ev["status"] == "verified" and ev["source_span"] == {"quote": CODE_SPACED}
+    assert (count("code_ocr_text"), count("code_band_read")) == (before[0] + 1, before[1])
+
+
+@pytest.mark.parametrize("cross_text, candidates, field", [
+    (OCR, [CODE], ORDER_NUMBER),                         # no pattern: never promoted
+    (OCR, [CODE], {**ORDER_NUMBER, "pattern": r"\d{10}"}),  # not this field's shape
+    (f"Mã {CODE}1", [CODE], SHAPED),                    # inside a longer number
+    (f"{CODE} / {OFF_BY_ONE}", [CODE, OFF_BY_ONE], SHAPED),  # two candidates: ambiguous
+    ("Số tiền 184.000 đ", [CODE], SHAPED),              # not in the text
+])
+def test_the_ocr_text_promotes_nothing_without_one_whole_candidate_of_the_shape(
+        cross_text, candidates, field):
+    out = _image(None, reads={}, candidates=candidates, cross_text=cross_text, field=field)
+    assert out["data"] == {field["name"]: None}
+
+
+def test_the_ocr_text_never_verifies_a_filled_code():
+    """The amendment covers an EMPTY field only: a whole-image read that no tile read and
+    no candidate confirms stays unverified even when the OCR text prints it."""
+    out = _image(CODE, reads={}, candidates=[], field=SHAPED)
+    assert out["evidence"]["order_code"]["reason"] == "code_crosscheck"
+
+
+def test_an_empty_code_is_never_promoted_on_a_text_input():
+    fields = _fields(SHAPED)
+    out = validate_extraction_result(f"x {CODE}", _result(order_code=(None, None)), fields,
+                                     code_reads={"order_code": [CODE]}, code_candidates=[CODE])
+    assert out["data"] == {"order_code": None}
+
+
+def test_fields_to_reread_an_empty_code_only_with_a_candidate_of_its_shape():
+    from services.runtime.operations._code_crosscheck import fields_to_reread
+
+    shaped, plain = _fields(SHAPED, ORDER_NUMBER)
+    raw = _result(order_code=(None, None), order_number=(None, None))
+    assert fields_to_reread([shaped, plain], raw, [CODE]) == [shaped]
+    assert fields_to_reread([shaped, plain], raw, []) == []
+    assert fields_to_reread([shaped, plain], raw, [SHORT]) == []
+    # a value of the wrong shape is held whatever the tiles read: no re-read
+    assert fields_to_reread([shaped], _result(order_code=(SHORT, None)), []) == []
+
+
+SHAPED_FIELDS = [FIELDS[0], {**FIELDS[1], "pattern": r"\d{23}"},
+                 {"name": "order_number", "type": "code", "instruction": "Số đơn"}, FIELDS[2]]
+
+
+def _run_shaped(params: dict) -> dict:
+    from services.runtime.operations.extract import execute
+
+    ctx = OpContext(expr=ExprEngine(), extra={"tenant_id": "t1"})
+    return asyncio.run(execute({"fields": SHAPED_FIELDS, "cross_text": OCR, **params},
+                               {"ref": REF, "mime": "image/png"}, ctx))
+
+
+def _whole_empty() -> dict:
+    return _result(doc_type=("transfer", None), order_code=(None, None),
+                   order_number=(None, None), amount=(184000, "Số tiền 184.000 đ"))
+
+
+def test_the_op_promotes_an_empty_code_only_into_the_field_of_its_shape(vision):
+    _Gateway.whole = _whole_empty()
+    _Gateway.tiles = [_result(order_code=(CODE, None), order_number=(CODE, None))]
+    out = _run_shaped({"code_candidates": [CODE]})
+    assert len(_Gateway.calls) == 4  # whole + 3 bands
+    tool = _Gateway.calls[1]["tools"][0]["input_schema"]["properties"]["data"]
+    assert tool["required"] == ["order_code"]  # order_number has no pattern: not re-read
+    assert out["data"]["order_code"] == CODE
+    assert out["evidence"]["order_code"]["status"] == "verified"
+    assert out["data"]["order_number"] is None
+    assert out["evidence"]["order_number"]["status"] == "empty"
+
+
+def test_the_op_makes_no_extra_call_for_an_empty_code_without_candidates(vision):
+    _Gateway.whole = _whole_empty()
+    out = _run_shaped({})
+    assert len(_Gateway.calls) == 1
+    assert out["data"]["order_code"] is None

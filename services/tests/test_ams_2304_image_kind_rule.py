@@ -163,9 +163,10 @@ def _ticket(steps: dict, got: dict) -> dict:
 
 def test_s02d_reads_each_picture_on_the_image_against_its_own_ocr_text(steps):
     s02d = steps["s02d_image_fields"]
-    assert s02d["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.1.0"}  # #2323
+    assert s02d["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.2.0"}  # #2323, #2823 T-5c
     assert s02d["inputs"] == {"image": {"ref": "${img.ref}", "mime": "${img.mime}"},
-                              "cross_text": "${img.text}"}
+                              "cross_text": "${img.text}",
+                              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"}  # #2823 T-5c
     assert s02d["for_each"]["over"] == "${s02c_image_text.rows_derived.0.read_items}"
     assert s02d["for_each"]["as"] == "img"
     fields = {f["name"]: f for f in s02d["params"]["fields"]}

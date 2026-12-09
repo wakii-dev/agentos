@@ -11,7 +11,8 @@
 A COMPONENT eval: per image it calls exactly what a workflow step calls —
 ``_ref_document.read_document`` (the OCR of ``document_text_extract``) and, for an image
 of a workflow that reads fields on the image, op ``extract`` with that pack step's own
-``fields`` and the OCR text as ``cross_text`` — on the real ``vision`` tier (H100). The
+``fields``, the OCR text as ``cross_text`` and — when that step binds ``code_candidates``
+(R-5 source c) — the item's ``ticket_codes`` — on the real ``vision`` tier (H100). The
 ingress / Temporal path is measured by the workflow golden (spec §Verification), not here.
 
 It runs as a Job on dev EKS (launched through ``scripts/lib/eks-job.sh``, command in the
@@ -126,9 +127,11 @@ class Runner:
                 out["pack"] = {k: spec[k] for k in ("pack", "version", "step_id")}
                 t1 = time.perf_counter()
                 try:
-                    res = asyncio.run(extract_op.execute(
-                        {"fields": spec["fields"], "cross_text": text},
-                        {"ref": ref, "mime": mime}, ctx))
+                    params = {"fields": spec["fields"], "cross_text": text}
+                    if spec.get("code_candidates"):  # the step binds the ticket's codes (R-5 c)
+                        params["code_candidates"] = item.get("ticket_codes") or []
+                    res = asyncio.run(extract_op.execute(params, {"ref": ref, "mime": mime},
+                                                         ctx))
                     out["extraction"] = {k: res.get(k) for k in
                                          ("data", "evidence", "validation", "image")}
                 except Exception as exc:  # noqa: BLE001 — recorded, scored as held

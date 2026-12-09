@@ -247,8 +247,9 @@ def _workflows(packs_dir: Path) -> Iterable[tuple[str, dict[str, Any]]]:
 
 def pack_fields(pack_workflow: str, names: Iterable[str], *,
                 packs_dir: Path = PACKS_DIR) -> dict[str, Any]:
-    """``{pack, workflow, version, step_id, fields}`` of the image-read step of
-    ``pack_workflow`` (``<workflow id>[.<tenant>]``) whose field names are ``names``."""
+    """``{pack, workflow, version, step_id, fields, code_candidates}`` of the image-read step
+    of ``pack_workflow`` (``<workflow id>[.<tenant>]``) whose field names are ``names``;
+    ``code_candidates`` = the step binds that input (the ticket's codes, R-5 source c)."""
     wf_id = pack_workflow.split(".", 1)[0]
     want = set(names)
     found = []
@@ -262,8 +263,10 @@ def pack_fields(pack_workflow: str, names: Iterable[str], *,
             if {f.get("name") for f in fields} == want:
                 found.append({"pack": pack_file, "workflow": wf_id,
                               "version": wf.get("version"), "step_id": step.get("id"),
-                              "fields": fields})
-    if len({json.dumps(f["fields"], sort_keys=True) for f in found}) != 1:
+                              "fields": fields, "code_candidates":
+                              "code_candidates" in (step.get("inputs") or {})})
+    if len({json.dumps([f["fields"], f["code_candidates"]], sort_keys=True)
+            for f in found}) != 1:
         raise GoldenError(f"{pack_workflow}: {len(found)} {IMAGE_FIELDS_SKILL} step(s) read "
                           "exactly the labelled fields (need one field list)")
     return found[0]

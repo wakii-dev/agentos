@@ -170,8 +170,9 @@ def test_the_decision_step_reads_the_pending_pictures_and_the_text_follows_it(pa
     text = steps["s06f_ticket_text"]["inputs"]["rows"][0]
     assert text["unconfirmed_text"] == "${s04i_order_facts.rows_derived.0.unconfirmed_text?}"
     assert text["sys_note"] == "${s04i_order_facts.rows_derived.0.sys_note?}"
-    # the image read takes the picture and its own OCR text only — no ticket code, no RSA amount
-    assert set(steps["s02d_image_fields"]["inputs"]) == {"image", "cross_text"}
+    # the image read takes the picture, its own OCR text and (ocr-core-quality R-5 source c,
+    # #2823 T-5c) the ticket's own codes — never an RSA amount
+    assert set(steps["s02d_image_fields"]["inputs"]) == {"image", "cross_text", "code_candidates"}
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
