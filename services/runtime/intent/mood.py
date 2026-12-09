@@ -301,6 +301,34 @@ def asks_to_do(text: str) -> bool:
     return has_request_marker(text)
 
 
+#: Folded nouns that name a RULE SET rather than a piece of work (spec
+#: kb-chat-intent-access R-4): "quy định / chính sách / chế độ nghỉ phép" asks what the
+#: rule says. A closed class of Vietnamese policy nouns, not phrasings of a workflow.
+POLICY_NOUNS: tuple[str, ...] = ("quy dinh", "chinh sach", "che do", "quy che", "noi quy")
+#: Folded objects that make a REQUEST one for information ("tìm thông tin về quy định …").
+INFO_OBJECTS: tuple[str, ...] = ("thong tin", "tim hieu", "tra cuu")
+#: Folded verbs that APPLY under a policy ("đăng ký chế độ thai sản", "nộp đơn …"): the
+#: policy noun is then the object of work, so the turn is not a policy question.
+APPLY_VERBS: tuple[str, ...] = ("dang ky", "nop", "lam don", "de nghi", "yeu cau")
+_POLICY_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in POLICY_NOUNS) + r")\b")
+_INFO_OBJ_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in INFO_OBJECTS) + r")\b")
+_APPLY_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in APPLY_VERBS) + r")\b")
+
+
+def asks_about_policy(text: str) -> bool:
+    """``True`` when the turn asks what a POLICY says, not to do work under it (R-4).
+
+    A policy noun (:data:`POLICY_NOUNS`), no apply verb (:data:`APPLY_VERBS`), and either
+    no request at all ("tôi muốn hỏi quy định chế độ nghỉ phép", "chính sách nghỉ không
+    lương") or a request whose object is information ("hãy tìm thông tin về quy định …").
+    "xin nghỉ phép theo chế độ …" / "tạo đơn …" stay work. Pure, deterministic.
+    """
+    folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text))).strip()
+    if not _POLICY_RE.search(folded) or _APPLY_RE.search(folded):
+        return False
+    return not asks_to_do(text) or bool(_INFO_OBJ_RE.search(folded))
+
+
 #: Closed classes of folded words that carry NO topic: greetings, acknowledgements,
 #: address terms, closing particles, meta verbs about the conversation itself ("hỏi",
 #: "giải thích"), deictics ("cái này", "vụ đó"), bare interrogatives and degree words
@@ -339,6 +367,7 @@ def topic_free(text: str) -> bool:
 
 
 __all__ = [
+    "APPLY_VERBS", "INFO_OBJECTS", "POLICY_NOUNS", "asks_about_policy",
     "CONTENTLESS_WORDS", "request_object", "topic_free",
     "AUTOMATION_NOUNS", "INFO_VERBS", "REQUEST_FINALS", "REQUEST_HEADS",
     "REQUEST_MARKERS", "asks_to_do", "has_request_marker", "CREATE_VERBS", "IMPERATIVE_HEADS", "STATUS_MARKERS",

@@ -152,10 +152,10 @@ def _clarify_options(
     sims = {c.label: c.sim for c in top}
     labels = list(chips) if chips else [c.label for c in top[:4]]
     out: list[dict[str, Any]] = []
-    for label in labels:
-        probability = (probs or {}).get(label, sims.get(label, 0.0))
-        out.append({"label": label, "title": allowed.title_of(label),
-                    "p": round(float(probability), 4)})
+    for label in labels:  # a label with no human title is omitted, never shown as an id (R-6)
+        if (title := allowed.display_title(label)) is not None:
+            p = (probs or {}).get(label, sims.get(label, 0.0))
+            out.append({"label": label, "title": title, "p": round(float(p), 4)})
     return tuple(out)
 
 

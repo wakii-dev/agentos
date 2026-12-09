@@ -17,6 +17,7 @@ authorisation for an effect happens at the S5 gate (:mod:`.gate`).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
@@ -63,12 +64,13 @@ def _workflow_sql(only: bool = False) -> str:
     "one rule, two shapes" note), so this stays a single bounded statement instead
     of an authorisation loop per workflow.
 
-    Only the ASSIGNMENT half of ``may_run`` is applied here, not the ``runs.trigger``
-    half: this module decides what may be CONSIDERED (see the module docstring), the
-    permission is enforced at the surface (``intent.route``) and again at the effect
-    door (``runs.trigger`` on confirm → ``dispatch.start_run``). Adding a permission
-    probe here would also mean a DB/RBAC read per turn for a set that is then gated
-    anyway.
+    The ``runs.trigger`` half is applied by the CALLER (:func:`allowed_labels` /
+    :func:`admits`, :func:`_may_trigger`), not in this SQL: B decided on 2026-12-09
+    (spec ``kb-chat-intent-access`` R-3, "Ẩn") that a person who cannot run a workflow
+    must not even SEE it as a suggestion — the earlier reading ("gated at the effect
+    door anyway, so offer it") let every employee be offered HR processes they could
+    never start. One RBAC read per turn is the accepted cost. The effect door still
+    re-checks both halves (``dispatch.start_run`` → ``may_run``).
     """
     from services.runtime.workers.membership import assignment_predicate
 
@@ -111,7 +113,12 @@ class AllowedLabels:
         return label in self.labels
 
     def title_of(self, label: str) -> str:
-        return self.titles.get(label, label)
+        return self.titles.get(label) or label
+
+    def display_title(self, label: str) -> str | None:
+        """The title a PERSON may see, or ``None`` when the label has no human title
+        (a tool without a Vietnamese name — spec R-6: omit it, never show the id)."""
+        return self.titles.get(label) or None
 
     def with_label(self, label: str, title: str) -> "AllowedLabels":
         """This set plus ONE label the turn's own context offered (an attached file —
@@ -134,8 +141,25 @@ def _rows(conn: Any, sql: str, params: dict[str, Any]) -> list[dict]:
         return list(cur.fetchall())
 
 
+def _tool_title(tool: dict) -> str:
+    """The HUMAN title of a tool, or ``""`` when it has none (spec R-6).
+
+    ``display_name`` first, then the first sentence of ``description`` — but never a
+    text that carries the tool's machine identifier (the MCP projection names a tool
+    ``"<server> · <tool>"``, which is an id, not Vietnamese). ``""`` keeps the label
+    routable while :meth:`AllowedLabels.display_title` hides it from clarify options.
+    """
+    name = str(tool.get("name") or "")
+    ident = {p for p in re.split(r"[:.·\s]+", name) if len(p) > 2} - {"mcp"}
+    for raw in (tool.get("display_name"), tool.get("description")):
+        text = re.split(r"(?<=[.!?])\s", str(raw or "").strip(), maxsplit=1)[0].rstrip(".")
+        if text and not any(part in text for part in ident):
+            return text[:160]
+    return ""
+
+
 def _tool_labels() -> tuple[tuple[str, str], ...]:
-    """``action:<tool>`` for every registered tool, with its display title.
+    """``action:<tool>`` for every registered tool, with its human title (:func:`_tool_title`).
 
     NOTE (open question OQ-I1 in the handoff): SDD 3.5 writes
     "``ToolRegistry.list_tools()`` ∩ permission của role", but there is no
@@ -151,8 +175,7 @@ def _tool_labels() -> tuple[tuple[str, str], ...]:
         name = str(tool.get("name") or "").strip()
         if not name:
             continue
-        title = str(tool.get("display_name") or tool.get("description") or name)
-        out.append((f"action:{name}", title[:160]))
+        out.append((f"action:{name}", _tool_title(tool)))
     return tuple(sorted(out)[:MAX_PER_FAMILY])
 
 
@@ -190,7 +213,8 @@ def allowed_labels(
     workflow_params = _workflow_params(conn, principal, tenant_id=tenant_id, params=params)
 
     names: dict[str, str] = {}
-    workflows = _rows(conn, _workflow_sql(), workflow_params)
+    # R-3 ("Ẩn", B 2026-12-09): without runs.trigger no workflow is even suggested.
+    workflows = _rows(conn, _workflow_sql(), workflow_params) if _may_trigger(principal) else []
     if len(workflows) > MAX_PER_FAMILY:
         capped.append("workflow")
         workflows = workflows[:MAX_PER_FAMILY]
@@ -234,6 +258,13 @@ def _base_params(principal: Any, tenant_id: str) -> dict[str, Any]:
             "sub": str(getattr(principal, "username", "") or ""), "cap": MAX_PER_FAMILY + 1}
 
 
+def _may_trigger(principal: Any) -> bool:
+    """The ``runs.trigger`` half of the run rule (the ONE RBAC resolver, fail-DENY)."""
+    from services.runtime.workers.membership import has_permission
+
+    return has_permission(principal)
+
+
 def _workflow_params(conn: Any, principal: Any, *, tenant_id: str,
                      params: dict[str, Any]) -> dict[str, Any]:
     """Spec O-3: the worker-assignment half of the run rule, resolved ONCE per query and
@@ -251,6 +282,8 @@ def admits(conn: Any, principal: Any, allowed: AllowedLabels, label: str, *,
     if label in allowed:
         return True
     if not (label.startswith("workflow:") and "workflow" in allowed.capped) or conn is None:
+        return False
+    if not _may_trigger(principal):
         return False
     params = _workflow_params(conn, principal, tenant_id=tenant_id,
                               params=_base_params(principal, tenant_id))

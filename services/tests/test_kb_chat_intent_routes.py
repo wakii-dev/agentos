@@ -382,31 +382,22 @@ def test_a_form_body_is_bounded_like_coworks_form_message(client, no_quota):
     assert bad_label.status_code == 422
 
 
-def test_a_person_without_a_run_role_gets_guidance_not_a_403(
+def test_a_person_without_a_run_role_is_not_offered_the_workflow(
         client, workflow, decision_tier, monkeypatch, no_quota):
-    """R-15: a baseline member (``tenant.member`` only) may ask in chat but not start
-    runs ⇒ "Đồng ý" answers a held card naming exactly the two roles to ask for, and
-    nothing starts. RED when the route lets ``_prepare_confirm`` answer a raw 403."""
+    """B 2026-12-09 (spec kb-chat-intent-access, #2965) replaces R-15's held card: a
+    baseline member (``tenant.member`` only) cannot run workflows, so the workflow is
+    not even a candidate (``allowed_labels`` drops it) — no confirm card, nothing
+    starts. RED when ``allowed_labels`` offers workflow labels without ``runs.trigger``."""
     from services.api.auth import SEED_USERS
 
     monkeypatch.setitem(SEED_USERS, "member.only", {
         "password": "demo", "email": "member.only@local", "name": "Member",
         "roles": [], "groups": ["/chains/fptshop"], "chain": "fptshop"})
     decision_tier["choose"] = f"workflow:{WF}"
-    done = _done(client.post("/kb/chat", headers=_hdr("member.only"),
-                             json={"message": "chạy quy trình đối soát sao kê ngân hàng"}))
-    (card,) = done["cards"]
-    assert card["card"] == "confirm"
     monkeypatch.setattr(routes_kb_chat_intent, "start_confirmed_plan",
                         lambda *a, **k: pytest.fail("must not start"))
-    response = client.post(
-        "/kb/chat/confirm", headers={**_hdr("member.only"), "Idempotency-Key": "idem-r15"},
-        json={"turn_id": card["turn_id"], "plan_hash": card["plan_hash"],
-              "decision": "approve"})
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    assert data["run_id"] is None and data["card"]["card"] == "held"
-    hint = data["card"]["text"]
-    assert "quản trị" in hint and hint == data["reply"]
-    import re
-    assert sorted(re.findall(r"«([^»]+)»", hint)) == ["finance.operator", "finance.tax_lead", "hr.lead", "hr.operator"]
+    done = _done(client.post("/kb/chat", headers=_hdr("member.only"),
+                             json={"message": "chạy quy trình đối soát sao kê ngân hàng"}))
+    cards = done.get("cards") or []
+    assert all(c.get("card") != "confirm" for c in cards), cards
+    assert WF not in str(cards)

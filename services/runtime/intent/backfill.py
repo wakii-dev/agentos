@@ -15,6 +15,7 @@ and **dry-run unless ``--apply``**::
         --tenant fptshop            # report only
     … --tenant fptshop --apply      # write (idempotent: refresh REPLACES generated rows)
     … --all-tenants --apply --only-missing
+    … --tenant long_chau --reembed --apply   # R-5: re-embed in the normalised form
 
 Exit code: 0 when, after the run, no published workflow of the selected tenants has 0
 ``workflow:<id>`` examples; 1 otherwise (a refresh failed or a row is still uncovered)
@@ -110,6 +111,44 @@ def backfill_tenant(conn: Any, *, tenant_id: str, apply: bool, only_missing: boo
             "missing_after": after}
 
 
+#: Re-embed batch size: one ``embed_many`` call per batch, one commit per batch.
+REEMBED_BATCH = 64
+
+
+def reembed_tenant(conn: Any, *, tenant_id: str, apply: bool,
+                   embed_many: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None,
+                   batch: int = REEMBED_BATCH) -> dict[str, Any]:
+    """Re-embed EVERY ``intent_example`` row of the tenant through ``router.embed_many``.
+
+    Spec kb-chat-intent-access R-5: the router now embeds :func:`router.normalize_text`
+    of the turn, so rows embedded before that (mixed case) must be re-embedded in the
+    same form or cosine compares two surfaces. Idempotent; ``apply=False`` only counts.
+    """
+    from .router import _vector_literal, embed_many as default_embed_many
+
+    embed_fn = embed_many or default_embed_many
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT id, text FROM {TABLE_EXAMPLE} WHERE tenant_id = %s ORDER BY id",
+                    (tenant_id,))
+        rows = [(int(r["id"]), str(r["text"])) for r in cur.fetchall()]
+    done = 0
+    if apply:
+        for start in range(0, len(rows), max(1, int(batch))):
+            chunk = rows[start:start + max(1, int(batch))]
+            vectors = embed_fn([text for _, text in chunk])
+            if len(vectors) != len(chunk):  # fail loud: never pair a vector with the wrong row
+                raise RuntimeError(f"embed_many returned {len(vectors)} for {len(chunk)} rows")
+            with conn.cursor() as cur:
+                cur.execute("SELECT set_config('app.tenant', %s, true)", (tenant_id,))
+                for (row_id, _), vec in zip(chunk, vectors):
+                    cur.execute(f"UPDATE {TABLE_EXAMPLE} SET embedding = %s::vector "
+                                "WHERE id = %s", (_vector_literal(vec), row_id))
+            conn.commit()
+            done += len(chunk)
+    return {"tenant": tenant_id, "applied": apply, "rows": len(rows), "reembedded": done,
+            "errors": {}, "missing_after": []}
+
+
 def _connect():
     from psycopg.rows import dict_row
 
@@ -132,12 +171,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="write the examples (default: report only)")
     parser.add_argument("--only-missing", action="store_true",
                         help="refresh only workflows that have 0 examples")
+    parser.add_argument("--reembed", action="store_true",
+                        help="re-embed every intent example in the normalised form (R-5)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     with _connect() as conn:
         tenants = published_tenants(conn) if args.all_tenants else list(args.tenant)
-        reports = [backfill_tenant(conn, tenant_id=t, apply=args.apply,
-                                   only_missing=args.only_missing) for t in tenants]
+        if args.reembed:
+            reports = [reembed_tenant(conn, tenant_id=t, apply=args.apply) for t in tenants]
+        else:
+            reports = [backfill_tenant(conn, tenant_id=t, apply=args.apply,
+                                       only_missing=args.only_missing) for t in tenants]
     print(json.dumps(reports, ensure_ascii=False, indent=2))
     failed = any(r["errors"] or r["missing_after"] for r in reports)
     return 1 if failed else 0
@@ -148,4 +192,4 @@ if __name__ == "__main__":
 
 
 __all__ = ["INTENT_EXAMPLES_MISSING", "backfill_tenant", "main", "missing_examples",
-           "published_tenants"]
+           "published_tenants", "reembed_tenant"]

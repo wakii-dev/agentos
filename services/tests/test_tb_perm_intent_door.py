@@ -278,3 +278,37 @@ def test_my_own_taught_personal_workflow_is_offered_by_its_created_by(db):
     db.commit()
     assert "workflow:wf_taught" in _labels(db, P(ME))
     assert "workflow:wf_taught" not in _labels(db, P(OTHER))
+
+
+# ── spec kb-chat-intent-access (#2965): role members + "Ẩn" ──────────────────
+
+def test_a_role_member_offers_the_workflow_only_to_holders_of_that_role(db):
+    """R-1/R-2: a worker given to an app role (``member_kind='role'``) is offered to
+    holders of the role and hidden from everybody else. RED when ``role_member``
+    leaves ``assignment_predicate``."""
+    _seed(db, "wf_hr_only", worker_id="wk_hr_only",
+          members=(("role", "hr.operator", "user"), ("role", "hr.lead", "user")))
+    assert "workflow:wf_hr_only" in _labels(db, P(OTHER, roles=("hr.operator",)))
+    assert "workflow:wf_hr_only" in _labels(db, P(OTHER, roles=("hr.lead",)))
+    assert "workflow:wf_hr_only" not in _labels(db, P(OTHER, roles=("finance.operator",)))
+
+
+def test_without_runs_trigger_no_workflow_is_even_suggested(db):
+    """R-3 ("Ẩn", B 2026-12-09): a person who cannot run a workflow does not SEE it —
+    neither the run label nor its status twin. RED when ``allowed_labels`` offers
+    workflow labels without the ``runs.trigger`` check."""
+    _seed(db, "wf_open_all", worker_id=None)
+    labels = _labels(db, P(ME, roles=("finance.auditor",)))
+    assert "workflow:wf_open_all" not in labels
+    assert "status:wf_open_all" not in labels
+    assert "kb:default" in labels and "status" in labels
+    assert "workflow:wf_open_all" in _labels(db, P(ME))
+
+
+def test_the_capped_admit_path_also_needs_runs_trigger(db):
+    """The #2201 cap fallback re-runs the workflow query; it must not re-open R-3."""
+    _seed(db, "wf_capped", worker_id=None)
+    capped = intent_context.AllowedLabels(labels=(), capped=("workflow",))
+    assert intent_context.admits(db, P(ME), capped, "workflow:wf_capped", tenant_id=TENANT)
+    assert not intent_context.admits(db, P(ME, roles=("finance.auditor",)), capped,
+                                     "workflow:wf_capped", tenant_id=TENANT)

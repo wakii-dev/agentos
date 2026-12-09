@@ -22,6 +22,7 @@ BEST neighbour per label keeps every label comparable.
 from __future__ import annotations
 
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -80,17 +81,30 @@ def _vector_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(str(float(v)) for v in vector) + "]"
 
 
+def normalize_text(text: str) -> str:
+    """The ONE surface form the intent embedder sees (spec kb-chat-intent-access R-5).
+
+    NFC, case-folded, whitespace collapsed: "Chính sách …" and "chính sách …" are the
+    same request, yet the embedding scored them 0.9113 vs 0.9055 against the same kb
+    label and flipped a decision. Applied on BOTH sides — the turn (:func:`embed`) and
+    every corpus writer (:func:`embed`, :func:`embed_many`) — so cosine compares one form.
+    """
+    folded = unicodedata.normalize("NFC", str(text or "")).casefold()
+    return " ".join(folded.split())
+
+
 def embed(text: str) -> list[float]:
-    """Embed a user turn with the ``query`` instruction prefix.
+    """Embed a user turn (or one corpus row) with the ``query`` instruction prefix.
 
     Delegates to the ONE embedding path (``knowledge.ingest._embed_text`` via
     ``kb_answer_router.embed_question``): the corpus in ``intent_example`` and
     the query MUST come from the same model/prefix convention or cosine is
-    meaningless (§6.4 — one reader, one embedder).
+    meaningless (§6.4 — one reader, one embedder). The text is
+    :func:`normalize_text`-ed first.
     """
     from services.runtime.ai.kb_answer_router import embed_question
 
-    return embed_question(text)
+    return embed_question(normalize_text(text))
 
 
 #: The instruction prefix of EVERY vector in ``intent_example`` and of every turn the
@@ -108,7 +122,7 @@ def embed_many(texts: Sequence[str]) -> list[list[float]]:
     """
     from services.runtime.knowledge.ingest import _embed_batch
 
-    return _embed_batch([str(t) for t in texts], kind=EMBED_KIND)
+    return _embed_batch([normalize_text(t) for t in texts], kind=EMBED_KIND)
 
 
 def knn(
@@ -203,6 +217,12 @@ def decide(
         # applies the near-duplicate check and the S5 gate.
         return RouterDecision(DECISION_ROUTE, grounded, best.sim, margin,
                               tuple(top), "name_grounded")
+    if question and is_effectful_prefix(best.label):
+        from .stage_a_decide import policy_to_kb
+
+        if policy_to_kb(question, top):  # R-4: a policy question goes to the KB
+            return RouterDecision(DECISION_FALLBACK, FALLBACK_LABEL, best.sim, margin,
+                                  tuple(top), "policy_question")
     if margin < settings.margin_clarify:
         return RouterDecision(DECISION_T1, best.label, best.sim, margin,
                               tuple(top), "ambiguous")
@@ -327,5 +347,5 @@ __all__ = [
     "DECISION_FALLBACK", "DECISION_ROUTE", "DECISION_T1", "Candidate",
     "RouterDecision", "asks_how", "asks_to_teach", "decide", "embed",
     "imperative_over_topic",
-    "knn",
+    "knn", "normalize_text",
 ]

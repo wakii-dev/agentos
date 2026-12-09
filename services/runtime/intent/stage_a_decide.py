@@ -104,6 +104,15 @@ def asks_about(question: str) -> bool:
     return not asks_to_do(question) or asks_wh(request_object(question))
 
 
+def policy_to_kb(question: str, scored: Sequence[Scored]) -> bool:
+    """A policy question (:func:`.mood.asks_about_policy`) AND a KB label among the
+    candidates (the caller may ask the KB) — the R-4 rule, shared with ``router.decide``."""
+    from .mood import asks_about_policy
+
+    return (any(c.label.startswith("kb:") for c in scored)
+            and asks_about_policy(question))
+
+
 def _topic_free(question: str) -> bool:
     from .mood import topic_free
 
@@ -348,6 +357,12 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
     grounded = router._command_target(question, names, _as_candidates(short))
     if grounded is not None:
         return out(DECISION_ROUTE, grounded, "name_grounded", "task")
+    if question and best.family in (FAMILY_TASK, FAMILY_STATUS) and policy_to_kb(question, scored):
+        # R-4: "quy định / chính sách / chế độ …" asks what a rule says. With every
+        # Stage-A score near 0.90 cosine cannot tell it from the run it resembles
+        # (lc-leave 0.9328 vs wf_leave_request 0.9318), so the deterministic mood
+        # decides — the KB, never a "which work?" card or the decision tier.
+        return _to_kb(scored, settings, out, "policy_question")
     if question and best.family in (FAMILY_TASK, FAMILY_STATUS) and asks_about(question):
         # "… làm thế nào / ở đâu / ai duyệt …?": a question about the procedure — not a
         # run, and not "show my runs" either (a progress question was resolved above
@@ -413,5 +428,5 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
 __all__ = [
     "CLARIFY_CHIPS", "DECISION_CLARIFY", "DECISION_FALLBACK", "DECISION_ROUTE",
     "DECISION_T1", "Resolution", "chips_for", "effectful_chips", "effectful_rival",
-    "resolve", "work_turn",
+    "policy_to_kb", "resolve", "work_turn",
 ]
