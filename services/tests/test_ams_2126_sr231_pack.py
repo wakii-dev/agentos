@@ -615,8 +615,8 @@ def test_sr231_question_never_supplies_required_data_or_routing_keywords():
     for text in (ask, body):
         for project in ("FADS", "TADS", "VADS"):
             assert _derived(f"{project}-1", text)["kw_hit_rules"] == []
-        assert not any(_regex_match(_fold_text(text), r["pattern"])
-                       for r in _w1_table("ams_required_fields")["rows"] if r["pattern"]), text
+        assert not any(_regex_match(_fold_text(text), r["pattern"])  # TADS-68538: image row pattern = image count
+                       for r in _w1_table("ams_required_fields")["rows"] if r["pattern"] and r["source"] == "text"), text
 
 
 def test_sr231_ledger_only_number_does_not_reach_the_lookup():
