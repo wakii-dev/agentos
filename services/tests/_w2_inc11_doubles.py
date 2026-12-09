@@ -21,8 +21,12 @@ INC11_IMAGES: dict[str, dict] = {
     "danh-sach-don-khac.png": {"text": _SCRUBBED["m4_list_screen"]},
     # a popup with the Pay_Core code ⇒ err (passes)
     "popup-loi-pay-core.png": {"text": _SCRUBBED["m2_popup_error"]},
-    # the model refuses to read ⇒ unsure (passes, a note for the Monitor)
+    # the model refuses to read ⇒ unsure ⇒ clear (asks again, no RSA; #2927: an unsure image never passes)
     "ai-tu-choi.png": {"text": _SCRUBBED["m3_refusal"]},
+    # the default picture of the golden cases that test what comes AFTER the gate: an error popup (an error image is required to reach
+    # RSA — an unreadable picture would stop at the gate since #2927)
+    "loi-hoan-tat.png": {"text": _SCRUBBED["m2_popup_error"]},
+    "ANH-LOI.JPG": {"text": _SCRUBBED["m2_popup_error"]},
     # the screen prints the ticket's order code and no error ⇒ so_noerr (blocked: an error image is required, #2842)
     "man-hinh-co-ma-don.png": {"text": "Danh sách đơn hàng\n| Mã phiếu | Mã đơn |\n| 1234567 | VAC-MOCK-1101 |\n"
                                        "Tổng 1 đơn < 1 > 10 / trang\nKhách hàng Khach Mau (đã ẩn)\n"

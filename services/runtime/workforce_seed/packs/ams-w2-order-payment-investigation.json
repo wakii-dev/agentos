@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2927 (2026-12-09, VADS-35295/35296/35298, owner 2026-12-09): pack 0.7.50 — INC-11.1 2.7.0. (B) s00d: cổng ảnh chỉ cho qua khi có ≥1 ảnh class err không phải other_order; ảnh không đọc được / từ chối / chữ giống lỗi / mã gần giống / chưa nhận ra màn hình / clip / HEIC / quá nhiều ảnh KHÔNG bao giờ đủ ⇒ clear, không tra RSA, W1-04 hỏi lại theo mẫu Bước 8 (comment-templates.csv); bỏ has_unsure / read_count / other_media (chỉ verdict đọc). (A) s03e `issue_type_to` = 'Incident' (một nguồn quyết loại ticket của INC-11.1; guard s03e = có kết luận) → s03c handoff + business_keys `issue_type_to` → W1-02 (có sẵn từ INC-21.1) ghi fields.issuetype sau phiếu duyệt; cùng loại ⇒ không ghi. (C) s03e `team_comment` («Dear anh/chị {assignee}, / Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ. / Vấn đề: <Jira summary ≤200> / Đơn…, mã thanh toán…, trạng thái đơn… / Kết quả / Nguyên nhân», một lần @) thay `ticket_note`; s03c truyền team_comment + skip_narrative, bỏ reply_result / reply_cause / ticket_note (business_keys: bỏ reply_*) ⇒ một comment, không còn W1-04 reply; bỏ khỏi s03e các đầu vào reason / money_text / pay_real_text (chỉ ticket_note đọc). (D) ams_w2_conclusions 1.57.0: INC-11.1 VADS payment_recorded requester_reply_cause «…vì sao đơn vẫn báo lỗi dù khoản này đã được ghi nhận.» (RSA trả Completed ở cả 3 ticket ⇒ câu «đơn chưa hoàn tất» sai); payment_not_recorded không giả định trạng thái đơn.",
     "TEST INC-19.1 (2026-12-09): pack 0.7.49 — INC-19.1 2.13.0 comment ngắn + luật voucher_paid.",
     "#2915 (2026-12-09, VADS-35284 run_b9cbfd43ab7f4176 / run_3d115e1d8e84400f): pack 0.7.48 — INC-11.1 2.6.0 cổng ảnh s00d: ảnh là đơn KHÁC với mã đơn của ticket (S1: đầu màn hình RSA cả hai bộ đọc cùng đọc một mã 7-9 số khác hậu tố SO, không phải dạng số điện thoại (≥9 số bắt đầu bằng 0); S2: dãy ≥20 số cùng họ, không có mảnh 8 ký tự nào của SO và 7 số cuối khác 7 số cuối của SO ≥2 vị trí) ⇒ class other_order ⇒ verdict clear: không tra RSA, W1-04 hỏi lại nêu mã đơn trên ảnh. Chỉ s00d đổi; ngờ (một bộ đọc, lệch 1 số) vẫn pass + ghi chú.",
     "#2807 (2026-12-09): pack 0.7.47 — INC-06.1 2.10.1 thêm dòng «Hiện tại team check ở thời điểm này như sau:».",
@@ -701,7 +702,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.49",
+  "pack_version": "0.7.50",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1940,7 +1941,7 @@
           "pl_classify_only": false,
           "priority": 1,
           "project": "VADS",
-          "requester_reply_cause": "Đội Vaccine sẽ kiểm tra vì sao đơn chưa hoàn tất dù khoản này đã được ghi nhận.",
+          "requester_reply_cause": "Đội Vaccine sẽ kiểm tra vì sao đơn vẫn báo lỗi dù khoản này đã được ghi nhận.",
           "requester_reply_result": "Cổng thanh toán đã ghi nhận khoản thanh toán của đợt đã kiểm.",
           "team": "rsa_vaccine",
           "use_case": "INC-11.1"
@@ -2246,7 +2247,7 @@
           "use_case": "SR-03.1"
         }
       ],
-      "version": "1.56.0"
+      "version": "1.57.0"
     },
     {
       "columns": [
@@ -15935,7 +15936,7 @@
         "health_data",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (Monitor của ticket, tên các tệp đính kèm và nội dung các ảnh đính kèm: chữ trên ảnh bằng OCR và vision tự host, chỉ để biết ảnh có thông báo lỗi hoặc mã đơn của ticket hay không), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Ticket không có mã phiếu khám thì đọc đơn chỉ theo mã đơn: khi đó không có số khách đã trả của đợt (số đó thuộc về phiếu khám) và số đã trả lấy từ cổng thanh toán của chính mã thanh toán đã chọn. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Ảnh đọc rõ mà không có thông báo lỗi và không có mã đơn của ticket thì không tra RSA, chuyển WF-W1-04 để Monitor duyệt câu nhờ Requester gửi hình ảnh báo lỗi, giữ nguyên trạng thái ticket. Ảnh chắc chắn là đơn KHÁC với mã đơn của ticket (đầu màn hình RSA cả hai bộ đọc cùng đọc một mã khác, hoặc dãy số dài cùng họ, không còn mảnh nào của mã đơn và khác từ hai chữ số trong 7 số cuối) cũng không tra RSA: chuyển WF-W1-04 nhờ Requester kiểm tra lại mã đơn trên ticket hoặc gửi đúng hình ảnh báo lỗi. Chỉ đọc Jira và RSA. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
+      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (Monitor của ticket, tên các tệp đính kèm và nội dung các ảnh đính kèm: chữ trên ảnh bằng OCR và vision tự host, chỉ để biết ảnh có thông báo lỗi hoặc mã đơn của ticket hay không), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Ticket không có mã phiếu khám thì đọc đơn chỉ theo mã đơn: khi đó không có số khách đã trả của đợt (số đó thuộc về phiếu khám) và số đã trả lấy từ cổng thanh toán của chính mã thanh toán đã chọn. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Chỉ khi có ít nhất một ảnh cho thấy thông báo lỗi của đúng đơn (một ảnh khác không đọc được hay chưa chắc không đổi điều này) mới tra RSA; mọi trường hợp còn lại (ảnh đọc rõ mà không có thông báo lỗi, ảnh đúng đơn mà không có lỗi, ảnh không đọc được, chưa chắc, chỉ có clip) không tra RSA, chuyển WF-W1-04 để Monitor duyệt câu nhờ Requester cung cấp thêm hình ảnh/video báo lỗi, giữ nguyên trạng thái ticket. Ảnh chắc chắn là đơn KHÁC với mã đơn của ticket (đầu màn hình RSA cả hai bộ đọc cùng đọc một mã khác, hoặc dãy số dài cùng họ, không còn mảnh nào của mã đơn và khác từ hai chữ số trong 7 số cuối) cũng không tra RSA: chuyển WF-W1-04 nhờ Requester kiểm tra lại thông tin báo lỗi hoặc gửi đúng hình ảnh báo lỗi. Chỉ đọc Jira và RSA. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -17154,24 +17155,24 @@
                   "expr": "col['other_seen'][0] if len(set(col['other_seen'])) == 1 else ''"
                 },
                 {
-                  "as": "read_count",
-                  "expr": "len(col['cap'])"
-                },
-                {
                   "as": "not_read_files",
                   "expr": "[cell_text(map_value('file', x, '')) + ': ' + cell_text(map_value('why', x, '')) for x in (col['fetch_failed'] or []) + (col['ocr_unread'] or []) + (col['not_read'] or [])]"
                 },
                 {
-                  "as": "other_media",
-                  "expr": "len(col['not_read_files']) + len(col['clips'] or []) + (1 if col['images_over'] == 1 else 0)"
+                  "as": "unread_names",
+                  "expr": "[cell_text(map_value('file', x, '')) for x in (col['fetch_failed'] or []) + (col['ocr_unread'] or []) + (col['not_read'] or [])] + [c['file'] for c, k in zip(col['cap'], col['classes']) if k in ['unread', 'refused']]"
+                },
+                {
+                  "as": "no_error_text",
+                  "expr": "'Ảnh đính kèm chưa thấy thông báo lỗi của đơn ' + cell_text(col['order_code']) + '.'"
+                },
+                {
+                  "as": "fact_text",
+                  "expr": "join_text([x for x in ['Ảnh đính kèm đúng đơn ' + cell_text(col['order_code']) + ' nhưng chưa thấy thông báo lỗi.' if 'so_noerr' in col['classes'] else col['no_error_text'] if len([k for k in col['classes'] if k not in ['unread', 'refused']]) > 0 else '', 'Ảnh ' + join_text(col['unread_names'], ', ') + ' chưa đọc được nội dung.' if len(col['unread_names']) > 0 else '', 'Clip ' + join_text([cell_text(c) for c in col['clips']], ', ') + ' chưa xem được.' if len(col['clips'] or []) > 0 else ''] if x != ''], ' ') or col['no_error_text']"
                 },
                 {
                   "as": "has_pass",
                   "expr": "1 if 'err' in col['classes'] else 0"
-                },
-                {
-                  "as": "has_unsure",
-                  "expr": "1 if len([k for k in col['classes'] if k not in ['so_noerr', 'err', 'clear', 'other_order']]) > 0 else 0"
                 },
                 {
                   "as": "has_other",
@@ -17179,7 +17180,7 @@
                 },
                 {
                   "as": "verdict",
-                  "expr": "'prerequisite' if col['go'] != 1 else 'clear' if col['has_other'] == 1 else 'pass' if col['has_pass'] == 1 or col['has_unsure'] == 1 or col['read_count'] == 0 or col['other_media'] > 0 else 'clear'"
+                  "expr": "'prerequisite' if col['go'] != 1 else 'clear' if col['has_other'] == 1 or col['has_pass'] == 0 else 'pass'"
                 },
                 {
                   "as": "lookup",
@@ -17207,7 +17208,7 @@
                 },
                 {
                   "as": "note",
-                  "expr": "'' if col['verdict'] != 'pass' else ('Xem lại ảnh đính kèm: ' + join_text(col['review_parts'] + ([col['code_note']] if col['code_note'] != '' else []), '; ')) if len(col['review_parts']) > 0 or col['code_note'] != '' else ('Xem lại ảnh đính kèm: chưa có ảnh đọc được' if col['has_pass'] == 0 else '')"
+                  "expr": "'' if col['verdict'] != 'pass' else ('Xem lại ảnh đính kèm: ' + join_text(col['review_parts'] + ([col['code_note']] if col['code_note'] != '' else []), '; ')) if len(col['review_parts']) > 0 or col['code_note'] != '' else ''"
                 },
                 {
                   "as": "class_summary",
@@ -17215,7 +17216,7 @@
                 },
                 {
                   "as": "image_check",
-                  "expr": "'Ảnh là của đơn khác ticket' if col['verdict'] == 'clear' and col['has_other'] == 1 else map_value(col['verdict'], {'clear': 'Ảnh đọc rõ, chưa thấy thông báo lỗi', 'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')"
+                  "expr": "'Ảnh là của đơn khác ticket' if col['verdict'] == 'clear' and col['has_other'] == 1 else map_value(col['verdict'], {'clear': 'Chưa có ảnh nào thấy thông báo lỗi của đơn', 'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')"
                 },
                 {
                   "as": "who",
@@ -17227,7 +17228,7 @@
                 },
                 {
                   "as": "reply_body",
-                  "expr": "col['greeting'] + ((' Ảnh đính kèm đang là đơn ' + col['other_code'] + ', không phải đơn ' + cell_text(col['order_code']) + ' ghi trên ticket; nhờ anh/chị kiểm tra lại mã đơn trên ticket hoặc gửi đúng hình ảnh báo lỗi của đơn ' + cell_text(col['order_code']) + '.' if col['other_code'] != '' else ' Ảnh đính kèm không phải của đơn ' + cell_text(col['order_code']) + ' ghi trên ticket; nhờ anh/chị kiểm tra lại mã đơn trên ticket hoặc gửi đúng hình ảnh báo lỗi của đơn ' + cell_text(col['order_code']) + '.') if col['has_other'] == 1 else ' Ảnh đính kèm đúng đơn ' + cell_text(col['order_code']) + ' nhưng chưa thấy thông báo lỗi. Nhờ anh/chị gửi hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán).' if 'so_noerr' in col['classes'] else ' Ảnh đính kèm chưa thấy thông báo lỗi của đơn ' + cell_text(col['order_code']) + '. Nhờ anh/chị gửi hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán).')"
+                  "expr": "col['greeting'] + ' ' + (('Ảnh đính kèm đang là đơn ' + col['other_code'] + ', không phải đơn ' + cell_text(col['order_code']) + ' ghi trên ticket.' if col['other_code'] != '' else 'Ảnh đính kèm không phải của đơn ' + cell_text(col['order_code']) + ' ghi trên ticket.') + ' Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.' if col['has_other'] == 1 else col['fact_text'] + ' Nhờ anh/chị cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.')"
                 }
               ]
             },
@@ -17236,7 +17237,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.5",
-            "title": "Cổng ảnh: bắt buộc có hình ảnh báo lỗi. Có thông báo lỗi thì tra RSA VAC; đọc rõ mà chưa thấy thông báo lỗi (kể cả ảnh đúng đơn của ticket) thì nhờ Requester gửi hình ảnh báo lỗi; ảnh là đơn khác với mã đơn của ticket thì nhờ Requester kiểm tra lại mã đơn",
+            "title": "Cổng ảnh: bắt buộc có hình ảnh báo lỗi. Chỉ khi có ít nhất một ảnh cho thấy thông báo lỗi của đúng đơn thì tra RSA VAC; mọi trường hợp còn lại (ảnh không đọc được, chưa chắc, đúng đơn mà chưa thấy lỗi, chỉ có clip) thì nhờ Requester cung cấp thêm hình ảnh/video báo lỗi; ảnh là đơn khác với mã đơn của ticket thì nhờ Requester kiểm tra lại thông tin báo lỗi",
             "type": "ai_generated"
           },
           {
@@ -17818,9 +17819,9 @@
                   "total_matches_paid": "${s01b_order_facts.rows_derived.0.total_matches_paid}",
                   "is_payment_text": "${s02b_payment_facts.rows_derived.0.is_payment_text}",
                   "payment_code": "${s02b_payment_facts.rows_derived.0.payment_code}",
-                  "pay_real_text": "${s02b_payment_facts.rows_derived.0.pay_real_text}",
-                  "money_text": "${s02b_payment_facts.rows_derived.0.money_text}",
-                  "reason": "${s03a_detect.decisions.0.reason}"
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result?}",
+                  "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause?}"
                 }
               ]
             },
@@ -17836,8 +17837,16 @@
                   "expr": "col['ticket_code'] if cell_text(col['ticket_code']) != '' else 'chưa có'"
                 },
                 {
-                  "as": "ticket_note",
-                  "expr": "'Đơn ' + col['order_code'] + ', phiếu khám ' + col['ticket_text'] + ', mã thanh toán ' + col['payment_code'] + '.\\nTrạng thái đơn: ' + col['status_text'] + '. Phương thức thanh toán: ' + col['payment_methods_text'] + '.\\nĐã trả ' + col['deposited_text'] + ', tổng tiền đơn ' + col['total_bill_text'] + '. Tổng tiền bằng số đã trả? ' + col['total_matches_paid'] + '.\\n' + col['is_payment_text'] + ' cho mã đã kiểm.' + ('' if col['pay_real_text'] == 'chưa có' else ' Cổng thanh toán đã thu ' + col['pay_real_text'] + ' cho mã ' + col['payment_code'] + '.') + '\\nĐối chiếu thêm: ' + col['reason'] + '. ' + col['money_text']"
+                  "as": "summary_line",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(cell_text(col['summary'])[:200], '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}')"
+                },
+                {
+                  "as": "team_comment",
+                  "expr": "join_text(['Dear anh/chị {assignee},', 'Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.'] + [l + v for l, v in [['Vấn đề: ', col['summary_line']]] if v != ''] + ['Đơn ' + cell_text(col['order_code']) + ', mã thanh toán ' + cell_text(col['payment_code']) + ', trạng thái đơn: ' + cell_text(col['status_text']) + '.'] + [l + cell_text(v) for l, v in [['Kết quả: ', col['reply_result']], ['Nguyên nhân: ', col['reply_cause']]] if cell_text(v) != ''], '\\n')"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Incident'"
                 }
               ]
             },
@@ -17945,23 +17954,22 @@
                 "assignee_team",
                 "pl",
                 "monitor",
-                "reply_cause",
-                "reply_result"
+                "issue_type_to"
               ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s03e_ticket_text.rows_derived.0.issue_type_to}",
                 "project_key": "${project_key}",
                 "pl": "${s03b_conclusion.rows_mapped.0.pl}",
                 "assignee_team": "${s03b_conclusion.rows_mapped.0.team}",
                 "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
-                "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}",
+                "team_comment": "${s03e_ticket_text.rows_derived.0.team_comment}",
+                "skip_narrative": true,
                 "epic": "${s03b_conclusion.rows_mapped.0.epic?}",
                 "evidence_filename": "${s03f_evidence.report.deliverables.0.filename}",
-                "evidence_ref": "${s03f_evidence.report.ref}",
-                "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
-                "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}"
+                "evidence_ref": "${s03f_evidence.report.ref}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -18009,7 +18017,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.6.0"
+      "version": "2.7.0"
     },
     {
       "data_classes": [

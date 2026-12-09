@@ -31,7 +31,7 @@ def test_vads_35284_run_b9cb_two_images_of_another_order_ask_again_and_never_rea
     assert out["lookup"] == [] and out["lookup_code"] == [] and out["note"] == ""
     assert out["other_code"] == "7566770"  # S1 (two readers) wins over the S2 run of the second image
     assert out["reply_body"] == "Dear anh/chị [~abc], " + OTHER_SENTENCE.format(code="7566770", so=SO_B9CB)
-    assert out["image_check"] == "Ảnh là của đơn khác ticket" and out["has_unsure"] == 0 and out["has_pass"] == 0
+    assert out["image_check"] == "Ảnh là của đơn khác ticket" and out["has_other"] == 1 and out["has_pass"] == 0
 
 
 def test_vads_35284_run_3d11_header_one_digit_off_is_another_order_but_the_long_run_is_only_doubt():
@@ -44,18 +44,18 @@ def test_vads_35284_run_3d11_header_one_digit_off_is_another_order_but_the_long_
 
 
 def test_vads_35284_without_the_vision_read_only_doubt_is_left():
-    """No vision (second reader missing) ⇒ S1 is not sure ⇒ pass + a note; the SO-family run next to the SO is only doubt."""
+    """No vision (second reader missing) ⇒ S1 is not sure ⇒ NOT another order (no code is cited); #2927: doubt asks, never reaches RSA."""
     out = _r84((0, 1), SO_3D11, vision=False)
-    assert "other_order" not in out["classes"] and out["verdict"] == "pass" and out["note"].startswith("Xem lại ảnh đính kèm")
+    assert "other_order" not in out["classes"] and out["verdict"] == "clear" and out["other_code"] == "" and out["lookup"] == []
     out = _r84((0,), SO_B9CB, vision=False)
-    assert out["classes"] == ["unconfirmed"] and out["verdict"] == "pass"
+    assert out["classes"] == ["unconfirmed"] and out["verdict"] == "clear" and out["lookup"] == []
 
 
-def test_vads_35284_the_same_pictures_with_the_right_so_are_not_other_and_still_reach_rsa():
+def test_vads_35284_the_same_pictures_with_the_right_so_are_not_other_and_ask_for_the_error_image():
     """Typed SO = the order on the pictures (…566770): image 1 prints its suffix and image 2 its code ⇒ not other (rerun re-compares)."""
     out = _r84((0, 1), SO_35243)
-    assert out["classes"] == ["so_noerr", "weak"] and out["verdict"] == "pass" and out["lookup"] == [{"order_code": SO_35243}]
-    assert out["other_code"] == "" and out["has_pass"] == 0 and out["has_unsure"] == 1
+    assert out["classes"] == ["so_noerr", "weak"] and out["verdict"] == "clear" and out["lookup"] == []  # #2927: no error image ⇒ asks, no RSA
+    assert out["other_code"] == "" and out["has_pass"] == 0 and out["has_other"] == 0
 
 
 
@@ -77,17 +77,17 @@ def test_vads_35284_the_same_pictures_with_the_right_so_are_not_other_and_still_
 ])
 def test_s2_one_ocr_edit_is_the_same_order_and_a_surviving_piece_is_only_doubt(name, variant, other):
     """The tolerance absorbs OCR READ errors only: a run within 1 edit (replace / drop / add a digit) of the SO, or with ≥2 edits that
-    still leave an 8-char piece of it, is doubt (pass + note). A run is another order ONLY if it leaves no 8-char piece AND its last
+    still leave an 8-char piece of it, is doubt (#2927: asks again, no RSA). A run is another order ONLY if it leaves no 8-char piece AND its last
     7 digits differ from the SO's last 7 in ≥2 positions (P2-2: the order's own suffix surviving means the same order)."""
     img = R84["reads"][1]["raw"].replace("5800210081796717566770", variant)
     out = run_gate([img], ex=[R84["vision"][1]], order_code=SO_35243, original_lookup=[{"order_code": SO_35243}],
                    summary="Lỗi hoàn tất", description="")
     assert ("other_order" in out["classes"]) is other, (name, out["classes"])
-    assert out["verdict"] == ("clear" if other else "pass")
+    assert out["verdict"] == "clear"  # another order AND doubt both ask (#2927); only the first cites a code
     if other:
         assert out["other_code"] == variant and out["lookup"] == []
-    else:  # the doubt is visible (a note) and never blocks: the RSA lookup of the ticket's own SO still runs
-        assert out["other_code"] == "" and out["lookup"] == [{"order_code": SO_35243}] and out["classes"] == ["weak"]
+    else:  # the doubt cites no other code and asks for the error image (#2927: never an RSA lookup on a doubt)
+        assert out["other_code"] == "" and out["lookup"] == [] and out["classes"] == ["weak"]
 
 
 def test_vads_35243_real_images_against_a_wrong_ticket_so_ask_again_but_the_list_screen_is_not_other():
@@ -127,7 +127,7 @@ def test_a_bare_header_line_of_another_order_in_a_non_table_line_is_s1_only_with
     assert out["classes"] == ["other_order"] and out["other_code"] == "9999999"
     for code, st in (("9999999", "unverified"), ("9999998", "verified"), ("99999999999", "verified"), ("999999", "verified")):
         out = run_gate([text], ex=_ex(order_code=(code, st)))
-        assert "other_order" not in out["classes"] and out["verdict"] == "pass", (code, st)
+        assert "other_order" not in out["classes"] and out["verdict"] == "clear" and out["other_code"] == "", (code, st)
 
 
 
@@ -137,8 +137,8 @@ def test_a_phone_shape_9_digits_with_a_leading_zero_is_never_cited_even_when_vis
     """P2-1 (review): a token of ≥9 digits that starts with 0 is a phone shape, never an order code (S1 needs a 7-9 digit code)."""
     code = line.split()[0]
     out = run_gate([_HEAD.format(line=line)], ex=_ex(order_code=(code, "verified")))
-    assert "other_order" not in out["classes"] and out["verdict"] == "pass" and out["other_code"] == "", out["classes"]
-    assert code not in out["reply_body"] and out["lookup"] == [{"order_code": SO}]
+    assert "other_order" not in out["classes"] and out["verdict"] == "clear" and out["other_code"] == "", out["classes"]
+    assert code not in out["reply_body"] and out["lookup"] == []  # #2927: unconfirmed ⇒ asks, no RSA
 
 
 @pytest.mark.parametrize("code", ["0756677", "07566770", "7566770", "756677099"])
