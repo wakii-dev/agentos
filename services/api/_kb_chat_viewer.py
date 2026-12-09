@@ -172,7 +172,30 @@ def _with_live_state(message: Mapping[str, Any], principal: Principal, store: An
                  and c.get("run_id") == run_id else c for c in cards]
         if message.get("verdict") != HELD_VERDICT:
             cards = _with_parked_approval(cards, run_id, principal, store)
+            message = _restated(message, step, cards, run_id)
     return {**message, "next_step": {**step, "cards": cards}}
+
+
+def _restated(message: Mapping[str, Any], step: Mapping[str, Any], cards: list[dict[str, Any]],
+              run_id: str) -> Mapping[str, Any]:
+    """#2961: the text of a ``run_follow`` follows the live status card, so «Đang chạy…» does not
+    outlive the run. ``next_step`` (kind / phase, the Portal's poll input) is left as stored."""
+    from services.runtime.ai.chat_card_schema import TERMINAL_RUN_PHASES
+    from services.runtime.ai.chat_run_followup import restate_follow
+
+    def status_of(items):
+        return next((c for c in items if c.get("card") == "run_status"
+                     and c.get("run_id") == run_id), None)
+
+    live, kept = status_of(cards), status_of(step.get("cards") or [])
+    stored = str(step.get("phase") or "")
+    # the card's own sentence changed: another phase, or the same wait for another person (#2418)
+    if live is None or kept is None or not stored or not isinstance(message.get("content"), str) \
+            or live.get("status_text") == kept.get("status_text"):
+        return message
+    return {**message, "content": restate_follow(
+        message["content"], stored_phase=stored, live_text=str(live.get("status_text") or ""),
+        drop_promise=live.get("phase") in TERMINAL_RUN_PHASES)}
 
 
 def with_viewer_state(messages: Iterable[Mapping[str, Any]], principal: Principal
