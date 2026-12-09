@@ -59,7 +59,8 @@ for rel in sys.stdin.buffer.read().decode().split("\0"):
     shutil.copy2(src, dst)
 for base, dirs, files in os.walk(dest, topdown=False):
     for f in files:
-        rel = os.path.relpath(os.path.join(base, f), dest)
+        # git ls-files uses forward slashes even on Windows.
+        rel = os.path.relpath(os.path.join(base, f), dest).replace(os.sep, "/")
         if rel not in want:
             os.remove(os.path.join(base, f))
     if base != dest and not os.listdir(base):

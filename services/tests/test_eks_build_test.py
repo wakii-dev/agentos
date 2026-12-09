@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -246,6 +247,62 @@ def test_context_is_the_git_visible_tree_only(tmp_path):
     assert res.returncode == 0, res.stderr
     got = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
     assert got == [".gitignore", "a.py", "new_untracked.py"]
+
+
+def test_context_cleanup_accepts_windows_relative_paths(tmp_path, stubs):
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    tracked = Path("infra/nested/build.txt")
+    (repo / tracked).parent.mkdir(parents=True)
+    (repo / tracked).write_text("tracked content")
+    subprocess.run(["git", "-C", str(repo), "add", tracked.as_posix()], check=True)
+
+    dest = tmp_path / "ctx"
+    stale = dest / "infra/nested/stale.txt"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("stale")
+    windows_relpath = """
+import os, sys
+relpath = os.path.relpath
+os.sep = chr(92)
+os.path.relpath = lambda *args: relpath(*args).replace("/", os.sep)
+source = sys.argv[1]
+sys.argv = ["-c", *sys.argv[2:]]
+exec(source)
+"""
+    # Keep real filesystem operations, but give the cleanup loop Windows separators.
+    _stub(stubs, "python3",
+          f'exec "{sys.executable}" -I -c {shlex.quote(windows_relpath)} "$3" "$4" "$5"\n')
+    res = _bash(f'test_eks_sync_context "{repo}" "{dest}"', tmp_path, stubs)
+
+    assert res.returncode == 0, res.stderr
+    assert (dest / tracked).read_text() == "tracked content"
+    assert not stale.exists()
+
+
+def test_test_eks_scripts_keep_lf_with_git_autocrlf(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    files = {
+        "scripts/test-eks.sh": b"#!/usr/bin/env bash\necho launcher\n",
+        "scripts/test-eks/incluster-entrypoint.sh": b"#!/usr/bin/env bash\necho entrypoint\n",
+        "control.txt": b"checkout control\n",
+    }
+    (tmp_path / ".gitattributes").write_bytes((ROOT / ".gitattributes").read_bytes())
+    for name, contents in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(contents)
+    subprocess.run(["git", "-C", str(tmp_path), "add", ".gitattributes", *files], check=True)
+    for name in files:
+        (tmp_path / name).unlink()
+    subprocess.run([
+        "git", "-C", str(tmp_path), "-c", "core.autocrlf=true", "checkout-index", "--all",
+    ], check=True)
+
+    for name in files:
+        if name.endswith(".sh"):
+            assert (tmp_path / name).read_bytes() == files[name]
+    assert (tmp_path / "control.txt").read_bytes() == b"checkout control\r\n"
 
 
 @pytest.mark.parametrize("script", [
