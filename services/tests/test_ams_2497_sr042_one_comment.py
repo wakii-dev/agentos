@@ -31,7 +31,7 @@ def _ask(style: str, asks: list[str]) -> str:
 def test_sr_04_2_asks_start_with_dear_and_other_use_cases_keep_the_old_body():
     assert _table("ams_ask_styles")["rows"] == [
         {"use_case": "SR-04.2", "ask_style": "dear"},
-        {"use_case": "SR-18.1", "ask_style": "dear"},  # #2824
+        {"use_case": "SR-18.1", "ask_style": "dear_info"},  # #2824, #2922
         {"use_case": "SR-22.1", "ask_style": "dear_ams"},
         {"use_case": "SR-22.2", "ask_style": "dear_basis"},  # #2798
     ]
@@ -40,7 +40,8 @@ def test_sr_04_2_asks_start_with_dear_and_other_use_cases_keep_the_old_body():
         "rules": [{"ask": sr181}], "present": [0], "reasons": ["r"], "missing_hit": 1,
         "styles": _table("ams_ask_styles")["rows"], "use_case": "SR-18.1", "reporter_name": "31184",
         "mention": R + " ", "key": "VADS-1", "route_note": ""})["ask_body"]
-    assert body == f"Dear anh/chị {R}, nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG."  # #2824 AMS anh Minh
+    assert body == (f"Dear anh/chị {R}, nhờ anh/chị cung cấp thêm hình ảnh mã khách trên RSA và mã TCQG cho yêu cầu này "
+                    "trước khi thực hiện trên hệ thống ạ.")  # #2922 sheet AMS v02
     a3 = next(r["ask"] for r in _table("ams_required_fields")["rows"]
               if r["use_case"] == "SR-04.2" and r["field"] == "confirmation_approved")
     assert _ask("dear", [a3]) == (f"Dear anh/chị {R}, nhờ Trưởng bộ phận CSKH xác nhận bằng cách "
