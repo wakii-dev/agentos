@@ -54,7 +54,12 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
+
+from services.infra.object_key_scope import TENANT_ARG
+
+if TYPE_CHECKING:
+    from .mcp_policy import McpToolPolicy
 
 #: Platform contract key (a READ tool's ``output_schema``): the upstream HTTP statuses
 #: that mean "the thing looked up does not exist" — answered as :func:`absent_output`.
@@ -129,6 +134,16 @@ def aegis_endpoint(server_key: str, row_base_url: str | None,
     if row.startswith(served) and AEGIS_KEY_RE.fullmatch(row[len(served):]):
         return row
     return f"{served}{server_key}"
+
+
+def wire_arguments(policy: McpToolPolicy, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Copy the tool arguments and carry the run tenant through Aegis (mail-worker AD-8)."""
+    outgoing = arguments.copy()
+    if policy.transport == "aegis" and policy.zone != "external":
+        outgoing[TENANT_ARG] = policy.tenant_id
+    else:
+        outgoing.pop(TENANT_ARG, None)
+    return outgoing
 
 
 def _texts(result: dict[str, Any]) -> list[str]:
@@ -240,4 +255,4 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
 __all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "CALL_STATUS_REASONS", "PRESENCE_KEY",
            "STATUS_REASONS", "absent_output",
            "aegis_endpoint", "declared_aegis_server", "presence_view", "tool_error_hook",
-           "upstream_code", "upstream_status"]
+           "upstream_code", "upstream_status", "wire_arguments"]

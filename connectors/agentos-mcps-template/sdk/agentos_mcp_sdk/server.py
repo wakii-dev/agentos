@@ -52,7 +52,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .contract import Catalog, CatalogError, ToolFailure, ToolSpec, error_meta
-from .refs import render_tenant
+from .refs import TENANT_ARG, TENANT_HEADER, render_tenant, tenant_of
 
 logger = logging.getLogger("agentos_mcp_sdk.server")
 
@@ -178,14 +178,23 @@ def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = Fa
 
     async def _call(ctx: ServerRequestContext, spec: ToolSpec,
                     args: dict[str, Any]) -> CallToolResult:
-        try:
-            jsonschema.validate(args, spec.input_schema)
-        except jsonschema.ValidationError as exc:
-            return tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
         request = getattr(ctx, "request", None)
         req_headers = getattr(request, "headers", None)
-        token = bearer_of(req_headers) or ""
         headers = {k.lower(): v for k, v in (req_headers or {}).items()}
+        try:
+            if TENANT_ARG in args:
+                tenant_arg = args.pop(TENANT_ARG)
+                tenant = tenant_of({TENANT_HEADER: tenant_arg})
+                if TENANT_HEADER in headers and headers[TENANT_HEADER] != tenant_arg:
+                    return tool_error("invalid_arguments",
+                                      "Đơn vị (tenant) trong tham số không khớp với tiêu đề MCP.")
+                headers[TENANT_HEADER] = tenant
+            jsonschema.validate(args, spec.input_schema)
+        except ToolFailure as exc:
+            return tool_error(exc.code, exc.message)
+        except jsonschema.ValidationError as exc:
+            return tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
+        token = bearer_of(req_headers) or ""
         try:
             if mock:
                 output = render_tenant(spec.mock_output(args), headers)
