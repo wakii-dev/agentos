@@ -127,6 +127,39 @@
       },
       "fixture_by_argument": "keyword",
       "fixture_overrides": {
+        "LP900000000000000002": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000002",
+              "name": "Nguyễn Thị Mẫu",
+              "nationalVaccineCode": "790000000000002",
+              "members": []
+            }
+          ]
+        },
+        "LP900000000000000012": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000012",
+              "name": "Nguyễn Thị Mẫu",
+              "nationalVaccineCode": "790000000000012",
+              "members": []
+            }
+          ]
+        },
+        "LP900000000000000013": {
+          "totalCount": 1,
+          "items": [
+            {
+              "lcvId": "LP900000000000000013",
+              "name": "Nguyễn Thị Mẫu",
+              "nationalVaccineCode": "790000000000013",
+              "members": []
+            }
+          ]
+        },
         "LP900000000000000011": {
           "totalCount": 1,
           "items": [
