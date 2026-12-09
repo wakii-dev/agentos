@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2916 (2026-12-09, VADS-35281): W1-02 1.64.1 — ams_pl_chain — VADS · PL Vaccine ghi Chuỗi «Vaccine» thay «Digital Space» (chủ dự án chốt), áp cho mọi ticket VADS PL Vaccine.",
     "#2845 (2026-12-09, TADS-68509): W1-01 1.109.4 — ams_use_case_fields 1.51.0 ở finished pack (TADS · SR-22.1 bật required_in_use_case = true để Bước 8 thiếu thông tin đi qua wf_ams_sr_22_1 → WF-W1-02 và chuyển Incident → Support Request). Overlay chỉ nâng version.",
     "#2724 Draft 4 (2026-12-09, spec ams-sr-01-1): W1-01 1.109.3 — ams_required_fields 1.23.0 ở finished pack (SR-01.1 còn hai dòng customer_code + full_name theo AMS Bước 2.1). Overlay chỉ nâng version.",
     "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; W2 wf_ams_inc_11_1 2.5.0, pack 0.7.43; rebase lần 2 lên ci cf38a9adc — ci dùng ams_required_fields 1.20.0 / W1-01 1.107.0 (#2681) và pack W2 0.7.42 (#2862), nên bump một bước): ams_required_fields 1.21.0 — dòng INC-11.1 · ticket_code đổi cột `tier` từ rỗng sang `optional` (một giá trị mới của cột đã có; dòng KHÔNG bị xoá: pattern và việc trích mã giữ nguyên nên ticket CÓ mã phiếu khám vẫn chuyển mã sang W2 và W2 tra theo phiếu như 2.4.0). W1-01 1.109.0: bước s03r_required_values, cột `present` = 1 cho luật `tier == 'optional'` (không bao giờ vào missing_text / s03b_ask_reasons ⇒ không hỏi lại Requester mã phiếu khám); `values.ticket_code` vẫn được trích (hai mã khác nhau ⇒ '' ⇒ W2 đi đường không phiếu). s07c_exam_action không đổi (truyền values.ticket_code?). Không đổi bảng khác, không đổi use case khác.",
@@ -630,7 +631,7 @@
             "project": "FADS"
           },
           {
-            "chain": "Digital Space",
+            "chain": "Vaccine",
             "pl": "Vaccine",
             "project": "VADS"
           },
@@ -2045,7 +2046,7 @@
         }
       },
       "status": "published",
-      "version": "1.64.0"
+      "version": "1.64.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [
