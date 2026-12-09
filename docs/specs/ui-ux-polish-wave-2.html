@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>UI/UX đợt 2 — Dạy việc gọn lại, Phiếu duyệt sắp tab + tìm ở Cần xử lý</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); } .fnode.good { border-color: var(--ok); } .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .cols { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; margin: 14px 0; }
+  .col { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--code-bg); font-size: 12.5px; }
+  .col .blk { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+  .col .blk.scroll { border-left: 3px solid var(--accent); }
+  .col .blk.foot { border-top: 2px solid var(--ok); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); } .legend .l-err::before { background: var(--err); } .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>UI/UX đợt 2 — Dạy việc gọn lại, Phiếu duyệt sắp tab + tìm ở Cần xử lý</h1>
+  <div class="sub">Spec slug <code>ui-ux-polish-wave-2</code> · Owner B (Builder) · Born 2026-12-01 · Mock: artifact "Mock: Dạy việc sau khi chỉnh" (phiên 2026-12-01)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-01</td><td>Bản nháp đầu. Quyết định của B trong phiên: bỏ ý tìm phiếu duyệt theo tên quy trình ("không ai cần"); gộp Phiếu duyệt + Dạy việc vào một spec; bố cục Dạy việc theo mock đã xem; giữ tên tab "Tất cả"; không thêm câu mẫu bấm gửi, giữ câu ví dụ hiện có chỉ để đọc. <span class="gate">CHỜ <code>approve spec ui-ux-polish-wave-2</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Phần A — Dạy việc (<code>/workflows/new</code>)</h3>
+    <p>B: "cả đống thanh cuộn, một đống màn nhét vô 1 cục". Đã đọc <code>pages/TeachWorkflow.tsx</code> + <code>components/teach/*</code> trên <code>ci</code> 4116c2d0:</p>
+    <table>
+      <tr><th>#</th><th>Đang thấy</th><th>Trong code</th></tr>
+      <tr><td>T-a</td><td>4 vùng cuộn trên một màn, có cuộn lồng trong cuộn.</td><td>(1) log chat <code>TeachChatPanel</code> <code>overflow-y-auto</code>; (2) danh sách file mẫu <code>TeachFileDrop</code> <code>lg:max-h-56 lg:overflow-y-auto</code>; (3) cả cột phải <code>TeachWorkflowPage</code> <code>lg:overflow-y-auto</code>; (4) "Ai phụ trách" <code>TeachOwnerPicker</code> <code>max-h-72 overflow-y-auto</code> — thêm ở đợt 1 (U-5), nằm TRONG (3).</td></tr>
+      <tr><td>T-b</td><td>Cột phải chồng 7 khối, phải cuộn qua hết mới tới nút Kích hoạt.</td><td><code>TeachLessonPanel</code>, <code>TeachDraftPanel</code> (3 thẻ: Hiểu việc, Các bước sẽ làm, Kết quả chạy thử), <code>TeachDeviceStepsPanel</code>, <code>TeachRulesPanel</code>, <code>TeachActivatePanel</code>.</td></tr>
+      <tr><td>T-c</td><td>Lý do chưa kích hoạt được hiện hai chỗ.</td><td><code>teach-readiness-reason</code> dưới Kết quả chạy thử + <code>teach-activate-blocked</code> trong Kích hoạt, cùng nguồn <code>activationReadiness</code>.</td></tr>
+      <tr><td>T-d</td><td>Mới mở trang: khung chat trống chiếm nửa màn, ô kéo file mẫu bị đẩy xuống đáy cột trái.</td><td><code>TeachChatPanel</code> rỗng chỉ có một dòng gợi ý; <code>TeachFileDrop</code> là dải <code>shrink-0</code> dưới chat.</td></tr>
+    </table>
+    <p class="muted">Khác với mock: "Quy tắc đã ghi nhận" (khối Hiểu việc) đọc <code>analysis.business_rules</code> = điều người dạy NÓI; "Quy tắc xử lý file" (<code>teachRulesModel.draftRuleSteps</code>) = thao tác hệ thống SẼ CHẠY theo từng bước. Hai nguồn khác nhau ⇒ không xoá cái nào, chỉ đặt mỗi cái về đúng bước (①, ②).</p>
+
+    <h3>Phần B — Phiếu duyệt (<code>/approvals</code>)</h3>
+    <ul>
+      <li>Thứ tự tab hiện tại (<code>TABS</code> trong <code>pages/Approvals.tsx</code>): <code>Chờ duyệt · Đã duyệt · Đã từ chối · Tất cả · Cần xử lý</code>. "Cần xử lý" (việc phải làm) đứng sau 3 tab lịch sử; "Tất cả" không gồm "Cần xử lý" nhưng đứng trước nó.</li>
+      <li>Tab "Cần xử lý" (<code>FailedRunsPanel</code>) không có ô tìm — chỉ có nút loại lỗi. <code>GET /approvals/failed-runs</code> trả TOÀN BỘ dòng đang mở (không phân trang, không <code>LIMIT</code> — đã đọc <code>routes_approval_failed_runs.list_failed_runs</code>) ⇒ lọc phía trình duyệt là đủ, không lặp lỗi "lọc một trang" của Ca làm.</li>
+    </ul>
+    <p><strong>Harness component (G0):</strong> lớp trình bày (Context cho người dùng: một nguồn trạng thái, một chủ cuộn, một chỗ nói lý do khoá). Không đổi backend, không đổi API.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <h3>Phần A — Dạy việc</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-A1</td><td>Cột phải là thanh 4 bước <strong>① Hiểu việc · ② Các bước · ③ Chạy thử · ④ Kích hoạt</strong>; mỗi lúc hiện đúng một bước.</td><td>Thanh là <code>tablist</code> (tab + <code>aria-selected</code>, phím ←/→); bấm bước nào mở bước đó. Mỗi tab có trạng thái: xong (✓), còn thiếu (số), chưa tới. Mở trang ⇒ tự mở bước đầu tiên chưa xong.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-A2</td><td>Nội dung từng bước.</td><td>① tóm tắt, dữ liệu dùng tới, quy tắc đã ghi nhận (điều người dạy nói), câu còn thiếu, ghi chú, bước cần duyệt. ② "Dạy từng bước" (nếu phiên có bài dạy), danh sách bước — mỗi bước kèm câu quy tắc xử lý của chính nó, bước làm trên máy gắn nhãn "Trên máy" —, khung bước làm trên máy (giữ nguyên thao tác ghi/chạy thử bước), quy tắc chưa biểu diễn được, nút "Xem chi tiết". ③ kết quả chạy thử. ④ tên, người phụ trách, lịch chạy, người nhận, giữ kích hoạt (#1585). Khối "Quy tắc xử lý file" riêng biến mất.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-A3</td><td>Mỗi cột đúng một vùng cuộn.</td><td>Cột trái: chỉ log tin nhắn cuộn. Cột phải: chỉ nội dung bước đang mở cuộn; thanh bước và thanh dưới đứng yên. Không còn <code>overflow-y-auto</code> ở <code>TeachFileDrop</code> và <code>TeachOwnerPicker</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-A4</td><td>Thanh dưới cố định của cột phải: nút việc tiếp theo + đúng một dòng lý do khi bị khoá.</td><td>① "Tiếp: Các bước"; ② "Chạy thử" (điều kiện khoá như hôm nay); ③ chưa đạt ⇒ "Chạy thử lại", đạt ⇒ "Tiếp: Kích hoạt"; ④ "Kích hoạt quy trình" (khoá khi thiếu tên / người phụ trách / <code>activationReadiness</code>). Lý do khoá chỉ hiện ở đây (một <code>data-testid</code>), nút trỏ tới nó bằng <code>aria-describedby</code>. Đang giữ kích hoạt (#1585) ⇒ thanh dưới ẩn, "Phát hành" nằm trong ④ như hôm nay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-A5</td><td>File mẫu đã nạp hiện thành chip gọn trên ô nhập.</td><td>Mỗi file một chip (tên · số cột); bấm chip mở bảng xem trước ngay dưới hàng chip (một chip mở một lúc); chip "+ Thêm file" mở hộp chọn file. Kéo file thả vào bất kỳ đâu trong cột trái đều nạp.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-A6</td><td>Lần đầu (chưa có tin nhắn, chưa có file): vùng kéo file lớn ở giữa khung trò chuyện, ngay dưới câu ví dụ đang có.</td><td>Câu "Ví dụ: “Mỗi sáng đối soát sổ phụ ngân hàng với sổ nội bộ, lệch quá 1.000 đồng thì báo tôi.”" giữ NGUYÊN chữ và chỉ để đọc — không phải nút, không gửi gì khi bấm (B: tránh lỡ tay gửi). Không thêm câu mẫu nào khác. Có tin nhắn hoặc file ⇒ vùng kéo lớn biến mất, còn chip (R-A5).</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-A7</td><td>Màn hẹp (&lt; <code>lg</code>, 1024px): hai tab "Trò chuyện" / "Bản nháp".</td><td>Chỉ một cột hiện một lúc; tab "Bản nháp" ghi bước đang ở (vd "Bản nháp · 2/4"). Từ <code>lg</code> trở lên: hai cột như R-A1..R-A6.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-A8</td><td>Không đổi hành vi nghiệp vụ.</td><td>Cùng API, cùng <code>teachReducer</code> (INV-1); "Xem chi tiết" vẫn mở biểu mẫu dự phòng trên cùng phiên; nút "Chạy thử" bấm được thật (bẫy <code>clientHeight = 0</code> ghi ở <code>TeachDraftPanel</code> không quay lại).</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <h3>Phần B — Phiếu duyệt</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-B1</td><td>Thứ tự tab: <strong>Chờ duyệt · Cần xử lý · Đã duyệt · Đã từ chối · Tất cả</strong>.</td><td>DOM và thứ tự phím ←/→ theo đúng thứ tự này. <code>?tab=…</code> giữ nguyên giá trị (<code>pending|failed|approved|rejected|all</code>) — link cũ mở đúng tab. Tab mặc định vẫn "Chờ duyệt".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-B2</td><td>Tab "Cần xử lý" có ô tìm theo mã ticket.</td><td>Cùng hàng với nút loại lỗi; gõ tới đâu lọc tới đó (không phân biệt hoa thường, so trên <code>item_key</code>); kết hợp AND với loại lỗi; gợi ý "Mã ticket, ví dụ TADS-123" (cùng khoá chữ với tab phiếu duyệt); không khớp ⇒ "Không có dòng nào khớp" (khoá <code>emptyFiltered</code> có sẵn). Trạng thái tại chỗ như bộ lọc loại lỗi (#2489), không thêm tham số URL.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted"><strong>Ngoài phạm vi (B 2026-12-01):</strong> tìm phiếu duyệt theo tên quy trình. Đổi tên tab "Tất cả" (OQ-1). Các mục UI còn lại của danh sách 56 mục.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Bố cục Dạy việc trước / sau (desktop)</h3>
+    <div class="flabel">Hôm nay — cột phải</div>
+    <div class="cols">
+      <div class="col"><b>Trái</b>
+        <div class="blk scroll">Log chat (cuộn)</div>
+        <div class="blk">Dải kéo file</div>
+        <div class="blk scroll">Danh sách file mẫu (cuộn, max 14rem)</div>
+      </div>
+      <div class="col"><b>Phải (cả cột cuộn)</b>
+        <div class="blk">Dạy từng bước</div><div class="blk">Hiểu việc</div><div class="blk">Các bước sẽ làm + Chạy thử</div>
+        <div class="blk">Kết quả chạy thử + lý do</div><div class="blk">Bước làm trên máy</div><div class="blk">Quy tắc xử lý file</div>
+        <div class="blk">Kích hoạt (+ "Ai phụ trách" cuộn) + lý do</div>
+      </div>
+    </div>
+    <div class="flabel">Sau khi sửa</div>
+    <div class="cols">
+      <div class="col"><b>Trái</b>
+        <div class="blk scroll">Log chat (vùng cuộn DUY NHẤT) · lần đầu: câu ví dụ có sẵn (chỉ đọc) + vùng kéo file</div>
+        <div class="blk">Chip file mẫu + bảng xem trước khi bấm</div>
+        <div class="blk">Ô nhập</div>
+      </div>
+      <div class="col"><b>Phải</b>
+        <div class="blk">Thanh 4 bước ① ② ③ ④ (đứng yên)</div>
+        <div class="blk scroll">Nội dung bước đang mở (vùng cuộn DUY NHẤT)</div>
+        <div class="blk foot">Thanh dưới: nút việc tiếp theo + một dòng lý do (đứng yên)</div>
+      </div>
+    </div>
+    <div class="legend"><span class="l-accent">Vùng cuộn</span><span class="l-ok">Thanh hành động cố định</span></div>
+
+    <h3>Mô hình bước (thuần, mới)</h3>
+    <p><code>components/teach/teachStepModel.ts</code> — <code>teachSteps({draft, trial, trialStale, form, held})</code> → 4 mục <code>{id, state: "done" | "warn" | "todo", count}</code> + <code>defaultTeachStep(...)</code> (bước đầu chưa "done"). Chỉ dùng hàm đã có (đã grep): <code>draftUnderstanding</code>, <code>draftSteps</code>, <code>openRuleQuestions</code>, <code>activationReadiness</code> (<code>teachDraftModel.ts</code>), <code>draftRuleGaps</code> (<code>teachRulesModel.ts</code>); <code>pendingNodes</code> đang nội bộ ⇒ export nếu cần.</p>
+    <table>
+      <tr><th>Bước</th><th>done khi</th><th>count (số đỏ)</th></tr>
+      <tr><td>① Hiểu việc</td><td>có tóm tắt</td><td>câu còn thiếu thông tin</td></tr>
+      <tr><td>② Các bước</td><td>≥1 bước, không còn bước đang chờ, không còn câu hỏi quy tắc chặn, không còn quy tắc chưa biểu diễn được</td><td>tổng 3 loại trên</td></tr>
+      <tr><td>③ Chạy thử</td><td>có kết quả, không cũ, trạng thái cho kích hoạt</td><td>1 khi kết quả chặn kích hoạt</td></tr>
+      <tr><td>④ Kích hoạt</td><td>không bao giờ (kích hoạt xong là chuyển trang)</td><td>thiếu tên + thiếu người phụ trách</td></tr>
+    </table>
+    <p>Bước đang mở là trạng thái hiển thị tạm (như <code>formOpen</code> của trang), không phải dữ liệu bền ⇒ <code>useState</code> trong trang, khởi tạo bằng <code>defaultTeachStep</code> một lần khi bản nháp nạp xong. Không thêm field vào <code>teachReducer</code> (INV-1 chỉ ràng dữ liệu bền).</p>
+
+    <h3>Vị trí & file sẽ sửa (G4.1)</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>pages/TeachWorkflow.tsx</code></td><td>Cột phải = <code>TeachDraftSteps</code>; tab Trò chuyện/Bản nháp cho màn hẹp; bỏ lắp trực tiếp 5 panel.</td></tr>
+      <tr><td><code>components/teach/TeachDraftSteps.tsx</code> (mới) + <code>teachStepModel.ts</code> (mới)</td><td>Thanh bước (tablist, dùng lại <code>lib/useTabStrip</code> như trang Phiếu duyệt), vùng nội dung, thanh dưới. Kiểu ô bước bám <code>WizardShell</code> (✓ / số, token <code>status-ok</code>, <code>accent</code>, <code>line-soft</code>).</td></tr>
+      <tr><td><code>components/teach/TeachDraftPanel.tsx</code></td><td>Tách thành 3 phần theo bước: <code>TeachUnderstandingStep</code>, <code>TeachStepsStep</code>, <code>TeachTrialStep</code> (file riêng nếu vượt 300 dòng). Nút Chạy thử và dòng lý do rời ra thanh dưới.</td></tr>
+      <tr><td><code>components/teach/TeachStepItem.tsx</code></td><td>Nhận thêm câu quy tắc của bước + nhãn "Trên máy".</td></tr>
+      <tr><td><code>components/teach/TeachRulesPanel.tsx</code></td><td>Xoá; phần "quy tắc chưa biểu diễn được" chuyển vào ② (cùng markup, cùng <code>data-testid="teach-rule-gaps"</code>).</td></tr>
+      <tr><td><code>components/teach/TeachActivatePanel.tsx</code></td><td>Bỏ nút + dòng lý do khỏi panel; export hàm tính lý do khoá để thanh dưới dùng (một chỗ tính).</td></tr>
+      <tr><td><code>components/teach/TeachFileDrop.tsx</code>, <code>TeachChatPanel.tsx</code></td><td>Chip file + bảng xem trước; trạng thái lần đầu (vùng kéo file lớn dưới câu ví dụ có sẵn — câu ví dụ không đổi).</td></tr>
+      <tr><td><code>components/teach/TeachOwnerPicker.tsx</code></td><td>Bỏ khung cuộn riêng (giữ luật hiện ô tìm khi &gt; 6). Bước 4 biểu mẫu dự phòng dùng chung, trang đó cuộn bình thường.</td></tr>
+      <tr><td><code>pages/Approvals.tsx</code></td><td>Đổi thứ tự <code>TABS</code>.</td></tr>
+      <tr><td><code>components/approvals/FailedRunsPanel.tsx</code></td><td><code>SearchBox</code> cùng hàng <code>KindFilter</code>; lọc <code>item_key</code>.</td></tr>
+      <tr><td>Test</td><td>vitest cạnh từng file; <code>TeachWorkflow.layout.test.tsx</code>; <code>teachStepModel.test.ts</code> (mới); <code>Approvals.test.tsx</code>; test <code>FailedRunsPanel</code>.</td></tr>
+      <tr><td>E2E (chỉ cập nhật bộ chọn, không đổi ý test)</td><td><code>e2e/teach.spec.ts</code>, <code>e2e/mcp-onboarding.spec.ts</code>, <code>e2e/teach-lesson.spec.ts</code>, <code>e2e/teach-recorded.spec.ts</code>: mở đúng bước trước khi tìm khối; <code>teach-readiness-reason</code> nay ở thanh dưới.</td></tr>
+      <tr><td>Docs</td><td><code>docs/guide/user-guide.html</code> + <code>docs/guide/agentops-user-guide.html</code> phần Dạy việc và Phiếu duyệt (P4).</td></tr>
+      <tr><td>i18n</td><td>Nhãn 4 bước, nút thanh dưới, tab màn hẹp, chữ chip — qua <code>t()</code> + bản EN; <code>npm run i18n:extract</code>.</td></tr>
+    </table>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li>Không đổi API, kiểu dữ liệu hay <code>teachReducer</code>. Props panel đổi nội bộ <code>components/teach/</code>; <code>TeachOwnerPicker</code> vẫn re-export từ <code>TeachActivatePanel</code> cho <code>Step4ReviewSchedule</code>.</li>
+      <li>Nhãn vùng mà E2E dò (<code>section[aria-label="Bản nháp quy trình"]</code>, <code>"Kích hoạt quy trình"</code>, <code>"File mẫu"</code>, <code>"Trò chuyện dạy việc"</code>, <code>data-testid="lesson-panel"</code>) giữ nguyên.</li>
+    </ul>
+
+    <h3>IA</h3>
+    <p>Không thêm trang, mục nav hay route. Tab màn hẹp và thanh bước là trạng thái trong trang, không lên URL.</p>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. React 19.3.1, Tailwind 4.3.3, TanStack Query 5.104.5 (đã đo ở đợt 1).</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Chỉ mount nội dung bước đang mở (không giữ bước khác <code>hidden</code>). Ô tên / người phụ trách vẫn bền vì nằm trong <code>state.form</code>.</li>
+      <li>Bấm "Chạy thử" ở ② tự mở ③. Ở ③ khi đã đạt chỉ còn "Tiếp: Kích hoạt"; muốn chạy lại thì về ②.</li>
+      <li>Số trên ô bước (warn) hiện kể cả khi điều kiện done đã thoả (count &gt; 0 thắng).</li>
+      <li>Nhãn "Trên máy" dùng cùng vị từ <code>isDeviceOp</code> với <code>teachDeviceModel.deviceSteps</code>; quy tắc khớp bước theo <code>card.id</code>.</li>
+      <li>File mẫu: một <code>&lt;input id="teach-sample-files"&gt;</code> duy nhất; bảng xem trước nằm ngay dưới hàng chip (ngoài <code>article</code>). Lần đầu chip "Thêm file" ẩn (vùng kéo lớn đã có nút chọn file).</li>
+      <li>Nhãn tab màn hẹp "Bản nháp · n/4" = bước đang mở thật, nâng lên trang bằng callback <code>onStepChange</code> (state <code>opened</code> vẫn ở <code>TeachDraftSteps</code>). Hai cột ẩn bằng class, không unmount, không gắn thêm <code>role=tabpanel</code>.</li>
+      <li>Phiếu duyệt: khoá <code>work.approvals.failed.empty-filtered</code> đổi chữ thành "Không có dòng nào khớp bộ lọc." (đúng cho cả nút loại và ô tìm); thêm khoá nhãn ẩn ô tìm.</li>
+      <li>i18n EN giữ thứ tự khoá cũ (chỉ thêm/bớt) để diff nhỏ, tránh xung đột.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Issue GitLab (<code>kind::feature</code>, <code>P2</code>, <code>area::ui</code>), <code>claim.sh &lt;n&gt; --spec ui-ux-polish-wave-2</code>.</td><td>M</td><td>approve</td><td>✅</td></tr>
+      <tr><td>T-B</td><td>Phiếu duyệt: thứ tự tab + ô tìm Cần xử lý + test.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-A1</td><td><code>teachStepModel</code> + <code>TeachDraftSteps</code> + tách <code>TeachDraftPanel</code> / gộp quy tắc / thanh dưới / bỏ cuộn lồng + test.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-A2</td><td>Cột trái: chip file, trạng thái lần đầu; màn hẹp hai tab + test.</td><td>M</td><td>T-A1 (cùng <code>TeachWorkflow.tsx</code>)</td><td>✅</td></tr>
+      <tr><td>T-A3</td><td>Cập nhật 4 file E2E teach (bộ chọn).</td><td>M</td><td>T-A2</td><td>✅</td></tr>
+      <tr><td>T-D</td><td>Hướng dẫn người dùng VN + EN.</td><td>M</td><td>T-A2, T-B</td><td>✅</td></tr>
+      <tr><td>T-R</td><td>Review (G8) → scan (G9) → commit sau khi B xác nhận → MR vào <code>ci</code> có <code>Closes #&lt;n&gt;</code> → deploy qua pipeline → B kiểm trên ci-agentos.</td><td>M</td><td>T-A3, T-D</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">T-B chạy song song với T-A1 (không chung file).</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Cổng FE:</strong> <code>cd services/ui-v2 &amp;&amp; npm run check:fe</code> + vitest các file đã sửa.</li>
+      <li><strong>R-A1/R-A4:</strong> <code>teachStepModel.test.ts</code> — bản nháp rỗng ⇒ mở ①; có bước, chưa chạy thử ⇒ mở ③… (bảng trên); test thanh dưới: mỗi bước đúng nút, đúng một phần tử lý do khoá, nút có <code>aria-describedby</code>.</li>
+      <li><strong>R-A3:</strong> test đếm phần tử <code>overflow-y-auto</code> trong trang Dạy việc = 2 (log chat + nội dung bước); đỏ khi trả khung cuộn cho <code>TeachOwnerPicker</code> hoặc <code>TeachFileDrop</code>.</li>
+      <li><strong>R-A8:</strong> E2E <code>teach.spec.ts</code> "chạy thử ⇒ có phán quyết" (nút bấm được thật) + "O-1 … kích hoạt" chạy qua ingress dev EKS sau merge.</li>
+      <li><strong>R-B1/R-B2:</strong> vitest <code>Approvals.test.tsx</code> (thứ tự tab trong DOM; <code>?tab=failed</code> vẫn mở Cần xử lý) và test <code>FailedRunsPanel</code> (gõ "tads-6850" ⇒ chỉ dòng khớp; kết hợp loại lỗi; không khớp ⇒ "Không có dòng nào khớp").</li>
+      <li><strong>Số đo được:</strong> vùng cuộn trên trang Dạy việc 4 → 2; khối hiện cùng lúc ở cột phải 7 → 1 bước; chỗ hiện lý do khoá 2 → 1.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Đổi tên tab "Tất cả" thành "Tất cả phiếu" cho rõ là không gồm "Cần xử lý"?</td><td>Giữ nguyên "Tất cả" (B).</td><td>2026-12-01</td></tr>
+      <tr><td>OQ-2</td><td>Câu mẫu bấm để gửi lúc mới mở (R-A6)?</td><td>Không làm. Giữ nguyên câu "Ví dụ: …" hiện có, chỉ để đọc, không bấm gửi được — tránh người dùng lỡ tay gửi (B).</td><td>2026-12-01</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/ui-v2/src/pages/TeachWorkflow.tsx</code>, <code>components/teach/</code>, <code>components/wizard/WizardShell.tsx</code>, <code>lib/useTabStrip.ts</code>.</li>
+      <li><code>services/ui-v2/src/pages/Approvals.tsx</code>, <code>components/approvals/FailedRunsPanel.tsx</code>, <code>services/api/routes_approval_failed_runs.py</code>.</li>
+      <li>Spec trước: <code>docs/specs/ui-ux-polish-wave-1.html</code> (U-5 sinh ra khung cuộn lồng của "Ai phụ trách").</li>
+      <li><code>.kiro/steering/rules.md</code> G1, G4, P1.3 (INV-1), P4.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-01</h3>
+    <p class="muted">Chưa review (spec chờ duyệt).</p>
+    <h3>Pass 2 — 2026-12-01 (orchestrator, trước commit)</h3>
+    <ul>
+      <li>Scope: R-A1..R-A8 ✅, R-B1..R-B2 ✅ (code + test + lắp vào trang). E2E thật chưa chạy (cần cluster); bộ chọn 4 file E2E đã cập nhật, <code>check:e2e</code> xanh.</li>
+      <li>Kiểm bằng lệnh: <code>npm run check:fe</code> xanh; vitest Dạy việc + Phiếu duyệt + wizard 67 file / 720 test xanh; <code>lint-guardrails --staged</code> sạch; <code>secret-scan --staged</code> sạch; mọi .tsx sửa ≤300 dòng.</li>
+      <li>Sửa trong lúc rà: sub-agent sắp xếp lại toàn bộ <code>en/teach.json</code> ⇒ trả về thứ tự gốc, chỉ giữ phần thêm/bớt (P3).</li>
+      <li>Còn lại (ngoài phạm vi): ô nhập hội thoại <code>#teach-message</code> vẫn viết tay <code>border-line bg-card-2</code>, chưa dùng token viền ô của đợt 1 (OQ-5 đợt 1); <code>clientHeight</code> thật của vùng cuộn cột phải chỉ kiểm được trên trình duyệt (E2E "chạy thử ⇒ có phán quyết").</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

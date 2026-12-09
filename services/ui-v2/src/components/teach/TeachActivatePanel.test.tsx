@@ -8,6 +8,10 @@
  * Harness dựng CHÍNH `teachReducer` (TD-0583): bảng kích hoạt không còn `useState`,
  * nó đọc `state.form` và ghi `FORM_CHANGED` — nên các test dưới đi qua writer thật,
  * giống trang Dạy việc.
+ *
+ * Từ spec `ui-ux-polish-wave-2` R-A4 nút "Kích hoạt quy trình" + dòng lý do khoá nằm ở thanh dưới
+ * (`TeachStepActions`) chứ không trong bảng: Harness dựng cả hai trên CÙNG `state.form` (như
+ * `TeachDraftSteps`), nên các khẳng định hành vi nút/lý do giữ nguyên, chỉ đổi chỗ dựng.
  */
 import { useEffect, useReducer } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -15,12 +19,14 @@ import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { TeachActivatePanel, type TeachActivatePanelProps } from "@/components/teach/TeachActivatePanel";
+import { TeachStepActions } from "@/components/teach/TeachStepActions";
 import { groupOwnerCandidates, groupDomains, ownerSubtitle } from "@/components/teach/teachOwners";
 import {
   initialTeachState, teachReducer, type TeachFormState, type TeachState,
 } from "@/components/teach/teachReducer";
+import type { ActivateInput } from "@/components/teach/useTeachSession";
 import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
-import type { TeachDraft } from "@/lib/teachApi";
+import type { TeachDraft, TeachTrialVerdict } from "@/lib/teachApi";
 import type { Worker } from "@/lib/workforceApi";
 
 function worker(partial: Partial<Worker> & { worker_id: string; display_name: string }): Worker {
@@ -50,7 +56,16 @@ function owners(partial: Partial<OwnerCandidates> = {}): OwnerCandidates {
   };
 }
 
+/** Bản nháp có 1 bước + chạy thử đạt ⇒ cổng `activationReadiness` mở; `trial: null` ⇒ "chưa chạy thử". */
+const READY_DRAFT: TeachDraft = {
+  session_id: "tsess_1", team_proposal: { skills: [{ id: "report_0", name: "Báo cáo", skill_type: "report" }] },
+};
+const PASS_TRIAL: TeachTrialVerdict = { overall_status: "pass", results: [] };
+
 type HarnessProps = Partial<Omit<TeachActivatePanelProps, "form" | "onFormChange">> & {
+  /** Kết quả chạy thử đưa cho thanh dưới (mặc định đạt). */
+  trial?: TeachTrialVerdict | null;
+  onActivate?: (input: ActivateInput) => void;
   /** Bản nháp server — đổi prop ⇒ `HYDRATE` (như `useTeachSession` làm khi query trả về). */
   draft?: TeachDraft;
   /** `state.form` ban đầu — vd lựa chọn đã làm ở bước 4 của biểu mẫu dự phòng. */
@@ -60,7 +75,7 @@ type HarnessProps = Partial<Omit<TeachActivatePanelProps, "form" | "onFormChange
 
 const QUERY_CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-function Harness({ draft, initialForm, onState, ...props }: HarnessProps) {
+function Harness({ draft, initialForm, onState, trial = PASS_TRIAL, onActivate = vi.fn(), ...props }: HarnessProps) {
   const [state, dispatch] = useReducer(teachReducer, {
     ...initialTeachState, form: { ...initialTeachState.form, ...initialForm },
   });
@@ -75,11 +90,13 @@ function Harness({ draft, initialForm, onState, ...props }: HarnessProps) {
       form={state.form}
       onFormChange={(patch) => dispatch({ type: "FORM_CHANGED", patch })}
       owners={owners()}
-      blockedReason=""
       activating={false}
       activateError={null}
-      onActivate={vi.fn()}
       {...props}
+    />
+    <TeachStepActions
+      step="activate" draft={READY_DRAFT} trial={trial} trialStale={false} trialRunning={false}
+      activating={props.activating ?? false} form={state.form} onGo={vi.fn()} onRunTrial={vi.fn()} onActivate={onActivate}
     />
     </QueryClientProvider>
   );
@@ -151,10 +168,10 @@ describe("TeachActivatePanel — chủ sở hữu là BẮT BUỘC", () => {
 
   it("chưa đủ điều kiện (chưa chạy thử) ⇒ hiện đúng lý do từ cổng kích hoạt", async () => {
     const user = userEvent.setup();
-    renderPanel({ blockedReason: "Hãy chạy thử một lần trước khi kích hoạt." });
+    renderPanel({ trial: null });
     await user.click(screen.getByRole("radio", { name: /An Đối Soát/ }));
     expect(screen.getByRole("button", { name: /Kích hoạt quy trình/ })).toHaveProperty("disabled", true);
-    expect(screen.getByTestId("teach-activate-blocked").textContent).toContain("chạy thử");
+    expect(screen.getByTestId("teach-activate-blocked").textContent).toContain("Hãy chạy thử một lần trước khi kích hoạt.");
   });
 
   it("không có nhân viên số nào ⇒ chỉ đường tạo, không để người dùng bế tắc", () => {

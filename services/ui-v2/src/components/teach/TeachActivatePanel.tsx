@@ -7,8 +7,9 @@
  * rồi gán chủ sau. Backend `POST /teach/{id}/activate` chặn lần hai (fail-loud ở
  * cả hai phía — rules §8.5).
  *
- * PRESENTATIONAL: danh sách ứng viên + trạng thái đến từ prop; bấm kích hoạt gọi
- * callback của trang. Lịch chạy là DỮ LIỆU (R-12): `SchedulePicker` dùng chung
+ * PRESENTATIONAL: danh sách ứng viên + trạng thái đến từ prop. Nút kích hoạt + dòng lý do khoá KHÔNG
+ * còn ở đây (spec `ui-ux-polish-wave-2` R-A4): chúng nằm ở thanh dưới cố định của cột phải
+ * (`TeachStepActions`) và dùng `activationBlockReason` của file này — MỘT chỗ tính lý do. Lịch chạy là DỮ LIỆU (R-12): `SchedulePicker` dùng chung
  * (`components/wizard/schedule/`) — cron 5 trường + múi giờ, gửi nguyên cron khi kích hoạt.
  *
  * KHÔNG `useState` (TD-0583, rules §3.4 INV-1): tên, lịch và nhân viên số phụ trách
@@ -17,12 +18,12 @@
  * qua `HYDRATE` (`hydratedForm`) chứ không qua một bản sao đồng bộ tay ở đây.
  *
  * #1585: kích hoạt bị giữ ở "đã kiểm" vì thiếu kết nối của chủ sở hữu (`state.held`) ⇒
- * nút kích hoạt nhường chỗ cho `TeachHeldActivation` (khung kết nối + "Phát hành") để không
+ * khung này hiện `TeachHeldActivation` (khung kết nối + "Phát hành") để không
  * tạo quy trình thứ hai.
  */
 import { Rocket } from "lucide-react";
 import { defineMessages, t } from "@/lib/i18n";
-import { Button, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { ErrorNote, Field, TextInput } from "@/components/ui";
 import { SchedulePicker } from "@/components/wizard/schedule/SchedulePicker";
 import { DEFAULT_SCHEDULE } from "@/components/wizard/schedule/scheduleModel";
 import { TeachNotifyRecipients } from "@/components/teach/TeachNotifyRecipients";
@@ -48,8 +49,6 @@ export interface TeachActivatePanelProps {
   owners: OwnerCandidates;
   /** Bản nháp có bước gửi tin (notify)? `false` ⇒ ẩn mục người nhận; không truyền ⇒ hiện. */
   hasNotifyStep?: boolean;
-  /** Chưa đủ điều kiện kích hoạt (chưa chạy thử, bản nháp đổi…). */
-  blockedReason: string;
   /** Lần lưu bản nháp (danh sách / người nhận / múi giờ) bị từ chối — chữ tiếng Việt. */
   formSaveError?: string | null;
   activating: boolean;
@@ -59,21 +58,10 @@ export interface TeachActivatePanelProps {
   /** Quy trình đã lưu ở `tested`, chờ gắn kết nối (#1585) ⇒ khung kết nối + nút Phát hành. */
   held?: HeldActivation | null;
   onPublishHeld?: () => void;
-  onActivate: (input: {
-    worker_id: string;
-    workflow_name: string;
-    schedule_mode: "manual" | "auto";
-    schedule?: string;
-    timezone?: string;
-  }) => void;
 }
 
-/** `id` của dòng "vì sao chưa kích hoạt được" — nút trỏ tới nó (`aria-describedby`). */
-const BLOCKED_REASON_ID = "teach-activate-blocked-reason";
-
 const MSG = defineMessages({
-  activate: { id: "teach.activate-panel.activate", defaultMessage: "Kích hoạt quy trình", description: "Nút kích hoạt quy trình vừa dạy; cũng là nhãn vùng" },
-  activating: { id: "teach.activate-panel.activating", defaultMessage: "Đang kích hoạt…", description: "Spinner khi đang kích hoạt" },
+  activate: { id: "teach.activate-panel.activate", defaultMessage: "Kích hoạt quy trình", description: "Nhãn vùng kích hoạt quy trình; cũng là nhãn nút kích hoạt ở thanh dưới" },
   needName: { id: "teach.activate-panel.need-name", defaultMessage: "Hãy đặt tên cho quy trình.", description: "Lý do chưa kích hoạt được: thiếu tên" },
   needOwner: { id: "teach.activate-panel.need-owner", defaultMessage: "Hãy chọn nhân viên số phụ trách quy trình này.", description: "Lý do chưa kích hoạt được: thiếu nhân viên số phụ trách" },
   title: { id: "teach.activate-panel.title", defaultMessage: "Kích hoạt", description: "Tiêu đề thẻ kích hoạt" },
@@ -84,49 +72,23 @@ const MSG = defineMessages({
   auto: { id: "teach.activate-panel.mode-auto", defaultMessage: "Tự chạy theo lịch", description: "Lựa chọn: chạy theo lịch" },
 });
 
+/**
+ * Lý do chưa kích hoạt được, theo đúng thứ tự người dùng phải làm: thiếu tên → thiếu người phụ trách →
+ * `gateReason` (cổng `activationReadiness`, truyền `""` khi đã sẵn sàng). `""` = bấm được.
+ * Thanh dưới và test dùng CHÍNH hàm này — không có bản tính thứ hai.
+ */
+export function activationBlockReason(form: Pick<TeachActivateForm, "name" | "workerId">, gateReason: string): string {
+  if (form.name.trim() === "") return t(MSG.needName);
+  if (form.workerId === "") return t(MSG.needOwner);
+  return gateReason;
+}
+
 export function TeachActivatePanel({
-  form, onFormChange, owners, hasNotifyStep, blockedReason, formSaveError, activating, activateError, onActivate,
+  form, onFormChange, owners, hasNotifyStep, formSaveError, activating, activateError,
   previewInputs, held = null, onPublishHeld,
 }: TeachActivatePanelProps) {
   const { name, scheduleMode: mode, workerId } = form;
   const schedule = form.schedule ?? DEFAULT_SCHEDULE;
-
-  const nameReady = name.trim() !== "";
-  const ownerReady = workerId !== "";
-  const canActivate = nameReady && ownerReady && blockedReason === "" && !activating;
-  const showBlocked = !canActivate && !activating;
-
-  const activateControls = (
-    <>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          disabled={!canActivate}
-          aria-describedby={showBlocked ? BLOCKED_REASON_ID : undefined}
-          onClick={() =>
-            onActivate({
-              worker_id: workerId,
-              workflow_name: name.trim(),
-              schedule_mode: mode,
-              // Cron 5 trường được `parse_schedule` nhận nguyên văn; múi giờ đi cùng (R-12, B-2).
-              ...(mode === "auto" ? { schedule: schedule.cron.trim(), timezone: schedule.timezone } : {}),
-            })
-          }
-        >
-          <Rocket className="h-4 w-4" aria-hidden="true" /> {t(MSG.activate)}
-        </Button>
-        {activating && <Spinner label={t(MSG.activating)} />}
-      </div>
-      {showBlocked && (
-        <p id={BLOCKED_REASON_ID} className="text-xs leading-5 text-muted" data-testid="teach-activate-blocked">
-          {!nameReady
-            ? t(MSG.needName)
-            : !ownerReady
-              ? t(MSG.needOwner)
-              : blockedReason}
-        </p>
-      )}
-    </>
-  );
 
   return (
     <section className="rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]" aria-label={t(MSG.activate)}>
@@ -180,9 +142,7 @@ export function TeachActivatePanel({
         {formSaveError && <ErrorNote message={formSaveError} />}
         {activateError && <ErrorNote message={activateError} />}
 
-        {held ? (
-          <TeachHeldActivation held={held} publishing={activating} onPublish={() => onPublishHeld?.()} />
-        ) : activateControls}
+        {held && <TeachHeldActivation held={held} publishing={activating} onPublish={() => onPublishHeld?.()} />}
       </div>
     </section>
   );

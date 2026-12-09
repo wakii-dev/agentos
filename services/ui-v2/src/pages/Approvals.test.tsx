@@ -624,11 +624,14 @@ const FAILED: FailedRunItem = {
 };
 
 describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-failed-runs R-4)", () => {
-  it("tab Chạy lỗi đứng sau Tất cả và hiện số dòng đang mở", async () => {
+  it("R-B1: thứ tự tab Chờ duyệt · Cần xử lý · Đã duyệt · Đã từ chối · Tất cả; tab Cần xử lý hiện số dòng đang mở", async () => {
     vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED, { ...FAILED, id: 8, item_key: "TADS-2" }]);
     renderPage();
     const tabs = (await screen.findAllByRole("tab")).map((el) => el.textContent ?? "");
-    expect(tabs.findIndex((x) => x.startsWith("Cần xử lý"))).toBe(tabs.findIndex((x) => x === "Tất cả") + 1);
+    expect(tabs).toHaveLength(5);
+    ["Chờ duyệt", "Cần xử lý", "Đã duyệt", "Đã từ chối", "Tất cả"].forEach((label, i) => {
+      expect(tabs[i].startsWith(label)).toBe(true);
+    });
     expect((await screen.findByTestId("approvals-failed-count")).textContent).toBe("2");
   });
 

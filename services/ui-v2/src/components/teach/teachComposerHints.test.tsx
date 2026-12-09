@@ -2,16 +2,30 @@
  * Đề xuất của composer (S2-H) hiện ở trang Dạy việc — vẫn là dữ liệu/quyết định của người dạy:
  *   • "Loại thao tác": bản ghi chưa phân loại + `proposed_effect` ⇒ gợi ý + nút "Dùng gợi ý"
  *     (bấm mới lưu); bản ghi đã phân loại ⇒ không gợi ý.
- *   • "Quy tắc xử lý file": `rule_gaps[]` hiện với nhãn "chưa biểu diễn được".
+ *   • Bước ② "Các bước" (trước đây thẻ "Quy tắc xử lý file" riêng): `rule_gaps[]` hiện với nhãn
+ *     "chưa biểu diễn được" (`TeachRulesPanel` đã gộp vào `TeachStepsStep`, spec ui-ux-polish-wave-2 R-A2).
  *   • "Các bước sẽ làm": thân bước lặp hiện BÊN TRONG node map.
  */
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TeachDeviceEffectField } from "@/components/teach/TeachDeviceEffectField";
-import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
-import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
+import { TeachStepsStep } from "@/components/teach/TeachStepsStep";
 import { deviceSteps } from "@/components/teach/teachDeviceModel";
+import { initialTeachState } from "@/components/teach/teachReducer";
+import type { TeachDraft } from "@/lib/teachApi";
+
+// Bài dạy từng bước có test riêng (TeachLessonPanel.test.tsx) và gọi API — ở đây chỉ cần bước ②.
+vi.mock("@/components/teach/TeachLessonPanel", () => ({ TeachLessonPanel: () => null }));
+
+function renderSteps(draft: TeachDraft) {
+  const props: ComponentProps<typeof TeachStepsStep> = {
+    state: { ...initialTeachState, draft },
+    dispatch: vi.fn(), onSay: vi.fn(), deviceActions: {} as never, onOpenForm: vi.fn(), sessionId: null,
+  };
+  return render(<TeachStepsStep {...props} />);
+}
 
 const REC = { step_key: "a", recording_id: "rec_1", recorded_here: true, step_count: 3 };
 
@@ -68,27 +82,24 @@ describe("TeachDeviceEffectField — gợi ý loại thao tác", () => {
   });
 });
 
-describe("TeachRulesPanel — quy tắc chưa biểu diễn được", () => {
+describe("TeachStepsStep — quy tắc chưa biểu diễn được", () => {
   it("hiện nguyên câu + nhãn, kể cả khi chưa có quy tắc nào biểu diễn được", () => {
-    render(<TeachRulesPanel draft={{
+    renderSteps({
       session_id: "s", rule_gaps: [{ key: "g1", skill_id: "x", sentence: "bỏ dòng khách VIP" }],
-    }} />);
+    });
     const box = screen.getByTestId("teach-rule-gaps");
     expect(box.textContent).toContain("“bỏ dòng khách VIP”");
     expect(box.textContent).toContain("chưa biểu diễn được");
   });
 });
 
-describe("TeachDraftPanel — bước lặp", () => {
+describe("TeachStepsStep — bước lặp", () => {
   it("thân bước nằm trong thẻ bước lặp; đếm bước cấp trên", () => {
-    render(<TeachDraftPanel
-      draft={{
-        session_id: "s",
-        team_proposal: { skills: [{ id: "fetch_0", name: "Tải bảng kê", skill_type: "fetch" }] },
-        current_graph: { nodes: [{ id: "fetch_0_map", type: "map", data: { body: "fetch_0" } }, { id: "fetch_0" }] },
-      }}
-      trial={null} trialStale={false} trialRunning={false} trialError={null} onRunTrial={vi.fn()} onOpenForm={vi.fn()}
-    />);
+    renderSteps({
+      session_id: "s",
+      team_proposal: { skills: [{ id: "fetch_0", name: "Tải bảng kê", skill_type: "fetch" }] },
+      current_graph: { nodes: [{ id: "fetch_0_map", type: "map", data: { body: "fetch_0" } }, { id: "fetch_0" }] },
+    });
     expect(screen.getByText("1 bước")).toBeTruthy();
     const inner = screen.getByRole("list", { name: "Bước bên trong “Lặp theo danh sách”" });
     expect(within(inner).getByTestId("map-body-step").textContent).toContain("Tải bảng kê");

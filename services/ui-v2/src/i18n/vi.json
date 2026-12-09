@@ -17781,7 +17781,7 @@
   },
   "teach.activate-panel.activate": {
     "defaultMessage": "Kích hoạt quy trình",
-    "description": "Nút kích hoạt quy trình vừa dạy; cũng là nhãn vùng"
+    "description": "Nhãn vùng kích hoạt quy trình; cũng là nhãn nút kích hoạt ở thanh dưới"
   },
   "teach.activate-panel.activating": {
     "defaultMessage": "Đang kích hoạt…",
@@ -18523,6 +18523,54 @@
     "defaultMessage": "Chạy trên dữ liệu chưa qua bước đang chờ — kết quả sẽ đổi khi bước đó dựng xong.",
     "description": "Ghi chú: bước chạy trên dữ liệu chưa qua bước đang chờ"
   },
+  "teach.draft-steps.activate": {
+    "defaultMessage": "Kích hoạt quy trình",
+    "description": "Nút kích hoạt quy trình ở thanh dưới của bước ④"
+  },
+  "teach.draft-steps.activate-tab": {
+    "defaultMessage": "Kích hoạt",
+    "description": "Tab bước ④"
+  },
+  "teach.draft-steps.next-activate": {
+    "defaultMessage": "Tiếp: Kích hoạt",
+    "description": "Nút thanh dưới ở bước ③ khi chạy thử đạt: sang bước ④ Kích hoạt"
+  },
+  "teach.draft-steps.next-steps": {
+    "defaultMessage": "Tiếp: Các bước",
+    "description": "Nút thanh dưới ở bước ①: sang bước ② Các bước"
+  },
+  "teach.draft-steps.state-done": {
+    "defaultMessage": "Đã xong",
+    "description": "Tooltip tab: bước đã xong"
+  },
+  "teach.draft-steps.state-todo": {
+    "defaultMessage": "Chưa tới",
+    "description": "Tooltip tab: bước chưa tới"
+  },
+  "teach.draft-steps.state-warn": {
+    "defaultMessage": "{count, plural, other {Còn # việc cần xử lý}}",
+    "description": "Tooltip tab: số việc còn thiếu của bước"
+  },
+  "teach.draft-steps.steps": {
+    "defaultMessage": "Các bước",
+    "description": "Tab bước ②"
+  },
+  "teach.draft-steps.tablist": {
+    "defaultMessage": "Các bước dạy việc",
+    "description": "aria-label thanh 4 bước của cột bản nháp"
+  },
+  "teach.draft-steps.trial": {
+    "defaultMessage": "Chạy thử",
+    "description": "Tab bước ③"
+  },
+  "teach.draft-steps.trial-again": {
+    "defaultMessage": "Chạy thử lại",
+    "description": "Nút chạy thử lại khi kết quả chạy thử chưa đạt"
+  },
+  "teach.draft-steps.understand": {
+    "defaultMessage": "Hiểu việc",
+    "description": "Tab bước ①"
+  },
   "teach.exam-panel.diff-cell": {
     "defaultMessage": "{key} · {col}: ra “{actual}”, mong muốn “{expected}”",
     "description": "Một ô lệch: khoá dòng, cột, giá trị ra và mong muốn"
@@ -18642,6 +18690,10 @@
   "teach.expected-result-upload.upload": {
     "defaultMessage": "Nạp file kết quả mong đợi",
     "description": "Nút nạp file kết quả mong đợi (chưa có file)"
+  },
+  "teach.file-drop.add": {
+    "defaultMessage": "Thêm file",
+    "description": "Chip mở hộp chọn thêm file mẫu (dấu + do icon)"
   },
   "teach.file-drop.choose": {
     "defaultMessage": "Chọn file từ máy",
@@ -20683,18 +20735,6 @@
     "defaultMessage": "Hệ thống làm đúng các quy tắc dưới đây mỗi lần chạy. Muốn đổi, hãy nói ở khung hội thoại (ví dụ “bỏ các dòng có số tiền bằng 0”).",
     "description": "Giải thích: sửa quy tắc bằng hội thoại"
   },
-  "teach.rules-panel.region": {
-    "defaultMessage": "Quy tắc xử lý",
-    "description": "Nhãn vùng quy tắc xử lý"
-  },
-  "teach.rules-panel.title": {
-    "defaultMessage": "Quy tắc xử lý file",
-    "description": "Tiêu đề thẻ quy tắc xử lý file"
-  },
-  "teach.rules-panel.unnamed": {
-    "defaultMessage": "Bước chưa đặt tên",
-    "description": "Tên thay thế khi bước chưa có tên"
-  },
   "teach.run-result-card.download": {
     "defaultMessage": "Tải {name}",
     "description": "Nút tải file kết quả; {name} = tên file"
@@ -21155,6 +21195,10 @@
     "defaultMessage": "Bước chưa dựng được",
     "description": "Tên thay thế cho bước đang chờ chưa dựng được"
   },
+  "teach.step-item.on-device": {
+    "defaultMessage": "Trên máy",
+    "description": "Nhãn bước làm trên máy của người dạy (mở trang web, tải file / gửi biểu mẫu)"
+  },
   "teach.step-item.questions": {
     "defaultMessage": "Câu hỏi cho bước này",
     "description": "Tiêu đề câu hỏi gắn với bước"
@@ -21162,6 +21206,10 @@
   "teach.step-item.reads-from": {
     "defaultMessage": "Đọc từ: {sources}",
     "description": "Nguồn dữ liệu của bước"
+  },
+  "teach.step-item.rules": {
+    "defaultMessage": "Quy tắc xử lý",
+    "description": "Tiêu đề các câu quy tắc xử lý của một bước"
   },
   "teach.step-item.system": {
     "defaultMessage": "Hệ thống: <x>{label}</x>",
@@ -21579,6 +21627,10 @@
     "defaultMessage": "Chưa phân loại",
     "description": "Số đếm kết quả: chưa phân loại"
   },
+  "teach.teach-workflow-page.columns-tablist": {
+    "defaultMessage": "Chọn phần hiển thị",
+    "description": "aria-label thanh hai tab Trò chuyện / Bản nháp ở màn hẹp"
+  },
   "teach.teach-workflow-page.desc": {
     "defaultMessage": "Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách.",
     "description": "Mô tả trang Dạy việc"
@@ -21598,6 +21650,14 @@
   "teach.teach-workflow-page.sync-closed": {
     "defaultMessage": "Đã ngắt đồng bộ với Cowork (phiên không còn đọc được hoặc phiên đăng nhập hết hạn) — tải lại trang để tiếp tục.",
     "description": "Lỗi khi mất đồng bộ với Cowork"
+  },
+  "teach.teach-workflow-page.tab-chat": {
+    "defaultMessage": "Trò chuyện",
+    "description": "Tab cột trò chuyện ở màn hẹp"
+  },
+  "teach.teach-workflow-page.tab-draft": {
+    "defaultMessage": "Bản nháp · {step}/{total}",
+    "description": "Tab cột bản nháp ở màn hẹp; {step} = số thứ tự bước đang mở, {total} = tổng số bước"
   },
   "teach.teach-workflow-page.title": {
     "defaultMessage": "Dạy việc",
@@ -22496,8 +22556,8 @@
     "description": "Trống: tab Cần xử lý không có dòng nào"
   },
   "work.approvals.failed.empty-filtered": {
-    "defaultMessage": "Không có dòng nào thuộc loại này.",
-    "description": "Trống: bộ lọc loại ở tab Cần xử lý không còn dòng nào"
+    "defaultMessage": "Không có dòng nào khớp bộ lọc.",
+    "description": "Trống: bộ lọc loại hoặc ô tìm mã ticket ở tab Cần xử lý không còn dòng nào"
   },
   "work.approvals.failed.empty-hint": {
     "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống hoặc AI chưa chắc kết quả, dòng đó hiện ở đây để anh chị xem và chạy lại.",
@@ -22786,6 +22846,10 @@
   "work.approvals.failed.saving": {
     "defaultMessage": "Đang lưu…",
     "description": "Chữ nút khi đang lưu ghi chú"
+  },
+  "work.approvals.failed.search-label": {
+    "defaultMessage": "Tìm theo mã ticket",
+    "description": "Nhãn ẩn (chỉ cho trình đọc màn hình) của ô tìm mã ticket ở tab Cần xử lý"
   },
   "work.approvals.failed.sending": {
     "defaultMessage": "Đang gửi…",
