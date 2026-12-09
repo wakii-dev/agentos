@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_09_1",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-09.1 - Phân quyền IAM",
@@ -521,8 +521,7 @@
       ],
       "mcp_server_strategies": {
         "iam-catalog": "item_actor_sso",
-        "iam-user-access": "item_actor_sso",
-        "jira-requester-read": "skill_owner_secret"
+        "iam-user-access": "item_actor_sso"
       },
       "name": "SR-09.1 - Phân quyền IAM",
       "result_steps": [
