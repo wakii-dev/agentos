@@ -157,7 +157,7 @@ describe("PolicyThresholdsPanel", () => {
   it("nạp form từ giá trị server và nói rõ ngưỡng chưa được áp tự động", async () => {
     renderWithClient(<PolicyThresholdsPanel />);
     const auto = await screen.findByLabelText("Tự động duyệt khi giá trị dưới");
-    expect((auto as HTMLInputElement).value).toBe("1000000");
+    await waitFor(() => expect((auto as HTMLInputElement).value).toBe("1000000"));
     expect((screen.getByLabelText("Số người duyệt tối đa") as HTMLInputElement).value).toBe("3");
     expect(screen.getByText(/chưa áp dụng tự động/)).toBeTruthy();
   });
