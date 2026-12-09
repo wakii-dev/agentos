@@ -89,6 +89,8 @@ from .kb_clarify_terms import (
     TOPIC_SHORT_TERMS,
     covers_topic,
     distinguishing_label,
+    offerable,
+    on_topic,
     topic_phrase,
     topic_terms,
 )
@@ -216,7 +218,12 @@ def detect(
         return ()
     if branch_mod.named_branch(found, question=question) is not None:
         return ()  # the question already names a case — :func:`decide` narrows to it
-    chosen = branch_mod.option_cases(found, cap=MAX_OPTIONS)  # one per document (TD-2272)
+    kept = offerable(found.candidates, question)  # #2966: an off-topic case is no button
+    ai_metrics.KB_CLARIFY.labels(kind="not_a_case_off_topic").inc(len(found.candidates) - len(kept))
+    if len(kept) < MIN_REAL_OPTIONS:
+        return ()  # too few on-topic cases ⇒ the turn answers / refuses as before
+    chosen = branch_mod.option_cases(
+        branch_mod.Branches(kept[0], tuple(kept[1:])), cap=MAX_OPTIONS)
     # R-3: what the cases have in COMMON is not a choice — the button reads as the
     # case ("nhân sự chính thức", "Nhân viên bán hàng"), not as a search result.
     options = [
@@ -340,6 +347,7 @@ def _qualified_topics(hits: Sequence[dict[str, Any]], *, question: str) -> list[
         topic for topic in found.values()
         if topic.title and topic.section_id is not None
         and covers_topic(topic.text, terms)
+        and on_topic(f"{topic.title}\n{topic.text}", question)  # #2966 B07
     ]
     if len(qualified) < MIN_REAL_OPTIONS:
         return []

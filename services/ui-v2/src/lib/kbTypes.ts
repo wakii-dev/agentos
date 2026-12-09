@@ -55,6 +55,16 @@ export function isClarifyEscape(option: KbClarifyOption): boolean {
   return option.section_id === CLARIFY_ESCAPE_SECTION_ID;
 }
 
+/**
+ * Chữ bong bóng của một tin trong transcript (#2966 B02). Tin người dùng TRẢ LỜI thẻ hỏi
+ * lại mang đúng mục đã chọn trong `clarify_options` (server lấy từ chính thẻ hỏi lại của
+ * hội thoại, `kb_answer._picked_option`) ⇒ hiện nhãn mục đó; `content` vẫn là câu hỏi gốc
+ * (dùng để hỏi lại khi bấm thẻ cũ). Mọi tin khác: `content`.
+ */
+export function messageText(m: Pick<KbMessage, "role" | "content" | "clarify_options">): string {
+  return (m.role === "user" && m.clarify_options?.[0]?.label) || m.content;
+}
+
 /** done.data.citations[] — kb_answer_frames.citation_from_hit/_faq (một shape duy nhất). */
 export interface KbCitation {
   /** null khi nguồn là FAQ (trích theo mục văn bản, không theo chunk retrieve). */

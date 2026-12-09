@@ -245,4 +245,25 @@ describe("EmbedKbChatPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("bấm mục ở thẻ hỏi lại ⇒ bong bóng hiện nhãn mục, request vẫn là câu gốc + section_id (#2966)", async () => {
+    const options = [
+      { section_id: 100, label: "cho nhân viên", document_title: "Quy chế nghỉ phép" },
+      { section_id: 200, label: "cho cấp quản lý", document_title: "Quy chế nghỉ phép" },
+    ];
+    vi.mocked(kbApi.chat).mockImplementation(async (body, onEvent) => {
+      onEvent({ event: "done", data: body.section_id
+        ? done({ reply: "Cấp quản lý được nghỉ phép 14 ngày." })
+        : done({ reply: "Anh chị hỏi cho trường hợp nào ạ?", verdict: "needs_clarify",
+            tier: "T1_clarify", clarify_options: options, message_id: null }) });
+    });
+    renderPage();
+    ask();
+    fireEvent.click(await screen.findByRole("button", { name: /cho cấp quản lý/ }));
+
+    expect(await screen.findByText("Cấp quản lý được nghỉ phép 14 ngày.")).toBeTruthy();
+    const bubbles = Array.from(document.querySelectorAll('p[data-i18n="user-content"]'));
+    expect(bubbles.map((p) => p.textContent)).toEqual(["cho cấp quản lý"]);
+    expect(vi.mocked(kbApi.chat).mock.calls[1][0]).toMatchObject({ message: QUESTION, section_id: 200 });
+  });
 });

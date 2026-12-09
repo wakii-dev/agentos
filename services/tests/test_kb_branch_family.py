@@ -351,6 +351,26 @@ def test_picking_a_case_answers_from_that_case_whatever_the_marks(pg_conn, monke
     assert {c["document_id"] for c in data["citations"]} == {a2}
 
 
+def test_the_pick_is_what_the_transcript_shows_for_the_user(pg_conn, monkeypatch):
+    """#2966 B02: after a pick the user bubble read as the PREVIOUS question. The user
+    row keeps the question (the cascade and the rewrite read ``content``) and carries
+    the picked option, taken from the conversation's own ask-back."""
+    docs = _referral_kb(pg_conn)
+    ForbiddenLLM().install(monkeypatch)
+    cid, question = _conversation(pg_conn), "Thưởng giới thiệu ứng viên là bao nhiêu?"
+    asked = _done(_turn(pg_conn, question, conversation_id=cid))
+    option = next(o for o in asked["clarify_options"] if o["label"] == "Kỹ thuật viên")
+    chunk = _chunk_with(pg_conn, docs["A2"]["document_id"], "1.740.000")
+    ScriptedLLM([f"Kỹ thuật viên được hưởng thưởng 1.740.000 đồng [c:{chunk}]."]
+                ).install(monkeypatch)
+    _done(_pick_turn(pg_conn, question, conversation_id=cid, section_id=option["section_id"]))
+    users = [r for r in kb_answer.store.list_messages(pg_conn, TENANT, cid)
+             if r["role"] == "user"]
+    assert [u["content"] for u in users] == [question, question]
+    assert not users[0]["clarify_options"]
+    assert users[1]["clarify_options"] == [option]
+
+
 def test_picking_a_member_retrieval_missed_fetches_its_document(pg_conn, monkeypatch):
     """The option came from a pulled sibling (R-9); turn 2's retrieval misses it too."""
     docs = _referral_kb(pg_conn)
