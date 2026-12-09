@@ -490,8 +490,9 @@ def test_the_requester_question_does_not_supply_fields_or_route_keywords():
     for text in (_required_rows()[0]["ask"], ask):
         for project in ("FADS", "TADS", "VADS", "LADS", "ADS247"):
             assert _derived(f"{project}-1", text)["kw_hit_rules"] == []
+        # TADS-68538: only a text row's pattern is a regex (an image row's pattern is a minimum image count)
         assert not any(_regex_match(_fold_text(text), r["pattern"])
-                       for r in _table("ams_required_fields")["rows"] if r["pattern"])
+                       for r in _table("ams_required_fields")["rows"] if r["pattern"] and r["source"] == "text")
         assert not _regex_match(_fold_text(text), _required_rows()[0]["pattern"])
 
 

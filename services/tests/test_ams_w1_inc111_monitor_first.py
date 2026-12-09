@@ -175,7 +175,9 @@ def test_exam_handoff_waits_for_the_order_code_and_asks_once_the_ticket_code_is_
     assert _guard(exam["guard"], first) is False
     assert _guard(steps["s05_jira_add_comment"]["guard"], first) is True
     folded = _fold_text(question)
-    patterns = [row["pattern"] for row in _table("ams_required_fields")["rows"] if row["pattern"]]
+    # TADS-68538: only a text row's pattern is a regex (an image row's pattern is a minimum image count)
+    patterns = [row["pattern"] for row in _table("ams_required_fields")["rows"]
+                if row["pattern"] and row["source"] == "text"]
     assert not [match.group() for pattern in patterns for text in (question, folded)
                 if (match := re.search(pattern, text)) and match.group()]
     # A keyword row matches only when every condition matches. The generic «đơn»

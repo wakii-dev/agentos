@@ -61,9 +61,9 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.112.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.113.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
-                                         "ams_use_case_fields")] == ["1.43.0", "1.27.0", "1.53.0"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
+                                         "ams_use_case_fields")] == ["1.43.0", "1.28.0", "1.53.0"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
         assert table_problems(_tbl(name)) == [], name
     steps = _steps()
@@ -71,7 +71,7 @@ def test_versions_pins_and_tables_are_valid():
                                                 "version": "1.1.0"}
     for sid in ("s03l_comment_history", "s03r_required"):
         assert steps[sid]["skill_ref"] == {"skill_id": "ams_ticket_required_check",
-                                           "version": "1.3.0"}, sid
+                                           "version": "1.4.0"}, sid  # TADS-68538: 1.4.0 counts images
     provided = steps["s03r_required"]["inputs"]["rows"][0]["provided"]
     assert provided["export_rule"] == "${s02_detect.extraction.data.export_rule?}"
     # the overlay's stale evaluator lost the two per-use-case rules (R-3)
