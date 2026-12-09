@@ -39,6 +39,7 @@ from pathlib import Path
 import pytest
 
 from services.api.auth import VALID_ROLES
+from services.tests._config_homes import is_config_home
 
 # ── Repo layout ──────────────────────────────────────────────────────────────
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,7 +55,7 @@ _ADDING_DOC = "docs/architecture/adding-config.html"
 # Check A — single config home (no raw os.environ / os.getenv)
 # ─────────────────────────────────────────────────────────────────────────────
 # Files/dirs exempt from the single-config-home guard, each with a justification.
-#   - services/api/config*.py        — the config home itself (owns the reads).
+# Config homes are registered in scripts/config-homes.txt.
 #   - services/tests/**              — tests legitimately set/read env.
 #   - services/sdk/**                — the domain-pack SDK CLI must stay
 #                                      dependency-free of the API config module.
@@ -72,27 +73,6 @@ _ADDING_DOC = "docs/architecture/adding-config.html"
 #                                      through app Settings would add a dev-tool secret to
 #                                      the production config surface instead of removing one.
 _ENV_ALLOWLIST_SUBSTRINGS = (
-    "/services/api/config.py",
-    "/services/api/config_infra.py",
-    # TD-0114 split _Fallback (the pydantic-missing settings shim) out of config.py
-    # VERBATIM into config_fallback.py so config.py fits the LOC gate; its os.environ
-    # reads ARE the config home (the last-resort settings source when pydantic is absent).
-    "/services/api/config_fallback.py",
-    # MR!394 Package 4P carved these two out of config_infra VERBATIM so the
-    # TLS/browser config owner fits the 500-LOC gate; both are config home.
-    "/services/api/config_llm.py",
-    "/services/api/config_integrations.py",
-    "/services/api/config_flags.py",
-    # Carved out of config.py the same way: it owns the env reads for the live
-    # integration flags, the analyzer mode, and the Postgres session timeouts. It is
-    # already registered in ``scripts/lint-guardrails.sh`` (``is_config_file``); the
-    # omission HERE made this guard block the config home itself — same class of slip
-    # as the TD-0114 ``config_fallback.py`` omission above.
-    "/services/api/config_flags_extra.py",
-    "/services/api/config_tunables.py",
-    # Carved out of config_tunables VERBATIM (merge of origin/ci, size budget): map
-    # fan-out bounds + artifact retention seeds — config home, in ``is_config_file`` too.
-    "/services/api/config_run_limits.py",
     "/services/tests/",
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
@@ -101,19 +81,6 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     # same ONE rule (R-11) — KB_CHECK_PASSWORD read once in main() and injected into the
     # pure ``kb_eval_auth.resolve_password(..., env)``; otherwise the password goes on argv.
     "/services/runtime/ai/eval/kb_golden_run.py",
-    # ETL v2→v3 (T-33): this file IS the ETL's config home and owns every read of
-    # the SOURCE side — the v2 database DSN and the v2 object-store credentials.
-    # Those belong to a one-off migration job, not to the serving platform, so
-    # routing them through app Settings would permanently add v2 migration secrets
-    # to the production config surface (the same argument as kb_release_check
-    # above). It is already registered as a config file in
-    # ``scripts/lint-guardrails.sh`` (``is_config_file`` matches ``*config.py``);
-    # the omission HERE is the same class of slip as config_flags_extra.py.
-    "/services/runtime/etl_v2/config.py",
-    # Device layer (v3-device-execution) config home: owns the Edge signing key / kid /
-    # gateway URL reads, fail-loud with no default (rules §6.3). Already a config file
-    # for ``scripts/lint-guardrails.sh`` (``*config.py``) — same class of slip as above.
-    "/services/runtime/devices/config.py",
     # Intent golden eval CLIs (T-15), same class as kb_release_check: each reads an
     # endpoint / model / api-key / test DSN once in ``main()`` so a run can target an
     # arbitrary endpoint from the shell, and nothing here is served by the API.
@@ -128,9 +95,6 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     # serving platform's config surface.
     "/services/runtime/ai/eval/kb_faq_golden_build.py",
     "/services/runtime/ai/eval/kb_faq_golden_run.py",
-    # Cowork App Center config home (#2747), in ``is_config_file`` (``*config.py``) too; the
-    # omission here blocked conformance-gate on the 2026-12-08 prod release (#2856, #2857).
-    "/services/api/cowork_appcenter_config.py",
 )
 
 # Real attribute access on the os env API (``os.environ`` / ``os.getenv`` /
@@ -190,7 +154,7 @@ def test_no_raw_os_environ_outside_config_home():
     offenders: list[str] = []
     for py in _iter_py(_SERVICES):
         p = py.as_posix()
-        if any(sub in p for sub in _ENV_ALLOWLIST_SUBSTRINGS):
+        if is_config_home(py) or any(sub in p for sub in _ENV_ALLOWLIST_SUBSTRINGS):
             continue
         source = py.read_text(encoding="utf-8", errors="replace")
         if "os.environ" not in source and "os.getenv" not in source:
