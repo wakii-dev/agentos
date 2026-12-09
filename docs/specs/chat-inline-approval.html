@@ -84,6 +84,7 @@
     <tr><td>2026-11-06</td><td>Bản nháp 1. B: một người AMS chat xử lý ticket, chốt xong duyệt luôn trong khung chat, không sang <code>/approvals</code>.</td></tr>
     <tr><td>2026-11-06</td><td><b>B duyệt bản nháp 1.</b></td></tr>
     <tr><td>2026-11-06</td><td>Review G8 Pass 1: 10 phát hiện đã vá, sửa AD-2, AD-5, thêm AD-8, AD-9 (xem Reviewer Log).</td></tr>
+    <tr><td>2026-12-09</td><td>#2961: chữ của tin <code>run_follow</code> đi theo pha live khi đọc lại (<code>_kb_chat_viewer._restated</code>, <code>chat_run_followup.restate_follow</code>); chỉ đổi dòng đầu và bỏ câu hứa «Có kết quả em sẽ báo» khi run đã xong; giữ dòng «Phần chưa làm được», dòng chuyển tiếp, dòng yêu cầu; không đổi <code>next_step.phase</code>. Chữ chỉ lấy từ <code>status_text</code> của thẻ live, không lấy <code>runs.error</code>.</td></tr>
   </table></section>
 
   <h2>Context</h2>
@@ -153,6 +154,7 @@
     <tr><td>T-3</td><td>Thẻ approval có <code>can_decide</code> (R-2) + test.</td><td>M</td><td>T-2</td><td>🔄 code + test offline xanh; còn PG</td></tr>
     <tr><td>T-4</td><td>FE: nút, hộp quyết định, cập nhật kết quả, i18n, guide (R-2, R-3, R-4) + vitest.</td><td>M</td><td>T-3</td><td>🔄 code + vitest xanh (2 đỏ trùng origin/ci, #1792); chưa chạy trình duyệt thật</td></tr>
     <tr><td>T-5</td><td>Review G8, scan, MR, deploy CI; chạy thật bằng tài khoản AMS trên FADS-51633 qua trình duyệt.</td><td>M + B</td><td>T-4</td><td>🔄 chạy thật 06/11 trên FADS-51723 (DatNM11, kbc_a48e4ce526ba): thẻ, hộp, duyệt, kết quả trong chat, tải lại đều đúng; Jira có ảnh, comment, gán khiemht, 1. Confirm. Sửa: tin kết quả lộ ref tệp và <code>_spawn_key</code>. Còn: Ngân chạy với tài khoản của mình, ca từ chối trong chat, lượt con lỗi.</td></tr>
+    <tr><td>T-6</td><td>#2961: tin <code>run_follow</code> không giữ «Đang chạy…» sau khi run đổi pha (R-2).</td><td>M</td><td>T-3</td><td>✅ code + 7 test offline mới (đỏ khi gỡ); còn E2E CI</td></tr>
   </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
 
   <h2>Verification</h2>

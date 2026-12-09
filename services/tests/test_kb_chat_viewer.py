@@ -12,7 +12,7 @@ from services.api import _approval_cross_tenant, _kb_chat_viewer, config_flags, 
 from services.api import routes_runs
 from services.api import routes_runs_views
 from services.api.auth import Principal
-from services.runtime.ai import chat_card_schema, chat_cards, kb_run_message
+from services.runtime.ai import chat_card_schema, chat_cards, chat_run_followup, kb_run_message
 from services.runtime.ai.chat_run_followup import compose
 from services.runtime.workers import membership
 from services.tests.test_chat_run_chain import _approval, _run, _Store
@@ -288,3 +288,95 @@ def test_a_card_read_stays_out_of_the_enforcement_telemetry(store, monkeypatch):
                         lambda p, key, **kw: calls.append(kw) or real(p, key, **kw))
     _one(store, _who())
     assert calls == [{"_telemetry": False}]
+
+
+# ── #2961: the text of a run_follow follows the run (not only its card) ──────
+
+def _written(phase: str, *, definition=None, inputs=None, name="Phản hồi kết quả", **extra):
+    """The row ``kb_run_message.write`` stores: REAL ``compose`` output for a run still at ``phase``."""
+    run = _run(RUN, phase, **extra)
+    run["inputs_json"] = inputs or {}
+    msg = compose(run=run, steps=[], definition=definition or {}, name=name,
+                  guard=lambda text: None)
+    assert msg.kind == "run_follow"
+    return {"role": "assistant", "verdict": "answered", "content": msg.text,
+            "next_step": {"run_id": RUN, "kind": msg.kind, "phase": msg.phase,
+                          "cards": list(msg.cards)}}
+
+
+def _overlay(monkeypatch, row: dict, **now) -> dict:
+    live = _Store(_run(RUN, **now))
+    monkeypatch.setattr(routes_approvals, "_get_store", lambda: live)
+    (out,) = _kb_chat_viewer.with_viewer_state([row], _who())
+    return out
+
+
+@pytest.mark.parametrize("live", ["succeeded", "failed", "cancelled", "partially_failed"])
+def test_a_finished_run_is_not_still_running_in_the_text(monkeypatch, live):
+    """RED when ``content`` is left as stored: «…: Đang chạy…» over a card that says it is done."""
+    row = _written("running", inputs={"ticket": "FADS-1"})
+    assert row["content"].splitlines()[0] == "«Phản hồi kết quả»: Đang chạy…"
+    out = _overlay(monkeypatch, row, status=live)
+    card = out["next_step"]["cards"][0]
+    before, after = row["content"].splitlines(), out["content"].splitlines()
+    assert after[0] == f"«Phản hồi kết quả»: {card['status_text']}"
+    assert "Đang chạy" not in out["content"]
+    assert chat_run_followup.FOLLOW_PROMISE not in after
+    assert after[1:] == [line for line in before[1:] if line != chat_run_followup.FOLLOW_PROMISE]
+    assert out["next_step"]["phase"] == "running" and out["next_step"]["kind"] == "run_follow"
+
+
+def test_a_refused_run_reads_refused_in_the_text(monkeypatch):
+    out = _overlay(monkeypatch, _written("awaiting_approval"), status="succeeded",
+                   outcome="rejected")
+    assert out["content"].splitlines()[0] == f"«Phản hồi kết quả»: {chat_cards.REJECTED_TEXT}"
+
+
+def test_a_business_stop_keeps_its_skip_notice_line(monkeypatch):
+    """The notice is business wording kept only here for a mid-chain run: never dropped."""
+    row = _written("running")
+    row["content"] = row["content"].replace(
+        "\n", "\nPhần chưa làm được: AMS khai PL rồi chuyển.\n", 1)
+    out = _overlay(monkeypatch, row, status="degraded")
+    assert "Phần chưa làm được: AMS khai PL rồi chuyển." in out["content"].splitlines()
+    assert out["content"].splitlines()[0].endswith(out["next_step"]["cards"][0]["status_text"])
+
+
+def test_a_hand_off_message_keeps_its_chain_lines_and_cards(monkeypatch):
+    row = _written("running")
+    row["content"] += "\nViệc này được chuyển tiếp từ «INC-18.1».\n• Mã ticket: FADS-1"
+    table = {"card": "run_result", "title": "t"}
+    row["next_step"]["cards"].append(table)
+    out = _overlay(monkeypatch, row, status="succeeded")
+    lines = out["content"].splitlines()
+    assert "Việc này được chuyển tiếp từ «INC-18.1»." in lines and "• Mã ticket: FADS-1" in lines
+    assert out["next_step"]["cards"][1] == table
+
+
+def test_a_waiting_run_text_follows_the_waiting_card(monkeypatch):
+    out = _overlay(monkeypatch, _written("running"), status="awaiting_login")
+    assert out["content"].splitlines()[0] == (
+        f"«Phản hồi kết quả»: {out['next_step']['cards'][0]['status_text']}")
+    assert chat_run_followup.FOLLOW_PROMISE in out["content"].splitlines()  # still to come
+
+
+def test_an_unchanged_phase_or_unknown_first_line_or_unreadable_run_stay_as_stored(monkeypatch):
+    row = _written("running")
+    assert _overlay(monkeypatch, row, status="running")["content"] == row["content"]
+    odd = {**row, "content": "Em chưa rõ.\n" + row["content"]}
+    assert _overlay(monkeypatch, odd, status="succeeded")["content"] == odd["content"]
+    held = {**row, "verdict": "abstained"}
+    assert _overlay(monkeypatch, held, status="succeeded")["content"] == held["content"]
+
+    def boom():
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(routes_approvals, "_get_store", boom)
+    (out,) = _kb_chat_viewer.with_viewer_state([row], _who())
+    assert out["content"] == row["content"]
+
+
+def test_a_result_row_keeps_its_text(monkeypatch):
+    row = _written("running")
+    row["next_step"]["kind"] = "run_result"
+    assert _overlay(monkeypatch, row, status="succeeded")["content"] == row["content"]
