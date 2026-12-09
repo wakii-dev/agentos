@@ -412,8 +412,11 @@ def test_a_high_p_lets_the_turn_through_the_gate(pg_conn, monkeypatch, decision_
     from services.runtime.ai.llm_service import LLMService
 
     def composer(self, **kwargs):
-        chunk = kwargs.get("user_prompt", "")
-        marker = chunk.split('<kb_chunk id="')[1].split('"')[0]
+        # Cite the passage that STATES the figure, wherever it sits in the prompt: the
+        # pool order comes from the mock (MD5, non-semantic) vector leg, which any
+        # change of the embedded text reshuffles (#2967 added the document title).
+        blocks = kwargs.get("user_prompt", "").split('<kb_chunk id="')[1:]
+        marker = next(b for b in blocks if "12 ngày phép" in b).split('"')[0]
         yield {"type": "text",
                "text": f"Nhân viên được nghỉ 12 ngày phép mỗi năm. [c:{marker}]"}
 

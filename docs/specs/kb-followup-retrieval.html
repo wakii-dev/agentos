@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-09</td><td>Vòng 2 (G4.3): 6 test KB đỏ trên EKS → tiêu đề rút khỏi chỉ mục lexical (chỉ vào vector), bỏ tiêu đề trùng breadcrumb, carry không chạy khi provider lỗi. Chi tiết §Verification.</td></tr>
       <tr><td>2026-12-09</td><td>B duyệt kế hoạch qua chat (#2967). Spec điền cùng code (B10, B08, B09, B12, B13 làm; B11 chỉ đo).</td></tr>
     </table>
   </section>
@@ -104,7 +105,7 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Yêu cầu</th></tr>
-      <tr><td>R-1 (B10)</td><td>Văn bản được index (tsv + vector) của mỗi chunk mang tiêu đề văn bản và breadcrumb; <code>&lt;br&gt;</code> trong ô bảng thành khoảng trắng trước khi embed. Có lệnh re-index sau deploy.</td></tr>
+      <tr><td>R-1 (B10)</td><td>Vector của mỗi chunk mang tiêu đề văn bản và breadcrumb (không lặp khi breadcrumb đã bắt đầu bằng tiêu đề); chỉ mục lexical giữ nguyên (xem Autonomous Decisions); <code>&lt;br&gt;</code> trong ô bảng thành khoảng trắng trước khi embed. Có lệnh re-index sau deploy.</td></tr>
       <tr><td>R-2 (B08)</td><td>Câu nối tiếp "elliptic" (có khung hồi chỉ, hoặc ≤1 âm tiết nội dung) luôn được giải theo thread một cách tất định khi model không cho bản viết lại được chấp nhận; câu chỉ gồm từ "meta" (lại xem, ủa…) hỏi lại câu trước.</td></tr>
       <tr><td>R-3 (B08)</td><td>Lời từ chối / hỏi lại không trích mảnh của câu elliptic làm chủ đề.</td></tr>
       <tr><td>R-4 (B09)</td><td>Kiểm tất định sau rewrite: giữ mọi từ chủ đề của câu mới (câu không elliptic) và không mang từ hỏi của câu trước khi câu mới có trọng tâm hỏi riêng hoặc đã nêu lại chủ đề trước. Trượt ⇒ quay về carry (câu elliptic) hoặc câu gốc.</td></tr>
@@ -130,16 +131,18 @@
       <li>Template migration: <code>migrations/kb_chunk_status.py</code> (probe lock-free + DDL idempotent). Template test rewrite: <code>test_kb_rewrite_gate.py</code> (seam <code>kb_rewrite._complete</code>).</li>
       <li>Canonical: một composer text index (<code>chunk_embedding_text</code>) cho ingest và reembed; một bộ từ điển (<code>kb_shorthand</code>); copy chỉ ở persona; rewrite vẫn qua <code>kb_formulations.adopt</code> (settle chỉ đổi <code>Rewrite</code>, không ghi turn).</li>
       <li>Boundary: <code>kb_chunk.doc_title</code> (writer <code>write_chunks</code> ⇄ tsv generated + reembed SELECT); <code>Rewrite</code> (rewrite_question ⇄ settle ⇄ rewrite_phase: câu carry là text đã redact, được unredact + kiểm sentinel như bản model); <code>turn_state.rewrite.detail</code> thêm marker <code>carry</code> / <code>rewrite_carried_predicate</code> / <code>rewrite_dropped_topic</code>.</li>
-      <li>tsv mới: <code>to_tsvector('simple', kb_unaccent(doc_title || ' ' || section_path || ' ' || text))</code> qua <code>ALTER COLUMN tsv SET EXPRESSION</code> (PostgreSQL ≥ 17; env đo 17.6). Chỉ chạy khi biểu thức chưa có <code>doc_title</code>.</li>
+      <li><code>tsv</code> KHÔNG đổi (<code>section_path || text</code>). Migration chỉ thêm + backfill <code>kb_chunk.doc_title</code> để reembed dựng đúng text như ingest.</li>
     </ul>
     <h3>Freshness</h3>
-    <p>Không thêm thư viện. <code>ALTER TABLE … ALTER COLUMN … SET EXPRESSION</code> là cú pháp PostgreSQL 17 (đã kiểm <code>server_version</code> dev EKS = 17.6; image PG test dùng chung pgvector của env — <span class="muted">chưa kiểm trực tiếp trên pod test</span>).</p>
+    <p>Không thêm thư viện, không DDL đặc thù phiên bản (chỉ <code>ADD COLUMN IF NOT EXISTS</code> + <code>UPDATE</code>).</p>
     <h3>Autonomous Decisions</h3>
     <ul>
-      <li>Tiêu đề chép vào <code>kb_chunk.doc_title</code> (cột generated không đọc được bảng khác). Không có đường sửa tiêu đề sau ingest (grep), nên không cần trigger.</li>
+      <li><b>Tiêu đề không vào chỉ mục lexical (đo, G4.3).</b> Thử 2 cách: (a) tiêu đề trong <code>tsv</code>; (b) tiêu đề trong <code>tsv</code> ở trọng số C = 0 khi xếp hạng (chỉ để khớp). Cả hai làm chunk tiêu đề ngắn của văn bản ("Quyết định số … của Khối Zeta.") qua ngưỡng min-should-match nhờ chữ của tiêu đề và đứng đầu pool: <code>test_kb_golden_synth</code> scope_accuracy 1.0 → 0.79. Bỏ; vector mang tiêu đề là đủ cho doc 1 chunk.</li>
+      <li>Tiêu đề chép vào <code>kb_chunk.doc_title</code> (để reembed dựng cùng text với ingest). Không có đường sửa tiêu đề sau ingest (grep), nên không cần trigger.</li>
       <li>Stored/cited text giữ <code>&lt;br&gt;</code> (hiển thị cần xuống dòng); chỉ text embed được chuẩn hoá. Lexical đã bỏ tag sẵn (<code>to_tsvector</code> parse <code>&lt;br&gt;</code> là tag — đã thử trên DB).</li>
       <li>Đếm "âm tiết nội dung" theo chữ gõ (có dấu thì so có dấu): fold làm "dược sĩ" trùng stop-word "được". <code>META_WORDS</code> (lại, xem, tìm, ủa, coi, check, nữa) là danh sách từ hội thoại, cố ý không có "thử", "đi", "kiểm" (từ nghiệp vụ).</li>
       <li>Quy tắc "giữ từ chủ đề" của B09 chỉ áp cho câu không elliptic: bản không giới hạn gắn cờ 3 bản viết lại tốt trên dữ liệu thật ("mức", "khác") — đúng bài học R-7 trong <code>kb_anaphora</code>.</li>
+      <li>settle không chạy khi provider rewrite lỗi (<code>error</code>): giữ hợp đồng "provider down ⇒ câu gốc" của <code>kb_rewrite</code> (test <code>test_rewrite_provider_failure_degrades_to_the_raw_question</code>).</li>
       <li>settle không chạy ở mock mode (cascade test PG dùng mock giữ nguyên hành vi); các outcome hỏi lại (<code>invalid</code>/<code>unsure</code>) không bao giờ bị ghi đè.</li>
       <li>Rủi ro còn lại: câu mới chỉ 1 âm tiết nội dung (vd "BHXH?") sau một chủ đề khác sẽ bị ghép tiêu đề chủ đề cũ; giảm thiểu vì retrieval vẫn tìm thêm bằng chính câu gõ (<code>kb_formulations</code>).</li>
     </ul>
@@ -172,6 +175,15 @@
       <li>B09: trong 29 bản viết lại đã chấp nhận, <code>check</code> gắn cờ 1 ("lương thử việc" → "… bao lâu"), 0 dương tính giả.</li>
       <li>Unit (máy dev, không DB): <code>test_kb_followup_carry.py</code> 21 + <code>test_kb_index_text.py</code> 6 = 27 xanh; các test rewrite/persona thuần hiện có xanh; ruff sạch. Lỗi có sẵn trên <code>ci</code>: <code>test_migration_registry_split::test_every_base_statement_is_idempotency_guarded</code> (mail_sends RLS — đỏ cả khi stash thay đổi).</li>
     </ul>
+    <h3>Vòng 2 — 6 test đỏ trên EKS (G4.3)</h3>
+    <table>
+      <tr><th>Nhóm</th><th>Test</th><th>Gốc</th><th>Sửa</th></tr>
+      <tr><td>A</td><td>golden_synth ×2, entity_retrieval</td><td>tiêu đề trong <code>tsv</code>: chunk tiêu đề ngắn qua ngưỡng khớp và dẫn đầu (golden); entity: tiêu đề fixture chứa alias nên FTS gốc đã khớp</td><td>bỏ tiêu đề khỏi <code>tsv</code> (fixture entity không đổi)</td></tr>
+      <tr><td>B</td><td>branch_family</td><td>tiêu đề lặp: Markdown H1 đã ở đầu breadcrumb, thêm lần nữa đổi vector</td><td><code>chunk_embedding_text</code> không lặp tiêu đề (+ test)</td></tr>
+      <tr><td>C</td><td>conversation provider_failure</td><td>settle carry cả khi provider lỗi</td><td>bỏ <code>error</code> khỏi danh sách carry</td></tr>
+      <tr><td>D</td><td>evidence_gate high_p</td><td>composer giả trích chunk ĐẦU prompt; thứ tự pool đến từ embedder giả MD5 (không ngữ nghĩa), đổi text embed là xáo trộn</td><td>composer giả trích chunk chứa "12 ngày phép"; assertion giữ nguyên</td></tr>
+    </table>
+    <p>Sau sửa: 11 file liên quan 187/187 xanh trên pod EKS.</p>
     <h3>Chờ chạy trên EKS</h3>
 <pre>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh \
   services/tests/test_kb_followup_carry.py services/tests/test_kb_index_text.py \
@@ -183,7 +195,7 @@ DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh serv
   -k "kb_rewrite or kb_followup or kb_answer or kb_clarify or kb_shorthand or kb_hybrid or kb_lexical" -n 4</pre>
     <h3>Sau deploy</h3>
     <ol>
-      <li>Migration <code>kb_chunk_title</code> tự chạy lúc boot: thêm <code>kb_chunk.doc_title</code>, backfill từ <code>kb_document.title</code>, sinh lại <code>tsv</code> (lexical có tiêu đề ngay). Seed <code>kb_shorthand</code> tự thêm "bao nhiu", "khônh".</li>
+      <li>Migration <code>kb_chunk_title</code> tự chạy lúc boot: thêm <code>kb_chunk.doc_title</code>, backfill từ <code>kb_document.title</code>. Seed <code>kb_shorthand</code> tự thêm "bao nhiu", "khônh".</li>
       <li>Re-embed vector chunk (lệnh canonical, cả bảng ~2,7k chunk):
 <pre>kubectl --context eks-agentos-dev -n agentos exec deploy/agentos-worker -- \
   python -m services.runtime.knowledge.reembed --table kb_chunk
@@ -197,6 +209,7 @@ kubectl --context eks-agentos-dev -n agentos exec deploy/agentos-worker -- \
   <section class="card">
     <ul>
       <li>OQ-1: <code>META_WORDS</code> nên chuyển vào <code>kb_clarify_terms.TOPIC_STOP_WORDS</code> (một nguồn từ dừng) khi chủ sở hữu <code>kb_clarify*</code> đồng ý — lần này không sửa file đó.</li>
+      <li>OQ-4: tiêu đề cho lexical mà không làm chunk tiêu đề ngắn lọt pool (vd. chỉ cộng tiêu đề vào khớp khi thân chunk đã khớp ≥1 từ chủ đề) — cần đo golden riêng.</li>
       <li>OQ-2: chunk bảng lớn (4,3k ký tự, doc công tác) có thể vượt cửa sổ embedding; cần đo truncation của model embed — ngoài phạm vi.</li>
       <li>OQ-3: B11 (verify_failed 7,7%) — chỉ đo; sửa ở issue riêng.</li>
     </ul>

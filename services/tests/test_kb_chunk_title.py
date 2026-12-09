@@ -1,7 +1,7 @@
-"""#2967 B10 — ``kb_chunk.tsv`` indexes the document title (PG; red without the migration).
+"""#2967 B10 — ``kb_chunk.doc_title`` (PG): written at ingest, read by the re-embed CLI.
 
-A one-chunk table document names its subject ("quản lý") only in its title, so the
-lexical leg must see the title, not only ``section_path || text``.
+Red without the migration (no column) and red when ingest stops writing the title.
+The title stays OUT of ``tsv`` on purpose (see ``migrations/kb_chunk_title``).
 """
 from __future__ import annotations
 
@@ -9,19 +9,17 @@ from services.runtime.migrations import kb_chunk_title
 from services.tests.test_kb_faq_evidence import FAQ_Q, _fixture
 
 
-def test_migration_is_idempotent_and_widens_tsv(pg_conn):
+def test_migration_is_idempotent(pg_conn):
     kb_chunk_title.apply_postgres(pg_conn)
     kb_chunk_title.apply_postgres(pg_conn)  # second run: no-op, no error
     assert kb_chunk_title.schema_complete(pg_conn)
 
 
-def test_title_word_is_in_the_chunk_tsv(pg_conn):
-    kb_chunk_title.apply_postgres(pg_conn)
+def test_ingest_writes_the_document_title_on_every_chunk(pg_conn):
     fx = _fixture(pg_conn, embed_as=FAQ_Q)
     with pg_conn.cursor() as cur:
-        cur.execute("UPDATE kb_chunk SET doc_title = %s WHERE id = %s",
-                    ("Chính sách khám sức khoẻ cho cấp quản lý", fx["chunk_id"]))
-        cur.execute("SELECT tsv @@ to_tsquery('simple', 'quan & ly') AS hit "
-                    "FROM kb_chunk WHERE id = %s", (fx["chunk_id"],))
-        assert cur.fetchone()["hit"] is True
-    pg_conn.rollback()
+        cur.execute("SELECT c.doc_title, d.title FROM kb_chunk c "
+                    "JOIN kb_document d ON d.id = c.document_id WHERE c.id = %s",
+                    (fx["chunk_id"],))
+        row = cur.fetchone()
+    assert row["title"] and row["doc_title"] == row["title"]

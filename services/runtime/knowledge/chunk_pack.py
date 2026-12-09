@@ -206,7 +206,10 @@ def chunk_embedding_text(section_path: str, text: str, title: str = "") -> str:
     ("Chính sách khám sức khoẻ cho cấp quản lý 2026") names its subject ("quản lý")
     only in the title, so a chunk indexed without it cannot be found by that subject.
     """
-    head = PATH_SEPARATOR.join(p for p in ((title or "").strip(), (section_path or "").strip()) if p)
+    path, title = (section_path or "").strip(), (title or "").strip()
+    if title and path.startswith(title):
+        title = ""  # a Markdown H1 already put the title at the head of the breadcrumb
+    head = PATH_SEPARATOR.join(p for p in (title, path) if p)
     body = index_body(text)
     return f"{head}\n{body}" if head else body
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from services.runtime.knowledge import chunk_pack as cp
 from services.runtime.knowledge import reembed
-from services.runtime.migrations import kb_chunk_title
 
 TITLE = "Chính sách khám sức khoẻ cho cấp quản lý 2026"
 TABLE = "|Stt|Nội dung|\n|---|---|\n|1|Khám tập trung<br>tại bệnh viện|"
@@ -46,6 +45,8 @@ def test_reembed_composes_the_same_text_as_ingest():
     assert reembed._embed_source(pair, row) == cp.chunk_embedding_text("Điều 1", TABLE, TITLE)
 
 
-def test_lexical_index_expression_reads_the_title():
-    expr = kb_chunk_title.TSV_EXPRESSION
-    assert "doc_title" in expr and "section_path" in expr and "text" in expr
+def test_a_title_the_breadcrumb_already_leads_with_is_not_repeated():
+    """A Markdown H1 puts the title at the head of ``section_path`` already."""
+    text = cp.chunk_embedding_text("Quy định nghỉ phép › Điều 5", "Mười hai ngày.",
+                                   "Quy định nghỉ phép")
+    assert text == "Quy định nghỉ phép › Điều 5\nMười hai ngày."

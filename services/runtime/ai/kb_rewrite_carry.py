@@ -77,8 +77,10 @@ REASON_TOPIC_DROPPED = "rewrite_dropped_topic"
 REASON_PREDICATE_CARRIED = "rewrite_carried_predicate"
 
 #: Outcomes that leave an elliptic turn unresolved and may be settled by :func:`carry`.
+#: ``error`` is NOT here: a provider outage keeps its documented contract — the raw
+#: question, exactly the pre-R-29 behaviour (``kb_rewrite`` degradation ladder).
 _UNRESOLVED = frozenset({
-    rw.OUTCOME_UNCHANGED, rw.OUTCOME_GATED, rw.OUTCOME_ERROR, rw.OUTCOME_SWAP_REJECTED,
+    rw.OUTCOME_UNCHANGED, rw.OUTCOME_GATED, rw.OUTCOME_SWAP_REJECTED,
     rw.OUTCOME_STALE_REJECTED, rw.OUTCOME_LEAK_REJECTED,
 })
 
