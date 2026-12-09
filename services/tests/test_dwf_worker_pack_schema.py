@@ -22,6 +22,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Iterator
 
 import pytest
@@ -383,6 +384,22 @@ def test_credential_header_rule_matches_the_hub_rule():
     headers = defs["WorkerPackV2McpServer"]["properties"]["credential_headers"]
     assert defs["WorkerPackCredentialHeader"]["pattern"] == rules["pattern"]
     assert headers["maxItems"] == rules["max"]
+
+
+def test_token_strategy_enum_matches_the_db_vocabulary():
+    from services.runtime.tools.mcp_schema_ddl import TOKEN_STRATEGIES
+
+    strategies = _load(PACK_SCHEMA)["$defs"]["WorkerPackTokenStrategy"]["enum"]
+    assert set(strategies) == set(TOKEN_STRATEGIES)
+    assert len(strategies) == len(TOKEN_STRATEGIES)
+
+
+def test_mail_worker_token_strategy_passes_schema_lint(validator):
+    from scripts._pack_lint_checks import check_schema
+
+    pack = _load(PACK_DIR / "mail-worker.json")
+    findings = check_schema(pack, SimpleNamespace(validator=validator))
+    assert [finding for finding in findings if finding.where.endswith(".token_strategy")] == []
 
 
 def _walk(node: Any) -> Iterator[dict[str, Any]]:
