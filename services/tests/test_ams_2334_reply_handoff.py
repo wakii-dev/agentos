@@ -206,6 +206,7 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
                               if r["epic"] != ""} == {("INC-03.1", "TADS-18205"),
                                                       ("INC-03.2", "TADS-18205"),
                                                       ("INC-06.1", "TADS-47652"),  # #2807
+                                                      ("INC-11.1", "VADS-8214"),  # #2842
                                                       ("INC-13.1", "TADS-1079"),  # #2416
                                                       ("INC-19.1", "TADS-2778"),  # #2484
                                                       ("SR-13.1", "TADS-2424"),  # #2627
@@ -219,9 +220,10 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
                       "carrier_match", "payment_recorded", "payment_not_recorded",
                       "order_not_completed", "einvoice_not_read", "mismatch_found", "einvoice_temp_only",
                       "einvoice_issued", "einvoice_not_compared", "einvoice_issued_unchecked",
-                      "applied_ok", "promotion_not_found"}  # + INC-21.1 (#2395), SR-22.1 (#2132), INC-06.1 (#2499), SR-02.2 VAC (#2087)
-    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-23.1", "SR-23.3", "INC-06.1", "INC-11.1", "SR-02.1-VAC", "SR-02.2-VAC", "INC-26.01")
-               for r in table["rows"] if r[REQUESTER[0]])  # #2681: INC-26.01 need_info = SR-13.1 row  # + SR-13.1 need_info (#2172), SR-22.1 (#2132)
+                      "applied_ok", "promotion_not_found",
+                      "no_reward_rule"}  # + SR-03.1 (#2837); + INC-21.1 (#2395), SR-22.1 (#2132), INC-06.1 (#2499), SR-02.2 VAC (#2087)
+    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-23.1", "SR-23.3", "INC-06.1", "INC-11.1", "SR-02.1-VAC", "SR-02.2-VAC", "INC-26.01", "SR-03.1")
+               for r in table["rows"] if r[REQUESTER[0]])  # #2681: INC-26.01 need_info = SR-13.1 row; #2837: SR-03.1  # + SR-13.1 need_info (#2172), SR-22.1 (#2132)
     overlay = json.loads((PACKS / "authoring" / W2.name).read_text("utf-8"))
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):

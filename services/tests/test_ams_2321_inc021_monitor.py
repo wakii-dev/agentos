@@ -450,7 +450,8 @@ def test_w1_carries_the_fields_row_the_keywords_and_the_allowed_target_with_the_
     tables = {t["name"]: t for t in w1["tables"]}
     rows = [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == "INC-02.1"]
     assert rows == [{"project": "FADS", "use_case": "INC-02.1", "pl": "", "epic": "",
-                     "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
+                     "assignee": "", "monitor_only": True, "monitor_ams_required": False,
+                     "ack_comment": "", "required_in_use_case": False}]  # #2841 ack_comment, #2798 required_in_use_case
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 23, 0)
     assert {"use_case": "INC-02.1", "workflow_id": WF, "needs_confirmation": 0, "concludes": False} in \
         tables["ams_use_case_routes"]["rows"]

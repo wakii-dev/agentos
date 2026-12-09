@@ -541,7 +541,7 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     wf = next(w for w in pack["workflows"] if w["id"] == INC11)
     overlay = json.loads((w1.W2.parent / "authoring" / w1.W2.name).read_text("utf-8"))
     assert (wf["version"], overlay["workflows"][INC11]["version"], pack["pack_version"], overlay["pack"]["pack_version"]) == (
-        "2.7.0", "2.7.0", "0.7.52", "0.7.52")
+        "2.7.0", "2.7.0", "0.7.53", "0.7.53")  # 0.7.53: SR-23.2 promo log (#2912)
     assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and any(c.startswith("#2848") for c in pack["_comment"])  # MR sau chèn dòng mới lên đầu (#2807)
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]
