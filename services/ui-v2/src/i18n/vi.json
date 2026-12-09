@@ -943,6 +943,10 @@
     "defaultMessage": "Bỏ qua gửi thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.send.skipped`"
   },
+  "admin.audit.event.object-ref-written": {
+    "defaultMessage": "Ghi tham chiếu đối tượng",
+    "description": "Nhãn loại sự kiện nhật ký `object.ref.written`"
+  },
   "admin.audit.event.pack-catalog-reseed": {
     "defaultMessage": "Cập nhật khai báo công cụ của gói theo hợp đồng nền tảng",
     "description": "Nhãn loại sự kiện nhật ký `pack.catalog.reseed` (workforce_seed/pack_tools.py): dòng công cụ được seed từ hợp đồng được ghi lại theo hợp đồng hiện tại"
@@ -3680,11 +3684,11 @@
     "description": "Nhãn kb.faq.reasoning_effort"
   },
   "admin.kb-settings.faq-tier-tenants-hint": {
-    "defaultMessage": "Mã tenant, cách nhau dấu phẩy. Để trống = mọi tenant dùng H100. Văn bản gửi ra ngoài sau khi che PII (ADR-0084).",
+    "defaultMessage": "Nhập mã pháp nhân, cách nhau bằng dấu phẩy. Để trống để mọi pháp nhân dùng cấu hình sinh FAQ mặc định.",
     "description": "Gợi ý kb.faq.faq_tier_tenants"
   },
   "admin.kb-settings.faq-tier-tenants-label": {
-    "defaultMessage": "Tenant sinh FAQ bằng model riêng (Sonnet)",
+    "defaultMessage": "Pháp nhân dùng cấu hình riêng để sinh FAQ",
     "description": "Nhãn kb.faq.faq_tier_tenants (tenant = pháp nhân)"
   },
   "admin.kb-settings.group-answer": {
