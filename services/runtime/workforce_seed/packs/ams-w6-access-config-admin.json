@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
+    "#2924 (2026-12-09, spec ams-sr-05-1-go-live R-21): wf_ams_sr_05_1 1.10.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s07d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
     "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -4263,6 +4265,10 @@
                 {
                   "as": "evidence_filename",
                   "expr": "cell_text(evidence_filename_raw) if cell_text(evidence_ref_raw) != '' else ''"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 }
               ]
             },
@@ -4316,6 +4322,7 @@
                 "issue_key": "${issue_key}",
                 "project_key": "${project_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s07d_ticket_text.rows_derived.0.issue_type_to}",
                 "monitor": "${s01a_jira_get_issue.monitor_name?}",
                 "reply_result": "${s07d_ticket_text.rows_derived.0.reply_result}",
                 "reply_cause": "${s07d_ticket_text.rows_derived.0.reply_cause}",
@@ -4378,11 +4385,11 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.6"
+      "version": "1.10.0"
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
@@ -6210,6 +6217,10 @@
                 {
                   "as": "stop_reason",
                   "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Ticket chưa có Monitor để tra IAM bằng tài khoản của Monitor. Gắn Monitor rồi chạy lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': 'Phiếu «Cần confirm của» chưa có tên người confirm hợp lệ. Chạy lại và điền tên.'}, '')"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 }
               ]
             }
@@ -6265,6 +6276,7 @@
                 "evidence_files": "${s05d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${s00_entry.rows_derived.0.key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype}",
+                "issue_type_to": "${s05d_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s05d_ticket_text.rows_derived.0.labels}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s05d_ticket_text.rows_derived.0.pl}",
@@ -6476,6 +6488,10 @@
                 {
                   "as": "stop_reason",
                   "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Ticket chưa có Monitor để tra IAM bằng tài khoản của Monitor. Gắn Monitor rồi chạy lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': 'Phiếu «Cần confirm của» chưa có tên người confirm hợp lệ. Chạy lại và điền tên.'}, '')"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 }
               ]
             },
@@ -6511,6 +6527,7 @@
                 "evidence_files": "${s05dr_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${s00_entry.rows_derived.0.key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype}",
+                "issue_type_to": "${s05dr_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s05dr_ticket_text.rows_derived.0.labels}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s05dr_ticket_text.rows_derived.0.pl}",

@@ -83,7 +83,7 @@ def test_overlay_holds_the_draft_back_and_includes_both_fragments():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
     assert set(ov["include_workflows"]) == {WF, REMIND}
-    assert _wf(WF)["version"] == "2.0.1" and _wf(REMIND)["version"] == "1.0.0"  # 2.0.1 = #2920
+    assert _wf(WF)["version"] == "2.1.0" and _wf(REMIND)["version"] == "1.0.0"  # 2.1.0: #2924 issue_type_to; 2.0.1 = #2920
 
 
 def test_ticket_is_read_with_the_runner_pat_not_the_owner_secret():
