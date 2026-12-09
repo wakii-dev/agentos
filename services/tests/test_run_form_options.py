@@ -135,8 +135,8 @@ def test_one_failing_source_keeps_the_other_input_its_choices(client, store, too
     assert [c["value"] for c in options["kind"]["choices"]] == ["AL", "SL"]
     assert options["kind"]["error"] is None
     assert options["group"]["choices"] == []
-    assert "Jira không trả lời." in options["group"]["error"]
-    assert "«group»" in options["group"]["error"]  # the input's own title, in Vietnamese
+    assert options["group"]["error"] == (
+        "Em chưa lấy được danh sách «group». Hệ thống chưa trả được dữ liệu, anh chị thử lại sau giúp em.")
     assert options["group"]["reason"] == "http"  # the hub's own CALL_REASONS code
 
 
@@ -146,9 +146,11 @@ def test_a_tool_that_is_not_a_read_is_refused_before_any_call(client, store, too
     r = _get(client)
     assert r.status_code == 200, r.text
     options = r.json()["options"]
-    for name in ("kind", "group"):
+    for name, label in (("kind", "Loại nghỉ"), ("group", "group")):
         assert options[name]["choices"] == []
-        assert "không phải công cụ đọc" in options[name]["error"]
+        assert options[name]["error"] == (
+            f"Em chưa lấy được danh sách «{label}». "
+            "Anh chị nhờ quản trị viên kiểm tra nguồn danh sách giúp em.")
         assert options[name]["reason"] == "source_invalid"
     assert tools.seen == []
 
@@ -196,5 +198,7 @@ def test_a_malformed_source_is_a_reason_on_that_input_only(client, store, tools)
     ])
     options = _get(client).json()["options"]
     assert options["kind"]["error"] is None and len(options["kind"]["choices"]) == 2
-    assert options["broken"]["choices"] == [] and "thiếu" in options["broken"]["error"]
+    assert options["broken"]["choices"] == []
+    assert options["broken"]["error"] == (
+        "Em chưa lấy được danh sách «broken». Anh chị nhờ quản trị viên kiểm tra nguồn danh sách giúp em.")
     assert [c["tool_name"] for c in tools.seen] == ["hr_list_leave_kinds"]
