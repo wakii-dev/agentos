@@ -110,9 +110,9 @@ def test_a_ticket_with_its_code_is_read_by_ticket_and_the_code_read_is_empty(mon
     assert (fold["deposited_text"], fold["total_matches_paid"], fold["remaining_rsa"]) == ("0 đ", "Khác nhau", 500000)
     assert (fold["payment_code"], fold["pick"]) == ("PC-MOCK-1101", 1)
     assert _row(run, FACTS)["check_id"] == "payment_not_recorded"
-    note = _row(run, NOTE)["ticket_note"]
-    assert note.startswith("Đơn VAC-MOCK-1101, phiếu khám TK-MOCK-1101, mã thanh toán PC-MOCK-1101.")
-    assert "Đã trả 0 đ, tổng tiền đơn 500.000 đ." in note and NO_TICKET_PAID not in note
+    row = _row(run, NOTE)  # #2927: the short team_comment has no money lines; «Đã trả» / «Tổng tiền đơn» are the evidence image's columns
+    assert row["team_comment"].startswith("Dear anh/chị {assignee},\n") and "Đơn VAC-MOCK-1101, mã thanh toán PC-MOCK-1101, trạng thái đơn: " in row["team_comment"]
+    assert (row["deposited_text"], row["total_bill_text"], row["ticket_text"]) == ("0 đ", "500.000 đ", "TK-MOCK-1101")
 
 
 def test_every_golden_case_that_has_a_ticket_code_never_calls_the_by_code_tool(monkeypatch):
@@ -183,23 +183,20 @@ def test_the_image_gate_blocks_both_lookups(monkeypatch):
 
 
 def _no_zero_paid(run) -> None:
-    fold, note = _row(run, FOLD), _row(run, NOTE)["ticket_note"]
+    fold, row = _row(run, FOLD), _row(run, NOTE)
     assert fold["deposited_text"] == NO_TICKET_PAID
     assert fold["total_matches_paid"] == "Chưa đủ số để so sánh"
     assert fold["deposited"] is None and fold["remaining"] is None and fold["remaining_rsa"] is None
     assert _row(run, FACTS)["rem_match"] == "unknown" and _row(run, FACTS)["remaining_rsa_text"] == "chưa có"
-    assert f"Đã trả {NO_TICKET_PAID}, tổng tiền đơn" in note
-    assert not re.search(r"Đã trả 0|Đã trả:? *[0-9]", note)
-    assert "phiếu khám chưa có," in note
+    assert row["deposited_text"] == NO_TICKET_PAID and row["ticket_text"] == "chưa có"  # the evidence image's «Đã trả» / «Mã phiếu khám»
+    assert "Đã trả" not in row["team_comment"] and not re.search(r"Đã trả 0|Đã trả:? *[0-9]", row["team_comment"])  # #2927: never in the comment
 
 
 def test_the_amount_paid_says_there_is_no_ticket_code_never_0(monkeypatch):
     run, _mocks = _run(monkeypatch)
     _no_zero_paid(run)
-    assert _row(run, NOTE)["deposited_text"] == NO_TICKET_PAID  # the evidence image shows the same text in «Đã trả»
-    assert _row(run, NOTE)["ticket_text"] == "chưa có"
-    # the payment gateway's own number of the CHOSEN code is the amount collected (s03e, one rule for both paths)
-    assert "Cổng thanh toán đã thu 0 đ cho mã PC-MOCK-1101." in _row(run, NOTE)["ticket_note"]
+    # the payment gateway's own number of the CHOSEN code is the amount collected (s02b, one rule for both paths)
+    assert _row(run, FACTS)["pay_real_text"] == "0 đ"
 
 
 def _answer_with_the_two_ticket_scoped_numbers_at_zero(result, tool):
@@ -236,8 +233,8 @@ def test_the_real_shape_of_order_0222234_is_read_by_code_typed_code_checked_3885
     assert (fold["payment_code"], fold["pick"]) == ("PC-MOCK-1102", 1)  # the typed one of two paid codes
     assert _row(run, FACTS)["check_id"] == "payment_recorded"
     _no_zero_paid(run)
-    assert "3.885.000" not in _row(run, NOTE)["ticket_note"]  # totalDeposit is not «Đã trả»
-    assert run["outputs"]["s03c_handoff"]["inputs"]["reply_result"].startswith("Cổng thanh toán đã ghi nhận")
+    assert "3.885.000" not in _row(run, NOTE)["team_comment"]  # totalDeposit is not «Đã trả»
+    assert _row(run, NOTE)["reply_result"].startswith("Cổng thanh toán đã ghi nhận")  # the comment's «Kết quả» (s03e input from the table)
 
 
 def test_two_paid_codes_without_a_typed_code_stop_and_list_both_by_code(monkeypatch):
@@ -544,12 +541,12 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     wf = next(w for w in pack["workflows"] if w["id"] == INC11)
     overlay = json.loads((w1.W2.parent / "authoring" / w1.W2.name).read_text("utf-8"))
     assert (wf["version"], overlay["workflows"][INC11]["version"], pack["pack_version"], overlay["pack"]["pack_version"]) == (
-        "2.6.0", "2.6.0", "0.7.49", "0.7.49")
+        "2.7.0", "2.7.0", "0.7.50", "0.7.50")
     assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and any(c.startswith("#2848") for c in pack["_comment"])  # MR sau chèn dòng mới lên đầu (#2807)
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.56.0"  # no new conclusion row: check_id still follows isPayment
+    assert table["version"] == "1.57.0"  # no new conclusion row: check_id still follows isPayment
     w1_pack = json.loads(w1.W1.read_text("utf-8"))
     assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.113.0"
     assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.28.0"
@@ -577,8 +574,9 @@ def _gateway_answer_without_its_amount(result, tool):
     return {k: v for k, v in result.items() if k != "totalRealAmount"} if tool == T_PAY.split(".")[-1] else result
 
 
-def test_no_gateway_amount_drops_the_collected_clause_instead_of_saying_chua_co(monkeypatch):
+def test_no_gateway_amount_is_chua_co_and_never_a_collected_clause_in_the_comment(monkeypatch):
     run, mocks = _run(monkeypatch, tamper=_gateway_answer_without_its_amount)
-    note = _row(run, NOTE)["ticket_note"]
-    assert "Cổng thanh toán đã thu" not in note, note  # never «đã thu chưa có cho mã …»
-    assert "cho mã đã kiểm.\nĐối chiếu thêm: " in note, note
+    comment = _row(run, NOTE)["team_comment"]
+    assert _row(run, FACTS)["pay_real_text"] == "chưa có"  # the gateway gave no number: «chưa có», never 0
+    assert "đã thu" not in comment and "chưa có cho mã" not in comment, comment  # #2927: the short comment has no money clause at all
+    assert "Đối chiếu thêm" not in comment
