@@ -110,6 +110,8 @@ def test_the_route_field_and_dispatch_rows_exist():
             "assignee": "",
             "monitor_only": True,
             "monitor_ams_required": True,  # Monitor do người chạy chọn (khuôn #2218)
+            "ack_comment": "",  # #2841
+            "required_in_use_case": True,  # #2798: enabled for SR-22.2
         }
     ]
     wf = next(w for w in _pack()["workflows"] if w["id"] == W1_01)

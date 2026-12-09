@@ -349,10 +349,18 @@ def test_only_log_trace_references_a_soft_read_definition():
                  "drafts/ams-w3-finance-reconciliation.json:wf_ams_inc_12_1"}
     reviewed |= {f"drafts/ams-w4-channel-integration-check.json:{w}"
                  for w in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3")}
-    reviewed |= {"ams-w2-order-payment-investigation:" + w for w in ("wf_ams_inc_24_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac")}
-    reviewed |= {"ams-w3-finance-reconciliation:wf_ams_inc_12_2", "ams-w5-customer-vaccination-data:wf_ams_sr_01_1", "ams-w5-customer-vaccination-data:wf_ams_sr_01_2", "ams-w5-customer-vaccination-data:wf_ams_sr_18_1", "ams-w6-access-config-admin:wf_ams_sr_05_1", "ams-w6-access-config-admin:wf_ams_sr_17_1"}
-    reviewed |= {f"ams-w7-data-export:{w}" for w in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")}
+    reviewed |= {"ams-w2-order-payment-investigation.json:" + w for w in ("wf_ams_inc_24_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac")}
+    reviewed |= {"ams-w3-finance-reconciliation.json:wf_ams_inc_12_2", "ams-w5-customer-vaccination-data.json:wf_ams_sr_01_1", "ams-w5-customer-vaccination-data.json:wf_ams_sr_01_2", "ams-w5-customer-vaccination-data.json:wf_ams_sr_18_1", "ams-w6-access-config-admin.json:wf_ams_sr_05_1", "ams-w6-access-config-admin.json:wf_ams_sr_17_1"}
+    reviewed |= {f"ams-w7-data-export.json:{w}" for w in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")}
     reviewed |= {"authoring/blocks/ams_data_export.json", "drafts/ams-w3-finance-reconciliation.json:wf_ams_inc_12_2", "drafts/ams-w6-access-config-admin.json:wf_ams_sr_05_1", "drafts/ams-w6-access-config-admin.json:wf_ams_sr_17_1"}
+    # later ports: s00a → s00b_ticket_facts reads ``tool_error`` (SR-03.1, SR-20.1, INC-18.1,
+    # SR-14.1, SR-09.1); INC-09.1: s05a → s05b_package_rows r_failed / r_err; data-export mail
+    # result: r01_ticket → r04_decide. Drafts: the generator skeleton of the same workflows.
+    reviewed |= {f"ams-w2-order-payment-investigation.json:{w}" for w in ("wf_ams_sr_03_1", "wf_ams_sr_20_1")}
+    reviewed |= {f"{d}ams-w4-channel-integration-check.json:{w}"
+                 for d in ("", "drafts/") for w in ("wf_ams_inc_09_1", "wf_ams_inc_18_1")}
+    reviewed |= {"ams-w5-customer-vaccination-data.json:wf_ams_sr_14_1", "ams-w6-access-config-admin.json:wf_ams_sr_09_1",
+                 "ams-w7-data-export.json:wf_ams_sr_data_export_mail_result"}
     assert users == {f"ams-log-trace.json:{WF}"} | reviewed, users
     assert not [w for sid, ver, w in found if sid in soft_ids and not ver]
 
