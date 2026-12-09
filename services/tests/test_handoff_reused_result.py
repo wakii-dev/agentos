@@ -42,6 +42,8 @@ def seams(monkeypatch):
     monkeypatch.setattr(handoff, "tenant_instance", lambda _s, t, _t: t)
     monkeypatch.setattr(handoff, "ancestor_workflows", lambda _s, _p: ["wf_a"])
     monkeypatch.setattr(handoff, "_hold_system_fault", lambda *_a: None)  # ledger read: PG only
+    from services.runtime.activities import handoff_takeover
+    monkeypatch.setattr(handoff_takeover, "takeover", lambda *_a, **_k: ())  # chain read: PG only
     monkeypatch.setattr(handoff, "acting_subject", lambda _p: "sub-1")
     monkeypatch.setattr(handoff, "latest_hand", lambda *_a, **_k: state["found"])
     monkeypatch.setattr(targets, "load_target", lambda _s, t: SimpleNamespace(
