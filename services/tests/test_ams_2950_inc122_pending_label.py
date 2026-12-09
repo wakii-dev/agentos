@@ -1,4 +1,4 @@
-"""#2950 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53397 / 53402 / 53403 / 53404) — wf_ams_inc_12_2 1.7.2.
+"""#2950 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53397 / 53402 / 53403 / 53404) — wf_ams_inc_12_2 1.7.3.
 
 INC-12.4 with a real PIM code answered ``need_info`` 4 times out of 4 on 1.7.1. The OCR text of the
 screenshot (raw, from the CI runs) reads «Điện Lực Miền Nam • 25742351 ❐ **Chứa** hoàn tất» (no «Mã
@@ -49,6 +49,7 @@ def _step(rel: str = f"{W3}.json") -> dict:
     return next(s for s in wf["definition"]["steps"] if s["id"] == "s02e_image_rows")
 
 
+# The fallback (B) relies on s02c having already masked phone-like numbers in the OCR text (offline here).
 def _image(txn, text: str, label: str, codes: list[str] | None = None, rel: str = f"{W3}.json") -> dict:
     ex = {"extraction": {"data": {"image_kind": "pending_status", "txn_code": txn, "ui_status_label": label}}}
     col = {"read": [{"file": "screenshot_ai_test.png", "text": text}], "ex": [ex], "not_read": [],
@@ -132,12 +133,43 @@ def test_b_needs_a_pending_label(label):
     assert _image(None, text, label)["code_ok"] is False
 
 
-def test_a_wrong_first_cluster_is_ignored_when_the_screen_carries_the_ticket_tail():
-    # was a negative of #2945 (the extractor «1234567 6098224»): the OCR text has the tail 6098224 itself
+def test_a_wrong_first_cluster_still_matches_through_the_tail_shown_on_the_screen():
+    # was a negative of #2945 (the extractor «1234567 6098224»): the OCR text has the tail 6098224 itself,
+    # so the code is matched from the screen (ocr_digits); the wrong first cluster is never used
     full = "31438" + "0" * 12 + "6098224"
     got = _image("1234567 6098224", "Mã giao dịch: 1234567 6098224\nChưa hoàn tất", PENDING, [full])
     assert got["code_ok"] is True and got["code_match"] == "ocr_digits", got
     assert _image("1234567 1111224", "Mã giao dịch: 1234567 1111224\nChưa hoàn tất", PENDING, [full])["code_ok"] is False
+
+
+# ── the OCR-digits fallback must never break the step (regex_findall caps: 10,000 chars / 100 matches) ──
+def test_a_clean_code_on_a_very_long_text_still_matches_without_the_fallback():
+    long = FLAT.format(status=PENDING) + " x" * 6000                      # > 10,000 characters
+    assert len(long) > 10_000
+    got = _image("25742351", long, PENDING)
+    assert got["code_ok"] is True and got["code_match"] == "short8", got
+
+
+def test_a_junk_code_on_a_very_long_text_is_unmatched_not_an_error():
+    long = FLAT.format(status=PENDING) + " x" * 6000
+    got = _image("CI v202612071652", long, PENDING)
+    assert got["code_ok"] is False, got
+
+
+def test_more_than_100_digit_runs_do_not_raise_and_the_tail_is_still_found():
+    noise = " ".join(str(10_000_000 + n) for n in range(150))               # 150 distinct 8-digit runs
+    text = f"Điện Lực {noise} • 25742351 {PENDING}"
+    assert len(text) < 10_000
+    got = _image(None, text, PENDING)
+    assert got["code_ok"] is True and got["code_match"] == "ocr_digits", got
+    assert _image(None, f"Điện Lực {noise} {PENDING}", PENDING)["code_ok"] is False
+
+
+def test_the_fallback_is_not_evaluated_when_an_earlier_match_succeeds():
+    # a code already matched by the extractor: the OCR digits are never searched (no limit can fire)
+    noise = " ".join(str(10_000_000 + n) for n in range(150))
+    got = _image("25742351", f"{noise} {PENDING}", PENDING)
+    assert got["code_ok"] is True and got["code_match"] == "short8", got
 
 
 def test_the_previous_paths_keep_their_code_match():
@@ -152,4 +184,4 @@ def test_the_shipped_pack_and_the_overlay_carry_the_same_expression_and_version(
     over = json.loads((PACKS / f"authoring/{W3}.json").read_text(encoding="utf-8"))
     assert "for lv0 in [" in ship["images"] and "for osk in [" in ship["images"]
     assert json.dumps(ship["images"], ensure_ascii=False)[1:-1] in json.dumps(over, ensure_ascii=False)
-    assert over["workflows"][INC122]["version"] == "1.7.2"
+    assert over["workflows"][INC122]["version"] == "1.7.3"

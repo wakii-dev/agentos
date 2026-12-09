@@ -65,7 +65,7 @@ def test_the_shipped_pack_and_the_overlay_carry_the_same_expression():
 @pytest.mark.parametrize("txn, label, codes", [
     ("6098224 16:***", "Hoàn tất", [FULL]),                  # no pending label ⇒ still no match
     ("6098224 16:***", "", [FULL]),
-    # «1234567 6098224» (first cluster is another 7-digit number) moved to test_ams_2950: since 1.7.2 the
+    # «1234567 6098224» (first cluster is another 7-digit number) moved to test_ams_2950: since 1.7.3 the
     # OCR text itself carries the ticket tail 6098224, so the code is matched from the screen (ocr_digits)
     ("1111224 16:***", LABEL, [FULL]),                       # a 7-digit number that is not the tail
     ("609822 16:***", LABEL, [FULL]),                        # 6 digits
