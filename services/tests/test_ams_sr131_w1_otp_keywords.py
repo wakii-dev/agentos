@@ -70,8 +70,8 @@ def test_sr131_rows_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert table["version"] == "1.41.0"
-    assert wf["version"] == "1.109.5" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.109.5"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert table["version"] == "1.43.0"
+    assert wf["version"] == "1.110.0" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.110.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])
@@ -226,7 +226,7 @@ def _noti_row(rows: list[dict]) -> list[dict]:
 
 def test_the_noti_row_is_one_weight_1_row_with_bounded_regexes():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_use_case_keywords")
-    assert table["version"] == "1.41.0" and table_problems(table) == []
+    assert table["version"] == "1.43.0" and table_problems(table) == []
     rows = _noti_row(table["rows"])
     assert len(rows) == 1 and rows[0]["weight"] == 1 and rows[0]["project"] == "" and rows[0]["none_of"] == []
     for pat in rows[0]["all_of"]:

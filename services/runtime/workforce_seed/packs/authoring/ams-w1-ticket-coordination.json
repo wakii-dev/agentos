@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2909 (2026-12-09, AMS 24 ticket VADS): ams_use_case_keywords 1.43.0 — dòng VADS · SR-18.1 «gỡ (mã) (TCQG) (<15 số>) (ra) khỏi» không còn bắt buộc mã 15 số (tiêu đề phổ biến «Gỡ mã TCQG ra khỏi profile …», VADS-35260 vào SR-01.1). W1-01 1.110.0 chỉ để đọc bảng mới.",
     "#2724 (2026-12-09, bảng AMS verify): W1-01 1.109.5 — ams_required_fields 1.24.0 ở finished pack (SR-01.1 customer_code / full_name nhận mã LCV…). Overlay chỉ nâng version.",
     "#2916 (2026-12-09, VADS-35281): W1-02 1.64.1 — ams_pl_chain — VADS · PL Vaccine ghi Chuỗi «Vaccine» thay «Digital Space» (chủ dự án chốt), áp cho mọi ticket VADS PL Vaccine.",
     "#2845 (2026-12-09, TADS-68509): W1-01 1.109.4 — ams_use_case_fields 1.51.0 ở finished pack (TADS · SR-22.1 bật required_in_use_case = true để Bước 8 thiếu thông tin đi qua wf_ams_sr_22_1 → WF-W1-02 và chuyển Incident → Support Request). Overlay chỉ nâng version.",
@@ -1589,7 +1590,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.109.5",
+      "version": "1.110.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

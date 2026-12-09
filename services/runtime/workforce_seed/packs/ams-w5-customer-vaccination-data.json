@@ -8415,13 +8415,13 @@
                   "as": "desc_tcqgs",
                   "expr": "regex_findall(fold_text(cell_text(col['description'])), col['tcqg_pattern']) if col['tcqg_pattern'] else []"
                 },
-                {
+                                {
                   "as": "lcv_src",
-                  "expr": "col['comment_lcvs'][0] if len(col['comment_lcvs']) > 0 else col['desc_lcvs'] if len(col['desc_lcvs']) > 0 else col['title_lcvs'] if len(col['title_lcvs']) > 0 else col['found_lcv']"
+                  "expr": "col['comment_lcvs'][0] if len(col['comment_lcvs']) > 0 else (col['desc_lcvs'] + col['title_lcvs']) if len(col['desc_lcvs'] + col['title_lcvs']) > 0 else col['found_lcv']"
                 },
-                {
+                                {
                   "as": "tcqg_src",
-                  "expr": "col['comment_tcqgs'][0] if len(col['comment_tcqgs']) > 0 else col['desc_tcqgs'] if len(col['desc_tcqgs']) > 0 else col['title_tcqgs'] if len(col['title_tcqgs']) > 0 else col['found_tcqg']"
+                  "expr": "col['comment_tcqgs'][0] if len(col['comment_tcqgs']) > 0 else (col['desc_tcqgs'] + col['title_tcqgs']) if len(col['desc_tcqgs'] + col['title_tcqgs']) > 0 else col['found_tcqg']"
                 },
                 {
                   "as": "lcv_list",
@@ -8430,6 +8430,62 @@
                 {
                   "as": "tcqg_list",
                   "expr": "[c for i, c in enumerate(col['tcqg_src']) if c not in col['tcqg_src'][:i]]"
+                },
+                {
+                  "as": "src_comment",
+                  "expr": "cell_text(first_text([b for b in col['req_comments'] if len(regex_findall(b, '(?:' + col['lcv_pattern'] + ')|(?:' + col['tcqg_pattern'] + ')')) > 0])) if col['lcv_pattern'] and col['tcqg_pattern'] else ''"
+                },
+                {
+                  "as": "src_text",
+                  "expr": "text_replace(text_replace(((col['src_comment'] + '\\n') if col['src_comment'] else '') + cell_text(fold_text(cell_text(col['description']))) + '\\n' + cell_text(col['title_text']), '\\\\\\\\', '\\n'), '\\r', '')"
+                },
+                {
+                  "as": "body_text",
+                  "expr": "text_replace(text_replace(cell_text(fold_text(cell_text(col['description']))) + '\\n' + cell_text(col['title_text']), '\\\\\\\\', '\\n'), '\\r', '')"
+                },
+                {
+                  "as": "go_raw",
+                  "expr": "[[regex_findall(m, col['lcv_pattern'])[0], regex_findall(m, col['tcqg_pattern'])[0]] for m in regex_findall(col['src_text'], '\\\\bgo +(?:ma +)?(?:m?tc[qg][gq] +)?(?:' + col['tcqg_pattern'] + ') +(?:ra +)?khoi +(?:profile +)?(?:ma +)?(?:kh[0-9]?:? *)?(?:' + col['lcv_pattern'] + ')')] if col['lcv_pattern'] and col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "go_pairs",
+                  "expr": "[p for k, p in enumerate(col['go_raw']) if p[0] in col['lcv_list'] and p[1] in col['tcqg_list'] and p[0] not in [q[0] for q in col['go_raw'][:k]] and p[1] not in [q[1] for q in col['go_raw'][:k]]]"
+                },
+                {
+                  "as": "forbid",
+                  "expr": "[regex_findall(m, col['lcv_pattern'])[0] + ':' + regex_findall(m, col['tcqg_pattern'])[0] for m in regex_findall(col['body_text'], '\\\\b(?:cap nhat|cap nhap|gan|chuyen)(?: +lai)? +(?:ma +)?(?:m?tc[qg][gq] +)?(?:dung +)?(?:' + col['tcqg_pattern'] + ') +(?:vao|qua|sang) +(?:profile +)?(?:khlc +|kh +)?(?:ma +)?(?:' + col['lcv_pattern'] + ')')] if col['lcv_pattern'] and col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "new_codes",
+                  "expr": "[regex_findall(m, col['tcqg_pattern'])[0] for m in regex_findall(col['body_text'], '\\\\bma +(?:m?tc[qg][gq] +)?dung *:? *(?:' + col['tcqg_pattern'] + ')')] if col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "line_toks",
+                  "expr": "[[x for x in regex_findall(ln, '(?:' + col['lcv_pattern'] + ')|(?:' + col['tcqg_pattern'] + ')') if x in col['lcv_list'] or x in col['tcqg_list']] for ln in split_text(col['src_text'], '\\n')] if col['lcv_pattern'] and col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "line_raw",
+                  "expr": "[[t[i], cell_text(first_text([c for c in t[i + 1:([j for j in range(i + 1, len(t)) if t[j] in col['lcv_list']] + [len(t)])[0]] if c not in [p[1] for p in col['go_pairs']] and c not in col['new_codes'] and (t[i] + ':' + c) not in col['forbid']]))] for t in col['line_toks'] for i in range(len(t)) if t[i] in col['lcv_list'] and t[i] not in [p[0] for p in col['go_pairs']]]"
+                },
+                {
+                  "as": "line_pairs",
+                  "expr": "[p for k, p in enumerate(col['line_raw']) if p[1] and p[0] not in [q[0] for q in col['line_raw'][:k] if q[1]] and p[1] not in [q[1] for q in col['line_raw'][:k] if q[1]]]"
+                },
+                {
+                  "as": "left_lcv",
+                  "expr": "[x for x in col['lcv_list'] if x not in [p[0] for p in col['go_pairs'] + col['line_pairs']]]"
+                },
+                {
+                  "as": "left_tcqg",
+                  "expr": "[x for x in col['tcqg_list'] if x not in [p[1] for p in col['go_pairs'] + col['line_pairs']] and x not in col['new_codes']]"
+                },
+                {
+                  "as": "order_pairs",
+                  "expr": "[[x, col['left_tcqg'][k] if k < len(col['left_tcqg']) and (x + ':' + col['left_tcqg'][k]) not in col['forbid'] else ''] for k, x in enumerate(col['left_lcv'])]"
+                },
+                {
+                  "as": "pairs",
+                  "expr": "[[x, cell_text(first_text([p[1] for p in col['go_pairs'] + col['line_pairs'] + col['order_pairs'] if p[0] == x]))] for x in col['lcv_list']]"
                 },
                 {
                   "as": "lcv_pick",
@@ -8481,7 +8537,7 @@
                 },
                 {
                   "as": "lookup",
-                  "expr": "[{'lcv_id': col['lcv_id'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 else []"
+                  "expr": "[{'lcv_id': upper_text(p[0]), 'monitor_email': col['monitor_email']} for p in col['pairs']] if col['ready'] == 1 else []"
                 },
                 {
                   "as": "request_text",
@@ -8504,7 +8560,7 @@
             "for_each": {
               "actor_from": "${cust.monitor_email}",
               "as": "cust",
-              "max_items": 1,
+              "max_items": 200,
               "on_item_error": "continue",
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
@@ -8537,6 +8593,8 @@
                   "lcv_show": "${s00b_ticket_facts.rows_derived.0.lcv_show}",
                   "lcv_pick": "${s00b_ticket_facts.rows_derived.0.lcv_pick}",
                   "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                  "items": "${s01a_get_person_by_lcv.items?}",
+                  "pairs": "${s00b_ticket_facts.rows_derived.0.pairs}",
                   "rsa_lcv": "${s01a_get_person_by_lcv.items.0.lcvId?}",
                   "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
                   "rsa_tcqg": "${s01a_get_person_by_lcv.items.0.nationalVaccineCode?}",
@@ -8552,47 +8610,35 @@
               "derivations": [
                 {
                   "as": "lookup_ok",
-                  "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' else 0"
+                  "expr": "1 if num(col['failed']) == 0 and len(col['pairs'] or []) > 0 and num(col['count']) == len(col['pairs'] or []) else 0"
                 },
                 {
-                  "as": "sys_person",
-                  "expr": "cell_text(col['rsa_person'])"
+                  "as": "sys_rows",
+                  "expr": "[[text_replace(cell_text(fold_text(cell_text(map_value('lcvId', it, '')))), ' ', ''), text_replace(cell_text(fold_text(cell_text(map_value('nationalVaccineCode', it, '')))), ' ', '')] for it in (col['items'] or []) if it]"
                 },
                 {
-                  "as": "sys_lcv",
-                  "expr": "text_replace(fold_text(cell_text(col['rsa_lcv'])), ' ', '')"
-                },
-                {
-                  "as": "sys_tcqg",
-                  "expr": "text_replace(fold_text(cell_text(col['rsa_tcqg'])), ' ', '')"
+                  "as": "checks",
+                  "expr": "[[p[0], p[1], cell_text(first_text([r[1] for r in col['sys_rows'] if r[0] == p[0]])), 1 if p[0] in [r[0] for r in col['sys_rows']] else 0] for p in (col['pairs'] or [])]"
                 },
                 {
                   "as": "found",
-                  "expr": "1 if col['lookup_ok'] == 1 and (col['sys_person'] != '' or col['sys_lcv'] != '') else 0"
+                  "expr": "1 if col['lookup_ok'] == 1 and all([c[3] == 1 for c in col['checks']]) else 0"
                 },
                 {
                   "as": "lcv_checked",
-                  "expr": "1 if len(col['lcv_list']) > 0 else 0"
+                  "expr": "1 if len(col['checks']) > 0 else 0"
                 },
                 {
                   "as": "tcqg_checked",
-                  "expr": "1 if len(col['tcqg_list']) > 0 else 0"
-                },
-                {
-                  "as": "lcv_ok",
-                  "expr": "1 if col['lcv_checked'] == 1 and col['sys_lcv'] == col['lcv_pick'] else 0"
-                },
-                {
-                  "as": "tcqg_ok",
-                  "expr": "1 if col['tcqg_checked'] == 1 and col['sys_tcqg'] != '' and col['sys_tcqg'] == col['tcqg_pick'] else 0"
+                  "expr": "1 if len([c for c in col['checks'] if c[1]]) > 0 else 0"
                 },
                 {
                   "as": "bad_kinds",
-                  "expr": "[k for k in [('mã LCV' if col['lcv_checked'] == 1 and col['lcv_ok'] == 0 else ''), ('mã TCQG' if col['tcqg_checked'] == 1 and col['tcqg_ok'] == 0 else '')] if k != '']"
+                  "expr": "['mã TCQG'] if len([c for c in col['checks'] if c[1] and c[3] == 1 and c[2] != '' and c[2] != c[1]]) > 0 else []"
                 },
                 {
                   "as": "verdict",
-                  "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if col['sys_tcqg'] == '' else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
+                  "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if len([c for c in col['checks'] if c[1] and c[2] == '']) > 0 else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
                 },
                 {
                   "as": "overall",
@@ -8600,7 +8646,7 @@
                 },
                 {
                   "as": "evidence_rows",
-                  "expr": "([{'kind': 'Mã LCV', 'ticket': col['lcv_show'], 'system': upper_text(col['sys_lcv']) or 'chưa có', 'result': 'Khớp' if col['lcv_ok'] == 1 else 'Không khớp'}] if col['lcv_checked'] == 1 else []) + ([{'kind': 'Mã TCQG', 'ticket': col['tcqg_show'], 'system': col['sys_tcqg'] or 'chưa có', 'result': 'Khớp' if col['tcqg_ok'] == 1 else 'Không khớp'}] if col['tcqg_checked'] == 1 else [])"
+                  "expr": "[r for c in col['checks'] for r in ([{'kind': 'Mã LCV', 'ticket': upper_text(c[0]), 'system': upper_text(c[0]) if c[3] == 1 else 'chưa có', 'result': 'Khớp' if c[3] == 1 else 'Không khớp'}] + ([{'kind': 'Mã TCQG', 'ticket': c[1], 'system': c[2] or 'chưa có', 'result': 'Khớp' if c[2] == c[1] else 'Không khớp'}] if c[1] else []))]"
                 },
                 {
                   "as": "evidence_job",
@@ -9003,7 +9049,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.4.0"
     },
     {
       "data_classes": [

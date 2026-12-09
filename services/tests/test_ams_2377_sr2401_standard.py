@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
-PINS = {"ams_required_fields": "1.24.0", "wf_ams_w1_01": "1.109.5", "ams_w2_conclusions": "1.56.0", WF: "1.4.3"}  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+PINS = {"ams_required_fields": "1.24.0", "wf_ams_w1_01": "1.110.0", "ams_w2_conclusions": "1.56.0", WF: "1.4.3"}  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
 def lib():
