@@ -1,4 +1,4 @@
-"""#2903 (spec ams-inc-12-ams-feedback, AMS feedback 09/12) — wf_ams_inc_12_1 2.4.0 / 12_2 1.5.0.
+"""#2903 (spec ams-inc-12-ams-feedback, AMS feedback 09/12) — wf_ams_inc_12_1 2.5.0 / 12_2 1.5.0.
 
 Offline (no DB): the shipped packs' own expressions. Locked here: Epic FADS-20845 (scan rows +
 conclusion table + hand-off), no check-table PNG anywhere, the short «ask for more» comment for
@@ -49,7 +49,7 @@ def _table(rel: str, name: str) -> dict:
 
 def test_versions():
     pack = _json(f"{W3}.json")
-    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.4.0", "1.5.0")
+    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.5.0", "1.5.0")
     assert _table(f"{W3}.json", "ams_w3_conclusions")["version"] == "1.4.0"
     assert _table(f"{W1}.json", "ams_use_case_fields")["version"] == "1.52.0"
     assert _wf(_json(f"{W1}.json"), "wf_ams_w1_01")["version"] == "1.109.5"
@@ -248,6 +248,20 @@ def test_result_comments_keep_their_shape(wid, check_id):
 # ── The provider-log read is a side read (owner, 2026-12-09) ──
 
 LOG_PART = ", log gọi nhà cung cấp."
+@pytest.mark.parametrize("log_checked, log_unread, said", [
+    (1, 0, True),      # a PIS transaction was looked up and the log was read
+    (1, 1, False),     # the log read failed (degraded / tool_error): the part is dropped
+    (1, 2, False),
+    (0, 0, False)])    # no PIS transaction ⇒ the log read never ran
+def test_12_1_names_the_provider_log_only_when_it_was_read(log_checked, log_unread, said):
+    got = _text(WF121, "pis_not_found", action_row="Việc cần làm (mẫu).",
+                log_checked=log_checked, log_unread=log_unread)
+    posted = "\n".join(v for v in got.values() if isinstance(v, str))
+    assert "Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi" in posted
+    assert (LOG_PART in posted) == said
+    assert "chưa tra log" not in posted and "lỗi tra log" not in posted
+
+
 _COMPARED = ("reply_body", "ticket_note", "reply_greeting", "reply_result", "reply_cause",
              "reply_action")
 

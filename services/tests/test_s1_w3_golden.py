@@ -268,7 +268,8 @@ def test_inc121_the_log_note_says_what_was_read(tmp_path, monkeypatch):
         posted = (text[0].get("ticket_note") or text[0].get("reply_body") or "") if text else ""
         assert "chưa tra log" not in posted and "lỗi tra log" not in posted, result["id"]
         if "Đã kiểm" in posted:
-            assert (", log gọi nhà cung cấp." in posted) == (logs0[0]["log_unread"] == 0), \
+            assert (", log gọi nhà cung cấp." in posted) == (
+                logs0[0]["log_checked"] == 1 and logs0[0]["log_unread"] == 0), \
                 result["id"]
         seen.add("answered" if answered else summary.split(" ")[0])
     assert {"answered", "chưa", "không", "gọi", "NCC"} <= seen

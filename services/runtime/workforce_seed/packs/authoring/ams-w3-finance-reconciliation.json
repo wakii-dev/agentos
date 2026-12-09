@@ -844,7 +844,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.4.0",
+      "version": "2.5.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2192,6 +2192,7 @@
                 "rerouted_from": "${rerouted_from?}",
                 "request_reason": "${request_reason?}",
                 "missing": "${s00b_ticket_facts.rows_derived.0.missing?}",
+                "log_checked": "${s04d_log_rows.rows_derived.0.log_checked?}",
                 "log_unread": "${s04d_log_rows.rows_derived.0.log_unread?}"
               }
             ]
@@ -2297,7 +2298,7 @@
               },
               {
                 "as": "checked",
-                "expr": "'Đã kiểm: mô tả ticket; chưa tra đơn và giao dịch vì thiếu thông tin.' if col['cid'] == 'need_code' else ('Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi (' + ('đạt' if cell_text(col['images_ok']) == '1' else 'chưa kiểm được' if cell_text(col['ticket_read']) == '0' or num(col['fetch_failed_count'] or 0) > 0 else 'chưa đạt') + ')' + ('.' if num(map_value('log_unread', col, 0) or 0) > 0 else ', log gọi nhà cung cấp.'))"
+                "expr": "'Đã kiểm: mô tả ticket; chưa tra đơn và giao dịch vì thiếu thông tin.' if col['cid'] == 'need_code' else ('Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi (' + ('đạt' if cell_text(col['images_ok']) == '1' else 'chưa kiểm được' if cell_text(col['ticket_read']) == '0' or num(col['fetch_failed_count'] or 0) > 0 else 'chưa đạt') + ')' + ('.' if num(map_value('log_checked', col, 0) or 0) != 1 or num(map_value('log_unread', col, 0) or 0) > 0 else ', log gọi nhà cung cấp.'))"
               },
               {
                 "as": "concl",

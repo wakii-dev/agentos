@@ -1698,7 +1698,7 @@
    "tools": {},
    "verdict_pass1": "added",
    "no_step": true,
-   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-9: thao tác GHI (đính kèm ảnh) — không phát lại; ảnh bằng chứng sinh từ dữ liệu lượt ở #6, lên ticket qua WF-W1-02 / WF-W1-04 sau duyệt. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-9: thao tác GHI (đính kèm ảnh) — không phát lại; từ #2903 workflow không còn dựng ảnh bằng chứng, kết luận lên ticket bằng ghi chú qua WF-W1-02 / WF-W1-04 sau duyệt. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
   },
   "INC-12.2#6": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
