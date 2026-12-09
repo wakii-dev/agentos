@@ -6,7 +6,9 @@
 * R-2 — field type ``enum`` (+ ``options``): verified by membership, never by quote;
   ``code``: compared without spaces / line breaks / ``.`` / ``-``.
 * R-3 — ``cross_check``: verified only when the value is in ``cross_text`` (the OCR text
-  of the same image); a mismatch keeps the read value in ``evidence.read_value``.
+  of the same image); a mismatch keeps the read value in ``evidence.read_value``. A
+  ``code`` read on an IMAGE is judged by ocr-core-quality R-5 instead (two independent
+  sources, test_code_crosscheck.py), so the code cases here read the same check on TEXT.
 * R-4 — the result carries ``image: {width, height}`` from the PNG/JPEG header.
 
 The model is a double; every image is synthetic (built here).
@@ -115,9 +117,11 @@ def test_enum_is_verified_by_membership_and_demoted_outside_its_options(image_in
 
 
 def _cross(field_type: str, value, cross_text: str | None, *, quote=None) -> dict:
+    """The double read; a ``code`` on the text path (on an image R-5 decides, not R-3)."""
     fields = _fields({"name": "f", "type": field_type, "cross_check": True, "instruction": ""})
+    image_input = field_type != "code"
     return validate_extraction_result(cross_text or "", _result(f=(value, quote)), fields,
-                                      cross_text=cross_text, image_input=True)
+                                      cross_text=cross_text, image_input=image_input)
 
 
 @pytest.mark.parametrize("value, cross_text", [
@@ -133,7 +137,7 @@ def test_a_code_matches_across_spaces_line_breaks_dots_and_dashes(value, cross_t
 
 
 def test_a_code_inside_a_longer_code_is_not_that_code():
-    out = _cross("code", "1234567", "Nội dung CK: 99001000000000001234567")
+    out = _cross("code", "1234567", "Nội dung CK: 99001000000000001234567", quote="1234567")
     assert out["evidence"]["f"]["status"] == "unverified"
 
 
@@ -154,9 +158,9 @@ def test_a_mismatched_double_read_is_unverified_and_keeps_the_read_value(field_t
 
 
 def test_no_cross_text_leaves_a_cross_checked_field_unverified():
-    ev = _cross("code", "1234567", None)["evidence"]["f"]
+    ev = _cross("number", 1234567, None)["evidence"]["f"]
     assert (ev["status"], ev["reason"], ev["read_value"]) == ("unverified", "cross_check",
-                                                              "1234567")
+                                                              1234567)
 
 
 @pytest.mark.parametrize("written", ["184,000 đ", "184.000", "184000", "184.000 VND"])
@@ -212,12 +216,16 @@ def test_a_broken_image_has_no_size_and_no_error(body):
 
 
 class _Gateway:
+    """``answer`` for the whole image (the first call); ``tile_answer`` for the R-5 re-read
+    of its tiles (ocr-core-quality), which only a code field with a value triggers."""
     calls: list[dict] = []
     answer: dict = {}
+    tile_answer: dict = {}
 
     def complete_with_tool(self, **kwargs):
         _Gateway.calls.append(kwargs)
-        return SimpleNamespace(tool_input=_Gateway.answer)
+        whole = kwargs["images"] == _Gateway.calls[0]["images"] if "images" in kwargs else True
+        return SimpleNamespace(tool_input=_Gateway.answer if whole else _Gateway.tile_answer)
 
 
 @pytest.fixture
@@ -238,7 +246,7 @@ def vision(monkeypatch):
     monkeypatch.setattr(llm_service, "_resolve_tier_config", lambda feature, tier, tenant=None: (
         tier, {"provider": "openai_compat", "model": f"{tier}-double"}))
     monkeypatch.setattr(llm_service, "LLMService", _Gateway)
-    _Gateway.calls, _Gateway.answer = [], {}
+    _Gateway.calls, _Gateway.answer, _Gateway.tile_answer = [], {}, {}
     return state
 
 
@@ -262,17 +270,22 @@ def test_an_image_is_read_on_the_vision_tier_and_double_checked(vision):
     _Gateway.answer = _result(doc_type=("chuyển khoản", None),
                               order_code=("1234567", "Mã đơn 1234567"),
                               amount=(184000, "184,000 đ"))
+    _Gateway.tile_answer = _result(order_code=("123456", None))
     out = _run({"fields": IMAGE_FIELDS, "cross_text": "Mã đơn: 123456đ\nSố tiền 184.000 đ"},
                {"ref": REF, "mime": "image/png"})
 
-    (call,) = _Gateway.calls
+    call, *tiles = _Gateway.calls
+    assert len(tiles) == 3 and all(t["model_tier"] == "vision" for t in tiles)  # R-5 (b)
     assert call["model_tier"] == "vision"
     assert len(call["images"]) == 1 and call["images"][0].startswith("data:image/png;base64,")
     assert "687500" not in call["user_prompt"]  # the OCR read never reaches the vision read
     assert "không đoán" in call["system_prompt"]
     assert out["image"] == {"width": 480, "height": 229}
     assert out["data"] == {"doc_type": "chuyển khoản", "order_code": None, "amount": 184000}
-    assert out["evidence"]["order_code"]["read_value"] == "1234567"
+    # ocr-core-quality R-5: the code is held by the tile re-read (it reads 123456)
+    assert out["evidence"]["order_code"]["reason"] == "code_crosscheck"
+    assert out["evidence"]["order_code"]["offered_value"] == "1234567"
+    assert out["evidence"]["order_code"]["read_value"] == "123456"
     assert out["evidence"]["amount"]["source_span"]["quote"] == "Số tiền 184.000 đ"
     assert out["validation"]["unverified_fields"] == ["order_code"]
 

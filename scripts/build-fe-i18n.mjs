@@ -148,13 +148,14 @@ export function makeOverrideIdFn(viText, buildId, seen = new Set()) {
 export function i18nBuildPlugins(formatjs, uiDir = DEFAULT_UI_DIR) {
   const compiled = compileCatalogs(uiDir);
   const seen = new Set();
-  const viFile = resolve(uiDir, 'src/i18n/viMessages.ts');
-  const enFile = resolve(uiDir, 'src/i18n/enMessages.ts');
+  const vitePath = (file) => file.replaceAll('\\', '/');
+  const viFile = vitePath(resolve(uiDir, 'src/i18n/viMessages.ts'));
+  const enFile = vitePath(resolve(uiDir, 'src/i18n/enMessages.ts'));
   const catalogs = {
     name: 'agentos-i18n-catalogs',
     enforce: 'pre',
     load(id) {
-      const file = id.split('?')[0];
+      const file = vitePath(id.split('?')[0]);
       if (file === viFile) return catalogModule('VI_MESSAGES', compiled.vi);
       if (file === enFile) return catalogModule('EN_MESSAGES', compiled.en);
       return null;

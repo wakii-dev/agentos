@@ -95,12 +95,12 @@ def test_the_finished_workflow_is_the_fragment():
     assert _load(FRAGMENT)["workflow"] == _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack_version"] == "0.7.40"
+    assert pack["pack_version"] == overlay["pack_version"] == "0.7.52"
     overlay_table = next(t for t in overlay["tables"] if t["name"] == "ams_w2_conclusions")
     assert [r for r in overlay_table["rows"] if r["use_case"] == "SR-23.3"] == [
         r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == "SR-23.3"
     ]
-    assert overlay_table["version"] == "1.54.0"
+    assert overlay_table["version"] == "1.57.0"
 
 
 def test_the_published_version_is_rebound_when_its_required_field_rows_change():
@@ -490,8 +490,9 @@ def test_the_requester_question_does_not_supply_fields_or_route_keywords():
     for text in (_required_rows()[0]["ask"], ask):
         for project in ("FADS", "TADS", "VADS", "LADS", "ADS247"):
             assert _derived(f"{project}-1", text)["kw_hit_rules"] == []
+        # TADS-68538: only a text row's pattern is a regex (an image row's pattern is a minimum image count)
         assert not any(_regex_match(_fold_text(text), r["pattern"])
-                       for r in _table("ams_required_fields")["rows"] if r["pattern"])
+                       for r in _table("ams_required_fields")["rows"] if r["pattern"] and r["source"] == "text")
         assert not _regex_match(_fold_text(text), _required_rows()[0]["pattern"])
 
 

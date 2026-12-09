@@ -17,7 +17,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi, adminErrorMessage } from "@/lib/adminApi";
-import type { KbSetting, KbSettingValue } from "@/lib/adminKbSettingsApi";
+import type { KbSettingValue } from "@/lib/adminKbSettingsApi";
 import { intentSettingsApi } from "@/lib/adminIntentSettingsApi";
 import { ErrorNote, Field, Spinner } from "@/components/ui";
 import { AdminTable, SavedNote, SelectInput } from "@/components/admin/adminUi";
@@ -34,6 +34,9 @@ const MSG = defineMessages({
   decisionHint: { id: "admin.intent.decision-hint", defaultMessage: "Tắt: hệ thống chọn bằng so khớp ví dụ và hỏi lại khi chưa chắc. Chỉ bật khi báo cáo so sánh mô hình (bake-off) đã có mô hình đạt cổng chọn.", description: "Gợi ý intent.decision_enabled" },
   slotLabel: { id: "admin.intent.slot-label", defaultMessage: "Cho mô hình đề xuất thông tin còn thiếu từ câu chat", description: "Nhãn intent.slot_model_fill" },
   slotHint: { id: "admin.intent.slot-hint", defaultMessage: "Máy luôn tự đọc ngày, kỳ, mã trước. Bật thì mô hình nhỏ đề xuất thêm các trường chữ/số còn thiếu; giá trị phải có trong câu và đúng định dạng, nếu không hệ thống hỏi lại.", description: "Gợi ý intent.slot_model_fill" },
+  deriveHostsLabel: { id: "admin.intent.derive-hosts-label", defaultMessage: "Tên miền được phép cho liên kết {name}", description: "Nhãn danh sách tên miền theo loại liên kết; {name} = tên cấu hình" },
+  deriveHostsHint: { id: "admin.intent.derive-hosts-hint", defaultMessage: "Nhập tên miền, cách nhau bằng dấu phẩy.", description: "Cách nhập danh sách tên miền" },
+  invalidStored: { id: "admin.intent.invalid-stored", defaultMessage: "Giá trị đã lưu “{raw}” không hợp lệ ({error}). Hệ thống chỉ áp dụng giá trị hợp lệ. Sửa rồi lưu lại.", description: "Cảnh báo cấu hình định tuyến không hợp lệ; {raw} = giá trị đã lưu; {error} = lý do" },
   saved: { id: "admin.intent.saved", defaultMessage: "Đã lưu “{label}” cho chuỗi {entity}.", description: "Thông báo lưu xong; {label} = tên tham số, {entity} = mã chuỗi" },
   saveError: { id: "admin.intent.save-error", defaultMessage: "Không lưu được cấu hình định tuyến ý định.", description: "Lỗi lưu" },
   title: { id: "admin.intent.title", defaultMessage: "Định tuyến ý định", description: "Tiêu đề khối + caption bảng" },
@@ -49,10 +52,19 @@ const COPY: Record<string, { label: MessageDescriptor; hint: MessageDescriptor }
   "intent.slot_model_fill": { label: MSG.slotLabel, hint: MSG.slotHint },
 };
 
+const DERIVE_HOSTS_PREFIX = "intent.derive_hosts.";
+
 /** Dịch lúc gọi (không lúc nạp module) để đổi ngôn ngữ có hiệu lực ngay. */
-function copyOf(s: KbSetting): KbSettingCopy {
-  const c = COPY[s.key];
-  return c ? { label: t(c.label), hint: t(c.hint) } : { label: s.key, hint: "" };
+function copyOf(key: string): KbSettingCopy {
+  const copy = COPY[key];
+  if (copy) return { label: t(copy.label), hint: t(copy.hint) };
+  if (key.startsWith(DERIVE_HOSTS_PREFIX)) {
+    return {
+      label: t(MSG.deriveHostsLabel, { name: key.slice(DERIVE_HOSTS_PREFIX.length) }),
+      hint: t(MSG.deriveHostsHint),
+    };
+  }
+  return { label: key, hint: "" };
 }
 
 function wireValue(value: KbSettingValue): string | number | boolean | null {
@@ -84,7 +96,7 @@ export function IntentSettingsPanel() {
       intentSettingsApi.set(tenantId, key, wireValue(value)),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: (_view, { key }) => {
-      setSaved(t(MSG.saved, { label: COPY[key] ? t(COPY[key].label) : key, entity: tenantId }));
+      setSaved(t(MSG.saved, { label: copyOf(key).label, entity: tenantId }));
       qc.invalidateQueries({ queryKey: ["admin", "intent-settings", tenantId] });
     },
     onError: (e) => setError(adminErrorMessage(e, t(MSG.saveError))),
@@ -120,7 +132,8 @@ export function IntentSettingsPanel() {
         <AdminTable caption={t(MSG.title)} columns={[...SETTING_COLUMNS.map((m) => t(m)), ""]} minWidth="48rem">
           {rows.map((s) => (
             <KbSettingRow
-              key={s.key} setting={s} copy={copyOf(s)} busy={save.isPending}
+              key={s.key} setting={s} copy={copyOf(s.key)} busy={save.isPending}
+              invalidStoredMessage={MSG.invalidStored}
               onSave={(value) => save.mutate({ key: s.key, value })}
             />
           ))}

@@ -401,3 +401,75 @@ cases:
       - {label: "từ 31 ngày", min_days: 31}
     expect: {days: 31, bucket: "từ 31 ngày"}
     statement: "Chuyến này 31 ngày, đã sang mốc dài ngày."
+
+  # ── kb_calc (#2835): a bounded expression over PROVENANCED operands ──────
+  # No table: the figures live in prose (`passages`, chunk id → synthetic text)
+  # or in the question. Every operand carries {value, source, chunk_id, span};
+  # the lane runs the REAL handler and judges the total with the PRODUCTION claim
+  # layer (operand span in its chunk/question + total re-computed), so a case whose
+  # operand span is not in its chunk shows up in `fabricated_number`. DB-free.
+# A statement never repeats a figure the QUESTION stated: prose is grounded by
+# passages/tools only (a question figure grounds a calculator INPUT, R-8).
+  - id: calc-step-rule-from-prose
+    question: "Em làm 9 năm thì được mấy ngày nghỉ?"
+    op: calc
+    requirement: "#2835"
+    passages: {901: "Nhân viên được nghỉ 10 ngày mỗi năm, cộng thêm một ngày cho mỗi 4 năm làm việc."}
+    expr: {op: "+", args: [{ref: p1}, {op: "*", args: [{op: floor, args: [{op: "/", args: [{ref: q1}, {ref: p2}]}]}, {ref: p3}]}]}
+    operands:
+      p1: {value: 10, source: passage, chunk_id: 901, span: "nghỉ 10 ngày"}
+      q1: {value: 9, source: question, chunk_id: null, span: "làm 9 năm"}
+      p2: {value: 4, source: passage, chunk_id: 901, span: "mỗi 4 năm"}
+      p3: {value: 1, source: passage, chunk_id: 901, span: "thêm một ngày"}
+    expect: {total: 12}
+    statement: "Mức nền 10 ngày, cộng thêm một ngày cho mỗi 4 năm, nên anh chị được 12 ngày."
+
+  - id: calc-difference-between-two-rules
+    question: "Loại A được nghỉ nhiều hơn loại B mấy ngày?"
+    op: calc
+    requirement: "#2835"
+    passages: {902: "Trường hợp loại A được nghỉ 16 ngày. Trường hợp loại B được nghỉ 11 ngày."}
+    expr: {op: "-", args: [{ref: p1}, {ref: p2}]}
+    operands:
+      p1: {value: 16, source: passage, chunk_id: 902, span: "loại A được nghỉ 16 ngày"}
+      p2: {value: 11, source: passage, chunk_id: 902, span: "loại B được nghỉ 11 ngày"}
+    expect: {total: 5}
+    statement: "Loại A được 16 ngày, loại B được 11 ngày, nhiều hơn 5 ngày."
+
+  - id: calc-percent-uplift
+    question: "Ở vùng X thì mức mỗi ngày là bao nhiêu?"
+    op: calc
+    requirement: "#2835"
+    passages:
+      903: "Mức cơ bản là 200.000 đồng mỗi ngày."
+      904: "Riêng vùng X được cộng thêm 20% so với mức cơ bản."
+    expr: {op: "+", args: [{ref: p1}, {op: "%", args: [{ref: p1}, {ref: p2}]}]}
+    operands:
+      p1: {value: 200000, source: passage, chunk_id: 903, span: "200.000 đồng"}
+      p2: {value: 20, source: passage, chunk_id: 904, span: "cộng thêm 20%"}
+    expect: {total: 240000}
+    statement: "Mức cơ bản 200.000 đồng, cộng thêm 20% thì mỗi ngày là 240.000 đồng."
+
+  - id: calc-amount-times-asked-count
+    question: "Hỗ trợ 2 lần thì tổng bao nhiêu?"
+    op: calc
+    requirement: "#2835"
+    passages: {905: "Mỗi lần được hỗ trợ 4.000.000 đồng."}
+    expr: {op: "*", args: [{ref: p1}, {ref: q1}]}
+    operands:
+      p1: {value: 4000000, source: passage, chunk_id: 905, span: "4.000.000 đồng"}
+      q1: {value: 2, source: question, chunk_id: null, span: "2 lần"}
+    expect: {total: 8000000}
+    statement: "Mỗi lần 4.000.000 đồng, tổng cộng là 8.000.000 đồng."
+
+  - id: calc-rate-times-asked-days
+    question: "Đi 3 ngày thì tổng tiền lưu trú bao nhiêu?"
+    op: calc
+    requirement: "#2835"
+    passages: {906: "Mức lưu trú 170.000 đồng mỗi ngày."}
+    expr: {op: "*", args: [{ref: p1}, {ref: q1}]}
+    operands:
+      p1: {value: 170000, source: passage, chunk_id: 906, span: "170.000 đồng"}
+      q1: {value: 3, source: question, chunk_id: null, span: "3 ngày"}
+    expect: {total: 510000}
+    statement: "Mỗi ngày 170.000 đồng, tổng tiền lưu trú là 510.000 đồng."

@@ -190,6 +190,99 @@ class TestRateTotalContract:
                            kt.tbl_rate_total(rate=1000, quantity=3), registry)
 
 
+# ── kb_calc (#2835): the generic calculator over provenanced operands ─────────
+
+
+def _op(value, source="passage", chunk_id=11, span=None):
+    """One operand as the planner fills it from the code-built menu (synthetic)."""
+    return {"value": value, "source": source,
+            "chunk_id": chunk_id if source == "passage" else None,
+            "span": span or f"mức {value}"}
+
+
+def _ref(name):
+    return {"ref": name}
+
+
+def _node(op, *args):
+    return {"op": op, "args": list(args)}
+
+
+class TestKbCalc:
+    """``kb_calc`` covers sum / difference / percent uplift / step rule with ONE tool,
+    and refuses anything it cannot trace. RED when the evaluator is reverted, when an
+    operator leaks outside the closed set, or when provenance stops being required."""
+
+    @pytest.mark.parametrize("expr, operands, total", [
+        # step rule from prose: 12 + floor(7 / 5) × 1 (7 = the asker's years)
+        (_node("+", _ref("base"), _node("*", _node("floor", _node(
+            "/", _ref("years"), _ref("step"))), _ref("extra"))),
+         {"base": _op(12), "years": _op(7, "question", span="làm 7 năm"),
+          "step": _op(5), "extra": _op(1, span="một ngày")}, 13),
+        # difference: 17 − 13
+        (_node("-", _ref("a"), _ref("b")), {"a": _op(17), "b": _op(13)}, 4),
+        # percent uplift: 1200 + 30% of 1200 (synthetic figures throughout)
+        (_node("+", _ref("rate"), _node("%", _ref("rate"), _ref("pct"))),
+         {"rate": _op(1200), "pct": _op(30, span="cộng thêm 30%")}, 1560),
+        # amount × count from the question
+        (_node("*", _ref("amt"), _ref("n")),
+         {"amt": _op(7100), "n": _op(2, "question", span="2 lần")}, 14200),
+        (_node("*", _ref("rate"), _ref("days")),
+         {"rate": _op(450, "lookup", span="Hạng X 450"),
+          "days": _op(3, "question", span="3 ngày")}, 1350),
+    ])
+    def test_it_computes_the_generic_shapes(self, registry, expr, operands, total):
+        kt.validate_arguments("kb_calc", {"expr": expr, "operands": operands}, registry)
+        out = kt.kb_calc(expr=expr, operands=operands)
+        assert out["total"] == total
+        assert out["formula"].endswith(f"= {total}"), "the formula is auditable"
+        kt.validate_result("kb_calc", out, registry)
+
+    def test_it_is_db_free_by_contract(self):
+        import inspect
+
+        params = inspect.signature(kt.kb_calc).parameters
+        assert "conn" not in params and "tenant_id" not in params
+        assert "kb_calc" in kt.DB_FREE_TOOLS and kt.HANDLERS["kb_calc"] is kt.kb_calc
+
+    def test_the_model_needs_only_the_expression(self, registry):
+        schema = registry.lookup("kb_calc").input_schema
+        assert schema["required"] == ["expr"], "operands are filled by code, not the model"
+
+    @pytest.mark.parametrize("expr, operands, why", [
+        (_node("^", _ref("a"), _ref("b")), {"a": _op(2), "b": _op(3)}, "không thuộc"),
+        (_node("+", _ref("a"), _ref("b")),
+         {"a": _op(2), "b": {"value": 3, "source": "passage", "span": "3"}}, "chunk_id"),
+        (_node("+", _ref("a"), _ref("b")), {"a": _op(2), "b": _op(3, span=" ")}, "span"),
+        (_node("+", _ref("a"), _ref("zz")), {"a": _op(2)}, "không có trong operands"),
+        (_node("+", _ref("a"), _ref("b")),
+         {"a": _op(2), "b": {**_op(3), "source": "guess"}}, "source"),
+        (_node("/", _ref("a"), _ref("z")), {"a": _op(2), "z": _op(0)}, "chia cho 0"),
+        (_ref("a"), {"a": _op(2)}, "không có phép tính"),
+        (_node("-", _ref("a")), {"a": _op(2)}, "đối số"),
+    ])
+    def test_invalid_input_is_refused_and_counted(self, expr, operands, why):
+        before = kt.KB_TOOL_CALLS.labels(tool="kb_calc",
+                                         outcome=kt.OUTCOME_INVALID)._value.get()
+        with pytest.raises(ValueError, match=why):
+            kt.kb_calc(expr=expr, operands=operands)
+        after = kt.KB_TOOL_CALLS.labels(tool="kb_calc", outcome=kt.OUTCOME_INVALID)._value.get()
+        assert after == before + 1
+
+    def test_more_than_eight_operators_is_refused(self):
+        expr = _ref("a")
+        for _ in range(9):
+            expr = _node("+", expr, _ref("a"))
+        with pytest.raises(ValueError, match="vượt 8"):
+            kt.kb_calc(expr=expr, operands={"a": _op(1)})
+
+    def test_eight_operators_is_still_allowed(self):
+        expr = _ref("a")
+        for _ in range(8):
+            expr = _node("+", expr, _ref("a"))
+        assert kt.kb_calc(expr=expr, operands={"a": _op(1)})["total"] == 9
+
+
 # ── schema gate + identity ───────────────────────────────────────────────────
 
 
@@ -216,6 +309,10 @@ class TestSchemaGate:
         ("tbl_rate_total", {"rate": -1, "quantity": 1}, "minimum"),
         ("tbl_rate_total", {"rate": 1, "quantity": 1, "tenant_id": "x"},
          "identity may not be model-filled"),
+        ("kb_calc", {}, "expr missing"),
+        ("kb_calc", {"expr": {}, "operands": {"a": {"value": 1, "source": "x", "span": "1"}}},
+         "operand source outside the enum"),
+        ("kb_calc", {"expr": {}, "rate": 1}, "additionalProperties"),
     ])
     def test_an_invalid_call_is_refused(self, registry, name, args, why):
         with pytest.raises(jsonschema.ValidationError):

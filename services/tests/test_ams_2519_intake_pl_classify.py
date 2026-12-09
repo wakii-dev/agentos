@@ -124,7 +124,7 @@ def test_w3_inc121_ships_the_block_as_the_finisher_inlines_it():
     assert [s["id"] for s in shipped] == ["ib_run", "ib_get_issue", "ib_fields_plan",
                                           "ib_own_route", "ib_fields_handoff"]
     assert shipped == ib
-    assert _w3_wf()["version"] == gen["version"] == "2.3.0"  # 2.3.0: spec ams-inc-12-1-ncc-log; 2.2.1: #2783 reroute stop reviewed; 2.2.0: #2783; 2.1.8: #2782; 2.1.7: #2302 AD-70
+    assert _w3_wf()["version"] == gen["version"] == "2.5.0"  # 2.5.0 #2903; 2.4.0 #2903; 2.3.0: spec ams-inc-12-1-ncc-log; 2.2.1: #2783 reroute stop reviewed; 2.2.0: #2783; 2.1.8: #2782; 2.1.7: #2302 AD-70
 
 
 @pytest.mark.parametrize("pl", ["ICT5", "PL1.2"])

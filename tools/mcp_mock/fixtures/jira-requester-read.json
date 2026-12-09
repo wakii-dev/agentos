@@ -270,6 +270,12 @@
                 }
               }
             }
+          },
+          "self": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -314,7 +320,10 @@
           "monitor": "Giám sát Mẫu",
           "monitor_name": "giamsatmau",
           "monitor_email": "giamsatmau@example.com",
-          "pl": ["PL8. Hệ thống khác"]
+          "pl": [
+            "PL8. Hệ thống khác"
+          ],
+          "self": "https://jira.mock.test/rest/api/2/issue/10001"
         },
         "__not_found__": {
           "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"Issue does not exist or you do not have permission to see it.\"],\"errors\":{}}"

@@ -1,7 +1,8 @@
-# Tích hợp chat "Hỏi đáp quy định" vào app di động
+# Tích hợp chat "Hỏi đáp quy định" vào app di động và web nội bộ
 
-Dành cho đội mobile (mRSA, app Long Châu thứ hai) và đội backend của app.
-Spec thiết kế: [`docs/specs/kb-chat-mobile-embed.md`](../specs/kb-chat-mobile-embed.md).
+Dành cho đội mobile (mRSA, app Long Châu thứ hai), đội backend của app, và đội web nội bộ muốn nhúng cùng trang chat bằng iframe.
+Mục 1 đến 13 là cách nhúng vào app bằng WebView. Mục 14 là cách nhúng vào web bằng iframe.
+Spec thiết kế: [`docs/specs/kb-chat-mobile-embed.html`](../specs/kb-chat-mobile-embed.html).
 
 ## 0. Tình trạng
 
@@ -14,8 +15,9 @@ Spec thiết kế: [`docs/specs/kb-chat-mobile-embed.md`](../specs/kb-chat-mobil
 | Kiểm thử trên WKWebView (iOS) và Android WebView thật, kể cả upload file | **Chưa** |
 | Widget Flutter ở mục 4 | **Minh hoạ, chưa biên dịch** |
 | Đổi token SSO (Inside) lấy token Keycloak để API chấp nhận | Do AgentOS làm (`POST /embed/session`, spec §5). App chỉ đưa token SSO vào trang, xem mục 9 |
+| Nhúng vào web nội bộ bằng iframe (kênh `postMessage`, web đưa token Keycloak cùng realm AgentOS, nới header khung cho riêng trang nhúng) | **Đang làm, #2849** (mục 14) |
 
-Phần mobile chỉ phụ thuộc vào hợp đồng ở mục 5 và 6.
+Phần mobile chỉ phụ thuộc vào hợp đồng ở mục 5 và 6. Phần web chỉ phụ thuộc vào hợp đồng ở mục 14.
 
 ## 1. Chức năng
 
@@ -413,6 +415,199 @@ số mục không đổi.
 
 ## 13. Liên hệ và tài liệu liên quan
 
-- Spec thiết kế: [`docs/specs/kb-chat-mobile-embed.md`](../specs/kb-chat-mobile-embed.md)
-- Mã trang chat: `services/ui-v2/src/embed/` (`hostBridge.ts` là nơi định nghĩa thông điệp), `services/ui-v2/embed-kb-chat.html`
+- Spec thiết kế: [`docs/specs/kb-chat-mobile-embed.html`](../specs/kb-chat-mobile-embed.html) (iframe: §3b, §3c, §3d)
+- Mã trang chat: `services/ui-v2/src/embed/` (`hostBridge.ts` là nơi định nghĩa thông điệp; kênh iframe ở `iframeHost.ts`), `services/ui-v2/embed-kb-chat.html`
+- Nhúng vào web bằng iframe: mục 14
 - Chạy thử trang trên máy tính (không cần app): xem mục "Chạy thử cục bộ" trong spec
+
+## 14. Nhúng vào web bằng iframe
+
+> **Đang làm, #2849.** Hợp đồng dưới đây là spec §3b, §3c, §3d (R-13, R-14); code đang được hiện thực. Kiểm lại mục 0 trước khi tích hợp.
+
+### 14.1 Khi nào dùng
+
+Web nội bộ (chạy trên trình duyệt, không phải app) muốn có màn chat hỏi đáp quy định ngay trong trang của mình. Web đặt một
+`<iframe>` tới cùng trang `/embed-kb-chat.html` mà app di động dùng, rồi nói chuyện với trang bằng `window.postMessage` thay cho
+kênh `KbChatHost`. Ý nghĩa thông điệp, quyền và giao diện giống bản WebView.
+
+**Khác bản WebView ở token.** Web đăng nhập bằng **Keycloak của chính AgentOS** (cùng realm: CI `ain-dev`, PROD `ain-prod`) qua client
+riêng của web, và đưa thẳng **access token Keycloak** của nó vào trang. Trang dùng token đó làm `Authorization: Bearer` cho mọi lời gọi API.
+Không đổi token: kênh iframe **không** qua bước đổi token của mục 9 và không dùng cấu hình của bước đó (spec R-13).
+
+Trang không dùng cookie (token đi vào bằng thông điệp, API gọi bằng header `Authorization`), nên việc trình duyệt chặn cookie bên thứ ba
+không ảnh hưởng.
+
+### 14.2 Điều kiện
+
+| Điều kiện | Ai làm | Nếu thiếu |
+|---|---|---|
+| Web đăng nhập người dùng bằng `keycloak-js` (hoặc thư viện OIDC bất kỳ) trên **realm Keycloak của AgentOS**, bằng client riêng của web (public client, standard flow + PKCE, redirect URI và web origins của web) | Đội web tạo client trên realm | Không có token để đưa: trang báo "Không nhận được phiên đăng nhập" |
+| Client của web **đã được AgentOS cấu hình** bằng `infra/keycloak/provision-iframe-host-client.py` (spec §3d): thêm audience `agentos-api` và bộ mapper người của `agentos-bff` (group tenant, …). Đây là danh sách web được phép (R-14) | Đội AgentOS, sau review: gửi đội AgentOS `client_id` của web trên từng realm (CI, PROD) | API trả 401 (token không có `aud` `agentos-api`): trang báo lỗi phiên |
+| Người dùng thuộc đúng một group tenant trên realm | Quản trị Keycloak / AgentOS | API trả 403 `NO_TENANT` |
+| Web chạy trên `https://`. Ngoại lệ duy nhất: `http://localhost` / `http://127.0.0.1` khi web chạy trên máy dev, **chỉ** ở môi trường liệt kê nó trong `frame-ancestors` (CI: `http://localhost:*`; PROD không bao giờ) | Đội web | Trình duyệt từ chối hiện trang trong khung; với localhost ở môi trường không liệt kê, trang còn bỏ qua `set_token` |
+| Môi trường cho phép khung trang nhúng (`frame-ancestors`) | Đội AgentOS, DevOps | Trình duyệt từ chối hiện trang trong khung |
+
+Về môi trường: CI (`https://ci-agentos.frt.vn`, realm `ain-dev`) cho **mọi** web dùng `https` nhúng trang, và cho thêm
+web chạy trên máy dev ở `http://localhost` (mọi cổng) để đội web thử khi phát triển. `http://127.0.0.1` chưa được liệt kê trên CI:
+mở web bằng `http://localhost:<cổng>`. Trang nhận trang cha `http://localhost` chỉ khi đúng danh sách `frame-ancestors` của môi
+trường đó có mục khớp (spec AD-30): cùng một giá trị nginx trả trong header khung và trang đọc ở `/config.js`, nên trình duyệt và
+trang luôn cùng một quyết định. Mọi origin `http://` khác (IP nội bộ, tên máy) không bao giờ được nhận. PROD hiện chưa cho nhúng bằng
+iframe; việc bật và danh sách domain được phép đang chờ quyết định (spec OQ-9). Không cần đăng ký origin của web với trang; ranh giới tin cậy
+là `aud` `agentos-api` mà chỉ client đã qua §3d mới có, do API kiểm.
+
+Script §3d chỉ **thêm mapper** vào client có sẵn: không tạo client, không đổi redirect URI, web origins hay cài đặt khác của client (spec AD-28).
+
+Trong mục này `<portal>` là origin của trang chat, ví dụ `https://ci-agentos.frt.vn` trên CI.
+
+### 14.3 Thẻ iframe
+
+```html
+<iframe id="kb-chat"
+        src="https://<portal>/embed-kb-chat.html"
+        title="Hỏi đáp quy định"
+        allow="clipboard-write"
+        style="width: 100%; height: 100%; border: 0"></iframe>
+```
+
+- `allow="clipboard-write"` để nút sao chép trong câu trả lời hoạt động.
+- Không cần `sandbox`. Nếu chính sách của web bắt buộc đặt `sandbox`, phải có đủ `allow-scripts allow-same-origin allow-forms`
+  (trang gọi API cùng origin với portal). Thiếu một trong ba thì trang không chạy.
+- Không truyền token qua `src` (query, hash). Token chỉ đi vào bằng `postMessage`.
+
+### 14.4 Hợp đồng thông điệp
+
+Mỗi thông điệp là một **đối tượng JS thường** (không phải chuỗi JSON) và luôn có `channel: "kb-chat"`, để không lẫn với `postMessage`
+khác của web.
+
+**Trang → web.**
+
+| Thông điệp | Khi nào | Trang gửi tới | Web làm gì |
+|---|---|---|---|
+| `{channel: "kb-chat", type: "ready"}` | Trang đã sẵn sàng. Cũng gửi lại khi người dùng bấm "Thử lại" | `"*"` khi chưa buộc origin (sau khi buộc: chỉ origin đã buộc). Đây là thông điệp duy nhất gửi với `"*"`, không mang dữ liệu | Gửi `set_token`, rồi `set_locale` |
+| `{channel: "kb-chat", type: "token_expired"}` | Token Keycloak sắp hết hạn, đã hết hạn hoặc bị API từ chối (401) | Chỉ origin đã buộc (dưới đây) | Ép làm mới token (`keycloak.updateToken(-1)`), gửi `set_token` với access token **mới, khác token cũ** trong 10 giây |
+| `{channel: "kb-chat", type: "auth_failed"}` | Trang không còn token dùng được | Chỉ origin đã buộc | Đăng nhập lại (`keycloak.login()`) hoặc ẩn khung chat. Trang hiện nút "Thử lại" |
+| `{channel: "kb-chat", type: "close"}` | Người dùng bấm nút Đóng trên trang | Chỉ origin đã buộc | Ẩn hoặc gỡ khung chat |
+| `{channel: "kb-chat", type: "open_url", url}` | Người dùng mở nguồn trích dẫn, tải file mẫu hoặc file kết quả, bấm link `https` trong câu trả lời | Chỉ origin đã buộc | Kiểm `url` là `https`, rồi mở tab mới. Trang không tự mở tab hay điều hướng |
+| `{channel: "kb-chat", type: "open_portal", path}` | Người dùng bấm "Mở lượt chạy" hoặc link trong Portal (ví dụ `/runs/run_42`) | Chỉ origin đã buộc | Kiểm `path`, rồi mở `<portal>` + `path`, hoặc bỏ qua |
+
+**Web → trang.** Gửi bằng `iframe.contentWindow.postMessage(msg, "<portal>")`.
+
+| Thông điệp | Ý nghĩa |
+|---|---|
+| `{channel: "kb-chat", type: "set_token", token, expiresAt?}` | Cấp hoặc làm mới **access token Keycloak** (realm AgentOS). `expiresAt` là số giây epoch (claim `exp` của token, `keycloak.tokenParsed.exp`), bỏ trống nếu không biết. Không bao giờ gửi refresh token hay ID token. Kiểm định dạng và hạn như quy tắc 3 ở mục 5 |
+| `{channel: "kb-chat", type: "set_locale", locale}` | Ngôn ngữ giao diện, `"vi"` hoặc `"en"`. Giá trị khác bị bỏ qua |
+
+**Buộc origin.** Trang chỉ nhận thông điệp từ chính trang cha (`event.source === window.parent`) và có origin `https://`.
+Lần `set_token` hợp lệ **đầu tiên** buộc trang vào origin của web gửi nó. Từ đó trang chỉ nhận thông điệp từ origin đó và chỉ gửi
+thông điệp tới origin đó; `set_token` từ origin khác bị bỏ qua. Trước khi buộc, trang không gửi gì ngoài `ready`, và `set_locale`
+bị bỏ qua. Vì vậy **gửi `set_token` trước, `set_locale` sau**. Origin đã buộc chỉ sống trong bộ nhớ của một lần tải trang.
+
+Mọi thông điệp sai hình (thiếu `channel`, `type` lạ, trường sai kiểu, không đến từ trang cha) bị trang bỏ qua im lặng.
+Các quy tắc ở mục 5 về định dạng token, chờ 10 giây, `auth_failed` và không ghi token áp dụng y nguyên; quy tắc đổi token sang Keycloak
+**không** áp dụng (token web đưa vào đã là token Keycloak).
+
+### 14.5 Mã mẫu (JS thuần, `keycloak-js`)
+
+Mã dưới đây là bản phác thảo, **chưa chạy trên web thật**. `keycloak` là đối tượng `Keycloak` của web, đã `init` và đăng nhập trên realm
+AgentOS bằng client đã qua spec §3d (mục 14.2). Dùng thư viện OIDC khác thì thay `updateToken` / `token` / `tokenParsed.exp` bằng hàm tương ứng
+của thư viện đó.
+
+```js
+const PORTAL_ORIGIN = "https://<portal>";          // cấu hình sẵn trong web, không lấy từ URL hay dữ liệu server
+const LOCALE = "vi";                                 // "vi" | "en"
+const iframe = document.getElementById("kb-chat");
+
+// Đường dẫn Portal hợp lệ: /seg/seg..., mỗi đoạn chữ-số-gạch, không query, không "..". Giống mẫu Flutter ở mục 4.
+const PORTAL_PATH = /^(\/[A-Za-z0-9_-]{1,128}(\.[A-Za-z0-9_-]{1,128})*){1,8}$/;
+
+function send(msg) {
+  // Luôn gửi tới đúng origin portal, KHÔNG BAO GIỜ "*": nếu iframe bị điều hướng đi nơi khác, trình duyệt không giao token.
+  iframe.contentWindow?.postMessage({ channel: "kb-chat", ...msg }, PORTAL_ORIGIN);
+}
+
+// Trang coi token còn ≤ 30 giây là hết hạn và từ chối nó, nên:
+//  - lần đầu (ready): làm mới nếu token còn dưới 60 giây — token đưa vào luôn còn hạn rõ hơn ngưỡng 30 giây của trang;
+//  - token_expired: LUÔN làm mới (updateToken(-1) = ép làm mới). Token cũ đã bị trang/API từ chối; gửi lại đúng token đó
+//    (updateToken(30) không làm mới khi token còn trên 30 giây theo đồng hồ của web) thì trang báo auth_failed.
+async function sendToken(force) {
+  try {
+    await keycloak.updateToken(force ? -1 : 60);
+  } catch {
+    return;                                          // làm mới hỏng: không gửi gì, trang tự báo lỗi; web đăng nhập lại khi nhận auth_failed
+  }
+  // CHỈ access token. Không bao giờ gửi keycloak.refreshToken hay keycloak.idToken.
+  send({ type: "set_token", token: keycloak.token, expiresAt: keycloak.tokenParsed?.exp });
+}
+
+function openUrl(raw) {
+  if (typeof raw !== "string" || raw.length > 4096) return;
+  let u;
+  try { u = new URL(raw); } catch { return; }
+  if (u.protocol !== "https:" || !u.hostname || u.username || u.password) return;
+  window.open(u.href, "_blank", "noopener");
+}
+
+function openPortal(path) {
+  // Bắt đầu bằng một dấu "/", không phải "//"; ghép với origin portal cấu hình sẵn, không ghép vào URL tuỳ ý.
+  if (typeof path !== "string" || path.startsWith("//") || !PORTAL_PATH.test(path)) return;
+  window.open(PORTAL_ORIGIN + path, "_blank", "noopener");
+}
+
+window.addEventListener("message", async (event) => {
+  // Chỉ tin thông điệp từ đúng origin portal VÀ đúng khung chat này.
+  if (event.origin !== PORTAL_ORIGIN || event.source !== iframe.contentWindow) return;
+  const msg = event.data;
+  if (!msg || typeof msg !== "object" || msg.channel !== "kb-chat") return;
+  switch (msg.type) {
+    case "ready":
+      await sendToken(false);
+      send({ type: "set_locale", locale: LOCALE }); // sau set_token: trang chỉ nhận set_locale từ origin đã buộc
+      break;
+    case "token_expired":
+      await sendToken(true);
+      break;
+    case "auth_failed":
+      keycloak.login();                              // hoặc ẩn khung chat, tuỳ web
+      break;
+    case "close":
+      iframe.hidden = true;                          // hoặc gỡ khung, tuỳ web
+      break;
+    case "open_url":
+      openUrl(msg.url);
+      break;
+    case "open_portal":
+      openPortal(msg.path);
+      break;
+  }
+});
+```
+
+Nếu web là SPA, `open_portal` có thể chuyển trong SPA của web thay cho mở tab mới; vẫn phải kiểm `path` như trên.
+
+### 14.6 Bảo mật cho phía web
+
+- Gửi `set_token` với `targetOrigin` là origin portal, **không bao giờ `"*"`**.
+- Chỉ xử lý thông điệp có `event.origin === PORTAL_ORIGIN` **và** `event.source === iframe.contentWindow`. Không tin `ready` từ nơi khác.
+- **Kiểm lại mọi thứ trang gửi, không tin trang.** `open_url`: chỉ `https`, có host, không userinfo. `open_portal`: chỉ đường dẫn bắt đầu
+  bằng một dấu `/` (không phải `//`), không ký tự điều khiển hay khoảng trắng; ghép với origin portal đã cấu hình. Mở tab mới với `noopener`.
+- Chỉ đưa **access token**; refresh token và ID token không bao giờ rời web.
+- Token Keycloak chỉ giữ trong bộ nhớ của web như `keycloak-js` vẫn làm; không đặt vào `src` của iframe, URL, `localStorage`, log, analytics.
+- Lấy `PORTAL_ORIGIN` và URL trang từ cấu hình của web, không từ query, deep link hay dữ liệu server.
+- Web bị XSS thì kẻ tấn công lấy được token Keycloak của web và gọi được API như người dùng; trang nhúng không làm rủi ro này rộng thêm,
+  nhưng cũng không che được nó.
+
+### 14.7 Xử lý sự cố (iframe)
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
+|---|---|---|
+| Khung trống, console báo trình duyệt từ chối hiện trang trong khung (`frame-ancestors`, `X-Frame-Options`) | Web không chạy trên `https://`, hoặc môi trường chưa cho nhúng (PROD hiện chưa bật, mục 14.2) | Chạy web trên `https`; với PROD báo đội AgentOS |
+| Trang hiện, nhưng sau 10 giây báo "Không nhận được phiên đăng nhập" | Web không nhận `ready` (lọc sai `event.origin`, thiếu kiểm `channel`), gửi `set_token` sai `targetOrigin`, thiếu `channel: "kb-chat"`, gửi chuỗi JSON thay cho đối tượng, hoặc `updateToken` hỏng nên không gửi gì | Kiểm `PORTAL_ORIGIN` đúng từng ký tự (scheme, host, cổng); gửi đối tượng có `channel`; kiểm web còn đăng nhập Keycloak |
+| Trang báo lỗi phiên ngay sau khi nhận token; tab Network thấy `/api/kb/*` trả 401 | Client của web **chưa được AgentOS cấu hình** (token không có `aud` `agentos-api`), hoặc token lấy từ realm khác (realm khác, hoặc token không phải của Keycloak AgentOS) | Giải mã token (không gửi đi đâu) xem `iss` là realm AgentOS của môi trường và `aud` có `agentos-api`; thiếu `aud` thì gửi đội AgentOS `client_id` của web (mục 14.2) |
+| Chat báo lỗi quyền; tab Network thấy 403 `NO_TENANT` | Người dùng không thuộc group tenant nào (hoặc thuộc hơn một) trên realm | Báo quản trị Keycloak / đội AgentOS gán đúng một group tenant |
+| Ngôn ngữ không đổi | `set_locale` gửi trước `set_token` nên bị bỏ qua | Gửi `set_token` trước (mục 14.5) |
+| Bấm nguồn trích dẫn, tải file, "Mở lượt chạy" không có phản ứng | Web chưa xử lý `open_url` / `open_portal`, hoặc trình duyệt chặn pop-up | Thêm xử lý ở mục 14.5; mở tab trong cùng lượt xử lý thông điệp |
+| Web chạy ở `http://localhost:<cổng>`: khung trống (trình duyệt từ chối khung), hoặc trang hiện nhưng sau 10 giây báo "Không nhận được phiên đăng nhập" | Môi trường không liệt kê `http://localhost` trong `frame-ancestors` (PROD không bao giờ liệt kê; CI có `http://localhost:*`), hoặc web mở bằng `http://127.0.0.1` trong khi môi trường chỉ liệt kê `localhost` | Trên CI mở web bằng `http://localhost:<cổng>`; trên môi trường khác chạy web trên `https`. Kiểm giá trị `embedFrameAncestors` trong `<portal>/config.js` |
+| Hai khung chat trên cùng trang lẫn thông điệp | Thiếu kiểm `event.source` | Kiểm `event.source === iframe.contentWindow` cho từng khung |
+
+Chữ không hiện dần và lỗi giao diện khác giống bản WebView, xem mục 12. Các lỗi của bước đổi token ở mục 12 (`account_conflict`,
+`embed_misconfigured`, `invalid_sso_token`) không xảy ra ở kênh iframe.

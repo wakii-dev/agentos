@@ -13,15 +13,15 @@
 #                     lc-inventory-read, lc-booking-read,
 #                     lc-voucher-read, lc-loyalty-point-read, lc-loyalty-exchange-read,
 #                     lc-family-read, lc-family-write,
-#                     vac-order-read, vac-order-check-read, vac-promotion-read, vac-person-lookup, iam-catalog, iam-user-access, vac-injection-history-read, ict-log-read, ict-log-errors,
+#                     vac-order-read, vac-order-check-read, vac-promotion-read, vac-person-lookup, vac-person-search, iam-catalog, iam-user-access, vac-injection-history-read, ict-log-read, ict-log-errors,
+#                     vac-reward-rule-read, vac-reward-transaction-read,
 #                     lc-log-read, lc-log-errors, vac-log-read, vac-log-errors,
 #                     ict-payment-read, ict-boom-read, ict-pim-category-read,
 #                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-fund-report-read, lc-shipment-read, lc-carrier-read, lc-carrier-status-read, lc-delivery-read,
 #                     lc-rsa-ecom-assignment-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write,
 #                     ict-warranty-read, ict-return-read,
-#                     ict-employee-title, lc-employee-title (not aegis until aegis#483: no
-#                     mcp-transport label).
+#                     ict-employee-title, lc-employee-title.
 #                     lc-hr-profile, lc-hr-long-leave and the FPT Shop twins ict-inside-hr,
 #                     ict-hr-maternity, ict-hr-long-leave, ict-hr-profile are co-hosted by the lc-inside-hr pod
 #                     (`--server lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,…`),
@@ -1139,16 +1139,16 @@ metadata:
   namespace: agentos
   labels: { app: mcp-mock, server: lc-employee-title, role: mock-only }
 spec:
-  # Long Châu twin of ict-employee-title. NOT on aegis yet (aegis#483): this mock is the only
-  # endpoint until then (spec ams-sr-data-export §Mock); same /mcp/<server_key> shape. The W7
-  # pack server is NOT transport aegis until aegis#483 (an aegis base would rewrite it to an
-  # aegis URL that does not serve it), so the pod carries no `mcp-transport: aegis` label.
+  # Long Châu twin of ict-employee-title, aegis-shaped like it (aegis!466, GitLab #2664): the W7
+  # pack server is transport aegis; this pod stands in for it in golden/E2E (spec
+  # ams-sr-data-export §Mock), same /mcp/<server_key> shape.
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-employee-title }
   template:
     metadata:
-      labels: { app: mcp-mock, server: lc-employee-title, role: mock-only }
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-employee-title, role: mock-only, mcp-transport: aegis }
     spec:
       securityContext:
         runAsNonRoot: true
@@ -2418,6 +2418,128 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: mcp-mock-vac-reward-rule-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-reward-rule-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the ams-w2-order-payment-investigation pack points at (SR-03.1).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: vac-reward-rule-read }
+  template:
+    metadata:
+      # The API egress policy selects aegis-shaped mock pods by this label.
+      labels: { app: mcp-mock, server: vac-reward-rule-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "vac-reward-rule-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-vac-reward-rule-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-reward-rule-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: vac-reward-rule-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-vac-reward-transaction-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-reward-transaction-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the ams-w2-order-payment-investigation pack points at (SR-03.1).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: vac-reward-transaction-read }
+  template:
+    metadata:
+      # The API egress policy selects aegis-shaped mock pods by this label.
+      labels: { app: mcp-mock, server: vac-reward-transaction-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "vac-reward-transaction-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-vac-reward-transaction-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-reward-transaction-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: vac-reward-transaction-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: mcp-mock-vac-person-lookup
   namespace: agentos
   labels: { app: mcp-mock, server: vac-person-lookup, role: mock-only }
@@ -2473,6 +2595,67 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: vac-person-lookup }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-vac-person-search
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-person-search, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the SR-01.1 workflow (spec ams-sr-01-1 Draft 4) points at (aegis tool searchVaccinePersonByCode, aegis MR !512).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: vac-person-search }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: vac-person-search, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "vac-person-search", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-vac-person-search
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-person-search, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: vac-person-search }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

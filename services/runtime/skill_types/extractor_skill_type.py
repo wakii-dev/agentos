@@ -20,7 +20,7 @@ def register_extractor(register, delegation_level) -> None:
                         "name": {"type": "string", "maxLength": 128},
                         "label": {"type": "string"},
                         "type": {"type": "string", "enum": ["string", "number", "integer", "boolean",
-                                                            "date", "enum", "code"]},
+                                                            "date", "datetime", "enum", "code"]},
                         # maxLength mirrors the Settings default (extract_max_*), which is the
                         # operational SoT enforced at build/execute; kept in lock-step with the
                         # params_extract JSON schema so the three gates agree.
@@ -28,6 +28,7 @@ def register_extractor(register, delegation_level) -> None:
                         "options": {"type": "array", "minItems": 1, "uniqueItems": True,
                                     "items": {"type": "string", "minLength": 1}},
                         "cross_check": {"type": "boolean"},
+                        "pattern": {"type": "string", "minLength": 1, "maxLength": 200},
                     },
                     "additionalProperties": False,
                 },

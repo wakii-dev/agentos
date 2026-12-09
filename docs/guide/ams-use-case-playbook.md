@@ -41,7 +41,7 @@ Hai lối vào gặp nhau ở cùng một cổng; từ đó trở đi luồng t�
 
 1. AMS dán mã/link ticket vào chat.
 2. W1-01 phân tích (không ghi Jira) và hiện thẻ trong chat: UC, còn thiếu gì, Monitor.
-3. MỘT phiếu xác nhận trong chat: ticket chưa có Monitor thì phiếu có ô chọn Monitor (bắt buộc) và PL (tuỳ chọn); người hỏi tự duyệt ("người khởi được tự quyết" bật cho cả hai tenant). W1-02 tự duyệt thay đúng người đó, không hiện phiếu thứ hai (#2380).
+3. MỘT phiếu xác nhận trong chat: ticket chưa có Monitor thì phiếu có ô chọn Monitor (bắt buộc), không có ô PL (PL ghi ở bước kết luận theo cấu hình, #2569; chỉ phiếu W1-02 của máy quét còn ô PL/Epic); người hỏi tự quyết được khi có vai trò `ams.approver` ("người khởi được tự quyết" bật cho cả hai tenant), thiếu vai trò thì Portal trả 403. W1-02 tự duyệt thay đúng người đó, không hiện phiếu thứ hai (#2380).
 4. Đi tiếp từ bước 3 của Luồng 1, cùng phần kết.
 
 ## Giữ 10 người đi đúng một luồng
@@ -93,7 +93,7 @@ Ticket test: tiêu đề bắt đầu `[AI TEST]` (máy quét CI chỉ nhận ti
 | 2. Jira tự động | Đính ảnh | UC tra hệ thống bằng SSO Monitor → comment tóm tắt + kết luận, ảnh bằng chứng, PL/Hạn/Assignee/Monitor → phản hồi requester; trạng thái giữ nguyên |
 | 3. Chat | Dán link ticket vào chat, bấm xác nhận | Chạy như kịch bản 2, kết quả hiện trong chat |
 | 4. Khoá theo ticket | Sau khi có kết luận: sửa Assignee/PL | Không chạy lại, không phiếu trùng; requester comment thì chạy lại |
-| 5. Từ chối | Từ chối phiếu trên AgentOS | Không comment lên ticket |
+| 5. Từ chối | Từ chối phiếu trên AgentOS | Không comment lên ticket (trừ UC khai `reject_asks_reporter`); ticket chưa có Monitor thì không ghi gì lên Jira, lượt chạy không `failed` (#2955) |
 
 Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc ảnh bằng chứng và thẻ duyệt xem còn chữ kỹ thuật không.
 
@@ -107,13 +107,13 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Sửa tay ticket sau kết luận ⇒ phiếu trùng | Phiên bản handoff = Jira `updated` | Phiên bản = hoạt động của requester (#2345) |
 | Thẻ/ảnh còn chữ kỹ thuật (run\_id, API, UTC…) | Không có luật kiểm chữ người dùng thấy | Lint `user_text` + ratchet; đọc ảnh/thẻ thật trong E2E |
 | Nhãn hành động rỗng trên thẻ | Test dùng tên tham số tự đặt | Test lấy đúng tham số thật từ pack (kiểm cả hai phía) |
-| Từ chối phiếu vẫn comment lên ticket | Bước comment ở đường từ chối | Từ chối trên AgentOS không ghi Jira |
+| Từ chối phiếu vẫn comment lên ticket | Bước comment ở đường từ chối | Từ chối: không comment (trừ UC khai `reject_asks_reporter`); chỉ gán Assignee + Monitor = người từ chối khi ticket đã có Monitor đứng tên; chưa có Monitor thì bỏ bước ghi, không để run `failed` (#2955) |
 | Phải thiết kế lại 2–3 lần | Thiết kế bỏ qua luật nền tảng (SoD, version) | Thiết kế phải liệt kê mọi cổng nền tảng chạm tới trước khi code |
 | Thiếu dữ liệu vẫn chuyển «1. Confirm» (#2371) | Viết biểu thức trong handoff\_inputs; ô này chỉ nhận đường dẫn | Tính cột đúng/sai trong một bước derive, handoff chỉ trỏ đường dẫn tới cột đó |
 | Chat không hiện phiếu gắn Monitor (#2372) | Lượt chat dùng lại phiếu do máy quét tạo; chat chỉ hiện phiếu của chuỗi do chính người hỏi khởi | “Mượn” phiếu đang chờ khi người hỏi có quyền quyết; không lộ kết quả/lỗi/đầu vào của chuỗi khác |
 | Báo “cần đăng ký PAT” dù PAT còn hạn (#2374) | Lượt con do bàn giao không có phiên đăng nhập; thẻ chờ không phân biệt hết phiên với thiếu PAT | Lượt con dùng phiên của lượt cha (cùng người, cùng tenant, còn hạn); thẻ nói đúng nguyên nhân |
 | Gắn Monitor xong phải chờ máy quét \~12 phút (#2373) | Bộ máy bàn giao cấm quay lại workflow đã có trong chuỗi | allow\_reentry mở “đoạn chuỗi mới”, tối đa 1 lần/chuỗi; mọi chỗ đi hết chuỗi dùng MAX\_CHAIN\_DEPTH |
-| Luồng chat 2 lần duyệt, Monitor ở phiếu thứ hai (#2380) | Ô chọn Monitor chỉ nằm ở phiếu W1-02 | Một phiếu chat có ô Monitor/PL; giá trị chỉ lấy từ phiếu đã duyệt (một nguồn); W1-02 kế thừa người duyệt cha |
+| Luồng chat 2 lần duyệt, Monitor ở phiếu thứ hai (#2380) | Ô chọn Monitor chỉ nằm ở phiếu W1-02 | Một phiếu chat có ô Monitor (PL không có ô, #2569); giá trị chỉ lấy từ phiếu đã duyệt (một nguồn); W1-02 kế thừa người duyệt cha |
 | Chat trả kết luận cũ dù UC đã sửa (#2379) | Khoá ticket dùng lại kết quả của bản UC cũ | Bước W1-01→UC bật rerun\_on\_target\_upgrade: UC lên bản mới thì chạy lại |
 | Chọn Monitor mới nhưng vẫn dùng phiếu W1-02 cũ (#2376) | handoff\_payload bỏ rơi single\_card/business\_keys | Một danh sách OPTION\_KEYS cho compile và payload; test mọi tham số đều tới payload |
 | Deploy xong W1-02 ngừng published 6 phút (#2381) | Bước MCP mới trong pack chưa gắn kết nối ⇒ cổng publish từ chối | Pack thêm bước MCP ⇒ gắn kết nối ngay sau deploy (bước 11); sửa gốc ở #2381 |
@@ -150,6 +150,7 @@ INC-08.1 đã xong về kỹ thuật cả hai luồng; còn chờ AMS nghiệm t
 | !677 | Thẻ duyệt + ảnh bằng chứng dễ hiểu; từ chối không comment; khoá theo ticket | #2361 #2345 |
 | !683 | Người khởi được tự quyết theo quy trình (chat tự xác nhận) | #2364 |
 | Thẻ W1-02 của lượt chat bị bộ quét thay, chat không nhận kết quả (#2571) | Lượt bộ quét gửi Monitor trống và thay thẻ có Monitor người đã chọn | Lượt gửi “nói ít hơn” thẻ đang chờ (mọi khoá khác biệt đều trống) không bao giờ huỷ thẻ do người khởi chuỗi; khác biệt có giá trị vẫn thay thẻ. Sau triển khai đếm `run.handoff.superseded` có gốc chuỗi là người |
+| Chat đang chờ thẻ Monitor mà lượt quét kế tiếp tạo thêm thẻ W1-02 thứ hai cho cùng ticket (#2947) | Bộ quét không biết ticket đã có chuỗi do người khởi đang mở | Ticket có chuỗi do người khởi đang mở thì bộ quét hoãn (không tạo chuỗi thứ hai) và đọc lại khi chuỗi kết thúc; chạy tới hết hạn thẻ hoặc hết giới hạn giữ. Lý do dừng hiện trong chat không còn mã quy trình |
 
 Cấu hình đã bật trên fptshop: tự duyệt W1-02 phiếu kết luận + W1-01 hỏi lại; "người khởi được tự quyết" cho W1-01 xác nhận chat + hỏi lại; luồng chat bật cho tenant fptshop.
 
@@ -185,7 +186,7 @@ Tuân thủ: .kiro/steering/rules.md + ~/.claude/rules/root.md (ROOT: tái hiệ
 - Song song: trước Pha 3 kiểm MR đang mở + issue status::doing chạm cùng file pack; có ⇒ báo và chờ lượt (làm nối tiếp).
 
 # PHA 1 — RECHECK + TÁI HIỆN
-Làm: đối chiếu từng bước UC với luồng chuẩn (quét → W1-01 nhận diện → cổng Monitor → cổng dữ liệu → chạy UC → W1-02 ghi PL/Hạn/Assignee/Monitor/ảnh → W1-04 phản hồi → khoá theo ticket; chat: dán ticket → W1-01 phân tích → MỘT phiếu xác nhận có ô Monitor/PL → cùng phần kết). Chạy thật qua máy quét VÀ qua chat, trên cả hai tenant.
+Làm: đối chiếu từng bước UC với luồng chuẩn (quét → W1-01 nhận diện → cổng Monitor → cổng dữ liệu → chạy UC → W1-02 ghi PL/Hạn/Assignee/Monitor/ảnh → W1-04 phản hồi → khoá theo ticket; chat: dán ticket → W1-01 phân tích → MỘT phiếu xác nhận có ô Monitor → cùng phần kết). Chạy thật qua máy quét VÀ qua chat, trên cả hai tenant.
 Cổng: mỗi lệch có run_id + lỗi nguyên văn + file:line gốc. Không sửa khi chưa tái hiện. Người dùng báo lỗi (ảnh chụp/link run) ⇒ tra run + chuỗi cha/con bằng API admin (chỉ đọc) trước khi kết luận; tách "lỗi thật" / "đúng thiết kế" / "cấu hình".
 Đầu ra: bảng lệch (bước · đang làm · nên làm · gốc · cách sửa) + mỗi lệch một issue (claim.sh <n>).
 THẺ NGHIỆP VỤ UC (≤ nửa trang, viết từ sheet + hệ thống thật, chữ nghiệp vụ không chữ kỹ thuật): mục tiêu · dữ liệu bắt buộc (= điều kiện cổng dữ liệu) · hệ thống đọc/ghi + quyền · các bước nghiệp vụ · quy tắc quyết định (khi nào kết luận gì, khi nào chuyển người) · hành động ghi/cấp quyền (cần phiếu duyệt?) · mẫu comment kết luận + PL/Hạn · 3–5 ca nghiệm thu (đúng · sai · biên, mỗi ca: đầu vào → kết quả mong đợi). Gửi người chạy chuyển AMS xác nhận; CHƯA xác nhận ⇒ không sang Pha 3 (Pha 2 thiết kế được làm song song). Sheet mơ hồ/mâu thuẫn ⇒ ghi câu hỏi trong thẻ, không tự đoán nghiệp vụ.
@@ -219,7 +220,7 @@ Secret scan sạch; MR có "Closes #n"; merge ghim đúng sha đã kiểm. `depl
 5. Kiểm lượt chạy trong khoảng gián đoạn (nếu có) và báo ticket cần chạy lại.
 
 # PHA 7 — E2E THẬT + NGHIỆM THU
-Kịch bản (mỗi tenant): (1) thiếu dữ liệu ⇒ hỏi requester đúng một lần, gắn Monitor, giữ trạng thái; (2) Jira tự động ⇒ comment kết luận + ảnh + PL/Hạn/Assignee/Monitor + phản hồi, giữ trạng thái; (3) chưa có Monitor ⇒ duyệt phiếu gắn Monitor ⇒ chạy tiếp ngay sang UC, một lượt UC duy nhất; (4) chat ⇒ MỘT phiếu có ô Monitor/PL, người hỏi tự duyệt, không phiếu thứ hai; (5) sửa tay sau kết luận ⇒ không chạy lại; requester comment hoặc UC lên bản mới ⇒ chạy lại; (6) từ chối phiếu ⇒ không comment. Thêm: (7) mọi ca nghiệm thu trong thẻ nghiệp vụ, trên ticket thật, kết quả khớp đúng "kết quả mong đợi" đã được AMS xác nhận.
+Kịch bản (mỗi tenant): (1) thiếu dữ liệu ⇒ hỏi requester đúng một lần, gắn Monitor, giữ trạng thái; (2) Jira tự động ⇒ comment kết luận + ảnh + PL/Hạn/Assignee/Monitor + phản hồi, giữ trạng thái; (3) chưa có Monitor ⇒ duyệt phiếu gắn Monitor ⇒ chạy tiếp ngay sang UC, một lượt UC duy nhất; (4) chat ⇒ MỘT phiếu có ô Monitor (không ô PL), người hỏi có `ams.approver` tự duyệt, không phiếu thứ hai; (5) sửa tay sau kết luận ⇒ không chạy lại; requester comment hoặc UC lên bản mới ⇒ chạy lại; (6) từ chối phiếu ⇒ không comment. Thêm: (7) mọi ca nghiệm thu trong thẻ nghiệp vụ, trên ticket thật, kết quả khớp đúng "kết quả mong đợi" đã được AMS xác nhận.
 Cổng: mỗi kịch bản có run_id từng bước, id comment, id ảnh; đọc ảnh + thẻ thật (qua subagent) — không chữ kỹ thuật, thẻ chờ nói đúng nguyên nhân.
 
 # ĐẦU RA CUỐI

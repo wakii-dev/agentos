@@ -190,18 +190,48 @@ def format_guard_context(
     return ctx or None
 
 
+def format_output_shown(
+    shown: str | None, *, max_chars: int = GUARD_CONTEXT_MAX_CHARS,
+) -> str | None:
+    """The already-shown answer text a continuation is judged with (#2878), or ``None``.
+
+    Keeps the TAIL of the already-shown answer — the text a continuation attaches
+    to — clipped to ``max_chars`` (the same bound as the input context, one knob),
+    so the guard judges the continuation in its answer, not a whole transcript. Used by the engine for
+    BOTH the prompt and the verdict-cache key, so the two can never disagree.
+    """
+    s = (shown or "").strip()
+    if not s:
+        return None
+    if len(s) > max_chars:
+        s = s[-max_chars:].lstrip()
+    return s or None
+
+
 def build_output_prompt(
-    policy: dict[str, Any], question: str, answer: str
+    policy: dict[str, Any], question: str, answer: str, shown: str | None = None,
 ) -> tuple[str, str]:
     """``(system_prompt, user_prompt)`` for judging the assistant's ANSWER only.
 
     The question is included for context inside ``<cau_hoi>`` but the instruction is
     explicit that only the answer (``<cau_tra_loi>``) is being judged.
+
+    ``shown`` (#2878) is the part of the SAME answer already on screen when
+    ``answer`` continues it (already clipped by :func:`format_output_shown`). The
+    guard then judges the answer AS THE USER READS IT — ``shown`` followed by the
+    continuation, in one ``<cau_tra_loi>`` — never a bare fragment: a calculation
+    block judged alone was false-blocked on 57% of a synthetic set (0% in its
+    answer), and a separate "judge only the continuation" context block made it
+    worse (82%) — measurements in spec ``kb-faq-generation-coverage`` (#2878). No
+    new instruction, and without ``shown`` the prompt is BYTE-IDENTICAL to the
+    pre-#2878 form, so the golden / held-out bake-off is unchanged.
     """
+    ctx = (shown or "").strip()
+    judged = f"{ctx}\n\n{answer}" if ctx else answer
     user = (
         f"{_OUTPUT_INSTR}\n"
         f"<cau_hoi>{question}</cau_hoi>\n"
-        f"<cau_tra_loi>{answer}</cau_tra_loi>"
+        f"<cau_tra_loi>{judged}</cau_tra_loi>"
     )
     return build_policy_prompt(policy), user
 
@@ -285,6 +315,7 @@ __all__ = [
     "build_output_prompt",
     "build_policy_prompt",
     "format_guard_context",
+    "format_output_shown",
     "parse_guard_label",
     "parse_guard_verdict",
     "policy_fingerprint",

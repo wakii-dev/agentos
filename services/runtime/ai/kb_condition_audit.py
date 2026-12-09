@@ -76,6 +76,7 @@ from . import kb_formulations as formulations
 from .guard import SURFACE_KB_CHAT, check_output
 from .injection_defense import defended_prompt
 from .kb_answer_verify import VerifyResult, split_sentences, verify_answer
+from .kb_llm_metadata import turn_llm_metadata
 from .kb_verify_salvage import is_condition_clause
 from .llm_errors import LLMUnavailableError
 from .llm_service import LLMService
@@ -227,7 +228,8 @@ def audit_passages(
 ) -> list[dict[str, Any]]:
     """What the audit may look at: the CITED passages first, then the rest of the
     admitted pool (R-2 (3) — "mở phạm vi audit từ cited_passages → toàn pool đã
-    admit"), de-duplicated and in that order.
+    admit") that belongs to a DOCUMENT the answer cited (#2877), de-duplicated and
+    in that order.
 
     Why the widening is right, and why it was wrong before: the omitted condition
     is very often in a passage the composer never cited — the sibling chunk of the
@@ -240,6 +242,11 @@ def audit_passages(
     same ``hits``, so a marker citing an admitted-but-uncited chunk verifies for
     the right reason — and the added text still has to clear the output guard.
 
+    It stops at the cited DOCUMENTS (#2877): a rule's conditions are in its own
+    document; another document's passage passes every gate above, so the reader got
+    an off-topic GMT-HS-01 "Lưu ý thêm" under a GMT-DL-01 answer, then cache replays.
+    A hit with no ``document_id`` is never widened to.
+
     Cited-first order is deliberate: it is the order the model reads, and the
     first passages are the ones the answer stands on. The pool is bounded by the
     pool caps (:data:`kb_answer_prompt.MAX_CONTEXT_CHUNKS`), i.e. the audit prompt
@@ -247,9 +254,12 @@ def audit_passages(
     """
     out = cited_passages(hits, cited_ids)
     known = {int(p["chunk_id"]) for p in out if p.get("chunk_id") is not None}
+    documents = {p.get("document_id") for p in out} - {None}
     for hit in hits or ():
         chunk_id = hit.get("chunk_id")
         if chunk_id is None or int(chunk_id) in known:
+            continue
+        if hit.get("document_id") is None or hit.get("document_id") not in documents:
             continue
         known.add(int(chunk_id))
         out.append(hit)
@@ -386,14 +396,7 @@ def _ask(turn: Any, answer_display: str,
     try:
         response = LLMService().complete(
             feature=FEATURE, system_prompt=system_prompt, user_prompt=user_prompt,
-            metadata={
-                "tenant_id": turn.tenant_id or "__default__",
-                "dataset_kind": "synthetic",
-                "turn_id": turn.turn_id,
-                "conversation_id": turn.conversation_id,
-                "redaction_applied": bool(turn.red.token_map.items()),
-                "redaction_policy_key": "finance/p2_capture_spec_gen",
-            },
+            metadata=turn_llm_metadata(turn),  # #2859: one per-turn builder
             max_tokens=MAX_TOKENS, temperature=0, timeout=TIMEOUT_S)
     except LLMUnavailableError as exc:
         logger.warning("kb turn %s: condition audit unavailable (%s)",
@@ -471,7 +474,7 @@ def augment(
     delta = display_after[len(display_before):]
 
     verdict = check_output(formulations.resolved_question(turn), delta,
-                           conn=turn.conn,
+                           conn=turn.conn, shown=display_before,  # #2878: in context
                            surface=SURFACE_KB_CHAT, tenant_id=turn.tenant_id,
                            turn_id=turn.turn_id)
     if verdict.action != "allow":

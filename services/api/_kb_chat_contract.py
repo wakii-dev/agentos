@@ -43,7 +43,7 @@ from .auth import Principal
 DONE_FIELDS = (
     "reply", "verdict", "tier", "intent", "scope", "scope_options", "citations",
     "contact", "turn_id", "conversation_id", "message_id", "standalone_question",
-    "clarify_options", "cards",
+    "clarify_options", "cards", "calc_runs",
 )
 
 #: The value each ``done`` field takes when the producer did not fill it — the
@@ -62,6 +62,9 @@ DONE_DEFAULTS: dict[str, Any] = {
     # for a turn the Intent Gateway answered (confirm / run_status / clarify /
     # next_steps / held). A KB answer carries none.
     "cards": (),
+    # #2863: the PROVEN ``kb_calc`` runs behind the code-built calculation block
+    # (``kb_answer_calc.calc_runs``) — for the golden scorer; the FE ignores it.
+    "calc_runs": (),
 }
 
 

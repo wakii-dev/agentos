@@ -43,25 +43,25 @@
     {
       "id": "wf_ams_sr_06_1",
       "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
-      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_07_1",
       "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
-      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_08_1",
       "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
-      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_09_1",
       "name": "SR-09.1 - Phân quyền IAM",
-      "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
+      "description": "Phân quyền IAM theo sheet AMS v02 (spec ams-sr-09-1): bước 2.2 đọc role hiện tại trên IAM (SSO của Monitor), 2.3 kiểm confirm của PIC theo bảng owner (không có thì phiếu AMS), 2.4 comment nhờ requester lấy confirm, 5.1 chuyển dự án cập nhật tài liệu, 6.1 phiếu AMS cấp tay rồi đọc lại, bước 8 báo requester.",
       "pack": "ams-w6-access-config-admin"
     },
     {
@@ -73,7 +73,7 @@
     {
       "id": "wf_ams_sr_13_1",
       "name": "SR-13.1 - Kiểm tra SMS/ZNS/OTP",
-      "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra.",
+      "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra. Ticket Incident TADS (INC-26.01) W1 chuyển sang wf_ams_inc_26_1; nếu vào nhầm đây vẫn chạy nhánh INC-26.01 (tra PTT rồi chuyển team Notify).",
       "pack": "ams-w2-order-payment-investigation"
     },
     {

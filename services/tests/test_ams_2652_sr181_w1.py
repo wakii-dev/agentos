@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._ams_lead import strip_ams_lead
 from services.tests._ams_required_check import required_check
 from services.tests.test_ams_2578_inc12_w1_keywords import _score_row
 from services.tests.test_ams_2077_sr223_routing import _table as _pack_table
@@ -143,18 +144,16 @@ def test_a_15_digit_tcqg_next_to_a_7_digit_lcv_is_still_read_as_tcqg_only():
 def test_the_image_ask_names_the_rsa_and_tcqg_screenshot():
     # #2793 (AMS, VADS-35208): the generic «ảnh user gửi kèm yêu cầu» ask is replaced for SR-18.1
     row = next(r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["field"] == "image")
-    assert row["ask"] == "nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG"  # #2824: AMS anh Minh 08/12
+    assert row["ask"] == "hình ảnh mã khách trên RSA và mã TCQG"  # #2922: a noun, the «dear_info» style writes the sentence
     assert _missing(_run(image=False)) == ["image"]
 
 
 def test_sr181_asks_start_with_dear_reporter():
-    # #2824: SR-18.1 uses the «dear» ask style ⇒ W1-01 writes «Dear anh/chị [~reporter], <ask>.» (like SR-04.2)
-    assert {"use_case": UC, "ask_style": "dear"} in _rows("ams_ask_styles")
+    # #2922: SR-18.1 uses the «dear_info» ask style ⇒ «Dear anh/chị [~reporter], nhờ anh/chị cung cấp thêm <mục>, <mục> cho …»
+    assert {"use_case": UC, "ask_style": "dear_info"} in _rows("ams_ask_styles")
     asks = {r["field"]: r["ask"] for r in _rows("ams_required_fields") if r["use_case"] == UC}
-    assert asks == {"image": "nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG",
-                    "lcv_code": "nhờ anh/chị bổ sung giúp em mã LC Vaccine của khách",
-                    "tcqg_code": "nhờ anh/chị bổ sung giúp em mã TCQG (15 số) của khách",
-                    "shop_code": "nhờ anh/chị bổ sung giúp em mã shop (5 số)"}
+    assert asks == {"image": "hình ảnh mã khách trên RSA và mã TCQG", "lcv_code": "mã LC Vaccine của khách",
+                    "tcqg_code": "mã TCQG (15 số) của khách", "shop_code": "mã shop (5 số)"}
 
 
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
@@ -278,8 +277,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.19.0", "1.42.0", "1.47.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.106.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.28.0", "1.43.0", "1.53.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
@@ -298,3 +297,56 @@ def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
     assert _ver(kw["version"]) > _ver("1.31.0"), "keywords must be above the 1.31.0 that long_chau binds on ci"
     assert auth["workflows"]["wf_ams_w1_01"]["version"] == w01
     assert any(r["use_case"] == UC and r["project"] == "VADS" for r in kw["rows"])
+
+
+# ── #2909: the most frequent real title «Gỡ mã TCQG ra khỏi profile (KH) …» (VADS-35260 went to SR-01.1) ──
+@pytest.mark.parametrize("title", ["[58236] Gỡ mã TCQG ra khỏi profile khách hàng do TVV tạo dư",
+                                   f"[58068] Gỡ mã TCQG ra khỏi profile KH {LP}", f"[58160] Gỡ mã TCQG khỏi profile {LP}"])
+def test_go_ma_tcqg_ra_khoi_profile_routes_to_sr181_and_is_red_without_the_row(title):
+    text = title + "\n" + _form("58236", f"Khách A - {LP} - {T1} \\\\ nhờ anh chị gỡ mã TCQG ra khỏi profile")
+    use_case, scores = _route(text)
+    assert use_case == UC and scores[UC] - max((v for k, v in scores.items() if k != UC), default=0) >= 1, scores
+    assert _route(text, _without_row("khỏi"))[0] != UC
+
+
+# ── #2922 (sheet AMS v02 «Kịch bản comment», AMS anh Minh 09/12): the ask follows the sheet; a ticket that only
+# «gỡ» a TCQG code asks for the RSA picture only; gộp / xoá / gắn / cập nhật keeps the RSA + TCQG picture ──
+_TAIL = " cho yêu cầu này trước khi thực hiện trên hệ thống ạ."
+@pytest.mark.parametrize("summary,description,present,items", [
+    ("Gỡ mã TCQG ra khỏi profile LCV004675385", "", [0, 1, 1, 1], "hình ảnh mã khách trên RSA"),
+    ("Hỗ trợ khách", f"Gỡ {T1} ra khỏi {LP}", [0, 1, 1, 0], "hình ảnh mã khách trên RSA, mã shop (5 số)"),
+    ("Gỡ mã TCQG và gộp 2 profile", "", [0, 1, 1, 1], "hình ảnh mã khách trên RSA và mã TCQG"),
+    ("Gỡ mã TCQG", "xoá profile trùng", [0, 1, 1, 1], "hình ảnh mã khách trên RSA và mã TCQG"),
+    ("Gỡ mã TCQG cũ, gắn mã mới", "", [0, 1, 1, 1], "hình ảnh mã khách trên RSA và mã TCQG"),
+    ("Cập nhật mã TCQG vào profile", "", [0, 0, 0, 0],
+     "hình ảnh mã khách trên RSA và mã TCQG, mã LC Vaccine của khách, mã TCQG (15 số) của khách, mã shop (5 số)"),
+    ("Gỡ mã TCQG ra khỏi profile", "", [1, 0, 1, 1], "mã LC Vaccine của khách"),
+])
+def test_the_ask_follows_the_sheet_and_what_the_ticket_asks_for(summary, description, present, items):
+    from services.tests.test_ams_2465_sr042 import _derive
+    rows = [r for r in _rows("ams_required_fields") if r["use_case"] == UC]
+    assert [r["field"] for r in rows] == ["image", "lcv_code", "tcqg_code", "shop_code"]
+    assert [r["ask_alt_when"] != "" for r in rows] == [True, False, False, False]
+    out = _derive(W1.name, "wf_ams_w1_01", "s03b_ask_reasons", {
+        "rules": rows, "present": present, "reasons": ["r"], "missing_hit": 1,
+        "styles": _rows("ams_ask_styles"), "use_case": UC, "reporter_name": "31184",
+        "mention": "[~31184] ", "key": "VADS-1", "route_note": "", "summary": summary, "description": description})
+    assert out["ask_body"] == f"Dear anh/chị [~31184], nhờ anh/chị cung cấp thêm {items}{_TAIL}"
+    assert out["ask_reporter"] == ""  # the body already tags the reporter
+
+
+def test_only_sr181_rows_carry_an_alternative_ask():
+    t = next(t for t in _pack()["tables"] if t["name"] == "ams_required_fields")
+    assert [c["name"] for c in t["columns"]][-1] == "tier" and {"ask_alt", "ask_alt_when"} <= {c["name"] for c in t["columns"]}
+    assert [(r["use_case"], r["field"]) for r in t["rows"] if r["ask_alt"] or r["ask_alt_when"]] == [(UC, "image")]
+    assert [r["use_case"] for r in _rows("ams_ask_styles") if r["ask_style"] == "dear_info"] == [UC]
+
+
+@pytest.mark.parametrize("assignee,greeting", [("AnhBLV1", "Dear anh/chị [~AnhBLV1],"), ("", "Dear anh/chị,")])
+def test_the_handoff_comment_tags_the_sm_w1_02_assigns(assignee, greeting):
+    from services.tests.test_ams_2465_sr042 import _derive
+    team = "Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ."
+    out = _derive(W1.name, "wf_ams_w1_02", "s04e_comment_text", {
+        "team_comment": team, "assignee_placeholder": "{assignee}", "assignee": assignee, "old_body": "", "uc_note": "",
+        "nc_text": "", "no_conclusion": "", "existing_comments": []})
+    assert strip_ams_lead(out["comment_body"]) == greeting + " nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ."  # #2934: the sheet sentence opens it

@@ -101,19 +101,25 @@
       "workflow_id": "wf_ams_sr_06_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_06_1.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-sr-data-export R-20 (#2613): SR-06.1 Phase 1 (FADS, FPTShop) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export"
+      "ref": "spec ams-sr-data-export R-20 (#2613): SR-06.1 Phase 1 (FADS, FPTShop) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export #2830 (ams-w7-mail-send): 2.1.0 hands the mail to wf_mail_send — the handoff cases need mail_to accounts in ams_data_export_chains entered on the Portal first (the seed rows ship mail_to = [] ⇒ mail_config_missing); offline they run on synthetic accounts (test_ams_2613_golden)."
     },
     {
       "workflow_id": "wf_ams_sr_07_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_07_1.jsonl",
       "tenant": "long_chau",
-      "ref": "spec ams-sr-data-export R-20 (#2613): SR-07.1 Phase 1 (VADS, Long Châu) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export"
+      "ref": "spec ams-sr-data-export R-20 (#2613): SR-07.1 Phase 1 (VADS, Long Châu) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export #2830 (ams-w7-mail-send): 2.1.0 hands the mail to wf_mail_send — the handoff cases need mail_to accounts in ams_data_export_chains entered on the Portal first (the seed rows ship mail_to = [] ⇒ mail_config_missing); offline they run on synthetic accounts (test_ams_2613_golden)."
     },
     {
       "workflow_id": "wf_ams_sr_08_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_08_1.jsonl",
       "tenant": "long_chau",
-      "ref": "spec ams-sr-data-export R-20 (#2613): SR-08.1 Phase 1 (TADS, Long Châu) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export"
+      "ref": "spec ams-sr-data-export R-20 (#2613): SR-08.1 Phase 1 (TADS, Long Châu) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export #2830 (ams-w7-mail-send): 2.1.0 hands the mail to wf_mail_send — the handoff cases need mail_to accounts in ams_data_export_chains entered on the Portal first (the seed rows ship mail_to = [] ⇒ mail_config_missing); offline they run on synthetic accounts (test_ams_2613_golden)."
+    },
+    {
+      "workflow_id": "wf_ams_sr_data_export_mail_result",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_data_export_mail_result.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-w7-mail-send R-7 (#2830): the ONE W7 mail result flow — replied agree ⇒ W1-02, refuse ⇒ W1-04, unclear / timeout / tracking_failed ⇒ «Cần xử lý»; LIVE needs a reply_ref the mail flow wrote (no live mailbox before T-6)"
     }
   ]
 }

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -231,12 +232,15 @@ def score_run(run_dir: Path, *, manifest: Mapping[str, Any], data_dir: Path,
     cache = gm.VectorCache(embedder, run_dir / "embeddings.jsonl") if embedder else None
     aspects = heldout.get("aspects") or {}
     rows, missing_docs, negative = [], [], None
+    settle_counts: Counter[str] = Counter()
     refused = set(matching.get("negative_refused_statuses") or ())
     for doc in gd.documents(manifest):
         record = results.get(doc["key"])
         if record is None:
             missing_docs.append(doc["key"])
             continue
+        if settle := record.get("settle"):
+            settle_counts[settle] += 1
         if doc["role"] == gd.ROLE_NEGATIVE:
             ok = bool({record.get("job_status"), record.get("document_status")} & refused
                       ) and not record.get("faqs")
@@ -247,10 +251,15 @@ def score_run(run_dir: Path, *, manifest: Mapping[str, Any], data_dir: Path,
                                    min_words=int(min_words) if min_words is not None else None,
                                    tau=tau))
     overall = {**aggregate(rows), "negative_rejected": negative,
-               "max_tokens_hits": run_meta.get("max_tokens_hits")}
+               "max_tokens_hits": run_meta.get("max_tokens_hits"),
+               "settle": dict(settle_counts)}
     base, subset = sonnet_baseline(manifest, data_dir, aspects, cache, matching)
     on_subset = aggregate([r for r in rows if r["key"] in subset])
     gates = gate_rows(overall, config["gates"])
+    incomplete = settle_counts["timeout"] + settle_counts["truncated"]
+    if incomplete:
+        gates.append({"metric": "incomplete_derives", "limit": "== 0",
+                      "observed": incomplete, "status": NOT_CHECKABLE})
     if missing_docs and not allow_partial:
         gates.append({"metric": "documents_scored", "limit": f"== {len(manifest['documents'])}",
                       "observed": len(manifest["documents"]) - len(missing_docs),

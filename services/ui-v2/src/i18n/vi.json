@@ -943,6 +943,10 @@
     "defaultMessage": "Bỏ qua gửi thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.send.skipped`"
   },
+  "admin.audit.event.object-ref-written": {
+    "defaultMessage": "Ghi tham chiếu đối tượng",
+    "description": "Nhãn loại sự kiện nhật ký `object.ref.written`"
+  },
   "admin.audit.event.pack-catalog-reseed": {
     "defaultMessage": "Cập nhật khai báo công cụ của gói theo hợp đồng nền tảng",
     "description": "Nhãn loại sự kiện nhật ký `pack.catalog.reseed` (workforce_seed/pack_tools.py): dòng công cụ được seed từ hợp đồng được ghi lại theo hợp đồng hiện tại"
@@ -3507,9 +3511,21 @@
     "defaultMessage": "Dùng mô hình quyết định để chọn việc",
     "description": "Nhãn intent.decision_enabled"
   },
+  "admin.intent.derive-hosts-hint": {
+    "defaultMessage": "Nhập tên miền, cách nhau bằng dấu phẩy.",
+    "description": "Cách nhập danh sách tên miền"
+  },
+  "admin.intent.derive-hosts-label": {
+    "defaultMessage": "Tên miền được phép cho liên kết {name}",
+    "description": "Nhãn danh sách tên miền theo loại liên kết; {name} = tên cấu hình"
+  },
   "admin.intent.intro": {
     "defaultMessage": "Cách hệ thống hiểu một câu chat và quyết định chạy quy trình, trả lời hay hỏi lại. Áp dụng theo từng chuỗi, có hiệu lực ngay và được ghi kiểm toán. Chưa đặt thì dùng giá trị mặc định.",
     "description": "Mô tả khối định tuyến ý định"
+  },
+  "admin.intent.invalid-stored": {
+    "defaultMessage": "Giá trị đã lưu “{raw}” không hợp lệ ({error}). Hệ thống chỉ áp dụng giá trị hợp lệ. Sửa rồi lưu lại.",
+    "description": "Cảnh báo cấu hình định tuyến không hợp lệ; {raw} = giá trị đã lưu; {error} = lý do"
   },
   "admin.intent.load-error": {
     "defaultMessage": "Không tải được cấu hình định tuyến ý định.",
@@ -3680,11 +3696,11 @@
     "description": "Nhãn kb.faq.reasoning_effort"
   },
   "admin.kb-settings.faq-tier-tenants-hint": {
-    "defaultMessage": "Mã tenant, cách nhau dấu phẩy. Để trống = mọi tenant dùng H100. Văn bản gửi ra ngoài sau khi che PII (ADR-0084).",
+    "defaultMessage": "Nhập mã pháp nhân, cách nhau bằng dấu phẩy. Để trống để mọi pháp nhân dùng cấu hình sinh FAQ mặc định.",
     "description": "Gợi ý kb.faq.faq_tier_tenants"
   },
   "admin.kb-settings.faq-tier-tenants-label": {
-    "defaultMessage": "Tenant sinh FAQ bằng model riêng (Sonnet)",
+    "defaultMessage": "Pháp nhân dùng cấu hình riêng để sinh FAQ",
     "description": "Nhãn kb.faq.faq_tier_tenants (tenant = pháp nhân)"
   },
   "admin.kb-settings.group-answer": {
@@ -3755,6 +3771,14 @@
     "defaultMessage": "Đang tải cấu hình kho văn bản…",
     "description": "Spinner tải cấu hình"
   },
+  "admin.kb-settings.ocr-dense-min-mp-hint": {
+    "defaultMessage": "Ảnh có số điểm ảnh (rộng × cao) từ mức này trở lên dùng mức chi tiết cho ảnh lớn.",
+    "description": "Gợi ý kb.ocr.dense_min_megapixels"
+  },
+  "admin.kb-settings.ocr-dense-min-mp-label": {
+    "defaultMessage": "Ngưỡng ảnh lớn",
+    "description": "Nhãn kb.ocr.dense_min_megapixels"
+  },
   "admin.kb-settings.ocr-dpi-hint": {
     "defaultMessage": "Áp dụng cho lần nạp kế tiếp.",
     "description": "Gợi ý kb.ocr.dpi"
@@ -3770,6 +3794,30 @@
   "admin.kb-settings.ocr-enabled-label": {
     "defaultMessage": "Đọc PDF scan bằng OCR",
     "description": "Nhãn kb.ocr.enabled"
+  },
+  "admin.kb-settings.ocr-image-tokens-dense-hint": {
+    "defaultMessage": "Dùng cho ảnh từ ngưỡng megapixel bên dưới trở lên.",
+    "description": "Gợi ý kb.ocr.image_tokens_dense"
+  },
+  "admin.kb-settings.ocr-image-tokens-dense-label": {
+    "defaultMessage": "Mức chi tiết cho ảnh lớn",
+    "description": "Nhãn kb.ocr.image_tokens_dense"
+  },
+  "admin.kb-settings.ocr-image-tokens-hint": {
+    "defaultMessage": "Số token model dùng cho một ảnh thường. Cao hơn thì đọc kỹ hơn nhưng chậm hơn. 280 = như trước.",
+    "description": "Gợi ý kb.ocr.image_tokens"
+  },
+  "admin.kb-settings.ocr-image-tokens-label": {
+    "defaultMessage": "Mức chi tiết khi đọc ảnh",
+    "description": "Nhãn kb.ocr.image_tokens"
+  },
+  "admin.kb-settings.ocr-image-tokens-retry-hint": {
+    "defaultMessage": "Dùng khi đọc lại một ảnh chưa đọc chắc.",
+    "description": "Gợi ý kb.ocr.image_tokens_retry"
+  },
+  "admin.kb-settings.ocr-image-tokens-retry-label": {
+    "defaultMessage": "Mức chi tiết khi đọc lại",
+    "description": "Nhãn kb.ocr.image_tokens_retry"
   },
   "admin.kb-settings.ocr-jpeg-hint": {
     "defaultMessage": "Cao hơn thì ảnh nặng hơn.",
@@ -5134,6 +5182,10 @@
   "admin.pack-tables.title": {
     "defaultMessage": "Bảng tra cứu",
     "description": "Tiêu đề màn Bảng tra cứu"
+  },
+  "admin.pack-tables.type-account-list": {
+    "defaultMessage": "account, cách nhau dấu phẩy — không nhập @fpt.com",
+    "description": "Kiểu cột: danh sách account mail (không kèm tên miền)"
   },
   "admin.pack-tables.type-array": {
     "defaultMessage": "danh sách, cách nhau dấu phẩy",
@@ -17729,7 +17781,7 @@
   },
   "teach.activate-panel.activate": {
     "defaultMessage": "Kích hoạt quy trình",
-    "description": "Nút kích hoạt quy trình vừa dạy; cũng là nhãn vùng"
+    "description": "Nhãn vùng kích hoạt quy trình; cũng là nhãn nút kích hoạt ở thanh dưới"
   },
   "teach.activate-panel.activating": {
     "defaultMessage": "Đang kích hoạt…",
@@ -18471,6 +18523,54 @@
     "defaultMessage": "Chạy trên dữ liệu chưa qua bước đang chờ — kết quả sẽ đổi khi bước đó dựng xong.",
     "description": "Ghi chú: bước chạy trên dữ liệu chưa qua bước đang chờ"
   },
+  "teach.draft-steps.activate": {
+    "defaultMessage": "Kích hoạt quy trình",
+    "description": "Nút kích hoạt quy trình ở thanh dưới của bước ④"
+  },
+  "teach.draft-steps.activate-tab": {
+    "defaultMessage": "Kích hoạt",
+    "description": "Tab bước ④"
+  },
+  "teach.draft-steps.next-activate": {
+    "defaultMessage": "Tiếp: Kích hoạt",
+    "description": "Nút thanh dưới ở bước ③ khi chạy thử đạt: sang bước ④ Kích hoạt"
+  },
+  "teach.draft-steps.next-steps": {
+    "defaultMessage": "Tiếp: Các bước",
+    "description": "Nút thanh dưới ở bước ①: sang bước ② Các bước"
+  },
+  "teach.draft-steps.state-done": {
+    "defaultMessage": "Đã xong",
+    "description": "Tooltip tab: bước đã xong"
+  },
+  "teach.draft-steps.state-todo": {
+    "defaultMessage": "Chưa tới",
+    "description": "Tooltip tab: bước chưa tới"
+  },
+  "teach.draft-steps.state-warn": {
+    "defaultMessage": "{count, plural, other {Còn # việc cần xử lý}}",
+    "description": "Tooltip tab: số việc còn thiếu của bước"
+  },
+  "teach.draft-steps.steps": {
+    "defaultMessage": "Các bước",
+    "description": "Tab bước ②"
+  },
+  "teach.draft-steps.tablist": {
+    "defaultMessage": "Các bước dạy việc",
+    "description": "aria-label thanh 4 bước của cột bản nháp"
+  },
+  "teach.draft-steps.trial": {
+    "defaultMessage": "Chạy thử",
+    "description": "Tab bước ③"
+  },
+  "teach.draft-steps.trial-again": {
+    "defaultMessage": "Chạy thử lại",
+    "description": "Nút chạy thử lại khi kết quả chạy thử chưa đạt"
+  },
+  "teach.draft-steps.understand": {
+    "defaultMessage": "Hiểu việc",
+    "description": "Tab bước ①"
+  },
   "teach.exam-panel.diff-cell": {
     "defaultMessage": "{key} · {col}: ra “{actual}”, mong muốn “{expected}”",
     "description": "Một ô lệch: khoá dòng, cột, giá trị ra và mong muốn"
@@ -18590,6 +18690,10 @@
   "teach.expected-result-upload.upload": {
     "defaultMessage": "Nạp file kết quả mong đợi",
     "description": "Nút nạp file kết quả mong đợi (chưa có file)"
+  },
+  "teach.file-drop.add": {
+    "defaultMessage": "Thêm file",
+    "description": "Chip mở hộp chọn thêm file mẫu (dấu + do icon)"
   },
   "teach.file-drop.choose": {
     "defaultMessage": "Chọn file từ máy",
@@ -19274,34 +19378,6 @@
   "teach.param-rules.too-long": {
     "defaultMessage": "Dài quá {max} ký tự.",
     "description": "Lỗi ô chữ quá dài; {max} = số ký tự tối đa"
-  },
-  "teach.param-rules.type-boolean": {
-    "defaultMessage": "Có / không",
-    "description": "Kiểu tham số: có / không"
-  },
-  "teach.param-rules.type-date": {
-    "defaultMessage": "Ngày",
-    "description": "Kiểu tham số: ngày"
-  },
-  "teach.param-rules.type-datetime": {
-    "defaultMessage": "Ngày giờ",
-    "description": "Kiểu tham số: ngày giờ"
-  },
-  "teach.param-rules.type-enum": {
-    "defaultMessage": "Danh sách chọn",
-    "description": "Kiểu tham số: danh sách chọn"
-  },
-  "teach.param-rules.type-integer": {
-    "defaultMessage": "Số nguyên",
-    "description": "Kiểu tham số: số nguyên"
-  },
-  "teach.param-rules.type-number": {
-    "defaultMessage": "Số",
-    "description": "Kiểu tham số: số"
-  },
-  "teach.param-rules.type-text": {
-    "defaultMessage": "Chữ",
-    "description": "Kiểu tham số: chữ"
   },
   "teach.param-schema-model.date-from": {
     "defaultMessage": "Từ ngày",
@@ -20659,18 +20735,6 @@
     "defaultMessage": "Hệ thống làm đúng các quy tắc dưới đây mỗi lần chạy. Muốn đổi, hãy nói ở khung hội thoại (ví dụ “bỏ các dòng có số tiền bằng 0”).",
     "description": "Giải thích: sửa quy tắc bằng hội thoại"
   },
-  "teach.rules-panel.region": {
-    "defaultMessage": "Quy tắc xử lý",
-    "description": "Nhãn vùng quy tắc xử lý"
-  },
-  "teach.rules-panel.title": {
-    "defaultMessage": "Quy tắc xử lý file",
-    "description": "Tiêu đề thẻ quy tắc xử lý file"
-  },
-  "teach.rules-panel.unnamed": {
-    "defaultMessage": "Bước chưa đặt tên",
-    "description": "Tên thay thế khi bước chưa có tên"
-  },
   "teach.run-result-card.download": {
     "defaultMessage": "Tải {name}",
     "description": "Nút tải file kết quả; {name} = tên file"
@@ -21131,6 +21195,10 @@
     "defaultMessage": "Bước chưa dựng được",
     "description": "Tên thay thế cho bước đang chờ chưa dựng được"
   },
+  "teach.step-item.on-device": {
+    "defaultMessage": "Trên máy",
+    "description": "Nhãn bước làm trên máy của người dạy (mở trang web, tải file / gửi biểu mẫu)"
+  },
   "teach.step-item.questions": {
     "defaultMessage": "Câu hỏi cho bước này",
     "description": "Tiêu đề câu hỏi gắn với bước"
@@ -21138,6 +21206,10 @@
   "teach.step-item.reads-from": {
     "defaultMessage": "Đọc từ: {sources}",
     "description": "Nguồn dữ liệu của bước"
+  },
+  "teach.step-item.rules": {
+    "defaultMessage": "Quy tắc xử lý",
+    "description": "Tiêu đề các câu quy tắc xử lý của một bước"
   },
   "teach.step-item.system": {
     "defaultMessage": "Hệ thống: <x>{label}</x>",
@@ -21555,6 +21627,10 @@
     "defaultMessage": "Chưa phân loại",
     "description": "Số đếm kết quả: chưa phân loại"
   },
+  "teach.teach-workflow-page.columns-tablist": {
+    "defaultMessage": "Chọn phần hiển thị",
+    "description": "aria-label thanh hai tab Trò chuyện / Bản nháp ở màn hẹp"
+  },
   "teach.teach-workflow-page.desc": {
     "defaultMessage": "Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách.",
     "description": "Mô tả trang Dạy việc"
@@ -21574,6 +21650,14 @@
   "teach.teach-workflow-page.sync-closed": {
     "defaultMessage": "Đã ngắt đồng bộ với Cowork (phiên không còn đọc được hoặc phiên đăng nhập hết hạn) — tải lại trang để tiếp tục.",
     "description": "Lỗi khi mất đồng bộ với Cowork"
+  },
+  "teach.teach-workflow-page.tab-chat": {
+    "defaultMessage": "Trò chuyện",
+    "description": "Tab cột trò chuyện ở màn hẹp"
+  },
+  "teach.teach-workflow-page.tab-draft": {
+    "defaultMessage": "Bản nháp · {step}/{total}",
+    "description": "Tab cột bản nháp ở màn hẹp; {step} = số thứ tự bước đang mở, {total} = tổng số bước"
   },
   "teach.teach-workflow-page.title": {
     "defaultMessage": "Dạy việc",
@@ -22472,8 +22556,8 @@
     "description": "Trống: tab Cần xử lý không có dòng nào"
   },
   "work.approvals.failed.empty-filtered": {
-    "defaultMessage": "Không có dòng nào thuộc loại này.",
-    "description": "Trống: bộ lọc loại ở tab Cần xử lý không còn dòng nào"
+    "defaultMessage": "Không có dòng nào khớp bộ lọc.",
+    "description": "Trống: bộ lọc loại hoặc ô tìm mã ticket ở tab Cần xử lý không còn dòng nào"
   },
   "work.approvals.failed.empty-hint": {
     "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống hoặc AI chưa chắc kết quả, dòng đó hiện ở đây để anh chị xem và chạy lại.",
@@ -22762,6 +22846,10 @@
   "work.approvals.failed.saving": {
     "defaultMessage": "Đang lưu…",
     "description": "Chữ nút khi đang lưu ghi chú"
+  },
+  "work.approvals.failed.search-label": {
+    "defaultMessage": "Tìm theo mã ticket",
+    "description": "Nhãn ẩn (chỉ cho trình đọc màn hình) của ô tìm mã ticket ở tab Cần xử lý"
   },
   "work.approvals.failed.sending": {
     "defaultMessage": "Đang gửi…",
@@ -24154,6 +24242,10 @@
   "work.devices-api.replay.fail-timeout": {
     "defaultMessage": "Máy không trả kết quả kịp — thử lại.",
     "description": "Lý do chạy thử không đạt: timeout"
+  },
+  "work.devices-api.replay.fail-write-denied": {
+    "defaultMessage": "Máy chưa có quyền ghi tệp. Trong Thiết bị, hãy liên kết lại máy với quyền “Ghi tệp trong thư mục được cấp”, rồi chạy thử lại.",
+    "description": "Lý do chạy thử không đạt: write_denied"
   },
   "work.devices-api.replay.refuse-device-unavailable": {
     "defaultMessage": "Máy đã chọn bị thu hồi hoặc không được phép chạy lại thao tác web — kiểm tra máy trong trang Thiết bị rồi chạy lại.",

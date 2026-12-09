@@ -210,6 +210,10 @@ async def _resolve_token(
             reason = ("not_permitted"
                       if exc.reason == "write_tool_requires_user_token" else "auth")
             raise McpCallError(str(exc), reason=reason) from exc
+        if policy.transport == "aegis":  # #2904: fresh runtime-client token, never a stored one
+            from .mcp_gateway_identity import service_bearer
+            return CallIdentity(kind="service", sub=grant.accountable_sub,
+                                grant_id=grant.id, token=service_bearer(policy.tenant_id))
         if vault is None:
             raise McpCallError(
                 "Không có vault để đọc thông tin xác thực dịch vụ.", reason="auth")
@@ -274,7 +278,8 @@ async def _dial(
     gateway URL (or ``aegis`` with no ``base_url``) is a configuration error
     (``reason="policy"``), never a fall back to another path."""
     from services.api.config_integrations import get_mcp_gateway_url, get_mcp_transport
-
+    from .mcp_aegis_result import wire_arguments
+    arguments = wire_arguments(policy, arguments)
     if policy.zone == "external":  # the external gateway only — never base_url, never internal
         from .mcp_external_call import dial_external
         return await dial_external(policy, arguments, token=token,

@@ -362,10 +362,18 @@ GET / POST / PUT only; never removes.
 
 There is no embed IdP any more (#2772). `frt-identity-embed` existed because FRT Identity's
 userinfo had no `tenantid`, so the portal IdPs' FORCE `chain-*` mappers stripped the tenant group
-on every exchange. Userinfo returns `tenantid` since 2026-12-07 and the group stays (measured on
+on every exchange. Userinfo returns it since 2026-12-07 and the group stays (measured on
 CI). The script leaves an existing `frt-identity-embed` alone; delete it by hand once no tenant of
 `AGENTOS_EMBED_SSO_TENANTS` points at it. Keycloak 24 does not store the external token on an
 exchange by itself: the server needs the `store-exchanged-token` provider (aegis#505).
+
+**The group mappers follow the userinfo spelling.** The `chain-*` mappers of the portal IdPs
+(`oidc-advanced-group-idp-mapper`, syncMode FORCE) match the claim name exactly, case included.
+A token exchange reads userinfo only; a browser login reads the ID token, then userinfo. On
+2026-12-09 FRT Identity renamed the userinfo field `tenantid` to `tenantId` (the token's claim
+stayed `tenantid`): the mappers removed the tenant group on every SSO login and every exchange
+(`/embed/session` 503) until their key was changed to `tenantId` (#2906). If the field is renamed
+again, change the key of the four mappers again; one mapper cannot accept both spellings.
 
 - Needs the Keycloak server features `token-exchange` + `admin-fine-grained-authz` (preview,
   off by default — DevOps). Read from `/admin/serverinfo`: disabled ⇒ `--apply` refuses
@@ -379,6 +387,30 @@ python3 infra/keycloak/provision-embed-client.py                       # offline
 KC_URL=https://<keycloak> python3 infra/keycloak/provision-embed-client.py --plan    # alias --check
 KC_URL=https://<keycloak> python3 infra/keycloak/provision-embed-client.py --apply   # ends "verify OK"
 # prod: --realm ain-prod --allow-realm ain-prod --env prod
+```
+
+### `provision-iframe-host-client.py` — web-host client of the KB chat iframe
+
+Spec `docs/specs/kb-chat-mobile-embed.html` §3d (R-14, AD-27, AD-28, T-15, #2849). A web page that
+frames `/embed-kb-chat.html` hands it its own access token of the AgentOS realm; the API accepts it
+only with `aud` `agentos-api` + a tenant group. For each `--client <client_id>` (repeatable,
+required) the script adds the `agentos-bff` human login mappers (`chain-groups`,
+`identity-provider`, `agentos-api-audience`, `departments`) that are absent. The set of clients run
+through it **is** the allowlist (AD-27).
+
+- The client must already exist (the web host team owns it: public, standard flow + PKCE, its
+  redirect URIs / web origins). Missing ⇒ FAIL; the script never creates a client and never changes
+  its settings, roles or scopes.
+- A mapper with the same name (or, under another name, the same type + claim/audience) and the
+  same desired config ⇒ `= ok`; different ⇒ FAIL, never overwritten. Extra config keys are ignored.
+- `--apply` refuses before any write when the GET-only pass has a failure, then POSTs, then
+  verifies. GET / POST only.
+
+```bash
+python3 infra/keycloak/provision-iframe-host-client.py --client <id>                    # offline desired state
+KC_URL=https://<keycloak> python3 infra/keycloak/provision-iframe-host-client.py --client <id> --plan
+KC_URL=https://<keycloak> python3 infra/keycloak/provision-iframe-host-client.py --client <id> --apply
+# prod: --realm ain-prod --allow-realm ain-prod
 ```
 
 ### Simulated company IdP — removed

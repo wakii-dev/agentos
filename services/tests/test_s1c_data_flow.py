@@ -126,6 +126,53 @@ def test_for_each_shape_and_source_are_checked(ctx):
     assert any("shadows" in f.message for f in _lint(pack, ctx, "data_flow"))
 
 
+@pytest.mark.parametrize("bad", ["${s01.rows}", ["${s01.rows}"], 5, True])
+def test_a_for_each_that_is_not_an_object_is_a_named_problem_not_an_attribute_error(bad):
+    """#2862: SR-03.1 shipped ``for_each`` as a string; install died with ``AttributeError:
+    'str' object has no attribute 'get'`` (``item_var``) before the shape check could name
+    the step. ONE reader (``step_for_each.for_each_config``) ⇒ ``check_workflow`` (install AND
+    lint) reports the step, ``assert_installable`` raises the pack's own error."""
+    from services.runtime.workforce_seed import data_flow
+    from services.runtime.workforce_seed.loader import PackValidationError
+
+    steps = [{"id": "s01", "type": "ai_generated"},
+             {"id": "s02_each", "type": "ai_generated", "for_each": bad,
+              "params": {"x": "${item.x}"}}]
+    problems = data_flow.check_workflow([], steps, strict_unbound=False)
+    assert any("'s02_each' for_each must be an object" in p for p in problems), problems
+    with pytest.raises(PackValidationError, match="s02_each.*for_each must be an object"):
+        data_flow.assert_installable({"id": "wf_x", "definition": {"inputs": []}}, steps,
+                                     PackValidationError)
+
+
+def test_a_non_object_for_each_is_a_lint_finding(ctx):
+    pack = bound_pilot(W1)
+    step_of(pack, "wf_ams_w1_03", "jira_add_comment")["for_each"] = "${s01.issues}"
+    assert any("for_each must be an object" in f.message
+               for f in _lint(pack, ctx, "data_flow"))
+
+
+def test_every_shipped_pack_step_declares_for_each_as_an_object():
+    """#2862: the shape of ``for_each`` in every SHIPPED pack, judged by the one rule."""
+    import json
+
+    from services.runtime.step_for_each import config_problems
+    from services.runtime.workforce_seed import pack_v2
+
+    bad = []
+    for path in sorted((ROOT / "services/runtime/workforce_seed/packs").glob("*.json")):
+        pack = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            workflows = pack_v2.pack_workflows(pack)
+        except Exception:  # noqa: BLE001 - a library / non-workflow pack has none
+            continue
+        for wf in workflows:
+            for step in (wf.get("definition") or {}).get("steps") or []:
+                if isinstance(step, dict):
+                    bad += [f"{path.name}:{wf.get('id')}: {p}" for p in config_problems(step)]
+    assert bad == []
+
+
 # ── pack tables ──────────────────────────────────────────────────────────────
 
 

@@ -17,7 +17,9 @@ import {
 } from "@/components/teach/teachDraftModel";
 import { PENDING_REASON_COPY, PENDING_REASON_FALLBACK, pendingReasonLabel } from "@/components/teach/teachPendingModel";
 import { t } from "@/lib/i18n";
-import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
+import { TeachStepActions } from "@/components/teach/TeachStepActions";
+import { TeachStepsStep } from "@/components/teach/TeachStepsStep";
+import { initialTeachState } from "@/components/teach/teachReducer";
 import type { TeachDraft, TeachGraphNode, TeachTrialVerdict } from "@/lib/teachApi";
 
 const PASS: TeachTrialVerdict = { overall_status: "pass", results: [] };
@@ -180,13 +182,21 @@ describe("chạy thử: bước sau bước chờ (D-6 upstream_pending)", () =>
   });
 });
 
-describe("TeachDraftPanel — bước chờ (R-5, INV-2)", () => {
+// Bài dạy từng bước có test riêng và gọi API; ở đây chỉ cần bước ② + thanh dưới.
+vi.mock("@/components/teach/TeachLessonPanel", () => ({ TeachLessonPanel: () => null }));
+
+describe("TeachStepsStep + thanh dưới — bước chờ (R-5, INV-2)", () => {
   it("hiện bước chờ + câu hỏi; nút trả lời đưa con trỏ về ô hội thoại; không có ô sửa thao tác", async () => {
     render(<>
       <textarea id="teach-message" aria-label="Mô tả việc cần làm" />
-      <TeachDraftPanel
-        draft={v2Draft([REAL_SRC, PENDING_NODE, REAL_OUT])}
-        trial={PASS} trialStale={false} trialRunning={false} trialError={null} onRunTrial={vi.fn()} onOpenForm={vi.fn()}
+      <TeachStepsStep
+        state={{ ...initialTeachState, draft: v2Draft([REAL_SRC, PENDING_NODE, REAL_OUT]), trial: PASS }}
+        dispatch={vi.fn()} onSay={vi.fn()} deviceActions={{} as never} onOpenForm={vi.fn()} sessionId={null}
+      />
+      <TeachStepActions
+        step="steps" draft={v2Draft([REAL_SRC, PENDING_NODE, REAL_OUT])} trial={PASS} trialStale={false}
+        trialRunning={false} activating={false} form={initialTeachState.form}
+        onGo={vi.fn()} onRunTrial={vi.fn()} onActivate={vi.fn()}
       />
     </>);
     expect(screen.getByText("3 bước")).toBeTruthy();

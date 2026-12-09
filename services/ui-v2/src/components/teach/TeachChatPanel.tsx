@@ -13,6 +13,8 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Send, Sparkles } from "lucide-react";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import type { TeachTurn } from "@/components/teach/teachReducer";
+import type { TeachSamplePreview } from "@/lib/teachApi";
+import { TeachFileDrop, TeachFileHero } from "@/components/teach/TeachFileDrop";
 import { TeachRunResultCard } from "@/components/teach/TeachRunResultCard";
 import { runIdFromTurnId } from "@/lib/teachRunResultApi";
 import { defineMessages, t, tNode } from "@/lib/i18n";
@@ -52,12 +54,18 @@ export interface TeachChatPanelProps {
   /** Chưa tạo phiên ⇒ ô nhập vẫn dùng được (câu đầu tiên tạo phiên). */
   onSend: (text: string) => void;
   onUndo: () => void;
+  /** File mẫu đã nạp (chip trên ô nhập), đang đọc file, và callback nạp file (R-A5, R-A6). */
+  samples: TeachSamplePreview[];
+  uploading: boolean;
+  onFiles: (files: File[]) => void;
 }
 
 export function TeachChatPanel({
-  turns, sending, pendingQuestion, suggestions, toolNote, canUndo, error, onSend, onUndo,
+  turns, sending, pendingQuestion, suggestions, toolNote, canUndo, error, onSend, onUndo, samples, uploading, onFiles,
 }: TeachChatPanelProps) {
   const [text, setText] = useState("");
+  // Lần đầu: chưa tin nhắn, chưa file ⇒ vùng kéo file lớn trong khung (R-A6); sau đó chỉ còn hàng chip.
+  const firstTime = turns.length === 0 && samples.length === 0;
   const endRef = useRef<HTMLDivElement | null>(null);
 
   // Luôn giữ lượt mới nhất trong tầm mắt (kể cả khi chữ đang chảy về).
@@ -98,6 +106,7 @@ export function TeachChatPanel({
             {tNode(MSG.example, { ex: (chunks) => <span className="text-ink">{chunks}</span> })}
           </p>
         )}
+        {firstTime && <TeachFileHero />}
         <ul role="log" aria-label={t(MSG.log)} aria-live="off" className="flex flex-col gap-3">
           {turns.map((turn, index) => {
             const runId = runResultOf(turn);
@@ -161,6 +170,7 @@ export function TeachChatPanel({
             ))}
           </ul>
         )}
+        <div className={firstTime && !uploading ? undefined : "mb-3"}><TeachFileDrop samples={samples} busy={uploading} onFiles={onFiles} showAdd={!firstTime} /></div>
         <form
           className="flex items-end gap-2"
           onSubmit={(event) => {

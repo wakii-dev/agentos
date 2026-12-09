@@ -368,6 +368,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/pack-tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active reference tables in a tenant.
+         * @description Requires admin_flags.manage.
+         */
+        get: operations["list_pack_tables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pack-tables/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the latest reference table, its version history and consumers.
+         * @description Requires admin_flags.manage.
+         */
+        get: operations["get_pack_table"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pack-tables/{name}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a new version of the edited reference table.
+         * @description Requires admin_flags.manage. The write uses the latest base_version.
+         */
+        post: operations["create_pack_table_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso-providers": {
         parameters: {
             query?: never;
@@ -540,6 +600,223 @@ export interface paths {
          *     code anyway, so it is not a secret.
          */
         get: operations["list_auth_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the global capability catalog. */
+        get: operations["list_capabilities_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the capability card queue and history.
+         * @description Requires capabilities.admin.
+         */
+        get: operations["list_capability_cards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a new draft of an existing capability card.
+         * @description Requires capabilities.admin.
+         */
+        put: operations["revise_capability_card"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/cards/{card_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or re-index a capability card.
+         * @description Requires capabilities.admin.
+         */
+        post: operations["approve_capability_card"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/cards/{card_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a capability card.
+         * @description Requires capabilities.admin.
+         */
+        post: operations["retire_capability_card"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/cards/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate capability card drafts.
+         * @description Requires capabilities.admin.
+         */
+        post: operations["generate_capability_cards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report workflows without examples or an approved current card.
+         * @description Requires capabilities.admin.
+         */
+        get: operations["get_capability_coverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/curation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List suggested examples for curation.
+         * @description Requires capabilities.admin.
+         */
+        get: operations["list_capability_curation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/curation/{event_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Curate a suggested example.
+         * @description Requires capabilities.admin.
+         */
+        post: operations["approve_capability_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/curation/{event_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a suggested example.
+         * @description Requires capabilities.admin.
+         */
+        post: operations["reject_capability_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities/registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List capabilities visible to the caller.
+         * @description Requires intent.route. Results are filtered to the caller and their tenant.
+         */
+        get: operations["list_capability_registry"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5721,6 +5998,23 @@ export interface paths {
         patch: operations["patch_teach_session"];
         trace?: never;
     };
+    "/teach/{session_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate a taught workflow and bind its owner. */
+        post: operations["activate_taught_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teach/{session_id}/events": {
         parameters: {
             query?: never;
@@ -6049,6 +6343,61 @@ export interface paths {
          *     parameter proposals) as `default_inputs`.
          */
         post: operations["preview_schedule_dates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/setup/teach/{session_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate a workflow from the Portal setup wizard. */
+        post: operations["activate_v2_setup_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/setup/teach/{session_id}/recordings/{recording_id}/params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the legacy parameters of a recording. */
+        get: operations["get_v2_setup_recording_params"];
+        put?: never;
+        /**
+         * Save parameters on a draft recording.
+         * @description Requires recording.manage. An active/frozen recording returns 409 RECORDING_FROZEN.
+         */
+        post: operations["set_v2_setup_recording_params"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/setup/workflows/{wf_id}/schedule/preview-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview the next firings of an existing workflow from the Portal. */
+        post: operations["preview_v2_setup_workflow_schedule_dates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6426,6 +6775,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{wf_id}/republish-latest-tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Republish the workflow with its latest reference table versions.
+         * @description Requires workflow.publish and, for department or wider visibility, workflow.publish_wide.
+         */
+        post: operations["republish_latest_tables"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{wf_id}/schedule/preview-dates": {
         parameters: {
             query?: never;
@@ -6688,6 +7057,146 @@ export interface components {
             tenant_hints: {
                 [key: string]: components["schemas"]["TenantHint"];
             };
+        };
+        CapabilityCardApproval: {
+            card_id: string;
+            index_rows?: number;
+            indexed: boolean;
+            /** @enum {string} */
+            status: "approved";
+            superseded: string[];
+        };
+        CapabilityCardGenerateRequest: {
+            /** @default false */
+            system: boolean;
+            workflow_ids?: string[] | null;
+        };
+        CapabilityCardGeneration: {
+            system?: components["schemas"]["CapabilityCardGenerationCounts"];
+            workflows: components["schemas"]["CapabilityCardGenerationCounts"];
+        };
+        CapabilityCardGenerationCounts: {
+            created: number;
+            unchanged: number;
+        };
+        CapabilityCardLanguageEdit: {
+            examples?: string[] | null;
+            keys?: string[] | null;
+            name?: string | null;
+            not_this?: {
+                hint: string;
+                see?: string | null;
+            }[] | null;
+            purpose?: string | null;
+        };
+        CapabilityCardPage: {
+            has_more: boolean;
+            items: ({
+                body: {
+                    [key: string]: unknown;
+                };
+                card_hash: string;
+                card_version: number;
+                id: string;
+                label: string;
+                /** @enum {string} */
+                status: "draft" | "approved" | "retired";
+                tenant_id: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+            next_cursor: string | null;
+        };
+        CapabilityCardRetirement: {
+            card_id: string;
+            /** @enum {string} */
+            status: "retired";
+        };
+        CapabilityCardRetireRequest: {
+            /** @default rejected */
+            reason: string;
+        };
+        CapabilityCardRevision: {
+            card_id: string;
+            created: boolean;
+            from_card: string;
+            /** @enum {string} */
+            status: "draft" | "approved" | "retired";
+        };
+        CapabilityCardRevisionRequest: {
+            en?: components["schemas"]["CapabilityCardLanguageEdit"] | null;
+            vi?: components["schemas"]["CapabilityCardLanguageEdit"] | null;
+        };
+        CapabilityCatalog: {
+            description: string;
+            name: string;
+            risk_level: string;
+        }[];
+        CapabilityCoverage: {
+            missing_examples: string[];
+            tenant_id: string;
+            uncovered_cards: string[];
+        };
+        CapabilityCurationPage: {
+            has_more: boolean;
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                event_id: number;
+                label: string;
+                routed_target: string | null;
+                text: string;
+                turn_id: string | null;
+                /** @enum {string} */
+                verdict: "confirmed" | "corrected";
+            }[];
+            next_cursor: string | null;
+        };
+        CapabilityRegistryPage: {
+            has_more: boolean;
+            items: {
+                definition_ref: string;
+                delegation_level?: string;
+                effects?: string;
+                id: string;
+                inputs: {
+                    [key: string]: unknown;
+                }[];
+                instances: {
+                    id: string;
+                    tenant_id: string;
+                }[];
+                /** @enum {string} */
+                kind: "workflow" | "skill" | "worker" | "tool";
+                label: string | null;
+                name: string;
+                owner_sub: string;
+                purpose: string;
+                ref: string;
+                status: string;
+                tenant_id: string;
+                tools?: string[];
+                version_hash: string;
+                visibility?: string;
+                worker_id?: string | null;
+                workflows?: string[];
+            }[];
+            next_cursor: string | null;
+        };
+        CapabilitySuggestionApproval: {
+            event_id: number;
+            example_id: number;
+            label: string;
+            /** @enum {string} */
+            status: "curated";
+        };
+        CapabilitySuggestionRejection: {
+            event_id: number;
+            /** @enum {string} */
+            status: "rejected";
+        };
+        CapabilitySuggestionRejectRequest: {
+            reason: string;
         };
         /** @description One catalog hit, carrying enough signal to rank by reliability. */
         CatalogEntry: {
@@ -8385,6 +8894,24 @@ export interface components {
         KbCategorySuggestResult: {
             suggestion: null | components["schemas"]["KbCategorySuggestion"];
         };
+        KbChatCalcOperand: {
+            chunk_id?: number | null;
+            /** @description `passage` (admitted chunk `chunk_id`), `lookup` (an earlier row lookup) or `question` (the employee's words). */
+            source: string;
+            span?: string;
+            value: number;
+        };
+        /** @description One proven `kb_calc` run: the expression tree, each referenced operand with its provenance (a `question` span is redacted), and the total. */
+        KbChatCalcRun: {
+            /** @description `kb_calc_expr` tree — `{op, args}` nodes whose leaves are `{ref}`. */
+            expr: {
+                [key: string]: unknown;
+            };
+            operands: {
+                [key: string]: components["schemas"]["KbChatCalcOperand"];
+            };
+            total: number;
+        };
         /**
          * @description One reference behind an answer (`kb_answer_citations.citation_from_hit` /
          *     `citation_from_faq`). The same JSON is stored in `kb_message.citations`,
@@ -8451,6 +8978,8 @@ export interface components {
          *     value (`""`, `[]` or null), so every key is always present.
          */
         KbChatDoneFrame: {
+            /** @description #2863: the PROVEN `kb_calc` runs behind the code-built calculation block of an answered turn (`kb_answer_calc.calc_runs`), so the golden scorer can re-judge the block; empty otherwise. The FE ignores it. */
+            calc_runs: components["schemas"]["KbChatCalcRun"][];
             /** @description `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer. */
             cards: {
                 card: string;
@@ -11131,6 +11660,29 @@ export interface components {
                 [key: string]: number;
             };
         };
+        LegacyRecordingFrozen: {
+            detail: {
+                /** @enum {string} */
+                error: "RECORDING_FROZEN";
+                message: string;
+            };
+        };
+        /** @description Draft-session parameter rows validated against the recording's placeholders. */
+        LegacyRecordingParamsRequest: {
+            /** @default [] */
+            params: {
+                [key: string]: unknown;
+            }[];
+        };
+        LegacyRecordingParamsResult: {
+            data: {
+                params: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** @constant */
+            ok: true;
+        };
         /**
          * @description Device steps bound to the SAME recording, proposed as ONE map step
          *     (read-time, recomputed on every read of the proposal). Same card
@@ -11610,6 +12162,67 @@ export interface components {
         OwnerTransfer: {
             /** @description Keycloak `sub` of the new owner. */
             to_sub: string;
+        };
+        PackTableDetail: {
+            bound_workflows: {
+                bound_version: string;
+                stale: boolean;
+                workflow_id: string;
+                workflow_name: string;
+                workflow_status: string;
+            }[];
+            columns: {
+                [key: string]: unknown;
+            }[];
+            content_hash: string;
+            description: string;
+            name: string;
+            pack_id: string;
+            rows: {
+                [key: string]: unknown;
+            }[];
+            tenant_id: string;
+            version: string;
+            versions: {
+                content_hash: string;
+                /** Format: date-time */
+                installed_at: string;
+                version: string;
+            }[];
+        };
+        PackTableList: {
+            tables: {
+                description: string;
+                name: string;
+                pack_id: string;
+                row_count: number;
+                version: string;
+            }[];
+            tenant_id: string;
+        };
+        PackTableRepublish: {
+            changed: {
+                from_version: string;
+                name: string;
+                to_version: string;
+            }[];
+            /** @enum {string} */
+            status: "unchanged" | "published";
+            version?: string;
+            version_id?: string;
+            workflow_id: string;
+        };
+        PackTableVersionResult: components["schemas"]["PackTableDetail"] & {
+            flagged: {
+                [key: string]: unknown;
+            }[];
+        };
+        PackTableVersionWrite: {
+            base_version: string;
+            rows: {
+                [key: string]: unknown;
+            }[];
+            tenant_id: string;
         };
         PageMeta: {
             has_more: boolean;
@@ -12291,6 +12904,54 @@ export interface components {
             label?: string | null;
             order?: number | null;
             tenant_hint?: components["schemas"]["TenantHint"] | null;
+        };
+        TeachActivationRequest: {
+            /** @default [] */
+            department_scope: string[];
+            /** @description Version read by the client. A newer draft returns 409. */
+            draft_version?: number | null;
+            /** @default [] */
+            notify_on: string[];
+            /** @default  */
+            schedule: string;
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            schedule_mode: "auto" | "manual";
+            schedule_spec?: {
+                day_of_month?: number | string | null;
+                day_of_week?: number | null;
+                /** @enum {string} */
+                freq: "daily" | "weekly" | "monthly";
+                time: string;
+            } | null;
+            /** @default  */
+            supervisor: string;
+            /**
+             * @description IANA zone. Empty uses the tenant zone.
+             * @default
+             */
+            timezone: string;
+            worker_id: string;
+            /** @default  */
+            workflow_name: string;
+        };
+        TeachActivationResult: {
+            /** @description The activation result. May include the scheduling and trust data saved by the engine. */
+            data: {
+                cron?: string | null;
+                next_run?: string | null;
+                /** @enum {string} */
+                schedule_mode?: "auto" | "manual";
+                /** @enum {string} */
+                status?: "active";
+                temporal_schedule_id?: string | null;
+                worker_id: string;
+                workflow_id: string;
+            };
+            /** @constant */
+            ok: true;
         };
         TeachChatTurnPayload: {
             /** @description A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one. */
@@ -13031,6 +13692,36 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The request conflicts with the current state. */
+        ContractRouteConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["KbProblem"];
+            };
+        };
+        /** @description The requested resource is missing or outside the caller’s scope. */
+        ContractRouteNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["KbProblem"];
+            };
+        };
+        /** @description Invalid input or a workflow precondition failed. */
+        ContractRouteValidation: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["KbProblem"];
+            };
+        };
         /**
          * @description Authenticated but not allowed. The RBAC permission gate answers
          *     `application/problem+json` `PermissionDeniedProblem` (`code: PERMISSION_DENIED`
@@ -13212,6 +13903,23 @@ export interface components {
 export type SchemaAuthMe = components['schemas']['AuthMe'];
 export type SchemaAuthProvider = components['schemas']['AuthProvider'];
 export type SchemaAuthProviders = components['schemas']['AuthProviders'];
+export type SchemaCapabilityCardApproval = components['schemas']['CapabilityCardApproval'];
+export type SchemaCapabilityCardGenerateRequest = components['schemas']['CapabilityCardGenerateRequest'];
+export type SchemaCapabilityCardGeneration = components['schemas']['CapabilityCardGeneration'];
+export type SchemaCapabilityCardGenerationCounts = components['schemas']['CapabilityCardGenerationCounts'];
+export type SchemaCapabilityCardLanguageEdit = components['schemas']['CapabilityCardLanguageEdit'];
+export type SchemaCapabilityCardPage = components['schemas']['CapabilityCardPage'];
+export type SchemaCapabilityCardRetirement = components['schemas']['CapabilityCardRetirement'];
+export type SchemaCapabilityCardRetireRequest = components['schemas']['CapabilityCardRetireRequest'];
+export type SchemaCapabilityCardRevision = components['schemas']['CapabilityCardRevision'];
+export type SchemaCapabilityCardRevisionRequest = components['schemas']['CapabilityCardRevisionRequest'];
+export type SchemaCapabilityCatalog = components['schemas']['CapabilityCatalog'];
+export type SchemaCapabilityCoverage = components['schemas']['CapabilityCoverage'];
+export type SchemaCapabilityCurationPage = components['schemas']['CapabilityCurationPage'];
+export type SchemaCapabilityRegistryPage = components['schemas']['CapabilityRegistryPage'];
+export type SchemaCapabilitySuggestionApproval = components['schemas']['CapabilitySuggestionApproval'];
+export type SchemaCapabilitySuggestionRejection = components['schemas']['CapabilitySuggestionRejection'];
+export type SchemaCapabilitySuggestionRejectRequest = components['schemas']['CapabilitySuggestionRejectRequest'];
 export type SchemaCatalogEntry = components['schemas']['CatalogEntry'];
 export type SchemaCatalogEntryKind = components['schemas']['CatalogEntryKind'];
 export type SchemaCatalogPage = components['schemas']['CatalogPage'];
@@ -13355,6 +14063,8 @@ export type SchemaKbCategoryPatch = components['schemas']['KbCategoryPatch'];
 export type SchemaKbCategorySuggestBody = components['schemas']['KbCategorySuggestBody'];
 export type SchemaKbCategorySuggestion = components['schemas']['KbCategorySuggestion'];
 export type SchemaKbCategorySuggestResult = components['schemas']['KbCategorySuggestResult'];
+export type SchemaKbChatCalcOperand = components['schemas']['KbChatCalcOperand'];
+export type SchemaKbChatCalcRun = components['schemas']['KbChatCalcRun'];
 export type SchemaKbChatCitation = components['schemas']['KbChatCitation'];
 export type SchemaKbChatClarifyOption = components['schemas']['KbChatClarifyOption'];
 export type SchemaKbChatConfirmRequest = components['schemas']['KbChatConfirmRequest'];
@@ -13585,6 +14295,9 @@ export type SchemaKbWarningList = components['schemas']['KbWarningList'];
 export type SchemaKbWarningPendingFaq = components['schemas']['KbWarningPendingFaq'];
 export type SchemaKbWarningUnmatched = components['schemas']['KbWarningUnmatched'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
+export type SchemaLegacyRecordingFrozen = components['schemas']['LegacyRecordingFrozen'];
+export type SchemaLegacyRecordingParamsRequest = components['schemas']['LegacyRecordingParamsRequest'];
+export type SchemaLegacyRecordingParamsResult = components['schemas']['LegacyRecordingParamsResult'];
 export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
 export type SchemaMcpActiveEndpoint = components['schemas']['McpActiveEndpoint'];
 export type SchemaMcpAdminCredentialList = components['schemas']['McpAdminCredentialList'];
@@ -13634,6 +14347,11 @@ export type SchemaOrgChartNode = components['schemas']['OrgChartNode'];
 export type SchemaOrgChartWorker = components['schemas']['OrgChartWorker'];
 export type SchemaOrgUnitRef = components['schemas']['OrgUnitRef'];
 export type SchemaOwnerTransfer = components['schemas']['OwnerTransfer'];
+export type SchemaPackTableDetail = components['schemas']['PackTableDetail'];
+export type SchemaPackTableList = components['schemas']['PackTableList'];
+export type SchemaPackTableRepublish = components['schemas']['PackTableRepublish'];
+export type SchemaPackTableVersionResult = components['schemas']['PackTableVersionResult'];
+export type SchemaPackTableVersionWrite = components['schemas']['PackTableVersionWrite'];
 export type SchemaPageMeta = components['schemas']['PageMeta'];
 export type SchemaPermissionDeniedProblem = components['schemas']['PermissionDeniedProblem'];
 export type SchemaReasonBody = components['schemas']['ReasonBody'];
@@ -13695,6 +14413,8 @@ export type SchemaSsoProvider = components['schemas']['SsoProvider'];
 export type SchemaSsoProviderCreate = components['schemas']['SsoProviderCreate'];
 export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
 export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
+export type SchemaTeachActivationRequest = components['schemas']['TeachActivationRequest'];
+export type SchemaTeachActivationResult = components['schemas']['TeachActivationResult'];
 export type SchemaTeachChatTurnPayload = components['schemas']['TeachChatTurnPayload'];
 export type SchemaTeachDraftPatchPayload = components['schemas']['TeachDraftPatchPayload'];
 export type SchemaTeachLessonCorrectBody = components['schemas']['TeachLessonCorrectBody'];
@@ -13766,6 +14486,9 @@ export type SchemaWorkplace = components['schemas']['Workplace'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseCodedUnprocessable = components['responses']['CodedUnprocessable'];
 export type ResponseConflict = components['responses']['Conflict'];
+export type ResponseContractRouteConflict = components['responses']['ContractRouteConflict'];
+export type ResponseContractRouteNotFound = components['responses']['ContractRouteNotFound'];
+export type ResponseContractRouteValidation = components['responses']['ContractRouteValidation'];
 export type ResponseForbidden = components['responses']['Forbidden'];
 export type ResponseKbBadRequest = components['responses']['KbBadRequest'];
 export type ResponseKbConflict = components['responses']['KbConflict'];
@@ -14281,6 +15004,88 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    list_pack_tables: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackTableList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ContractRouteValidation"];
+        };
+    };
+    get_pack_table: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackTableDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ContractRouteValidation"];
+        };
+    };
+    create_pack_table_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackTableVersionWrite"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackTableVersionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
+        };
+    };
     list_sso_providers: {
         parameters: {
             query?: never;
@@ -14508,6 +15313,304 @@ export interface operations {
                     "application/json": components["schemas"]["AuthProviders"];
                 };
             };
+        };
+    };
+    list_capabilities_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCatalog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    list_capability_cards: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                label?: string;
+                limit?: number;
+                status?: "draft" | "approved" | "retired";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCardPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    revise_capability_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityCardRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCardRevision"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    approve_capability_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCardApproval"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    retire_capability_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityCardRetireRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCardRetirement"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    generate_capability_cards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityCardGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCardGeneration"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_capability_coverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCoverage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    list_capability_curation: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCurationPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    approve_capability_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilitySuggestionApproval"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    reject_capability_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilitySuggestionRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilitySuggestionRejection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_capability_registry: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                kind?: ("workflow" | "skill" | "worker" | "tool")[];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityRegistryPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     search_catalog: {
@@ -20932,6 +22035,51 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    activate_taught_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachActivationRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachActivationResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            /** @description The draft version has changed, or a publish precondition failed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        detail: "draft_version_stale";
+                    };
+                    "application/problem+json": components["schemas"]["KbProblem"];
+                };
+            };
+            422: components["responses"]["ContractRouteValidation"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     stream_teach_session_events: {
         parameters: {
             query?: never;
@@ -21575,6 +22723,170 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    activate_v2_setup_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachActivationRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachActivationResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            /** @description The draft version has changed, or a publish precondition failed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        detail: "draft_version_stale";
+                    };
+                    "application/problem+json": components["schemas"]["KbProblem"];
+                };
+            };
+            422: components["responses"]["ContractRouteValidation"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    get_v2_setup_recording_params: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegacyRecordingParamsResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    set_v2_setup_recording_params: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegacyRecordingParamsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegacyRecordingParamsResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The active recording is frozen. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegacyRecordingFrozen"];
+                };
+            };
+            /** @description Body validation failed or a parameter is invalid for this recording. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | {
+                        detail: {
+                            /** @enum {string} */
+                            error: "INVALID_RECORDING_PARAMS" | "UNKNOWN_RECORDING_PARAMS";
+                            message: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    preview_v2_setup_workflow_schedule_dates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     list_workers: {
         parameters: {
             query?: {
@@ -22198,6 +23510,38 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    republish_latest_tables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackTableRepublish"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
         };
     };
     preview_workflow_schedule_dates: {

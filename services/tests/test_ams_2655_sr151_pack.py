@@ -56,7 +56,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     frag = _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.0" and shipped["status"] == "published"
     assert [s["id"] for s in shipped["definition"]["steps"]
             if not s["id"].endswith("_notice_approval")] == [s["id"] for s in frag["definition"]["steps"]]
 

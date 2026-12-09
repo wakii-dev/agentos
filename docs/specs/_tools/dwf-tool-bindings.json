@@ -1559,14 +1559,14 @@
    "skill": "Báo: Ảnh thông tin đã check ở bước 4.1 và 4.2 lên ticket",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-8 / R-9: Bước 4.3 là thao tác GHI (đính kèm ảnh lên Jira) — không phát lại. Ảnh bằng chứng sinh từ dữ liệu đọc của lượt (table_evidence_image ở #6) và chỉ lên ticket qua WF-W1-02 / WF-W1-04 sau khi AMS duyệt; không thêm bước.",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-8 / R-9: Bước 4.3 là thao tác GHI (đính kèm ảnh lên Jira) — không phát lại. Spec ams-inc-12-ams-feedback (#2903, AMS 09/12): bỏ ảnh bảng kiểm, không đính tệp lên ticket; không thêm bước.",
    "no_step": true
   },
   "INC-12.1#6": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-7 / R-8 / R-14 (AD-16, AD-18): bảng luật trên dòng dữ kiện; PL + hướng phản hồi tra ở ams_w3_conclusions; bảng kết quả; ảnh bằng chứng (thay Bước 4.3); ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ICT5 ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02'), thiếu thông tin / không khớp luật ⇒ WF-W1-04 (Bước 8, keep_status, evidence_files khi đã tra). · Spec ams-inc-12-pim-type-check (#2783): thêm thẻ chuyển wf_ams_inc_12_2 khi loại giao dịch thuộc họ thu hộ (item «mã gốc:reroute», rerouted_from chống lặp, allow_reentry mở đoạn chuyển giao mới cho độ sâu) — vẫn đúng một thẻ kết luận mỗi lượt (s06f / s06g / s06h loại trừ nhau).",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-7 / R-8 / R-14 (AD-16, AD-18): bảng luật trên dòng dữ kiện; PL + hướng phản hồi tra ở ams_w3_conclusions; bảng kết quả; ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ICT5 ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02'), thiếu thông tin / không khớp luật ⇒ WF-W1-04 (Bước 8, keep_status). · Spec ams-inc-12-pim-type-check (#2783): thêm thẻ chuyển wf_ams_inc_12_2 khi loại giao dịch thuộc họ thu hộ (item «mã gốc:reroute», rerouted_from chống lặp, allow_reentry mở đoạn chuyển giao mới cho độ sâu) — vẫn đúng một thẻ kết luận mỗi lượt (s06f / s06g / s06h loại trừ nhau).",
    "after": {
     "definition:rule_table_decision": [
      {
@@ -1580,14 +1580,9 @@
       "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)"
      },
      {
-      "definition": "table_evidence_image",
-      "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)"
-     },
-     {
       "definition": "column_derive",
       "suffix": "ticket_text",
-      "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng"
+      "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm)"
      },
      {
       "definition": "workflow_handoff",
@@ -1631,7 +1626,7 @@
    "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-2 / OW-2: rẽ nhánh tính ở cổng đầu vào #0 (mã 30298* ⇒ ams_choose vì INC-12.4 chưa làm); không thêm bước. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
   },
   "INC-12.2#2": {
-   "skill": "Kiểm tra: ảnh trạng thái giao dịch đang pending; ảnh check với đối tác hoặc xác nhận KTHO",
+   "skill": "Kiểm tra: ảnh trạng thái giao dịch đang pending",
    "tools": {
     "jira-files": [
      "jira_get_attachment"
@@ -1703,13 +1698,13 @@
    "tools": {},
    "verdict_pass1": "added",
    "no_step": true,
-   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-9: thao tác GHI (đính kèm ảnh) — không phát lại; ảnh bằng chứng sinh từ dữ liệu lượt ở #6, lên ticket qua WF-W1-02 / WF-W1-04 sau duyệt. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-9: thao tác GHI (đính kèm ảnh) — không phát lại; từ #2903 workflow không còn dựng ảnh bằng chứng, kết luận lên ticket bằng ghi chú qua WF-W1-02 / WF-W1-04 sau duyệt. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
   },
   "INC-12.2#6": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "added",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-7 / R-9 / §6: bảng luật trên dòng dữ kiện; PL tra ở ams_w3_conclusions; bảng kết quả; ảnh bằng chứng; ghi chú ticket ≤ 3.900 ký tự + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ict5 / ams_choose ⇒ WF-W1-02 (skip_narrative), need_code / need_info / not_matched ⇒ WF-W1-04 (keep_status). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-7 / R-9 / §6: bảng luật trên dòng dữ kiện; PL tra ở ams_w3_conclusions; bảng kết quả; ghi chú ticket ≤ 3.900 ký tự + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ict5 / ams_choose ⇒ WF-W1-02 (skip_narrative), need_code / need_info / not_matched ⇒ WF-W1-04 (keep_status). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
    "after": {
     "definition:rule_table_decision": [
      {
@@ -1723,14 +1718,9 @@
       "title": "Kết quả kiểm tra từng mã giao dịch (PIM + ảnh)"
      },
      {
-      "definition": "table_evidence_image",
-      "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt"
-     },
-     {
       "definition": "column_derive",
       "suffix": "ticket_text",
-      "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester và tệp bằng chứng"
+      "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester"
      },
      {
       "definition": "workflow_handoff",
@@ -2362,41 +2352,30 @@
   "SR-01.1#1": {
    "skill": "Tra RSA Vaccine: 2 mã KH do user cung cấp",
    "tools": {
-    "rsa-vaccine": [
-     "get_customer"
+    "vac-person-search": [
+     "searchVaccinePersonByCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_customer"
+   "note": "ams-sr-01-1 Draft 4 (#2724, AMS verify 2026-12-07, Bước 4.1): tìm khách theo MỘT mã LC Vaccine hoặc mã TCQG qua aegis vac-person-search.searchVaccinePersonByCode (aegis MR !512), chỉ đọc, bằng SSO của Monitor; thay rsa-vaccine.get_customer cho hai mã KH"
   },
   "SR-01.1#2": {
    "skill": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống",
-   "tools": {
-    "rsa-vaccine": [
-     "get_customer"
-    ],
-    "jira-confluence": [
-     "jira_get_attachment"
-    ]
-   },
-   "verdict_pass1": "wrong_tool",
-   "note": "Đối chiếu ảnh reporter với profile KH (gộp/inactive), không phải đơn"
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "ams-sr-01-1 Draft 4 (Bước 4.2): so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket trong workflow (column_derive, tất định); không gọi MCP, không đọc ảnh"
   },
   "SR-01.1#3": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
    "tools": {},
-   "verdict_pass1": "added",
-   "note": "Duyệt trên AgentOS, không gọi MCP"
+   "verdict_pass1": "should_not_call",
+   "note": "ams-sr-01-1 Draft 4: không còn bước duyệt riêng (workflow chỉ đọc); kết luận đi qua MỘT thẻ WF-W1-02"
   },
   "SR-01.1#4": {
    "skill": "Thực hiện: Cập nhật mã TCQG trên profile KH đúng, gỡ khỏi mã KH sai",
-   "tools": {
-    "rsa-vaccine": [
-     "update_customer"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "Ghi mã TCQG lên profile KH sau duyệt"
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "ams-sr-01-1 Draft 4: agent chỉ kiểm tra và chuyển, KHÔNG ghi RSA (team Vaccine sửa); bỏ rsa-vaccine.update_customer"
   },
   "SR-01.1#5": {
    "skill": "Thực hiện: Ảnh chụp kết quả kiểm tra",
@@ -2408,14 +2387,9 @@
   },
   "SR-01.1#6": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
-   "tools": {
-    "jira-confluence": [
-     "jira_add_comment",
-     "add_attachment"
-    ]
-   },
-   "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "ams-sr-01-1 Draft 4: UC không gọi jira-confluence; ghi chú, ảnh kết quả và phản hồi requester do WF-W1-02 / WF-W1-04 ghi sau một bàn giao"
   },
   "SR-01.2#1": {
    "skill": "Tra RSA Vaccine: 2 mã KH do user cung cấp",

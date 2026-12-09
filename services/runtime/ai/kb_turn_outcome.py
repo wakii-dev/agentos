@@ -142,6 +142,80 @@ def park_verification(turn: Any, *, reason: str, offences: Any = (),
     return note
 
 
+#: #2835 — an ANSWERED turn where a calculation was attempted and no proven total
+#: shipped: the verdict stays ``answered`` (owner Q2: no new verdict), the gap line is
+#: shown, and this reason makes the gap measurable on ``kb_message.outcome_reason``.
+REASON_CALC_NOT_COMPUTED = "calc_not_computed"
+
+
+def park_calc_gap(turn: Any, *, stage: str, said: bool = True, detail: str = "") -> str:
+    """Count the missing total; when it was SAID to the employee (``said``), also
+    park :data:`REASON_CALC_NOT_COMPUTED` (+ ``:detail``, #2884) for :func:`recording`.
+    A question that only looks like a calculation (``said=False``) is counted and
+    nothing else — its turn is a plain ``answered``."""
+    from services.runtime.knowledge.metrics_extra import KB_CALC_NOT_COMPUTED
+
+    try:
+        KB_CALC_NOT_COMPUTED.labels(stage=stage).inc()
+    except Exception:  # noqa: BLE001 — metrics are best-effort, never fatal
+        logger.debug("kb calc gap metric emit failed", exc_info=True)
+    if not said:
+        return ""
+    note = f"{REASON_CALC_NOT_COMPUTED}:{detail}" if detail else REASON_CALC_NOT_COMPUTED
+    setattr(turn, _VERIFY_ATTR, note[:VERIFY_NOTE_CHARS])
+    return note[:VERIFY_NOTE_CHARS]
+
+
+#: #2867/#2871 — an ANSWERED turn where a computed total was WITHHELD because its
+#: formula could not be fully checked (the gap line is what the employee saw).
+REASON_CALC_UNIT_DOUBT = "calc_unit_doubt"
+
+
+def park_calc_doubt(turn: Any, kinds: Any) -> str:
+    """Count each doubt ``kind`` and park ``calc_unit_doubt:<kinds>`` for
+    :func:`recording` — that total was NOT shown, and the row says which check
+    could not judge it.
+
+    Overwrites the turn's note (last writer wins), on purpose: it runs right after
+    :func:`park_calc_gap` and refines ``calc_not_computed`` into the reason for the
+    gap. :func:`park_verification` writes only before a ``VERIFY_FAILED`` return (no
+    block is built after it)."""
+    from services.runtime.knowledge.metrics_extra import KB_CALC_UNIT_DOUBT
+
+    for kind in kinds:
+        try:
+            KB_CALC_UNIT_DOUBT.labels(kind=kind).inc()
+        except Exception:  # noqa: BLE001 — metrics are best-effort, never fatal
+            logger.debug("kb calc unit doubt metric emit failed", exc_info=True)
+    note = f"{REASON_CALC_UNIT_DOUBT}:{','.join(kinds)}"[:VERIFY_NOTE_CHARS]
+    setattr(turn, _VERIFY_ATTR, note)
+    return note
+
+
+#: #2871 — an ANSWERED turn where a ``kb_calc`` total passed every check and was
+#: withheld ONLY because showing is switched off (``AGENTOS_KB_CALC_DISPLAY``).
+REASON_CALC_DISPLAY_OFF = "calc_display_off"
+
+
+def park_calc_withheld(turn: Any, reasons: Any) -> str:
+    """Count every ``kb_calc`` run this turn kept and did not show (bounded
+    ``reason``); when one of them is ``display_off`` park
+    :data:`REASON_CALC_DISPLAY_OFF` — the row then says "a checked total existed",
+    which is the number the owner needs before switching the display back on. Runs
+    last (after :func:`park_calc_gap` / :func:`park_calc_doubt`), so it wins the note."""
+    from services.runtime.knowledge.metrics_extra import KB_CALC_WITHHELD
+
+    for reason in reasons:
+        try:
+            KB_CALC_WITHHELD.labels(reason=reason).inc()
+        except Exception:  # noqa: BLE001 — metrics are best-effort, never fatal
+            logger.debug("kb calc withheld metric emit failed", exc_info=True)
+    if "display_off" not in reasons:
+        return ""
+    setattr(turn, _VERIFY_ATTR, REASON_CALC_DISPLAY_OFF)
+    return REASON_CALC_DISPLAY_OFF
+
+
 class InfraFailure(Exception):
     """A harness LEG could not run (R-1) — raised AT the leg, so the stage is
     observed rather than guessed from a generic exception type.
@@ -404,8 +478,11 @@ def recording(
             reason = getattr(turn, _INFRA_ATTR, None)
         else:
             # R-7: a turn the verifier refused explains WHY in structure (parked by
-            # :func:`park_verification`). ``None`` for every other finished turn, so
-            # a non-NULL reason still means "this turn did not simply succeed".
+            # :func:`park_verification`). An ANSWERED turn carries a note only for its
+            # computed part: ``calc_not_computed`` (:func:`park_calc_gap`) or
+            # ``calc_unit_doubt:<kinds>`` (:func:`park_calc_doubt`, #2867 — the answer
+            # shipped). So a non-NULL reason means "read this row", not "it failed":
+            # filter on ``outcome`` for failures. ``None`` for every other turn.
             reason = getattr(turn, _VERIFY_ATTR, None)
         record(turn.conn, turn.tenant_id, message_id,
                outcome=outcome, reason=reason)
@@ -413,7 +490,7 @@ def recording(
 
 __all__ = [
     "INFRA_STAGES", "OUTCOME_ABORTED", "OUTCOME_INFRA_ERROR", "REASON_ABORTED",
-    "REASON_FAILED", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
+    "REASON_CALC_DISPLAY_OFF", "REASON_CALC_NOT_COMPUTED", "REASON_CALC_UNIT_DOUBT", "park_calc_withheld", "REASON_FAILED", "park_calc_doubt", "park_calc_gap", "STAGE_DB", "STAGE_EMBEDDING", "STAGE_LLM", "STAGE_RERANK",
     "STAGE_RETRIEVAL", "TURN_OUTCOME", "TURN_OUTCOME_LOST", "VERIFY_NOTE_CHARS",
     "InfraFailure", "dimensions", "infra_reason", "infra_stage", "park_verification",
     "record", "recording", "shielding",

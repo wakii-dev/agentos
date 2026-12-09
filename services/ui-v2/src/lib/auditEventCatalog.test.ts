@@ -27,7 +27,7 @@ import {
 import { CATALOG_EVENT_META } from "@/lib/auditEventCatalog";
 
 const REPO = join(process.cwd(), "..", "..");
-const SKIP_DIRS = new Set(["tests", "migrations", "eval", "node_modules", "__pycache__", "ui-v2", "bff", "edge-gateway"]);
+const SKIP_DIRS = new Set([".venv", "tests", "migrations", "eval", "node_modules", "__pycache__", "ui-v2", "bff", "edge-gateway"]);
 const TYPE = "[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)+";
 
 function pyFiles(dir: string, out: string[] = []): string[] {

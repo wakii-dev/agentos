@@ -172,7 +172,7 @@ def test_an_unknown_order_stays_a_403_with_its_code_and_is_a_business_answer(too
 
 def test_pack_reads_both_answers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "2.3.0"  # 2.3.0 spec ams-inc-12-1-ncc-log (log NCC lại); 2.2.1 #2783 (reroute stop is a reviewed stop); 2.2.0 #2783; 2.1.8 #2782; 2.1.6 AD-69; 2.1.7 AD-70 (comment dạng bảng)
+    assert _wf(pack)["version"] == "2.6.1"  # 2.6.1 #2958; 2.6.0 #2932; 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log (log NCC lại); 2.2.1 #2783 (reroute stop is a reviewed stop); 2.2.0 #2783; 2.1.8 #2782; 2.1.6 AD-69; 2.1.7 AD-70 (comment dạng bảng)
     assert f"== '{OMS_GONE}'" in _derivation(pack, "s03c_order_facts", "not_found")["expr"]
     assert "col['not_found'] == 0" in _derivation(pack, "s03c_order_facts", "lookup_failed")["expr"]
     pis = _derivation(pack, "s04b_pis_facts", "not_found")["expr"]
@@ -246,6 +246,10 @@ def test_mutation_without_the_absent_contract_the_run_fails_as_on_ci(tmp_path, m
         run = runs[case]
         row = run["outputs"][S04A]["report"][0]
         assert (row["status"], row["reason"]) == ("failed", "http")
+        if _check_id(run) == "lookup_error":  # #2932: no hand-off to hold — degraded, no comment
+            assert run["status"] == "degraded", case
+            assert "s06f_reply_handoff" not in run["outputs"], case
+            continue
         assert run["status"] == "failed" and "SystemFaultHeld" in str(run.get("error")), case
 
 

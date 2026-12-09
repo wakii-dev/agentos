@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, Mapping
 
 from prometheus_client import Counter
@@ -44,7 +45,7 @@ from .ai.chat_card_run_result import (
     CHAT_RESULT_MAX_TABLES, CHAT_RESULTS_MAX_BYTES, TOO_LARGE,
 )
 from .ai.chat_card_schema import TERMINAL_RUN_PHASES
-from .run_result_tables import declared_result_steps, result_tables
+from .run_result_tables import declared_result_entries, declared_result_steps, result_tables
 
 logger = logging.getLogger("agentos.runtime.run_result_chat")
 
@@ -105,14 +106,87 @@ def _fits(table: dict[str, Any]) -> bool:
         _cell_too_long(cell) for row in rows for cell in row)
 
 
-def chat_results(tables: list[dict[str, Any]]) -> list[dict[str, Any]]:
+#: A machine name (snake_case) in a title: «bảng ams_required_fields».
+_MACHINE_NAME = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b")
+_PAREN = re.compile(r"\s*[(（][^()（）]*[)）]?")
+_DASH_TAIL = re.compile(r"\s+[—–]\s+.*$")
+GENERIC_TABLE_TITLE = "Kết quả"
+
+
+#: A step position the team's process sheet uses: «(Bước 4.1 + 4.3 + 4.6)», «(Bước 5 / Bước 8)»,
+#: «(Bước 2.1)» anywhere in the title, and a leading «Bước 4.1: ». Not a word for the person.
+_STEP_PAREN = re.compile(r"\s*[(（][^()（）]*\bBước\s*\d[^()（）]*[)）]")
+_STEP_LEAD = re.compile(r"^\s*Bước\s*\d[0-9.\s+/→-]*[:.]\s*")
+#: «của Bước 4» / «Bước 5» inside a sentence.
+_STEP_BARE = re.compile(r"\s+(?:của\s+)?Bước\s*\d+(?:\.\d+)*")
+#: A rule number of the sheet left behind, «(3.1)» / «(4.4)» (with a dot: «(2024)» stays).
+_NUM_PAREN = re.compile(r"\s*\(\s*\d+\.\d+(?:\.\d+)*\s*\)")
+
+
+def _chat_title(title: str) -> str:
+    """A table's title for the chat: the step's own title may explain itself with a machine
+    name («… (bảng ams_required_fields — một nguồn …)») or point at the team's process sheet
+    («(Bước 4.1 + 4.3 + 4.6)», «Bước 4.1: …», #2960). Cut those and keep the Vietnamese in
+    front; nothing left ⇒ :data:`GENERIC_TABLE_TITLE`. A title with neither is returned as it
+    is (the run page keeps every title)."""
+    cut = _STEP_PAREN.sub("", title)
+    cut = _STEP_BARE.sub("", _NUM_PAREN.sub("", _STEP_LEAD.sub("", cut))).strip()
+    cut = cut.rstrip(" :;,-—–") if cut != title.strip() else cut
+    if not _MACHINE_NAME.search(cut):
+        return cut or (GENERIC_TABLE_TITLE if title.strip() else title)
+    for clause in (_PAREN, _DASH_TAIL):
+        for match in list(clause.finditer(cut))[::-1]:
+            if _MACHINE_NAME.search(match.group(0)):
+                cut = (cut[:match.start()] + cut[match.end():]).strip()
+    cut = cut.rstrip(" :;,-—–")
+    return cut if cut and not _MACHINE_NAME.search(cut) else GENERIC_TABLE_TITLE
+
+
+def _declared_view(table: dict[str, Any], declared: list[str] | None) -> dict[str, Any]:
+    """The table as chat shows it: when the workflow DECLARES the columns of its result
+    (``result_steps[].columns``) only those — the stored columns it did not declare are
+    machine columns (``_ticket_row``, raw inputs), not words for the person; the run page
+    keeps every column. Rows, labels and sources are cut together, so they stay aligned.
+    A table that declares no columns is left as it is."""
+    out = dict(table)
+    out["title"] = _chat_title(str(table.get("title") or ""))
+    columns = list(table.get("columns") or [])
+    if not declared or not columns:
+        return out
+    keep = [i for i, name in enumerate(columns) if name in declared]
+    if len(keep) == len(columns):
+        return out
+    out["columns"] = [columns[i] for i in keep]
+    out["rows"] = [[row[i] for i in keep if i < len(row)] for row in table.get("rows") or []]
+    for aligned in ("column_labels", "column_sources"):
+        if isinstance(table.get(aligned), list):
+            out[aligned] = [table[aligned][i] for i in keep if i < len(table[aligned])]
+    return out
+
+
+def _unique_titles(tables: list[dict[str, Any]]) -> None:
+    """Two tables of one card never share a title: the later ones read «<title> (2)»."""
+    seen: dict[str, int] = {}
+    for table in tables:
+        title = str(table.get("title") or "")
+        seen[title] = seen.get(title, 0) + 1
+        if seen[title] > 1:
+            table["title"] = f"{title} ({seen[title]})"
+
+
+def chat_results(tables: list[dict[str, Any]],
+                 declared: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
     """Project ``result_tables(..., max_rows=CHAT_RESULT_MAX_ROWS)`` onto the chat caps
-    (module docstring). Pure; the input is not mutated; cell values are never changed."""
+    (module docstring). Pure; the input is not mutated; cell values are never changed.
+    ``declared`` = ``step_id → the columns result_steps declares`` (:func:`_declared_view`)."""
     if len(tables) > CHAT_RESULT_MAX_TABLES:
         logger.warning("run result: %d tables, chat shows the first %d",
                        len(tables), CHAT_RESULT_MAX_TABLES)
+    shown = [_declared_view(t, (declared or {}).get(str(t.get("step_id") or ""))
+                            ) for t in tables[:CHAT_RESULT_MAX_TABLES]]
+    _unique_titles(shown)
     out: list[dict[str, Any]] = []
-    for table in tables[:CHAT_RESULT_MAX_TABLES]:
+    for table in shown:
         if _fits(table):
             out.append(dict(table))
         else:
@@ -170,8 +244,10 @@ def result_card_for(run: Mapping[str, Any], *, store: Any, door: str,
             definition, _source = definition_for_activity(
                 store, str(run.get("workflow_id") or ""), run_id=run_id)
         if declared_result_steps(definition):
+            declared = {e.step_id: e.columns for e in declared_result_entries(definition)
+                        if e.columns}
             results = chat_results(result_tables(list(steps), definition,
-                                                 max_rows=CHAT_RESULT_MAX_ROWS))
+                                                 max_rows=CHAT_RESULT_MAX_ROWS), declared)
             outcome = "too_large" if any(t.get("status") == TOO_LARGE
                                          for t in results) else "attached"
     except Exception:  # noqa: BLE001 - degrade: the card goes, without tables (logged)

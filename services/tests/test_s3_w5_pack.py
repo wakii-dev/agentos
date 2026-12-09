@@ -6,10 +6,8 @@ Pinned (red when the property is broken):
   * Long Châu only (template: tenant long_chau for every W5 workflow);
   * personal + health data: every workflow declares its data classes; no LLM step; the
     SĐT never reaches a Jira comment; no delete / TCQG-push tool is installed;
-  * the ONE L3 write (rsa-vaccine.update_customer) follows an AMS approval guarded on the
-    SAME "2 mã KH cùng một KH" condition; deletions and the TCQG push are person steps
-    that never auto-skip;
-  * wf_ams_sr_01_1 stays ``tested`` (removing the code from the wrong customer has no step);
+  * no W5 workflow writes RSA any more (#2724: SR-01.1 2.2.0 is read-only like SR-01.2);
+    deletions and the TCQG push are person steps that never auto-skip;
   * PG: installs as ``tested``; publish refuses until the owner's credentials are bound,
     then publishes; a re-seed keeps it published.
 """
@@ -150,27 +148,21 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
     # jira-requester-read reads with the runner's PAT
     assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
             if s["token_strategy"] != "skill_owner_secret"} == {
-        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
+        "jira-files": "runner_pat",  # #2952 SR-18.1 2.8.0: the reporter's images
+            "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
         "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user",  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
+        "vac-person-search": "user",  # #2724 SR-01.1 2.2.0: same, search by LP / TCQG code
         "vac-injection-history-read": "user"}  # #2731 SR-14.1: same, open appointments + doses
 
 
-def test_the_rsa_update_follows_an_ams_approval():
-    # #2746: SR-01.2 2.0.0 is hand-written and writes nothing (test_ams_2746_sr012_pack.py); SR-01.1 is the one with the update
-    steps = {s["id"]: s for s in _wf(_pack(), "wf_ams_sr_01_1")["definition"]["steps"]}
-    updates = [s for s in steps.values()
-               if s.get("skill_ref", {}).get("skill_id") == "mcp_rsa_update_customer"]
-    assert updates
-    assert updates[0]["depends_on"] == ["s03_approval"]
-    assert steps["s03_approval"]["approver_role"] in set().union(*realm_roles().values())
-    # #2724: its own guard (ready_to_write) and the two writes are pinned in test_ams_2724_sr011_pack.py;
-    # here only that every write waits for the same approval guard
-    for update in updates:
-        assert update["guard"].startswith(steps["s03_approval"]["guard"])
-def test_the_hand_written_sr_01_2_has_no_update_and_no_approval():
-    skills = {s["skill_ref"]["skill_id"] for s in _wf(_pack(), "wf_ams_sr_01_2")["definition"]["steps"]}
-    assert "mcp_rsa_update_customer" not in skills and "s03_approval" not in {
-        s["id"] for s in _wf(_pack(), "wf_ams_sr_01_2")["definition"]["steps"]}
+def test_no_w5_workflow_updates_rsa_any_more():
+    # #2724: SR-01.1 2.2.0 is hand-written and read-only (test_ams_2724_sr011_pack.py), as SR-01.2 2.0.0 (test_ams_2746_sr012_pack.py)
+    for wf in _pack()["workflows"]:
+        skills = {(s.get("skill_ref") or {}).get("skill_id") for s in wf["definition"]["steps"]}
+        assert "mcp_rsa_update_customer" not in skills, wf["id"]
+    for wf_id in ("wf_ams_sr_01_1", "wf_ams_sr_01_2"):
+        steps = _wf(_pack(), wf_id)["definition"]["steps"]
+        assert not [s for s in steps if s.get("type") in ("approval", "human_task") or "approver_role" in s], wf_id
 def test_deletions_and_the_tcqg_push_are_person_steps_that_never_auto_skip():
     held = set().union(*realm_roles().values())
     # #2465: SR-04.2 is no longer a person step — it inactivates through aegis after an AMS card

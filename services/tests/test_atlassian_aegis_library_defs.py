@@ -71,7 +71,7 @@ BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "
 #: Definitions APPENDED beside the published one (same skill_id, newer version, the old one
 #: untouched): get_issue 1.1.0 = 1.0.3 + ``on_tool_error = degrade`` — a ticket that cannot be
 #: read must not fail the whole run of SR-22.3 / SR-23.2 / SR-23.3 (#2085 review F-2).
-SOFT = {("mcp_jira_jira_get_issue", "1.1.0"),
+SOFT = {("mcp_jira_jira_get_issue", "1.1.0"), ("mcp_jira_jira_get_issue", "1.2.0"),  # #2830
         ("mcp_jira_requester_read_jira_get_issue", "1.1.0"),  # ams-inc-12-1-aegis AD-12
         ("mcp_jira_files_jira_get_attachment", "1.1.0")}  # #2420: + max_px / max_bytes
 
@@ -152,7 +152,8 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # monitor_email + its skill republished as 1.0.2 (GitLab #1938), 1.8.0 the same get_issue
     # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14), … 1.14.0 the
     # Jira image download with max_bytes/max_px from tenant_params (#2420)
-    assert load_pack(PACK_ID)["pack_version"] == "1.14.0"
+    # … 1.15.0 get_issue 1.2.0 + the optional output self (#2830)
+    assert load_pack(PACK_ID)["pack_version"] == "1.15.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
@@ -312,10 +313,11 @@ def test_the_read_back_follow_up_is_guarded_like_the_read_it_follows():
 
 def test_the_soft_get_issue_differs_from_1_0_3_only_by_the_degrade_declaration():
     """#2085 F-2: ONE shared definition for the three ticket readers. Same inputs / outputs /
-    tool / arguments as the published 1.0.3 (a contract change would be a new skill_id, R-20);
+    tool / arguments as the published 1.0.3 (a contract change would be a new skill_id, R-20 —
+    except one ADDED OPTIONAL output, which is a version bump: see 1.2.0 below, #2830);
     only ``on_tool_error`` (+ the sentence saying so) differs, and every other usage keeps 1.0.3."""
     by = {e["version"]: e for e in _entries() if e["skill_id"] == "mcp_jira_jira_get_issue"}
-    assert sorted(by) == ["1.0.3", "1.1.0"]
+    assert sorted(by) == ["1.0.3", "1.1.0", "1.2.0"]
     hard, soft = by["1.0.3"], by["1.1.0"]
     h_op, s_op = hard["spec"]["operations"][0], soft["spec"]["operations"][0]
     assert "on_tool_error" not in h_op["params"] and s_op["params"]["on_tool_error"] == "degrade"
@@ -343,3 +345,19 @@ def test_the_soft_requester_get_issue_differs_from_1_0_1_only_by_the_degrade_dec
             soft["parameters"]) == (hard["mcp_server"], hard["tools"], hard["credential"],
                                     hard["delegation_level"], hard["parameters"])
     assert soft["spec"]["mission"].startswith(hard["spec"]["mission"])
+
+
+def test_get_issue_1_2_0_is_1_1_0_plus_only_the_optional_output_self():
+    """#2830 (spec ams-w7-mail-send, B 2026-12-08): an ADDED OPTIONAL output is a version bump
+    (R-20 still asks a new skill_id for any other contract change). 1.2.0 = 1.1.0 + ``self``
+    (the issue's REST URL, aegis !514), nothing else; 1.0.3 / 1.1.0 stay for their users."""
+    by = {e["version"]: e for e in _entries() if e["skill_id"] == "mcp_jira_jira_get_issue"}
+    old, new = by["1.1.0"], by["1.2.0"]
+    assert new["spec"]["inputs"] == old["spec"]["inputs"]
+    assert [o["params"] for o in new["spec"]["operations"]] == [
+        o["params"] for o in old["spec"]["operations"]]
+    for key in ("mcp_server", "tools", "credential", "delegation_level", "parameters"):
+        assert new[key] == old[key], key
+    assert new["spec"]["outputs"] == old["spec"]["outputs"] + [{"name": "self", "type": "string"}]
+    schema = _tool("jira", "jira_get_issue")["output_schema"]
+    assert "self" in schema["properties"] and "self" not in (schema.get("required") or [])

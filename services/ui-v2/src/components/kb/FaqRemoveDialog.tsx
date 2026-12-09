@@ -9,7 +9,7 @@ import { kbFaqApi } from "@/lib/kbFaqApi";
 import type { KbFaq } from "@/lib/kbFaqTypes";
 import { Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
-import { REASON_MAX, readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { REASON_MAX, readWriteError, requireFaqRowVersion, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -37,7 +37,7 @@ export function FaqRemoveDialog({ row, code, onClose }: {
 
   const remove = useMutation({
     mutationFn: () => kbFaqApi.removeFaq(row.id, {
-      reason: reason.trim(), row_version: row.row_version ?? 0,
+      reason: reason.trim(), row_version: requireFaqRowVersion(row.row_version),
     }),
     onMutate: () => setError(""),
     onSuccess: () => { refresh(); onClose(); },

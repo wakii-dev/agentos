@@ -62,8 +62,9 @@ def _keys(send: str | None, dispatch: str | None, replies: str | None) -> dict[s
 def assemble(keys: dict[str, str], handlers: dict[str, dict[str, Any]] | None, *,
              mock: bool, on_shutdown: Any = None) -> Any:
     """Three bearer-guarded MCP apps at /mcp/<route> + open /healthz, /metrics."""
+    # Mail always runs behind Aegis, which carries the tenant in arguments (mail-worker AD-8).
     apps = {route: build_app(load_catalog(path), {} if mock else handlers[route],
-                             mock=mock, bearer_key=keys[route])
+                             mock=mock, bearer_key=keys[route], tenant_via_args=True)
             for route, path in CATALOGS.items()}
 
     @contextlib.asynccontextmanager

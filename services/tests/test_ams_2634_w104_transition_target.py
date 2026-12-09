@@ -234,7 +234,7 @@ CASES = [
                     "2. In Progress (id 285, 286) — không tự chọn"),
     ("E_cancelled_offers_in_progress", "10. Cancelled",
      jira(**{"10. Cancelled": C + [R("999", "2. In Progress", "2. In Progress")]}), {},
-     (DEG, [], "10. Cancelled"), "đã ở hoặc đã qua trạng thái đích — W1-04 không chuyển lùi"),
+     (DEG, [], "10. Cancelled"), "đã ở hoặc đã qua trạng thái đích — không chuyển lùi"),
     ("E_closed_offers_confirm", "9. CLOSED", jira(**{"9. CLOSED": [R("990", "1. Confirm",
                                                                     "1. Confirm")]}), {},
      (OK, [], "9. CLOSED"), None),
@@ -316,7 +316,7 @@ def test_the_name_and_read_steps_are_unchanged_and_the_follow_up_stays():
         assert move["params"]["transition_id"] == f"${{{r}t_target.rows_derived.0.transition_id}}"
         assert steps[f"{r}t_target"]["skill_ref"] == {"skill_id": "column_derive",
                                                       "version": "1.0.1"}
-    assert _w104()["version"] == "1.14.1"
+    assert _w104()["version"] == "1.15.0"
 
 
 def test_the_pack_lints_the_follow_up_of_every_transition_read():

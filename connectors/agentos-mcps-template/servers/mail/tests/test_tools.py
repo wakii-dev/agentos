@@ -8,6 +8,7 @@ import logging
 import mcp_conformance as checker
 import pytest
 import server as mail
+from agentos_mcp_sdk.refs import TENANT_ARG
 from agentos_mcp_sdk.server import BearerKeyError
 from fake_mail import (
     BODY_TEXT,
@@ -59,6 +60,17 @@ def _ok(result):
 def _err(result):
     assert result["isError"] is True, result
     return result["_meta"]["io.agentos/error"]["code"], result["content"][0]["text"]
+
+
+def test_mail_accepts_the_tenant_argument_without_a_header(serve, tmp_path, conn, store):
+    app = mail.create_app(mock=False, mailbox=MAILBOX, connector=conn, store=store,
+                          store_bucket=BUCKET, **write_files(tmp_path))
+    url = serve(app)
+    arguments = send_args(dispatch_id="tenant-arg")
+    result = _call(url, "send", "send_tracked_mail", {**arguments, TENANT_ARG: TENANT})
+
+    assert _ok(result)["status"] == "sent"
+    assert conn.sent == 1
 
 
 # ── bearer per route (R-6) ───────────────────────────────────────────────────

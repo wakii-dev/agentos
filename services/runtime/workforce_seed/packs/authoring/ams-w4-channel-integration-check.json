@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2866 (2026-12-08, sheet INC-02.3 4.1–4.4 + AMS 08/12; spec ams-inc-02-3-aegis AD-35): wf_ams_inc_02_3 1.12.0 (trên ci 1.11.1), ams_w4_inc_02_3_conclusions 1.4.0 — 4.1 đúng/sai đều qua 4.2; 4.2 «không thấy lỗi như mô tả» (data_ok: sản phẩm, ảnh trên web, cấu hình ảnh CMS đều có) → Bước 8: comment «Dear anh/chị [requester], em check theo thông tin mình cung cấp thì không thấy bị lỗi. Nhờ anh/chị kiểm tra lại giúp em.», Assignee = Monitor của ticket (W1-02 input assignee), Open → Testing (W1-02 reply_to_testing → W1-04). 4.2 thấy lỗi → 4.3/4.4 CMS → Bước 5 PL ICT2.1 như cũ. Ảnh 4.2 = ảnh thông tin sản phẩm đã kiểm qua API như mọi UC AMS (không chụp màn hình thật: server bị web FPTShop chặn, đo 08/12).",
     "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): wf_ams_inc_02_3 1.11.1 (trên ci 1.10.0) — s00c_product_ref.ref_text: dòng «Tên/mã sản phẩm» trước, rồi link fptshop có ?sku=<6-12 số> ở bất kỳ đâu trong mô tả (link_slug / link_sku đọc như cũ), rồi số sau «sku». Ticket dán link sản phẩm ở đầu mô tả (không nhãn) trước ra product_unresolved. Link không kèm SKU giữ như cũ (chờ AMS chốt).",
     "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack.",
     "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
@@ -5045,7 +5046,9 @@
                 "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
                 "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}",
                 "web": "${s02b_facts.rows_derived.0.web_image}",
-                "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}"
+                "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}",
+                "monitor_user": "${s00a_jira_get_issue.monitor_name || ''}",
+                "assignee_monitor": "${s03b_conclusion.rows_mapped.0.assignee_monitor || false}"
               }
             ]
           },
@@ -5095,6 +5098,10 @@
               {
                 "as": "reply_text",
                 "expr": "(col['greeting_line'] + '\\n' + join_text([x for x in [col['reply_result_text'], col['reply_cause_text']] if x != ''], ' ')) if col['reply_result_text'] != '' else ''"
+              },
+              {
+                "as": "assignee_user",
+                "expr": "cell_text(col['monitor_user']) if cell_text(col['assignee_monitor']) in ['True', 'true', '1'] else ''"
               }
             ]
           }
@@ -5211,12 +5218,14 @@
               "reply_only": true,
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-              "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}"
+              "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}",
+              "reply_to_testing": "${s03b_conclusion.rows_mapped.0.to_testing || false}",
+              "assignee": "${s03c_ticket_text.rows_derived.0.assignee_user}"
             }
           }
         }
       },
-      "version": "1.11.1"
+      "version": "1.12.0"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [

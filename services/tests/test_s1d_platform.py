@@ -35,13 +35,18 @@ def test_a_scoped_workflow_is_left_out_of_the_other_tenants_instance():
                                                       "wf_ams_sr_07_1": ["long_chau"],
                                                       "wf_ams_sr_08_1": ["long_chau"]}
     fpt = pack_v2.instance_view(pack, "fptshop")
-    assert [w["id"] for w in fpt["workflows"]] == ["wf_ams_sr_06_1.fptshop"]
-    assert fpt["intent_labels"] == ["workflow:wf_ams_sr_06_1.fptshop"]
+    # #2830: the ONE mail result flow serves both tenants (no workflow_tenants entry)
+    assert [w["id"] for w in fpt["workflows"]] == ["wf_ams_sr_06_1.fptshop",
+                                                   "wf_ams_sr_data_export_mail_result.fptshop"]
+    assert fpt["intent_labels"] == ["workflow:wf_ams_sr_06_1.fptshop",
+                                    "workflow:wf_ams_sr_data_export_mail_result.fptshop"]
     lc = pack_v2.instance_view(pack, "long_chau")
     assert [w["id"] for w in lc["workflows"]] == ["wf_ams_sr_07_1.long_chau",
-                                                  "wf_ams_sr_08_1.long_chau"]
+                                                  "wf_ams_sr_08_1.long_chau",
+                                                  "wf_ams_sr_data_export_mail_result.long_chau"]
     assert lc["intent_labels"] == ["workflow:wf_ams_sr_07_1.long_chau",
-                                   "workflow:wf_ams_sr_08_1.long_chau"]
+                                   "workflow:wf_ams_sr_08_1.long_chau",
+                                   "workflow:wf_ams_sr_data_export_mail_result.long_chau"]
     assert pack_v2.workflow_scope(pack, "wf_ams_sr_06_1") == ["fptshop"]
 
 
@@ -69,6 +74,7 @@ def test_a_scope_needs_an_ho_shared_pack():
 def test_a_tenant_with_no_workflow_in_scope_is_refused():
     pack = _w7()
     pack["deployment"]["workflow_tenants"]["wf_ams_sr_06_1"] = ["long_chau"]
+    pack["deployment"]["workflow_tenants"]["wf_ams_sr_data_export_mail_result"] = ["long_chau"]
     with pytest.raises(pack_v2.PackShapeError, match="no workflow in scope"):
         pack_v2.instance_view(pack, "fptshop")
 

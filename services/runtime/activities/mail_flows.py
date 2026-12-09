@@ -84,6 +84,20 @@ def _with_request_id(mail: dict, run_row: dict | None) -> dict:
     return {**mail, "request_id": "handoff:" + ":".join(p.strip() for p in parts)}
 
 
+def _require_human_approval(store: Any, run_id: str, step_id: str | None) -> None:
+    """The send runs only behind a PERSON's approval that gates this step (#2873). The
+    gate is the run's own definition (an ``approval`` ancestor via ``depends_on``), the
+    same lookup ``approver_sso`` uses to pick whose token sends — so a send without a
+    gate, or gated only by an auto-approve rule, never leaves."""
+    from ..tools.mcp_person_pat import approver_of
+
+    with store._conn() as conn:
+        gate = approver_of(conn, run_id=run_id, step_id=step_id)
+    if not gate or gate.get("auto"):
+        raise ApplicationError("Mail sending requires a person's approval before the send "
+                               "step", non_retryable=True)
+
+
 def _validate(payload: dict, targets: list[str], tenant: str) -> None:
     for key in ("request_id", "subject", "body_ref"):
         if not isinstance(payload.get(key), str) or not payload[key].strip():
@@ -97,6 +111,10 @@ def _validate(payload: dict, targets: list[str], tenant: str) -> None:
         isinstance(value, str) and value.strip() for value in cc
     )):
         raise ApplicationError("Invalid mail cc", non_retryable=True)
+    # Approval-card only (ams-w7 R-1): read by approve_send, never sent to the mail server.
+    for key in ("approver", "approval_summary"):
+        if payload.get(key) is not None and not isinstance(payload[key], str):
+            raise ApplicationError(f"Invalid mail input {key}", non_retryable=True)
     wait = payload.get("wait_for_reply", False)
     if not isinstance(wait, bool):
         raise ApplicationError("Invalid wait_for_reply", non_retryable=True)
@@ -156,8 +174,7 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
     store, tenant, run_id = _scope(ctx)
     mail = _with_request_id(mail, _run_row(store, run_id))
     _validate(mail, allowed_targets, tenant)
-    if (ctx.get("approval_decision") or {}).get("status") != "approved":
-        raise ApplicationError("Mail sending requires approval", non_retryable=True)
+    _require_human_approval(store, run_id, ctx.get("task_id"))
 
     if mail.get("wait_for_reply"):
         from ..triggers.targets import assert_target_runnable, load_target

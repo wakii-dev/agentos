@@ -20951,6 +20951,9 @@ pub struct WorkerPackMcpServer {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub display_name: ::std::option::Option<::std::string::String>,
     pub server_key: WorkerPackSlug,
+    #[doc = "Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_via_args: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -22244,7 +22247,7 @@ pub struct WorkerPackTable {
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackTableColumnsItem {
     pub name: WorkerPackTableColumnsItemName,
-    #[doc = "array = a list of short texts (e.g. Jira labels)"]
+    #[doc = "array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)"]
     #[serde(rename = "type")]
     pub type_: WorkerPackTableColumnsItemType,
 }
@@ -22300,7 +22303,7 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackTableColumnsItemName {
             })
     }
 }
-#[doc = "array = a list of short texts (e.g. Jira labels)"]
+#[doc = "array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)"]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -22324,6 +22327,8 @@ pub enum WorkerPackTableColumnsItemType {
     Boolean,
     #[serde(rename = "array")]
     Array,
+    #[serde(rename = "account_list")]
+    AccountList,
 }
 impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -22333,6 +22338,7 @@ impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
             Self::Integer => f.write_str("integer"),
             Self::Boolean => f.write_str("boolean"),
             Self::Array => f.write_str("array"),
+            Self::AccountList => f.write_str("account_list"),
         }
     }
 }
@@ -22345,6 +22351,7 @@ impl ::std::str::FromStr for WorkerPackTableColumnsItemType {
             "integer" => Ok(Self::Integer),
             "boolean" => Ok(Self::Boolean),
             "array" => Ok(Self::Array),
+            "account_list" => Ok(Self::AccountList),
             _ => Err("invalid value".into()),
         }
     }
@@ -22516,7 +22523,7 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableProvenanc
         value.parse()
     }
 }
-#[doc = "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES."]
+#[doc = "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. `item_actor_sso` uses the per-item actor's SSO bearer for L0 reads, and `approver_sso` uses the gating human approver's SSO bearer or the requester's for reads without an approval gate. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -22540,6 +22547,12 @@ pub enum WorkerPackTokenStrategy {
     RunnerPat,
     #[serde(rename = "approver_pat")]
     ApproverPat,
+    #[serde(rename = "item_actor_pat")]
+    ItemActorPat,
+    #[serde(rename = "item_actor_sso")]
+    ItemActorSso,
+    #[serde(rename = "approver_sso")]
+    ApproverSso,
 }
 impl ::std::fmt::Display for WorkerPackTokenStrategy {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -22549,6 +22562,9 @@ impl ::std::fmt::Display for WorkerPackTokenStrategy {
             Self::SkillOwnerSecret => f.write_str("skill_owner_secret"),
             Self::RunnerPat => f.write_str("runner_pat"),
             Self::ApproverPat => f.write_str("approver_pat"),
+            Self::ItemActorPat => f.write_str("item_actor_pat"),
+            Self::ItemActorSso => f.write_str("item_actor_sso"),
+            Self::ApproverSso => f.write_str("approver_sso"),
         }
     }
 }
@@ -22561,6 +22577,9 @@ impl ::std::str::FromStr for WorkerPackTokenStrategy {
             "skill_owner_secret" => Ok(Self::SkillOwnerSecret),
             "runner_pat" => Ok(Self::RunnerPat),
             "approver_pat" => Ok(Self::ApproverPat),
+            "item_actor_pat" => Ok(Self::ItemActorPat),
+            "item_actor_sso" => Ok(Self::ItemActorSso),
+            "approver_sso" => Ok(Self::ApproverSso),
             _ => Err("invalid value".into()),
         }
     }
@@ -23189,6 +23208,9 @@ pub struct WorkerPackV2McpServer {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub display_name: ::std::option::Option<::std::string::String>,
     pub server_key: WorkerPackSlug,
+    #[doc = "Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_via_args: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]

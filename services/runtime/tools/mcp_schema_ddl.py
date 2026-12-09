@@ -326,6 +326,11 @@ def statements() -> tuple[str, ...]:
                 CONSTRAINT chk_mcp_servers_transport
                 CHECK (transport IS NULL OR transport IN ({_in_list(SERVER_TRANSPORTS)}))
         """,
+        # ── mail-worker AD-8: per-server opt-in for the reserved tenant argument ──
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS tenant_via_args BOOLEAN NOT NULL DEFAULT FALSE
+        """,
         # ── one personal connection per system (spec mcp-aegis-jira-confluence R-12) ──
         f"""
         ALTER TABLE {TABLE_SERVERS}

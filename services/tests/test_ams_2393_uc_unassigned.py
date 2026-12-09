@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from services.tests.test_ams_w1_02_conclusion_approval import _derive, _resolve, _steps, _tables
+from services.tests._ams_lead import strip_ams_lead
 
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1_PACKS = ("ams-w1-ticket-coordination", "ams-w2-order-payment-investigation",
@@ -240,10 +241,10 @@ def test_visible_note_is_business_text_on_card_comment_and_stop_reason():
     assert "uc_unassigned_note" in steps["s04e_comment_text"]["inputs"]["rows"][0]["uc_note"]
     row = _derive(steps["s04e_comment_text"], {"old_body": "Tóm tắt.", "team_comment": "",
                                                "uc_note": _note(True)})
-    assert row["comment_body"] == "Tóm tắt."  # #2774 (TADS-68366): the note stays on the card, not on Jira
+    assert strip_ams_lead(row["comment_body"]) == "Tóm tắt."  # #2774 (TADS-68366): the note stays on the card, not on Jira
     plain = _derive(steps["s04e_comment_text"], {"old_body": "Tóm tắt.", "team_comment": "",
                                                  "uc_note": _note(False)})
-    assert plain["comment_body"] == "Tóm tắt."
+    assert strip_ams_lead(plain["comment_body"]) == "Tóm tắt."
     for sid in ("s07c_jira_transition", "s07hc_jira_transition"):
         reasons = [c["reason"] for c in steps[sid]["degrade_when_skipped"]["cases"]]
         assert NOTE + "." in reasons

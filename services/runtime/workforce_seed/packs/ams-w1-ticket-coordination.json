@@ -1,5 +1,24 @@
 {
   "_comment": [
+    "#2955 (2026-12-09, run_4b299c88977e402c, FADS-53419): W1-02 1.64.3 — từ chối thẻ của ticket CHƯA có Monitor (không ai được chọn trên thẻ, ticket cũng chưa có Monitor) không còn làm run failed ở s05r_jira_update_issue («McpCallActivityError … acting_as null»). Ba lane (review s05rz_actor, chat s05hrz_actor, kết luận s05krz_actor) thêm cột no_actor = cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''; các bước ghi (s05r_/s05hr_/s05kr_jira_update_issue, s05kt_jira_add_comment) thêm «and not <actor>.rows_derived.0.no_actor» ⇒ bỏ ghi, run kết thúc bình thường (không đổi actor, không đổi cổng approval-actor). Ticket đã có Monitor mà không đọc được email vẫn fail-loud. Test: services/tests/test_ams_2955_w102_reject_no_actor.py.",
+    "#2947 (2026-12-09, retest INC-18.1 chat, FADS-53383): W1-01 1.113.1, W1-02 1.64.2, W1-04 1.14.2 — chữ người dùng thấy trong lý do dừng (degrade_when_skipped) bỏ mã quy trình: «… đã chuyển AMS gắn Monitor (W1-02)» → «… đã chuyển AMS gắn Monitor» (s07c_action, s07c_exam_action, s07c_order_action); W1-02 s08_reply_handoff, s08k_reply_handoff, s09_continue_w1_01 bỏ «WF-W1-04» / «WF-W1-01»; W1-04 s07t_target.stop_reason bỏ «W1-04». Lint user_text quét thêm lý do dừng + payload.why và mẫu mã quy trình. Phiếu chat KHÔNG có ô PL (theo #2569).",
+    "TADS-68538 (2026-12-09, chị Ngân): W1-01 1.113.0 — INC-06.1 phải có ĐỦ 2 ảnh của người báo (RSA + portal nhà vận chuyển) trước khi chạy use case; chỉ 1 ảnh ⇒ hỏi lại requester, không gọi API, không chuyển dự án. ams_ticket_required_check 1.4.0 (pattern số của dòng image_attachment = số ảnh tối thiểu, không tính ảnh AgentOS tự tạo), ams_required_fields 1.28.0 (INC-06.1 image pattern «2»). Ảnh dán trong bình luận (markup !https://…!, TADS-68559) cũng được tính. Chưa phân biệt ảnh nào là RSA / NVC (cần OCR).",
+    "#2951 (2026-12-09, B chốt: hoà điểm giữa 2 use case cũng hỏi; thiếu Monitor thì chờ W1-02 gắn Monitor rồi mới hỏi): W1-01 1.114.0 — route rỗng không có target_cause (use_case_unknown: không nhận diện được hoặc hoà điểm) ⇒ s04_approval + s05_jira_add_comment hỏi lại reporter bằng câu Bước 8 sheet AMS v02 «Nhờ [~reporter] làm rõ thêm nội dung yêu cầu, đồng thời đính kèm hình ảnh/video minh họa liên quan (nếu có) để AMS có cơ sở kiểm tra và hỗ trợ ạ.» (không có username ⇒ «Nhờ anh/chị …»), đứng tên Monitor, một lần cho cùng nội dung (posted_before). s03b_ask_reasons thêm input route_unknown (by_check.use_case_unknown). use_case_unavailable (có target_cause) vẫn không hỏi; run vẫn degraded «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay».",
+    "#2746 (2026-12-09, VADS-35320): W1-01 1.112.1, ams_use_case_fields 1.53.0 — bật required_in_use_case = true cho VADS · SR-01.2 (giống TADS · SR-22.1 #2845) để kể cả lượt thiếu thông tin cũng đi qua wf_ams_sr_01_2 2.2.9 → WF-W1-02 (vừa comment nhờ bổ sung vừa đổi Incident → Support Request).",
+    "#2922 (2026-12-10, sheet AMS v02 «Kịch bản comment», anh Minh 09/12): ams_required_fields 1.27.0 — thêm cột ask_alt / ask_alt_when (regex trên tiêu đề + mô tả đã fold_text; khớp ⇒ hỏi ask_alt thay ask; mọi dòng khác để trống); bốn dòng SR-18.1 đổi `ask` thành danh từ («hình ảnh mã khách trên RSA và mã TCQG», «mã LC Vaccine của khách», «mã TCQG (15 số) của khách», «mã shop (5 số)»); dòng SR-18.1 · image: ticket có «gỡ» và không có «gộp / xoá / gắn / cập nhật» ⇒ «hình ảnh mã khách trên RSA». ams_ask_styles 1.4.0 — SR-18.1 = 'dear_info' («Dear anh/chị [~reporter], nhờ anh/chị cung cấp thêm <mục>, <mục> cho yêu cầu này trước khi thực hiện trên hệ thống ạ.»); SR-04.2 giữ 'dear'. W1-01 1.112.0 (trên ci 1.111.2) — s03b_ask_reasons đọc thêm summary / description, chọn ask_alt khi khớp, thêm nhánh style dear_info. Bắt buộc mã TCQG không đổi.",
+    "#2746 (2026-12-09, SR-01.2): W1-01 1.111.2, ams_required_fields 1.26.0 — bỏ bắt buộc ảnh (image) cho SR-01.2 (chỉ còn customer_code và description); wf_ams_sr_01_2 2.2.8 cho nhánh missing_info handoff sang WF-W1-02 (reply_only) để comment nhờ bổ sung giống SR-22.1.",
+    "#2845 (2026-12-09, TADS-68535): W1-01 1.111.1 (trên ci 1.111.0) — s03r_required_values.order_mismatch thêm điều kiện `and len(col['rules'] or []) > 0` ⇒ khi use case bật required_in_use_case = true (rules = [], như SR-22.1), W1-01 không tự chặn lệch mã đơn mà chuyển thẳng sang wf_ams_sr_22_1 → WF-W1-02 để vừa nhắc đủ trường còn thiếu vừa chuyển Incident → Support Request.",
+    "#2919 (2026-12-09, E2E FADS-53341): W1-01 1.111.0, ams_required_fields 1.25.0 — tier `any_of`: các dòng cùng use_case + field khai `any_of` là một nhóm «một là đủ» (W1-01 s03r_required_values gộp present; thiếu cả nhóm ⇒ hỏi một lần theo dòng đầu). SR-09.1 · system = link HOẶC ảnh đính kèm (thêm dòng image_attachment).",
+    "#2903 (spec ams-inc-12-ams-feedback, 2026-12-09): W1-01 1.110.1 (trên ci 1.110.0), ams_use_case_fields 1.52.0 (trên ci 1.51.0) — bốn dòng FADS · INC-12.1/12.2/12.3/12.4 thêm epic FADS-20845 (12.2 / 12.4 giữ monitor_only nên lượt quét không ghi Epic). Không đổi bước nào.",
+    "#2903 (spec ams-inc-12-ams-feedback, 2026-12-09): W1-01 1.109.5 (trên ci 1.109.4), ams_use_case_fields 1.52.0 (trên ci 1.51.0) — bốn dòng FADS · INC-12.1/12.2/12.3/12.4 thêm epic FADS-20845 (12.2 / 12.4 giữ monitor_only nên lượt quét không ghi Epic). Không đổi bước nào.",
+    "#2909 (2026-12-09, AMS 24 ticket VADS): ams_use_case_keywords 1.43.0 — dòng VADS · SR-18.1 «gỡ (mã) (TCQG) (<15 số>) (ra) khỏi» không còn bắt buộc mã 15 số (tiêu đề phổ biến «Gỡ mã TCQG ra khỏi profile …», VADS-35260 vào SR-01.1). W1-01 1.110.0 chỉ để đọc bảng mới.",
+    "#2724 (2026-12-09, bảng AMS verify): W1-01 1.109.5, ams_required_fields 1.24.0 — SR-01.1 customer_code nhận mã LC Vaccine LP… và LCV… (số chữ số không cố định, như SR-18.1 #2824) hoặc mã TCQG 15 số; full_name nhận tên đứng trước LP… / LCV….",
+    "#2916 (2026-12-09, VADS-35281, chủ dự án chốt): ams_pl_chain 1.3.0 (trên ci 1.2.0), W1-02 1.64.1 — VADS · PL Vaccine ghi Chuỗi «Vaccine» thay «Digital Space» (giá trị cũ từ d53aa1e04, Q-W1-01/02), áp cho mọi ticket VADS PL Vaccine.",
+    "#2845 (2026-12-09, TADS-68509): W1-01 1.109.4 (trên ci 1.109.3), ams_use_case_fields 1.51.0 (trên ci 1.50.0) — dòng TADS · SR-22.1 bật required_in_use_case = true (như SR-22.2 #2798) ⇒ ticket SR-22.1 thiếu thông tin (vd thiếu mã đơn trên TADS-68509) không bị W1-01 chặn ở s03_evaluator mà chuyển thẳng sang wf_ams_sr_22_1 để Bước 8 đi qua WF-W1-02 và chuyển Type Incident → Support Request. Không đổi bước nào của W1-01.",
+    "#2724 Draft 4 (2026-12-09, spec ams-sr-01-1 Draft 4, AMS Bước 2.1): W1-01 1.109.3 (trên ci 1.109.2), ams_required_fields 1.23.0 (trên ci 1.22.0) — bốn dòng SR-01.1 (image, customer_code ĐÚNG, customer_code_other, tcqg_code) thay bằng hai dòng: customer_code (mã LC Vaccine LP + 18 số HOẶC mã TCQG 15 số, một dòng) và full_name (họ tên: các từ chữ ngay trước «LP…» sau «\\» hoặc đầu dòng, hoặc sau nhãn «họ tên» / «tên KH» / «tên khách hàng»). Bỏ dòng ảnh: AMS không coi ảnh là điều kiện bắt buộc. Không đổi bước nào của W1-01.",
+    "#2798 (2026-12-08, chị Ngân TADS-68422): W1-01 1.109.2 — SR-22.2 hỏi thiếu thông tin bằng câu «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin CTKM.» (nhiều mục ⇒ «… thông tin như sau: …»): ams_ask_styles 1.3.0 thêm SR-22.2 = dear_basis, ams_required_fields 1.22.0 SR-22.2 promo_code ask «CTKM»; s08c không coi câu hỏi đó là câu trả lời xác nhận. TADS-68422 (user bổ sung mã đơn không tồn tại mà W1-01 hỏi CTKM trước): ams_use_case_fields 1.50.0 cột mới required_in_use_case (SR-22.2 = true) ⇒ s03l_line_values bỏ danh sách bắt buộc của use case đó, W1-01 chuyển thẳng; SR-22.2 tự kiểm Bước 4.1 theo thứ tự mã đơn → đơn tồn tại → CTKM / thời gian / mong muốn. Use case khác giữ câu cũ.",
+    "#2807 (2026-12-08, chị Ngân): W1-02 1.64.0 — thẻ duyệt cho sửa Epic (editable_inputs + epic): use case gợi ý Epic (vd INC-06.1 TADS-47652) điền sẵn, AMS vẫn sửa được trước khi duyệt.",
+    "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; W2 wf_ams_inc_11_1 2.5.0, pack 0.7.43; rebase lần 2 lên ci cf38a9adc — ci dùng ams_required_fields 1.20.0 / W1-01 1.107.0 (#2681) và pack W2 0.7.42 (#2862), nên bump một bước): ams_required_fields 1.21.0 — dòng INC-11.1 · ticket_code đổi cột `tier` từ rỗng sang `optional` (một giá trị mới của cột đã có; dòng KHÔNG bị xoá: pattern và việc trích mã giữ nguyên nên ticket CÓ mã phiếu khám vẫn chuyển mã sang W2 và W2 tra theo phiếu như 2.4.0). W1-01 1.109.0: bước s03r_required_values, cột `present` = 1 cho luật `tier == 'optional'` (không bao giờ vào missing_text / s03b_ask_reasons ⇒ không hỏi lại Requester mã phiếu khám); `values.ticket_code` vẫn được trích (hai mã khác nhau ⇒ '' ⇒ W2 đi đường không phiếu). s07c_exam_action không đổi (truyền values.ticket_code?). Không đổi bảng khác, không đổi use case khác.",
     "#2824 (2026-12-08, AMS VADS-35232: RSA lưu mã LC Vaccine dạng LCV675385): ams_required_fields 1.18.0 — dòng SR-18.1 · lcv_code nhận «LP<số>» hoặc «LCV<số>», không giới hạn số chữ số; wf_ams_sr_18_1 2.2.0 tra RSA bằng đúng mã ticket ghi (bỏ đổi LCV→LP của #2806). Cùng MR: câu hỏi lại của SR-18.1 theo AMS duyệt (ams_required_fields 1.19.0) và ams_ask_styles 1.2.0 + SR-18.1 «dear» (mở đầu «Dear anh/chị [reporter], …»). W1-01 1.106.0 chỉ để đọc bảng mới.",
     "#2762 (2026-12-08, chủ chốt OQ-I): ams_use_case_keywords 1.41.0 thêm 1 dòng SR-13.1 (trọng số 1): ticket nêu noti / notification / thông báo đẩy / thông báo trên app / «nhận push» tự vào SR-13.1 (trước đây chỉ khớp SMS / ZNS / OTP); «push đơn / lại / lên / code» không khớp. Chỉ thêm dòng, không đổi logic W1; W1-01 1.105.0.",
     "#2762 (SR-13.1, chủ dự án chốt 2026-12-07): W1-01 1.105.0, ams_use_case_fields 1.46.0 (ci 87e19bd7e có W1-01 1.104.5, fields 1.45.0, keywords 1.40.3) — thêm dòng TADS · SR-13.1 (pl/epic/assignee rỗng, monitor_only true, monitor_ams_required false), như VADS · INC-11.1 / VADS · SR-14.1. Trước đó SR-13.1 có route mà không có dòng ⇒ W1-01 gửi W1-02 lượt PL thường với PL rỗng («chưa có cấu hình PL/Epic»), không phải lượt chỉ gắn Monitor. PL2.2 / PL2.3 + epic TADS-2424 + Assignee gắn sau kết luận bởi wf_ams_sr_13_1 2.4.0 (ams_w2_conclusions 1.52.0). VADS giữ như cũ (không dòng). Số 1.105.0 / 1.46.0 / keywords 1.41.0 đứng sau 1.104.5 / 1.45.0 / 1.40.3 của ci.",
@@ -161,7 +180,13 @@
     "INC-12.4 (#2715, spec ams-inc-12-2-aegis Nháp 12 R-18, B duyệt 03/12 item 122): W1-01 1.93.0 (trên 1.92.4) — ams_use_case_routes 1.19.0: THÊM INC-12.4 → wf_ams_inc_12_2 (concludes true, bằng dòng INC-12.2); ams_use_case_fields 1.36.0: THÊM FADS · INC-12.4 (assignee monitor, monitor_only true). Từ khoá INC-12.4 có sẵn (#2578, ams_use_case_keywords 1.31.0), s07c_action.allowed_targets đã có wf_ams_inc_12_2: không đổi.",
     "#2740 (2026-12-04, trace TADS-68219 appr_161b8d77943f4c37): W1-02 1.58.0 — năm phiếu s05_approval, s05c_conclusion_approval, s05t_confirm_approval, s05a_assign_approval, s05h_chat_approval khai approver_from = ${monitor?} (Monitor W1-01 giao cho lượt) ⇒ phiếu chỉ hiện và chỉ được duyệt bởi Monitor đó (approvals.assigned_sub, approval_assignee R-9), không còn vào hộp chung của mọi ams.approver trong tenant. Lượt không có Monitor (ticket chưa có Monitor / Monitor ngoài AMS bị W1-01 xoá trống, lượt chạy tay) ⇒ tham chiếu tuỳ chọn trống ⇒ hộp chung ams.approver như cũ để AMS chọn Monitor. Monitor có giá trị nhưng không phải người dùng AgentOS / khác tenant / thiếu vai trò ams.approver ⇒ lượt lỗi có câu nêu tên người (fail-loud của approval_assignee), không rơi về hộp chung. Không đổi guard, payload, actor_source. Sửa ở pack thành phẩm như #2226/#2259; overlay chỉ nâng version.",
     "#2743 (2026-12-05, sửa #2740; TADS-68246 / 68252 / 68256 lỗi ApproverMissing trên dev): W1-02 1.58.1 — approver_from của năm phiếu đổi từ ${monitor?} (mã nhân viên Jira, vd 105548, AgentOS không tra được) sang ${s04c_actor.rows_derived.0.monitor_email?}: email Monitor mà s04b_monitor_email (jira_get_user_access) đã tra, mọi phiếu đều chờ s04c_actor; directory_subject.subject_of đổi email ra user AgentOS. Email trống (lượt không có Monitor, hoặc tra không ra) ⇒ hộp chung ams.approver như cũ. Monitor có email nhưng không duyệt được (khác đơn vị chưa cấp quyền làm việc, chưa gán đơn vị, chưa có tài khoản) ⇒ lượt fail có câu báo nêu người — B chọn cách A 2026-12-05: sửa ở dữ liệu người dùng, không rơi về hộp chung.",
-    "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes)."
+    "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes).",
+    "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1.",
+    "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480).",
+    "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
+    "#2934 (2026-12-09, câu mẫu AMS dòng 10/11, Xác nhận kết quả · Bước 8): W1-04 1.15.0 — comment báo kết quả (s01b_reply_check.reply_text, nhánh Kết quả/Nguyên nhân) kết bằng đúng câu mẫu AMS: Incident «Trường hợp <tiêu đề ticket> đã được xử lý. Nhờ [~reporter] kiểm tra lại và theo dõi giúp em nhé.», Support Request «Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.» (reporter không có tên đăng nhập hợp lệ ⇒ «anh/chị»). Giữ Kết quả / Nguyên nhân và việc requester cần làm. Không thêm câu kết khi keep_status (câu hỏi requester / ghi chú Monitor, chưa xử lý xong), khi có reply_body soạn sẵn và khi chưa có loại ticket (người gọi cũ). Thêm 3 ô vào hàng s01b: summary, issuetype, reporter_name đọc từ s01_jira_get_issue.",
+    "#2934 (2026-12-09, câu mẫu AMS dòng 5/6, Chuyển dự án · Bước 6): W1-02 1.65.0 — comment chuyển team dự án (s04e_comment_text.base_body, dùng cho s06b / s06hb và s05cz.override_comment, và comment_body của lượt không kết luận) mở đầu bằng đúng câu mẫu AMS: Incident «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.», Support Request «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.» (không có người phụ trách hợp lệ ⇒ «team dự án»). Tóm tắt của mô hình / team_comment của use case giữ nguyên, đặt sau câu mẫu một dòng trống; không có nội dung nào để ghi ⇒ base_body vẫn rỗng, không đăng comment chỉ có câu mẫu (#2774). Thêm ô issue_type vào hàng s04e (đọc s02a_jira_get_issue.issuetype).",
+    "#2934 review (2026-12-09): W1-02 1.65.0 — câu mở đầu dòng 5/6 KHÔNG đặt khi phần thân (team_comment của use case, tóm tắt, nc_text) đã có chính câu mẫu đó (khớp sau khi bỏ dấu, tag, khoảng trắng: «kiểm tra và xử lý giúp AMS case này» / «hỗ trợ yêu cầu này giúp AMS»; INC-11.1 #2927, SR-13.1 / INC-26.1 #1323 tự đặt câu này trong team_comment). Thân đã tag người phụ trách ({assignee} đã thay) ⇒ câu mở đầu không tag lần hai (lead_tag)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -694,14 +719,20 @@
           "workflow_id": "wf_ams_sr_20_1",
           "needs_confirmation": 1,
           "concludes": true
+        },
+        {
+          "use_case": "INC-26.1",
+          "workflow_id": "wf_ams_inc_26_1",
+          "needs_confirmation": 0,
+          "concludes": true
         }
       ],
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "name": "ams_ask_styles",
-      "version": "1.2.0",
-      "description": "Kiểu câu hỏi lại requester của W1-01 theo use case (#2497). ask_style = 'dear' ⇒ «Dear anh/chị [~reporter], <mục cần bổ sung>.»; ask_style = 'dear_ams' ⇒ «Dear [~reporter], AMS đã tiếp nhận ticket … bổ sung/làm rõ: …»; use case không có dòng ⇒ khuôn chung «[~reporter] AMS đã tiếp nhận ticket … nhờ anh/chị bổ sung/làm rõ: …». Sửa ở Bảng tra cứu rồi phát hành lại W1-01.",
+      "version": "1.4.0",
+      "description": "Kiểu câu hỏi lại requester của W1-01 theo use case (#2497). ask_style = 'dear_info' (#2922, SR-18.1) ⇒ «Dear anh/chị [~reporter], nhờ anh/chị cung cấp thêm <mục>, <mục> cho yêu cầu này trước khi thực hiện trên hệ thống ạ.» (cột ask của từng mục là danh từ; không có mục ⇒ như 'dear'); ask_style = 'dear' ⇒ «Dear anh/chị [~reporter], <mục cần bổ sung>.»; ask_style = 'dear_ams' ⇒ «Dear [~reporter], AMS đã tiếp nhận ticket … bổ sung/làm rõ: …»; use case không có dòng ⇒ khuôn chung «[~reporter] AMS đã tiếp nhận ticket … nhờ anh/chị bổ sung/làm rõ: …». Sửa ở Bảng tra cứu rồi phát hành lại W1-01.",
       "columns": [
         {
           "name": "use_case",
@@ -719,11 +750,15 @@
         },
         {
           "use_case": "SR-18.1",
-          "ask_style": "dear"
+          "ask_style": "dear_info"
         },
         {
           "use_case": "SR-22.1",
           "ask_style": "dear_ams"
+        },
+        {
+          "use_case": "SR-22.2",
+          "ask_style": "dear_basis"
         }
       ]
     },
@@ -1270,7 +1305,7 @@
           "project": "FADS"
         },
         {
-          "chain": "Digital Space",
+          "chain": "Vaccine",
           "pl": "Vaccine",
           "project": "VADS"
         },
@@ -1300,7 +1335,7 @@
           "project": "ADS247"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "columns": [
@@ -2938,7 +2973,7 @@
         {
           "use_case": "SR-18.1",
           "all_of": [
-            "(?i)\\bgỡ\\ (?:mã\\ )?(?:TCQG\\ )?\\d{15}\\ (?:ra\\ )?khỏi\\b"
+            "(?i)\\bgỡ\\ (?:mã\\ )?(?:TCQG\\ )?(?:\\d{15}\\ )?(?:ra\\ )?khỏi\\b"
           ],
           "none_of": [],
           "weight": 3,
@@ -4351,7 +4386,7 @@
           "project": "VADS"
         }
       ],
-      "version": "1.42.0"
+      "version": "1.43.0"
     },
     {
       "columns": [
@@ -4528,9 +4563,17 @@
         {
           "name": "monitor_ams_required",
           "type": "boolean"
+        },
+        {
+          "name": "ack_comment",
+          "type": "string"
+        },
+        {
+          "name": "required_in_use_case",
+          "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348).",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458).",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -4540,7 +4583,9 @@
           "epic": "TADS-6634",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4549,7 +4594,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4558,7 +4605,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4567,7 +4616,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4576,7 +4627,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4585,7 +4638,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4594,7 +4649,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4603,7 +4660,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": true
         },
         {
           "project": "TADS",
@@ -4612,7 +4671,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": true
         },
         {
           "project": "TADS",
@@ -4621,7 +4682,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4630,7 +4693,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4639,7 +4704,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4648,7 +4715,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4657,7 +4726,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4666,7 +4737,9 @@
           "epic": "FADS-2740",
           "assignee": "",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4675,7 +4748,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4684,7 +4759,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4693,43 +4770,53 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
           "use_case": "INC-12.1",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
           "use_case": "INC-12.3",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
           "use_case": "INC-12.2",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
           "use_case": "INC-12.4",
           "pl": "",
-          "epic": "",
+          "epic": "FADS-20845",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4738,7 +4825,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4747,7 +4836,9 @@
           "epic": "TADS-5960",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "Em nhận tin hỗ trợ tạo shop.",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4756,7 +4847,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4765,7 +4858,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4774,7 +4869,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4783,7 +4880,9 @@
           "epic": "TADS-59033",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4792,7 +4891,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4801,7 +4902,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4810,7 +4913,9 @@
           "epic": "FADS-2445",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4819,7 +4924,9 @@
           "epic": "VADS-597",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4828,7 +4935,9 @@
           "epic": "TADS-6550",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4837,7 +4946,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4846,7 +4957,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4855,7 +4968,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": true
+          "monitor_ams_required": true,
+          "ack_comment": "",
+          "required_in_use_case": true
         },
         {
           "project": "FADS",
@@ -4864,7 +4979,9 @@
           "epic": "",
           "assignee": "monitor",
           "monitor_only": false,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4873,7 +4990,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4882,7 +5001,20 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
+        },
+        {
+          "project": "TADS",
+          "use_case": "INC-26.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4891,7 +5023,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4900,7 +5034,9 @@
           "epic": "TADS-2521",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "FADS",
@@ -4909,7 +5045,9 @@
           "epic": "FADS-815",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4918,7 +5056,9 @@
           "epic": "VADS-604",
           "assignee": "monitor",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "TADS",
@@ -4927,7 +5067,9 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         },
         {
           "project": "VADS",
@@ -4936,10 +5078,12 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false
         }
       ],
-      "version": "1.47.0"
+      "version": "1.53.0"
     },
     {
       "columns": [
@@ -5044,11 +5188,19 @@
           "type": "string"
         },
         {
+          "name": "ask_alt",
+          "type": "string"
+        },
+        {
+          "name": "ask_alt_when",
+          "type": "string"
+        },
+        {
           "name": "tier",
           "type": "string"
         }
       ],
-      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488). Bản 1.8.2 (#2683, trên 1.7.3 của #2688; 1.8.0 / 1.8.1 chưa từng lên ci, AMS chị Ngân 03/12/2026, sheet AMS-Top20-v02 INC-06.1 Bước 2.1 «Check ticket phải có đủ thông tin: Mã đơn hàng, Hình ảnh trạng thái giao hàng trên portal của NVC»): thêm bộ INC-06.1 — mã đơn hàng 23 chữ số (cùng mẫu INC-19.1 / INC-24.1) và ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment; W1-01 chỉ kiểm có tệp ảnh, kết luận của INC-06.1 vẫn đọc API lúc chạy). Trước bản này INC-06.1 không có dòng nào nên ticket thiếu mã đơn / ảnh vẫn chuyển thẳng sang WF. #2652 (SR-18.1, VADS, sheet Bước 4): bốn dòng RIÊNG, đòi đủ cả bốn — image (ảnh đính kèm), lcv_code (LP + đúng 18 số), tcqg_code (đúng 15 số, không nằm trong dãy số dài hơn), shop_code (58xxx); không còn «ít nhất một mã». «Lý do ticket» là từ khoá của bảng ams_use_case_keywords, không phải một dòng ở đây. Câu hỏi lại không chứa từ khoá của mẫu (#2394). #2724 (1.10.0, SR-01.1, VADS): bốn dòng riêng — image (ảnh đính kèm), customer_code (mã khách hàng ĐÚNG: LP + 18 số sau nhãn đúng / cần gắn / nhận mã cùng dòng), customer_code_other (mã CÒN LẠI: sau nhãn còn lại / sai / cần gỡ / xoá cùng dòng; hai dòng này giữ mã trong nhóm bắt (1) để bước đọc ticket của use case lấy giá trị; không dùng nhóm có tên line_value vì W1-01 chỉ chuyển ô order_code của nhóm đó sang kiểm bắt buộc), tcqg_code (đúng 15 số, như SR-18.1). #2756 (1.13.0, SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key R-1 / AD-4): bốn dòng — order_code (mã đơn ICT 20–25 chữ số, cùng mẫu SR-23.2), sku (8 chữ số, cùng mẫu INC-21.1), quantity (nhãn «số lượng» / «SL» (+ key / bản quyền) rồi số, nhóm bắt (1) = số lượng; wf_ams_sr_20_1 ghép số lượng với mã sản phẩm trên CÙNG dòng bằng chính mẫu này), confirmation_approved (pattern rỗng ⇒ có khi W1-01 s08k_confirm_gate xác nhận hợp lệ qua ams_confirmers SR-20.1 hoặc ảnh, như SR-04.2). Thiếu bất kỳ dòng nào ⇒ W1-01 hỏi lại requester MỘT comment gộp (cmt 0).",
+      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488). Bản 1.8.2 (#2683, trên 1.7.3 của #2688; 1.8.0 / 1.8.1 chưa từng lên ci, AMS chị Ngân 03/12/2026, sheet AMS-Top20-v02 INC-06.1 Bước 2.1 «Check ticket phải có đủ thông tin: Mã đơn hàng, Hình ảnh trạng thái giao hàng trên portal của NVC»): thêm bộ INC-06.1 — mã đơn hàng 23 chữ số (cùng mẫu INC-19.1 / INC-24.1) và ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment; W1-01 chỉ kiểm có tệp ảnh, kết luận của INC-06.1 vẫn đọc API lúc chạy). Trước bản này INC-06.1 không có dòng nào nên ticket thiếu mã đơn / ảnh vẫn chuyển thẳng sang WF. #2652 (SR-18.1, VADS, sheet Bước 4): bốn dòng RIÊNG, đòi đủ cả bốn — image (ảnh đính kèm), lcv_code (LP + đúng 18 số), tcqg_code (đúng 15 số, không nằm trong dãy số dài hơn), shop_code (58xxx); không còn «ít nhất một mã». «Lý do ticket» là từ khoá của bảng ams_use_case_keywords, không phải một dòng ở đây. Câu hỏi lại không chứa từ khoá của mẫu (#2394). #2724 (1.10.0, SR-01.1, VADS): bốn dòng riêng — image (ảnh đính kèm), customer_code (mã khách hàng ĐÚNG: LP + 18 số sau nhãn đúng / cần gắn / nhận mã cùng dòng), customer_code_other (mã CÒN LẠI: sau nhãn còn lại / sai / cần gỡ / xoá cùng dòng; hai dòng này giữ mã trong nhóm bắt (1) để bước đọc ticket của use case lấy giá trị; không dùng nhóm có tên line_value vì W1-01 chỉ chuyển ô order_code của nhóm đó sang kiểm bắt buộc), tcqg_code (đúng 15 số, như SR-18.1). #2756 (1.13.0, SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key R-1 / AD-4): bốn dòng — order_code (mã đơn ICT 20–25 chữ số, cùng mẫu SR-23.2), sku (8 chữ số, cùng mẫu INC-21.1), quantity (nhãn «số lượng» / «SL» (+ key / bản quyền) rồi số, nhóm bắt (1) = số lượng; wf_ams_sr_20_1 ghép số lượng với mã sản phẩm trên CÙNG dòng bằng chính mẫu này), confirmation_approved (pattern rỗng ⇒ có khi W1-01 s08k_confirm_gate xác nhận hợp lệ qua ams_confirmers SR-20.1 hoặc ảnh, như SR-04.2). Thiếu bất kỳ dòng nào ⇒ W1-01 hỏi lại requester MỘT comment gộp (cmt 0). #2848 (1.20.0, INC-11.1 không có mã phiếu khám): `tier` có thêm giá trị `optional` — luật CÓ nhãn và vẫn được đọc để trích giá trị (`values`), nhưng không bao giờ tính là thiếu (W1-01 s03r_required_values: present = 1), nên không hỏi lại requester; dùng cho INC-11.1 · ticket_code (W2 tra đơn theo mã phiếu khám khi có, theo mã đơn một mình khi không có). #2919 (1.25.0, SR-09.1 bước 2.1 «link HOẶC ảnh», spec ams-sr-09-1 R-1): `tier` có thêm giá trị `any_of` — các dòng CÙNG use_case + field cùng khai `any_of` là MỘT nhóm «một là đủ»: nhóm có khi ít nhất một dòng có (mỗi dòng chấm theo source của nó như trước); thiếu cả nhóm ⇒ chỉ dòng ĐẦU của nhóm được tính là thiếu (label / ask của dòng đầu), nên hỏi lại requester đúng một lần. Dòng không khai `any_of` chấm riêng như cũ. W1-01 s03r_required_values gộp nhóm (present). SR-09.1 · system: dòng text (link / chữ nhắc ảnh) + dòng image_attachment (ticket có tệp ảnh).",
       "name": "ams_required_fields",
       "rows": [
         {
@@ -5058,6 +5210,8 @@
           "source": "text",
           "use_case": "SR-22.3",
           "ask": "thiếu mã đơn hàng (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5067,6 +5221,8 @@
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "Mã đơn hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5076,6 +5232,8 @@
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5085,6 +5243,8 @@
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "User thao tác, ví dụ User: baobtg",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5094,6 +5254,8 @@
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5103,6 +5265,8 @@
           "source": "text",
           "use_case": "SR-23.1",
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5112,6 +5276,8 @@
           "source": "text",
           "use_case": "SR-23.1",
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5121,6 +5287,8 @@
           "source": "text",
           "use_case": "SR-23.1",
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5130,6 +5298,8 @@
           "source": "text",
           "use_case": "SR-23.1",
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5139,6 +5309,8 @@
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "thiếu mã đơn hàng (20–25 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5148,6 +5320,8 @@
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5157,6 +5331,8 @@
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5166,6 +5342,8 @@
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5175,6 +5353,8 @@
           "source": "text",
           "use_case": "SR-23.3",
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5184,6 +5364,8 @@
           "source": "text",
           "use_case": "SR-23.3",
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5193,6 +5375,8 @@
           "source": "text",
           "use_case": "SR-23.3",
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5202,6 +5386,8 @@
           "source": "text",
           "use_case": "SR-23.3",
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5211,6 +5397,8 @@
           "source": "text",
           "use_case": "SR-23.3",
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5219,7 +5407,9 @@
           "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[“«\"']?|[“«\"'])\\w{3}|km-\\d{4}-\\d{3}",
           "source": "text",
           "use_case": "SR-22.2",
-          "ask": "",
+          "ask": "CTKM",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5229,6 +5419,8 @@
           "source": "text",
           "use_case": "SR-22.2",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5238,6 +5430,8 @@
           "source": "text",
           "use_case": "SR-22.2",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5247,6 +5441,8 @@
           "source": "text",
           "use_case": "INC-15.1",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5256,6 +5452,8 @@
           "source": "text",
           "use_case": "INC-15.1",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5265,6 +5463,8 @@
           "source": "text",
           "use_case": "INC-15.1",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5274,6 +5474,8 @@
           "source": "image_attachment",
           "use_case": "INC-15.1",
           "ask": "",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5283,6 +5485,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mã đơn hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5292,6 +5496,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu hình thức thanh toán",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5301,6 +5507,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mã đơn hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5310,6 +5518,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mã đơn hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5319,6 +5529,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mã đơn trả hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5328,6 +5540,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mục đích xuất dữ liệu",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5337,6 +5551,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5346,6 +5562,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mục đích xuất dữ liệu",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5355,6 +5573,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5364,6 +5584,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mục đích xuất dữ liệu",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5373,6 +5595,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5382,7 +5606,20 @@
           "pattern": "https?://|\\.(?:png|jpe?g|gif|webp|heic|bmp)\\b|\\banh\\s*(?:chup|minh\\s*hoa|man\\s*hinh|dinh\\s*kem)|\\bhinh\\s*(?:chup|anh|minh\\s*hoa)|\\bdinh\\s*kem|\\b(?:clip|video|screenshot)\\b",
           "source": "text",
           "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
-          "tier": ""
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "tier": "any_of"
+        },
+        {
+          "use_case": "SR-09.1",
+          "field": "system",
+          "label": "hệ thống cần phân quyền",
+          "pattern": "",
+          "source": "image_attachment",
+          "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "tier": "any_of"
         },
         {
           "use_case": "SR-09.1",
@@ -5391,6 +5628,8 @@
           "pattern": "\\b(?:inside|user|nv|nhan\\s*vien|mnv|acc(?:ount)?|ma\\s*(?:nv|so|nhan\\s*vien))\\b[^a-z0-9\\n]{0,12}\\d{4,6}(?!\\d)",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã Inside của người cần phân quyền",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5400,6 +5639,8 @@
           "pattern": "[a-z0-9._-]+@fpt\\.com",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mail công ty (đuôi fpt.com) của người cần phân quyền",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5409,6 +5650,8 @@
           "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S",
           "source": "text",
           "ask": "Anh/chị cho em biết chức danh của người cần phân quyền (mã và tên chức danh) ạ",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5418,6 +5661,8 @@
           "pattern": "\\b(?:muc\\s*dich|ly\\s*do|phuc\\s*vu)\\b|\\bde\\s+(?:xem|lam|thao\\s*tac|truy\\s*cap|tra\\s*cuu|kiem\\s*tra|su\\s*dung|quan\\s*ly)|\\bvi\\s+(?:can|phai|dang)|\\bnen\\b",
           "source": "text",
           "ask": "Anh/chị cho em biết xin quyền này cho công việc nào ạ",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5427,6 +5672,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu tài khoản cần cấp quyền — ghi rõ username Jira (mã nhân viên) của người được cấp, ví dụ «User: 12345»",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5436,6 +5683,8 @@
           "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
           "ask": "thiếu mã đơn hàng (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5445,6 +5694,8 @@
           "pattern": "",
           "source": "image_attachment",
           "ask": "thiếu ảnh chụp giao dịch thanh toán (chuyển khoản/QR/ví) của đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5454,6 +5705,8 @@
           "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
           "ask": "thiếu mã đơn hàng (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5463,6 +5716,8 @@
           "pattern": "",
           "source": "image_attachment",
           "ask": "thiếu ảnh chụp giao dịch thanh toán (chuyển khoản/QR/ví) của đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5472,6 +5727,8 @@
           "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
           "ask": "thiếu mã đơn hàng (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5481,6 +5738,8 @@
           "pattern": "",
           "source": "image_attachment",
           "ask": "thiếu ảnh lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5490,6 +5749,8 @@
           "pattern": "\\b[0-9]{20,25}\\b",
           "source": "text",
           "ask": "thiếu mã đơn hàng (số đơn 20–25 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5499,6 +5760,8 @@
           "pattern": "",
           "source": "media_attachment",
           "ask": "thiếu ảnh/clip lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5508,6 +5771,8 @@
           "pattern": "(?i)(?<!\\w)(?:m[ãa]\\s*(?:đ[ơo]n(?:\\s*h[àa]ng)?|don(?:\\s*hang)?)|SO|order_code)[*_ \\t]*[:：=|][*_\\s]*(?P<value>(?-i:(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}))(?![\\w-])",
           "source": "text",
           "ask": "thiếu Mã đơn hàng (ghi dạng «Mã đơn hàng: …»)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5517,6 +5782,8 @@
           "pattern": "",
           "source": "media_attachment",
           "ask": "thiếu hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán, ví dụ Pay_Core.xxxxx)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5526,7 +5793,9 @@
           "pattern": "(?i)(?<!\\w)(?:m[ãa]\\s*phi[ếe]u\\s*kh[áa]m|ticket_code)[*_ \\t]*[:：=|][*_\\s]*(?P<value>(?-i:(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}))(?![\\w-])",
           "source": "text",
           "ask": "thiếu Mã phiếu khám (ghi dạng «Mã phiếu khám: …»)",
-          "tier": ""
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "tier": "optional"
         },
         {
           "use_case": "INC-14.1",
@@ -5535,6 +5804,8 @@
           "pattern": "",
           "source": "image_attachment",
           "ask": "thiếu ảnh lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5544,6 +5815,8 @@
           "pattern": "(?m)(?<!\\d)\\d{23}(?!\\d)|(?:\\bso\\s*/\\s*chung\\s*tu|\\b(?:ma|so) +don(?: +hang)?|(?:^|  |[,;(:.-]) *(?:so +)?so)\\b[^a-z0-9]{0,9}(?!(?:0|84)\\d{8,10}\\b)\\w{5,62}\\d(?:-\\d+)*(?![\\w-])",
           "source": "text",
           "ask": "thiếu mã đơn hàng (số SO/Chứng từ hoặc mã đơn 23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5553,6 +5826,8 @@
           "pattern": "(?m)(?<![a-z0-9])(?:ma[ \\t]*shop|shop|cua[ \\t]*hang)[ \\t_+:.-]*[0-9]{3,8}(?![0-9])|^[ \\t]*h3\\.[ \\t]*shop\\b[^\\n]{0,20}\\n[ \\t\\n]*[0-9]{3,8}(?![0-9])|\\b(?:nha\\s*thuoc|nt)\\s*[:#-]?\\s*[0-9]{4,6}\\b",
           "source": "text",
           "ask": "thiếu mã shop",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5562,6 +5837,8 @@
           "pattern": "",
           "source": "image_attachment",
           "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5571,6 +5848,8 @@
           "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
           "ask": "thiếu mã đơn hàng ecom (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5580,15 +5859,19 @@
           "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
           "ask": "thiếu mã đơn hàng (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
           "use_case": "INC-06.1",
           "field": "image",
-          "label": "ảnh trạng thái giao hàng trên portal nhà vận chuyển",
-          "pattern": "",
+          "label": "ảnh trạng thái đơn trên RSA và ảnh trạng thái trên portal nhà vận chuyển (đủ 2 ảnh)",
+          "pattern": "2",
           "source": "image_attachment",
-          "ask": "thiếu ảnh trạng thái giao hàng trên portal nhà vận chuyển",
+          "ask": "thiếu ảnh — nhờ đính kèm đủ 2 ảnh: trạng thái đơn trên RSA và trạng thái trên portal nhà vận chuyển",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5598,6 +5881,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu mã đơn hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5607,6 +5892,8 @@
           "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
           "ask": "thiếu mã đơn hàng (23 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5616,6 +5903,8 @@
           "pattern": "(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])",
           "source": "text",
           "ask": "thiếu mã sản phẩm (8 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5625,6 +5914,8 @@
           "pattern": "",
           "source": "media_attachment",
           "ask": "thiếu ảnh/clip lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5634,6 +5925,8 @@
           "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}(\\d{5})\\b|^\\s*(\\d{5})\\s+[a-z]",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang lỗi",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5643,6 +5936,8 @@
           "pattern": "\\bbo{1,2}m\\s*gia\\b|\\bhot\\s*-?\\s*sale\\b|\\bcau\\s*hinh\\b",
           "source": "text",
           "ask": "Anh/chị ghi rõ giúp em loại in bom đang lỗi trên ticket",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5652,6 +5947,8 @@
           "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
           "source": "text",
           "ask": "thiếu SĐT khách hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5661,6 +5958,8 @@
           "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
           "source": "text",
           "ask": "thiếu SĐT khách hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5670,6 +5969,8 @@
           "pattern": "\\b(?:msp|ma\\s*san\\s*pham|ma\\s*sp|sku)\\b[^a-z0-9]{0,12}\\d{6,8}\\b",
           "source": "text",
           "ask": "thiếu mã sản phẩm (MSP) 6–8 chữ số",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5679,6 +5980,8 @@
           "pattern": "\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}\\d{5}\\b",
           "source": "text",
           "ask": "thiếu mã shop 5 chữ số",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5688,6 +5991,8 @@
           "pattern": "",
           "source": "image_attachment",
           "ask": "thiếu ảnh đính kèm (cần tối thiểu 2 ảnh)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5697,6 +6002,8 @@
           "pattern": "",
           "source": "media_attachment",
           "ask": "thiếu ảnh/clip lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5706,6 +6013,8 @@
           "pattern": "(?:ten/ma\\s*san\\s*pham[^a-z0-9\\n]{0,12}(?:https?://\\S*fptshop\\.com\\.vn/\\S+|[0-9]{6,12})[ \\t]*(?:\\n|$)|https?://\\S*fptshop\\.com\\.vn/[a-z0-9-]+/[a-z0-9]|(?<![a-z0-9])sku\\W{0,3}[0-9]{6,12}(?![0-9]))",
           "source": "text",
           "ask": "thiếu link trang sản phẩm hoặc mã SKU",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5715,6 +6024,8 @@
           "pattern": "(?<![0-9])0[0-9]{9}(?![0-9])",
           "source": "text",
           "ask": "nhờ anh/chị bổ sung số điện thoại khách hàng (10 chữ số) cần xoá tài khoản gia đình",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5724,6 +6035,8 @@
           "pattern": "(?:dong\\s*y|chap\\s*nhan)\\s*(?:mat|bo|huy|xoa)|van\\s*yeu\\s*cau\\s*(?:xoa|huy)",
           "source": "text",
           "ask": "nhờ anh/chị ghi rõ trên ticket xác nhận của khách về việc mất toàn bộ quyền lợi khi xoá tài khoản gia đình",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5733,6 +6046,8 @@
           "pattern": "",
           "source": "text",
           "ask": "nhờ Trưởng bộ phận CSKH xác nhận bằng cách comment trực tiếp trên ticket",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5742,6 +6057,8 @@
           "pattern": "(?:\\bma\\s*shop\\b(?!\\s*mau)[^a-z0-9]{0,12}|\\bma\\s*shop\\b(?!\\s*mau)[^\\n]{0,300}\\n[\\s\\S]{0,300}?(?<![0-9-])|\\bcode\\s*shop\\s*moi\\b[^0-9]{0,40})((?:58[0-9]{3})|(?:8[0-9]{4}))\\b",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã 5 số của shop cần tạo (8xxxx hoặc 58xxx)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5751,6 +6068,8 @@
           "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})",
           "source": "text",
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5760,6 +6079,8 @@
           "pattern": "(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
           "source": "text",
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": "fallback"
         },
         {
@@ -5769,6 +6090,8 @@
           "pattern": "(?m)^ *mo ta(?> loi(?: *\\(actual\\))?|)[ :]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:shop|ma shop|so|so/chung tu|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
           "source": "text",
           "ask": "ghi nội dung cần kiểm tra ở mục Mô tả",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5778,6 +6101,8 @@
           "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})",
           "source": "text",
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5787,6 +6112,8 @@
           "pattern": "(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
           "source": "text",
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": "fallback"
         },
         {
@@ -5796,6 +6123,8 @@
           "pattern": "(?s)\\A.*?(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
           "source": "text",
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": "fallback"
         },
         {
@@ -5805,6 +6134,8 @@
           "pattern": "(?m)^ *mo ta(?> loi(?: *\\(actual\\))?|)[ :]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:shop|ma shop|so|so/chung tu|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
           "source": "text",
           "ask": "ghi nội dung cần kiểm tra ở mục Mô tả",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5814,6 +6145,8 @@
           "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}(\\d{5})\\b|^\\s*(\\d{5})\\s+[a-z]",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã shop (5 số) cần kiểm tra khu vực",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5823,6 +6156,8 @@
           "pattern": "(?:\\b(?:sang|thanh) +(?:khu *vuc|vung *mien) *[:=-]?|\\b(?:khu *vuc|vung *mien)(?: *moi)? *[:=-])[ \\t]*(?!(?:ma *shop|shop|moi|khac|nao|cua|cho|nay|hien|dang|bi)\\b)([a-z][^\\n.,;]{1,59})",
           "source": "text",
           "ask": "Anh/chị ghi rõ giúp em tên khu vực mới của shop (đúng tên trong danh mục Vùng miền của DSMS)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5832,6 +6167,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu rule lấy data",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5841,6 +6178,8 @@
           "pattern": "",
           "source": "template_attachment",
           "ask": "thiếu template file hoặc ảnh",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5850,6 +6189,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu rule lấy data",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5859,6 +6200,8 @@
           "pattern": "",
           "source": "template_attachment",
           "ask": "thiếu template file hoặc ảnh",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5868,6 +6211,8 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu rule lấy data",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5877,6 +6222,8 @@
           "pattern": "",
           "source": "template_attachment",
           "ask": "thiếu template file hoặc ảnh",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5885,7 +6232,9 @@
           "label": "ảnh user đính kèm trên ticket",
           "pattern": "",
           "source": "image_attachment",
-          "ask": "nhờ anh/chị cung cấp thêm hình ảnh mã trên RSA và mã TCQG",
+          "ask": "hình ảnh mã khách trên RSA và mã TCQG",
+          "ask_alt": "hình ảnh mã khách trên RSA",
+          "ask_alt_when": "^(?![\\s\\S]*\\b(?:gop|xoa|gan|cap nha[tp])\\b)[\\s\\S]*\\bgo\\b",
           "tier": ""
         },
         {
@@ -5894,7 +6243,9 @@
           "label": "mã LC Vaccine (mã LCV)",
           "pattern": "(?<![a-z0-9])(?:lp|lcv)\\d+",
           "source": "text",
-          "ask": "nhờ anh/chị bổ sung giúp em mã LC Vaccine của khách",
+          "ask": "mã LC Vaccine của khách",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5903,7 +6254,9 @@
           "label": "mã TCQG (15 số)",
           "pattern": "(?<!\\d)\\d{15}(?!\\d)",
           "source": "text",
-          "ask": "nhờ anh/chị bổ sung giúp em mã TCQG (15 số) của khách",
+          "ask": "mã TCQG (15 số) của khách",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5912,7 +6265,9 @@
           "label": "mã shop (58xxx)",
           "pattern": "\\bshop\\b[^a-z0-9\\n]{0,12}58\\d{3}\\b|^\\s*58\\d{3}\\s+[a-z]",
           "source": "text",
-          "ask": "nhờ anh/chị bổ sung giúp em mã shop (5 số)",
+          "ask": "mã shop (5 số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5922,51 +6277,30 @@
           "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã LC (LP…) của khách cần kiểm tra lịch hẹn tiêm",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-01.1",
-          "field": "image",
-          "label": "ảnh user đính kèm trên ticket",
-          "pattern": "",
-          "source": "image_attachment",
-          "ask": "Anh/chị đính kèm giúp em ảnh user gửi kèm yêu cầu (ảnh chụp màn hình hoặc chứng từ)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
           "use_case": "SR-01.1",
           "field": "customer_code",
-          "label": "mã khách hàng ĐÚNG (mã được gắn mã TCQG)",
-          "pattern": "(?<![a-z])(?:(?:ma |kh |khach hang |profile )(?:kh |khach hang |profile )?dung|can gan|nhan ma)(?![a-z])[^\\n]{0,40}?(?<![a-z0-9])(lp\\d{7,18})(?!\\d)",
+          "label": "mã LC Vaccine (LP… hoặc LCV…) hoặc mã TCQG (15 số)",
+          "pattern": "(?<![a-z0-9])(?:lp|lcv)\\d+|(?<!\\d)\\d{15}(?!\\d)",
           "source": "text",
-          "ask": "Anh/chị ghi giúp em mã khách hàng ĐÚNG (mã cần gắn mã tiêm chủng quốc gia) trên cùng dòng với chữ «đúng» hoặc «cần gắn», ví dụ: Mã KH đúng: LP…",
+          "ask": "Anh/chị bổ sung giúp em mã LC Vaccine (LP… hoặc LCV…) hoặc mã tiêm chủng quốc gia (15 số) của khách cần kiểm tra",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
           "use_case": "SR-01.1",
-          "field": "customer_code_other",
-          "label": "mã khách hàng CÒN LẠI (mã cần gỡ mã TCQG)",
-          "pattern": "(?<![a-z])(?:(?:ma |kh |khach hang |profile )(?:kh |khach hang |profile )?(?:sai|con lai)|con lai|can go|xoa)(?![a-z])[^\\n]{0,40}?(?<![a-z0-9])(lp\\d{7,18})(?!\\d)",
+          "field": "full_name",
+          "label": "họ tên khách hàng",
+          "pattern": "(?m)(?:^|\\\\\\\\| {2}) *(?!(?:ma|shop|khach|kh|lp|mo ta)\\b)([a-z]+(?: [a-z]+){1,5}) *-? *(?:lp|lcv)\\d+|(?:ho ten|ten kh|ten khach hang)[ :=-]+([a-z]+(?: [a-z]+){1,5})(?![a-z])",
           "source": "text",
-          "ask": "Anh/chị ghi giúp em mã khách hàng CÒN LẠI (mã cần gỡ mã tiêm chủng quốc gia) trên cùng dòng với chữ «còn lại», «sai» hoặc «cần gỡ», ví dụ: Mã KH còn lại: LP…",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-01.1",
-          "field": "tcqg_code",
-          "label": "mã TCQG (15 số)",
-          "pattern": "(?<!\\d)\\d{15}(?!\\d)",
-          "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã tiêm chủng quốc gia (15 số) cần chuyển",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-01.2",
-          "field": "image",
-          "label": "ảnh user đính kèm trên ticket",
-          "pattern": "",
-          "source": "image_attachment",
-          "ask": "Anh/chị đính kèm giúp em ảnh user gửi kèm yêu cầu (ảnh chụp màn hình hoặc chứng từ)",
+          "ask": "Anh/chị bổ sung giúp em tên đầy đủ của khách, ghi trước mã LC Vaccine hoặc sau chữ «Họ tên»",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5976,15 +6310,19 @@
           "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)|(?<![\\d.\\-/:])(?:0|\\+?84) ?[135789](?: ?\\d){8}(?!\\d|[\\-/:]\\d|\\.\\d)",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã khách hàng Long Châu hoặc số điện thoại của khách cần xử lý",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
           "use_case": "SR-01.2",
           "field": "description",
           "label": "mô tả lỗi (mục Mô tả)",
-          "pattern": "(?m)^ *(?:h3\\. *)?[+ ]*mo ta(?> loi(?> *\\(actual\\)|)|)[ +:]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:h3\\. *)?[+ ]*(?:shop|ma shop|ma kh|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
+          "pattern": "(?m)^ *(?:h3\\. *)?[+ ]*mo ta(?> loi(?> *\\(actual\\)|)|)[ +:]+[a-z0-9]|\\n *(?!h3\\.|(?:shop|ma shop|ma kh|nguoi bao|oa|mo ta|ams da tiep nhan)\\b)[^\\n]*[a-z]{2,} +[a-z]{2,}",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em nội dung mô tả lỗi hoặc lý do cần hỗ trợ ở mục Mô tả",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -5994,6 +6332,8 @@
           "pattern": "(?<![0-9])[0-9]{20,25}(?![0-9])",
           "source": "text",
           "ask": "Mã đơn hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -6003,6 +6343,8 @@
           "pattern": "(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])",
           "source": "text",
           "ask": "Mã sản phẩm (8 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -6012,6 +6354,8 @@
           "pattern": "\\b(?:so\\s*luong|sl)\\b(?:\\s*(?:key|ban\\s*quyen))?\\s*[:=x-]?\\s*([0-9]{1,4})(?![0-9])",
           "source": "text",
           "ask": "Số lượng key của từng mã sản phẩm (mỗi mã sản phẩm một dòng, ghi số lượng key ngay sau mã)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -6021,6 +6365,19 @@
           "pattern": "",
           "source": "text",
           "ask": "lấy giúp em xác nhận của anh NhaNT4 (GĐ ngành hàng Dịch vụ): anh comment trực tiếp trên ticket, hoặc anh/chị đính kèm ảnh mail / ảnh chat xác nhận",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-26.1",
+          "field": "customer_phone",
+          "label": "SĐT khách hàng",
+          "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
+          "source": "text",
+          "ask": "thiếu SĐT khách hàng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -6030,6 +6387,8 @@
           "pattern": "(?<![0-9])58[0-9]{21}(?![0-9])",
           "source": "text",
           "ask": "mã đơn hàng tiêm chủng (23 chữ số bắt đầu bằng 58)",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -6039,6 +6398,8 @@
           "pattern": "\\b(?:ma\\s*nv|nv\\s*tao|nhan\\s*vien|user|sale)[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
           "source": "text",
           "ask": "mã nhân viên tạo đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         },
         {
@@ -6048,10 +6409,12 @@
           "pattern": "https?://\\S+|link\\s*bao\\s*cao[ \\t\\xa0]*[:=-][ \\t\\xa0]*\\S+",
           "source": "text",
           "ask": "link báo cáo để xem điểm thưởng",
+          "ask_alt": "",
+          "ask_alt_when": "",
           "tier": ""
         }
       ],
-      "version": "1.19.0"
+      "version": "1.28.0"
     },
     {
       "name": "ams_line_evidence",
@@ -6121,6 +6484,37 @@
           "role": "also",
           "pattern": "(?:\\b(?:ma|so) don(?: hang)?|(?m:^)[^a-z\\n]*don(?: hang)?) (?:khac|kia|thu [a-z]+|[0-9]{1,2})[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
           "note": "«đơn khác / đơn kia / đơn thứ hai / đơn 2» + số: phiếu tự nói còn một đơn khác"
+        }
+      ]
+    },
+    {
+      "name": "ams_use_case_variants",
+      "version": "1.0.0",
+      "description": "Biến thể use case theo loại ticket (#2681, spec ams-inc-26-1-aegis, AMS inc-26.1-Q-4/Q-5): sau khi s07a_project_key chọn use case như cũ (mã trên ticket hoặc từ khoá), dòng có cùng use_case, cùng issue_type (loại ticket Jira, không phân biệt hoa thường) và cùng project (trống = mọi dự án) đổi use case sang variant_use_case. Không có dòng khớp ⇒ giữ use case đã chọn. Chỉ đọc loại ticket, không đọc chữ: TADS · Incident · SR-13.1 ⇒ INC-26.1 (khách đã thao tác mà không nhận được OTP); TADS Support Request và VADS giữ SR-13.1.",
+      "columns": [
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "issue_type",
+          "type": "string"
+        },
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "variant_use_case",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "project": "TADS",
+          "issue_type": "Incident",
+          "use_case": "SR-13.1",
+          "variant_use_case": "INC-26.1"
         }
       ]
     }
@@ -6386,13 +6780,15 @@
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "kw_rules": "${table.ams_use_case_keywords}",
                   "route_keys": "${table.ams_use_case_routes}",
-                  "attachments": "${s01a_jira_get_issue.attachments?}"
+                  "attachments": "${s01a_jira_get_issue.attachments?}",
+                  "issue_type": "${s01a_jira_get_issue.issuetype || ''}",
+                  "variants": "${table.ams_use_case_variants}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_use_case_route",
-              "version": "1.2.2"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
             "title": "Chuyển sang workflow use case tương ứng (7.1)",
@@ -6453,7 +6849,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.3.0"
+              "version": "1.4.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -6723,7 +7119,7 @@
                 },
                 {
                   "as": "opinions",
-                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')))]"
+                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận|chưa đủ cơ sở để kiểm tra)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')))]"
                 },
                 {
                   "as": "listed_ops",
@@ -7021,7 +7417,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.3.0"
+              "version": "1.4.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
             "type": "ai_generated",
@@ -7046,7 +7442,8 @@
                   "reporter": "${s01a_jira_get_issue.reporter?}",
                   "reporter_name": "${s01a_jira_get_issue.reporter_name?}",
                   "supplied": "${s02_detect.extraction.data.order_code?}",
-                  "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}"
+                  "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}",
+                  "uc_fields": "${table.ams_use_case_fields}"
                 }
               ]
             },
@@ -7078,8 +7475,12 @@
                   "expr": "map_value('order_code', col['values'], cell_text(col['supplied']))"
                 },
                 {
+                  "as": "uc_required",
+                  "expr": "1 if [r for r in (map_value('uc_fields', col, []) or []) if r and cell_text(map_value('use_case', r, '')) == cell_text(col['use_case']) and map_value('required_in_use_case', r, False) == True] else 0"
+                },
+                {
                   "as": "required",
-                  "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
+                  "expr": "[] if col['uc_required'] == 1 else [dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
                 }
               ]
             },
@@ -7193,7 +7594,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.3.0"
+              "version": "1.4.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm ticket đã đủ thông tin bắt buộc của use case (bảng ams_required_fields — một nguồn cho mọi use case)",
@@ -7214,6 +7615,8 @@
                   "ticket_raw": "${s03r_required.rows_derived.0.ticket_raw}",
                   "summary": "${s01a_jira_get_issue.summary?}",
                   "description": "${s01a_jira_get_issue.description?}",
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${s03r_required.rows_derived.0._excluded_indexes?}",
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}"
                 }
               ]
@@ -7230,14 +7633,6 @@
                   "expr": "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
                 },
                 {
-                  "as": "values",
-                  "expr": "dict([[r['field'], ((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
-                },
-                {
-                  "as": "present",
-                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i] for i, r in enumerate(col['rules'])]"
-                },
-                {
                   "as": "summary_order_codes",
                   "expr": "sorted(set(regex_findall(cell_text(map_value('summary', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
                 },
@@ -7247,7 +7642,39 @@
                 },
                 {
                   "as": "order_mismatch",
-                  "expr": "1 if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+                  "expr": "1 if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and len(col['rules'] or []) > 0 and len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+                },
+                {
+                  "as": "human_comment_code_groups",
+                  "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+                },
+                {
+                  "as": "latest_comment_code",
+                  "expr": "(col['human_comment_code_groups'][-1][0] if len(col['human_comment_code_groups'][-1]) == 1 else '') if len(col['human_comment_code_groups']) > 0 else ''"
+                },
+                {
+                  "as": "header_order_code",
+                  "expr": "'' if col['order_mismatch'] == 1 else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 1 and col['summary_order_codes'] == col['desc_order_codes'] else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 0 else (col['desc_order_codes'][0] if len(col['desc_order_codes']) == 1 and len(col['summary_order_codes']) == 0 else '')))"
+                },
+                {
+                  "as": "sr221_order_code",
+                  "expr": "'' if cell_text(map_value('use_case', col, '')) != 'SR-22.1' or col['order_mismatch'] == 1 else (col['header_order_code'] if col['header_order_code'] != '' else (col['latest_comment_code'] if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 else ''))"
+                },
+                {
+                  "as": "values",
+                  "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+                },
+                {
+                  "as": "row_present",
+                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i] for i, r in enumerate(col['rules'])]"
+                },
+                {
+                  "as": "any_of_group",
+                  "expr": "[[j for j, q in enumerate(col['rules']) if cell_text(map_value('tier', q, '')) == 'any_of' and cell_text(map_value('field', q, '')) == cell_text(map_value('field', r, ''))] if cell_text(map_value('tier', r, '')) == 'any_of' else [] for r in col['rules']]"
+                },
+                {
+                  "as": "present",
+                  "expr": "[1 if cell_text(map_value('tier', r, '')) == 'optional' else ((1 if 1 in [col['row_present'][j] for j in col['any_of_group'][i]] else 0) if col['any_of_group'][i][:1] == [i] else 1) if col['any_of_group'][i] else col['row_present'][i] for i, r in enumerate(col['rules'])]"
                 },
                 {
                   "as": "missing_text",
@@ -7569,6 +7996,7 @@
                   "present": "${s03r_required_values.rows_derived.0.present}",
                   "reasons": "${s03_evaluator.verdict.reasons?}",
                   "missing_hit": "${s03_evaluator.verdict.by_check.missing_fields || 0}",
+          "route_unknown": "${s03_evaluator.verdict.by_check.use_case_unknown || 0}",
                   "mention": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}",
                   "key": "${ticket.key}",
                   "route_note": "${s07a_project_key.rows_derived.0.route_note_requester || ''}",
@@ -7578,7 +8006,9 @@
                   "unlisted_note": "${s08c_confirm_facts.rows_derived.0.unlisted_note || ''}",
                   "order_mismatch": "${s03r_required_values.rows_derived.0.order_mismatch || 0}",
                   "summary_order_codes": "${s03r_required_values.rows_derived.0.summary_order_codes?}",
-                  "desc_order_codes": "${s03r_required_values.rows_derived.0.desc_order_codes?}"
+                  "desc_order_codes": "${s03r_required_values.rows_derived.0.desc_order_codes?}",
+                  "summary": "${s01a_jira_get_issue.summary || ''}",
+                  "description": "${s01a_jira_get_issue.description || ''}"
                 }
               ]
             },
@@ -7586,8 +8016,12 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "ticket_text",
+                  "expr": "fold_text(join_text([cell_text(map_value('summary', col, '')), cell_text(map_value('description', col, ''))], '\\n'))"
+                },
+                {
                   "as": "asks",
-                  "expr": "[cell_text(map_value('ask', r, '')) or cell_text(map_value('label', r, '')) for i, r in enumerate(col['rules'] or []) if (col['present'] or [])[i] == 0]"
+                  "expr": "[(cell_text(map_value('ask_alt', r, '')) if cell_text(map_value('ask_alt_when', r, '')) != '' and regex_match(col['ticket_text'], cell_text(map_value('ask_alt_when', r, ''))) else cell_text(map_value('ask', r, ''))) or cell_text(map_value('label', r, '')) for i, r in enumerate(col['rules'] or []) if (col['present'] or [])[i] == 0]"
                 },
                 {
                   "as": "unique_asks",
@@ -7623,11 +8057,11 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
+                  "expr": "('Nhờ ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' làm rõ thêm nội dung yêu cầu, đồng thời đính kèm hình ảnh/video minh họa liên quan (nếu có) để AMS có cơ sở kiểm tra và hỗ trợ ạ.') if num(map_value('route_unknown', col, 0)) == 1 else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + join_text([x + '; ' for x in [cell_text(map_value('unlisted_note', col, ''))] + col['other_reasons'] if x != ''], '') + 'nhờ anh/chị cung cấp thêm ' + join_text(col['unique_asks'], ', ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống ạ.') if (col['ask_style'] == 'dear_info' and len(col['unique_asks']) > 0) else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] in ['dear', 'dear_info'] else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + (col['ask_text'] if col['ask_text'] == 'CTKM' else ('như sau: ' + col['ask_text'])) + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_basis' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note']))))))))"
                 },
                 {
                   "as": "ask_reporter",
-                  "expr": "'' if col['ask_style'] in ['dear', 'dear_ams'] else cell_text(map_value('reporter_name', col, ''))"
+                  "expr": "'' if (col['ask_style'] in ['dear', 'dear_info', 'dear_ams', 'dear_basis'] or num(map_value('route_unknown', col, 0)) == 1) else cell_text(map_value('reporter_name', col, ''))"
                 },
                 {
                   "as": "reask_after_reply",
@@ -7918,7 +8352,8 @@
                 "ticket_note": "${s03b_ask_reasons.rows_derived.0.ask_text || ''}",
                 "assign_only": "${s07d_fields.rows_derived.0.assign_only}",
                 "chat_decided": "${s07g_chat_decided.rows_derived.0.chat_decided}",
-                "pl_classify_only": "${s07b_route.rows_mapped.0.concludes || false}"
+                "pl_classify_only": "${s07b_route.rows_mapped.0.concludes || false}",
+                "ack_comment": "${s07d_fields.rows_derived.0.ack_comment || ''}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}",
@@ -7990,7 +8425,7 @@
               "s06m_chat_confirm_monitor",
               "s01t_tracking"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and ((s07b_route.rows_mapped.0.workflow_id or '') != '' or (s07b_route.rows_mapped.0.target_cause or '') == '') and not s01t_tracking.rows_derived.0.skip",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
@@ -8018,7 +8453,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and ((s07b_route.rows_mapped.0.workflow_id or '') != '' or (s07b_route.rows_mapped.0.target_cause or '') == '') and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -8052,11 +8487,11 @@
                   "when": "not s07b_route.rows_mapped.0.workflow_id and s07b_route.rows_mapped.0.target_cause == 'not_found' and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
-                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
+                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor.",
                   "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
-                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
+                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor.",
                   "when": "s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
@@ -8135,7 +8570,8 @@
                 "wf_ams_inc_06_1",
                 "wf_ams_inc_02_3",
                 "wf_ams_inc_02_2",
-                "wf_ams_sr_20_1"
+                "wf_ams_sr_20_1",
+                "wf_ams_inc_26_1"
               ],
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
@@ -8232,11 +8668,11 @@
                   "when": "not s07b_route.rows_mapped.0.workflow_id and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
-                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
+                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor.",
                   "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
-                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
+                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor.",
                   "when": "s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
@@ -8322,11 +8758,11 @@
                   "when": "not s07b_route.rows_mapped.0.workflow_id and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
-                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
+                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor.",
                   "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
-                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
+                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor.",
                   "when": "s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
@@ -8453,7 +8889,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.106.0"
+      "version": "1.114.0"
     },
     {
       "data_classes": [
@@ -8736,6 +9172,15 @@
             "required": false,
             "type": "boolean",
             "note": "#2497 (SR-04.2): true ⇒ lượt có phản hồi requester KHÔNG ghi comment đề xuất của W1-02 (s04 / s04k tóm tắt, s06b / s06kb comment); chỉ còn comment của WF-W1-04. Ảnh bằng chứng, ghi trường, chuyển trạng thái giữ nguyên. Trống / false ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Câu ghi nhận gửi ticket sau khi AMS duyệt phiếu gắn Monitor",
+            "name": "ack_comment",
+            "required": false,
+            "type": "string",
+            "note": "#2841: W1-01 chuyển (lượt fields_only) câu ack_comment của use case trong ams_use_case_fields. Có ⇒ sau khi AMS DUYỆT phiếu gắn Monitor và ghi trường xong, W1-02 comment đúng câu này lên ticket (bỏ qua nếu ticket đã có comment trùng) rồi chuyển «1. Confirm» nếu ticket đang Open / Re-Open. Phiếu bị từ chối ⇒ không comment, không chuyển. Trống ⇒ như cũ."
           },
           {
             "advanced": true,
@@ -9613,7 +10058,8 @@
                   "uc_note": "${s02e_transform.rows_derived.0.uc_unassigned_note || ''}",
                   "nc_text": "${s00_run_inputs.rows_derived.0.nc_text?}",
                   "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
-                  "existing_comments": "${s02a_jira_get_issue.comments?}"
+                  "existing_comments": "${s02a_jira_get_issue.comments?}",
+                  "issue_type": "${s02a_jira_get_issue.issuetype || ''}"
                 }
               ]
             },
@@ -9641,12 +10087,52 @@
                   "expr": "cell_text(col['team_comment']) if not (bool(col['ph']) and col['ph'] in cell_text(col['team_comment'])) else (text_replace(cell_text(col['team_comment']), col['ph'], col['assignee_tag']) if col['assignee_tag'] else text_replace(text_replace(text_replace(text_replace(cell_text(col['team_comment']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), col['ph'], ''))"
                 },
                 {
-                  "as": "base_body",
+                  "as": "type_sr",
+                  "expr": "cell_text(map_value('issue_type', col, '')) in ['Support Request', 'Service Request']"
+                },
+                {
+                  "as": "base_core",
                   "expr": "col['team_text'] if col['has_team'] else regex_extract(col['old_body'], '^\\\\s*([\\\\s\\\\S]*)$', 1)"
                 },
                 {
+                  "as": "core_key",
+                  "expr": "join_text(split_text(split_text(fold_text(cell_text(col['base_core'])), '\\n'), ' '), ' ')"
+                },
+                {
+                  "as": "core_has_lead",
+                  "expr": "regex_match(col['core_key'], 'nho\\\\s.{0,60}?kiem\\\\s+tra\\\\s+va\\\\s+xu\\\\s+ly\\\\s+giup\\\\s+ams\\\\s+case\\\\s+nay|nho\\\\s.{0,40}?ho\\\\s+tro\\\\s+yeu\\\\s+cau\\\\s+nay\\\\s+giup\\\\s+ams')"
+                },
+                {
+                  "as": "nc_key",
+                  "expr": "join_text(split_text(split_text(fold_text(cell_text(map_value('nc_text', col, ''))), '\\n'), ' '), ' ')"
+                },
+                {
+                  "as": "nc_has_lead",
+                  "expr": "regex_match(col['nc_key'], 'nho\\\\s.{0,60}?kiem\\\\s+tra\\\\s+va\\\\s+xu\\\\s+ly\\\\s+giup\\\\s+ams\\\\s+case\\\\s+nay|nho\\\\s.{0,40}?ho\\\\s+tro\\\\s+yeu\\\\s+cau\\\\s+nay\\\\s+giup\\\\s+ams')"
+                },
+                {
+                  "as": "lead_tag",
+                  "expr": "'' if (col['assignee_tag'] == '' or col['assignee_tag'] in cell_text(col['base_core'])) else col['assignee_tag']"
+                },
+                {
+                  "as": "lead_tag_nc",
+                  "expr": "'' if (col['assignee_tag'] == '' or col['assignee_tag'] in cell_text(map_value('nc_text', col, ''))) else col['assignee_tag']"
+                },
+                {
+                  "as": "lead",
+                  "expr": "((('Nhờ ' + col['lead_tag'] + ' hỗ trợ yêu cầu này giúp AMS ạ.') if col['lead_tag'] != '' else 'Nhờ team dự án hỗ trợ yêu cầu này giúp AMS ạ.') if col['type_sr'] else ((('Nhờ team dự án của ' + col['lead_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['lead_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.')))"
+                },
+                {
+                  "as": "lead_nc",
+                  "expr": "((('Nhờ ' + col['lead_tag_nc'] + ' hỗ trợ yêu cầu này giúp AMS ạ.') if col['lead_tag_nc'] != '' else 'Nhờ team dự án hỗ trợ yêu cầu này giúp AMS ạ.') if col['type_sr'] else ((('Nhờ team dự án của ' + col['lead_tag_nc'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['lead_tag_nc'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.')))"
+                },
+                {
+                  "as": "base_body",
+                  "expr": "(col['base_core'] if col['core_has_lead'] else (col['lead'] + '\\n\\n' + cell_text(col['base_core']))) if cell_text(col['base_core']) != '' else ''"
+                },
+                {
                   "as": "comment_body",
-                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + (cell_text(map_value('uc_note', col, '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ''))"
+                  "expr": "(cell_text(map_value('nc_text', col, '')) if col['nc_has_lead'] else (col['lead_nc'] + '\\n\\n' + cell_text(map_value('nc_text', col, '')))) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + (cell_text(map_value('uc_note', col, '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ''))"
                 },
                 {
                   "as": "body_key",
@@ -9811,6 +10297,9 @@
                   "value": "value",
                   "label": "value"
                 }
+              },
+              {
+                "name": "epic"
               }
             ],
             "visible_to_roles": [
@@ -9970,6 +10459,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "no_actor",
+                  "expr": "cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''"
                 }
               ]
             },
@@ -10027,7 +10520,7 @@
               "s05r_rejecter",
               "s05rz_actor"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields and not s05rz_actor.rows_derived.0.no_actor",
             "id": "s05r_jira_update_issue",
             "params": {
               "fields": "${s05r_rejecter.rows_derived.0.fields}",
@@ -10131,9 +10624,100 @@
           },
           {
             "depends_on": [
-              "s06c_jira_update_issue"
+              "s06c_jira_update_issue",
+              "s05_approval",
+              "s02a_jira_get_issue",
+              "s02h_ticket_state"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "guard": "ack_comment and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
+            "id": "s06qa_ack_text",
+            "inputs": {
+              "rows": [
+                {
+                  "ack_comment": "${ack_comment?}",
+                  "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run}",
+                  "approval_status": "${s05_approval.status || ''}",
+                  "existing_comments": "${s02a_jira_get_issue.comments?}",
+                  "status_open": "${s02h_ticket_state.rows_derived.0.status_open}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "body",
+                  "expr": "regex_extract(cell_text(col['ack_comment']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "body_key",
+                  "expr": "join_text(split_text(split_text(fold_text(cell_text(col['body'])), '\\n'), ' '), ' ')"
+                },
+                {
+                  "as": "dup_comment",
+                  "expr": "len([c for c in (map_value('existing_comments', col, []) or []) if c and col['body_key'] != '' and join_text(split_text(split_text(fold_text(cell_text(map_value('body', c))), '\\n'), ' '), ' ') == col['body_key']]) > 0"
+                },
+                {
+                  "as": "approved",
+                  "expr": "cell_text(col['approval_status']) == 'approved'"
+                },
+                {
+                  "as": "lane_ok",
+                  "expr": "cell_text(map_value('fields_only_run', col, '')) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['lane_ok'] and col['body'] != '' and col['approved'] and not col['dup_comment']"
+                },
+                {
+                  "as": "status_open_run",
+                  "expr": "cell_text(map_value('status_open', col, '')) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "confirm_go",
+                  "expr": "col['go'] and col['status_open_run']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qa",
+            "title": "#2841: câu ghi nhận của use case (ack_comment) sau khi AMS duyệt phiếu gắn Monitor: chỉ lượt fields_only, phiếu đã duyệt, ticket chưa có comment trùng; chuyển «1. Confirm» chỉ khi ticket đang Open / Re-Open",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06qa_ack_text"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.go",
+            "id": "s06qb_jira_add_comment",
+            "params": {
+              "comment_body": "${s06qa_ack_text.rows_derived.0.body}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qb",
+            "title": "#2841: comment câu ghi nhận của use case lên ticket (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06c_jira_update_issue",
+              "s06qb_jira_add_comment"
+            ],
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -10150,7 +10734,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -10164,6 +10748,92 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.2",
             "title": "Lấy bước chuyển trạng thái theo tên",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_jira_get_transitions"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
+            "id": "s06qd_confirm_target",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${s07a_jira_get_transitions.items}",
+                  "target": "1. Confirm",
+                  "start_status": "${s02a_jira_get_issue.status}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "target_key",
+                  "expr": "join_text(split_text(upper_text(text_replace(cell_text(col['target']), '\\u00a0', ' ')), ' '), ' ')"
+                },
+                {
+                  "as": "rows_to",
+                  "expr": "[{'id': regex_extract(cell_text(map_value('id', t, '')), '^\\\\s*([1-9][0-9]{0,9})\\\\s*$', 1) or '', 'to_key': join_text(split_text(upper_text(text_replace(cell_text(map_value('to', t, None)), '\\u00a0', ' ')), ' '), ' ')} for t in (col['items'] or [])]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[r['id'] for r in col['rows_to'] if col['target_key'] != '' and r['to_key'] == col['target_key']]"
+                },
+                {
+                  "as": "ids",
+                  "expr": "sorted(set([i for i in col['hits'] if i != '']))"
+                },
+                {
+                  "as": "transition_id",
+                  "expr": "col['ids'][0] if len(col['ids']) == 1 else ''"
+                },
+                {
+                  "as": "ambiguous_ids",
+                  "expr": "join_text(col['ids'], ', ') if len(col['ids']) > 1 else ''"
+                },
+                {
+                  "as": "start_rank",
+                  "expr": "([i for i, g in enumerate([['0. OPEN', '0. PENDING', '8. RE-OPEN'], ['1. CONFIRM'], ['2. IN PROGRESS'], ['3. TESTING'], ['9. CLOSED', '10. CANCELLED']]) if join_text(split_text(upper_text(text_replace(cell_text(col['start_status']), '\\u00a0', ' ')), ' '), ' ') in g] or [-1])[0]"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['transition_id'] != '' and col['start_rank'] < 1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qd",
+            "title": "#2841: chọn bước chuyển tới «1. Confirm» theo trạng thái đích (to), không theo tên; không lùi trạng thái",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06qd_confirm_target",
+              "s06qb_jira_add_comment"
+            ],
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go",
+            "id": "s06qe_jira_transition",
+            "params": {
+              "issue_key": "${item.key}",
+              "transition_id": "${s06qd_confirm_target.rows_derived.0.transition_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qe",
+            "title": "#2841: chuyển ticket sang «1. Confirm» sau comment ghi nhận (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
+            }
           },
           {
             "degrade_when_skipped": {
@@ -10411,6 +11081,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "no_actor",
+                  "expr": "cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''"
                 }
               ]
             },
@@ -10468,7 +11142,7 @@
               "s05hr_rejecter",
               "s05hrz_actor"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields and not s05hrz_actor.rows_derived.0.no_actor",
             "id": "s05hr_jira_update_issue",
             "params": {
               "fields": "${s05hr_rejecter.rows_derived.0.fields}",
@@ -10657,11 +11331,11 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển WF-W1-04 phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
+                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
                   "when": "s00_run_inputs.rows_derived.0.reply_run and not s00_run_inputs.rows_derived.0.reply_ready"
                 }
               ],
-              "reason": "Chưa chuyển WF-W1-04 phản hồi requester.",
+              "reason": "Chưa chuyển phản hồi requester.",
               "unless": "not s00_run_inputs.rows_derived.0.reply_run or s02h_ticket_state.rows_derived.0.conclusion_lane"
             },
             "depends_on": [
@@ -10702,7 +11376,7 @@
           },
           {
             "degrade_when_skipped": {
-              "reason": "Chưa chạy tiếp WF-W1-01 sau khi gắn Monitor — máy quét sẽ nhận ticket ở lượt quét kế tiếp.",
+              "reason": "Chưa chạy tiếp sau khi gắn Monitor — máy quét sẽ nhận ticket ở lượt quét kế tiếp.",
               "unless": "not s00_run_inputs.rows_derived.0.fields_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.assign_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s02a_jira_get_issue.monitor_name"
             },
             "depends_on": [
@@ -11406,6 +12080,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "no_actor",
+                  "expr": "cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''"
                 }
               ]
             },
@@ -11463,7 +12141,7 @@
               "s05kr_rejecter",
               "s05krz_actor"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and s05kr_rejecter.rows_derived.0.fields",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and s05kr_rejecter.rows_derived.0.fields and not s05krz_actor.rows_derived.0.no_actor",
             "id": "s05kr_jira_update_issue",
             "params": {
               "fields": "${s05kr_rejecter.rows_derived.0.fields}",
@@ -11534,9 +12212,10 @@
           {
             "depends_on": [
               "s05ks_reject_ask",
-              "s05kr_jira_update_issue"
+              "s05kr_jira_update_issue",
+              "s05krz_actor"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter and not s05krz_actor.rows_derived.0.no_actor",
             "id": "s05kt_jira_add_comment",
             "params": {
               "comment_body": "${s05ks_reject_ask.rows_derived.0.comment_body}",
@@ -11729,11 +12408,11 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển WF-W1-04 phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
+                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
                   "when": "s00_run_inputs.rows_derived.0.reply_run and not s00_run_inputs.rows_derived.0.reply_ready"
                 }
               ],
-              "reason": "Chưa chuyển WF-W1-04 phản hồi requester.",
+              "reason": "Chưa chuyển phản hồi requester.",
               "unless": "not s00_run_inputs.rows_derived.0.reply_run or not s02h_ticket_state.rows_derived.0.conclusion_lane"
             },
             "depends_on": [
@@ -11810,7 +12489,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.62.2"
+      "version": "1.65.0"
     },
     {
       "data_classes": [
@@ -12076,7 +12755,10 @@
                   "requester_action": "${requester_action?}",
                   "keep_status": "${keep_status?}",
                   "greeting": "${greeting?}",
-                  "reply_body": "${reply_body?}"
+                  "reply_body": "${reply_body?}",
+                  "summary": "${s01_jira_get_issue.summary || ''}",
+                  "issuetype": "${s01_jira_get_issue.issuetype || ''}",
+                  "reporter_name": "${s01_jira_get_issue.reporter_name || ''}"
                 }
               ]
             },
@@ -12124,8 +12806,24 @@
                   "expr": "1 if len(col['missing']) == 0 and len(col['leaks']) == 0 else 0"
                 },
                 {
+                  "as": "summary_text",
+                  "expr": "regex_extract(cell_text(map_value('summary', col, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "mention",
+                  "expr": "('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+                },
+                {
+                  "as": "is_sr",
+                  "expr": "cell_text(map_value('issuetype', col, '')) in ['Support Request', 'Service Request']"
+                },
+                {
+                  "as": "closing",
+                  "expr": "'' if (col['keep_status_run'] or cell_text(map_value('issuetype', col, '')) == '') else (('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['mention'] + ' kiểm tra lại giúp em nhé.') if col['is_sr'] else ('Trường hợp ' + ((col['summary_text'] + ' ') if col['summary_text'] != '' else 'này ') + 'đã được xử lý. Nhờ ' + col['mention'] + ' kiểm tra lại và theo dõi giúp em nhé.'))"
+                },
+                {
                   "as": "reply_text",
-                  "expr": "(col['body_text'] if col['ready'] == 1 else '') if col['body_text'] != '' else (((col['greeting_text'] + '\\n') if col['greeting_text'] != '' else '') + ('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n\\n' + col['action_text']) if col['action_text'] != '' else '')) if col['ready'] == 1 else '')"
+                  "expr": "(col['body_text'] if col['ready'] == 1 else '') if col['body_text'] != '' else (((col['greeting_text'] + '\\n') if col['greeting_text'] != '' else '') + ('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n\\n' + col['action_text']) if col['action_text'] != '' else '') + (('\\n\\n' + col['closing']) if col['closing'] != '' else '')) if col['ready'] == 1 else '')"
                 },
                 {
                   "as": "stop_reason",
@@ -12693,7 +13391,7 @@
                 },
                 {
                   "as": "stop_reason",
-                  "expr": "'' if col['go'] else (('Ticket có nhiều bước chuyển cùng trạng thái đích: ' + join_text(col['amb_parts'], '; ') + col['progress'] + ' — không tự chọn; AMS chuyển trạng thái trên Jira.') if col['amb_parts'] else (('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status']) + ') đã ở hoặc đã qua trạng thái đích — W1-04 không chuyển lùi; AMS kiểm tra trạng thái trên Jira.') if col['blocked_cause'] else ('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status']) + \") không có bước chuyển '3. Testing' sau các vòng chuyển\" + col['progress'] + ' — AMS chuyển trạng thái trên Jira.')))"
+                  "expr": "'' if col['go'] else (('Ticket có nhiều bước chuyển cùng trạng thái đích: ' + join_text(col['amb_parts'], '; ') + col['progress'] + ' — không tự chọn; AMS chuyển trạng thái trên Jira.') if col['amb_parts'] else (('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status']) + ') đã ở hoặc đã qua trạng thái đích — không chuyển lùi; AMS kiểm tra trạng thái trên Jira.') if col['blocked_cause'] else ('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status']) + \") không có bước chuyển '3. Testing' sau các vòng chuyển\" + col['progress'] + ' — AMS chuyển trạng thái trên Jira.')))"
                 }
               ],
               "column_formats": {}
@@ -12779,7 +13477,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.14.1"
+      "version": "1.15.0"
     }
   ]
 }

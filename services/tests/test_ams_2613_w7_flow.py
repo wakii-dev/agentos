@@ -38,7 +38,12 @@ FIXTURES = ROOT / "tools" / "mcp_mock" / "fixtures"
 WFS = ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")
 PROJECT = {"wf_ams_sr_06_1": "FADS", "wf_ams_sr_07_1": "VADS", "wf_ams_sr_08_1": "TADS"}
 DERIVE_ORDER = ("ib_start", "ib_facts", "ib_template", "ib_titles", "ib_decide", "ib_mail")
+#: #2830: the classifier (library skill ams_reply_opinion) and the lookup list run right after
+#: ib_facts, before any tool step reads them
+AFTER_FACTS = ("ib_opinion", "ib_people")
+SEND_STEPS = ("ib_body_ref", "ib_files_ref", "ib_mail_pack", "ib_mail_send")
 MONITOR = "giamsatmau"
+MOCK_TO, MOCK_CC = ["nv.duyet.mau"], ["nv.cc.mau"]  # synthetic, never real accounts
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -62,12 +67,20 @@ def _table(name: str) -> list[dict]:
     return next(t for t in _pack()["tables"] if t["name"] == name)["rows"]
 
 
+def _library_params(skill_id: str, version: str) -> dict:
+    """The pinned derivations of a library column_derive skill (``ams_reply_opinion``)."""
+    lib = json.loads((PACKS / "library-ams-intake.json").read_text(encoding="utf-8"))
+    skill = next(s for s in lib["skills"] if (s["skill_id"], s["version"]) == (skill_id, version))
+    return skill["spec"]["operations"][0]["params"]
+
 def _derive(step: dict, row: dict) -> dict:
     from services.runtime.operations import derive_column
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
 
-    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
+    params = step.get("params") or _library_params(step["skill_ref"]["skill_id"],
+                                                   step["skill_ref"]["version"])
+    out = asyncio.run(derive_column.execute(params, pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
 
@@ -90,7 +103,8 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
         project: str | None = None, ict_fail: bool = False, card: str = "approved",
         export_rule: str | None = "Theo cửa hàng, theo tháng", rule_found: str = "",
         description: str = "Mục đích: báo cáo (mẫu).", fetch_fail: tuple = (),
-        header_error: dict | None = None, attachments: list | None = None) -> dict:
+        header_error: dict | None = None, attachments: list | None = None,
+        mail_to: list | None = None, body_template: str | None = None) -> dict:
     """The blackboard of one run: tool answers from the mock fixtures' shapes, every
     column_derive step run by derive_column with its guard, the card decided ``card``."""
     from services.runtime.executor import _guard_verdict, _resolve_value
@@ -112,6 +126,13 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
                    "table": {**{t["name"]: t["rows"] for t in _w1()["tables"]
                                 if t["name"] == "ams_monitors"},
                              **{t["name"]: t["rows"] for t in _pack()["tables"]}}}
+    chains = copy.deepcopy(vars_["table"]["ams_data_export_chains"])
+    for row in chains:  # #2830: SYNTHETIC accounts (the seed ships mail_to = [])
+        row["mail_to"] = MOCK_TO if mail_to is None else mail_to
+        row["mail_cc"] = MOCK_CC
+        if body_template is not None:
+            row["mail_body_template"] = body_template
+    vars_["table"]["ams_data_export_chains"] = chains
 
     def go(sid: str, result) -> None:
         vars_[sid] = result
@@ -159,7 +180,7 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
                               "report": report(inames, fetch_error)})
         go("ib_image_ocr", {"items": [None if n in fetch_fail else
                                       {"document": {"text": images.get(n, "")}} for n in inames]})
-        lookup = facts["lookup"]
+        lookup = vars_["ib_people"]["rows_derived"][0]["lookup"]
         go("ib_title_ict", {"items": [None if ict_fail else _answer(ICT, p["code"]) for p in lookup],
                             "report": [{"index": n, "status": "failed" if ict_fail else
                                         "succeeded"} for n in range(len(lookup))]})
@@ -179,19 +200,24 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
             go("ib_rule_extract", {"extraction": {"data": {"export_rule": rule_found}},
                                    "document": _resolve_value(rule["inputs"], vars_)["document"]}
                if _guard_verdict(rule["guard"], vars_, strict=True) else {"skipped": True})
+            for after in AFTER_FACTS:
+                go(after, {"rows_derived": [_derive(steps[after], _resolve_value(
+                    steps[after]["inputs"]["rows"][0], vars_, fail_loud=True))]})
             if vars_["ib_facts"]["rows_derived"][0]["ready"] == 1:
                 tool_steps()
             else:
                 for t in ("ib_sheet_fetch", "ib_sheet_header", "ib_image_fetch", "ib_image_ocr",
                           "ib_title_ict", "ib_title_lc"):
                     go(t, {"skipped": True})
-    for sid in ("ib_w104", "ib_card"):
+    on = _guard_verdict(steps["ib_w104"]["guard"], vars_, strict=False)
+    go("ib_w104", {"handed": True} if on else {"skipped": True})
+    for sid in SEND_STEPS:  # #2830: write_ref / pack / hand-off to wf_mail_send (no W7 card)
         on = _guard_verdict(steps[sid]["guard"], vars_, strict=False)
-        go(sid, ({"status": card} if sid == "ib_card" else {"handed": True}) if on
-           else {"skipped": True})
-    go("s09_mail_send_slot", {"skipped": True}
-       if not _guard_verdict(steps["s09_mail_send_slot"]["guard"], vars_, strict=True)
-       else {"rows_derived": [{}]})
+        go(sid, {"handed": True, "inputs": _resolve_value(steps[sid]["params"]["handoff_inputs"],
+                                                          vars_)} if on and sid == "ib_mail_send"
+           else {"refs": [{"ref": f"minio://mock/tenants/fptshop/refs/r/{sid}"}],
+                 "rows_derived": [{"attachments": []}]} if on else {"skipped": True})
+    go("s09_needs_review", {"skipped": True})
     return vars_
 
 
@@ -237,7 +263,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     declared = {i["name"] for i in w104["definition"]["inputs"]}
     hands = [s for s in _wf(wf_id)["definition"]["steps"]
              if (s.get("skill_ref") or {}).get("skill_id") == "workflow_handoff"]
-    assert [s["id"] for s in hands] == ["ib_w104"]
+    assert [s["id"] for s in hands] == ["ib_w104", "ib_mail_send"]  # #2830: + the mail
     params = hands[0]["params"]
     assert params["target_workflow"] == "wf_ams_w1_04" == params["allowed_targets"][0]
     assert set(params["handoff_inputs"]) <= declared
@@ -245,7 +271,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    assert pack["pack_version"] == "1.1.0" and _wf(wf_id)["version"] == "2.0.1"
+    assert pack["pack_version"] == "1.2.0" and _wf(wf_id)["version"] == "2.1.0"  # #2830
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -266,7 +292,7 @@ def test_the_three_workflows_are_the_one_block_with_only_params_differing():
         (entry,) = frag["include_blocks"]
         assert set(entry["params"]) == {"use_case", "chain_label", "title_first"}
         steps = _wf(wf_id)["definition"]["steps"]
-        assert [s["id"] for s in steps] == [s["id"] for s in block["steps"]] + ["s09_mail_send_slot"]
+        assert [s["id"] for s in steps] == [s["id"] for s in block["steps"]] + ["s09_needs_review"]
         assert steps[:-1] == _fill(copy.deepcopy(block["steps"]), entry["params"])
 
 
@@ -277,28 +303,35 @@ def test_only_ocr_and_the_w1_rule_extraction_call_a_model(wf_id):
     assert skills - {None} == {
         "column_derive", "mcp_jira_jira_get_issue", "mcp_jira_files_jira_get_attachment",
         "ref_table_header", "document_text_extract", "mcp_ict_employee_title_get_employee_title",
-        "mcp_lc_employee_title_get_employee_title", "workflow_handoff", "ams_use_case_detect"}
+        "mcp_lc_employee_title_get_employee_title", "workflow_handoff", "ams_use_case_detect",
+        "ams_reply_opinion", "write_ref"}  # #2830: deterministic, no model
 
 
 def test_title_reads_run_in_parallel_as_the_monitor():
     steps = _steps("wf_ams_sr_06_1")
     ict, lc = steps["ib_title_ict"], steps["ib_title_lc"]
-    assert ict["depends_on"] == lc["depends_on"] == ["ib_facts"]
+    assert ict["depends_on"] == lc["depends_on"] == ["ib_facts", "ib_people"]
     assert ict["for_each"]["actor_from"] == lc["for_each"]["actor_from"] == "${person.actor}"
     strategies = _wf("wf_ams_sr_06_1")["definition"]["mcp_server_strategies"]
     assert strategies == {"ict-employee-title": "item_actor_sso",
                           "lc-employee-title": "item_actor_sso"}
 
 
-def test_the_card_belongs_to_the_monitor_and_shows_the_prepared_mail():
-    card = _steps("wf_ams_sr_08_1")["ib_card"]
-    assert card["type"] == "approval" and card["approver_role"] == "ams.approver"
-    assert card["approver_from"] == "${monitor}"
-    for col in ("mail_subject", "attachment_names", "mail_body"):
-        assert f"${{ib_mail.rows_derived.0.{col}}}" in card["payload"]["summary"]
-    s09 = _steps("wf_ams_sr_08_1")["s09_mail_send_slot"]
-    assert s09["depends_on"] == ["ib_card"] and s09["guard"] == "False"
-
+def test_one_hand_off_to_wf_mail_send_and_no_approval_in_w7():
+    # #2830 R-1 / R-6: the ONE approval is approve_send of wf_mail_send (Monitor)
+    steps = _steps("wf_ams_sr_08_1")
+    assert not [s for s in steps.values() if s.get("type") == "approval"]
+    hand = steps["ib_mail_send"]["params"]
+    assert hand["target_workflow"] == "wf_mail_send" and hand["allowed_targets"] == ["wf_mail_send"]
+    assert hand["item_key"] == "${issue_key}"
+    mail = hand["handoff_inputs"]["mail"]
+    assert "request_id" not in mail  # the mail flow derives it from the hand-off (#2827)
+    assert (mail["approver"], mail["correlation_id"], mail["wait_for_reply"],
+            mail["reply_timeout_seconds"], mail["result_target"]) == (
+        "${monitor}", "${issue_key}", True, 259200, "wf_ams_sr_data_export_mail_result")
+    assert mail["body_ref"] == "${ib_body_ref.refs.0.ref}"
+    assert steps["ib_body_ref"]["skill_ref"] == {"skill_id": "write_ref", "version": "1.0.0"}
+    assert steps["ib_body_ref"]["inputs"]["files"][0]["mime_type"] == "text/html"
 
 # ── tables (R-5, R-7) ───────────────────────────────────────────────────────
 def _pii(name: str) -> list[str]:
@@ -370,7 +403,7 @@ def test_the_new_tables_are_valid_and_hold_no_person_data():
 def test_no_monitor_reads_nothing_and_goes_to_needs_review():
     v = run(monitor="")
     assert v["ib_ticket"] == {"skipped": True} and outcome(v) == "monitor-missing"
-    assert v["ib_card"] == v["ib_w104"] == {"skipped": True}
+    assert v["ib_mail_send"] == v["ib_w104"] == {"skipped": True}
     assert reviews("wf_ams_sr_06_1", v) == ["monitor_missing"]
 
 
@@ -398,7 +431,7 @@ def test_no_title_at_either_inside_hands_w1_04_the_inside_sentence():
     d = v["ib_decide"]["rows_derived"][0]
     assert "liên hệ đội Inside" in d["reply_text"] and d["reply_text"].startswith(
         "Dear anh/chị [~NV-MOCK-2699], ")
-    assert v["ib_card"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
+    assert v["ib_mail_send"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
 
 
 def test_a_null_title_is_no_title():
@@ -437,7 +470,7 @@ BOD = "NV-MOCK-2691"
 
 def test_reporter_bod_needs_no_confirm_and_no_title():
     v = run(reporter=BOD, sheets=PII_SHEET)
-    assert outcome(v) == "card" and v["ib_facts"]["rows_derived"][0]["lookup"] == []
+    assert outcome(v) == "card" and v["ib_people"]["rows_derived"][0]["lookup"] == []
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == "Không cần confirm: Reporter là BOD."
 
 
@@ -491,7 +524,7 @@ def test_a_confirm_image_is_valid_without_a_person_check():
     assert outcome(v) == "card"
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == (
         "Confirm bằng ảnh đính kèm trên ticket (confirm.png).")
-    assert v["ib_facts"]["rows_derived"][0]["lookup"] == [
+    assert v["ib_people"]["rows_derived"][0]["lookup"] == [
         {"code": "NV-MOCK-2603", "actor": "giamsatmau@example.com"}]
 
 
@@ -506,69 +539,78 @@ def test_an_image_template_is_read_for_pii():
     assert outcome(v) == "confirm-missing"  # PII ⇒ BOD, even for a Phó phòng
 
 
-def test_an_approved_card_ends_in_mail_deferred_with_the_prepared_mail():
+def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():
     v = run("wf_ams_sr_08_1", reporter="NV-MOCK-2612")
     mail = v["ib_mail"]["rows_derived"][0]
+    assert mail["mail_state"] == "ready"
     assert mail["mail_subject"] == "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket TADS-9001"
     assert mail["attachment_names"] == "mau-xuat.xlsx"
-    assert mail["mail_attachments"] == [{"ref": "minio://agentos/t/mau-xuat.xlsx",
-                                         "filename": "mau-xuat.xlsx"}]
-    body = mail["mail_body"]
-    for part in ("Báo cáo doanh thu (mẫu)", "tháng 10/2026", "Theo cửa hàng, theo tháng",
-                 "mau-xuat.xlsx (cột: Mã cửa hàng, Tháng, Doanh thu)",
-                 "Template không có cột dữ liệu cá nhân."):
+    assert (mail["mail_to"], mail["mail_cc"]) == (["nv.duyet.mau@fpt.com"], ["nv.cc.mau@fpt.com"])
+    body = mail["mail_body_html"]
+    for part in ("TADS-9001", "Theo cửa hàng, theo tháng", "mau-xuat.xlsx", "Không cần confirm"):
         assert part in body
-    assert body.count("Không cần confirm") == 1
-    assert v["ib_card"] == {"status": "approved"} and v["ib_w104"] == {"skipped": True}
-    assert reviews("wf_ams_sr_08_1", v) == ["mail_deferred"]
+    assert mail["ref_files"] == ["minio://agentos/t/mau-xuat.xlsx"]  # already a platform ref
+    sent = v["ib_mail_send"]["inputs"]["mail"]
+    assert sent["to"] == mail["mail_to"] and sent["subject"] == mail["mail_subject"]
+    assert sent["approval_summary"].startswith("TADS-9001 · [AMS] Xin duyệt")
+    assert "mau-xuat.xlsx" in sent["approval_summary"]
+    assert v["ib_w104"] == {"skipped": True} and reviews("wf_ams_sr_08_1", v) == []
 
-
-def test_a_rejected_card_ends_with_nothing_written_and_no_review():
-    from services.runtime.specs.run_terminal import degrade_causes
-
-    v = run(reporter="NV-MOCK-2602", card="rejected")
-    steps = _wf("wf_ams_sr_06_1")["definition"]["steps"]
-    assert reviews("wf_ams_sr_06_1", v) == [] and v["ib_w104"] == {"skipped": True}
-    assert degrade_causes(steps, {s["id"]: v.get(s["id"]) for s in steps}, vars_=v) == []
-
-
-#: How each engine records an approval whose guard was false (the card never opened), and a
-#: policy auto-approval — none of them is a person's decision (#2613 T-6).
-SKIPPED_CARD = {"temporal": {"status": "auto_approved"},
-                "executor": {"approval_id": None, "skipped": True, "status": "auto_skipped"},
-                "fake": {"status": "approved", "decided_by": "system"}}
-
-
-@pytest.mark.parametrize("engine", sorted(SKIPPED_CARD))
-@pytest.mark.parametrize("reporter,want", [("NV-MOCK-2604", ["title_unknown"]),
-                                           ("NV-MOCK-2699", [])])  # W1-04 hand-off: no review
-def test_a_card_that_never_opened_is_never_mail_deferred(engine, reporter, want):
-    v = run(reporter=reporter)
-    assert outcome(v) != "card" and v["ib_card"] == {"skipped": True}
-    v["ib_card"] = copy.deepcopy(SKIPPED_CARD[engine])
-    assert reviews("wf_ams_sr_06_1", v) == want
-
-
-@pytest.mark.parametrize("decision,want", [
-    ({"status": "approved"}, ["mail_deferred"]),  # Temporal / fake: a person, no decided_by
-    ({"status": "approved", "decided_by": "giamsatmau"}, ["mail_deferred"]),
-    # review P3: an OPENED card the system decided is its own «Cần xử lý» code, never silent
-    ({"status": "approved", "decided_by": "system:policy"}, ["mail_card_auto_approved"]),
-    ({"status": "approved", "decided_by": "system"}, ["mail_card_auto_approved"]),
-    ({"status": "auto_approved"}, ["mail_card_auto_approved"])])
-def test_mail_deferred_needs_the_opened_card_approved_by_a_person(decision, want):
-    v = run(reporter="NV-MOCK-2602")
+def test_no_recipient_is_mail_config_missing_and_nothing_is_handed():
+    v = run(reporter="NV-MOCK-2602", mail_to=[])
     assert outcome(v) == "card"
-    v["ib_card"] = decision
-    assert reviews("wf_ams_sr_06_1", v) == want
+    assert v["ib_mail"]["rows_derived"][0]["mail_state"] == "mail-config-missing"
+    assert v["ib_body_ref"] == v["ib_mail_send"] == {"skipped": True}
+    assert reviews("wf_ams_sr_06_1", v) == ["mail_config_missing"]
 
+def test_an_unknown_template_variable_stops_before_any_mail():
+    v = run(reporter="NV-MOCK-2602", body_template="<p>{issue_key} {ten_ngan_hang}</p>")
+    mail = v["ib_mail"]["rows_derived"][0]
+    assert (mail["mail_state"], mail["bad_vars"]) == ("mail-template-invalid", ["{ten_ngan_hang}"])
+    assert v["ib_mail_send"] == {"skipped": True}
+    assert reviews("wf_ams_sr_06_1", v) == ["mail_template_invalid"]
 
-@pytest.mark.parametrize("engine", sorted(SKIPPED_CARD))
-def test_a_rejected_status_without_an_opened_card_does_not_silence_the_review(engine):
-    v = run(reporter="NV-MOCK-2604")  # title_unknown: the card guard is false
-    v["ib_card"] = {**SKIPPED_CARD[engine], "status": "rejected"}
-    assert reviews("wf_ams_sr_06_1", v) == ["title_unknown"]
+def _mail_of(**patch) -> dict:
+    """ib_mail on the scripted run's resolved row, with ``patch`` applied to the row."""
+    from services.runtime.executor import _resolve_value
 
+    step = _steps("wf_ams_sr_06_1")["ib_mail"]
+    row = _resolve_value(step["inputs"]["rows"][0], run(reporter="NV-MOCK-2602"), fail_loud=True)
+    chains = patch.pop("chains", None)
+    row.update(patch)
+    for r in row["chains"]:
+        r.update(chains or {})
+    return _derive(step, row)
+
+def test_the_issue_link_is_built_from_jira_self_after_escaping():
+    mail = _mail_of(self="https://jira.mock.test/rest/api/2/issue/10001")
+    url = "https://jira.mock.test/browse/FADS-9001"
+    assert mail["ticket_href"] == url
+    assert f'<a href="{url}">FADS-9001</a>' in mail["mail_body_html"]
+    assert f"Link ticket: {url}" in mail["approval_summary"]
+
+@pytest.mark.parametrize("self_", [None, "", "ftp://jira.mock.test/x", "javascript:alert(1)"])
+def test_a_missing_or_non_http_self_falls_back_to_the_key_without_error(self_):
+    mail = _mail_of(self=self_)
+    assert mail["ticket_href"] == "" and "<a " not in mail["mail_body_html"]
+    assert "theo ticket FADS-9001:" in mail["mail_body_html"]
+    assert "Link ticket" not in mail["approval_summary"] and mail["mail_state"] == "ready"
+
+def test_a_self_with_markup_never_reaches_the_link():
+    mail = _mail_of(self='https://jira.mock.test"><script>alert(1)</script>/rest')
+    assert mail["ticket_href"] in ("", "https://jira.mock.test/browse/FADS-9001")
+    assert "<script>" not in mail["mail_body_html"]
+
+def test_the_whole_text_is_escaped_markup_in_a_template_or_a_value_is_shown_not_run():
+    mail = _mail_of(summary='Doanh thu <script>alert("x")</script>\r\n{reporter}',
+                    chains={"mail_subject_template": "[AMS] {summary}",
+                            "mail_body_template": "<b>{summary}</b>\nDòng hai {issue_link}"})
+    body = mail["mail_body_html"]
+    assert "<script>" not in body and "<b>" not in body
+    assert "&lt;b&gt;" in body and "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in body
+    assert "<br>\n" in body  # line breaks kept
+    assert "\r" not in mail["mail_subject"] and "\n" not in mail["mail_subject"]
+    assert "{reporter}" in mail["mail_subject"]  # a value is never re-read as a variable
 
 # ── rule lấy data (orchestrator option b): hand-off value, else the canonical W1 extraction ──
 def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
@@ -588,7 +630,7 @@ def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
 def test_a_handed_rule_wins_and_no_model_is_asked():
     v = run(reporter="NV-MOCK-2602", rule_found="Theo kho")
     assert v["ib_rule_extract"] == {"skipped": True}
-    assert "Rule lấy data: Theo cửa hàng, theo tháng." in v["ib_mail"]["rows_derived"][0]["mail_body"]
+    assert "Rule lấy data: Theo cửa hàng, theo tháng." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_without_a_handed_rule_the_ticket_text_is_extracted():
@@ -596,13 +638,13 @@ def test_without_a_handed_rule_the_ticket_text_is_extracted():
             description="Rule lấy data: theo kho, theo quý.")
     assert v["ib_rule_extract"]["document"] == ("Xin xuất dữ liệu doanh thu (mẫu)\n"
                                                 "Rule lấy data: theo kho, theo quý.")
-    assert "Rule lấy data: Theo kho, theo quý." in v["ib_mail"]["rows_derived"][0]["mail_body"]
+    assert "Rule lấy data: Theo kho, theo quý." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_an_empty_extraction_says_see_the_ticket():
     v = run(reporter="NV-MOCK-2602", export_rule="", rule_found="")
     assert v["ib_rule_extract"] != {"skipped": True}
-    assert "Rule lấy data: (xem ticket)." in v["ib_mail"]["rows_derived"][0]["mail_body"]
+    assert "Rule lấy data: (xem ticket)." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_a_run_that_is_not_ready_extracts_nothing():
@@ -615,4 +657,4 @@ def test_lint_user_text_is_clean():
     sys.path.insert(0, str(ROOT / "scripts"))
     from _pack_lint_user_text import user_text_hits
 
-    assert [user_text_hits(w) for w in _pack()["workflows"]] == [[], [], []]
+    assert [user_text_hits(w) for w in _pack()["workflows"]] == [[], [], [], []]

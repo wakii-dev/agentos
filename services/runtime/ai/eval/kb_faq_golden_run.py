@@ -307,10 +307,14 @@ async def execute(args: argparse.Namespace, password: str) -> dict[str, Any]:
                "user": args.user, "worker_metrics_url": args.worker_metrics_url,
                "max_tokens_hits": hits, "elapsed_s": round(time.monotonic() - started, 1)}
     previous = gd.read_json(out_dir / "run.json") if (out_dir / "run.json").is_file() else {}
-    if len(docs) > len(pending):  # resumed: earlier documents' hits must be known too
+    if done:  # include prior documents even when --only selects a different document
         earlier = previous.get("max_tokens_hits")
-        summary["max_tokens_hits"] = (None if earlier is None or hits is None
-                                      else int(earlier) + hits)
+        if not pending:
+            summary["max_tokens_hits"] = earlier
+        elif earlier is not None and hits is not None:
+            summary["max_tokens_hits"] = int(earlier) + hits
+        else:
+            summary["max_tokens_hits"] = None
     gd.write_json(out_dir / "run.json", summary)
     return summary
 

@@ -313,9 +313,17 @@
         {
           "name": "confirmed",
           "type": "boolean"
+        },
+        {
+          "name": "to_testing",
+          "type": "boolean"
+        },
+        {
+          "name": "assignee_monitor",
+          "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -328,10 +336,12 @@
           "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
-          "requester_reply_cause": "Lỗi có thể nằm ở phần hiển thị của trang, bên em kiểm tra tiếp và phản hồi anh/chị.",
-          "requester_reply_result": "Sản phẩm, ảnh trên trang web và cấu hình ảnh trên CMS đều có, chưa thấy lỗi ở dữ liệu sản phẩm.",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại giúp em.",
+          "requester_reply_result": "Em check theo thông tin mình cung cấp thì không thấy bị lỗi.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": true,
+          "assignee_monitor": true
         },
         {
           "assignee": "",
@@ -346,7 +356,9 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS.",
           "requester_reply_result": "Sản phẩm và ảnh đã có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         },
         {
           "assignee": "",
@@ -361,7 +373,9 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm.",
           "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         },
         {
           "assignee": "",
@@ -376,10 +390,12 @@
           "requester_reply_cause": "Anh/chị kiểm tra lại giúp em link hoặc mã sản phẩm trên ticket.",
           "requester_reply_result": "Em chưa tìm thấy sản phẩm trên Web/App FPTShop theo thông tin trong ticket.",
           "team": "",
-          "use_case": "INC-02.3"
+          "use_case": "INC-02.3",
+          "to_testing": false,
+          "assignee_monitor": false
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     }
   ],
   "worker": {
@@ -2572,7 +2588,16 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "ticket_note"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
@@ -2852,7 +2877,16 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "ticket_note"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {

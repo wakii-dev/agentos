@@ -880,13 +880,20 @@ export type WorkerPackComment = string[];
  */
 export type WorkerPackId = string;
 /**
- * How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES.
+ * How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. `item_actor_sso` uses the per-item actor's SSO bearer for L0 reads, and `approver_sso` uses the gating human approver's SSO bearer or the requester's for reads without an approval gate. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackTokenStrategy".
  */
 export type WorkerPackTokenStrategy =
-  "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat";
+  | "user"
+  | "client_credentials"
+  | "skill_owner_secret"
+  | "runner_pat"
+  | "approver_pat"
+  | "item_actor_pat"
+  | "item_actor_sso"
+  | "approver_sso";
 /**
  * Mirror of services/runtime/tools/mcp_schema_ddl.py::DELEGATION_LEVELS.
  *
@@ -3516,6 +3523,10 @@ export interface WorkerPackMcpServer {
    * Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
    */
   transport?: "aegis";
+  /**
+   * Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
+   */
+  tenant_via_args?: boolean;
   allow_tools?: string[];
   tools?: WorkerPackMcpTool[];
 }
@@ -3662,6 +3673,10 @@ export interface WorkerPackV2McpServer {
    */
   base_url?: string;
   aegis_server?: WorkerPackSlug1;
+  /**
+   * Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
+   */
+  tenant_via_args?: boolean;
   token_strategy?: WorkerPackTokenStrategy;
   delegation_level?: WorkerPackDelegationLevel;
   timeout_s?: number;
@@ -4153,16 +4168,16 @@ export interface WorkerPackTable {
     {
       name: string;
       /**
-       * array = a list of short texts (e.g. Jira labels)
+       * array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
        */
-      type: "string" | "number" | "integer" | "boolean" | "array";
+      type: "string" | "number" | "integer" | "boolean" | "array" | "account_list";
     },
     ...{
       name: string;
       /**
-       * array = a list of short texts (e.g. Jira labels)
+       * array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
        */
-      type: "string" | "number" | "integer" | "boolean" | "array";
+      type: "string" | "number" | "integer" | "boolean" | "array" | "account_list";
     }[]
   ];
   /**

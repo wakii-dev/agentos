@@ -705,11 +705,21 @@ b12_rejected() {
 }
 
 b13_logs() {
-  local leaked
-  leaked="$( { kubectl --context "$KCTX" logs "deploy/agentos-api" -n "$NS" --tail=800 2>/dev/null
-               kubectl --context "$KCTX" logs "deploy/agentos-worker" -n "$NS" --tail=800 2>/dev/null; } \
-             | grep -cE '(^|[^0-9A-Za-z])(\+?84|0)[35789][0-9]{8}([^0-9A-Za-z]|$)|[A-Za-z0-9._%+-]+@(gmail|yahoo|outlook|hotmail)\.[a-z]{2,}')"
-  [ "${leaked:-0}" -eq 0 ]
+  local deployment logs count status leaked=0
+  for deployment in agentos-api agentos-worker; do
+    if ! logs="$(kubectl --context "$KCTX" logs "deploy/$deployment" -n "$NS" --tail=800 2>/dev/null)"; then
+      fail b13 "cannot read pod logs for deploy/$deployment"
+      return
+    fi
+    status=0
+    count="$(grep -cE '(^|[^0-9A-Za-z])(\+?84|0)[35789][0-9]{8}([^0-9A-Za-z]|$)|[A-Za-z0-9._%+-]+@(gmail|yahoo|outlook|hotmail)\.[a-z]{2,}' <<< "$logs")" || status=$?
+    if [ "$status" -gt 1 ]; then
+      fail b13 "cannot scan pod logs for deploy/$deployment"
+      return
+    fi
+    leaked=$((leaked + count))
+  done
+  [ "$leaked" -eq 0 ]
   check b13 $? "pod logs (api + worker, last 800 lines each): $leaked PII match(es)"
 }
 

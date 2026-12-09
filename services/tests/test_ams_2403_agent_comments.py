@@ -233,8 +233,9 @@ def _downstream(by, rid):
 
 
 #: Versions of ams_ticket_required_check that drop the AgentOS ledger comments (#2403: 1.2.0;
-#: #2613: 1.3.0 = 1.2.0 + source template_attachment, same ledger filter).
-LEDGER_VERSIONS = ('1.2.0', '1.3.0')
+#: #2613: 1.3.0 = 1.2.0 + source template_attachment, same ledger filter;
+#: TADS-68538: 1.4.0 = 1.3.0 + image_attachment counts the images, same ledger filter).
+LEDGER_VERSIONS = ('1.2.0', '1.3.0', '1.4.0')
 
 
 def _binding_violations(rel, scope, by):

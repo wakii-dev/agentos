@@ -149,14 +149,18 @@ def test_an_ams_logic_row_is_left_alone_teams_scope_the_rule(library):
     assert [s["id"] for s in _steps(pack, "wf_ams_w1_03")] == ["s01_jira_search"]
 
 
-# ── split writes (W5 SR-01.1) ──────────────────────────────────────────────────
+# ── split writes (W5) ─────────────────────────────────────────────────────────────────
 
 
 def test_a_two_change_write_row_gets_two_write_parts(library):
-    rows = [_row("SR-01.1#3", "approval", "AgentOS", who="Người duyệt (AMS trên AgentOS)"),
-            _row("SR-01.1#4", "action", "RSA Vaccine", who="Agent sau duyệt")]  # naming-ignore: template value
-    pack, _ = _build(rows, library)
-    writes = [s for s in _steps(pack, "wf_ams_sr_01_1")
+    # #2724: SR-01.1 2.2.0 is read-only and its row bindings carry no write any more (the old rule word «gỡ khỏi» matched its #4 text),
+    # so the generic rule is shown on the one W5 row still bound to ``rsa-vaccine.update_customer`` (SR-01.2#4) with a rule word of its text
+    cfg = load_config()
+    cfg["split_writes"] = {**cfg["split_writes"], "text_words": ["giữ mã KH chính"]}
+    rows = [_row("SR-01.2#3", "approval", "AgentOS", who="Người duyệt (AMS trên AgentOS)"),
+            _row("SR-01.2#4", "action", "RSA Vaccine", who="Agent sau duyệt")]  # naming-ignore: template value
+    pack, _ = _build(rows, library, cfg=cfg)
+    writes = [s for s in _steps(pack, "wf_ams_sr_01_2")
               if (s.get("skill_ref") or {}).get("skill_id") == "mcp_rsa_update_customer"]
     assert [s["id"] for s in writes] == ["s04a_update_customer", "s04b_update_customer"]
 

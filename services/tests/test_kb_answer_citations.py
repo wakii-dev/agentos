@@ -66,6 +66,7 @@ def _turn(conn=None):
         conn=conn or _Conn(), tenant_id="fptshop", user_sub="nv.a", turn_id="t-cite",
         conversation_id="c-cite", intent="policy_question", standalone_question="",
         search_question=question, clean_question=question, redacted_question=question,
+        redacted_search_question=question,
         groups=[], roles=[], department_codes=[], elapsed=lambda: 0.01,
     )
 

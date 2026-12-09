@@ -19,6 +19,7 @@ import pytest
 from services.runtime.executor import _resolve_value
 from services.runtime.specs import expr_engine
 from services.tests import test_s1_w1_pack as base
+from services.tests._ams_lead import strip_ams_lead
 
 PACKS = Path(base.PACK_PATH).parent
 HEAD = ("Phần tóm tắt tự động đã được bỏ vì có mã hoặc số chưa khớp với mô tả của phiếu; "
@@ -29,7 +30,7 @@ TEXT_DRAFT_1_0_0_SHA = "3b31f907445ddeee74f66d5ca805c5991d6eb595584125173b7396b2
 #: step_fingerprint of the five W1-02 approval steps on origin/ci b2479b59: a change here makes
 #: every auto-approval policy of that step "stale".
 APPROVAL_FINGERPRINTS = {
-    "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
+    "s05_approval": "3f1cd690cae7e82f2074028c3b0d2be1228e17dda18aad64ba65f0a15a2e642e",
     "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
     "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
     "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
@@ -270,15 +271,15 @@ def test_the_golden_tickets_hold_the_real_number_and_the_double_drops_a_digit():
 
 def test_golden_comment_texts_are_exact_per_branch():
     note = _case("reply_note_summary_dropped")["expect"]["decisions"]
-    assert note[_BODY].startswith(HEAD + "\n\nĐơn 2610200001 — tổng hoá đơn")  # s04 + note
+    assert strip_ams_lead(note[_BODY]).startswith(HEAD + "\n\nĐơn 2610200001 — tổng hoá đơn")  # s04 + note
     tail = ("\nKết quả kiểm tra: Đơn 2610200001: Đã thu đủ.\nLý do: Đơn 2610200001: mọi mã "
             "thanh toán của đơn đều isPayment = True.")
     conclusion = _case("reply_no_note_summary_dropped")["expect"]["decisions"]
-    assert conclusion[_BODY] == HEAD + tail  # s04k keeps the conclusion
-    assert _case("scan_no_note_no_conclusion_summary_dropped")["expect"]["decisions"][_BODY] \
+    assert strip_ams_lead(conclusion[_BODY]) == HEAD + tail  # s04k keeps the conclusion
+    assert strip_ams_lead(_case("scan_no_note_no_conclusion_summary_dropped")["expect"]["decisions"][_BODY]) \
         == HEAD
     kept = _case("scan_summary_with_the_right_number_kept")["expect"]["decisions"][_BODY]
-    assert kept == "Requester nhờ kiểm tra log đơn hàng (mã số 58002613731795850234) tại Shop 58002."
+    assert strip_ams_lead(kept) == "Requester nhờ kiểm tra log đơn hàng (mã số 58002613731795850234) tại Shop 58002."
 
 
 @pytest.mark.parametrize("case_id", _CASES)

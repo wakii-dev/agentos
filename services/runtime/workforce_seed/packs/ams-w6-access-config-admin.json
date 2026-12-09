@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
+    "#2924 (2026-12-09, spec ams-sr-05-1-go-live R-21): wf_ams_sr_05_1 1.10.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s07d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
     "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -50,7 +52,8 @@
     "#2672 tiếp (2026-12-04, owner 75981 + AMS anh Khải, ảnh form Shop trên DSMS): wf_ams_sr_05_1 1.9.3 — nhãn ô trên phiếu duyệt và trong tóm tắt «Còn thiếu» = đúng nhãn của form DSMS kèm tên trường, vd «Phạm vi cửa hàng (shopScope)». Ô chọn hiện tên của mã đề xuất (nền tảng: merge_suggested lấy tên nguồn cho đề xuất chỉ có mã).",
     "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội).",
     "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct.",
-    "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province."
+    "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province.",
+    "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4242,7 +4245,7 @@
                 },
                 {
                   "as": "done_lines",
-                  "expr": "[(('Em đã hỗ trợ tạo shop mới ' + cell_text(x['code']) + ((' và kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn')) if x['state'] == 'created' else ('Shop ' + cell_text(x['code']) + ' đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu' + ((' và tạo kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn'))) if (x['state'] in ['created', 'updated'] and x['wh_state'] in ['created', 'exists'] and x['rb'] == x['code']) else '' for x in col['shops_list']]"
+                  "expr": "[(('Em đã hỗ trợ tạo shop mới ' + cell_text(x['code']) + ((' và kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn')) if x['state'] == 'created' else ('Shop ' + cell_text(x['code']) + ' đã tồn tại trên hệ thống nên em không tạo mới, em đã hỗ trợ cập nhật thông tin shop theo yêu cầu' + ((' và tạo kho con (mã kết nối ' + cell_text(x['connector']) + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)') if x['wh_state'] == 'created' else ', kho con đã có sẵn'))) if (x['state'] in ['created', 'updated'] and x['wh_state'] in ['created', 'exists'] and x['rb'] == x['code']) else '' for x in col['shops_list']]"
                 },
                 {
                   "as": "all_done",
@@ -4250,11 +4253,39 @@
                 },
                 {
                   "as": "done_text",
-                  "expr": "(join_text([l + '.' for l in col['done_lines']], '\\n') + '\\nNhờ ' + col['reporter_tag'] + ' check lại giúp em nhé') if col['all_done'] else ''"
+                  "expr": "(join_text([l + '.' for l in col['done_lines']], '\\n') + '\\nNhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['all_done'] else ''"
                 },
                 {
                   "as": "to_testing",
                   "expr": "True if col['all_done'] else False"
+                },
+                {
+                  "as": "req_lines",
+                  "expr": "[(('Nhờ ' + col['reporter_tag'] + ' check lại thông tin shop ' + cell_text(x['code']) + ' trên ticket đang không khớp với bảng KSNH (không thấy mã ' + cell_text(x['code']) + ' trong bảng). Nếu vẫn cần tạo shop, anh/chị vui lòng cập nhật lại bảng KSNH trên ticket cho chính xác ạ.') if x['state'] == 'not_in_table' else ('Nhờ ' + col['reporter_tag'] + ' check lại thông tin trên ticket: em chưa đọc được mã shop cần tạo (không có mã shop và bảng KSNH). Nếu vẫn cần tạo shop, anh/chị vui lòng cập nhật lại mô tả cho chính xác ạ.')) for x in col['shops_list'] if x['state'] in ['not_in_table', 'no_shop_code']]"
+                },
+                {
+                  "as": "req_all",
+                  "expr": "True if len(col['shops_list']) > 0 and len(col['req_lines']) == len(col['shops_list']) else False"
+                },
+                {
+                  "as": "partial",
+                  "expr": "True if len(col['shops_list']) > 1 and len([l for l in col['done_lines'] if l != '']) > 0 and not col['all_done'] else False"
+                },
+                {
+                  "as": "pending_codes",
+                  "expr": "[cell_text(x['code']) for i, x in enumerate(col['shops_list']) if col['done_lines'][i] == '' and cell_text(x['code']) != '']"
+                },
+                {
+                  "as": "partial_text",
+                  "expr": "(join_text([l + '.' for l in col['done_lines'] if l != ''], '\\n') + '\\n' + (('Shop ' + join_text(col['pending_codes'], ', ')) if len(col['pending_codes']) > 0 else 'Shop còn lại') + ' em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.') if col['partial'] else ''"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "col['done_text'] if col['all_done'] else (join_text(col['req_lines'], '\\n') if col['req_all'] else col['partial_text'])"
+                },
+                {
+                  "as": "reply_ready",
+                  "expr": "True if col['reply_text'] != '' else False"
                 },
                 {
                   "as": "evidence_ref",
@@ -4263,6 +4294,14 @@
                 {
                   "as": "evidence_filename",
                   "expr": "cell_text(evidence_filename_raw) if cell_text(evidence_ref_raw) != '' else ''"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "col['reply_ready']"
                 }
               ]
             },
@@ -4316,14 +4355,15 @@
                 "issue_key": "${issue_key}",
                 "project_key": "${project_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s07d_ticket_text.rows_derived.0.issue_type_to}",
                 "monitor": "${s01a_jira_get_issue.monitor_name?}",
                 "reply_result": "${s07d_ticket_text.rows_derived.0.reply_result}",
                 "reply_cause": "${s07d_ticket_text.rows_derived.0.reply_cause}",
                 "ticket_note": "${s07d_ticket_text.rows_derived.0.ticket_note}",
                 "evidence_ref": "${s07d_ticket_text.rows_derived.0.evidence_ref}",
                 "evidence_filename": "${s07d_ticket_text.rows_derived.0.evidence_filename}",
-                "reply_text": "${s07d_ticket_text.rows_derived.0.done_text}",
-                "reply_only": "${s07d_ticket_text.rows_derived.0.to_testing}",
+                "reply_text": "${s07d_ticket_text.rows_derived.0.reply_text}",
+                "reply_only": "${s07d_ticket_text.rows_derived.0.reply_only}",
                 "reply_to_testing": "${s07d_ticket_text.rows_derived.0.to_testing}"
               },
               "target_workflow": "wf_ams_w1_02",
@@ -4342,7 +4382,17 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.2)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "s07d_ticket_text.rows_derived.0.reply_ready",
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "SR-05.1 không comment lý do lên Jira: lượt này chưa xong việc nào để báo requester. Lý do (chỉ AMS xem): ${s07d_ticket_text.rows_derived.0.ticket_note}",
+                  "when": "not s07d_ticket_text.rows_derived.0.reply_ready"
+                }
+              ],
+              "reason": "SR-05.1 không comment lý do lên Jira: lượt này chưa xong việc nào để báo requester; AMS xem lý do trên phiếu và xử lý tay."
+            }
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -4378,11 +4428,11 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.6"
+      "version": "1.10.1"
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "2.0.0",
+      "version": "2.2.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
@@ -4899,8 +4949,7 @@
         ],
         "mcp_server_strategies": {
           "iam-catalog": "item_actor_sso",
-          "iam-user-access": "item_actor_sso",
-          "jira-requester-read": "skill_owner_secret"
+          "iam-user-access": "item_actor_sso"
         },
         "name": "SR-09.1 - Phân quyền IAM",
         "result_steps": [
@@ -4923,7 +4972,8 @@
                 "granted": "Đã cấp và đọc lại thấy role",
                 "not_granted": "Đọc lại chưa thấy đủ role",
                 "cannot_check": "Chưa kiểm tra được trên IAM",
-                "unresolved": "Phiếu confirm chưa đủ thông tin"
+                "unresolved": "Phiếu confirm chưa đủ thông tin",
+                "not_found": "IAM không thấy người dùng hoặc ứng dụng: nhờ requester kiểm tra lại thông tin"
               }
             }
           },
@@ -5058,7 +5108,7 @@
                 },
                 {
                   "as": "cm",
-                  "expr": "[{'i': x['i'], 'u': x['u'], 'a': x['a'], 'body': x['body'], 'f': x['f'], 'created': x['created'], 'ask': 1 if regex_match(x['f'], 'lay confirm cua truong bo phan hoac owner') else 0, 'rem': 1 if regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha') and not regex_match(x['f'], 'truong bo phan') else 0, 'note': 1 if regex_match(x['f'], 'phan quyen iam: da co confirm, chuyen du an') else 0, 'bot': 1 if regex_match(x['f'], 'lay confirm cua truong bo phan hoac owner|phan quyen iam: da co confirm, chuyen du an|em da ho tro phan quyen|da nhac 3 lan') or (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha')) else 0} for x in col['cm0']]"
+                  "expr": "[{'i': x['i'], 'u': x['u'], 'a': x['a'], 'body': x['body'], 'f': x['f'], 'created': x['created'], 'ask': 1 if regex_match(x['f'], 'confirm cua truong bo phan hoac owner') else 0, 'rem': 1 if (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha') and not regex_match(x['f'], 'truong bo phan')) or (regex_match(x['f'], 'bo sung confirm cua') and regex_match(x['f'], 'nhu da trao doi ben tren')) else 0, 'note': 1 if regex_match(x['f'], 'phan quyen iam: da co confirm, chuyen du an|nho team du an ho tro cap nhat tai lieu phan quyen') else 0, 'bot': 1 if regex_match(x['f'], 'confirm cua truong bo phan hoac owner|phan quyen iam: da co confirm, chuyen du an|nho team du an ho tro cap nhat tai lieu phan quyen|yeu cau phan quyen da duoc ho tro hoan tat|kiem tra tren iam thay nguoi dung ma inside|em da ho tro phan quyen|da nhac 3 lan|ams xin phep dong ticket') or (regex_match(x['f'], 'bo sung confirm cua') and regex_match(x['f'], 'nhu da trao doi ben tren')) or (regex_match(x['f'], 'check lai thong tin') and regex_match(x['f'], 'khong khop voi thong tin ams')) or (regex_match(x['f'], 'lay confirm cua') and regex_match(x['f'], 'giup em nha')) else 0} for x in col['cm0']]"
                 },
                 {
                   "as": "project",
@@ -5150,7 +5200,7 @@
                 },
                 {
                   "as": "ask_names",
-                  "expr": "[n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(text_replace(regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner (.*?) confirm giúp em nha', 1) or '', ' và ', ','), ';', ','), '/', ','), ',')] if n != '']"
+                  "expr": "[n for n in [regex_extract(t, '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) or '' for t in split_text(text_replace(text_replace(text_replace((regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner (.*?) confirm giúp em nha', 1) or regex_extract(first_text([x['body'] for x in col['cm'] if x['i'] == col['ask_idx']]), 'hoặc owner hệ thống \\\\((.*?)\\\\) cho yêu cầu', 1) or ''), ' và ', ','), ';', ','), '/', ','), ',')] if n != '']"
                 },
                 {
                   "as": "note_idx",
@@ -5968,7 +6018,7 @@
                 },
                 {
                   "as": "outcome",
-                  "expr": "'cannot_check' if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if col['pic_agreed'] == 1 or col['need_received'] == 1 else ('ask_requester' if col['ask_ok'] == 1 else 'unresolved'))))"
+                  "expr": "(('not_found' if col['reason'] == 'no_user' and col['conclusion_exists'] == 0 else 'cannot_check') if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if col['pic_agreed'] == 1 or col['need_received'] == 1 else ('ask_requester' if col['ask_ok'] == 1 else 'unresolved')))))"
                 }
               ]
             }
@@ -6133,6 +6183,10 @@
                   "expr": "('[~' + cell_text(col['monitor_name']) + ']') if regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
                 },
                 {
+                  "as": "req_call",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+                },
+                {
                   "as": "row",
                   "expr": "([r for r in (col['fields'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project']) and cell_text(map_value('use_case', r, '')) == 'SR-09.1'] + [{}])[0]"
                 },
@@ -6142,7 +6196,7 @@
                 },
                 {
                   "as": "to_w102",
-                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester'] else 0"
+                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester', 'not_found'] else 0"
                 },
                 {
                   "as": "pl",
@@ -6154,11 +6208,11 @@
                 },
                 {
                   "as": "reply_only",
-                  "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester'] else False"
+                  "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester', 'not_found'] else False"
                 },
                 {
                   "as": "pl_classify_only",
-                  "expr": "True if col['outcome'] == 'ask_requester' else False"
+                  "expr": "True if col['outcome'] in ['ask_requester', 'not_found'] else False"
                 },
                 {
                   "as": "reply_to_testing",
@@ -6177,16 +6231,20 @@
                   "expr": "join_text(col['roles_now'], ', ') if col['outcome'] == 'has_role' else join_text([t for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n') if cell_text(t) != ''], ', ')"
                 },
                 {
+                  "as": "not_found_what",
+                  "expr": "'mã Inside ' + col['code']"
+                },
+                {
                   "as": "reply_result",
-                  "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.'}, '')"
+                  "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.', 'not_found': 'IAM không thấy người dùng hoặc ứng dụng theo thông tin trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.'}, '')"
+                  "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.', 'not_found': 'Thông tin ' + col['not_found_what'] + ' trên ticket không khớp với dữ liệu IAM.'}, '')"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.'}, '')"
+                  "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.', 'not_found': 'Nhờ anh/chị kiểm tra lại thông tin trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_greeting",
@@ -6194,11 +6252,11 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ anh/ chị' + col['req_tag'] + ' lấy confirm của trưởng bộ phận hoặc owner ' + (col['confirm_names'] if col['confirm_names'] != '' else 'hệ thống') + ' confirm giúp em nha' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': col['who'] + ' Người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Em đã hỗ trợ phân quyền rồi, nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else ''), 'granted': col['who'] + ' Em đã hỗ trợ phân quyền rồi: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else '')}, '')"
+                  "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ ' + col['req_call'] + ' cung cấp thêm confirm của trưởng bộ phận hoặc owner hệ thống' + ((' (' + col['confirm_names'] + ')') if col['confirm_names'] != '' else '') + ' cho yêu cầu phân quyền này trước khi AMS thực hiện trên hệ thống ạ.' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': 'Kiểm tra trên IAM thấy người dùng mã Inside ' + col['code'] + ' đã có sẵn role ' + col['role_text'] + ' trên ' + col['app_name'] + ' nên không cần cấp thêm. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'granted': 'Yêu cầu phân quyền đã được hỗ trợ hoàn tất: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'not_found': 'Nhờ ' + col['req_call'] + ' check lại thông tin ' + col['not_found_what'] + ' đang không khớp với thông tin AMS kiểm tra được trên IAM. Nếu vẫn cần phân quyền, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.'}, '')"
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Phân quyền IAM: đã có confirm, chuyển dự án cập nhật tài liệu phân quyền.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Nhờ team dự án hỗ trợ cập nhật tài liệu phân quyền cho yêu cầu này giúp AMS ạ.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -6211,6 +6269,10 @@
                 {
                   "as": "stop_reason",
                   "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Ticket chưa có Monitor để tra IAM bằng tài khoản của Monitor. Gắn Monitor rồi chạy lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': 'Phiếu «Cần confirm của» chưa có tên người confirm hợp lệ. Chạy lại và điền tên.'}, '')"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 }
               ]
             }
@@ -6266,6 +6328,7 @@
                 "evidence_files": "${s05d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${s00_entry.rows_derived.0.key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype}",
+                "issue_type_to": "${s05d_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s05d_ticket_text.rows_derived.0.labels}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s05d_ticket_text.rows_derived.0.pl}",
@@ -6399,6 +6462,10 @@
                   "expr": "('[~' + cell_text(col['monitor_name']) + ']') if regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else ''"
                 },
                 {
+                  "as": "req_call",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+                },
+                {
                   "as": "row",
                   "expr": "([r for r in (col['fields'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project']) and cell_text(map_value('use_case', r, '')) == 'SR-09.1'] + [{}])[0]"
                 },
@@ -6408,7 +6475,7 @@
                 },
                 {
                   "as": "to_w102",
-                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester'] else 0"
+                  "expr": "1 if col['outcome'] in ['has_role', 'granted', 'to_project', 'ask_requester', 'not_found'] else 0"
                 },
                 {
                   "as": "pl",
@@ -6420,11 +6487,11 @@
                 },
                 {
                   "as": "reply_only",
-                  "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester'] else False"
+                  "expr": "True if col['outcome'] in ['has_role', 'granted', 'ask_requester', 'not_found'] else False"
                 },
                 {
                   "as": "pl_classify_only",
-                  "expr": "True if col['outcome'] == 'ask_requester' else False"
+                  "expr": "True if col['outcome'] in ['ask_requester', 'not_found'] else False"
                 },
                 {
                   "as": "reply_to_testing",
@@ -6443,16 +6510,20 @@
                   "expr": "join_text(col['roles_now'], ', ') if col['outcome'] == 'has_role' else join_text([t for t in split_text(text_replace(cell_text(col['declared']), ',', '\\n'), '\\n') if cell_text(t) != ''], ', ')"
                 },
                 {
+                  "as": "not_found_what",
+                  "expr": "'mã Inside ' + col['code']"
+                },
+                {
                   "as": "reply_result",
-                  "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.'}, '')"
+                  "expr": "map_value(col['outcome'], {'has_role': 'Người cần quyền đã có role trên ứng dụng IAM theo yêu cầu.', 'granted': 'Đã cấp role cho người cần quyền trên ứng dụng IAM.', 'ask_requester': 'Ticket chưa có confirm của trưởng bộ phận hoặc owner hệ thống.', 'not_found': 'IAM không thấy người dùng hoặc ứng dụng theo thông tin trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.'}, '')"
+                  "expr": "map_value(col['outcome'], {'has_role': 'Kiểm tra trên IAM thấy người cần quyền đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '.', 'granted': 'Dự án đã cập nhật tài liệu phân quyền và role ' + col['role_text'] + ' đã được cấp trên ' + col['app_name'] + '.', 'ask_requester': 'Cần confirm của ' + col['confirm_names'] + ' trước khi cấp quyền.', 'not_found': 'Thông tin ' + col['not_found_what'] + ' trên ticket không khớp với dữ liệu IAM.'}, '')"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.'}, '')"
+                  "expr": "map_value(col['outcome'], {'has_role': 'Nhờ anh/chị kiểm tra lại giúp em.', 'granted': 'Nhờ anh/chị kiểm tra lại giúp em.', 'ask_requester': 'Nhờ anh/chị lấy confirm của ' + (col['confirm_names'] if col['confirm_names'] != '' else 'trưởng bộ phận') + '.', 'not_found': 'Nhờ anh/chị kiểm tra lại thông tin trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_greeting",
@@ -6460,11 +6531,11 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ anh/ chị' + col['req_tag'] + ' lấy confirm của trưởng bộ phận hoặc owner ' + (col['confirm_names'] if col['confirm_names'] != '' else 'hệ thống') + ' confirm giúp em nha' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': col['who'] + ' Người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Em đã hỗ trợ phân quyền rồi, nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else ''), 'granted': col['who'] + ' Em đã hỗ trợ phân quyền rồi: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ anh/chị check lại giúp em nha.' + (' Ảnh kết quả đính kèm ticket.' if cell_text(col['evidence_ref']) != '' else '')}, '')"
+                  "expr": "map_value(col['outcome'], {'ask_requester': 'Nhờ ' + col['req_call'] + ' cung cấp thêm confirm của trưởng bộ phận hoặc owner hệ thống' + ((' (' + col['confirm_names'] + ')') if col['confirm_names'] != '' else '') + ' cho yêu cầu phân quyền này trước khi AMS thực hiện trên hệ thống ạ.' + (('\\ncc ' + col['mon_tag']) if col['mon_tag'] != '' else ''), 'has_role': 'Kiểm tra trên IAM thấy người dùng mã Inside ' + col['code'] + ' đã có sẵn role ' + col['role_text'] + ' trên ' + col['app_name'] + ' nên không cần cấp thêm. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'granted': 'Yêu cầu phân quyền đã được hỗ trợ hoàn tất: người dùng mã Inside ' + col['code'] + ' đã có role ' + col['role_text'] + ' trên ' + col['app_name'] + '. Nhờ ' + col['req_call'] + ' kiểm tra lại giúp em nhé.' + (' (Ảnh kết quả đính kèm ticket.)' if cell_text(col['evidence_ref']) != '' else ''), 'not_found': 'Nhờ ' + col['req_call'] + ' check lại thông tin ' + col['not_found_what'] + ' đang không khớp với thông tin AMS kiểm tra được trên IAM. Nếu vẫn cần phân quyền, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.'}, '')"
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Phân quyền IAM: đã có confirm, chuyển dự án cập nhật tài liệu phân quyền.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [map_value(col['outcome'], {'to_project': 'Nhờ team dự án hỗ trợ cập nhật tài liệu phân quyền cho yêu cầu này giúp AMS ạ.', 'has_role': 'Phân quyền IAM: người dùng đã có role theo yêu cầu.', 'granted': 'Phân quyền IAM: đã cấp role và đọc lại thấy đủ.'}, ''), ('Người dùng: mã Inside ' + col['code'] + ', ' + col['title_text'] + '.') if col['concludes'] == 1 else '', ('Hệ thống: ' + (col['app_name'] or col['system_name']) + '.') if col['concludes'] == 1 else '', ('Người confirm: ' + col['confirm_names'] + '.') if col['outcome'] == 'to_project' and col['confirm_names'] != '' else '', ('Tài liệu phân quyền: ' + col['doc_link']) if col['outcome'] == 'to_project' and col['doc_link'] != '' else ''] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -6477,6 +6548,10 @@
                 {
                   "as": "stop_reason",
                   "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Ticket chưa có Monitor để tra IAM bằng tài khoản của Monitor. Gắn Monitor rồi chạy lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': 'Phiếu «Cần confirm của» chưa có tên người confirm hợp lệ. Chạy lại và điền tên.'}, '')"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 }
               ]
             },
@@ -6512,6 +6587,7 @@
                 "evidence_files": "${s05dr_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${s00_entry.rows_derived.0.key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype}",
+                "issue_type_to": "${s05dr_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s05dr_ticket_text.rows_derived.0.labels}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s05dr_ticket_text.rows_derived.0.pl}",
@@ -6540,7 +6616,7 @@
     },
     {
       "id": "wf_ams_sr_09_1_remind",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Nhắc requester lấy confirm phân quyền IAM",
@@ -6672,11 +6748,11 @@
                 },
                 {
                   "as": "per",
-                  "expr": "[{'key': cell_text(map_value('key', i, '')), 'reporter': cell_text(map_value('reporter_name', i, '')), 'monitor': cell_text(map_value('monitor_name', i, '')), 'rem_n': len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'giup em nha') and not regex_match(fold_text(cell_text(map_value('body', c, ''))), 'truong bo phan')]), 'has_note': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'da nhac 3 lan')]) > 0 else 0, 'names': ([''] + [regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner (.*?) confirm giúp em nha', 1) or '' for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua truong bo phan hoac owner')])[-1]} for i in (col['issues'] or []) if i and cell_text(map_value('key', i, '')) in col['stale_keys']]"
+                  "expr": "[{'key': cell_text(map_value('key', i, '')), 'reporter': cell_text(map_value('reporter_name', i, '')), 'monitor': cell_text(map_value('monitor_name', i, '')), 'rem_n': len([c for c in (map_value('comments', i, []) or []) if c and ((regex_match(fold_text(cell_text(map_value('body', c, ''))), 'lay confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'giup em nha') and not regex_match(fold_text(cell_text(map_value('body', c, ''))), 'truong bo phan')) or (regex_match(fold_text(cell_text(map_value('body', c, ''))), 'bo sung confirm cua') and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'nhu da trao doi ben tren')))]), 'has_note': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'da nhac 3 lan')]) > 0 else 0, 'has_close': 1 if len([c for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'ams xin phep dong ticket')]) > 0 else 0, 'names': ([''] + [(regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner (.*?) confirm giúp em nha', 1) or regex_extract(cell_text(map_value('body', c, '')), 'hoặc owner hệ thống \\\\((.*?)\\\\) cho yêu cầu', 1) or 'hệ thống') for c in (map_value('comments', i, []) or []) if c and regex_match(fold_text(cell_text(map_value('body', c, ''))), 'confirm cua truong bo phan hoac owner')])[-1]} for i in (col['issues'] or []) if i and cell_text(map_value('key', i, '')) in col['stale_keys']]"
                 },
                 {
                   "as": "todo",
-                  "expr": "[{'key': p['key'], 'n': p['rem_n'] + 1, 'purpose': 'remind', 'body': ('Nhờ anh/chị' + ((' [~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else '') + ' lấy confirm của ' + (p['names'] if p['names'] != 'hệ thống' else 'trưởng bộ phận') + ' giúp em nha' + (('\\ncc [~' + p['monitor'] + ']') if regex_match(p['monitor'], '^[A-Za-z0-9._-]{2,64}$') else '')), 'result': 'Ticket đang chờ confirm phân quyền.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] < 3]"
+                  "expr": "[{'key': p['key'], 'n': p['rem_n'] + 1, 'purpose': 'remind', 'body': ('Nhờ ' + (('[~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ' bổ sung confirm của ' + (p['names'] if p['names'] != 'hệ thống' else 'trưởng bộ phận') + ' như đã trao đổi bên trên để AMS có thể tiếp tục kiểm tra và hỗ trợ ạ.' + (('\\ncc [~' + p['monitor'] + ']') if regex_match(p['monitor'], '^[A-Za-z0-9._-]{2,64}$') else '')), 'result': 'Ticket đang chờ confirm phân quyền.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] < 3] + [{'key': p['key'], 'n': 4, 'purpose': 'close', 'body': ('Do chưa nhận được thông tin phản hồi sau thời gian chờ theo quy định, AMS xin phép đóng ticket. Trường hợp vẫn cần phân quyền, nhờ ' + (('[~' + p['reporter'] + ']') if regex_match(p['reporter'], '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ' log ticket mới để được tiếp tục hỗ trợ ạ.'), 'result': 'Ticket phân quyền chưa nhận phản hồi của requester sau 3 lần nhắc.', 'cause': 'Requester chưa gửi confirm.'} for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3 and p['has_close'] == 0]"
                 },
                 {
                   "as": "count",
@@ -6684,7 +6760,7 @@
                 },
                 {
                   "as": "stopped",
-                  "expr": "[p['key'] for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3]"
+                  "expr": "[p['key'] for p in col['per'] if p['names'] != '' and p['rem_n'] >= 3 and p['has_close'] == 1]"
                 },
                 {
                   "as": "stopped_count",
@@ -6692,7 +6768,7 @@
                 },
                 {
                   "as": "stop_reason",
-                  "expr": "'Đã nhắc ' + str(3) + ' lần, requester chưa phản hồi (ticket: ' + join_text(col['stopped'], ', ') + '). Không nhắc thêm; theo dõi tay.'"
+                  "expr": "'Đã nhắc ' + str(3) + ' lần và đã comment xin đóng ticket, requester chưa phản hồi (ticket: ' + join_text(col['stopped'], ', ') + '). Không nhắc thêm; AMS đóng ticket trên Jira.'"
                 }
               ]
             },

@@ -24,6 +24,10 @@ Families (category → rule):
 * ``NAME`` — two shapes the Title-Case regex cannot see: an ALL-CAPS run led by a
   family name inside mixed-case text ("ĐỖ THỊ KIỂM", "NGUYEN THI MAU"), and a
   lower-case run family name + middle-name marker + given name ("tran van mau").
+  In the lower-case run a word typed WITH diacritics is compared tone-exact
+  (``_vn_lexicon.spelled_as``): "đó thì sao" is a clause, "đỗ thị sao" a name; typed
+  without diacritics the two cannot be told apart and the run masks (#2840). A name
+  word that only folds to a marker ("vân" in "trần vân anh") is a marker entry itself.
   Both honour the same exemptions as the Title-Case NAME (place/religion allowlist,
   non-PII entities, the tenant gazetteer + vocabulary).
 
@@ -41,7 +45,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ._vn_lexicon import VN_SURNAMES, _fold, is_vn_syllable
+from ._vn_lexicon import VN_SURNAMES, _fold, is_surname_word, is_vn_syllable, spelled_as
 from .redactor_entities import _is_place_or_religion, _norm, in_declared_link
 
 DATA_FILE = Path(__file__).with_name("redactor_patterns.json")
@@ -83,7 +87,7 @@ def _data() -> dict[str, Any]:
             r"(?!\w)", re.IGNORECASE),
         "window": int(ctx["window_chars"]),
         "rules": tuple(rules),
-        "markers": frozenset(_fold(m) for m in data["name_markers"]["markers"]),
+        "markers": frozenset(_norm(m) for m in data["name_markers"]["markers"]),
         "blockers": frozenset(_norm(p) for p in data["lowercase_name_blockers"]["pairs"]),
         "stopwords": frozenset(data["lowercase_name_stopwords"]["words"]),
         "role_mailboxes": frozenset(x.lower() for x in data["role_mailboxes"]["locals"]),
@@ -209,8 +213,11 @@ def _lower_names(view: str) -> list[tuple[int, int]]:
     spans = []
     for i, w in enumerate(words):
         text = w.group(0)
-        if not (text.islower() and _fold(text) in VN_SURNAMES and adjacent(i, i + 1)
-                and _fold(words[i + 1].group(0)) in data["markers"] and adjacent(i + 1, i + 2)):
+        # #2840: family name and marker are tone-exact when typed with diacritics —
+        # folded, the clause "đó thì sao" read as Đỗ + Thị + a given name.
+        if not (text.islower() and is_surname_word(text) and adjacent(i, i + 1)
+                and spelled_as(words[i + 1].group(0), data["markers"])
+                and adjacent(i + 1, i + 2)):
             continue
         if f"{_norm(words[i + 1].group(0))} {_norm(words[i + 2].group(0))}" in data["blockers"]:
             continue  # accent-exact: an unaccented pair is ambiguous and masks

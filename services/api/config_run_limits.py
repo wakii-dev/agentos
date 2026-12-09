@@ -192,6 +192,15 @@ def get_approval_ttl_hours() -> int:
 
     return _at_least_one("AGENTOS_APPROVAL_TTL_HOURS", APPROVAL_TTL_HOURS_DEFAULT)
 
+#: How long past a pending card's TTL a ticket poll still holds a ticket for a chain a PERSON
+#: started (#2947): the cap for a chain with no readable card deadline (``awaiting_login``,
+#: a card created before ``expires_at`` existed, a run that never started).
+TICKET_HOLD_MARGIN_HOURS = 24
+
+def get_ticket_hold_horizon_hours() -> int:
+    """Hours the ticket poll holds a ticket behind a person-started chain (card TTL + margin)."""
+    return get_approval_ttl_hours() + TICKET_HOLD_MARGIN_HOURS
+
 def get_directory_subject_cache_seconds() -> int:
     """Seconds an email -> username answer is reused (``AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS``)."""
     from .config_tunables import _at_least_one
@@ -202,6 +211,7 @@ def get_directory_subject_cache_seconds() -> int:
 __all__ = [
     "APPROVAL_EXPIRING_SOON_HOURS", "APPROVAL_TTL_HOURS_DEFAULT", "APPROVALS_PAGE_DEFAULT",
     "APPROVALS_PAGE_MAX", "DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT", "get_approval_ttl_hours",
+    "get_ticket_hold_horizon_hours",
     "get_directory_subject_cache_seconds",
     "NOTIFICATIONS_CURSOR_OVERLAP_SECONDS", "NOTIFICATIONS_LIMIT_DEFAULT",
     "NOTIFICATIONS_LIMIT_MAX", "NOTIFICATIONS_READ_PRUNE_DAYS", "NOTIFICATIONS_WINDOW_DAYS",

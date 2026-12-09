@@ -221,18 +221,21 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
   });
 
   // #1711 (verify-H): câu server chèn mã máy chủ (`lc-leave`) và nút Thử lại vẫn hiện dù thử lại vô ích.
-  it("lý do nguồn không dùng được ⇒ câu của form nêu tên ô, KHÔNG lộ mã máy chủ, KHÔNG có Thử lại (#1711)", async () => {
-    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
-    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
-      choices: [], reason: "source_invalid",
-      error: "Em chưa lấy được danh sách «Loại phép» từ hệ thống (Máy chủ công cụ 'lc-leave' đang tắt.), anh chị thử lại sau giúp em.",
-    } } });
-    renderRun();
-    expect(await screen.findByText(/Chưa lấy được danh sách «Loại phép»: hệ thống cung cấp danh sách này chưa sẵn sàng/)).toBeTruthy();
-    expect(document.body.textContent).not.toContain("lc-leave");
-    expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
-    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
-  });
+  it.each(["source_invalid", "table_unavailable"])(
+    "lý do %s ⇒ câu của form nêu tên ô, không lộ lỗi kỹ thuật, không có Thử lại",
+    async (reason) => {
+      vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+      vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+        choices: [], reason,
+        error: "Em chưa lấy được danh sách «Loại phép» từ hệ thống (Máy chủ công cụ 'lc-leave' đang tắt.), anh chị thử lại sau giúp em.",
+      } } });
+      renderRun();
+      expect(await screen.findByText(/Chưa lấy được danh sách «Loại phép»: hệ thống cung cấp danh sách này chưa sẵn sàng/)).toBeTruthy();
+      expect(document.body.textContent).not.toContain("lc-leave");
+      expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+      expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
+    },
+  );
 
   it("lý do sso_required ⇒ giữ câu của server (đã nêu tên hệ thống), không Thử lại (#1711)", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));

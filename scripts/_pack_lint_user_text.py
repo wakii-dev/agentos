@@ -6,9 +6,10 @@ system name, a tool / field / step name or a zone name. The patterns are data:
 ``scripts/_pack_lint_user_text.json`` (``scope`` ``text`` = the literal text a step writes,
 ``ref`` = the body of a ``${…}`` reference, so ``${run_id}`` is caught before it prints).
 
-Scanned, per workflow: an approval step's ``payload.title`` / ``payload.summary``; a
-``table_evidence_image`` step's ``inputs.title`` / ``inputs.source_note``, ``params.info``
-labels and literal values, ``params.column_map`` ``as`` and ``params.columns``. A template is
+Scanned, per workflow: an approval step's ``payload.title`` / ``summary`` / ``why``; a step's
+``degrade_when_skipped`` reasons (the default and each case's); a ``table_evidence_image``
+step's ``inputs.title`` / ``inputs.source_note``, ``params.info`` labels and literal values,
+``params.column_map`` ``as`` and ``params.columns``. A template is
 followed back through the ``column_derive`` derivations that build it with the helpers of
 ``_pack_lint_ticket_note`` (imported, one closure walker): a derivation's string literals count,
 its column / key names do not.
@@ -44,16 +45,29 @@ _FORBIDDEN = tuple(
     for r in json.loads((SCRIPTS / "_pack_lint_user_text.json").read_text("utf-8"))["forbidden"])
 
 
+def _stop_reasons(step: dict) -> list[str]:
+    """The stop reasons a run shows (``degrade_when_skipped`` — ``specs/text_render``): the
+    default one and every case's (#2947: the chat answered «… (W1-02)» from one of them)."""
+    degrade = step.get("degrade_when_skipped")
+    if not isinstance(degrade, dict):
+        return []
+    reasons = [degrade.get("reason")] + [c.get("reason") for c in degrade.get("cases") or []
+                                         if isinstance(c, dict)]
+    return [r for r in reasons if isinstance(r, str)]
+
+
 def _shown(step: dict) -> list[str]:
     """The template / literal strings of one step that a reader sees."""
     params = step.get("params") or {}
+    out = _stop_reasons(step)
     if step.get("type") == "approval":
         payload = step.get("payload") or {}
-        return [payload[k] for k in ("title", "summary") if isinstance(payload.get(k), str)]
+        return out + [payload[k] for k in ("title", "summary", "why")
+                      if isinstance(payload.get(k), str)]
     if (step.get("skill_ref") or {}).get("skill_id") != IMAGE_SKILL:
-        return []
+        return out
     inputs = step.get("inputs") or {}
-    out = [inputs[k] for k in ("title", "source_note") if isinstance(inputs.get(k), str)]
+    out += [inputs[k] for k in ("title", "source_note") if isinstance(inputs.get(k), str)]
     for line in params.get("info") or []:
         out += [line[k] for k in ("label", "value") if isinstance(line, dict)
                 and isinstance(line.get(k), str)]

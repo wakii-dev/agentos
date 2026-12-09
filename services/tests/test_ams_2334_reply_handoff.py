@@ -144,7 +144,7 @@ def test_a_reply_missing_its_cause_or_result_degrades_with_the_reason(inputs, mi
     assert _s00(vars_)["reply_run"] is True and _s00(vars_)["reply_missing"] == missing
     assert _both(vars_) == (False, False)
     assert _causes(vars_) == [f"Kết luận của quy trình kiểm tra chưa có {missing} — chưa "
-                              "chuyển WF-W1-04 phản hồi requester; AMS bổ sung kết luận rồi "
+                              "chuyển phản hồi requester; AMS bổ sung kết luận rồi "
                               "chạy lại."]
 
 
@@ -205,6 +205,7 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     assert table["rows"] and {(r["use_case"], r["epic"]) for r in table["rows"]
                               if r["epic"] != ""} == {("INC-03.1", "TADS-18205"),
                                                       ("INC-03.2", "TADS-18205"),
+                                                      ("INC-06.1", "TADS-47652"),  # #2807
                                                       ("INC-13.1", "TADS-1079"),  # #2416
                                                       ("INC-19.1", "TADS-2778"),  # #2484
                                                       ("SR-13.1", "TADS-2424"),  # #2627
@@ -219,13 +220,13 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
                       "order_not_completed", "einvoice_not_read", "mismatch_found", "einvoice_temp_only",
                       "einvoice_issued", "einvoice_not_compared", "einvoice_issued_unchecked",
                       "applied_ok", "promotion_not_found"}  # + INC-21.1 (#2395), SR-22.1 (#2132), INC-06.1 (#2499), SR-02.2 VAC (#2087)
-    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-23.1", "SR-23.3", "INC-06.1", "INC-11.1", "SR-02.1-VAC", "SR-02.2-VAC")
-               for r in table["rows"] if r[REQUESTER[0]])  # + SR-13.1 need_info (#2172), SR-22.1 (#2132)
+    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-23.1", "SR-23.3", "INC-06.1", "INC-11.1", "SR-02.1-VAC", "SR-02.2-VAC", "INC-26.01")
+               for r in table["rows"] if r[REQUESTER[0]])  # #2681: INC-26.01 need_info = SR-13.1 row  # + SR-13.1 need_info (#2172), SR-22.1 (#2132)
     overlay = json.loads((PACKS / "authoring" / W2.name).read_text("utf-8"))
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.54.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
+    assert extension["version"] == table["version"] == "1.57.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

@@ -4,7 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/http";
-import { failureCodeLabel, testReplayCreateErrorMessage } from "@/lib/deviceTestReplayApi";
+import { failReasonLabel, failureCodeLabel, testReplayCreateErrorMessage } from "@/lib/deviceTestReplayApi";
+
+describe("failReasonLabel", () => {
+  it("hướng dẫn cấp quyền ghi khi lần chạy thử bị từ chối", () => {
+    expect(failReasonLabel("write_denied")).toBe(
+      "Máy chưa có quyền ghi tệp. Trong Thiết bị, hãy liên kết lại máy với quyền “Ghi tệp trong thư mục được cấp”, rồi chạy thử lại.",
+    );
+  });
+});
 
 describe("failureCodeLabel", () => {
   it("mã đã biết ⇒ câu tiếng Việt, bỏ tiền tố bước và phần sau dấu hai chấm", () => {

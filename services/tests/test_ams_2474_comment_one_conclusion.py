@@ -24,13 +24,13 @@ import asyncio
 import copy
 import json
 import re
-import subprocess
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from services.tests.test_ams_2171_inc141_aegis import inc141_notes
+from services.tests._ams_lead import strip_ams_lead
 from services.tests.test_ams_2498_inc211_sku_tokens import notes as inc211_notes
 from services.tests.test_ams_w1_02_conclusion_approval import _guard, _steps, _wf
 
@@ -48,7 +48,7 @@ W6 = "ams-w6-access-config-admin"
 REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_11_1", "s03c_handoff"),
     (W2, "wf_ams_inc_08_1", "s03h_handoff"), (W2, "wf_ams_inc_21_1", "s05h_handoff"),
-    (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"),
+    (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"), (W2, "wf_ams_inc_26_1", "s06_handoff"),
     (W2, "wf_ams_sr_02_1_vac", "s03e_handoff"),  # #2086 SR-02.1 VAC
     (W2, "wf_ams_sr_02_2_vac", "s03e_handoff"),  # #2087 SR-02.2 VAC
     (W2, "wf_ams_sr_23_1", "s03e_handoff"), (W2, "wf_ams_sr_23_3", "s03e_handoff"),  # #2554
@@ -58,7 +58,7 @@ REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_24_1", "s03e_handoff"),  # INC-24.1 1.0.0 phân công sau giờ đẩy đơn (#2536)
     (W4, "wf_ams_inc_02_2", "s03f_handoff"), (W4, "wf_ams_inc_02_3", "s03e_handoff"), (W5, "wf_ams_sr_04_2", "s07a_handoff_w102"),
     (W5, "wf_ams_sr_15_1", "s06_handoff"), (W5, "wf_ams_sr_18_1", "s02e_handoff"),
-    (W5, "wf_ams_sr_01_1", "s09_handoff"),  # #2724 SR-01.1 2.0.0 TCQG move (one W1-02 card)
+    (W5, "wf_ams_sr_01_1", "s02e_handoff"),  # #2724 SR-01.1 2.2.0 read-only check (one W1-02 card; was s09_handoff of the 2.0.0 TCQG move)
     (W6, "wf_ams_sr_05_1", "s08b_handoff"),
 }
 #: Words a project-team note must not carry: a request to the requester / shop.
@@ -237,7 +237,7 @@ def test_golden_reply_with_a_note_comments_the_problem_draft_and_the_note(tmp_pa
     assert ran == {"s04_narrative": True}
     body = comments[inputs["issue_key"]]
     draft = case["expect"]["decisions"]["outputs.s04_narrative.text"]
-    assert body == draft + "\n\n" + inputs["ticket_note"]
+    assert strip_ams_lead(body) == draft + "\n\n" + inputs["ticket_note"]
 
 
 # ── the notes, rendered on every branch that hands W1-02 a reply ──────────────
@@ -252,7 +252,10 @@ def _inc023_notes() -> list[tuple[str, dict, dict]]:
                               "ref": "https://fptshop.com.vn/dien-thoai/mau-x",
                               "reply_cause": row["requester_reply_cause"],
                               "reply_result": row["requester_reply_result"],
-                              "web": "no" if c == "web_image_missing" else "yes"}])[0]
+                              "web": "no" if c == "web_image_missing" else "yes",
+                              # #2812 step inputs; empty keeps «Dear anh/chị,» and no tag
+                              "reporter_user": "", "monitor_user": "",
+                              "assignee_monitor": ""}])[0]
         out.append((c, got, row))
     return out
 
@@ -300,7 +303,7 @@ def _sr13(check_id: str) -> dict:
                if (r["use_case"], r["project"], r["conclusion"]) == ("SR-13.1", "TADS", check_id))
     return _derive(_uc_step(W2, "wf_ams_sr_13_1", "s05_text"), [{
         "assignee_row": row.get("assignee", ""), "check_id": check_id, "lines": count["lines"],
-        "ticket_assignee": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
+        "ticket_assignee": "", "monitor_name": "", "reporter_user": "nv.mau13",  # 2.2.1: need_info goes back to the reporter
         "msg_count": count["msg_count"], "need_text": "Ticket chưa có SĐT khách",
         "pl_row": row["pl"], "reply_cause_row": row["requester_reply_cause"],
         "reply_result_row": row["requester_reply_result"], "sources": count["sources"],
@@ -472,9 +475,17 @@ def test_sr_13_1_system_sent_note_names_the_real_channels_and_only_the_failed_on
         "tới số của khách, từ PTT (1 tin gửi lỗi). Chi tiết từng tin ở ảnh đính kèm.")
 
 
+#: The SR-13.1 / SR-05.1 steps of ``ci`` these tests compare against (#2911: a checked-in
+#: snapshot because the EKS test image has no ``origin/ci`` ref).
+CI_BASELINE = Path(__file__).parent / "fixtures" / "ams_2474" / "ci_baseline.json"
+
+
+def _ci_baseline(stem: str) -> dict:
+    return json.loads(CI_BASELINE.read_text("utf-8"))[stem]
+
+
 def test_sr_13_1_lines_keep_their_text_with_the_shared_status_labels():
-    ci = json.loads(subprocess.check_output(
-        ["git", "show", f"origin/ci:services/runtime/workforce_seed/packs/{W2}.json"], cwd=ROOT))
+    ci = _ci_baseline(W2)
     count = _sr13("system_sent")["_count"]
     old = _derive(_uc_step(W2, "wf_ams_sr_13_1", "s02b_count", ci), [{
         "messages": count["messages"], "window_from": "2026-11-20T09:30:00",
@@ -492,8 +503,7 @@ def test_sr_13_1_need_info_note_says_why_nothing_was_checked():
 
 @pytest.mark.parametrize("state", list(SR05_STATES))
 def test_sr_05_1_note_states_result_and_reason_and_the_reply_is_unchanged(state):
-    ci = json.loads(subprocess.check_output(
-        ["git", "show", f"origin/ci:services/runtime/workforce_seed/packs/{W6}.json"], cwd=ROOT))
+    ci = _ci_baseline(W6)
     new, old = _sr05(state), _sr05(state, ci)
     # #2792 (AMS anh Khải, TADS-68418): a shop DSMS already has is answered «đã tồn tại trên hệ thống»
     was, now = "Đã cập nhật shop 12345", ("Shop 12345 đã tồn tại trên hệ thống nên không tạo mới, "
@@ -624,7 +634,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.1"),
-    (W2, "wf_ams_sr_13_1", "2.4.0"), (W6, "wf_ams_sr_05_1", "1.9.6")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
+    (W2, "wf_ams_sr_13_1", "2.5.2"), (W6, "wf_ams_sr_05_1", "1.10.1")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

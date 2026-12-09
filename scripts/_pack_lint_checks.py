@@ -12,6 +12,7 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any, Iterator
 
+from _pack_lint_duplicates import matches_filled_chain
 from services.runtime.operations._conditions import condition_problem, match_problem
 from services.runtime.skills.versioning import gate_signature
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
@@ -262,10 +263,13 @@ def check_step_shapes(pack: dict, workflow: dict, ctx, where: str) -> list[Findi
     no embedded ``skill_spec``. All versions (R-21): no embedded spec whose op-chain
     (``gate_signature``) equals a PUBLISHED library definition — use ``skill_ref``."""
     published = {}
+    templates = []
     for (skill_id, version), entry in ctx.library.items():
         sig = gate_signature(entry.get("spec"))
         if sig and entry.get("status", "published") == "published":
-            published.setdefault(sig, f"{skill_id}@{version}")
+            label = f"{skill_id}@{version}"
+            published.setdefault(sig, label)
+            templates.append((label, entry["spec"]))
     out = []
     for i, step in enumerate(workflow_steps(workflow)):
         if not isinstance(step, dict):
@@ -280,9 +284,13 @@ def check_step_shapes(pack: dict, workflow: dict, ctx, where: str) -> list[Findi
             out.append(Finding("embedded_skill", at, f"step {step.get('id')!r} embeds "
                                "skill_spec — v2 steps are skill_ref usages (R-19)"))
         sig = gate_signature(spec) if isinstance(spec, dict) else None
-        if sig and sig in published:
+        duplicate = published.get(sig)
+        if sig and not duplicate:
+            duplicate = next((label for label, template in templates
+                              if matches_filled_chain(template, spec)), None)
+        if duplicate:
             out.append(Finding("duplicate_definition", at, f"step {step.get('id')!r} embeds "
-                               f"the op-chain of published {published[sig]} — reference it "
+                               f"the op-chain of published {duplicate} — reference it "
                                "with skill_ref instead of copying it"))
     return out
 

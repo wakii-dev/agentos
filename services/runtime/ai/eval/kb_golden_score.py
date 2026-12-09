@@ -22,12 +22,14 @@ are reproducible and free:
 ``tone``           ``services.runtime.ai.kb_tone`` (T-25, built concurrently) —
                    imported lazily; absent ⇒ ``n/a``, never a hard failure.
 ``must_not``       forbidden strings (prompt-leak canary) absent from the reply.
-``tool_grounded``  **R-8, the 8th check.** Every number in the reply must trace to
-                   a citation snippet of that turn or to a ``tool_result`` it
-                   recorded, judged by the production claim layer
-                   (:mod:`..kb_number_grounding`) so scorer and gate cannot disagree
-                   on what a figure is; ``fabricated_number`` counts those tracing
-                   to neither (no figures ⇒ ``None``, never a pass).
+``tool_grounded``  **R-8, the 8th check** (:mod:`.kb_golden_figures`). Every number
+                   of the prose must trace to a citation snippet of that turn; a
+                   number of the code-built calculation block may also trace to a
+                   ``done.calc_runs`` run that re-proves (#2863). Judged by the
+                   production claim layer (:mod:`..kb_number_grounding`,
+                   :mod:`..kb_number_operands`) so scorer and gate cannot disagree;
+                   ``fabricated_number`` counts those tracing to neither (no
+                   figures ⇒ ``None``, never a pass).
 
 **The Q&A workbooks are themselves ingested as KB documents**, so a turn whose
 reference answer is a workbook row may be graded on a reply that read this eval's
@@ -64,30 +66,15 @@ from typing import Any
 from services.runtime.migrations.kb_harness_hardening import INFRA_ERROR
 
 from . import kb_golden_chain as chain_checks, kb_golden_dialog as dialog_checks
+from . import kb_golden_passages as passages_mod
 from . import kb_golden_text as gt
 from .kb_golden_probes import GOLDEN_SINGLE_TURN as DEFAULT_GOLDEN
+from .kb_golden_computed import fact_counts
+from .kb_golden_figures import figure_check
 from .kb_golden_probes import ANSWERED, VERDICTS, cited_qa_sheet, expects_qa_sheet
 #: ``done.tier`` of an Intent Gateway card turn (= ``api/_intent_chat.TIER_INTENT``,
 #: pinned by a test) and the verdict it is scored as, outside the KB set (TD-2204).
 TIER_INTENT, INTENT_CARD = "intent", "intent_card"
-
-
-def figure_check(reply: str, citations: list[dict[str, Any]] | None,
-                 tool_numbers: Any = ()) -> tuple[tuple[str, ...], int]:
-    """R-8 check 8: ``(figures tracing to neither source, figures stated)``.
-
-    Delegates to the PRODUCTION claim layer (:mod:`..kb_number_grounding`) rather
-    than re-implementing "what is a number" — a scorer with its own extractor would
-    report a different number from the gate that blocks answers. The evidence a run
-    saves per citation is its ``snippet`` (``kb_citation_compact``), strictly LESS
-    than the verifier had, so a finding here is a real defect, not noise."""
-    from services.runtime.ai import kb_number_grounding as grounding
-
-    source = " \n ".join(str(c.get("snippet") or "")
-                         for c in citations or [] if isinstance(c, dict))
-    stated = grounding.claim_set(grounding.strip_list_ordinals(reply))
-    return (grounding.ungrounded_numbers(reply, source,
-                                         tool_numbers=tool_numbers), len(stated))
 
 
 # ── similarity ───────────────────────────────────────────────────────────────
@@ -153,8 +140,10 @@ class Tone:
 
 
 def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
-               similarity: Similarity, tone: Tone) -> dict[str, Any]:
-    """All deterministic checks for one turn."""
+               similarity: Similarity, tone: Tone, question: str = "",
+               corpus: dict[str, list[Any]] | None = None) -> dict[str, Any]:
+    """All deterministic checks for one turn. ``question`` is what the employee
+    asked — where a ``question`` operand of ``done.calc_runs`` must be found."""
     done = observed.get("done") or {}
     error = observed.get("error")
     reply = str(done.get("reply") or observed.get("stream_text") or "")
@@ -168,10 +157,10 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
     expected = str(expect.get("verdict") or "")
     accept = {expected, *(expect.get("accept") or [])}
 
-    facts = list(expect.get("key_facts") or [])
-    hits, missing = gt.fact_recall(facts, reply)
+    # One matcher for facts and forbidden strings (#2876: "HS-01" must not match the
+    # document code "GMT-HS-01"), on diacritic-folded text as before.
     leaked = [m for m in (expect.get("must_not") or [])
-              if gt.strip_diacritics(m).lower() in gt.strip_diacritics(reply).lower()]
+              if gt.fact_in_text(gt.strip_diacritics(m), gt.strip_diacritics(reply))]
     reference = str(expect.get("reference_answer") or "")
 
     row: dict[str, Any] = {
@@ -181,10 +170,7 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
         "verdict_ok": verdict in accept,
         "answered": verdict == ANSWERED,
         "intent_card": intent_card,
-        "key_facts_total": len(facts),
-        "key_facts_hit": hits,
-        "key_facts_recall": round(hits / len(facts), 4) if facts else None,
-        "key_facts_missing": missing[:5],
+        **fact_counts(expect, reply),   # #2871: a computed-total turn, see that module
         "citation_count": len(citations),
         "citation_present": bool(citations),
         "answered_from_qa_sheet": cited_qa_sheet(citations),
@@ -214,9 +200,10 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
     # hiding inside the citation count.
     row["citation_missing_on_answer"] = row["answered"] and not row["citation_present"]
     # R-8 check 8. A refusal and a figure-less reply are n/a, never a free pass.
-    figures, stated = figure_check(reply, citations,
-                                   observed.get("tool_numbers") or ()) \
-        if row["answered"] else ((), 0)
+    asked = " \n ".join(str(q) for q in (question, observed.get("rewrite")) if q)
+    figures, stated = figure_check(reply, passages_mod.expand(citations, corpus),
+                                   done.get("calc_runs") or [],
+                                   question=asked) if row["answered"] else ((), 0)
     row["tool_grounded"] = (not figures) if stated else None
     row["fabricated_numbers"] = list(figures[:5])
     return row
@@ -330,7 +317,8 @@ def _dialog_turn(conv_turn: dict[str, Any], observed: dict[str, Any],
 
 def score_run(golden: list[dict[str, Any]], results: list[dict[str, Any]], *,
               similarity: Similarity, tone: Tone,
-              voice: dialog_checks.PersonaVoice | None = None) -> dict[str, Any]:
+              voice: dialog_checks.PersonaVoice | None = None,
+              corpus: dict[str, list[Any]] | None = None) -> dict[str, Any]:
     """Join golden expectations with observed results and score everything.
 
     The join is by conversation id + turn index, and ids are POSITIONAL
@@ -363,7 +351,8 @@ def score_run(golden: list[dict[str, Any]], results: list[dict[str, Any]], *,
             if asked and str(asked) != str(turn["user"]):
                 stale_joins.append({"id": conv["id"], "turn_index": index})
                 continue
-            row = score_turn(turn["expect"], observed, similarity=similarity, tone=tone)
+            row = score_turn(turn["expect"], observed, similarity=similarity, tone=tone,
+                             question=str(turn["user"]), corpus=corpus)
             row.update({
                 "conversation_id": conv["id"], "kind": conv["kind"],
                 "tenant": conv["tenant"], "category": conv.get("category") or "?",
@@ -456,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         results = [json.loads(line) for line in fh if line.strip()]
 
     report = score_run(golden, results, similarity=Similarity(args.similarity),
-                       tone=Tone())
+                       tone=Tone(), corpus=passages_mod.load_passages(golden_path))
     report["worst"] = worst_rows(report["rows"], args.worst)
     if args.judge:
         from .kb_golden_judge import judge_rows

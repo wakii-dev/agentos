@@ -91,6 +91,8 @@ class FakePlatform:
         self.requests.append((request.method, path, self._user(request)))
         if request.method == "POST" and path == "/runs":
             return self._start(body, self._user(request))
+        if request.method == "GET" and path.endswith("/summary"):
+            return httpx.Response(404, json={"detail": "run has no summary yet"})
         if request.method == "GET" and path.startswith("/runs/"):
             if self.fail_5xx_on_get:
                 self.fail_5xx_on_get -= 1

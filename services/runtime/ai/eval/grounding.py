@@ -7,6 +7,16 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .grounding_datetime import (  # noqa: F401 — the one grounding API re-exports them
+    _DATE_PATTERN,
+    _date_from_quote,
+    _datetime_relation,
+    datetime_iso,
+    datetime_parts,
+    document_date,
+    document_datetime,
+)
+
 
 @dataclass
 class Claim:
@@ -70,6 +80,112 @@ def extract_atomic_claims(narrative: str) -> list[Claim]:
     return claims
 
 
+#: #2835 — Vietnamese number WORDS a policy writes instead of a digit ("cộng thêm
+#: một ngày"). Deliberately absent: "năm" (also "year": "5 năm", "mỗi năm") and
+#: "tư" (also "private"/"fourth") — an ambiguous word is never read as a figure.
+_WORD_NUMBERS: dict[str, int] = {
+    "một": 1, "hai": 2, "ba": 3, "bốn": 4, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9,
+    "mười": 10,
+}
+#: Words after "một"/… that make it a determiner, not a count ("một số", "một vài").
+_WORD_NUMBER_NOT_COUNT = frozenset({"số", "vài", "cách", "trong", "khi", "lúc", "phần",
+                                    "chút", "mình", "người"})
+_WORD_NUMBER_PATTERN = re.compile(
+    r"(?<![\w])(" + "|".join(_WORD_NUMBERS) + r")\s+(\w+)", re.IGNORECASE | re.UNICODE)
+
+
+def word_number_claims(text: str) -> list[Claim]:
+    """Number WORDS followed by a counted noun, as numeric claims ("một ngày" ⇒ 1).
+
+    Separate from :func:`extract_atomic_claims` on purpose (#2835): that extractor
+    decides what an ANSWER must ground, and widening it would turn every "một" in
+    prose into a figure the verifier demands a source for. This one is read only
+    where code must check that a quoted span states a given operand value.
+    """
+    claims: list[Claim] = []
+    for m in _WORD_NUMBER_PATTERN.finditer(text or ""):
+        if m.group(2).lower() in _WORD_NUMBER_NOT_COUNT:
+            continue
+        claims.append(Claim(kind="numeric", value=str(_WORD_NUMBERS[m.group(1).lower()]),
+                            span=(m.start(1), m.end(1))))
+    return claims
+
+
+#: A figure right after one of these is a document-structure index ("Điều 5",
+#: "Khoản 2"), not a quantity.
+_STRUCTURE_INDEX = re.compile(r"(?:điều|khoản|mục|chương|phụ lục)\s*$", re.IGNORECASE)
+#: A digit run joined to another by one of these is a FRAGMENT of a larger token —
+#: the "5" of "1,5", the "07" of "01/07/2026", the "30" of "8:30" — never a figure
+#: of its own. (Grouped thousands "1.000.000" are one match, so they are whole.)
+_GLUE_BEFORE = re.compile(r"\d[.,/:]$")
+_GLUE_AFTER = re.compile(r"[.,/:]\d")
+
+
+def _is_fragment(text: str, start: int, end: int) -> bool:
+    return bool(_GLUE_BEFORE.search(text[max(0, start - 2):start])
+                or _GLUE_AFTER.match(text[end:end + 2]))
+
+
+def numeric_claim_occurrences(text: str) -> list[Claim]:
+    """EVERY numeric occurrence in ``text`` (same patterns as
+    :func:`extract_atomic_claims`, plus :func:`word_number_claims`), in order.
+
+    :func:`extract_atomic_claims` keeps one claim per VALUE, which is right for
+    "which figures does an answer state" but loses the second "5" in "Điều 5 …
+    mỗi 5 năm". #2835 needs each occurrence with its own position, to cut the span a
+    ``kb_calc`` operand quotes. Document-structure indexes ("Điều 5") are skipped, and
+    so is a FRAGMENT of a decimal / date / time ("1,5" must never yield 1 or 5): an
+    operand is a figure the text states whole, or it is not offered (fail-closed).
+    """
+    text = text or ""
+    claims = [Claim(kind="numeric", value=m.group("num"), span=(m.start(), m.end()))
+              for m in _NUM_PATTERN.finditer(text)
+              if not _is_fragment(text, m.start("num"), m.end("num"))]
+    claims += [Claim(kind="numeric", value=m.group(1) + "%", span=(m.start(), m.end()))
+               for m in _PERCENT_PATTERN.finditer(text)
+               if not _is_fragment(text, m.start(1), m.end(1))]
+    claims += word_number_claims(text)
+    keep = [c for c in claims if not _STRUCTURE_INDEX.search(text[:c.span[0]])]
+    return sorted(keep, key=lambda c: c.span)
+
+
+#: #2867 — the unit of a pure number (a percent, a count of times).
+UNIT_COUNT = ""
+#: The ONE closed vocabulary of units a figure may carry (folded: every spelling of
+#: the currency is one unit). A word NOT listed here is no unit — "ở bậc 1 khi vào"
+#: does not measure in "khi" — so the reader answers "unknown", never a guess.
+_UNITS: dict[str, str] = {
+    "ngày": "ngày", "tuần": "tuần", "tháng": "tháng", "năm": "năm", "giờ": "giờ",
+    "đ": "đ", "đồng": "đ", "vnd": "đ", "vnđ": "đ",
+    "%": UNIT_COUNT, "phần trăm": UNIT_COUNT, "lần": UNIT_COUNT,
+}
+#: The unit right after a figure; a parenthetical in between is skipped
+#: ("12 (mười hai) ngày").
+_UNIT_AFTER = re.compile(r"\s*(?:\([^)]*\)\s*)?(phần\s+trăm|[^\W\d_]+)",
+                         re.IGNORECASE | re.UNICODE)
+_LEADING_DIGITS = re.compile(r"\d[\d.]*(?<!\.)")
+#: "… đồng mỗi ngày", "… đồng một ngày", "… đồng trên giờ", "… giờ/ngày": the unit
+#: is a RATE, written ``<unit>/<per>`` (``đ/ngày``), so rate × days is an amount.
+_UNIT_PER = re.compile(r"(?:\s*/\s*|\s+(?:mỗi|một|trên)\s+)([^\W\d_]+)",
+                       re.IGNORECASE | re.UNICODE)
+
+
+def claim_unit(text: str, claim: Claim) -> str | None:
+    """The unit ``text`` writes for one :func:`numeric_claim_occurrences` claim:
+    a :data:`_UNITS` value, a rate ``<unit>/<per>`` of two of them, or ``None``
+    when no listed unit follows the figure."""
+    if str(claim.value).endswith("%"):
+        return UNIT_COUNT
+    # A digit claim may already span a glued currency mark ("30.000đ" — and the "đ"
+    # of "30 được"), so the unit is read from the end of the DIGITS, whole word.
+    digits = _LEADING_DIGITS.match(text, claim.span[0])
+    found = _UNIT_AFTER.match(text, digits.end() if digits else claim.span[1])
+    unit = _UNITS.get(" ".join(found.group(1).lower().split())) if found else None
+    per = _UNIT_PER.match(text, found.end()) if unit else None
+    per_unit = _UNITS.get(per.group(1).lower()) if per else None
+    return f"{unit}/{per_unit}" if per_unit else unit
+
+
 def _normalize_number(val: str) -> str:
     """Normalize Vietnamese-format number: 1.500.000 -> 1500000."""
     # Remove dots used as thousands separator
@@ -81,12 +197,6 @@ def _normalize_number(val: str) -> str:
 _WS_PATTERN = re.compile(r"\s+", re.UNICODE)
 _CURRENCY_SUFFIX = re.compile(r"\s*(?:đ|đồng|vnd)\s*$", re.IGNORECASE)
 _SIGNED_DIGITS = r"[+-]?\d+"
-_DATE_PATTERN = re.compile(
-    r"(?P<iso>\b\d{4}-\d{1,2}-\d{1,2}\b)"
-    r"|(?P<numeric>\b\d{1,2}[/-]\d{1,2}[/-]\d{4}\b)"
-    r"|(?P<words>\bngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}\b)",
-    re.IGNORECASE,
-)
 _TRUE_LITERALS = frozenset({"true", "yes", "có", "đúng"})
 _FALSE_LITERALS = frozenset({"false", "no", "không", "sai"})
 _EXTRACTION_NUMBER_PATTERN = re.compile(
@@ -194,30 +304,6 @@ def _decimal_candidates(raw_value: str) -> set[Decimal]:
     return candidates
 
 
-def _date_from_quote(quote: str) -> date | None:
-    matches = list(_DATE_PATTERN.finditer(quote))
-    if len(matches) != 1:
-        return None
-    match = matches[0]
-    try:
-        if match.group("iso"):
-            year, month, day = map(int, match.group("iso").split("-"))
-        elif match.group("numeric"):
-            day, month, year = map(int, re.split(r"[/-]", match.group("numeric")))
-        else:
-            day, month, year = map(int, re.findall(r"\d+", match.group("words")))
-        return date(year, month, day)
-    except (TypeError, ValueError):
-        return None
-
-
-def document_date(text: str) -> date | None:
-    """The ONE date written in ``text`` in a document format the platform reads (ISO,
-    ``dd/mm/yyyy`` / ``dd-mm-yyyy`` — Vietnamese day-first — or ``ngày d tháng m năm y``);
-    ``None`` when there is none, more than one, or it is not a calendar date."""
-    return _date_from_quote(text) if isinstance(text, str) else None
-
-
 def _type_relation(quote: str, value: Any, field_type: str) -> bool:
     if field_type == "string":
         return (
@@ -258,6 +344,8 @@ def _type_relation(quote: str, value: Any, field_type: str) -> bool:
         except ValueError:
             return False
         return _date_from_quote(quote) == expected_date
+    if field_type == "datetime":
+        return _datetime_relation(quote, value)
     return False
 
 
@@ -279,11 +367,23 @@ def ground_value_in_source(source_text: str, value: Any, field_type: str) -> dic
     A short labelled value (``User: 39668``) is often returned without a usable quote.
     The platform does not trust the model here: it looks for ``value`` itself as a whole
     token in the source and, if present, quotes the source line that holds it. The result
-    still goes through :func:`verify_span`. Only string/number/integer/code are recovered —
-    booleans and dates have no unambiguous literal form. A value absent from the source
+    still goes through :func:`verify_span`. Only string/number/integer/code/datetime are
+    recovered — booleans and dates have no unambiguous literal form. A ``datetime`` is
+    looked for as its typed parts: one line, or two adjacent non-blank lines, holding its
+    date and its time (ocr-core-quality R-6). A value absent from the source
     (or only inside a longer token, ``4211`` in ``42113``) returns ``None`` and stays demoted.
     """
     if not isinstance(source_text, str) or not source_text:
+        return None
+    if field_type == "datetime":
+        lines = [line.strip() for line in source_text.splitlines() if line.strip()]
+        # one line first (a time alone needs no second line), then two adjacent lines
+        for quote in [*lines, *("\n".join(pair) for pair in zip(lines, lines[1:]))]:
+            if not _datetime_relation(quote, value):
+                continue  # cheap typed check first: verify_span re-normalises the whole source
+            span = {"quote": quote}
+            if verify_span(source_text, value, span, field_type)["status"] == "verified":
+                return span
         return None
     if field_type == "code":
         # A code may be written across separators, even a line break (R-2b): the quote is

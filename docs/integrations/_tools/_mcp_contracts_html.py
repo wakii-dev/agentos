@@ -261,7 +261,7 @@ def _toc(model: mm.Model) -> str:
             f'<li><a href="#systems">2. Hệ thống và tool</a><ol>{items}</ol></li>'
             '<li><a href="#matrix">Phụ lục A — Ma trận</a></li>'
             '<li><a href="#open">Phụ lục B — Dữ liệu còn mở</a></li>'
-            '<li><a href="#out">Phụ lục C — Không yêu cầu đợt này</a></li></ol></nav>')
+            '<li><a href="#out">Phụ lục C — Gọi trực tiếp và ngoài phạm vi yêu cầu</a></li></ol></nav>')
 
 
 def _matrix(model: mm.Model) -> str:
@@ -299,10 +299,14 @@ def _out(model: mm.Model) -> str:
                   f"</td><td>{e(d.tool.level)}</td><td>SaaS bên ngoài — đi gateway MCP ngoài "
                   "(spec <code>mcp-external-gateway</code>), không qua aegis.</td></tr>"
                   for d in model.external)
-    direct = "".join(f"<tr><td><code>{e(srv)}</code></td><td>{e(', '.join(tools))}</td><td>đọc/ghi</td>"
-                     "<td>—</td><td>Đã có trên aegis CI (pack gọi thẳng qua transport aegis) — không "
-                     "yêu cầu thêm.</td></tr>" for srv, tools in model.aegis_direct)
-    return ('<h2 id="out">Phụ lục C — Không yêu cầu đợt này</h2><table><tr><th>Hệ thống</th><th>Tool'
+    direct = "".join(
+        f"<tr><td><code>{e(server)}</code></td><td>{e(tool)}</td><td>—</td><td>—</td>"
+        f"<td>Pack cấu hình gọi trực tiếp. "
+        f"{f'Hợp đồng đối chiếu ngày {e(verified)}.' if verified else 'Chưa ghi nhận ngày đối chiếu hợp đồng.'}"
+        "</td></tr>"
+        for server, tool, verified in model.direct_tools
+    )
+    return ('<h2 id="out">Phụ lục C — Gọi trực tiếp và ngoài phạm vi yêu cầu</h2><table><tr><th>Hệ thống</th><th>Tool'
             "</th><th>Đọc/ghi</th><th>Mức</th><th>Lý do</th></tr>" + ext + direct + rows + "</table>")
 
 

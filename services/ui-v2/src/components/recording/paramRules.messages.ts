@@ -27,16 +27,6 @@ export const REASON_MSG = defineMessages({
   check: { id: "teach.param-rules.reason-check", defaultMessage: "Kiểm tài khoản trỏ vào một bước không còn trong bản ghi.", description: "Lỗi tham số: kiểm tài khoản trỏ vào bước đã bị xoá" },
 });
 
-export const TYPE_MSG = defineMessages({
-  text: { id: "teach.param-rules.type-text", defaultMessage: "Chữ", description: "Kiểu tham số: chữ" },
-  number: { id: "teach.param-rules.type-number", defaultMessage: "Số", description: "Kiểu tham số: số" },
-  integer: { id: "teach.param-rules.type-integer", defaultMessage: "Số nguyên", description: "Kiểu tham số: số nguyên" },
-  date: { id: "teach.param-rules.type-date", defaultMessage: "Ngày", description: "Kiểu tham số: ngày" },
-  datetime: { id: "teach.param-rules.type-datetime", defaultMessage: "Ngày giờ", description: "Kiểu tham số: ngày giờ" },
-  enum: { id: "teach.param-rules.type-enum", defaultMessage: "Danh sách chọn", description: "Kiểu tham số: danh sách chọn" },
-  boolean: { id: "teach.param-rules.type-boolean", defaultMessage: "Có / không", description: "Kiểu tham số: có / không" },
-});
-
 export const RULE_MSG = defineMessages({
   invalid: { id: "teach.param-rules.invalid", defaultMessage: "Không hợp lệ.", description: "Lỗi tham số chung khi không có câu riêng" },
   minIs: { id: "teach.param-rules.min-is", defaultMessage: "Nhỏ nhất là {min}.", description: "Lỗi: giá trị dưới mức tối thiểu; {min} = mức tối thiểu" },

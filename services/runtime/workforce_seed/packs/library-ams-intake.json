@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.9.0",
+  "pack_version": "1.12.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -15,7 +15,11 @@
     "1.5.0 (#2375, 2026-11-22, spec ams-ticket-content-version R-1 / R-2 / R-3, AD-12): ams_requester_version@1.1.0 — two OPTIONAL usage parameters, mode (requester = the 1.0.0 behaviour, default | content) and evidence_file_pattern. They choose WHICH version rule the op applies, not an op-chain edit, so this definition is the one exception to AD-1 «declare no parameters». mode content = sha256 of summary + description + attachment ids + (id, body) of comments, without what AgentOS wrote (ledger tool_invocations, read through the run's store — fail-closed) and without files matching evidence_file_pattern; Re-Open ⇒ <fingerprint>@<updated> (AD-11). 1.0.0 dropped: its only pin (W1-01 s03v_requester_version) moves to 1.1.0 (W1-01 1.57.0). Contract case (mode requester, no store in a trial): packs/trials/library-ams-intake.json; mode content: services/tests/test_ams_2375_content_version.py (PG).",
     "1.6.0 (#2412 / #2413, 2026-11-23, spec ams-w1-monitor-label-uc-classify R-2..R-5): ams_ticket_fields_plan@1.3.0 — assignee_from_monitor is also true for a ticket of a project WITHOUT a route (applies = 1, uc_rows empty): W1-02's Monitor card for an unclassified ticket writes Assignee = the Monitor that card writes (b1, B 2026-11-23); assignee stays blank (assign_pending unchanged), every routed use case gets the 1.2.0 output (services/tests/test_ams_2411_2413_w1_label_assignee_classify.py). ams_use_case_route@1.1.0 — kw_hit_rules: a rule also needs NO match of its optional none_of patterns (R-3; a row without none_of behaves as before); a ticket written without diacritics (kw_plain: fold_text of the text = the text, case aside) is matched on fold_text of the text AND of each pattern (R-4; the upper-case regex escapes \\W \\S \\D \\B \\A \\Z are kept through the fold); a ticket with diacritics is matched as in 1.0.0, because folding it would merge different words (thẻ / thể, tràn / trạng). use_case_code_norm: a code written INC3.1 / inc-3.1 / INC 03.1 / SR10.1 becomes INC-03.1 / SR-10.1 before the route lookup (R-5); another text is kept as is. 1.0.0 (route) and 1.1.0 / 1.2.0 (fields plan) are KEPT: the block ams_ticket_intake and W2 pin route 1.0.0 and fields plan 1.1.0; only W1-01 s07a_project_key / s07d_fields move (W1-01 1.58.0).",
     "1.7.0 (#2613, 2026-12-01, spec ams-sr-data-export R-3 / T-3): ams_ticket_required_check@1.3.0 — + source template_attachment = the ticket has at least one template file attached: xlsx / xls / csv or PNG / JPEG, by file-name extension or mime type (the mime list is the spreadsheet / csv / png / jpeg subset of mcp_file_ingest.ALLOWED_CONTENT_TYPES, so a file that counts as a template is one the hub can bring in); new column has_template; every other source gives the 1.2.0 output. ams_use_case_detect@1.1.0 — + extracted field export_rule (the data rule written verbatim, empty when absent), after export_period. Minor: an added optional source / field, existing inputs and outputs unchanged. 1.2.0 (required check) and 1.0.0 (detect) are KEPT: W1-01, W2 and the authoring fragments / block still pin them; W1-01 moves to the new versions in T-5.",
-    "1.9.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.2 (1.2.0 / 1.2.1 chỉ có trên nhánh, không giữ) — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1. Bản 1.2.0 chỉ tồn tại trên nhánh (chưa lên ci), review MR !1137 thay bằng 1.2.1: (a) cột mới route_note_requester — chữ gửi requester chỉ nối câu 'Chưa chọn được quy trình …' như 1.1.0, ghi chú về mã (route_note) chỉ còn cho AMS / Monitor; (b) nhóm và mã dự phòng lấy từ cùng một token ('INC-12 / INC-13.1' không còn ra tuyến INC-13.1); (c) chặn chữ số thứ ba ('INC-123.1', 'sr021' không còn ra nhóm INC-12 / SR-21); (d) hậu tố chỉ giữ khi khớp khoá bảng ('INC-12.1-the' ⇒ INC-12.1 + phần dư, 'SR-02.1-VAC' giữ nguyên); (e) mã chỉ có khoảng trắng / NBSP / ký tự zero-width = không ghi mã, chỉ đọc 200 ký tự đầu của mã; (f) dấu nối hậu tố '_' coi như '-' ('SR-02.1_VAC' ⇒ SR-02.1-VAC, không rơi về SR-02.1). pack_version 1.9.0 vì 1.8.0 đã dùng ở #2688. Quyết định owner 07/12 sau review (1.2.1 đã đẩy lên nhánh ⇒ 1.2.2, thay 1.2.1): VẪN nhận số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1 khớp khoá SR-24.01), VẪN chặn chữ số thứ ba khác 0 ('INC-123.1'); dãy 3 chữ số có số 0 đầu mà không có phần con ('sr021', 'INC-012') không đọc ra nhóm. Hậu tố lạ và token hỏng đứng trước: owner xác nhận giữ."
+    "1.10.0 (#2681, 2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b)): ams_use_case_route@1.3.0 — two OPTIONAL row inputs, issue_type (the Jira issue type) and variants (rows of ams_use_case_variants: project?, issue_type, use_case, variant_use_case). The use case chosen exactly as in 1.2.2 (now column use_case_base) becomes variant_use_case when a variant row has the same use case, the ticket's issue type (case-insensitive) and the ticket's project or an empty project; no input / no row / an empty variant ⇒ the 1.1.0 use case. Scores and ties are untouched, so a use case without a variant row routes as before. 1.2.2 / 1.1.0 are KEPT (W2 / block pins); W1-01 s07a_project_key moves to 1.3.0.",
+    "1.9.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.2 (1.2.0 / 1.2.1 chỉ có trên nhánh, không giữ) — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1. Bản 1.2.0 chỉ tồn tại trên nhánh (chưa lên ci), review MR !1137 thay bằng 1.2.1: (a) cột mới route_note_requester — chữ gửi requester chỉ nối câu 'Chưa chọn được quy trình …' như 1.1.0, ghi chú về mã (route_note) chỉ còn cho AMS / Monitor; (b) nhóm và mã dự phòng lấy từ cùng một token ('INC-12 / INC-13.1' không còn ra tuyến INC-13.1); (c) chặn chữ số thứ ba ('INC-123.1', 'sr021' không còn ra nhóm INC-12 / SR-21); (d) hậu tố chỉ giữ khi khớp khoá bảng ('INC-12.1-the' ⇒ INC-12.1 + phần dư, 'SR-02.1-VAC' giữ nguyên); (e) mã chỉ có khoảng trắng / NBSP / ký tự zero-width = không ghi mã, chỉ đọc 200 ký tự đầu của mã; (f) dấu nối hậu tố '_' coi như '-' ('SR-02.1_VAC' ⇒ SR-02.1-VAC, không rơi về SR-02.1). pack_version 1.9.0 vì 1.8.0 đã dùng ở #2688. Quyết định owner 07/12 sau review (1.2.1 đã đẩy lên nhánh ⇒ 1.2.2, thay 1.2.1): VẪN nhận số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1 khớp khoá SR-24.01), VẪN chặn chữ số thứ ba khác 0 ('INC-123.1'); dãy 3 chữ số có số 0 đầu mà không có phần con ('sr021', 'INC-012') không đọc ra nhóm. Hậu tố lạ và token hỏng đứng trước: owner xác nhận giữ.",
+    "1.10.0 (#2681, 2026-12-08, P3 senior review): route_note — khi đã có ghi chú cho AMS / Monitor (mã lệch nội dung, mã dự phòng, mã kèm phần dư, mã không đọc được) mà bảng ams_use_case_variants đổi use case, ghi chú nêu thêm «Loại ticket <issue_type> ⇒ quy trình <use_case> (thay cho <use_case_base>).» để AMS không chỉ thấy mã gốc (vd SR-13.1). Không có biến thể ⇒ ghi chú như cũ; điều kiện hiện ghi chú không đổi. Skill vẫn 1.3.0, library 1.10.0 (cả hai chưa lên ci).",
+    "1.11.0 (#2841, 2026-12-08, AMS anh Khải, TADS-68458): ams_ticket_fields_plan@1.4.0 — one new derived column `ack_comment` = the use case row's `ack_comment` of ams_use_case_fields (`''` when the row has none or the table has no such column). Every other column is the 1.3.0 output; W1-01 s07d_fields moves to 1.4.0 and hands the text to W1-02 (fields_only), which posts it after the approval card is approved. 1.3.0 is KEPT for the #2357 / #2412 comparison tests (no workflow pins it any more).",
+    "1.12.0 (#2830, 2026-12-08, spec ams-w7-mail-send R-7): + ams_reply_opinion@1.0.0 — the W7 confirm / refuse classifier moved out of the block ams_data_export (ib_facts) unchanged in meaning, so the SR-06/07/08.1 workflows (ib_opinion) and the mail result flow wf_ams_sr_data_export_mail_result classify with ONE definition over ams_data_export_words; + verdicts (agree / refuse / question / unclear per author)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -945,6 +949,200 @@
       }
     },
     {
+      "skill_id": "ams_use_case_route",
+      "version": "1.3.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_use_case_route",
+        "name": "Xác định use case AMS của ticket theo mã và bảng từ khoá",
+        "skill_type": "transform",
+        "mission": "Từ một dòng ticket (key, text, mã use case đã trích, bảng từ khoá, bảng khoá quy trình) tính project key, NHÓM use case từ mã trên ticket (INC-NN / SR-NN, chấp nhận 'INC-12.01', 'INC 12', '[INC-12]', 'inc_12.1', mã kèm phần dư), rồi use case con. Nhóm và mã đầy đủ lấy từ CÙNG MỘT token — token đầu tiên đọc được trong chuỗi mã ('INC-12 / INC-13.1' ⇒ nhóm INC-12, không có mã đầy đủ); phần nhóm và phần con mỗi phần tối đa 2 chữ số sau khi bỏ số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1), có chữ số thứ ba khác 0 thì không nhận ('INC-123.1' ⇒ không đọc được nhóm); số 0 đứng đầu ở phần nhóm chỉ nhận khi sau đó có phần con ('.N') — dãy 3 chữ số không có dấu chấm ('sr021', 'INC-012') có thể là mã viết liền nên không đọc; hậu tố sau mã ('-VAC') chỉ được giữ khi mã kèm hậu tố khớp một khoá ams_use_case_routes, không thì là phần dư ('INC-12.1-the' ⇒ INC-12.1 + phần dư); mã chỉ có khoảng trắng coi như không ghi mã; hậu tố viết '_VAC' đọc như '-VAC'. Có nhóm ⇒ chỉ chấm từ khoá của các use case trong nhóm, điểm cao nhất duy nhất thắng kể cả khi khác mã ghi trên ticket (ghi chú lại mã ở route_note); từ khoá không chọn được ⇒ dùng mã đầy đủ chuẩn hoá nếu canon của nó khớp một khoá ams_use_case_routes (so canon hai phía — 'INC-12.01' tra được khoá 'INC-12.1', 'SR-24.01' tra được khoá 'SR-24.01', 'SR-02.1' không khớp 'SR-02.1-VAC'); không nhóm ⇒ chấm toàn bảng như 1.1.0; mã không đọc được nhóm ⇒ coi như không mã + ghi chú; vẫn không ra ⇒ use case rỗng với lý do 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con' hoặc lý do toàn bảng — tất định, không dùng mô hình. route_note là ghi chú định tuyến cho AMS / Monitor (thẻ duyệt, nhật ký); route_note_requester là phần duy nhất được nối vào chữ gửi requester — chỉ câu 'Chưa chọn được quy trình …' như 1.1.0, không bao giờ chứa ghi chú về mã. Một luật từ khoá tính khi chữ ticket khớp MỌI mẫu all_of và KHÔNG khớp mẫu none_of nào; ticket viết không dấu thì so trên chữ và mẫu đã bỏ dấu. 1.3.0: ticket có loại (issue_type) và bảng biến thể (variants: project?, issue_type, use_case, variant_use_case) ⇒ use case đã chọn đổi sang variant_use_case khi đúng dự án + loại ticket; không truyền / bảng rỗng / không có dòng khớp ⇒ như 1.1.0.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, text (tiêu đề + mô tả + chữ đính kèm), use_case_code, target_user, comments, attachments ({filename, mime_type}), kw_rules (dòng bảng ams_use_case_keywords: use_case, all_of, none_of?, weight, project?), route_keys (dòng bảng ams_use_case_routes: use_case — khoá quy trình để so mã chuẩn hoá), issue_type? (loại ticket Jira), variants? (dòng bảng ams_use_case_variants: project, issue_type, use_case, variant_use_case)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính project_key, use_case_group, kw_scores, use_case_base, variant_hits, use_case, route_reason, route_note (cho AMS / Monitor), route_note_requester (phần được nối vào chữ gửi requester), access_username, check_jira, image_count theo thứ tự khai; biểu thức lỗi ⇒ dừng. Nhóm và mã dự phòng lấy từ cùng một token; từ khoá trong nhóm thắng; mã trên ticket chỉ là dự phòng qua khoá bảng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "project_key",
+                  "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+                },
+                {
+                  "as": "kw_text",
+                  "expr": "fold_text(cell_text(col['text']))"
+                },
+                {
+                  "as": "kw_plain",
+                  "expr": "upper_text(col['kw_text']) == upper_text(cell_text(col['text']))"
+                },
+                {
+                  "as": "uc_code_raw",
+                  "expr": "regex_extract(regex_extract(cell_text(col['use_case_code']), '(?s)^[\\s\\u200b-\\u200d\\ufeff]*(.{0,200})', 1), '(?s)^(.*?)[\\s\\u200b-\\u200d\\ufeff]*$', 1)"
+                },
+                {
+                  "as": "uc_code_token",
+                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 0)"
+                },
+                {
+                  "as": "use_case_group",
+                  "expr": "(upper_text(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 2))))[-2:]) if col['uc_code_token'] != '' else ''"
+                },
+                {
+                  "as": "uc_code_base",
+                  "expr": "(col['use_case_group'] + '.' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 3)))) if col['uc_code_token'] != '' and regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 3) != '' else ''"
+                },
+                {
+                  "as": "uc_code_suffix_raw",
+                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?)?', 4) if col['uc_code_base'] != '' else ''"
+                },
+                {
+                  "as": "route_canons",
+                  "expr": "[[cell_text(r['use_case']), ((upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 2))))[-2:]) + '.' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 3))) + upper_text(text_replace(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 4), '_', '-')))] for r in ((col['route_keys'] if 'route_keys' in col else None) or []) if regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?')]"
+                },
+                {
+                  "as": "uc_code_suffix",
+                  "expr": "upper_text(text_replace(col['uc_code_suffix_raw'], '_', '-')) if col['uc_code_suffix_raw'] != '' and len([c for c in col['route_canons'] if c[1] == col['uc_code_base'] + upper_text(text_replace(col['uc_code_suffix_raw'], '_', '-'))]) > 0 else ''"
+                },
+                {
+                  "as": "use_case_code_norm",
+                  "expr": "col['uc_code_base'] + col['uc_code_suffix']"
+                },
+                {
+                  "as": "uc_code_extra",
+                  "expr": "1 if col['use_case_group'] != '' and regex_match(text_replace(col['uc_code_raw'], col['uc_code_token'] + (col['uc_code_suffix_raw'] if col['uc_code_suffix'] != '' else ''), '', 1), '[0-9A-Za-z]') else 0"
+                },
+                {
+                  "as": "kw_hit_rules",
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and (col['use_case_group'] == '' or (regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?') and (upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 2))))[-2:]) == col['use_case_group'])) and len([t for t in r['all_of'] if not (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0 and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0]"
+                },
+                {
+                  "as": "kw_scores",
+                  "expr": "[[u, sum([num(r['weight']) for r in col['kw_hit_rules'] if r['use_case'] == u])] for u in sorted(set([r['use_case'] for r in col['kw_hit_rules']]))]"
+                },
+                {
+                  "as": "kw_top",
+                  "expr": "max([p[1] for p in col['kw_scores']] + [0])"
+                },
+                {
+                  "as": "kw_hits",
+                  "expr": "[p[0] for p in col['kw_scores'] if p[1] == col['kw_top']]"
+                },
+                {
+                  "as": "use_case_kw_pick",
+                  "expr": "col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else ''"
+                },
+                {
+                  "as": "use_case_code_in_table",
+                  "expr": "first_text([c[0] for c in col['route_canons'] if col['use_case_code_norm'] != '' and c[1] == col['use_case_code_norm']])"
+                },
+                {
+                  "as": "uc_kw_canon",
+                  "expr": "((upper_text(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 2))))[-2:]) + '.' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 3))) + upper_text(text_replace(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 4), '_', '-'))) if col['use_case_kw_pick'] != '' and regex_match(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?') else ''"
+                },
+                {
+                  "as": "use_case_base",
+                  "expr": "col['use_case_kw_pick'] or col['use_case_code_in_table']"
+                },
+                {
+                  "as": "variant_hits",
+                  "expr": "[v for v in ((col['variants'] if 'variants' in col else []) or []) if cell_text(v['project'] if 'project' in v else '') in ['', col['project_key']] and upper_text(cell_text(v['issue_type'] if 'issue_type' in v else '')) != '' and upper_text(cell_text(v['issue_type'] if 'issue_type' in v else '')) == upper_text(cell_text(col['issue_type'] if 'issue_type' in col else '')) and cell_text(v['use_case'] if 'use_case' in v else '') == col['use_case_base'] and col['use_case_base'] != '']"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "cell_text(col['variant_hits'][0]['variant_use_case']) if len(col['variant_hits']) > 0 and cell_text(col['variant_hits'][0]['variant_use_case'] if 'variant_use_case' in col['variant_hits'][0] else '') != '' else col['use_case_base']"
+                },
+                {
+                  "as": "uc_flag_conflict",
+                  "expr": "1 if (col['use_case_kw_pick'] != '' and col['use_case_code_norm'] != '' and col['uc_kw_canon'] != '' and col['uc_kw_canon'] != col['use_case_code_norm']) else 0"
+                },
+                {
+                  "as": "uc_flag_fallback",
+                  "expr": "1 if (col['use_case_base'] != '' and col['use_case_base'] == col['use_case_code_in_table'] and col['use_case_kw_pick'] == '') else 0"
+                },
+                {
+                  "as": "uc_flag_badcode",
+                  "expr": "1 if (col['use_case_group'] == '' and col['uc_code_raw'] != '') else 0"
+                },
+                {
+                  "as": "route_reason",
+                  "expr": "'' if col['use_case'] else (('đã nhận nhóm ' + col['use_case_group'] + ' nhưng chưa xác định được use case con' + ((' (mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' — điểm từ khoá bằng nhau)') if col['kw_top'] > 0 else '')) if col['use_case_group'] != '' else (('mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' (điểm từ khoá bằng nhau)' + ((' — mã trên ticket không đọc được: ' + col['uc_code_raw']) if col['uc_code_raw'] != '' else '')) if col['kw_top'] > 0 else (('mã use case trên ticket không đọc được (' + col['uc_code_raw'] + ') và không có từ khoá nào chỉ ra quy trình') if col['uc_code_raw'] != '' else 'không ghi mã use case và không có từ khoá nào chỉ ra quy trình')))"
+                },
+                {
+                  "as": "route_note",
+                  "expr": "(' · ' + join_text(([('Ticket ghi mã ' + col['uc_code_raw'] + ' nhưng nội dung chỉ ra ' + col['use_case_kw_pick'] + ' — theo nội dung.')] if col['uc_flag_conflict'] == 1 else []) + ([('Từ khoá nhóm ' + col['use_case_group'] + ' không phân biệt được use case con — theo mã trên ticket (' + col['use_case_code_in_table'] + ')' + ('; mã kèm phần dư' if col['uc_code_extra'] == 1 else '') + '.')] if col['uc_flag_fallback'] == 1 else []) + ([('Ticket ghi mã kèm phần dư (' + col['uc_code_raw'] + ').')] if col['uc_code_extra'] == 1 and col['uc_flag_conflict'] == 0 and col['uc_flag_fallback'] == 0 and col['use_case'] != '' else []) + ([('Mã trên ticket (' + col['uc_code_raw'] + ') không đọc được — chọn theo từ khoá.')] if col['uc_flag_badcode'] == 1 and col['use_case'] != '' else []) + ([('Loại ticket ' + cell_text(col['issue_type'] if 'issue_type' in col else '') + ' ⇒ quy trình ' + col['use_case'] + ' (thay cho ' + col['use_case_base'] + ').')] if col['use_case'] != '' and col['use_case'] != col['use_case_base'] else []) + ([('Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.')] if col['route_reason'] != '' else []), ' · ')) if (col['route_reason'] != '' or col['uc_flag_conflict'] == 1 or col['uc_flag_fallback'] == 1 or col['uc_flag_badcode'] == 1 or (col['uc_code_extra'] == 1 and col['use_case'] != '')) else ''"
+                },
+                {
+                  "as": "route_note_requester",
+                  "expr": "(' · Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.') if col['route_reason'] != '' else ''"
+                },
+                {
+                  "as": "ticket_username",
+                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or regex_extract(cell_text(col['target_user']), '(?i)^\\s*(?:user(?:name)?|tài khoản|tai khoan|account|tk)\\s*[:：]?\\s*([A-Za-z0-9._@-]+)\\s*$', 1) or col['target_user']"
+                },
+                {
+                  "as": "ticket_project",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*project\\s*:\\s*([A-Z][A-Z0-9_]*)\\s*$', 1)"
+                },
+                {
+                  "as": "ticket_role",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
+                },
+                {
+                  "as": "access_username",
+                  "expr": "cell_text(col['ticket_username']) if regex_match(cell_text(col['ticket_username']), '^[A-Za-z0-9._@-]{1,128}$') else ''"
+                },
+                {
+                  "as": "asks_jira",
+                  "expr": "1 if regex_match(col['text'], '(?i)(^|[^a-z0-9])jira([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "asks_confluence",
+                  "expr": "1 if regex_match(col['text'], '(?i)confluence|(^|[^a-z0-9])conflu([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "check_jira",
+                  "expr": "1 if col['asks_jira'] == 1 or col['asks_confluence'] == 0 else 0"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len([a for a in (col['attachments'] or []) if regex_match(cell_text(a['mime_type'] if 'mime_type' in a else ''), '(?i)^image/') or regex_match(cell_text(a['filename'] if 'filename' in a else ''), '(?i)\\.(jpe?g|png|webp|heic)$')])"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
       "skill_id": "ams_ticket_fields_plan",
       "version": "1.1.0",
       "status": "published",
@@ -1339,6 +1537,148 @@
                 {
                   "as": "epic",
                   "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "fields_note",
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if col['applies'] == 1 and cell_text(col['route']) != '' and not col['cfg'] else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.4.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_fields_plan",
+        "name": "Lập đề xuất Monitor, Assignee, PL, Epic cho ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ use case đã định tuyến và các bảng cấu hình (trường theo use case, đội Monitor AMS, trạng thái mở, PL giữ chỗ) đề xuất Monitor, Assignee, PL, Epic cho ticket và lý do của từng giá trị — giữ giá trị đang có trên ticket khi hợp lệ, không ghi Jira (bước gắn trường làm việc đó sau khi AMS duyệt). Ticket chưa nhận diện được use case: Assignee = Monitor AMS gắn ở phiếu.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, project_key, use_case, route, ticket_monitor, ticket_pl, ticket_assignee, status, fields_cfg (ams_use_case_fields), ams_team (ams_monitors), open_cfg (ams_open_statuses), pl_hold_cfg (ams_pl_placeholders)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính applies, monitor, monitor_source, handoff_monitor, assignee, assign_only, pl, pl_source, epic, fields_note theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "uc_rows",
+                  "expr": "[r for r in (col['fields_cfg'] or []) if cell_text(col['route']) != '' and cell_text(r['use_case']) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "cfg",
+                  "expr": "([r for r in col['uc_rows'] if cell_text(r['project']) == cell_text(col['project_key'])] or [None])[0]"
+                },
+                {
+                  "as": "applies",
+                  "expr": "1 if cell_text(col['project_key']) != '' else 0"
+                },
+                {
+                  "as": "monitor_only",
+                  "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
+                },
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_ams_required",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if map_value('monitor_ams_required', r, False) in [True, 'true', 'True']]) > 0"
+                },
+                {
+                  "as": "monitor_reassign",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and (col['status_open'] or col['monitor_ams_required'])"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_prev",
+                  "expr": "cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''"
+                },
+                {
+                  "as": "monitor_source",
+                  "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_monitor",
+                  "expr": "col['monitor'] if col['monitor_ams_required'] else None"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "col['monitor'] if not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
+                },
+                {
+                  "as": "assignee_from_monitor",
+                  "expr": "not col['monitor_only'] and col['applies'] == 1 and (cell_text(col['route']) == '' or len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0)"
+                },
+                {
+                  "as": "assign_pending",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
+                },
+                {
+                  "as": "assign_only",
+                  "expr": "bool(col['assign_pending']) and bool(col['monitor_in_ams'])"
+                },
+                {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "ticket_pl_real",
+                  "expr": "[p for p in split_text(col['ticket_pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                },
+                {
+                  "as": "pl",
+                  "expr": "'' if col['monitor_only'] else (join_text(col['ticket_pl_real'], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
+                },
+                {
+                  "as": "pl_source",
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text(col['ticket_pl_real'], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "ack_comment",
+                  "expr": "cell_text(map_value('ack_comment', col['cfg'], ''))"
                 },
                 {
                   "as": "fields_note",
@@ -1955,6 +2295,252 @@
       }
     },
     {
+      "skill_id": "ams_ticket_required_check",
+      "version": "1.4.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_required_check",
+        "name": "Kiểm ticket AMS đã đủ thông tin bắt buộc theo bảng luật",
+        "skill_type": "transform",
+        "mission": "Đọc bộ trường bắt buộc của use case từ bảng (mỗi dòng: use_case, field, label, pattern, source) và kiểm ticket đã có từng trường chưa — tất định, không dùng mô hình. Trường có mặt khi: lượt chạy đã điền (khoá field có giá trị trong provided), hoặc source image_attachment và ticket có ảnh đính kèm (mime image/* hoặc đuôi ảnh) — 1.4.0: pattern là số (1–2 chữ số) ⇒ đủ ÍT NHẤT bấy nhiêu ảnh, không tính ảnh AgentOS tự tạo (tên *-run_<16 hex>.png); pattern trống ⇒ 1 ảnh; ảnh tính cả ảnh đính kèm lẫn ảnh dán trong mô tả/bình luận của người (markup !http…!, mỗi đường dẫn một lần), hoặc source media_attachment và ticket có ảnh HOẶC clip đính kèm (đuôi tệp theo đúng danh sách của bước kiểm ảnh/clip W2 s00b_media_check), hoặc source template_attachment và ticket có ít nhất một tệp mẫu đính kèm (xlsx, xls, csv, PNG hoặc JPEG — theo đuôi tệp hoặc mime), hoặc source text (mặc định) và pattern khớp chữ ticket đã chuẩn hoá (tiêu đề + mô tả + comment, bỏ ký tự định dạng wiki, fold_text bỏ dấu + chữ thường — pattern viết không dấu). Use case không có dòng nào ⇒ has_rules = 0, complete = 1 (không có luật thì không báo thiếu). Thêm use case = thêm dòng bảng, không sửa kỹ năng. #2403: loại bình luận khớp thời điểm UTC (giữ mili giây) từ sổ tool_invocations; thiếu agent_comment_times là lỗi cấu hình; agent_comment_note hiển thị số bản ghi chưa đọc được thời điểm và giới hạn trùng giờ.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: use_case, required (dòng bảng ams_required_fields: use_case, field, label, pattern, source? = text | image_attachment | media_attachment | template_attachment), summary, description, comments ([{body}]), attachments ([{filename, mime_type}]), provided (object các ô lượt chạy đã điền, vd order_code, customer_phone); agent_comment_times (bắt buộc, [{created: UTC ISO microseconds, id, unresolved?}] từ ticket_agent_comments; [] khi sổ rỗng)."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "ticket_rows",
+            "kind": "transform",
+            "input_ref": "rows",
+            "params": {
+              "rules": [
+                {
+                  "type": "window",
+                  "predicate": "True",
+                  "before": 0,
+                  "after": 0,
+                  "row_number_column": "_ticket_row"
+                }
+              ]
+            }
+          },
+          {
+            "id": "prepare",
+            "kind": "derive_column",
+            "input_ref": "ticket_rows",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_known_times",
+                  "expr": "[cell_text(map_value('created', r)) for r in col['agent_comment_times'] if cell_text(map_value('created', r)) != '']"
+                },
+                {
+                  "as": "_ledger_unresolved",
+                  "expr": "sum([num(map_value('unresolved', r, 0)) for r in col['agent_comment_times']])"
+                },
+                {
+                  "as": "_comment_items",
+                  "expr": "[{'_comment_index': str(i), '_comment_created': cell_text(map_value('created', c)), '_comment_body': cell_text(map_value('body', c))} for i, c in enumerate(col['comments'] or []) if c] + [{'_comment_index': '', '_comment_created': '1970-01-01T00:00:00Z', '_comment_body': ''}]"
+                }
+              ]
+            }
+          },
+          {
+            "id": "comments",
+            "kind": "transform",
+            "input_ref": "prepare",
+            "params": {
+              "rules": [
+                {
+                  "type": "explode",
+                  "column": "_comment_items",
+                  "carry": [
+                    "_ticket_row",
+                    "_known_times"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "human_comments",
+            "kind": "derive_column",
+            "input_ref": "comments",
+            "params": {
+              "column_formats": {
+                "_comment_created": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "_comment_time",
+                  "expr": "dt_text(col['_comment_created'], '%Y-%m-%dT%H:%M:%S.%fZ')"
+                },
+                {
+                  "as": "_excluded",
+                  "expr": "1 if col['_comment_time'] != '' and col['_comment_time'] in col['_known_times'] else 0"
+                },
+                {
+                  "as": "_excluded_index",
+                  "expr": "col['_comment_index'] if col['_excluded'] == 1 else ''"
+                }
+              ]
+            }
+          },
+          {
+            "id": "comment_text",
+            "kind": "aggregate",
+            "input_ref": "human_comments",
+            "params": {
+              "group_by": [
+                "_ticket_row"
+              ],
+              "aggregations": [
+                {
+                  "field": "_excluded_index",
+                  "func": "join_unique",
+                  "as": "_excluded_indexes"
+                },
+                {
+                  "field": "_excluded",
+                  "func": "sum",
+                  "as": "_excluded_comments"
+                }
+              ]
+            }
+          },
+          {
+            "id": "joined",
+            "kind": "merge",
+            "input_ref": [
+              "prepare",
+              "comment_text"
+            ],
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": [
+                "_ticket_row"
+              ]
+            }
+          },
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "joined",
+            "description": "Lọc luật của use case, chuẩn hoá chữ ticket một lần, đánh dấu từng trường có / thiếu theo thứ tự bảng; ra rules, has_rules, has_media, has_template, missing_list, missing_text, complete, missing_sentence, invalid_sources (source lạ ⇒ trường đó tính là thiếu); biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "agent_comment_note",
+                  "expr": "('Có ' + str(int(col['_ledger_unresolved'])) + ' bản ghi bình luận đã ghi chưa đọc được thời điểm; cần kiểm tra lịch sử. ' if col['_ledger_unresolved'] > 0 else '') + ('Đã bỏ ' + str(int(col['_excluded_comments'])) + ' bình luận khớp thời điểm UTC trong lịch sử; bình luận tay trùng chính xác thời điểm cũng bị bỏ.' if col['_excluded_comments'] > 0 else '')"
+                },
+                {
+                  "as": "rules",
+                  "expr": "[r for r in (col['required'] or []) if r and cell_text(map_value('use_case', r)) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "has_rules",
+                  "expr": "1 if len(col['rules']) > 0 else 0"
+                },
+                {
+                  "as": "ticket_raw",
+                  "expr": "join_text([x for x in [cell_text(col['summary']), cell_text(col['description'])] + [cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['_excluded_indexes']), '\\n')] if x != ''], '\\n')[:10000]"
+                },
+                {
+                  "as": "ticket_lines",
+                  "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '#', ' '), '–', ' '), '—', ' '), '):', ':'), ') :', ' :'), '__', '  '), '_ ', '  '), ' _', '  '), '_:', ' :'), '_\\n', ' \\n'), '\\n_', '\\n '), '\\n')"
+                },
+                {
+                  "as": "text",
+                  "expr": "join_text([('' if i == 0 else (' ' if regex_match(col['ticket_lines'][i - 1], ':$') and not regex_match(fold_text(l), '^[-\\\\u2022+.\\\\s]*(?:\\\\d{1,2}[.\\\\s])?[a-z][a-z \\\\t/]{0,28}:|^(?:(?:xin\\\\s*)?cam\\\\s*on|tran\\\\s*trong|thanks?(?:\\\\s*you)?|best\\\\s*regards?)\\\\b[^a-z0-9]*$') else '\\n')) + l for i, l in enumerate(col['ticket_lines'])], '')"
+                },
+                {
+                  "as": "key",
+                  "expr": "fold_text(col['text'])[:10000]"
+                },
+                {
+                  "as": "provided_fields",
+                  "expr": "[k for k in (col['provided'] or {}) if cell_text(map_value(k, col['provided'])) != '']"
+                },
+                {
+                  "as": "has_image",
+                  "expr": "1 if any([regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(png|jpe?g|gif|webp|heic|bmp)$') for a in (col['attachments'] or []) if a]) else 0"
+                },
+                {
+                  "as": "n_images",
+                  "expr": "len([a for a in (col['attachments'] or []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(png|jpe?g|gif|webp|heic|bmp)$')) and not regex_match(cell_text(map_value('filename', a, '')), '(?i)-run_[0-9a-f]{16}[.]png$')])"
+                },
+                {
+                  "as": "n_inline_images",
+                  "expr": "len(regex_findall(col['ticket_raw'], '(?i)!https?://[^\\s!|]+'))"
+                },
+                {
+                  "as": "has_media",
+                  "expr": "1 if any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['attachments'] or []) if a]) else 0"
+                },
+                {
+                  "as": "has_template",
+                  "expr": "1 if any([regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^(image/(png|jpeg)|text/csv|application/vnd\\\\.ms-excel|application/vnd\\\\.openxmlformats-officedocument\\\\.spreadsheetml\\\\.sheet)$') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(xlsx|xls|csv|png|jpe?g)$') for a in (col['attachments'] or []) if a]) else 0"
+                },
+                {
+                  "as": "invalid_sources",
+                  "expr": "[cell_text(map_value('field', r)) for r in col['rules'] if cell_text(map_value('source', r)) not in ['', 'text', 'image_attachment', 'media_attachment', 'template_attachment']]"
+                },
+                {
+                  "as": "present",
+                  "expr": "[1 if cell_text(map_value('field', r)) in col['provided_fields'] or (cell_text(map_value('source', r)) == 'image_attachment' and col['n_images'] + col['n_inline_images'] >= (int(cell_text(map_value('pattern', r))) if regex_match(cell_text(map_value('pattern', r)), '^[0-9]{1,2}$') else 1)) or (cell_text(map_value('source', r)) == 'media_attachment' and col['has_media'] == 1) or (cell_text(map_value('source', r)) == 'template_attachment' and col['has_template'] == 1) or (cell_text(map_value('source', r)) in ['', 'text'] and cell_text(map_value('pattern', r)) != '' and regex_match(col['key'], cell_text(map_value('pattern', r)))) else 0 for r in col['rules']]"
+                },
+                {
+                  "as": "missing_list",
+                  "expr": "[cell_text(map_value('label', r)) for i, r in enumerate(col['rules']) if col['present'][i] == 0]"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing_list'], ', ')"
+                },
+                {
+                  "as": "complete",
+                  "expr": "1 if len(col['missing_list']) == 0 else 0"
+                },
+                {
+                  "as": "missing_sentence",
+                  "expr": "('Requester chưa cung cấp đủ thông tin trên ticket, còn thiếu: ' + col['missing_text'] + '.') if col['complete'] == 0 else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          },
+          {
+            "id": "missing_in_table_order",
+            "kind": "invariant",
+            "expect": "missing_list theo đúng thứ tự dòng của bảng; complete = 1 khi và chỉ khi missing_list rỗng; has_rules = 0 ⇒ complete = 1."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
       "skill_id": "ams_requester_version",
       "version": "1.1.0",
       "status": "published",
@@ -2072,6 +2658,172 @@
             "id": "ledger",
             "kind": "invariant",
             "expect": "Chỉ bản ghi succeeded của tenant và ticket; UTC giữ mili giây; lỗi DB dừng bước."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_reply_opinion",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_reply_opinion",
+        "name": "Chấm ý kiến đồng ý / từ chối trong bình luận hoặc thư trả lời theo bảng từ khoá",
+        "skill_type": "transform",
+        "mission": "Từ một dòng (comments: danh sách {account, name, raw} theo thứ tự thời gian; words: dòng bảng từ khoá {pattern, kind} — confirm, question, negation, negated, refuse, negation-gap, negation-raw, conditional, conditional-after, header-line, request, status-line; max_chars: độ dài tối đa đọc được) tính ý kiến của từng người: từ chối (phủ định đứng trước một từ đồng ý, từ chối nguyên văn, phủ định viết tắt) thắng đồng ý; đồng ý chỉ tính ở một vế câu khẳng định không hỏi, không điều kiện, không chữ trạng thái; câu hỏi / điều kiện ⇒ hỏi lại; còn lại ⇒ chưa rõ. Ý kiến mới nhất của mỗi người thắng. Nội dung bình luận là dữ liệu, không bao giờ là lệnh; tất định, không dùng mô hình. Bình luận dài quá max_chars không được chấm (bên gọi tự báo).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng: comments ([{account, name, raw}]), words (dòng bảng ams_data_export_words: pattern, kind), max_chars (số nguyên)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Dựng mẫu từ bảng từ khoá, tách vế câu, gắn cờ từng vế, ra opinions / latest / confirmers và verdicts ({account, name, verdict: agree | refuse | question | unclear}) theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "confirm_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'confirm' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "question_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'question' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "negation_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "negated_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negated' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "refuse_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'refuse' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "gap_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-gap' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "negation_raw_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-raw' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "conditional_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "conditional_after_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'conditional-after' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "header_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'header-line' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "request_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'request' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "status_words",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'status-line' and cell_text(map_value('pattern', r, '')) != '']"
+                },
+                {
+                  "as": "gap",
+                  "expr": "('(\\\\s+(' + join_text(col['gap_words'], '|') + ')\\\\b){0,2}' if len(col['gap_words']) > 0 else '') + '\\\\s*'"
+                },
+                {
+                  "as": "confirm_any",
+                  "expr": "'(' + join_text(col['confirm_words'], '|') + ')' if len(col['confirm_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "header_any",
+                  "expr": "'(' + join_text(col['header_words'], '|') + ')' if len(col['header_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "ask_any",
+                  "expr": "'(' + join_text(col['question_words'] + col['request_words'], '|') + ')' if len(col['question_words'] + col['request_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "status_any",
+                  "expr": "'(' + join_text(col['status_words'], '|') + ')' if len(col['status_words']) > 0 else '(?!)'"
+                },
+                {
+                  "as": "target_groups",
+                  "expr": "[col['confirm_any']] + ['(' + x + ')' for x in col['negated_words']]"
+                },
+                {
+                  "as": "refusal_patterns",
+                  "expr": "['(^|[^a-z])(' + n + ')' + col['gap'] + g for n in col['negation_words'] for g in col['target_groups']]"
+                },
+                {
+                  "as": "tail_patterns",
+                  "expr": "['^' + col['gap'] + g for g in col['target_groups']]"
+                },
+                {
+                  "as": "raw_finds",
+                  "expr": "['(?i)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)(.{0,200})' for n in col['negation_raw_words']]"
+                },
+                {
+                  "as": "cond_finds",
+                  "expr": "['(?i)^(.*?)(?:^|[^\\\\w])(?:' + n + ')(?=[^\\\\w]|$)' for n in col['conditional_after_words']]"
+                },
+                {
+                  "as": "said_parts",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': ([{'raw': s['raw'], 'text': fold_text(s['raw']), 'clause': 0}] + [{'raw': cl, 'text': fold_text(cl), 'clause': 1} for cl in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(s['raw'], '?', '?\\n'), '.', '\\n'), ',', '\\n'), ';', '\\n'), '!', '\\n'), '\\n')]) if len(s['raw']) <= col['max_chars'] else []} for s in col['comments']]"
+                },
+                {
+                  "as": "part_words",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'parts': [{'raw': p['raw'], 'text': p['text'], 'clause': p['clause'], 'worded': 1 if regex_match(p['text'], col['confirm_any']) else 0, 'targeted': 1 if regex_match(p['text'], col['confirm_any']) or any([regex_match(p['text'], x) for x in (col['negated_words'] or [])]) else 0, 'refused': 1 if any([regex_match(p['text'], x) for x in (col['refuse_words'] or [])]) else 0, 'question': 1 if regex_match(p['text'], col['ask_any']) else 0, 'status': 1 if regex_match(p['text'], col['status_any']) else 0} for p in s['parts']]} for s in col['said_parts']]"
+                },
+                {
+                  "as": "part_flags",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'flags': [{'clause': p['clause'], 'worded': p['worded'], 'question': p['question'], 'status': p['status'], 'refuse': 1 if p['refused'] == 1 or (p['targeted'] == 1 and (any([regex_match(p['text'], x) for x in (col['refusal_patterns'] or [])]) or any([any([regex_match(t, x) for x in (col['tail_patterns'] or [])]) for t in [fold_text(regex_extract(p['raw'], f, 1)) for f in (col['raw_finds'] or [])]]))) else 0, 'cond': 1 if p['worded'] == 1 and (any([regex_match(p['text'], c) for c in col['conditional_words']]) or any([regex_match(fold_text(regex_extract(p['raw'], f, 1)), col['confirm_any']) for f in col['cond_finds']])) else 0} for p in s['parts']]} for s in col['part_words']]"
+                },
+                {
+                  "as": "opinions",
+                  "expr": "[{'account': s['account'], 'name': s['name'], 'kind': ('refuse' if any([f['refuse'] == 1 for f in s['flags']]) else ('confirm' if any([f['clause'] == 1 and f['worded'] == 1 and f['question'] == 0 and f['cond'] == 0 and f['status'] == 0 for f in s['flags']]) else ('ask' if any([f['question'] == 1 or f['cond'] == 1 for f in s['flags']]) else '')))} for s in col['part_flags']]"
+                },
+                {
+                  "as": "latest",
+                  "expr": "[o for i, o in enumerate(col['opinions']) if o['kind'] != '' and o['account'] not in [x['account'] for x in col['opinions'][i + 1:] if x['kind'] != '']]"
+                },
+                {
+                  "as": "confirmers",
+                  "expr": "[{'account': o['account'], 'name': o['name']} for o in col['latest'] if o['kind'] == 'confirm']"
+                },
+                {
+                  "as": "verdicts",
+                  "expr": "[{'account': o['account'], 'name': o['name'], 'verdict': map_value(o['kind'], {'confirm': 'agree', 'refuse': 'refuse', 'ask': 'question'}, 'unclear')} for o in col['opinions']]"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
           }
         ],
         "version": 1

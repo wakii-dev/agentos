@@ -35,7 +35,8 @@ def record_infra_error(stage: str) -> None:
 # ── Scanned-PDF OCR via the vision tier (v2 kb-ocr-scanned-pdf; ``pdf_ocr``) ─
 OCR_PAGES = Counter(
     "agentos_kb_ocr_pages_total",
-    "Scanned PDF pages sent to the vision tier, by outcome",
+    "OCR page reads sent to the vision tier (a PDF page, an image, or one tile of a "
+    "tiled image — R-10), by outcome",
     ["outcome"],  # ok | empty
 )
 OCR_STAGE_SECONDS = Histogram(
@@ -57,7 +58,17 @@ OCR_TOKENS = Counter(
 OCR_SANITIZED = Counter(
     "agentos_kb_ocr_sanitized_total",
     "Model-produced artefacts removed from OCR pages by the deterministic sanitiser",
-    ["kind"],  # fabricated_image | token_cap_hit
+    # fabricated_image | token_cap_hit | degenerate_detected | degenerate_recovered |
+    # degenerate_truncated (ocr_page + ocr_degenerate, R-4)
+    ["kind"],
+)
+OCR_TILED_IMAGES = Counter(
+    "agentos_kb_ocr_tiled_images_total",
+    "Page images read as a grid of tiles (ocr-core-quality R-10), by layout and outcome",
+    # layout = a kb.ocr.tile_layout choice other than ``off``;
+    # outcome = tiled | failed (a tile failed ⇒ the image fails) | crop_failed (Pillow
+    # could not cut ⇒ read whole, logged)
+    ["layout", "outcome"],
 )
 OCR_FAILURES = Counter(
     "agentos_kb_ocr_failures_total",
@@ -99,6 +110,30 @@ KB_TOOL_CALLS = Counter(
 KB_TOOL_PLANNER = Counter(
     "agentos_kb_tool_planner_total",
     "KB table planner turns, by terminal reason (R-6)",
+    ["reason"],
+)
+#: #2835 — answered turns with no proven computed total; ``stage`` = why:
+#: ``no_total`` (kb_calc attempted, refused — gap line shown), ``block_guarded``
+#: (output guard held the block — gap line shown), ``intent_only`` (the question
+#: only LOOKS like a calculation, nothing attempted — counted, NOT said).
+KB_CALC_NOT_COMPUTED = Counter(
+    "agentos_kb_calc_not_computed_total",
+    "KB answered turns with calculation intent and no proven computed total (#2835)",
+    ["stage"],
+)
+#: #2867/#2871 — a ``kb_calc`` total WITHHELD because its formula could not be fully
+#: checked (units or structure); ``kind`` ∈ ``kb_number_operands.DOUBT_KINDS``.
+KB_CALC_UNIT_DOUBT = Counter(
+    "agentos_kb_calc_unit_doubt_total",
+    "KB computed totals withheld: formula not fully checkable (#2867, #2871)",
+    ["kind"],
+)
+#: #2871 — one per ``kb_calc`` run a turn kept and did NOT show; ``reason`` is the
+#: verdict without its detail (``display_off`` = passed every check, withheld only by
+#: ``AGENTOS_KB_CALC_DISPLAY``; ``unproven_formula``; a ``kb_number_operands.REJECT_*``).
+KB_CALC_WITHHELD = Counter(
+    "agentos_kb_calc_withheld_total",
+    "KB kb_calc totals computed and not shown, by verdict (#2871)",
     ["reason"],
 )
 

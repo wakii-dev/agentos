@@ -71,6 +71,21 @@ IMAGES: dict[str, dict] = {
     # R-3.3 (1.0.1): the PIM / mRSA LIST shows only the 7 last characters (shortTransactionCode) of
     # a code; every mock code ends in «BCDEFGH», so a ticket with two codes shares that tail
     "pim-list-short.png": _list(SHORT),
+    # #2945 (FADS-53371 / 53375): the extractor returns the code with the masked time glued behind it
+    "pim-list-glued-time.png": {**_list("6098224"), "txn_code": "6098224 16:***", "ocr": (
+        "Quản lý tình trạng đơn hàng\nTìm kiếm: 11201MOCKTX\n"
+        "Thu hộ | Thu hộ hóa đơn điện mẫu | Đang xử lý | 6098224 16:*** | 18/11/2026 (mẫu)")},
+    # #2950 (FADS-53397 / 53402 / 53404): the mRSA detail screen has no «Mã giao dịch», only the 8 digits next
+    # to the service name; the OCR reads «Chứa hoàn tất». The extractor cut the label to «Hoàn tất» (A) and
+    # returned a junk code (B)
+    "pim-detail-cut-label.png": {"image_kind": "pending_status", "txn_code": "6098224",
+        "ui_status_label": "Hoàn tất", "ocr": (
+        "Chi tiết giao dịch ⚡ Điện | Điện Lực Miền Nam • 6098224 ❐ Chứa hoàn tất ⓘ Nhà cung cấp chưa phản hồi "
+        "kết quả. Tổng thanh toán 1.026.000đ Cửa hàng 11201 Số hợp đồng PB0200056235")},
+    "pim-detail-junk-code.png": {"image_kind": "pending_status", "txn_code": "CI v202612071652",
+        "ui_status_label": "Chưa hoàn tất", "ocr": (
+        "Chi tiết giao dịch ⚡ Điện | Điện Lực Miền Nam • 6098224 ❐ [Chưa hoàn tất] ⓘ Nhà cung cấp chưa phản hồi "
+        "kết quả. CI v202612071652 Tổng thanh toán 1.026.000đ Cửa hàng 11201")},
     "pim-list-short-no-label.png": {**_list(SHORT), "ui_status_label": None, "ocr": (
         f"Quản lý tình trạng đơn hàng\nThu hộ | Thu hộ hóa đơn điện mẫu | {SHORT} | 18/11/2026 (mẫu)")},
     "pim-list-other-tail.png": _list("BCDEFGX"),

@@ -325,7 +325,7 @@ def test_w1_04_declares_keep_status_as_a_hand_off_flag():
     wf = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_04")
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "keep_status")
     assert (item["type"], item["required"], item["handoff_only"]) == ("boolean", False, True)
-    assert wf["version"] == "1.14.1"   # #2634: transition by target status; #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
+    assert wf["version"] == "1.15.0"   # #2634: transition by target status; #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
 
 
 def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
@@ -339,7 +339,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.16.1", "2.15.1")  # #2500; #2489; #2426 (detail re-read, partial); #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.19.1", "2.18.1")  # #2823 R-5b source; #2823 T-13; #2823 T-5c; #2823; #2500; #2489; #2426 (detail re-read, partial); #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

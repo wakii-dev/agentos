@@ -69,7 +69,9 @@ IMAGES = {
     CK_24: _ck({"order_code": "99001000000000 0068750081"}),                # 14 + 10 = 24
     CK_TWO: _ck({"content": OTHER, "order_code": CODE_14_9}),               # two codes
     CK_READ: _ck({"content": OTHER}, order_code=CODE),                      # read on the image
-    CK_MISREAD: _ck({"order_code": CODE_14_9}, order_code="99001000000000006875009"),
+    # R-5 (ocr-core-quality): the tile re-read sees what the picture prints (CODE)
+    CK_MISREAD: _ck({"order_code": CODE_14_9}, order_code="99001000000000006875009",
+                    tiles={"order_code": CODE}),
     CK_OTHER: _ck({"order_code": "99001000000000 001111111"}),             # = OTHER
     DETAIL: {"screen": "detail", "order_number": "6875008", "amount": "184,000 đ"},
     CK_23: _ck({"order_code": "99001000000000 006875009"}),

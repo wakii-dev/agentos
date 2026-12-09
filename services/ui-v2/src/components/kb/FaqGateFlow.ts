@@ -68,15 +68,24 @@ export function useFaqRefresh(): () => void {
 export const canOverrideGate = (row: Pick<KbFaq, "allowed_actions">) =>
   (row.allowed_actions ?? []).includes("override_gate");
 
+/** Legacy rows can render, but a write needs the version the viewer read. */
+export function requireFaqRowVersion(version: number | undefined): number {
+  if (version === undefined || !Number.isInteger(version) || version < 1) {
+    throw new Error("Missing FAQ row_version");
+  }
+  return version;
+}
+
 /**
  * Duyệt một FAQ. Hàng trong chuỗi ⇒ `approveFaq` (Cấp 1 → Chờ duyệt; Cấp 2 → Đã duyệt);
  * hàng ngoài chuỗi (tenant chưa cấu hình) ⇒ `restoreFaq` (chạy lại cổng) — phân biệt
  * bằng `approval_stage_id` của server, không bằng `status`. Luôn gửi `row_version`.
  */
-export function approveRequest(row: KbFaq, override?: KbFaqGateOverride): Promise<KbFaq> {
+export async function approveRequest(row: KbFaq, override?: KbFaqGateOverride): Promise<KbFaq> {
+  const version = requireFaqRowVersion(row.row_version);
   return row.approval_stage_id != null
-    ? kbFaqApi.approveFaq(row.id, "", row.row_version, override ?? {})
-    : kbFaqApi.restoreFaq(row.id, row.row_version);
+    ? kbFaqApi.approveFaq(row.id, "", version, override ?? {})
+    : kbFaqApi.restoreFaq(row.id, version);
 }
 
 export function useFaqApprove(row: KbFaq, handlers: {

@@ -73,11 +73,12 @@ const MSG = defineMessages({
 
 const TABS = [
   { id: "pending", label: MSG.tabPending, empty: MSG.emptyPending },
+  // Thứ tự hiển thị (spec ui-ux-polish-wave-2 R-B1): việc cần làm trước, lịch sử sau. Giá trị `?tab=` không đổi.
+  // Tab "Cần xử lý" (spec approvals-rejected-block-failed-runs R-4): nội dung do FailedRunsPanel, không có bộ lọc phiếu.
+  { id: "failed", label: FAILED_MSG.tab, empty: FAILED_MSG.empty },
   { id: "approved", label: MSG.tabApproved, empty: MSG.emptyApproved },
   { id: "rejected", label: MSG.tabRejected, empty: MSG.emptyRejected },
   { id: "all", label: MSG.tabAll, empty: MSG.emptyAll },
-  // Tab "Chạy lỗi" (spec approvals-rejected-block-failed-runs R-4): nội dung do FailedRunsPanel, không có bộ lọc.
-  { id: "failed", label: FAILED_MSG.tab, empty: FAILED_MSG.empty },
 ] as const;
 
 /** Option của bộ lọc: đọc lại sau 30s là đủ (không đổi theo từng phím gõ). */

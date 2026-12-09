@@ -19,6 +19,8 @@ const MSG = defineMessages({
   system: { id: "teach.step-item.system", defaultMessage: "Hệ thống: <x>{label}</x>", description: "Hệ thống bước làm việc trên; thẻ <x> tô đậm tên hệ thống" },
   questions: { id: "teach.step-item.questions", defaultMessage: "Câu hỏi cho bước này", description: "Tiêu đề câu hỏi gắn với bước" },
   answerInChat: { id: "teach.step-item.answer-in-chat", defaultMessage: "Trả lời trong hội thoại", description: "Nút đưa con trỏ về ô hội thoại để trả lời" },
+  onDevice: { id: "teach.step-item.on-device", defaultMessage: "Trên máy", description: "Nhãn bước làm trên máy của người dạy (mở trang web, tải file / gửi biểu mẫu)" },
+  rules: { id: "teach.step-item.rules", defaultMessage: "Quy tắc xử lý", description: "Tiêu đề các câu quy tắc xử lý của một bước" },
   innerSteps: { id: "teach.step-item.inner-steps", defaultMessage: "Bước bên trong “{name}”", description: "Nhãn danh sách bước bên trong bước lặp; {name} = tên bước lặp" },
 });
 
@@ -37,7 +39,16 @@ function focusChat() {
   if (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) input.focus();
 }
 
-export function TeachStepItem({ step, index }: { step: TeachStepView; index: number }) {
+export interface TeachStepItemProps {
+  step: TeachStepView;
+  index: number;
+  /** Câu quy tắc xử lý của CHÍNH bước này (`draftRuleSteps` khớp theo id thẻ) — rỗng ⇒ không hiện. */
+  rules?: string[];
+  /** Bước làm trên máy người dạy (thẻ có thao tác ghi từ bản ghi) ⇒ nhãn "Trên máy". */
+  onDevice?: boolean;
+}
+
+export function TeachStepItem({ step, index, rules = [], onDevice = false }: TeachStepItemProps) {
   const pending = step.pending;
   const questions = step.questions ?? [];
   return (
@@ -53,11 +64,14 @@ export function TeachStepItem({ step, index }: { step: TeachStepView; index: num
         <h3 className="min-w-0 truncate text-sm font-medium text-ink" data-i18n="user-content">
           {step.name || t(pending ? MSG.notBuilt : MSG.unnamed)}
         </h3>
-        {pending ? (
-          <Badge className="ml-auto shrink-0 bg-status-warn-bg text-status-warn">{t(MSG.waiting)}</Badge>
-        ) : (
-          <Badge className="ml-auto shrink-0 bg-line-soft text-muted">{step.kindLabel}</Badge>
-        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {onDevice && <Badge className="bg-accent/10 text-accent" data-testid="step-on-device">{t(MSG.onDevice)}</Badge>}
+          {pending ? (
+            <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.waiting)}</Badge>
+          ) : (
+            <Badge className="bg-line-soft text-muted">{step.kindLabel}</Badge>
+          )}
+        </span>
       </div>
       {pending && <p className="mt-1 text-xs leading-5 text-ink">{pending.reasonLabel}</p>}
       {pending?.quote && <p className="mt-1 text-xs leading-5 text-muted">{t(MSG.youSaid, { quote: pending.quote })}</p>}
@@ -75,6 +89,16 @@ export function TeachStepItem({ step, index }: { step: TeachStepView; index: num
         <p className={`mt-1 text-xs ${DRY_RUN_TONE[step.dryRun.status] ?? "text-muted"}`} data-testid="step-dry-run">
           {step.dryRun.label}
         </p>
+      )}
+      {rules.length > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-semibold text-muted">{t(MSG.rules)}</p>
+          <ul className="mt-1 flex flex-col gap-1" data-testid="step-rules" data-i18n="user-content">
+            {rules.map((sentence, i) => (
+              <li key={`${i}-${sentence}`} className="text-xs leading-5 text-ink">• {sentence}</li>
+            ))}
+          </ul>
+        </div>
       )}
       {questions.length > 0 && (
         <div className="mt-2">

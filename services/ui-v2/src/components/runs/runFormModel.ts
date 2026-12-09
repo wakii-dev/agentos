@@ -114,11 +114,12 @@ export type FieldChoices = {
 
 /**
  * Lý do server không nạp được danh sách (`reason` của `input-options`) → câu của FORM và có nên
- * Thử lại không. Câu của server chèn chữ kỹ thuật (mã máy chủ, ngoại lệ gốc) nên với lý do đã
- * biết form dùng câu riêng nêu tên ô (không lộ mã); `sso_required`, `sso_relogin` giữ câu của
- * server vì nó đã nêu tên hiển thị của hệ thống và cách đăng nhập. Lý do vắng/lạ ⇒ giữ câu server, cho Thử lại.
+ * Thử lại không. Với lý do đã biết form dùng câu bản địa hóa. `sso_required` và
+ * `sso_relogin` giữ câu của server vì câu đó nêu tên hệ thống và cách đăng nhập.
+ * Lý do vắng/lạ ⇒ giữ câu server, cho Thử lại.
  */
 const OPTIONS_REASONS: Record<string, { message: MessageDescriptor | null; retryable: boolean }> = {
+  table_unavailable: { message: MSG.optionsUnavailable, retryable: false },
   source_invalid: { message: MSG.optionsUnavailable, retryable: false },
   policy: { message: MSG.optionsUnavailable, retryable: false },
   schema: { message: MSG.optionsUnavailable, retryable: false },

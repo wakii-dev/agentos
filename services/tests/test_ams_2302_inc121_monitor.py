@@ -177,7 +177,8 @@ def test_a_monitor_without_a_session_parks_the_run_not_the_item(sid):
 def test_the_w1_02_card_carries_monitor_team_and_business_keys(tmp_path, monkeypatch):
     """§4.2 on the resolved hand-off of every ICT5 run of the golden."""
     params = _steps()["s06g_handoff"]["params"]
-    assert params["business_keys"] == ["assignee_team", "pl", "monitor"]
+    assert params["business_keys"] == ["assignee_team", "pl", "monitor", "epic", "reply_cause",
+                                       "reply_result"]  # +epic #2903, +reply_* #2932
     assert params["handoff_inputs"].get("monitor") == "${s00a_jira_get_issue.monitor_name?}"
     assert params["handoff_inputs"].get("assignee_team") == "${s06b_conclusion.rows_mapped.0.team?}"
     w1 = load_pack("ams-w1-ticket-coordination")
@@ -189,7 +190,8 @@ def test_the_w1_02_card_carries_monitor_team_and_business_keys(tmp_path, monkeyp
         if vars_.get("s06g_handoff", {}).get("skipped") or "s06g_handoff" not in vars_:
             continue
         resolved = _resolve_value(steps["s06g_handoff"]["inputs"], vars_)  # compiled: inputs
-        assert resolved["business_keys"] == ["assignee_team", "pl", "monitor"]
+        assert resolved["business_keys"] == ["assignee_team", "pl", "monitor", "epic", "reply_cause",
+                                             "reply_result"]  # +epic #2903, +reply_* #2932
         sent = resolved["inputs"]
         assert sent.get("monitor") == issue["monitor_name"] == "monitor.mau01"
         assert "assignee_team" in sent and not sent["assignee_team"]  # no team column yet ⇒ W1-02 assigns by PL

@@ -574,6 +574,22 @@ def test_plan_prints_the_ledger_of_bundle_and_target(tmp_path, db, capsys):
         in capsys.readouterr().out
 
 
+def test_verify_prints_catalog_notes_once(tmp_path, db, monkeypatch, capsys):
+    db.ledger = "prod-def456"
+    monkeypatch.setattr(cat, "additive_fills", lambda *args: {"public.parent.extra": "a default"})
+    monkeypatch.setattr(cat, "table_stats", lambda conn, key: (
+        {("public", "parent"): 3, ("public", "child"): 2}[key], 0))
+    monkeypatch.setattr(cp, "sequence_positions",
+                        lambda conn, seqs: {("public", "parent_id_seq"): 500})
+
+    assert _run(make_bundle(tmp_path), mode="--verify") == 0
+
+    output = capsys.readouterr().out
+    assert output.count("ADDITIVE public.parent.extra") == 1
+    assert output.count("NOTE ledger:") == 1
+    assert "verify db: 0 mismatch(es)" in output
+
+
 def test_verify_fails_when_a_sequence_is_behind_the_manifest(tmp_path, db, monkeypatch, capsys):
     """Item 9: a target sequence next < manifest next is a mismatch."""
     monkeypatch.setattr(cat, "table_stats", lambda conn, key: (

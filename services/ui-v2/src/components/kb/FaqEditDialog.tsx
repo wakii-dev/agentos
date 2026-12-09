@@ -22,7 +22,7 @@ import { FaqParaphraseSuggest } from "@/components/kb/FaqParaphraseSuggest";
 import { FaqAddDialog } from "@/components/kb/FaqAddDialog";
 import { FaqGatePanel } from "@/components/kb/FaqGatePanel";
 import { cancelProposalText } from "@/components/kb/FaqCancelProposalBadge";
-import { readWriteError, saveErrorText, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { readWriteError, requireFaqRowVersion, saveErrorText, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -106,16 +106,16 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
   const [gate, setGate] = useState<{ blocked: KbGateBlocked; answer: string } | null>(null);
   const [reason, setReason] = useState("");
   // Nạp vào ô nhập MỘT lần cho mỗi bản: lần tải lại sau 409 không xoá chữ đang sửa.
-  const [loadedFor, setLoadedFor] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState<Pick<KbFaq, "id" | "revision" | "row_version"> | null>(null);
 
   useEffect(() => {
     const row = detail.data;
-    if (!row || loadedFor === row.id) return;
-    setLoadedFor(row.id);
+    if (!row || loaded?.id === row.id) return;
+    setLoaded({ id: row.id, revision: row.revision, row_version: row.row_version });
     setQuestion(row.question);
     setAnswer(row.answer);
     setParaphrases((row.paraphrases ?? []).join(" | "));
-  }, [detail.data, loadedFor]);
+  }, [detail.data, loaded]);
 
   const canOverride = (allowedActions ?? []).includes("override_gate");
   const gateStillApplies = !!gate && gate.answer === answer.trim();
@@ -123,13 +123,17 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
   const save = useMutation({
     mutationFn: (override: boolean): Promise<KbFaq> => kbFaqApi.patchFaq(faqId, {
       question: question.trim(), answer: answer.trim(), paraphrases: splitParaphrases(paraphrases),
-      row_version: detail.data?.row_version,
+      row_version: requireFaqRowVersion(loaded?.id === faqId ? loaded.row_version : undefined),
       ...(override ? { override_gate: true, override_reason: reason.trim() } : {}),
     }),
     onSuccess: (row) => { refresh(); onSaved?.(row); onClose(); },
     onError: (err, override) => {
       const failure = readWriteError(err, t(MSG.saveError));
-      if (failure.stale) void detail.refetch();
+      if (failure.stale) {
+        void detail.refetch().then(({ data, isSuccess }) => {
+          if (isSuccess && data) setLoaded({ id: data.id, revision: data.revision, row_version: data.row_version });
+        });
+      }
       if (failure.gate) setGate({ blocked: failure.gate, answer: answer.trim() });
       setError(saveErrorText(failure, override) ?? "");
     },
@@ -176,7 +180,7 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
       <div className="flex flex-col gap-4">
         {row && (
           <p className="text-xs text-muted">
-            {tNode(MSG.editing, { rev: row.revision, next: row.revision + 1, b: (c) => <strong>{c}</strong> })} {effect}
+            {tNode(MSG.editing, { rev: loaded?.revision ?? row.revision, next: (loaded?.revision ?? row.revision) + 1, b: (c) => <strong>{c}</strong> })} {effect}
           </p>
         )}
         {detail.isLoading && <Spinner label={t(MSG.loading)} />}

@@ -128,7 +128,7 @@ def _turn(**over):
     from services.runtime.ai.gateway import capture_spec_policy
 
     base = dict(search_question="35 ngày nhóm 3 tổng bao nhiêu", conn=object(),
-                tenant_id="t1", turn_id="kbt_1",
+                tenant_id="t1", turn_id="kbt_1", conversation_id="kbc_1",
                 red=TurnRedaction(capture_spec_policy(), "t1"))
     base.update(over)
     return types.SimpleNamespace(**base)
@@ -169,6 +169,9 @@ class TestWiring:
         assert grounding.from_turn(turn) == ()          # empty plan ⇒ grounds nothing
         assert seen["table_hint"] == "tbl-326-p5-2"
         assert seen["scope_ids"] == [7] and seen["tenant_id"] == "t1"
+        # #2859: the turn's metadata travels, or the M1 dataset gate refuses the call.
+        assert seen["metadata"]["dataset_kind"] == "synthetic"
+        assert seen["metadata"]["turn_id"] == "kbt_1"
 
     def test_a_planner_fault_degrades_and_sets_no_attribute(self, monkeypatch):
         _patch_served(monkeypatch, [{"table_key": "tbl-1-p1-0"}])
@@ -216,3 +219,80 @@ class TestRedaction:
                                      conn=object(), tenant_id="t1", turn_id="kbt_2")
         assert detect.wire_table_plan(turn, [], scope_ids=[1], mock=False) is None
         assert not called
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# #2835: side (a) also fires on an ADMITTED numeric passage (no kb_table needed)
+# ══════════════════════════════════════════════════════════════════════════════
+
+_MD_RULE = ("## Nghỉ phép năm\n"
+            "Nhân viên chính thức được nghỉ 12 ngày phép mỗi năm, cộng thêm một ngày "
+            "cho mỗi 5 năm làm việc liên tục.")
+
+
+class TestSideAFromNumericPassages:
+    """RED when side (a) is reverted to "served table only": a markdown policy has
+    no kb_table, so its figures never reached a calculator (RC #2835 L1)."""
+
+    def test_a_markdown_doc_without_kb_table_still_plans(self, monkeypatch):
+        _patch_served(monkeypatch, [])                     # no kb_table at all
+        from services.runtime.ai import kb_table_planner
+
+        seen = {}
+
+        def _fake_plan(question, **kw):
+            seen.update(question=question, **kw)
+            return types.SimpleNamespace(reason="done", results=())
+
+        monkeypatch.setattr(kb_table_planner, "plan", _fake_plan)
+        turn = _turn(search_question="Tôi làm 7 năm thì được mấy ngày phép?")
+        hits = [{"chunk_id": 41, "document_id": 9, "text": _MD_RULE}]
+        assert detect.wire_table_plan(turn, hits, scope_ids=[1], mock=False) is not None
+        assert seen["table_hint"] == ""
+        menu = {m["op_id"]: m for m in seen["operands"]}
+        assert menu["q1"]["value"] == 7 and menu["q1"]["source"] == "question"
+        values = sorted(m["value"] for m in seen["operands"] if m["source"] == "passage")
+        assert values == [1, 5, 12], "digits, the second '5' and the word 'một' are offered"
+        assert seen["evidence"] == {41: _MD_RULE}
+        assert seen["asked"] == "Tôi làm 7 năm thì được mấy ngày phép?"
+
+    def test_no_table_and_no_numeric_passage_never_plans(self, monkeypatch):
+        _patch_served(monkeypatch, [])
+        assert detect.should_plan(object(), "t1", question="35 ngày tổng bao nhiêu",
+                                  scope_ids=[1], hits=[{"text": "Hồ sơ gồm đơn."}]) is None
+
+    def test_a_question_without_a_quantity_makes_no_plan_and_no_model_call(
+            self, monkeypatch):
+        from services.runtime.ai.llm_service import LLMService
+
+        calls = []
+        monkeypatch.setattr(LLMService, "complete", lambda *a, **k: calls.append(k))
+        _patch_served(monkeypatch, [])
+        turn = _turn(search_question="quy định nghỉ phép áp dụng cho ai")
+        hits = [{"chunk_id": 41, "document_id": 9, "text": _MD_RULE}]
+        assert detect.wire_table_plan(turn, hits, scope_ids=[1], mock=False) is None
+        assert calls == [] and getattr(turn, grounding.TURN_ATTR, None) is None
+
+    def test_a_list_ordinal_and_an_article_number_are_not_offered(self):
+        text = "Điều 3. Phụ cấp\n2. Mức hỗ trợ là 500.000 đồng."
+        values = [m["value"] for m in detect.operand_menu("", [{"chunk_id": 1, "text": text}])]
+        assert values == [500000]
+
+    def test_a_fragment_of_a_decimal_a_date_or_a_time_is_not_offered(self):
+        """ "1,5" states neither 1 nor 5; "01/07/2026" states no 1, 7 or 2026. RED when
+        the fragment rule is reverted: the menu would offer figures the text never
+        states, each with a span that "proves" it."""
+        text = "Hệ số 1,5 áp dụng từ 01/07/2026, lúc 8:30. Mức chuẩn là 40 điểm, tối đa 2.000 điểm."
+        values = [m["value"] for m in detect.operand_menu("", [{"chunk_id": 1, "text": text}])]
+        assert values == [40, 2000]
+
+    def test_a_figure_the_redaction_hides_is_not_offered(self):
+        from services.runtime.ai.chat_turn_redaction import TurnRedaction
+        from services.runtime.ai.gateway import capture_spec_policy
+
+        red = TurnRedaction(capture_spec_policy(), "t1")
+        text = "Liên hệ 0912345678. Mức hỗ trợ là 500.000 đồng."
+        menu = detect.operand_menu("", [{"chunk_id": 1, "text": text}],
+                                   redact=red.redact_text)
+        assert all("0912345678" not in m["shown"] for m in menu)
+        assert 912345678 not in [m["value"] for m in menu]

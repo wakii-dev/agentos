@@ -39,14 +39,14 @@ def _route(text, rows=None, project="VADS"):
 def test_the_sr012_rows_are_the_image_and_one_two_branch_customer_code_row():
     rows = [r for r in _rows("ams_required_fields") if r["use_case"] == UC]
     assert [(r["field"], r["source"], r["tier"]) for r in rows] == [
-        ("image", "image_attachment", ""), ("customer_code", "text", ""), ("description", "text", "")]
+        ("customer_code", "text", ""), ("description", "text", "")]
     assert all(r["ask"].strip() and re.search(r"[À-ỹ]", r["ask"]) for r in rows)
-    code, desc = rows[1]["pattern"], rows[2]["pattern"]
+    code, desc = rows[0]["pattern"], rows[1]["pattern"]
     assert "|" in code and len(code) <= 200  # ONE row, two branches: «at least one» (SR-18.1 AD-14)
     assert len(desc) <= 200
 def test_name_action_and_reason_are_not_required_fields():
-    # Sheet: only the profile code (LP or phone), the error description and the image are required; name / action / reason are not.
-    assert {r["field"] for r in _rows("ams_required_fields") if r["use_case"] == UC}.isdisjoint({"full_name", "name", "action", "reason"})
+    # Only the profile code (LP or phone) and the error description are required; image / name / action / reason are not.
+    assert {r["field"] for r in _rows("ams_required_fields") if r["use_case"] == UC}.isdisjoint({"image", "full_name", "name", "action", "reason"})
 def test_an_lp_code_and_an_image_pass_the_gate_and_nothing_is_asked():
     out = _run(f"{LP} - Tên Khách - nhờ vô hiệu hóa profile")
     assert out["complete"] == 1 and _missing(out) == [], out["missing_text"]
@@ -77,11 +77,11 @@ def test_neither_an_lp_code_nor_a_phone_misses_customer_code_only():
 ])
 def test_numbers_that_are_neither_an_lp_code_nor_a_phone_do_not_count(noise):
     assert _missing(_run(f"{noise} - Tên Khách nhờ vô hiệu hóa profile")) == ["customer_code"]
-def test_a_missing_image_is_asked_once_and_alone():
+def test_a_missing_image_is_not_required_and_passes():
     out = _run(f"{LP} - Tên Khách", image=False)
-    assert _missing(out) == ["image"] and out["complete"] == 0
-def test_missing_both_asks_both():
-    assert _missing(_run("Tên Khách", image=False)) == ["image", "customer_code"]
+    assert _missing(out) == [] and out["complete"] == 1
+def test_missing_code_without_image_asks_customer_code_only():
+    assert _missing(_run("Tên Khách", image=False)) == ["customer_code"]
 def test_a_ticket_without_name_action_or_reason_is_complete():
     # only the LP code in Mô tả and the image: no full name, no action («vô hiệu hóa»…), no reason (OQ-12: only blocks empty Mô tả)
     out = _check(f"[58184] {LP}", f"||*Shop*|58184|\n||*Mô tả*|{LP}|", attachments=IMG)
@@ -109,6 +109,27 @@ def test_non_empty_error_description_passes_in_every_vads_form_shape(summary, de
 def test_empty_error_description_is_flagged_as_missing_in_every_vads_form_shape(summary, desc):
     out = _check(summary, desc, attachments=IMG)
     assert _missing(out) == ["description"] and out["complete"] == 0, (summary, desc, out["missing_text"])
+def test_requester_comment_can_supplement_missing_customer_code_or_description():
+    rules = [r for r in _rows("ams_required_fields") if r["use_case"] == UC]
+    # 1) Missing customer_code supplemented by a plain human comment
+    (c_lp,) = required_check([dict(use_case=UC, required=rules, provided={}, summary="[58032] Vô hiệu hóa KH",
+                                   description=_form("Nhờ vô hiệu hóa profile"),
+                                   comments=[{"body": LP, "author": "baobtg", "created": "2026-12-09T10:00:00+0700"}],
+                                   attachments=[], agent_comment_times=[])])
+    assert c_lp["complete"] == 1 and _missing(c_lp) == []
+    # 2) Empty Mô tả in h3 form supplemented by a plain human comment (without typing «Mô tả:»)
+    h3_empty = f"|h3. +_*Mã shop*_+|58032|\n|h3. +_*Mã KH*_+|{LP}|\n|h3. +_*Mô tả lỗi (Actual)*_+||"
+    (c_desc,) = required_check([dict(use_case=UC, required=rules, provided={}, summary="[58032] Vô hiệu hóa KH",
+                                     description=h3_empty,
+                                     comments=[{"body": "Khách trùng profile nhờ vô hiệu hóa giúp em", "author": "baobtg", "created": "2026-12-09T10:00:00+0700"}],
+                                     attachments=[], agent_comment_times=[])])
+    assert c_desc["complete"] == 1 and _missing(c_desc) == []
+    # 3) A bare LP code comment alone does NOT satisfy empty Mô tả
+    (c_bare,) = required_check([dict(use_case=UC, required=rules, provided={}, summary="[58032] Vô hiệu hóa KH",
+                                     description=h3_empty,
+                                     comments=[{"body": LP, "author": "baobtg", "created": "2026-12-09T10:00:00+0700"}],
+                                     attachments=[], agent_comment_times=[])])
+    assert c_bare["complete"] == 0 and _missing(c_bare) == ["description"]
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
     from services.runtime.text_utils import strip_accents_vi
     for r in (r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["pattern"]):
@@ -178,15 +199,16 @@ def test_the_existing_sr012_phrases_still_route():
 # ── fields / versions ────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_sr012_is_monitor_first_like_sr181_and_keeps_its_route():
     assert [r for r in _rows("ams_use_case_fields") if r["use_case"] == UC] == [
-        {"project": "VADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": True}]
+        {"project": "VADS", "use_case": UC, "pl": "", "epic": "", "assignee": "",
+         "monitor_only": True, "monitor_ams_required": True, "ack_comment": "", "required_in_use_case": True}]
     assert [r["workflow_id"] for r in _rows("ams_use_case_routes") if r["use_case"] == UC] == ["wf_ams_sr_01_2"]
 def test_versions_follow_the_changed_tables_in_both_pack_files():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.19.0", "1.41.0", "1.46.0")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.28.0", "1.43.0", "1.53.0")
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.106.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 @pytest.mark.parametrize("stamp", ["05-08-2025 14:30", "09-12-2025 08:15", "03.12.2025 09:00", "07/08/2025", "2025-05-08 10:00"])
 def test_a_date_or_time_is_not_a_phone_so_a_ticket_without_a_customer_code_is_still_asked(stamp):

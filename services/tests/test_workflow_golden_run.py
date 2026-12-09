@@ -12,7 +12,9 @@ import asyncio
 import json
 import subprocess
 from pathlib import Path
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from services.runtime.ai.eval import workflow_golden_run as run
@@ -70,6 +72,24 @@ def test_requester_starts_and_approver_decides(tmp_path):
     started = next(r for r in platform.runs.values())
     assert started["workflow_id"] == "wf_leave_request"
     assert started["inputs"]["start_date"] != "${today+7}"  # resolved by code, not sent raw
+
+
+def test_approval_sends_amended_inputs():
+    client = AsyncMock()
+    client.request.return_value = httpx.Response(200)
+    runner = run.CaseRunner(load_golden(GOLDEN), client, FakeMocks(),
+                            users={"approver": "finance.approver"}, case_timeout_s=1, poll_s=0)
+    approvals = {"approvals": [
+        {"step_id": "manager_approval", "status": "pending", "approval_id": "approval-1"},
+    ]}
+    amendments = {"reason": "updated reason"}
+    step = {"step_id": "manager_approval", "as_user": "approver",
+            "decision": "approved", "amendments": amendments}
+    assert asyncio.run(runner._decide(approvals, step, {"decided": []})) == "approval-1"
+    client.request.assert_awaited_once_with(
+        "POST", "/approvals/approval-1/decide", "finance.approver",
+        json_body={"status": "approved", "comment": None, "amendments": amendments},
+    )
 
 
 def test_each_case_resets_then_applies_its_fixture_and_the_run_ends_reset(tmp_path):
@@ -326,7 +346,8 @@ OFFLINE_DOUBLES = {"agentos-dataset", "agentos-device"}
 PUBLISHED_OFFLINE_EXEMPT = {
     ("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)",
     **{(workflow, "agentos-tool-invocations"): "#2479 (ledger double)"
-       for workflow in ("wf_ams_inc_21_1", "wf_ams_sr_04_2", "wf_ams_sr_13_1", "wf_ams_sr_15_1")},
+       for workflow in ("wf_ams_inc_21_1", "wf_ams_sr_04_2", "wf_ams_sr_13_1", "wf_ams_sr_15_1",
+                        "wf_ams_inc_26_1")},  # #2681: same steps as wf_ams_sr_13_1 / cùng bước với SR-13.1
 }
 
 
@@ -369,3 +390,23 @@ def test_a_case_seeds_the_records_its_tools_read_after_its_fixtures(tmp_path):
                       encoding="utf-8")
     with pytest.raises(ValueError, match="mock records server"):
         load_golden(golden)
+
+
+@pytest.mark.parametrize("width", [40, 41])
+def test_first_actual_result_table_fits_chat(tmp_path, width):
+    class ResultPlatform(FakePlatform):
+        def handle(self, request):
+            if request.method == "GET" and request.url.path.endswith("/summary"):
+                return httpx.Response(200, json={"results": [
+                    {"step_id": "first", "columns": [f"col_{i}" for i in range(width)]},
+                    {"step_id": "second", "columns": [f"col_{i}" for i in range(45)]},
+                ]})
+            return super().handle(request)
+
+    mocks = FakeMocks()
+    _main(tmp_path, ResultPlatform(mocks), mocks, "--limit", "1")
+    error = _records(tmp_path)["leave_annual_1d"]["error"]
+    if width == 40:
+        assert error is None
+    else:
+        assert "first result table 'first' has 41 columns" in error

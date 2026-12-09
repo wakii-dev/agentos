@@ -83,9 +83,64 @@ def _labelled(text: str) -> bool:
     return bool(_LETTERS_RE.search(text or ""))
 
 
-def _pipe_cells(lines: Sequence[str]) -> list[Cell]:
+def _pipe_rows(lines: Sequence[str]) -> list[list[str]]:
+    """Cells of one pipe table, header row first, the ``|---|`` separator dropped."""
     rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in lines]
-    rows = [r for r in rows if not all(_SEPARATOR_CELL_RE.match(c) or not c for c in r)]
+    return [r for r in rows if not all(_SEPARATOR_CELL_RE.match(c) or not c for c in r)]
+
+
+def _pipe_runs(text: str) -> list[tuple[str, list[str]]]:
+    """``(intro, lines)`` of every pipe table in ``text``, in order. ``intro`` is the
+    paragraph right above the table (the sentence that says what the table lists)."""
+    runs: list[tuple[str, list[str]]] = []
+    run: list[str] = []
+    para: list[str] = []
+    intro, gap = "", False
+    for line in (text or "").splitlines() + [""]:
+        if line.lstrip().startswith("|"):
+            if not run:
+                intro, para = " ".join(para), []
+            run.append(line)
+            continue
+        if run:
+            runs.append((intro, run))
+            run = []
+        if not line.strip():
+            gap = True  # a blank line ends the paragraph once more prose follows
+            continue
+        para = [line.strip()] if gap else [*para, line.strip()]
+        gap = False
+    return runs
+
+
+@dataclass(frozen=True)
+class KeyedTable:
+    """One pipe table read by ROW KEY: the first-column cell names the row ("CBQL",
+    "Cấp 4") — the same reading :func:`_pipe_cells` applies. Cells are as written,
+    wrap marks removed."""
+
+    intro: str
+    header: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        return tuple(row[0] for row in self.rows)
+
+
+def keyed_tables(hit: dict[str, Any]) -> list[KeyedTable]:
+    """Every pipe table of one chunk with a keyed body row (``[]`` for prose)."""
+    out: list[KeyedTable] = []
+    for intro, run in _pipe_runs(str(hit.get("text") or "")):
+        rows = [tuple(cell_text(c) for c in row) for row in _pipe_rows(run)]
+        body = tuple(row for row in rows[1:] if row and row[0])
+        if body:
+            out.append(KeyedTable(intro, rows[0], body))
+    return out
+
+
+def _pipe_cells(lines: Sequence[str]) -> list[Cell]:
+    rows = _pipe_rows(lines)
     if len(rows) < 2:
         return []
     header, out = rows[0], []
@@ -121,15 +176,7 @@ def _sheet_cells(block: str, row_key: str) -> list[Cell]:
 def table_cells(hit: dict[str, Any]) -> list[Cell]:
     """Every cell of every table in one chunk (``[]`` for a prose chunk)."""
     text = str(hit.get("text") or "")
-    out: list[Cell] = []
-    run: list[str] = []
-    for line in text.splitlines() + [""]:
-        if line.lstrip().startswith("|"):
-            run.append(line)
-            continue
-        if run:
-            out.extend(_pipe_cells(run))
-            run = []
+    out: list[Cell] = [cell for _i, run in _pipe_runs(text) for cell in _pipe_cells(run)]
     path_key = str(hit.get("section_path") or "").rsplit(" · ", 1)
     default_key = path_key[1] if len(path_key) == 2 else ""
     blocks = re.split(r"(?m)^###\s+", text)
@@ -140,9 +187,14 @@ def table_cells(hit: dict[str, Any]) -> list[Cell]:
     return out
 
 
-def _said(sentence: str, name: str) -> bool:
+def said(sentence: str, name: str) -> bool:
+    """Does ``sentence`` say ``name`` word for word after folding? (rule 3; also how
+    :mod:`kb_branch_rows` decides that a question names a row.)"""
     folded = _norm(name)
     return bool(folded) and _labelled(name) and f" {folded} " in f" {_norm(sentence)} "
+
+
+_said = said
 
 
 def _names(sentence: str, cell: Cell) -> bool:
@@ -191,4 +243,5 @@ def still_ungrounded(answer: str, ungrounded: Sequence[str],
     return tuple(left)
 
 
-__all__ = ["Cell", "cell_claims", "cell_text", "still_ungrounded", "table_cells"]
+__all__ = ["Cell", "KeyedTable", "cell_claims", "cell_text", "keyed_tables", "said",
+           "still_ungrounded", "table_cells"]

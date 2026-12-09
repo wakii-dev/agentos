@@ -26,6 +26,7 @@ from typing import Collection
 from services.runtime.knowledge import sheet_markdown
 
 from . import kb_scope as scope_mod
+from .redactor import Redactor
 
 #: Folded Vietnamese document-structure words + generic filler. Carrying no case
 #: information, they must never make two headings look "different".
@@ -88,6 +89,8 @@ MIN_TOKEN = 3
 #: candidate section; a longer one only has to reach :data:`TOPIC_MIN_RATIO`.
 #: Rationale: with 2-3 topic words every one of them IS the subject ("nghỉ phép
 #: năm"), while a long question carries incidental words no single section repeats.
+#: Also read by :func:`kb_conversation_state.follow_up` (#2861): a topic this short
+#: is the size of an elided follow-up, so on a settled thread it is never gated.
 TOPIC_SHORT_TERMS = 3
 
 #: Share of a long question's topic words a candidate must contain. 2/3 measured
@@ -291,29 +294,54 @@ def topic_phrase(question: str) -> str:
     terms = topic_terms(question)
     if not terms or not _marked(question):
         return ""
+    sentinel = Redactor().validate_no_leftover_tokens
     spans: list[list[str]] = [[]]
-    for raw in (question or "").split():
+    leads: list[bool] = []  # per filled span: does it start on the question's 1st word?
+    # #2879: per span — is it bounded by a FIGURE ("nhân viên làm | 7 | năm")? A
+    # figure may sit inside a word group ("làm 7 năm"), so such a span can be half
+    # of one; it only loses a TIE (below), never to a span holding more topic words.
+    cut: list[bool] = [False]
+    for at, raw in enumerate((question or "").split()):
         word = raw.strip(TRIM)
         folded = words(word)
         token = folded[0] if folded else ""
         if raw[0] in _CLAUSE_MARKS and spans[-1]:
             spans.append([])
+            cut.append(False)
+        if sentinel(raw):
+            # #2822: a redaction sentinel («NAME_1») stands where personal data was
+            # — a phrase BOUNDARY: never quoted, never glued to its neighbours.
+            if spans[-1]:
+                spans.append([])
+                cut.append(False)
+            continue
         # A word carrying markup stays IN the span, so the character check below
         # rejects that span whole rather than quoting what surrounds it.
         unsafe = not all(ch.isalnum() or ch == "-" for ch in word)
-        if not token or (not unsafe and any(ch.isdigit() for ch in token)) \
-                or _is_stop_word(word):
+        figure = bool(token) and not unsafe and any(ch.isdigit() for ch in token)
+        if not token or figure or _is_stop_word(word):
             if spans[-1]:
+                cut[-1] = cut[-1] or figure
                 spans.append([])
+                cut.append(False)
+            cut[-1] = cut[-1] or figure
             continue
+        if not spans[-1]:
+            leads.append(at == 0)
         spans[-1].append(word)
         if raw[-1] in _CLAUSE_MARKS:
             spans.append([])
+            cut.append(False)
 
     def held(span: list[str]) -> int:
         return sum(1 for w in span if (words(w) or [""])[0] in terms)
 
-    best = max(spans, key=held)
+    filled = [span for span in spans if span]
+    whole = [not c for span, c in zip(spans, cut) if span]
+    if not filled:
+        return ""
+    best_at = max(range(len(filled)), key=lambda i: (held(filled[i]), whole[i]))
+    best = filled[best_at]
     if not held(best):
         return ""
     phrase = " ".join(best).strip()
@@ -322,9 +350,11 @@ def topic_phrase(question: str) -> str:
     if not all(ch.isalnum() or ch in " -" for ch in phrase):
         return ""
     head = best[0]
-    if head.isalpha() and head[1:].islower():
+    if leads[best_at] and head.isalpha() and head[1:].islower():
         # Mid-sentence in the refusal copy, so "Nghỉ phép năm" → "nghỉ phép năm";
-        # an acronym ("FPT Care", "PC") keeps its own casing.
+        # an acronym ("FPT Care", "PC") keeps its own casing, and so does a capital
+        # the employee typed MID-sentence — that is a proper noun, not sentence case
+        # (#2822: "Anh Trần …" was quoted as "trần …").
         phrase = phrase[0].lower() + phrase[1:]
     return phrase
 

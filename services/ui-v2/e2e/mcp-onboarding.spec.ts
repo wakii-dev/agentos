@@ -21,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { apiCall, retireWorkflows } from "./helpers/api";
 import { AUTH_STATE } from "./helpers/kb";
+import { draftPanel, openTeachStep } from "./helpers/teach";
 import { pgInPod } from "./helpers/target";
 
 const TENANT = "fptshop";
@@ -31,7 +32,6 @@ const ANALYSIS = JSON.parse(
 ) as Record<string, unknown>;
 delete ANALYSIS._comment;
 
-const draftPanel = (page: Page) => page.locator('section[aria-label="Bản nháp quy trình"]');
 // The panel is an <article> (TeachDeviceStepsPanel); match by its label, not the tag.
 const devicePanel = (page: Page) => page.locator('[aria-label="Bước làm trên máy"]');
 
@@ -109,6 +109,8 @@ test.describe.serial("T-8 · Dạy việc onboarding có bước hệ thống (M
 
   test("bản nháp hiện bước đọc / ghi hệ thống kèm nhãn, bước duyệt và bước PPX ghi trên Cowork", async () => {
     await page.goto(`/workflows/new/${sessionId}`);
+    // R-A1: bước hệ thống / "Chờ duyệt" / bước làm trên máy chỉ mount ở tab ② "Các bước".
+    await openTeachStep(page, "Các bước");
     const draft = draftPanel(page);
     const read = draft.locator('[data-step-system="read"]');
     await expect(read).toContainText("Hệ thống: inside · new_hires");
@@ -143,6 +145,7 @@ test.describe.serial("T-8 · Dạy việc onboarding có bước hệ thống (M
     });
     expect(removed.status, removed.text.slice(0, 300)).toBe(200);
     await page.reload();
+    await openTeachStep(page, "Các bước"); // R-A1: nội dung chỉ ở tab ②
     await expect(draftPanel(page).locator('[data-step-system="write"]')).toBeVisible();
     await expect(draftPanel(page).getByText("Chờ duyệt", { exact: true })).toHaveCount(0);
 

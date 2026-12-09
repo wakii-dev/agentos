@@ -347,6 +347,24 @@ def build_messages(system_prompt: str, user_prompt: Any,
     return messages
 
 
+def _with_image_budget(payload: dict[str, Any], image_tokens: int | None) -> None:
+    """Put the per-call vision budget on an image request (spec ocr-core-quality R-2).
+
+    vLLM merges the request's ``mm_processor_kwargs`` with the engine-level ones (Context7
+    ``ChatCompletionRequest.mm_processor_kwargs``); Gemma 4 reads ``max_soft_tokens``. Other
+    keys an operator put in ``LLM_EXTRA_BODY_<TIER>.mm_processor_kwargs`` are kept; the
+    call's budget wins. A budget the server cannot serve fails the call loudly (HTTP 400),
+    never a silent downgrade here. Called only when an image part is on the wire."""
+    if image_tokens is None:
+        return
+    if isinstance(image_tokens, bool) or not isinstance(image_tokens, int) or image_tokens <= 0:
+        raise ValueError(f"image_tokens must be a positive int, got {image_tokens!r}")
+    base = payload.get("mm_processor_kwargs") or {}
+    if not isinstance(base, dict):
+        raise ValueError("LLM_EXTRA_BODY mm_processor_kwargs must be a JSON object")
+    payload["mm_processor_kwargs"] = {**base, "max_soft_tokens": image_tokens}
+
+
 def invoke_openai_compat(
     *,
     base_url: str,
@@ -364,6 +382,7 @@ def invoke_openai_compat(
     images: list[str] | None = None,
     image_mode: str = "auto",
     extra_body: dict[str, Any] | None = None,
+    image_tokens: int | None = None,
 ) -> tuple[str, dict[str, int], dict[str, Any]]:
     """Call an OpenAI-compatible ``/chat/completions`` endpoint synchronously.
 
@@ -371,6 +390,8 @@ def invoke_openai_compat(
     multimodal ``content`` array ``[{type:text},{type:image_url,...}]`` per
     ``image_mode`` (inline base64 for local ollama / url passthrough for a remote
     VL server). ``images=None`` → the plain text path, UNCHANGED.
+    ``image_tokens`` (ocr-core-quality R-2) sets the vision budget of THIS call — see
+    :func:`_with_image_budget`; ``None`` leaves the body unchanged.
 
     Returns ``(text, usage, raw)`` where ``usage`` uses the gateway-internal keys
     (``input_tokens``/``output_tokens``/``cache_read``/``cache_creation``) and
@@ -401,6 +422,8 @@ def invoke_openai_compat(
         payload["temperature"] = temperature
     if response_format:
         payload["response_format"] = response_format
+    if user_content is not None:  # an image survived the fetch/guard
+        _with_image_budget(payload, image_tokens)
     oai_tools = anthropic_tools_to_openai(tools)
     if oai_tools:
         payload["tools"] = oai_tools

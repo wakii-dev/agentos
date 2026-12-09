@@ -105,3 +105,22 @@ def test_kb_operations_are_bare_paths_and_default_deny(spec):
             assert op.get("security", spec["security"]), (path, method)
             assert op["operationId"].startswith("kb_"), (path, method)
             assert "200" in op["responses"] and "401" in op["responses"], (path, method)
+
+def test_worker_setup_and_capability_operations_match_the_app(spec, app):
+    def in_scope(path):
+        return (
+            path.startswith(("/capabilities/", "/admin/pack-tables"))
+            or path == "/capabilities"
+            or path.endswith("/republish-latest-tables")
+            or (path.startswith(("/teach/", "/v2/setup/teach/")) and path.endswith("/activate"))
+            or (path.startswith("/v2/setup/teach/") and "/recordings/" in path and path.endswith("/params"))
+            or path == "/v2/setup/workflows/{wf_id}/schedule/preview-dates"
+        )
+
+    served = {(route.path, method) for route in app.routes
+              if isinstance(route, APIRoute) and in_scope(route.path)
+              for method in route.methods - {"HEAD", "OPTIONS"}}
+    declared = {(path, method.upper()) for path, item in spec["paths"].items()
+                if in_scope(path) for method in item if method in HTTP_METHODS}
+    assert len(served) >= 20
+    assert declared == served

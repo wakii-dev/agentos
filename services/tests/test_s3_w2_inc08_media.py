@@ -62,6 +62,9 @@ class Entry:
     items: tuple[tuple[int, int], tuple[int, int]]  # (succeeded, skipped) of the read: media / none
     inputs: dict
     ticket_extra: dict
+    #: #2927 (owner 2026-12-09): INC-11.1 needs an ERROR image to go on; a ticket whose media cannot be read (this offline run has no
+    #: OCR) is `has_media` all the same but stops at the image gate and asks the Requester (W1-04) — no RSA read
+    asks_when_nothing_readable: bool = False
 
 
 ENTRIES = {
@@ -81,7 +84,7 @@ ENTRIES = {
                  ((1, 0), (0, 0)),   # an empty lookup list is a success with 0 items, not a skip
                  {"issue_key": "VADS-9301", "issue_type": "Incident", "project_key": "VADS",
                   "order_code": "VAC-T-1", "ticket_code": "TK-T-1"},
-                 {"monitor_email": "monitor.mau11@mock.example"}),
+                 {"monitor_email": "monitor.mau11@mock.example"}, True),
 }
 BOTH = pytest.mark.parametrize("entry", list(ENTRIES.values()), ids=list(ENTRIES))
 
@@ -142,16 +145,19 @@ def test_only_an_image_or_clip_extension_counts_as_media(entry, filenames, media
     run = _run(entry, filenames)
     has_media = run["outputs"][entry.check]["rows_derived"]["records"][0]["has_media"]
     assert has_media is media
+    goes_on = media and not entry.asks_when_nothing_readable
     steps = {s["step_id"]: s["status"] for s in run["steps"]}
-    assert steps[READ] == "succeeded" and steps[entry.fold] == ("succeeded" if media else "skipped")
+    assert steps[READ] == "succeeded" and steps[entry.fold] == ("succeeded" if goes_on else "skipped")
     # the read runs once per order code (for_each): with no image/clip its item is skipped
     # (INC-08.1) or there is no item at all (INC-11.1: an empty lookup list)
     read = run["outputs"][entry.order_read]
-    assert (read["succeeded"], read["skipped"]) == entry.items[0 if media else 1]
-    assert run["status"] == ("succeeded" if media else "degraded"), run["error"]
+    assert (read["succeeded"], read["skipped"]) == entry.items[0 if goes_on else 1]
+    assert run["status"] == ("succeeded" if goes_on else "degraded"), run["error"]
     assert run["approvals"] == []  # nothing waits for a person, in either case
     if not media:
         assert run["error"] == entry.reason.format(order=entry.inputs["order_code"])
+    elif not goes_on:  # INC-11.1 #2927: media that cannot be read is no error image ⇒ asks the Requester, no RSA read
+        assert steps["s00e_image_reply"] == "succeeded" and "chưa tra RSA VAC" in run["error"]
 
 
 def test_the_two_workflows_apply_the_very_same_image_clip_rule():
@@ -188,23 +194,26 @@ def test_the_entry_guard_skips_the_lookup_and_the_reason_is_said_once():
 
 
 def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
-    """INC-11.1: the media rule, the Monitor and the ticket code are ONE ``go`` flag with ONE
-    ``stop_reason`` (image/clip first, AD-12) computed at ``s00b``; the read is a for_each over
+    """INC-11.1: the media rule and the Monitor are ONE ``go`` flag with ONE ``stop_reason`` (image/clip first,
+    AD-12) computed at ``s00b`` (#2848: the ticket code is no longer a stop); the read is a for_each over
     the ``lookup`` it leaves empty when ``go`` is 0, and the fold says the reason once."""
     steps = {s["id"]: s for s in next(w for w in _pack()["workflows"]
                                       if w["id"] == INC11)["definition"]["steps"]}
     facts = f"{INC11_CHECK}.rows_derived.0"
     assert steps[INC11_CHECK]["depends_on"] == [READ] and steps[READ]["depends_on"] == []
     derived = {d["as"]: d["expr"] for d in steps[INC11_CHECK]["params"]["derivations"]}
-    assert derived["go"] == ("1 if col['has_media'] and col['has_monitor'] == 1 and "
-                             "col['has_ticket_code'] == 1 else 0")
-    assert derived["lookup"].endswith("if col['go'] == 1 else []")
+    assert derived["go"] == "1 if col['has_media'] and col['has_monitor'] == 1 else 0"
+    assert derived["lookup"].endswith("if col['go'] == 1 and col['has_ticket_code'] == 1 else []")  # by ticket
+    assert derived["lookup_code"].endswith("if col['go'] == 1 and col['has_ticket_code'] == 0 else []")  # by code (#2848)
     # the image/clip reason is the FIRST branch of the one sentence (AD-12)
     assert derived["stop_reason"].index("not col['has_media']") < derived["stop_reason"].index(
-        "col['has_monitor'] == 0")
+        "Ticket chưa có Monitor")  # #2848: the Monitor is the last branch (no ticket-code branch any more)
+    assert "mã phiếu khám" not in derived["stop_reason"]
     # #2700: the RSA lookup follows the image gate, which passes the lookup through (or empties it)
     assert steps[INC11_ORDER]["for_each"]["over"] == "${s00d_image_gate.rows_derived.0.lookup}"
-    assert steps[INC11_FOLD]["guard"] == f"{facts}.go == 1 and {INC11_ORDER}.items.0.orderCode"
+    by_code = "s01a2_get_vaccine_order_by_code"
+    assert steps[INC11_FOLD]["guard"] == (
+        f"{facts}.go == 1 and ({INC11_ORDER}.items.0.orderCode or {by_code}.items.0.orderCode)")
     cases = steps[INC11_FOLD]["degrade_when_skipped"]["cases"]
     assert cases[0] == {"when": f"{facts}.go != 1", "reason": "${" + facts + ".stop_reason}"}
     assert steps[INC11_ORDER]["for_each"]["on_item_error"] == "continue"
@@ -212,9 +221,11 @@ def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
     gate = "s00d_image_gate.rows_derived.0"
     assert [c["when"] for c in cases[1:]] == [
         f"{gate}.verdict == 'clear'",
-        f"{facts}.go == 1 and {INC11_ORDER}.failed > 0",
-        f"{facts}.go == 1 and not {INC11_ORDER}.items.0.orderCode and not {INC11_ORDER}.failed"
-        f" and {gate}.verdict != 'clear'",
+        f"{facts}.go == 1 and ({INC11_ORDER}.failed > 0 or {by_code}.failed > 0)",
+        f"{facts}.go == 1 and {facts}.has_ticket_code == 1 and not {INC11_ORDER}.items.0.orderCode"
+        f" and not {INC11_ORDER}.failed and {gate}.verdict != 'clear'",
+        f"{facts}.go == 1 and {facts}.has_ticket_code == 0 and not {by_code}.items.0.orderCode"
+        f" and not {by_code}.failed and {gate}.verdict != 'clear'",
     ]
     assert "degrade_when_skipped" not in steps[INC11_ORDER]  # an empty for_each is a success
 

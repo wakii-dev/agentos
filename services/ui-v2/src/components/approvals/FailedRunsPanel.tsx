@@ -15,6 +15,8 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { SearchBox } from "@/components/SearchBox";
+import { FILTER_MSG } from "@/components/approvals/ApprovalFilterBar.messages";
 import { FailedRunDetailDialog } from "@/components/approvals/FailedRunDetailDialog";
 import { FailedRunResolveDialog } from "@/components/approvals/FailedRunResolveDialog";
 import {
@@ -130,7 +132,7 @@ const KIND_OPTIONS: { value: KindChoice; label: () => string }[] = [
 /** Bộ lọc loại dòng (#2489, R-1): state tại chỗ, không thêm tham số URL. */
 function KindFilter({ value, onChange }: { value: KindChoice; onChange: (v: KindChoice) => void }) {
   return (
-    <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={t(FAILED_MSG.filterAria)}>
+    <div className="flex flex-wrap gap-2" role="group" aria-label={t(FAILED_MSG.filterAria)}>
       {KIND_OPTIONS.map((opt) => (
         <Button key={opt.value} variant={value === opt.value ? "primary" : "ghost"} aria-pressed={value === opt.value}
           onClick={() => onChange(opt.value)} data-testid={`failed-kind-${opt.value}`}>
@@ -149,6 +151,7 @@ export function FailedRunsPanel() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [kind, setKind] = useState<KindChoice>("all");
+  const [query, setQuery] = useState("");
   const reload = () => queryClient.invalidateQueries({ queryKey: FAILED_RUNS_KEY });
 
   const rerun = useMutation({
@@ -167,7 +170,10 @@ export function FailedRunsPanel() {
   });
 
   const all = list.data ?? [];
-  const items = kind === "all" ? all : all.filter((item) => (item.kind ?? "system") === kind);
+  const needle = query.trim().toLowerCase();
+  const items = all.filter((item) =>
+    (kind === "all" || (item.kind ?? "system") === kind)
+    && (!needle || item.item_key.toLowerCase().includes(needle)));
   return (
     <>
       {notice && (
@@ -176,7 +182,19 @@ export function FailedRunsPanel() {
       {error && <div className="mb-4"><ErrorNote message={error} /></div>}
       {list.isLoading && <Spinner label={t(FAILED_MSG.loading)} />}
       {list.isError && <ErrorNote message={listLoadErrorMessage(list.error)} />}
-      {all.length > 0 && <KindFilter value={kind} onChange={setKind} />}
+      {all.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <KindFilter value={kind} onChange={setKind} />
+          <SearchBox
+            className="w-full sm:w-64"
+            label={t(FAILED_MSG.searchLabel)}
+            hideLabel
+            value={query}
+            onChange={setQuery}
+            placeholder={t(FILTER_MSG.searchPlaceholder)}
+          />
+        </div>
+      )}
       {!list.isLoading && !list.isError && all.length === 0 && (
         <EmptyState title={t(FAILED_MSG.empty)} hint={t(FAILED_MSG.emptyHint)} />
       )}

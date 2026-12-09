@@ -42,9 +42,9 @@ DEFAULT_PL = "PL8. Hệ thống khác"   # SR-10.1's PL in ams_use_case_fields
 ASK_BACK = ("s04_approval", "s05_jira_add_comment")
 TRANSITIONS = ("s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
 CONFIRM_BRANCH = ("s07t1_jira_get_transitions", "s07t2_transition", "s07t3_jira_transition")
-NO_MONITOR = "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02)."
+NO_MONITOR = "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor."
 REASSIGN = ("Monitor {m} không thuộc đội AMS (ticket đang {s}) — đã chuyển AMS gắn lại "
-            "Monitor (W1-02).")
+            "Monitor.")
 SOURCE = "Monitor {m} không thuộc đội AMS, ticket đang {s} — AMS gắn lại Monitor ở phiếu W1-02"
 CARD_HEAD = "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
 CARD_HINT = "\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng."  # #2361

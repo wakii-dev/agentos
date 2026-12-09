@@ -23,6 +23,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { apiCall, laneMarkerAgeMs, retireWorkflows } from "./helpers/api";
 import { AUTH_STATE } from "./helpers/kb";
+import { draftPanel, openTeachStep, stepActions } from "./helpers/teach";
 
 /** Một lượt hội thoại = một (hoặc nhiều) lượt LLM thật + vòng gọi công cụ. */
 const TURN = 300_000;
@@ -66,7 +67,6 @@ const SAMPLES = [
 
 const chatBox = (page: Page) => page.getByLabel("Mô tả việc cần làm");
 const chatPanel = (page: Page) => page.locator('section[aria-label="Trò chuyện dạy việc"]');
-const draftPanel = (page: Page) => page.locator('section[aria-label="Bản nháp quy trình"]');
 const activatePanel = (page: Page) => page.locator('section[aria-label="Kích hoạt quy trình"]');
 const samplePanel = (page: Page) => page.locator('section[aria-label="File mẫu"]');
 /** Lượt của hệ thống = bóng bên trái (lượt người dùng căn phải). */
@@ -110,8 +110,9 @@ async function say(page: Page, text: string, timeout = TURN): Promise<void> {
   await waitForTurn(page, timeout);
 }
 
-/** Số bước hiện trên khung bản nháp ("N bước"). */
+/** Số bước hiện trên khung bản nháp ("N bước"). Chỉ có ở tab ② ⇒ tự mở tab trước khi đọc (R-A1). */
 async function stepCount(page: Page): Promise<number> {
+  await openTeachStep(page, "Các bước");
   const text = (await draftPanel(page).getByText(/^\d+ bước$/).first().textContent()) ?? "";
   return Number.parseInt(text, 10) || 0;
 }
@@ -223,6 +224,7 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     await page.goto("/workflows/new");
     await expect(page.getByRole("heading", { name: "Dạy việc", level: 1 })).toBeVisible();
     // Chưa có gì ⇒ khung bản nháp nói thẳng là chưa có, không bịa.
+    await openTeachStep(page, "Hiểu việc"); // R-A1: nội dung ① chỉ ở tab ①
     await expect(draftPanel(page).getByText("Chưa có gì — hãy mô tả việc bên trái")).toBeVisible();
 
     await say(
@@ -252,15 +254,16 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
       const card = samplePanel(page).locator("article").filter({ hasText: sample.name });
       await expect(card).toBeVisible({ timeout: 120_000 });
       await expect(card.getByText(`${sample.columns.length} cột`)).toBeVisible();
-      // Thẻ thu gọn mặc định (một dòng/ file) ⇒ bấm mở để thấy bảng xem trước.
-      await card.locator("summary").click();
+      // R-A6: chip (nút) mở bảng xem trước; bảng nằm dưới hàng chip, ngoài article, và chỉ một
+      // chip mở một lúc ⇒ bấm chip rồi kiểm bảng NGAY trong vòng lặp từng file.
+      await card.getByRole("button").click();
       // Tên cột đọc từ CHÍNH file vừa thả — đây là chỗ chứng minh hệ thống đọc
       // được dữ liệu của người dùng, không phải tin lời hứa.
       for (const column of sample.columns) {
-        await expect(card.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+        await expect(samplePanel(page).getByRole("columnheader", { name: column, exact: true })).toBeVisible();
       }
       // Một giá trị thật của dòng đầu (trace dữ liệu xuyên biên upload → đọc cột → UI).
-      await expect(card.getByRole("cell", { name: "TX-1001", exact: true })).toBeVisible();
+      await expect(samplePanel(page).getByRole("cell", { name: "TX-1001", exact: true })).toBeVisible();
     }
     expect(coreFailures, coreFailures.join(", ")).toEqual([]);
   });
@@ -294,11 +297,11 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
       const card = samplePanel(page).locator("article").filter({ hasText: sample.name });
       await expect(card).toBeVisible({ timeout: 60_000 });
       await expect(card.getByText(`${sample.columns.length} cột`)).toBeVisible();
-      // Thẻ thu gọn mặc định (một dòng/ file) ⇒ bấm mở để thấy bảng xem trước.
-      await card.locator("summary").click();
+      // R-A6: bấm chip rồi kiểm bảng (ngoài article) ngay trong vòng lặp từng file.
+      await card.getByRole("button").click();
       // Tên cột đọc từ file của người dùng, còn nguyên sau khi nạp lại từ server.
       for (const column of sample.columns) {
-        await expect(card.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+        await expect(samplePanel(page).getByRole("columnheader", { name: column, exact: true })).toBeVisible();
       }
     }
     expect(coreFailures, coreFailures.join(", ")).toEqual([]);
@@ -326,10 +329,12 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
       await say(page, "Đúng như vậy. Dựng các bước đi.", BUILD);
     }
 
-    const steps = draftPanel(page).locator("article").filter({ hasText: "Các bước sẽ làm" });
     await expect
       .poll(() => stepCount(page), { timeout: BUILD, intervals: [3_000] })
       .toBeGreaterThanOrEqual(3);
+    // R-A1: article "Các bước sẽ làm" chỉ ở tab ② (stepCount đã mở sẵn).
+    await openTeachStep(page, "Các bước");
+    const steps = draftPanel(page).locator("article").filter({ hasText: "Các bước sẽ làm" });
     // Mỗi bước là một persona có tên và một nhãn loại việc tiếng Việt — KHÔNG
     // phải MỘT nhân viên số làm tất, cũng không phải thẻ "Bước chưa đặt tên".
     await expect(steps.locator("ol > li").first()).toBeVisible();
@@ -337,6 +342,7 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
 
     // Giờ bản nháp PHẢI nói được nó hiểu việc gì và dùng dữ liệu nào — nếu còn
     // "Chưa có gì" mà vẫn dựng được bước thì hệ thống đang dựng trên hư không.
+    await openTeachStep(page, "Hiểu việc"); // R-A1: nội dung ① chỉ ở tab ①
     const understanding = draftPanel(page).locator("article").first();
     await expect(understanding.getByRole("heading", { name: "Hệ thống hiểu việc của bạn" })).toBeVisible();
     await expect(understanding.getByText("Chưa có gì — hãy mô tả việc bên trái")).toHaveCount(0);
@@ -345,10 +351,12 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
   });
 
   test("chạy thử ⇒ có phán quyết, và cổng kích hoạt nói rõ lý do khi chưa đạt", async () => {
+    await openTeachStep(page, "Chạy thử"); // R-A1: kết quả chạy thử chỉ ở tab ③
     const trial = draftPanel(page).locator("article").filter({ hasText: "Kết quả chạy thử" });
     await expect(trial.getByText("Chưa chạy thử lần nào")).toBeVisible();
 
-    await draftPanel(page).getByRole("button", { name: "Chạy thử" }).click();
+    // R-A4: nút "Chạy thử" nằm ở thanh dưới, không trong article.
+    await stepActions(page).getByRole("button", { name: "Chạy thử", exact: true }).click();
     // Phán quyết là một trong các nhãn TẤT ĐỊNH của `teachDraftModel.trialView`
     // — không chấp nhận "im lặng không nói gì" (fail-loud, rules §0).
     const verdict = trial.getByText(
@@ -361,19 +369,21 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     // (degrade-to-resolvable, không bỏ người dùng tự đoán).
     const label = (await verdict.first().textContent())?.trim() ?? "";
     if (label !== "Chạy thử đạt") {
-      await expect(trial.getByTestId("teach-readiness-reason")).not.toBeEmpty();
+      await expect(stepActions(page).getByTestId("teach-readiness-reason")).not.toBeEmpty(); // R-A4: lý do ở thanh dưới
     }
   });
 
   test("kích hoạt BẮT BUỘC chọn nhân viên số chủ", async () => {
+    await openTeachStep(page, "Kích hoạt"); // R-A1: ô tên / người phụ trách chỉ ở tab ④
     const panel = activatePanel(page);
     await expect(panel.getByText("Ai phụ trách quy trình này?")).toBeVisible();
     await expect(panel.getByRole("textbox", { name: "Tên quy trình" })).not.toHaveValue("");
 
     // Chưa chọn chủ ⇒ nút khoá VÀ nói đúng lý do (không để người dùng đoán).
-    const activate = panel.getByRole("button", { name: "Kích hoạt quy trình" });
+    // R-A4: nút + lý do khoá nằm ở thanh dưới, ngoài activatePanel.
+    const activate = stepActions(page).getByRole("button", { name: "Kích hoạt quy trình" });
     await expect(activate).toBeDisabled();
-    await expect(panel.getByTestId("teach-activate-blocked")).toHaveText(
+    await expect(stepActions(page).getByTestId("teach-activate-blocked")).toHaveText(
       "Hãy chọn nhân viên số phụ trách quy trình này.",
     );
 
@@ -384,7 +394,7 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     await owner.check();
     // Hai nhánh đều đúng hợp đồng: còn khoá thì lý do PHẢI khác "chưa chọn chủ"; hết lý
     // do khoá thì nút PHẢI mở (dòng lý do biến mất cùng `!canActivate`).
-    const blocked = panel.getByTestId("teach-activate-blocked");
+    const blocked = stepActions(page).getByTestId("teach-activate-blocked");
     if ((await blocked.count()) > 0) {
       await expect(blocked).not.toHaveText("Hãy chọn nhân viên số phụ trách quy trình này.");
     } else {
@@ -397,6 +407,7 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     const stepsBefore = await stepCount(page);
     expect(stepsBefore).toBeGreaterThanOrEqual(3);
 
+    await openTeachStep(page, "Các bước"); // R-A1: "Xem chi tiết" chỉ ở tab ②
     await draftPanel(page).getByRole("button", { name: "Xem chi tiết" }).click();
 
     // Biểu mẫu mở là **wizard hiện có** (ui-v2 cố ý không có bề mặt sửa các bước
@@ -436,6 +447,7 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     }
 
     await expect(undo).toBeVisible({ timeout: BUILD });
+    await openTeachStep(page, "Hiểu việc"); // R-A1: article.first() là khung ① (chỉ ở tab ①)
     const understandingBefore =
       (await draftPanel(page).locator("article").first().innerText()) ?? "";
 
@@ -444,7 +456,10 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     // nháp được nạp lại từ server (nguồn sự thật nằm ở phiên, không ở trình duyệt).
     await expect(undo).toHaveCount(0, { timeout: 120_000 });
     await expect
-      .poll(async () => (await draftPanel(page).locator("article").first().innerText()) !== understandingBefore,
+      .poll(async () => {
+        await openTeachStep(page, "Hiểu việc");
+        return (await draftPanel(page).locator("article").first().innerText()) !== understandingBefore;
+      },
         { timeout: 120_000, intervals: [2_000] })
       .toBe(true);
     expect(coreFailures, coreFailures.join(", ")).toEqual([]);
@@ -466,17 +481,21 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
    * cần thêm lượt sửa nào. Bản nháp lúc này là bản sau khi hoàn tác ở test trước.
    */
   test("O-1 · luật nói bằng lời ⇒ chạy thử ⇒ kích hoạt ⇒ quy trình có ở “Chạy quy trình”", async () => {
+    // R-A4: bấm "Chạy thử" ở thanh dưới của tab ② ⇒ tự sang tab ③ xem kết quả.
+    await openTeachStep(page, "Các bước");
+    await stepActions(page).getByRole("button", { name: "Chạy thử", exact: true }).click();
+    await openTeachStep(page, "Chạy thử");
     const trial = draftPanel(page).locator("article").filter({ hasText: "Kết quả chạy thử" });
-    await draftPanel(page).getByRole("button", { name: "Chạy thử" }).click();
     await expect(
       trial.getByText(/Chạy thử đạt|Chạy thử chưa dùng dữ liệu thật/),
     ).toBeVisible({ timeout: BUILD });
 
+    await openTeachStep(page, "Kích hoạt"); // R-A1: ô tên / người phụ trách chỉ ở tab ④
     const panel = activatePanel(page);
     const workflowName = `${MARKER} Đối soát sao kê`;
     await panel.getByRole("textbox", { name: "Tên quy trình" }).fill(workflowName);
     await panel.locator('input[name="teach-owner"]').first().check();
-    const activate = panel.getByRole("button", { name: "Kích hoạt quy trình" });
+    const activate = stepActions(page).getByRole("button", { name: "Kích hoạt quy trình" }); // R-A4: thanh dưới
     await expect(activate).toBeEnabled({ timeout: 60_000 });
     await activate.click();
 

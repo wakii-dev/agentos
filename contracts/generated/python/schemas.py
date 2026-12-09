@@ -3148,7 +3148,7 @@ class WorkerPackSlug(RootModel[str]):
 
 class Type5(StrEnum):
     """
-    array = a list of short texts (e.g. Jira labels)
+    array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
     """
 
     string = 'string'
@@ -3156,6 +3156,7 @@ class Type5(StrEnum):
     integer = 'integer'
     boolean = 'boolean'
     array = 'array'
+    account_list = 'account_list'
 
 
 class Column2(BaseModel):
@@ -3165,7 +3166,7 @@ class Column2(BaseModel):
     name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
     type: Type5
     """
-    array = a list of short texts (e.g. Jira labels)
+    array = a list of short texts (e.g. Jira labels); account_list = up to 20 mail accounts without the domain, each matching ^[a-z0-9._-]{1,64}$ (the workflow appends the domain)
     """
 
 
@@ -3203,7 +3204,7 @@ class WorkerPackTable(BaseModel):
 
 class WorkerPackTokenStrategy(StrEnum):
     """
-    How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES.
+    How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. `item_actor_sso` uses the per-item actor's SSO bearer for L0 reads, and `approver_sso` uses the gating human approver's SSO bearer or the requester's for reads without an approval gate. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES.
     """
 
     user = 'user'
@@ -3211,6 +3212,9 @@ class WorkerPackTokenStrategy(StrEnum):
     skill_owner_secret = 'skill_owner_secret'
     runner_pat = 'runner_pat'
     approver_pat = 'approver_pat'
+    item_actor_pat = 'item_actor_pat'
+    item_actor_sso = 'item_actor_sso'
+    approver_sso = 'approver_sso'
 
 
 class WorkerPackTriggerChat(BaseModel):
@@ -3304,6 +3308,10 @@ class WorkerPackV2McpServer(BaseModel):
     aegis_server: WorkerPackSlug | None = None
     """
     Only with transport 'aegis' (dependentRequired): the aegis server key this server is served at, when it differs from server_key (access-request-chat-self-service R-21) — the seed writes AGENTOS_MCP_AEGIS_BASE_URL/mcp/<aegis_server>. Absent = server_key. Mirror of mcp_aegis_result.py::AEGIS_KEY_RE.
+    """
+    tenant_via_args: bool | None = None
+    """
+    Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
     """
     token_strategy: WorkerPackTokenStrategy | None = None
     delegation_level: WorkerPackDelegationLevel | None = None
@@ -4340,6 +4348,10 @@ class WorkerPackMcpServer(BaseModel):
     transport: Transport | None = None
     """
     Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+    """
+    tenant_via_args: bool | None = None
+    """
+    Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false.
     """
     allow_tools: list[AllowTool] | None = None
     tools: list[WorkerPackMcpTool] | None = None

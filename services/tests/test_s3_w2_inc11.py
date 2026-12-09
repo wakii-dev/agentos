@@ -30,6 +30,7 @@ from services.tests.test_s3_w2_golden import GOLDEN, _cases, _pack, _run
 INC11, TENANT = "wf_ams_inc_11_1", "long_chau"
 MONITOR_SERVERS = {"vac-order-read", "lc-payment-read"}
 ORDER, PAYMENT = "s01a_get_vaccine_order_by_ticket", "s02a_get_payment_history"
+BY_CODE = "s01a2_get_vaccine_order_by_code"  # #2848: the read of a ticket without «mã phiếu khám»
 FOLD, FACTS, DETECT = "s01b_order_facts", "s02b_payment_facts", "s03a_detect"
 MONITOR = "monitor.mau11@mock.example"
 
@@ -69,17 +70,19 @@ def _check_every_monitor_read_names_its_actor(definition: dict, items: dict[str,
             assert "actor_from" not in each and sid in ("s00a_jira_get_issue", "s02a_jira_get_attachment"), sid
 
 
-def _the_items_of_a_real_run(tmp_path) -> dict[str, dict]:
+def _the_items_of_a_real_run(tmp_path, monkeypatch) -> dict[str, dict]:
     """The item each Monitor read iterates over, as the pack's own steps build them."""
     _code, _scores, engine = run_golden(GOLDEN / f"{INC11}.jsonl", tmp_path,
-                                        compile_workflows(_pack(), TENANT), tenant=TENANT)
+                                        compile_workflows(_pack(), TENANT), tenant=TENANT, **_doubles(monkeypatch, INC11))  # #2927: an error picture is read
     index = list(_cases(INC11)).index("equal_boundary_is_within_not_an_error")
     outputs = list(engine.runs.values())[index]["outputs"]
+    no_ticket = list(engine.runs.values())[list(_cases(INC11)).index("no_ticket_code_reads_the_order_by_code")]["outputs"]
     return {ORDER: outputs["s00b_ticket_facts"]["rows_derived"]["records"][0]["lookup"][0],
+            BY_CODE: no_ticket["s00b_ticket_facts"]["rows_derived"]["records"][0]["lookup_code"][0],
             PAYMENT: outputs[FOLD]["rows_derived"]["records"][0]["pay_items"][0]}
 
 
-def test_r13_the_order_and_the_payment_are_read_as_the_monitor_the_ticket_as_the_owner(tmp_path):
+def test_r13_the_order_and_the_payment_are_read_as_the_monitor_the_ticket_as_the_owner(tmp_path, monkeypatch):
     pack = _pack()
     definition = compiled_definition(pack, INC11)
     assert definition["mcp_server_strategies"] == {
@@ -89,35 +92,35 @@ def test_r13_the_order_and_the_payment_are_read_as_the_monitor_the_ticket_as_the
     # the pack default stays what every other W2 workflow inherits: only INC-11.1 overrides
     assert {servers[k]["token_strategy"] for k in MONITOR_SERVERS} == {"user"}
     assert servers["jira-requester-read"]["token_strategy"] == "runner_pat"
-    assert servers["vac-order-read"]["allow_tools"] == ["getVaccineOrderByTicket"]
+    assert servers["vac-order-read"]["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]  # #2848
     others = [w["id"] for w in pack["workflows"] if w["id"] != INC11 and any(
         str(s.get("skill_ref", {}).get("skill_id", "")).startswith("mcp_vac_order_read_")
         for s in w["definition"]["steps"])]
     assert others == []  # nobody else reads the vaccination order
-    _check_every_monitor_read_names_its_actor(definition, _the_items_of_a_real_run(tmp_path))
+    _check_every_monitor_read_names_its_actor(definition, _the_items_of_a_real_run(tmp_path, monkeypatch))
 
 
 def test_r13_both_monitor_tools_are_read_only_l0_the_only_thing_the_strategy_allows():
     """ADR-0103: ``item_actor_sso`` runs only an L0 READ (``mcp_item_actor_sso.ALLOWED_LEVEL``):
     the mock contract says read + L0 and the engine's level resolver (which the activation gate
     uses) comes out L0 for every call of the workflow."""
-    for server, tool in (("vac-order-read", "getVaccineOrderByTicket"),
+    for server, tool in (("vac-order-read", "getVaccineOrderByTicket"), ("vac-order-read", "getVaccineOrderByCode"),
                          ("lc-payment-read", "getPaymentHistory")):
         decl = _fixture_tool(server, tool)
         assert (decl["effects"], decl["delegation_level"]) == ("read", "L0"), (server, tool)
     definition = compiled_definition(_pack(), INC11)
     levels = mcp_step_levels(definition, tool_lookup=_fixture_tool)
-    assert levels == {"s00a_jira_get_issue": "L0", "s02a_jira_get_attachment": "L0", ORDER: "L0", PAYMENT: "L0"}
+    assert levels == {"s00a_jira_get_issue": "L0", "s02a_jira_get_attachment": "L0", ORDER: "L0", BY_CODE: "L0", PAYMENT: "L0"}
     assert {s["inputs"]["compiled_effects"] for s in definition["steps"]
             if s.get("activity") == "mcp_call"} == {"read"}
     assert all(s.get("type") != "approval" for s in definition["steps"])  # nothing to approve
 
 
-@pytest.mark.parametrize("sid", [ORDER, PAYMENT])
-def test_r13_red_when_a_monitor_read_loses_its_actor(tmp_path, sid):
+@pytest.mark.parametrize("sid", [ORDER, BY_CODE, PAYMENT])
+def test_r13_red_when_a_monitor_read_loses_its_actor(tmp_path, monkeypatch, sid):
     """Red-on-revert: without ``actor_from`` the call would carry nobody's session (the engine
     ends the run with a final error) — the check refuses it."""
-    items = _the_items_of_a_real_run(tmp_path)
+    items = _the_items_of_a_real_run(tmp_path, monkeypatch)
     definition = compiled_definition(_pack(), INC11)
     step = next(s for s in definition["steps"] if s["id"] == sid)
     del step["for_each"]["actor_from"]
@@ -168,7 +171,7 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
     a stop before the order read makes no aegis call at all."""
     aegis_free = ("media_no_attachment_stops", "media_only_pdf_and_xlsx_stops",
                   "media_lookalike_names_stop", "no_monitor_makes_no_aegis_call",
-                  "no_ticket_code_makes_no_aegis_call", "media_then_monitor_then_code_one_reason_only")
+                  "media_then_monitor_then_code_one_reason_only")  # #2848: no ticket code is no stop (reads by code)
     after_order = ("order_not_found_degrades", "order_without_payment_codes_degrades",
                    "two_codes_without_payment_code_lists_both",
                    "typed_code_of_another_order_degrades", "all_codes_canceled_stops",
@@ -192,7 +195,7 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
     assert gateway[pay] == 1 and gateway["steps.s03a_detect.status"] == "skipped"
     assert gateway["run.error"].startswith("Không tìm thấy mã thanh toán PC-MOCK-1111 trên cổng thanh toán")
     assert " · " not in gateway["run.error"] and "amount_unknown" not in str(gateway)
-    # the first missing thing wins: image/clip, then Monitor, then the ticket code (AD-12)
+    # the first missing thing wins: image/clip, then Monitor (AD-12; #2848: the ticket code is no longer a stop)
     assert _decisions("media_then_monitor_then_code_one_reason_only")["run.error"].startswith(
         "Ticket chưa có ảnh/clip")
 
@@ -246,17 +249,17 @@ def test_vaccine_conclusion_hands_off_with_or_without_money_comparison():
     unknown = _decisions("inconclusive_money_check_still_hands_off")
     assert unknown[D + "check_id"] == "amount_unknown"
     assert unknown[F + "check_id"] == "payment_not_recorded"
-    assert "Chưa đủ số để đối chiếu" in unknown["outputs.s03e_ticket_text.rows_derived.0.ticket_note"]
+    assert "Chưa đủ số" not in unknown["outputs.s03c_handoff.inputs.team_comment"]  # #2927: the short comment has no «Đối chiếu thêm»
 
 
 # ── red-on-revert of the golden ───────────────────────────────────────────────────────────────────
 
 
-def _golden_failures(tmp_path, mutate) -> tuple[int, set[str]]:
+def _golden_failures(tmp_path, monkeypatch, mutate) -> tuple[int, set[str]]:
     pack = _pack()
     mutate(_steps(pack))
     code, scores, _ = run_golden(GOLDEN / f"{INC11}.jsonl", tmp_path,
-                                 compile_workflows(pack, TENANT), tenant=TENANT)
+                                 compile_workflows(pack, TENANT), tenant=TENANT, **_doubles(monkeypatch, INC11))
     return code, {c["id"] for c in scores["cases"] if not c["strict"]}
 
 
@@ -371,8 +374,7 @@ _paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
 
 
 @pytest.mark.parametrize(("mutate", "red"), [
-    (_no_go_guard, {"media_no_attachment_stops", "no_monitor_makes_no_aegis_call",
-                    "no_ticket_code_makes_no_aegis_call"}),
+    (_no_go_guard, {"media_no_attachment_stops", "no_monitor_makes_no_aegis_call"}),
     (_payment_status_used_as_amount, {PAID_STATUS_CASE}),
     (_typed_code_unchecked, {"typed_code_of_another_order_degrades"}),
     (_no_pick_check, {"two_codes_without_payment_code_lists_both", "all_codes_canceled_stops"}),
@@ -387,8 +389,8 @@ _paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
     (_no_unknown_stop, {"code_without_a_status_is_never_picked",
                         "status_outside_the_enum_blocks_the_pick_of_its_sibling"}),
 ])
-def test_the_golden_is_red_when_a_guard_or_amount_binding_is_reverted(tmp_path, mutate, red):
-    code, failed = _golden_failures(tmp_path, mutate)
+def test_the_golden_is_red_when_a_guard_or_amount_binding_is_reverted(tmp_path, monkeypatch, mutate, red):
+    code, failed = _golden_failures(tmp_path, monkeypatch, mutate)
     assert code == 1
     assert red <= failed, failed
 
@@ -407,7 +409,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     }
     overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
     authored = overlay["workflows"][INC11]
-    assert authored["version"] == _workflow()["version"] == "2.4.0"
+    assert authored["version"] == _workflow()["version"] == "2.7.0"
     assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
     steps = _steps()
     assert all(value == steps[sid][key] for sid, step in authored["steps"].items()
@@ -417,7 +419,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     assert lookup["params"]["left_on"] == ["use_case", "project", "check_id"]
     handoff = steps["s03c_handoff"]
     inputs = handoff["params"]["handoff_inputs"]
-    assert "confirmed" not in inputs and all(p.startswith("${") and p.endswith("}") for p in inputs.values())
+    assert "confirmed" not in inputs and all(p.startswith("${") and p.endswith("}") for k, p in inputs.items() if k != "skip_narrative")
     assert inputs["evidence_ref"] == "${s03f_evidence.report.ref}"
     assert handoff["params"]["item_version"] == "${s00a_jira_get_issue.updated?}"
     state = {
@@ -433,7 +435,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
         assert eval_guard_tristate(steps[sid]["guard"], state) is False
 
 
-def _run_vaccine_case(case_id):
+def _run_vaccine_case(case_id, monkeypatch):
     from services.runtime.ai.eval.workflow_golden_data import load_golden
     from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
 
@@ -442,7 +444,7 @@ def _run_vaccine_case(case_id):
     mocks = GoldenMocks(golden.config["mock_servers"])
     for server, records in case["mock"]["records"].items():
         mocks.state(server).seed_records(records)
-    engine = GoldenEngine(compile_workflows(_pack(), TENANT), mocks, tenant=TENANT)
+    engine = GoldenEngine(compile_workflows(_pack(), TENANT), mocks, tenant=TENANT, **_doubles(monkeypatch, INC11))  # #2927: an error picture is read
     run_id = engine._start({"workflow_id": f"{INC11}.{TENANT}", "inputs": case["trigger"]["inputs"]},
                            "finance.lead").json()["run_id"]
     return engine.runs[run_id]
@@ -465,7 +467,7 @@ def test_rsa_payment_status_keeps_amount_unknown(monkeypatch, case_id, payment_s
 
         monkeypatch.setattr(GoldenMocks, "run", pending_order)
 
-    run = _run_vaccine_case(case_id)
+    run = _run_vaccine_case(case_id, monkeypatch)
     assert run["status"] == "succeeded", run["error"]
     outputs = run["outputs"]
     order, = outputs[ORDER]["items"]
@@ -480,13 +482,14 @@ def test_rsa_payment_status_keeps_amount_unknown(monkeypatch, case_id, payment_s
     assert outputs["s03f_evidence"]["report"]["ref"]
     handoff = outputs["s03c_handoff"]
     assert handoff["target_workflow"] == "wf_ams_w1_02"
-    note = handoff["inputs"]["ticket_note"]
-    amount_clause = note.split("Số tiền của đợt", 1)[1].split(";", 1)[0]
+    money = facts["money_text"]  # #2927: the money clause is on the AgentOS card (s02b), never in the short Jira comment
+    amount_clause = money.split("Số tiền của đợt", 1)[1].split(";", 1)[0]
     assert f"{payment_status} đ" not in amount_clause
-    assert "vượt" not in note and AMOUNT_CLAUSE in note
+    assert "vượt" not in money and AMOUNT_CLAUSE in money
+    assert "Số tiền" not in handoff["inputs"]["team_comment"]
 
 
-def test_vaccine_handles_an_order_read_error_and_an_inconclusive_gateway():
+def test_vaccine_handles_an_order_read_error_and_an_inconclusive_gateway(monkeypatch):
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.tests._golden_fake_engine import GoldenMocks
 
@@ -501,7 +504,7 @@ def test_vaccine_handles_an_order_read_error_and_an_inconclusive_gateway():
 
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(GoldenMocks, "run", answer)
-            run = _run_vaccine_case(case_id)
+            run = _run_vaccine_case(case_id, monkeypatch)
         assert run["status"] == "degraded", run["error"]
         assert "s03f_evidence" not in run["outputs"] and "s03c_handoff" not in run["outputs"]
         if value == "order_read_error":
@@ -512,7 +515,7 @@ def test_vaccine_handles_an_order_read_error_and_an_inconclusive_gateway():
             assert facts["check_id"] == "" and facts["is_payment_text"] == "Chưa rõ"
 
 
-def test_vaccine_handoff_requires_a_saved_image():
+def test_vaccine_handoff_requires_a_saved_image(monkeypatch):
     from services.tests import _golden_fake_engine as fe
 
     stand_in = fe._stand_in_refs
@@ -523,13 +526,13 @@ def test_vaccine_handoff_requires_a_saved_image():
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(fe, "_stand_in_refs", without_image_ref)
-        run = _run_vaccine_case("equal_boundary_is_within_not_an_error")
+        run = _run_vaccine_case("equal_boundary_is_within_not_an_error", monkeypatch)
     assert run["status"] == "degraded"
     assert run["error"] == "Chưa lưu được ảnh kết quả kiểm tra thanh toán đơn Vaccine. AMS kiểm tra và xử lý tiếp."
     assert "s03c_handoff" not in run["outputs"]
 
 
-def test_vaccine_checks_the_paid_code_when_the_other_code_is_canceled():
+def test_vaccine_checks_the_paid_code_when_the_other_code_is_canceled(monkeypatch):
     from services.tests._golden_fake_engine import GoldenMocks
 
     read = GoldenMocks.run
@@ -542,12 +545,12 @@ def test_vaccine_checks_the_paid_code_when_the_other_code_is_canceled():
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(GoldenMocks, "run", paid_answer)
-        run = _run_vaccine_case("canceled_code_leaves_the_paid_code_to_check")
+        run = _run_vaccine_case("canceled_code_leaves_the_paid_code_to_check", monkeypatch)
     assert run["status"] == "succeeded", run["error"]
-    assert run["outputs"]["s03c_handoff"]["inputs"]["reply_result"].startswith("Cổng thanh toán đã ghi nhận")
+    assert "\nKết quả: Cổng thanh toán đã ghi nhận" in run["outputs"]["s03c_handoff"]["inputs"]["team_comment"]
 
 
-def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
+def test_vaccine_evidence_and_one_comment_reach_the_existing_jira_workflow(monkeypatch):
     import copy
     import json
 
@@ -555,14 +558,16 @@ def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
     from services.tests import test_s1_w1_pack as w1
     from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
 
-    uc = _run_vaccine_case(PAID_STATUS_CASE)
+    uc = _run_vaccine_case(PAID_STATUS_CASE, monkeypatch)
     assert uc["status"] == "succeeded", uc["error"]
     handoff = uc["outputs"]["s03c_handoff"]
     sent = handoff["inputs"]
     report = uc["outputs"]["s03f_evidence"]["report"]
     assert sent["evidence_ref"] == report["ref"]
     assert sent["evidence_filename"] == report["deliverables"][0]["filename"]
-    assert sent["ticket_note"] == _decisions(PAID_STATUS_CASE)["outputs.s03c_handoff.inputs.ticket_note"]
+    assert sent["team_comment"] == _decisions(PAID_STATUS_CASE)["outputs.s03c_handoff.inputs.team_comment"]
+    assert sent["issue_type_to"] == "Incident" and sent["skip_narrative"] is True
+    assert not {"ticket_note", "reply_result", "reply_cause"} & set(sent)  # #2927: ONE comment, no W1-04 reply
     w1_02, w1_04 = f"wf_ams_w1_02.{TENANT}", f"wf_ams_w1_04.{TENANT}"
     definitions = compile_workflows(w1._pack(), TENANT)
     check_declared_inputs(definitions[w1_02].definition, sent)
@@ -573,6 +578,7 @@ def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
     record = records[0]
     issue = record["outputs"]["jira_get_issue"]
     record["key"] = issue["key"] = sent["issue_key"]
+    issue["issuetype"] = "Support Request"  # VADS-35295 / 35296: the requester logged a Support Request
     mocks = GoldenMocks(config["golden_config"]["mock_servers"])
     for server in ("jira", "jira-requester-read"):
         mocks.state(server).seed_records(records)
@@ -588,33 +594,17 @@ def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
     assert run["status"] == "succeeded", run["error"]
     comment, = [write["arguments"]["comment_body"] for write in mocks.state("jira-write").stats()["writes"]
                 if write["tool"] == "jira-write.jira_add_comment"]
-    assert AMOUNT_CLAUSE in comment
-    assert "4 đ" not in comment and "vượt" not in comment
+    assert comment == sent["team_comment"].replace("{assignee}", "[~AnhBLV1]")  # verbatim, ONE mention of the person W1-02 assigns
+    assert comment.startswith("Dear anh/chị [~AnhBLV1],\nNhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.\n")
+    assert "Đối chiếu thêm" not in comment and AMOUNT_CLAUSE not in comment and "vượt" not in comment
     fields = run["outputs"]["s02e_transform"]["rows_derived"]["records"][0]["fields"]
+    assert fields["issuetype"] == {"name": "Incident"}  # part A: Support Request → Incident, written by W1-02 after the approval
     assert fields["customfield_10530"] == [{"id": "31020"}] and fields["assignee"] == {"name": "AnhBLV1"}
     assert run["outputs"]["s06ka_jira_add_attachment"]["succeeded"] == 1
     attachment = run["outputs"]["s02d_evidence_check"]["rows_derived"]["records"][0]
     assert attachment["evidence_due"] == [{"ref": sent["evidence_ref"], "filename": sent["evidence_filename"]}]
-    reply = run["outputs"]["s08k_reply_handoff"]["inputs"]
-    check_declared_inputs(definitions[w1_04].definition, reply)
-    assert (reply["result"], reply["cause"], reply["keep_status"]) == (
-        sent["reply_result"], sent["reply_cause"], True)
+    assert run["outputs"].get("s08k_reply_handoff") in (None, {}) or not run["outputs"]["s08k_reply_handoff"].get("succeeded")  # no W1-04 hand-off
     assert run["outputs"]["s07kc_jira_transition"]["succeeded"] == 1
-
-    reply_id = engine._start({"workflow_id": w1_04, "inputs": {
-        **reply, "_handoff": {"parent_run_id": run_id},
-    }}, "finance.lead").json()["run_id"]
-    reply_run = engine.runs[reply_id]
-    (approval,) = reply_run["approvals"]
-    assert approval["step_id"] == "s03_approval"
-    response = engine._decide(approval["approval_id"], {"status": "approved"}, "ams.approver")
-    assert response.status_code == 200, response.text
-    assert reply_run["status"] == "succeeded", reply_run["error"]
-    assert reply_run["outputs"]["s04_jira_add_comment"]["succeeded"] == 1
-    assert all(output.get("succeeded", 0) == 0 for sid, output in reply_run["outputs"].items()
-               if sid.endswith("_jira_transition"))
-    body = reply_run["outputs"]["s01b_reply_check"]["rows_derived"]["records"][0]["reply_text"]
-    assert sent["reply_result"] in body and sent["reply_cause"] in body
 
 
 def test_the_broken_golden_fails_only_on_the_verdict(tmp_path, monkeypatch):

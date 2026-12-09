@@ -4,7 +4,9 @@ T=Path(__file__).resolve().parent; H=T.parents[1]; P=json.load(open(T/'plan.json
 NAMES={'ams-w1':'W1 Điều phối ticket','ams-w2':'W2 Điều tra đơn hàng & thanh toán','ams-w3':'W3 Đối soát tài chính','ams-w4':'W4 Kênh & tích hợp',
 'ams-w5':'W5 Dữ liệu KH & tiêm chủng','ams-w6':'W6 Truy cập & cấu hình','ams-w7':'W7 Xuất dữ liệu','hr-h1':'H1 Dữ liệu tuyển dụng','hr-h2':'H2 Sàng lọc CV',
 'hr-h4':'H4 Kiểm dữ liệu lương','hr-h5':'H5 Hợp đồng lao động','hr-h6':'H6 BHXH','hr-h7':'H7 Hỗ trợ nhân viên','hr-h8':'H8 Phân tích HR'}
-nm=lambda p:NAMES.get(p[:6],p)
+def nm(pack):
+    return NAMES.get('-'.join(pack.split('-', 2)[:2]), pack)
+
 # ADR-0095: which MCP servers are already on aegis (CI). Default 'chưa'. Known on aegis CI: the
 # Long Châu leave tools lc-leave / lc-leave-request (not used by these packs).
 AEGIS={'lc-leave':'có (CI)','lc-leave-request':'có (CI)',

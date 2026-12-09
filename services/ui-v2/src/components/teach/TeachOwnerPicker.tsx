@@ -79,7 +79,7 @@ export function TeachOwnerPicker({
           {t(MSG.none)}
         </p>
       )}
-      <div className="flex max-h-72 flex-col gap-2 overflow-y-auto scrollbar-ui">
+      <div className="flex flex-col gap-2">
       {groups.map((group) => (
         <fieldset key={group.kind} className="flex flex-col gap-1.5">
           <legend className="text-xs font-semibold uppercase tracking-wide text-muted">

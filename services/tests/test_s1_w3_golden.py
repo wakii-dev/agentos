@@ -151,9 +151,7 @@ def _derivation(step: dict, name: str) -> dict:
 def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch):
     """R-14: one card per run — W1-02 (ICT5) xor W1-04 (missing info / no match); only a run
     with no code AND no readable ticket ends degraded with none (R-12); a lookup error sends none
-    either: the platform holds it and the run fails (#2352 D-2, AD-64) — unless the "error" is
-    the system's own 403 with a code that is not "not found" (AD-69): a business answer, so the
-    Monitor note on WF-W1-04 is sent and the run ends degraded."""
+    either and ends degraded (#2932: like INC-12.2 and INC-08.1, the #2517 fallback card says why)."""
     code, _scores, _ = _run(tmp_path, INC121_GOLDEN, tenant=FPTSHOP, monkeypatch=monkeypatch)
     assert code == 0
     for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines():
@@ -166,15 +164,12 @@ def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch
         if result["id"] in ("c121_order_refused_other_403_code",
                             "c123_online_order_refused_other_403_code"):
             assert top[0]["check_id"] == "lookup_error", result["id"]
-            assert (result["run"]["status"], sent) == ("degraded", ["s06f_reply_handoff"]), \
-                result["id"]
-        elif top and top[0]["check_id"] == "lookup_error":
-            # ci #2352 D-2 (spec AD-64): a lookup error is a system fault, so the platform holds
-            # the W1-04 hand-off (s06f tried, refused) and the run fails («Chạy lỗi», rerun);
-            # was G8 fix4: degraded + the Monitor note on WF-W1-04
+        if top and top[0]["check_id"] == "lookup_error":
+            # #2932 (INC-08.1 / 12_2 standard): a lookup error writes NO comment — s06f / s06g are
+            # skipped and the run ends degraded (the #2517 fallback card says why); was ci #2352
+            # D-2 / AD-69: a W1-04 note to the Monitor, or the hand-off held and the run failed
             assert (result["run"]["status"], sent, steps.get("s06f_reply_handoff")) == \
-                ("failed", [], "failed"), result["id"]
-            assert "SystemFaultHeld" in str(result["run"].get("error")), result["id"]
+                ("degraded", [], "skipped"), result["id"]
         elif result["run"]["status"] == "degraded":
             # #2783: a rerouted run ends degraded+reviewed having sent ONLY its
             # sibling hand — every other degrade sends nothing at all.
@@ -193,18 +188,13 @@ def test_inc121_a_broken_entry_gate_turns_the_golden_red(tmp_path, monkeypatch):
     assert code == 1 and scores["metrics"]["decision_strict"] < 1.0
 
 
-def test_inc121_every_hand_off_after_a_lookup_carries_the_evidence_file(tmp_path, monkeypatch):
-    """R-8 / R-14 / AD-18: both conclusion hand-offs pass the run's evidence file list (one
-    file once the order was read, none before); dropping it from the text step is red."""
-    pack = _inc121_pack()
-    source = "${s06e_ticket_text.rows_derived.0.evidence_files}"
+def test_inc121_no_hand_off_attaches_a_file():
+    """#2903 (AMS 09/12): the check-table PNG is gone — no conclusion hand-off carries a file;
+    W1-04 still keeps the ticket status."""
+    pack = load_w3_pack()
     for sid in ("s06f_reply_handoff", "s06g_handoff"):
-        assert _inc121_step(pack, sid)["params"]["handoff_inputs"]["evidence_files"] == source
+        assert "evidence_files" not in _inc121_step(pack, sid)["params"]["handoff_inputs"]
     assert _inc121_step(pack, "s06f_reply_handoff")["params"]["handoff_inputs"]["keep_status"] is True
-    _derivation(_inc121_step(pack, "s06e_ticket_text"), "evidence_files")["expr"] = "[]"
-    code, _scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
-                            monkeypatch=monkeypatch)
-    assert code == 1
 
 
 def test_inc121_names_no_person_and_reads_only():
@@ -240,13 +230,11 @@ def _results(tmp_path: Path, monkeypatch, golden: Path = INC121_GOLDEN, pack: di
     return code, scores, [json.loads(line) for line in lines]
 
 
-def test_inc121_the_log_note_on_the_evidence_says_what_was_read(tmp_path, monkeypatch):
-    """F-1 + spec ams-inc-12-1-ncc-log (owner 2026-12-08): the provider-call log read is back —
-    every run that looked the order up reads each PIS transaction's partner-call log (~24 h
-    around its last update) and the evidence shows what was read: the «Ghi chú log NCC» row
-    carries the summary, «Log NCC» rows the masked lines («…7 số cuối», OQ-4); it never claims
-    «NCC đã nhận và trả kết quả» unchecked. A run without the lookup (gate stop, no Monitor)
-    has no log step."""
+def test_inc121_the_log_note_says_what_was_read(tmp_path, monkeypatch):
+    """F-1 + spec ams-inc-12-1-ncc-log (owner 2026-12-08): every run that looked the order up
+    reads each PIS transaction's partner-call log and ``s04d_log_rows`` says what was read, with
+    masked codes («…7 số cuối», OQ-4); it never claims «NCC đã nhận và trả kết quả» unchecked.
+    #2903: the comment names the log only when it was read — a failed read is not told."""
     code, _scores, results = _results(tmp_path, monkeypatch)
     assert code == 0
     seen = set()
@@ -254,39 +242,31 @@ def test_inc121_the_log_note_on_the_evidence_says_what_was_read(tmp_path, monkey
         out = result["run"]["outputs"]
         for claim in ("NCC đã nhận và trả kết quả", "log gọi nhà cung cấp và ảnh", "tạm tắt"):
             assert claim not in json.dumps(out, ensure_ascii=False), (result["id"], claim)
-        facts = _records((out.get("s04c_facts") or {}).get("rows_derived"))
-        # a run that looked nothing up (gate stop, no Monitor) has no PIS facts: no log note to judge
-        # (fix4: this IndexError was reported by the plain runner as a missing fixture, i.e. skipped)
-        if not facts or not facts[0].get("evidence_rows") or \
-                not _records((out.get("s04b_pis_facts") or {}).get("rows_derived")):
+        logs0 = _records((out.get("s04d_log_rows") or {}).get("rows_derived"))
+        if not logs0 or not _records((out.get("s04b_pis_facts") or {}).get("rows_derived")):
             continue
-        row = [e["value"] for e in facts[0]["evidence_rows"] if e["item"] == "Ghi chú log NCC"]
-        assert row == [facts[0]["log_summary"]], result["id"]
+        summary = logs0[0]["log_summary"]
         # OQ-4: never the raw PIS code — «…7 số cuối» only
-        assert "PIS-MOCK-" not in json.dumps(facts[0]["evidence_rows"], ensure_ascii=False), \
-            result["id"]
+        shown = json.dumps([summary, logs0[0].get("log_lines"), logs0[0].get("log_note")],
+                           ensure_ascii=False)
+        assert "PIS-MOCK-" not in shown, result["id"]
         logs = out.get("s04c_search_pis_partner_call_logs") or {}
         kinds = {h.get("kind") for item in logs.get("items") or [] if item
                  for h in item.get("hits") or []}
-        answered = "NCC đã trả kết quả" in row[0]
-        assert answered == ("partner_response_type" in kinds and "lỗi" not in row[0]), result["id"]
+        answered = "NCC đã trả kết quả" in summary
+        assert answered == ("partner_response_type" in kinds and "lỗi" not in summary), result["id"]
         if not logs.get("count"):  # a failed / empty PIS read says so (never «NCC đã trả kết quả»)
             pis = _records((out.get("s04b_pis_facts") or {}).get("rows_derived"))[0]
-            assert row[0] == ("chưa kiểm log NCC (tra giao dịch PIS lỗi)" if pis["pis_error"] == 1
-                              else "chưa kiểm log NCC (không có mã giao dịch PIS)"), result["id"]
-        # «Log NCC» evidence rows = the masked log lines of s04d
-        logs0 = _records((out.get("s04d_log_rows") or {}).get("rows_derived"))
-        log_lines = (logs0[0].get("log_lines") if logs0 else []) or []
-        assert len([e for e in facts[0]["evidence_rows"] if e["item"] == "Log NCC"]) \
-            == len(log_lines), result["id"]
-        note = _records((out.get("s06e_ticket_text") or {}).get("rows_derived"))[0].get("ticket_note")
-        if note and "Đã kiểm" in note:
-            # Đã kiểm: «, log gọi nhà cung cấp.» once read; «; chưa tra log nhà cung cấp.» only
-            # when the read itself failed («chưa đọc được log …»)
-            want = "chưa tra log nhà cung cấp" if (facts[0].get("log_note") or "") \
-                .startswith("chưa") else ", log gọi nhà cung cấp."
-            assert want in note, result["id"]
-        seen.add("answered" if answered else row[0].split(" ")[0])
+            assert summary == ("chưa kiểm log NCC (tra giao dịch PIS lỗi)" if pis["pis_error"] == 1
+                               else "chưa kiểm log NCC (không có mã giao dịch PIS)"), result["id"]
+        text = _records((out.get("s06e_ticket_text") or {}).get("rows_derived"))
+        posted = (text[0].get("ticket_note") or text[0].get("reply_body") or "") if text else ""
+        assert "chưa tra log" not in posted and "lỗi tra log" not in posted, result["id"]
+        if "Đã kiểm" in posted:
+            assert (", log gọi nhà cung cấp." in posted) == (
+                logs0[0]["log_checked"] == 1 and logs0[0]["log_unread"] == 0), \
+                result["id"]
+        seen.add("answered" if answered else summary.split(" ")[0])
     assert {"answered", "chưa", "không", "gọi", "NCC"} <= seen
 
 
@@ -393,16 +373,12 @@ def test_inc121_a_label_declared_as_free_text_turns_the_golden_red(tmp_path, mon
 
 
 def test_inc121_the_evidence_image_of_an_earlier_run_is_no_requester_image(tmp_path, monkeypatch):
-    """AD-66: ``pis-check-<run_id>.png`` (s06d names it, W1 attaches it) is dropped by name at the
-    entry gate — the pattern is the file name the workflow itself writes; without it the bot's
-    own evidence reads as the pending screen of the order (mutation ⇒ red)."""
+    """AD-66: ``pis-check-<run_id>.png`` that an earlier version attached (still on open tickets,
+    #2903 stopped making it) is dropped by name at the entry gate; without the filter the bot's
+    own image reads as the pending screen of the order (mutation ⇒ red)."""
     pack = _inc121_pack()
     pattern = _derivation(_inc121_step(pack, "s00b_ticket_facts"), "bot_image_pattern")
     regex = re.compile(pattern["expr"].strip("'"))
-    for step_id in ("s06d_evidence", "s06e_ticket_text"):
-        names = set(re.findall(r"pis-check-\$\{run_id\}[.]png",
-                               json.dumps(_inc121_step(pack, step_id))))
-        assert names == {"pis-check-${run_id}.png"}, step_id
     assert regex.search("pis-check-run_" + "0a1b" * 4 + ".png")
     for requester_file in ("pis-check.png", "pis-check-run_.png", "anh-pis-check-run_" + "0a1b" * 4
                            + ".png", "pis-check-run_" + "0a1b" * 4 + ".png.jpg"):

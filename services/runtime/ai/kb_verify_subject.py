@@ -13,8 +13,10 @@ of "branch", no list of job titles), a content sentence may cite only passages o
 that branch or NEUTRAL passages. A sentence citing a passage that carries a
 competing branch's distinguishing terms is offence ``subject_mismatch``. "Neutral"
 is exactly what :func:`kb_branch.narrow` keeps, so the R-1 narrowing and this
-check cannot disagree on which passage belongs to which case. No named branch (or
-no question) ⇒ the rule does not run.
+check cannot disagree on which passage belongs to which case. A case named by a
+table ROW KEY rather than a heading ("CBQL" in ``| CBQL | 5.000.000 đồng |``) is
+:mod:`kb_branch_rows`'s, read the same way (#2889). No named case (or no question)
+⇒ the rule does not run.
 
 A failure is handled like every other verifier failure: the turn is held
 (``verify_failed``) and :mod:`kb_verify_salvage` may drop the offending sentence;
@@ -25,6 +27,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 from . import kb_branch
+from . import kb_branch_rows
 from . import kb_number_grounding as numbers
 from . import metrics as ai_metrics
 
@@ -81,12 +84,18 @@ def subject_offences(
     did NOT name, located (R-7 (1) addressing). ``()`` when the rule does not run."""
     if not (question or "").strip():
         return ()
-    branch = kb_branch.named_branch(
-        kb_branch.branches(hits, question=question, score_ratio=None), question=question)
-    if branch is None:
-        return ()
     by_id = {int(h["chunk_id"]): h for h in hits if h.get("chunk_id") is not None}
-    off_branch = {cid for cid, hit in by_id.items() if not kb_branch.narrow([hit], branch)}
+    # #2889: a whole table ROW KEY said in the question ("CBQL") is the case, and then
+    # the headings are not consulted — the same precedence as kb_clarify.decide.
+    off_branch = set(kb_branch_rows.off_case_ids(hits, question=question))
+    if not off_branch:
+        branch = kb_branch.named_branch(
+            kb_branch.branches(hits, question=question, score_ratio=None),
+            question=question)
+        if branch is None:
+            return ()
+        off_branch = {cid for cid, hit in by_id.items()
+                      if not kb_branch.narrow([hit], branch)}
     if not off_branch:
         return ()
     cited = sentence_citations(text)

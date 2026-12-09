@@ -71,8 +71,6 @@ HANDOFF_STAMP_KEYS: frozenset[str] = frozenset({"_handoff", "_on_behalf_of"})
 #: Rows of "what was asked" in a message (the confirm card's own cap).
 MAX_REQUEST_ROWS = 12
 ROW_VALUE_CHARS = 200
-#: Portal path of a run (same as ``routes_kb_chat_intent.RUN_PATH``).
-RUN_PATH = "/runs/{run_id}"
 
 _FINISHED_STEP = frozenset({"succeeded", "success", "skipped", "failed", "degraded"})
 _SKIPPED_STEP = "skipped"
@@ -187,6 +185,24 @@ def skip_notice(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
     return public_reason(reason) or None
 
 
+def _is_handoff(step: Mapping[str, Any]) -> bool:
+    """A hand-off step: the engine starts a child run and writes NO ``run_steps`` row for it
+    (``workflow.py`` ``handoff`` branch), skipped or not."""
+    ref = step.get("skill_ref")
+    return step.get("type") == "handoff" or (
+        isinstance(ref, Mapping) and ref.get("skill_id") == "workflow_handoff")
+
+
+def _handoff_ran(step: Mapping[str, Any], vars_: Mapping[str, Any]) -> bool:
+    """A hand-off step has no row to say whether it ran, so its own guard does: it ran when
+    it has no guard or the guard is cleanly TRUE on the rebuilt blackboard (the engine skips
+    on anything else, ``guard`` false / unevaluable)."""
+    from ..specs.guard import eval_guard_tristate
+
+    guard = str(step.get("guard") or "").strip()
+    return not guard or eval_guard_tristate(guard, dict(vars_)) is True
+
+
 def recheck_offered(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
                     steps: Iterable[Mapping[str, Any]]) -> bool:
     """Does the chat offer «Em đăng nhập rồi, kiểm lại» for this run? (R-8, #1828)
@@ -209,11 +225,23 @@ def recheck_offered(definition: Mapping[str, Any] | None, run: Mapping[str, Any]
     for step in defined:
         step_id = str(step["id"])
         if isinstance(step.get(DECLARE_KEY), Mapping) and step_id not in finished:
+            if _is_handoff(step) and _handoff_ran(step, vars_):
+                continue  # a hand-off writes no run_steps row even when it ran (#2960)
             vars_[step_id] = {"skipped": True}
     causes = degrade_causes(defined, vars_, vars_=vars_)
     if not causes or join_reasons(causes) != str(run.get("error") or "").strip():
         return True
     return any(recheck for _reason, recheck in causes)
+
+
+def recheck_of_run(store: Any, run: Mapping[str, Any]) -> bool:
+    """:func:`recheck_offered` for a run read from the ``store`` — the run's PINNED definition
+    and its own step rows. The ONE answer for the live relay, the transcript's status card
+    and the compose below (#2953: no door words a business stop as «dừng giữa chừng»)."""
+    from .chat_run_chain import definition_of
+
+    return recheck_offered(definition_of(store, run), run,
+                           store.list_steps(str(run.get("run_id") or "")))
 
 
 # ── composing one message ────────────────────────────────────────────────────
@@ -264,7 +292,7 @@ def _clip(text: str) -> str:
     """#2511: a long value is cut at the last line break / sentence / word before
     :data:`ROW_VALUE_CHARS` and ends with «…» — never mid-sentence after a «⇒» (a W1-02
     «Tóm tắt kết quả kiểm tra» read «… AR chưa có phiếu chi ⇒»). The full text stays on the
-    run page («Chi tiết lượt chạy»)."""
+    run page (the card's «Mở lượt chạy» link)."""
     if len(text) <= ROW_VALUE_CHARS:
         return text
     head = text[:ROW_VALUE_CHARS]
@@ -340,7 +368,6 @@ def compose(
         lines.append("Có kết quả em sẽ báo ngay trong hội thoại này.")
     if chain and chain.note:
         lines.append(chain.note)
-    lines.append(f"Chi tiết lượt chạy: {RUN_PATH.format(run_id=run_id)}")
     text = "\n".join(lines)
     refusal = guard(text)
     done, current = _step_progress(steps)
