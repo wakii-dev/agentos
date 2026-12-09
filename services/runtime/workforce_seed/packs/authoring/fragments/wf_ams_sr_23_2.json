@@ -16,7 +16,8 @@
     "#2538 (E2E FADS-52748: mã đơn requester trả lời trong comment không được tính, luồng đứng): wf_ams_sr_23_2 1.3.7 - s00b_ticket_facts: code = mã đơn bàn giao nếu hợp lệ, nếu không thì mã đơn ICT 20–25 chữ số đọc trên chữ ticket (tiêu đề + mô tả + comment, chữ của cổng s00r_required) - cùng pattern với dòng order_code của ams_required_fields 1.1.13.",
     "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt.",
     "#2646 (AMS test sheet 17/11, FADS-52184): wf_ams_sr_23_2 1.3.11 + W1 ams_required_fields 1.6.1 / W1-01 1.88.1 — FB-0022: bỏ hàng SR-23.2 «mã user thao tác» khỏi ams_required_fields (requester không phải nêu user; người thao tác theo bước đọc từ RSA ICT, như SR-22.2 #2488), tiêu đề s00b + mô tả workflow bỏ «mã user»; FB-0025.3: bỏ «giờ chốt đơn» khỏi câu đơn hàng (s01b order_sentence) và khỏi phần đầu ảnh bằng chứng (s03c info). FB-0023 (Assignee trống + chuyển Confirm khi thiếu thông tin) không đổi: đã đúng từ W1-02 1.47.1 (FADS-52681 run_1b12ca66770140ca: uc_unassigned, Assignee = Monitor, giữ trạng thái).",
-    "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL."
+    "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL.",
+    "#2912 (AMS test sheet 17/11, FADS-52162 FB-0025; ICT 09/12: RSA keeps no history of the promotions of an order; spec ams-sr-23-ict-order-checks R-11, AD-17…AD-21): wf_ams_sr_23_2 1.5.0 — one read of the RSA ICT HTTP log by order code (ict-log-read.searchRsaOrderLogs through the one-tool definition mcp_ict_log_read_search_rsa_order_logs@1.0.0 (library-log-center 1.2.0; the compile gate refuses a literal server / tool on the role definition mcp_log_search), Log Center key skill_owner_secret, scope=actions, window = order creation − 5 min … retention, capped at the end of the run day) only when the order was read and the log is still within sr021_log_retention_days (s01d … s01g); the lines whose METHOD + path match the W2 table ams_promotion_log_actions and carry an employee code become ONE sentence «Thao tác khuyến mãi của NV (theo log): …» in the ticket note, the evidence image and the chat (≤ 10 lines; no line / expired / not searched / tool error / truncated all said, never a silent blank); the log never changes the conclusion. A requester code not on the order adds «hệ thống không lưu lịch sử CTKM trên đơn …» (R-11c). New advanced input as_of (default D, like SR-23.1). Order status stays verbatim (PartialReturn; R-11d, no change)."
   ],
   "workflow": {
     "data_classes": [
@@ -24,7 +25,7 @@
       "employee_identifier",
       "ticket_content"
     ],
-    "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số), một đơn FPT Shop trên RSA ICT qua aegis (trạng thái, giờ tạo / chốt / sửa cuối, mã NV theo từng bước OMS, khuyến mãi trên đơn + giờ áp, dòng hàng, tổng tiền) và cấu hình HIỆN TẠI của các CTKM liên quan qua Promotion ICT (hiệu lực, điều kiện đầu vào, CTKM loại trừ, điều kiện đầu ra, mã NV cập nhật cuối) để đối chiếu tất định đạt / không đạt / không đối chiếu; chỉ đọc, bằng token của người chạy. Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt, chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+    "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số), một đơn FPT Shop trên RSA ICT qua aegis (trạng thái, giờ tạo / chốt / sửa cuối, mã NV theo từng bước OMS, khuyến mãi trên đơn + giờ áp, dòng hàng, tổng tiền) và cấu hình HIỆN TẠI của các CTKM liên quan qua Promotion ICT (hiệu lực, điều kiện đầu vào, CTKM loại trừ, điều kiện đầu ra, mã NV cập nhật cuối), và log HTTP của RSA ICT theo mã đơn qua Log Center (giờ, method, path, mã NV — không body; chỉ để nêu NV chọn / đổi KM, không đổi kết luận) để đối chiếu tất định đạt / không đạt / không đối chiếu; chỉ đọc, bằng token của người chạy. Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt, chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
     "definition": {
       "domain": "ams",
       "inputs": [
@@ -98,6 +99,17 @@
           "note": "Ô của chat. Đường ticket đọc câu 'Mong muốn: …' từ nội dung ticket.",
           "required": false,
           "type": "string"
+        },
+        {
+          "advanced": true,
+          "default": {
+            "relative": "D"
+          },
+          "label": "Ngày nhận ticket (mốc tính hạn lưu log)",
+          "name": "as_of",
+          "note": "Mặc định hôm nay (ngày chạy). Mốc tính tuổi của đơn (giờ tạo đơn) so với hạn lưu log thao tác KM (tham số tenant sr021_log_retention_days); quá hạn ⇒ không tra log, ghi chú nói rõ. Không đổi kết luận.",
+          "required": false,
+          "type": "date"
         },
         {
           "advanced": true,
@@ -553,6 +565,15 @@
           "labels": {
             "agent_comment_note": "Ghi chú lịch sử bình luận"
           }
+        },
+        {
+          "columns": [
+            "log_text"
+          ],
+          "labels": {
+            "log_text": "Thao tác chọn / đổi KM của NV (theo log)"
+          },
+          "step": "s01g_promotion_log"
         }
       ],
       "steps": [
@@ -994,6 +1015,248 @@
           "depends_on": [
             "s01c_step_people"
           ],
+          "id": "s01d_log_scope",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#1.4",
+          "title": "Khoảng tra log thao tác KM của đơn: chỉ khi đọc được đơn và log chưa quá hạn lưu (tham số tenant sr021_log_retention_days, tính như SR-23.1); từ giờ tạo đơn − 5 phút tới hết hạn lưu (cắt ở cuối ngày chạy), giờ VN +07:00 (#2912 R-11, AD-19)",
+          "type": "ai_generated",
+          "inputs": {
+            "rows": [
+              {
+                "as_of": "${as_of?}",
+                "order_found": "${s01b_order_facts.rows_derived.0.order_found}",
+                "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                "created": "${s01a_get_order_check_snapshot.items.0.createdDate?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {
+              "as_of": "yyyy-MM-dd",
+              "created": "ISO8601"
+            },
+            "derivations": [
+              {
+                "as": "retention_days",
+                "expr": "'${tenant.sr021_log_retention_days}'"
+              },
+              {
+                "as": "retention",
+                "expr": "int(num(col['retention_days']))"
+              },
+              {
+                "as": "created_vn",
+                "expr": "dt_add(col['created'], hours=7) if not_null(col['created']) else None"
+              },
+              {
+                "as": "log_day",
+                "expr": "dt_at_time(col['created_vn'], '00:00:00') if not_null(col['created_vn']) else None"
+              },
+              {
+                "as": "as_of_eff",
+                "expr": "col['as_of'] if not_null(col['as_of']) else col['log_day']"
+              },
+              {
+                "as": "log_age_days",
+                "expr": "int(dt_days_between(col['log_day'], col['as_of_eff'])) if num(col['order_found']) == 1 and not_null(col['log_day']) else None"
+              },
+              {
+                "as": "log_expired",
+                "expr": "1 if not_null(col['log_age_days']) and col['log_age_days'] > col['retention'] else 0"
+              },
+              {
+                "as": "phrase_ok",
+                "expr": "1 if regex_match(cell_text(col['order_code']), '^[A-Za-z0-9_-]{4,40}$') else 0"
+              },
+              {
+                "as": "log_go",
+                "expr": "1 if num(col['order_found']) == 1 and not_null(col['log_day']) and col['log_expired'] == 0 and col['phrase_ok'] == 1 and dt_le(col['log_day'], col['as_of_eff']) else 0"
+              },
+              {
+                "as": "from_vn",
+                "expr": "dt_add(col['created_vn'], minutes=0 - 5) if col['log_go'] == 1 else None"
+              },
+              {
+                "as": "to_cap",
+                "expr": "dt_add(col['log_day'], days=col['retention'], hours=23, minutes=59, seconds=59) if col['log_go'] == 1 else None"
+              },
+              {
+                "as": "eod",
+                "expr": "dt_add(col['as_of_eff'], hours=23, minutes=59, seconds=59) if col['log_go'] == 1 else None"
+              },
+              {
+                "as": "to_vn",
+                "expr": "(col['to_cap'] if dt_le(col['to_cap'], col['eod']) else col['eod']) if col['log_go'] == 1 else None"
+              },
+              {
+                "as": "log_from",
+                "expr": "(dt_text(col['from_vn'], '%Y-%m-%dT%H:%M:%S') + '+07:00') if col['log_go'] == 1 else ''"
+              },
+              {
+                "as": "log_to",
+                "expr": "(dt_text(col['to_vn'], '%Y-%m-%dT%H:%M:%S') + '+07:00') if col['log_go'] == 1 else ''"
+              },
+              {
+                "as": "log_items",
+                "expr": "[{'phrase': cell_text(col['order_code']), 'from': col['log_from'], 'to': col['log_to']}] if col['log_go'] == 1 else []"
+              }
+            ]
+          }
+        },
+        {
+          "depends_on": [
+            "s01d_log_scope"
+          ],
+          "id": "s01e_search_promotion_log",
+          "skill_ref": {
+            "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#1.4",
+          "title": "Tra log HTTP của RSA ICT theo mã đơn (Log Center, chỉ dòng ghi / lỗi) một lần trong khoảng đã tính — nguồn của «NV nào chọn / đổi KM, lúc nào»; lỗi, thiếu khoá Log Center ⇒ ghi chú nêu lý do, không đổi kết luận (skill một tool mcp_ict_log_read_search_rsa_order_logs; #2912 R-11, AD-17)",
+          "type": "ai_generated",
+          "for_each": {
+            "over": "${s01d_log_scope.rows_derived.0.log_items}",
+            "as": "q",
+            "max_items": 1,
+            "on_item_error": "continue"
+          },
+          "params": {
+            "phrase": "${q.phrase}",
+            "from": "${q.from}",
+            "to": "${q.to}",
+            "size": 500,
+            "scope": "actions"
+          }
+        },
+        {
+          "depends_on": [
+            "s01e_search_promotion_log"
+          ],
+          "id": "s01f_promotion_log_rows",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#1.4",
+          "title": "Mỗi dòng log: khoá so khớp (METHOD + path bỏ query string, chữ thường), mã NV, giờ VN (#2912 R-11, AD-18 / AD-20)",
+          "type": "ai_generated",
+          "guard": "s01e_search_promotion_log.items.0.hits.0",
+          "inputs": {
+            "rows": "${s01e_search_promotion_log.items.0.hits}"
+          },
+          "params": {
+            "column_formats": {
+              "ts": "ISO8601"
+            },
+            "derivations": [
+              {
+                "as": "match_key",
+                "expr": "upper_text(cell_text(map_value('method', col, ''))) + ' ' + fold_text(regex_extract(cell_text(map_value('path', col, '')), '^([^?]*)', 1))"
+              },
+              {
+                "as": "employee",
+                "expr": "cell_text(map_value('employee_code', col, ''))"
+              },
+              {
+                "as": "ts_vn",
+                "expr": "dt_text(dt_in_zone(ts, run_zone), 'dd/MM/yyyy HH:mm:ss') if not_null(ts) else ''"
+              },
+              {
+                "as": "ts_key",
+                "expr": "dt_text(dt_in_zone(ts, run_zone), '%Y-%m-%dT%H:%M:%S') if not_null(ts) else ''"
+              }
+            ]
+          }
+        },
+        {
+          "depends_on": [
+            "s01f_promotion_log_rows"
+          ],
+          "id": "s01g_promotion_log",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#1.4",
+          "title": "Một câu «thao tác khuyến mãi của NV» cho ghi chú + ảnh: các dòng khớp bảng và có mã NV (gộp trùng, theo giờ, ≤ 10), hoặc nói rõ không có dòng / quá hạn lưu / không tra / lỗi / kết quả bị cắt; không đổi kết luận (#2912 R-11a / R-11b)",
+          "type": "ai_generated",
+          "inputs": {
+            "rows": [
+              {
+                "order_found": "${s01b_order_facts.rows_derived.0.order_found}",
+                "go": "${s01d_log_scope.rows_derived.0.log_go}",
+                "expired": "${s01d_log_scope.rows_derived.0.log_expired}",
+                "retention": "${s01d_log_scope.rows_derived.0.retention}",
+                "items": "${s01e_search_promotion_log.items?}",
+                "report": "${s01e_search_promotion_log.report?}",
+                "log_rows": "${s01f_promotion_log_rows.rows_derived?}",
+                "actions": "${table.ams_promotion_log_actions}",
+                "err_labels": "${table.ams_tool_error_labels}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "first_item",
+                "expr": "(col['items'] or [None])[0] if num(col['go']) == 1 else None"
+              },
+              {
+                "as": "first_report",
+                "expr": "(col['report'] or [None])[0] if num(col['go']) == 1 else None"
+              },
+              {
+                "as": "error_text",
+                "expr": "first_text([cell_text(map_value('error', col['first_report'], '')), cell_text(map_value('tool_error', col['first_item'], ''))]) if num(col['go']) == 1 else ''"
+              },
+              {
+                "as": "err_map",
+                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != '' and cell_text(map_value('server', r)) == ''])"
+              },
+              {
+                "as": "error_reason",
+                "expr": "(first_text([cell_text(map_value('label', r)) for r in (col['err_labels'] or []) if cell_text(map_value('match', r)) != '' and regex_match(col['error_text'], cell_text(map_value('match', r)))]) or map_value(regex_extract(col['error_text'], '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['err_map'], 'lỗi khi tra — chi tiết ở trang lượt chạy')) if col['error_text'] != '' else ''"
+              },
+              {
+                "as": "truncated",
+                "expr": "1 if map_value('truncated', col['first_item'], False) == True else 0"
+              },
+              {
+                "as": "action_map",
+                "expr": "dict([[upper_text(cell_text(map_value('http_method', a))) + ' ' + fold_text(cell_text(map_value('path_template', a))), cell_text(map_value('action_vi', a))] for a in (map_value('records', col['actions'], col['actions']) or []) if cell_text(map_value('path_template', a)) != '' and cell_text(map_value('action_vi', a)) != ''])"
+              },
+              {
+                "as": "picked",
+                "expr": "sorted([[cell_text(map_value('ts_key', r)), cell_text(map_value('employee', r)) + ' lúc ' + cell_text(map_value('ts_vn', r)) + ' — ' + map_value(cell_text(map_value('match_key', r)), col['action_map'], '')] for r in (map_value('records', col['log_rows'], col['log_rows']) or []) if map_value(cell_text(map_value('match_key', r)), col['action_map'], '') != '' and cell_text(map_value('employee', r)) != '']) if num(col['go']) == 1 and col['error_text'] == '' else []"
+              },
+              {
+                "as": "lines",
+                "expr": "[p[1] for i, p in enumerate(col['picked']) if p[1] not in [q[1] for q in col['picked'][:i]]]"
+              },
+              {
+                "as": "max_lines",
+                "expr": "10"
+              },
+              {
+                "as": "more",
+                "expr": "len(col['lines']) - col['max_lines'] if len(col['lines']) > col['max_lines'] else 0"
+              },
+              {
+                "as": "log_text",
+                "expr": "'' if num(col['order_found']) != 1 else (('log đã quá hạn lưu (' + cell_text(col['retention']) + ' ngày) — không tra') if num(col['expired']) == 1 else (('chưa tra log (chưa có giờ tạo đơn, hoặc mã đơn không tra log được)') if num(col['go']) != 1 else (('chưa tra được log (' + col['error_reason'] + ')') if col['error_text'] != '' else ((('chưa thấy thao tác chọn / đổi KM trong log' + ('; còn dòng log chưa xem (kết quả bị cắt)' if col['truncated'] == 1 else '')) if len(col['lines']) == 0 else (join_text(col['lines'][:col['max_lines']], '; ') + (('; còn ' + cell_text(col['more']) + ' dòng khác') if col['more'] > 0 else '') + ('; còn dòng log chưa xem (kết quả bị cắt)' if col['truncated'] == 1 else '') + '. Log không ghi thêm hay bỏ, không ghi mã CTKM; hệ thống không lưu lịch sử CTKM trên đơn'))))))"
+              }
+            ]
+          }
+        },
+        {
+          "depends_on": [
+            "s01c_step_people"
+          ],
           "id": "s02a_get_promotion_by_code",
           "skill_ref": {
             "skill_id": "mcp_ict_promotion_read_get_promotion_by_code",
@@ -1386,7 +1649,8 @@
         },
         {
           "depends_on": [
-            "s02g_code_table"
+            "s02g_code_table",
+            "s01g_promotion_log"
           ],
           "id": "s02h_check",
           "skill_ref": {
@@ -1417,7 +1681,8 @@
                 "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
                 "people": "${s01c_step_people.rows_derived?}",
                 "code_table": "${s02g_code_table.rows_templated?}",
-                "steps": "${table.ams_oms_employee_steps}"
+                "steps": "${table.ams_oms_employee_steps}",
+                "promo_log": "${s01g_promotion_log.rows_derived.0.log_text?}"
               }
             ]
           },
@@ -1479,6 +1744,10 @@
               {
                 "as": "no_promo_rows",
                 "expr": "[{'code': '–', 'condition': 'Khuyến mãi', 'required': 'ticket không nêu mã CTKM', 'actual': 'đơn không áp CTKM', 'status': 'không đối chiếu'}]"
+              },
+              {
+                "as": "promo_log_text",
+                "expr": "cell_text(map_value('promo_log', col, '')) or 'chưa có'"
               }
             ]
           }
@@ -1743,7 +2012,7 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.3",
-          "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
+          "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo, mã NV, người theo bước, NV chọn / đổi KM theo log, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
           "type": "ai_generated",
           "guard": "s02h_check.rows_derived.0.order_found == 1",
           "inputs": {
@@ -1813,6 +2082,10 @@
                 "label": "User thao tác theo bước"
               },
               {
+                "from": "promo_log_text",
+                "label": "NV chọn / đổi KM (theo log)"
+              },
+              {
                 "from": "order_promos_text",
                 "label": "KM trên đơn"
               },
@@ -1833,7 +2106,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.4",
-          "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, kết luận) và danh sách ảnh bằng chứng",
+          "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, NV chọn / đổi KM theo log, mục ticket còn thiếu + câu hỏi lại, kết luận) và danh sách ảnh bằng chứng",
           "type": "ai_generated",
           "guard": "s03b_conclusion.rows_mapped.0.check_id",
           "inputs": {
@@ -1863,7 +2136,9 @@
                 "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
                 "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
                 "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
-                "asked_text": "${s01b_order_facts.rows_derived.0.asked_text?}"
+                "asked_text": "${s01b_order_facts.rows_derived.0.asked_text?}",
+                "promo_log": "${s01g_promotion_log.rows_derived.0.log_text?}",
+                "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}"
               }
             ]
           },
@@ -1885,6 +2160,18 @@
               {
                 "as": "people_sentence",
                 "expr": "('Người thao tác (lần cuối mỗi bước): ' + cell_text(col['people_text']) + '.') if num(col['order_found']) == 1 and cell_text(col['people_text']) != '' else ''"
+              },
+              {
+                "as": "log_sentence",
+                "expr": "('Thao tác khuyến mãi của NV (theo log): ' + cell_text(map_value('promo_log', col, '')) + '.') if num(col['order_found']) == 1 and cell_text(map_value('promo_log', col, '')) != '' else ''"
+              },
+              {
+                "as": "history_codes",
+                "expr": "[cell_text(map_value('code', r)) for r in (map_value('asked_rows', col, None) or []) if cell_text(map_value('state', r)) in ['missing_final', 'missing_open']]"
+              },
+              {
+                "as": "history_sentence",
+                "expr": "('Hệ thống không lưu lịch sử CTKM trên đơn nên không biết CTKM ' + join_text(col['history_codes'], ', ') + ' từng áp rồi rớt hay chưa từng áp.') if num(col['order_found']) == 1 and len(col['history_codes']) > 0 else ''"
               },
               {
                 "as": "finish_sentence",
@@ -1912,7 +2199,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_line'], col['people_sentence'], col['promo_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_line'], col['people_sentence'], col['log_sentence'], col['promo_sentence'], col['history_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -2000,7 +2287,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "external_tables": [
     "ams_required_fields"
@@ -2016,6 +2303,21 @@
       "display_name": "FPTShop — cấu hình chương trình khuyến mãi",
       "server_key": "ict-promotion-read",
       "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "searchRsaOrderLogs"
+      ],
+      "base_url": "http://mcp-mock-ict-log-read.agentos.svc.cluster.local:8000/mcp/ict-log-read",
+      "credential_headers": [
+        "X-Log-Api-Key"
+      ],
+      "credential_system": "log-center-ict",
+      "delegation_level": "L0",
+      "display_name": "Log Center FPTShop — đọc log thao tác",
+      "server_key": "ict-log-read",
+      "token_strategy": "skill_owner_secret",
       "transport": "aegis"
     }
   ],

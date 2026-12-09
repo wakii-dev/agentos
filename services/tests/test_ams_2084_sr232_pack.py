@@ -95,9 +95,10 @@ def test_reads_are_the_aegis_tools_and_nothing_is_written():
              if s["skill_ref"]["skill_id"].startswith("mcp_")}
     assert tools == {"mcp_jira_jira_get_issue", "mcp_ict_order_read_get_order_check_snapshot",
                      "mcp_ict_promotion_read_get_promotion_by_code",
-                     "mcp_ict_promotion_read_get_promotion_rules_by_code"}
+                     "mcp_ict_promotion_read_get_promotion_rules_by_code",
+                     "mcp_ict_log_read_search_rsa_order_logs"}  # #2912 R-11: NV chọn / đổi KM
     for sid in ("s01a_get_order_check_snapshot", "s02a_get_promotion_by_code",
-                "s02b_get_promotion_rules_by_code"):
+                "s02b_get_promotion_rules_by_code", "s01e_search_promotion_log"):
         assert steps[sid]["for_each"]["on_item_error"] == "continue"  # degrade-to-resolvable
     assert steps["s02a_get_promotion_by_code"]["for_each"]["max_items"] == 5
     server = next(s for s in _load(W2)["mcp_servers"] if s["server_key"] == "ict-promotion-read")
@@ -184,8 +185,11 @@ def test_the_requesters_code_comes_from_the_ticket_text_on_the_w1_path():
                 for s in w["definition"]["steps"] if s["id"] == "s07c_action")
     handed = set(s07c["params"]["handoff_inputs"])
     own = {i["name"]: i for i in _wf(_load(W2))["definition"]["inputs"] if not i.get("handoff_only")}
-    assert set(own) - handed == {"expected_promotion_code", "requester_goal"}
-    assert all("chat" in own[n]["label"] for n in set(own) - handed)
+    # #2912: as_of (the log-retention anchor, like SR-23.1) is not a ticket fact — on the W1
+    # path it takes its own default «today» (seed_declared_inputs, #2128), never the chat
+    assert own["as_of"]["default"] == {"relative": "D"} and own["as_of"]["advanced"] is True
+    assert set(own) - handed - {"as_of"} == {"expected_promotion_code", "requester_goal"}
+    assert all("chat" in own[n]["label"] for n in set(own) - handed - {"as_of"})
     case = _cases()["c_conditions_met_code_from_ticket_text"]
     assert "expected_promotion_code" not in case["trigger"]["inputs"]  # exactly W1-01's inputs
     assert case["trigger"]["inputs"]["promotion_code"] == ""
