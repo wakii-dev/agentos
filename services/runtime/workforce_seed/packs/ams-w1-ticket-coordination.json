@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2955 (2026-12-09, run_4b299c88977e402c, FADS-53419): W1-02 1.64.3 — từ chối thẻ của ticket CHƯA có Monitor (không ai được chọn trên thẻ, ticket cũng chưa có Monitor) không còn làm run failed ở s05r_jira_update_issue («McpCallActivityError … acting_as null»). Ba lane (review s05rz_actor, chat s05hrz_actor, kết luận s05krz_actor) thêm cột no_actor = cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''; các bước ghi (s05r_/s05hr_/s05kr_jira_update_issue, s05kt_jira_add_comment) thêm «and not <actor>.rows_derived.0.no_actor» ⇒ bỏ ghi, run kết thúc bình thường (không đổi actor, không đổi cổng approval-actor). Ticket đã có Monitor mà không đọc được email vẫn fail-loud. Test: services/tests/test_ams_2955_w102_reject_no_actor.py.",
     "#2947 (2026-12-09, retest INC-18.1 chat, FADS-53383): W1-01 1.113.1, W1-02 1.64.2, W1-04 1.14.2 — chữ người dùng thấy trong lý do dừng (degrade_when_skipped) bỏ mã quy trình: «… đã chuyển AMS gắn Monitor (W1-02)» → «… đã chuyển AMS gắn Monitor» (s07c_action, s07c_exam_action, s07c_order_action); W1-02 s08_reply_handoff, s08k_reply_handoff, s09_continue_w1_01 bỏ «WF-W1-04» / «WF-W1-01»; W1-04 s07t_target.stop_reason bỏ «W1-04». Lint user_text quét thêm lý do dừng + payload.why và mẫu mã quy trình. Phiếu chat KHÔNG có ô PL (theo #2569).",
     "TADS-68538 (2026-12-09, chị Ngân): W1-01 1.113.0 — INC-06.1 phải có ĐỦ 2 ảnh của người báo (RSA + portal nhà vận chuyển) trước khi chạy use case; chỉ 1 ảnh ⇒ hỏi lại requester, không gọi API, không chuyển dự án. ams_ticket_required_check 1.4.0 (pattern số của dòng image_attachment = số ảnh tối thiểu, không tính ảnh AgentOS tự tạo), ams_required_fields 1.28.0 (INC-06.1 image pattern «2»). Ảnh dán trong bình luận (markup !https://…!, TADS-68559) cũng được tính. Chưa phân biệt ảnh nào là RSA / NVC (cần OCR).",
     "#2951 (2026-12-09, B chốt: hoà điểm giữa 2 use case cũng hỏi; thiếu Monitor thì chờ W1-02 gắn Monitor rồi mới hỏi): W1-01 1.114.0 — route rỗng không có target_cause (use_case_unknown: không nhận diện được hoặc hoà điểm) ⇒ s04_approval + s05_jira_add_comment hỏi lại reporter bằng câu Bước 8 sheet AMS v02 «Nhờ [~reporter] làm rõ thêm nội dung yêu cầu, đồng thời đính kèm hình ảnh/video minh họa liên quan (nếu có) để AMS có cơ sở kiểm tra và hỗ trợ ạ.» (không có username ⇒ «Nhờ anh/chị …»), đứng tên Monitor, một lần cho cùng nội dung (posted_before). s03b_ask_reasons thêm input route_unknown (by_check.use_case_unknown). use_case_unavailable (có target_cause) vẫn không hỏi; run vẫn degraded «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay».",
@@ -10414,6 +10415,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "no_actor",
+                  "expr": "cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''"
                 }
               ]
             },
@@ -10471,7 +10476,7 @@
               "s05r_rejecter",
               "s05rz_actor"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields and not s05rz_actor.rows_derived.0.no_actor",
             "id": "s05r_jira_update_issue",
             "params": {
               "fields": "${s05r_rejecter.rows_derived.0.fields}",
@@ -11032,6 +11037,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "no_actor",
+                  "expr": "cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''"
                 }
               ]
             },
@@ -11089,7 +11098,7 @@
               "s05hr_rejecter",
               "s05hrz_actor"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields and not s05hrz_actor.rows_derived.0.no_actor",
             "id": "s05hr_jira_update_issue",
             "params": {
               "fields": "${s05hr_rejecter.rows_derived.0.fields}",
@@ -12027,6 +12036,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "no_actor",
+                  "expr": "cell_text(col['chosen']) == '' and cell_text(col['now_monitor']) == ''"
                 }
               ]
             },
@@ -12084,7 +12097,7 @@
               "s05kr_rejecter",
               "s05krz_actor"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and s05kr_rejecter.rows_derived.0.fields",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and s05kr_rejecter.rows_derived.0.fields and not s05krz_actor.rows_derived.0.no_actor",
             "id": "s05kr_jira_update_issue",
             "params": {
               "fields": "${s05kr_rejecter.rows_derived.0.fields}",
@@ -12155,9 +12168,10 @@
           {
             "depends_on": [
               "s05ks_reject_ask",
-              "s05kr_jira_update_issue"
+              "s05kr_jira_update_issue",
+              "s05krz_actor"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter and not s05krz_actor.rows_derived.0.no_actor",
             "id": "s05kt_jira_add_comment",
             "params": {
               "comment_body": "${s05ks_reject_ask.rows_derived.0.comment_body}",
@@ -12431,7 +12445,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.64.2"
+      "version": "1.64.3"
     },
     {
       "data_classes": [
