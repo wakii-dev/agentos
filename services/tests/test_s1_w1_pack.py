@@ -167,7 +167,7 @@ def test_masterdata_lookup_maps_pl_to_role_and_flags_unknown_pl(ctx):
 
 #: Project + PL → Chuỗi values AMS answered (Q-W1-01/02, applied in d53aa1e0); every other
 #: pair has no source yet. A value outside this list is invented — red.
-CHAIN_ANSWERED = {("TADS", "PL2.1"): "Digital Space", ("VADS", "Vaccine"): "Digital Space",
+CHAIN_ANSWERED = {("TADS", "PL2.1"): "Digital Space", ("VADS", "Vaccine"): "Vaccine",  # #2916 owner 2026-12-09
                   ("ADS247", "247.1"): "Digital Space", ("ADS247", "247.2"): "Digital Space"}
 
 

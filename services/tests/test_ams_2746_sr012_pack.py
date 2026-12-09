@@ -504,7 +504,7 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
     chain_map = next(t for t in _w1()["tables"] if t["name"] == "ams_pl_chain")["rows"]
     edit_fields = [
         {"id": "customfield_10530", "allowed_values": [{"id": "10531", "value": "Vaccine"}]},
-        {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Digital Space"}]},
+        {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Vaccine"}]},
         {"id": "customfield_11114"},
         {"id": "customfield_10101"},
         {"id": "customfield_10403", "schema_type": "date"},
@@ -533,7 +533,7 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
 
     for default_val in (False, None):
         kept = _eval(default_val)
-        assert kept["skip_chain_on"] is False and kept["chain_value"] == "Digital Space" and kept["note_chain"] == ""
+        assert kept["skip_chain_on"] is False and kept["chain_value"] == "Vaccine" and kept["note_chain"] == ""
         assert kept["fields"]["customfield_11408"] == [{"id": "20401"}]
 
 
@@ -550,7 +550,7 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
     chain_map = next(t for t in _w1()["tables"] if t["name"] == "ams_pl_chain")["rows"]
     edit_fields = [
         {"id": "customfield_10530", "allowed_values": [{"id": "10531", "value": "Vaccine"}]},
-        {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Digital Space"}]},
+        {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Vaccine"}]},
         {"id": "customfield_11114"},
         {"id": "customfield_10101"},
         {"id": "customfield_10403", "schema_type": "date"},
