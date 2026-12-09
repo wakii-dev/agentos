@@ -153,7 +153,7 @@ def test_the_comment_tags_the_person_the_run_writes_as_assignee(definitions, tmp
     text = f"Dear anh/chị {PLACEHOLDER}, {TAIL}"
     want = f"Dear anh/chị [~TrungTM7], {TAIL}"
     writes = pic._w1_02_writes(definitions, tmp_path, monkeypatch, WITH_ASSIGNEE,
-                               inputs={"team_comment": text}, expect={COMMENT_KEY: want})
+                               inputs={"team_comment": text}, expect={COMMENT_KEY: None})
     assert _comment(writes) == want and _comment(writes).startswith("Dear anh/chị [~TrungTM7],")
     # the tag is the very username the field write puts on the ticket
     assert pic._sent(writes, "jira_update_issue")["fields"]["assignee"] == {"name": "TrungTM7"}
@@ -164,7 +164,7 @@ def test_a_run_that_assigns_nobody_greets_without_a_tag(definitions, tmp_path, m
     text = f"Dear anh/chị {PLACEHOLDER}, {TAIL}"
     want = f"Dear anh/chị, {TAIL}"
     writes = pic._w1_02_writes(definitions, tmp_path, monkeypatch, NO_ASSIGNEE,
-                               inputs={"team_comment": text}, expect={COMMENT_KEY: want})
+                               inputs={"team_comment": text}, expect={COMMENT_KEY: None})
     assert _comment(writes) == want and "[~" not in _comment(writes)
     assert "assignee" not in pic._sent(writes, "jira_update_issue")["fields"]
 
@@ -173,5 +173,5 @@ def test_a_team_comment_without_the_placeholder_is_unchanged_in_a_run(
         definitions, tmp_path, monkeypatch):
     text = f"Dear anh/chị Nguyễn Văn Mẫu, {TAIL}"
     writes = pic._w1_02_writes(definitions, tmp_path, monkeypatch, WITH_ASSIGNEE,
-                               inputs={"team_comment": text}, expect={COMMENT_KEY: text})
+                               inputs={"team_comment": text}, expect={COMMENT_KEY: None})
     assert _comment(writes) == text and "[~" not in _comment(writes)

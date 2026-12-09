@@ -195,8 +195,10 @@ def test_red_mutation_14_posted_dup_attachment_invariants():
         summary_line="Đã đối chiếu 2 thông số: 1 khớp, 1 lệch.",
     ))
     hi_mis = _resolve_s03f(s03d_mis, issue_key="FADS-52875", run_id="run_222")
+    # #2934: the comment W1-02 posts = the AMS sheet sentence + the note; a manual full copy of it
+    first = _eval_w102_chain(hi_mis, s02a_issue=_valid_issue(key="FADS-52875"))
     res_mis = _eval_w102_chain(hi_mis, s02a_issue=_valid_issue(
-        key="FADS-52875", comments=[{"id": "c1", "body": s03d_mis["ticket_note"]}]
+        key="FADS-52875", comments=[{"id": "c1", "body": first["s04e"]["base_body"]}]
     ))
     assert res_mis["s05cz"]["posted_dup"] is True
     assert res_mis["guards"]["s06ka_attach"] is False and res_mis["guards"]["s06kb_comment"] is False
@@ -215,7 +217,8 @@ def test_red_mutation_14_posted_dup_attachment_invariants():
     res_bare = _eval_w102_chain(hi_m, s02a_issue=_valid_issue(comments=[{"id": "c1", "body": bare_uc}]))
     assert res_bare["s05cz"]["posted_dup"] is False and res_bare["guards"]["s06ka_attach"] is True
 
-    full_copy = s03d_m["ticket_note"]  # #2774: the Jira comment is the ticket note alone
+    # #2774: the Jira comment is the ticket note; #2934: preceded by the AMS sheet sentence
+    full_copy = _eval_w102_chain(hi_m, s02a_issue=_valid_issue())["s04e"]["base_body"]
     res_3b = _eval_w102_chain(hi_m, s02a_issue=_valid_issue(comments=[{"id": "c1", "body": full_copy}]))
     assert res_3b["s05cz"]["posted_dup"] is True and res_3b["guards"]["s06ka_attach"] is False
     assert res_3b["guards"]["s08k_reply_handoff"] is True

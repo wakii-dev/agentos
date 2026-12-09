@@ -460,7 +460,11 @@ def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
 
         res = _eval_w102_chain(hi, s02a_issue=_valid_issue())
         assert res["s02e"]["ticket_note_block"] == "\n\n" + tn
-        assert res["s04e"]["base_body"] == tn and res["s04e"]["comment_body"] == tn  # #2774: note stays on AgentOS
+        # #2934: AMS sheet row 5 sentence first, then the note (stays on AgentOS, #2774)
+        lead = res["s04e"]["lead"]
+        assert lead.startswith("Nhờ ") and lead.endswith("giúp AMS case này ạ.")
+        assert res["s04e"]["base_body"] == lead + "\n\n" + tn
+        assert res["s04e"]["comment_body"] == lead + "\n\n" + tn
         assert res["s04e"]["body_key"] != bare_uc_key and "00907960" in res["s04e"]["body_key"]
         assert res["s05cz"]["override_comment"] is None and res["s05cz"]["posted_dup"] is False
         assert res["guards"]["s06kb_comment"] is False
@@ -468,7 +472,8 @@ def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
         res_drop = _eval_w102_chain(
             hi, s02a_issue=_valid_issue(), s05cx_issue=_valid_issue(assignee_name="dev.moi02", assignee="Dev Moi")
         )
-        assert res_drop["s05cz"]["override_comment"] == tn  # #2774: no post_uc_note on Jira
+        # #2774: no post_uc_note on Jira; #2934: the AMS sheet row 5 sentence leads the comment
+        assert res_drop["s05cz"]["override_comment"] == res_drop["s04e"]["lead"] + "\n\n" + tn
         assert res_drop["s05cz"]["posted_dup"] is False
 
 
@@ -728,7 +733,8 @@ def test_length_and_expression_budgets_including_120_specs_and_w104_cliff():
     assert len(note) <= 3900
     assert "Kết luận: Lệch 30/60 thông số giữa PIM portal và trang Web, còn 20 thông số chưa đối chiếu được (PL ICT2.1)." in note
     w102 = _eval_w102_chain(_resolve_s03f(s03d, issue_key="FADS-999"), s02a_issue=_valid_issue(key="FADS-999"))
-    assert "đã cắt" not in w102["s02e"]["ticket_note_block"] and w102["s04e"]["comment_body"] == note
+    assert "đã cắt" not in w102["s02e"]["ticket_note_block"]
+    assert w102["s04e"]["comment_body"] == w102["s04e"]["lead"] + "\n\n" + note   # #2934 lead first
 
     assert _eval_w104({"issue_key": "FADS-1", "reply_body": "A" * 10000, "keep_status": False})["ready"] == 1
     assert _eval_w104({"issue_key": "FADS-1", "reply_body": "A" * 10001, "keep_status": False})["ready"] == 0

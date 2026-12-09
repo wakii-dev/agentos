@@ -38,7 +38,12 @@ def _parse_instant(value: object, *, field: str) -> dt.datetime:
 #: ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto) the reminder is written AS the
 #: ticket's Monitor, so ``bot_username`` alone no longer catches it — counting it would
 #: reset the clock and re-remind every cycle (every 5 minutes on a test cadence).
-_OWN_REMINDER = re.compile(r"ticket \S+ da hon .{1,24}? chua co trao doi moi")
+#: Two shapes are recognised / Nhận cả hai dạng: the AMS-sheet sentence (row 7, since #2934)
+#: "Đến hiện tại vẫn chưa có thông tin phản hồi mới nhất trên ticket này" and the pre-#2934
+#: text, so a ticket already reminded the old way is not reminded again.
+_OWN_REMINDER = re.compile(
+    r"ticket \S+ da hon .{1,24}? chua co trao doi moi"
+    r"|den hien tai van chua co thong tin phan hoi moi nhat tren ticket nay")
 
 
 def _is_own_reminder(body: str) -> bool:

@@ -19,6 +19,7 @@ import pytest
 from services.runtime.executor import _resolve_value
 from services.runtime.specs import expr_engine
 from services.tests import test_s1_w1_pack as base
+from services.tests._ams_lead import strip_ams_lead
 
 PACKS = Path(base.PACK_PATH).parent
 HEAD = ("Phần tóm tắt tự động đã được bỏ vì có mã hoặc số chưa khớp với mô tả của phiếu; "
@@ -270,15 +271,15 @@ def test_the_golden_tickets_hold_the_real_number_and_the_double_drops_a_digit():
 
 def test_golden_comment_texts_are_exact_per_branch():
     note = _case("reply_note_summary_dropped")["expect"]["decisions"]
-    assert note[_BODY].startswith(HEAD + "\n\nĐơn 2610200001 — tổng hoá đơn")  # s04 + note
+    assert strip_ams_lead(note[_BODY]).startswith(HEAD + "\n\nĐơn 2610200001 — tổng hoá đơn")  # s04 + note
     tail = ("\nKết quả kiểm tra: Đơn 2610200001: Đã thu đủ.\nLý do: Đơn 2610200001: mọi mã "
             "thanh toán của đơn đều isPayment = True.")
     conclusion = _case("reply_no_note_summary_dropped")["expect"]["decisions"]
-    assert conclusion[_BODY] == HEAD + tail  # s04k keeps the conclusion
-    assert _case("scan_no_note_no_conclusion_summary_dropped")["expect"]["decisions"][_BODY] \
+    assert strip_ams_lead(conclusion[_BODY]) == HEAD + tail  # s04k keeps the conclusion
+    assert strip_ams_lead(_case("scan_no_note_no_conclusion_summary_dropped")["expect"]["decisions"][_BODY]) \
         == HEAD
     kept = _case("scan_summary_with_the_right_number_kept")["expect"]["decisions"][_BODY]
-    assert kept == "Requester nhờ kiểm tra log đơn hàng (mã số 58002613731795850234) tại Shop 58002."
+    assert strip_ams_lead(kept) == "Requester nhờ kiểm tra log đơn hàng (mã số 58002613731795850234) tại Shop 58002."
 
 
 @pytest.mark.parametrize("case_id", _CASES)

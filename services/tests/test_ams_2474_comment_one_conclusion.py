@@ -30,6 +30,7 @@ import pandas as pd
 import pytest
 
 from services.tests.test_ams_2171_inc141_aegis import inc141_notes
+from services.tests._ams_lead import strip_ams_lead
 from services.tests.test_ams_2498_inc211_sku_tokens import notes as inc211_notes
 from services.tests.test_ams_w1_02_conclusion_approval import _guard, _steps, _wf
 
@@ -236,7 +237,7 @@ def test_golden_reply_with_a_note_comments_the_problem_draft_and_the_note(tmp_pa
     assert ran == {"s04_narrative": True}
     body = comments[inputs["issue_key"]]
     draft = case["expect"]["decisions"]["outputs.s04_narrative.text"]
-    assert body == draft + "\n\n" + inputs["ticket_note"]
+    assert strip_ams_lead(body) == draft + "\n\n" + inputs["ticket_note"]
 
 
 # ── the notes, rendered on every branch that hands W1-02 a reply ──────────────

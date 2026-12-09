@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from services.tests.test_ams_2172_sr131_pack import _derivation, _s05, _steps
+from services.tests._ams_lead import strip_ams_lead
 
 #: The sentence the tester wants every not_sent comment to begin with, up to the tag / after the tag.
 OPENING = "Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị "
@@ -133,7 +134,7 @@ def _w1_02_comment(team_comment, written) -> str:
            "nc_text": None, "no_conclusion": None, "existing_comments": []}
     for d in step["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
-    return col["comment_body"]
+    return strip_ams_lead(col["comment_body"])  # #2934: the AMS sheet sentence opens it
 
 
 @pytest.mark.parametrize(("ticket_assignee", "monitor", "written"), [

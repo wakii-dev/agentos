@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 from services.tests.test_ams_2219_inc191_aegis import _derive, _steps, _wf
+from services.tests._ams_lead import strip_ams_lead
 
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1_PATTERN = r"(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$"
@@ -50,7 +51,7 @@ def test_the_jira_comment_has_no_conclusion_note():
     note = "\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket."
     row = {"old_body": "Kiểm 2 đơn:\n- Đơn A ⇒ …", "team_comment": "", "uc_note": note, "nc_text": "",
            "no_conclusion": False, "existing_comments": []}
-    assert _derive_w1(step, row)["comment_body"] == "Kiểm 2 đơn:\n- Đơn A ⇒ …"
+    assert strip_ams_lead(_derive_w1(step, row)["comment_body"]) == "Kiểm 2 đơn:\n- Đơn A ⇒ …"
 
 
 def test_a_run_without_conclusion_still_explains_itself():
@@ -58,7 +59,7 @@ def test_a_run_without_conclusion_still_explains_itself():
     note = "\n\nLượt kiểm tra của use case không ra kết luận: AMS (Monitor) xử lý tay, giữ nguyên trạng thái ticket."
     row = {"old_body": "Tóm tắt.", "team_comment": "", "uc_note": note, "nc_text": "", "no_conclusion": True,
            "existing_comments": []}
-    assert _derive_w1(step, row)["comment_body"] == "Tóm tắt." + note
+    assert strip_ams_lead(_derive_w1(step, row)["comment_body"]) == "Tóm tắt." + note
     assert _w1_02_steps()["s04e_comment_text"]["inputs"]["rows"][0]["no_conclusion"] == (
         "${s00_run_inputs.rows_derived.0.no_conclusion_run?}")
 
