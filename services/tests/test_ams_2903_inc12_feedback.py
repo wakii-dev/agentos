@@ -81,6 +81,28 @@ def test_the_scan_plans_the_epic_and_w1_02_writes_it_unless_monitor_only(use_cas
     assert evaluate(d["epic_ok"], {"col": w102}) is (not monitor_only)
 
 
+@pytest.mark.parametrize("wid, use_case, monitor_only", [
+    (WF121, "INC-12.1", False), (WF122, "INC-12.2", True)])
+def test_the_manual_path_plans_and_hands_off_the_epic(wid, use_case, monitor_only):
+    """D-1, MANUAL / KB Chat: the intake block's ``ib_fields_plan`` reads the same table row, so
+    the Epic reaches W1-02 through ``ib_fields_handoff`` (guard ⇒ not on a monitor_only run)."""
+    steps = _steps(wid)
+    plan = effective_steps([steps["ib_fields_plan"]])[0]
+    row = dict(plan["inputs"]["rows"][0])
+    assert row["use_case"] == use_case
+    col = {k: (_table(f"{W1}.json", v[len("${table."):-1])["rows"]
+               if isinstance(v, str) and v.startswith("${table.") else v)
+           for k, v in row.items()}
+    col |= {"key": "FADS-1", "project_key": "FADS", "ticket_monitor": "39668",
+            "ticket_pl": "", "ticket_assignee": "", "status": "0. Open"}
+    for d in plan["params"]["derivations"]:
+        col[d["as"]] = evaluate(d["expr"], {"col": col})
+    assert (col["epic"], col["monitor_only"]) == (EPIC, monitor_only)
+    hand = steps["ib_fields_handoff"]["params"]
+    assert hand["handoff_inputs"]["epic"] == "${ib_fields_plan.rows_derived.0.epic || ''}"
+    assert "epic" in hand["business_keys"]
+
+
 # ── Epic at the conclusion (D-2) ──
 
 

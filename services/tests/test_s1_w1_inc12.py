@@ -122,9 +122,10 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
     assert got_hijacked == "SR-17.1" and got_hijacked != s1_expected
     fields = {r["use_case"]: r for r in _table(pack, "ams_use_case_fields")}
     for uc in ("INC-12.1", "INC-12.3"):
-        assert fields[uc] == {"project": "FADS", "use_case": uc, "pl": "", "epic": "",
+        assert fields[uc] == {"project": "FADS", "use_case": uc, "pl": "", "epic": "FADS-20845",
                               "assignee": "monitor", "monitor_only": False,
-                              "monitor_ams_required": False}, uc
+                              "monitor_ams_required": False, "ack_comment": "",
+                              "required_in_use_case": False}, uc  # epic: #2903 (R-1)
     assert fields["INC-12.2"]["monitor_only"] is True and fields["INC-12.4"]["monitor_only"] is True  # #2579 + Nháp 12 R-18
     dispatch = _step(pack, "wf_ams_w1_01", "s07c_action")["params"]
     assert "wf_ams_inc_12_1" in dispatch["allowed_targets"]

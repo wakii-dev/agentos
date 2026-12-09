@@ -179,7 +179,7 @@ Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh 
 <section class="card">
 <table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
 <tr><td>T-0</td><td>Spec đặt ở <code>docs/specs/ams-inc-12-ams-feedback.html</code> (đã có, chưa commit; đưa vào nhánh của issue) → Issue GitLab + <code>claim.sh &lt;n&gt; --spec ams-inc-12-ams-feedback</code>; một issue nền tảng riêng gộp thẻ dự phòng <code>ApproverMissing</code> và khoá bàn giao <code>degraded</code></td><td>M</td><td>approve</td><td>✅ #2903 (phần nền tảng: #2901)</td></tr>
-<tr><td>T-1</td><td>12_1 2.5.0 và 12_2 1.5.0: D-2, D-3 (binding + sửa tay draft, bỏ khoá <code>s06d_evidence</code> ở overlay, finish offline qua <code>_dwf_finish_support</code>, cổng <code>test_s1d_finish</code>; không cần workbook), D-4; bảng <code>ams_w3_conclusions</code>; golden + test</td><td>M</td><td>T-0</td><td>✅ #2903 — sửa tay, xem «Điều chỉnh khi làm»</td></tr>
+<tr><td>T-1</td><td>12_1 2.5.0 và 12_2 1.5.0: D-2, D-3 (binding + sửa tay draft, bỏ khoá <code>s06d_evidence</code> ở overlay, sửa tay (finish offline bị bỏ, xem «Điều chỉnh khi làm»); không cần workbook), D-4; bảng <code>ams_w3_conclusions</code>; golden + test</td><td>M</td><td>T-0</td><td>✅ #2903 — sửa tay, xem «Điều chỉnh khi làm»</td></tr>
 <tr><td>T-2</td><td>W1: D-1 (bảng 1.52.0, W1-01 1.109.5) + test ghim version</td><td>M</td><td>T-0 (cùng nhánh, không chung file pack với T-1)</td><td>✅ #2903</td></tr>
 <tr><td>T-3</td><td>Test Postgres, review độc lập (G8), scan bí mật, MR Draft</td><td>M</td><td>T-1, T-2</td><td>⬜</td></tr>
 <tr><td>T-4</td><td>Xử lý <code>tool_error=auth</code> của <code>ict-log-read</code> (credential <code>log-center-ict</code> / grant UC-AO-001)</td><td>D / người quản aegis</td><td>—</td><td>⬜</td></tr>
@@ -190,7 +190,7 @@ Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh 
 <h3>Test đỏ khi gỡ bản sửa</h3><table><tr><th>Test (mới hoặc sửa)</th><th>Đỏ khi</th></tr>
 <tr><td>Dòng INC-12.x của <code>ams_use_case_fields</code> qua <code>ams_ticket_fields_plan</code> → W1-02 <code>s02e</code>: 12.1/12.3 <code>epic_ok</code> đúng; 12.2/12.4 vẫn <code>monitor_only</code> và không ghi Epic lúc quét</td><td>gỡ <code>epic</code> khỏi dòng, hoặc đổi <code>monitor_only</code></td></tr>
 <tr><td><code>s06b</code> + <code>s06g</code> với tham số thật từ pack: <code>ict5</code> (4 use case) và <code>ams_choose</code> ra <code>epic=FADS-20845</code>, PL của <code>ams_choose</code> vẫn rỗng</td><td>gỡ cột, dòng, guard hoặc handoff_inputs</td></tr>
-<tr><td>Không WF INC-12 nào có <code>table_evidence_image</code> / <code>evidence_files</code>; không câu comment nào chứa «ảnh bằng chứng»; <code>finish(draft + overlay) == pack</code> (<code>test_s1d_finish</code>)</td><td>khôi phục binding, <code>s06d</code> hoặc <code>ev</code>/<code>evid_line</code></td></tr>
+<tr><td>Không WF INC-12 nào có <code>table_evidence_image</code> / <code>evidence_files</code>; không câu comment nào chứa «ảnh bằng chứng»; <code>pack, draft, overlay và binding khớp nhau ở các bước đổi</code> (<code>test_ams_2903_inc12_feedback</code>; <code>test_s1d_finish</code> đã đỏ trên ci, không còn là cổng)</td><td>khôi phục binding, <code>s06d</code> hoặc <code>ev</code>/<code>evid_line</code></td></tr>
 <tr><td><code>bot_image_pattern</code> vẫn loại <code>pis-check-run_*</code> / <code>inc122-check-run_*</code> (viết lại <code>test_s1_w3_golden</code> «evidence image of an earlier run», không còn đọc tên file từ <code>s06d</code>)</td><td>gỡ bộ lọc</td></tr>
 <tr><td>Hai test log NCC trong <code>test_s1_w3_golden</code> chuyển sang kiểm <code>log_note</code> / <code>s04d_log_rows</code> (gồm che mã), không xoá</td><td>mất log hoặc lộ mã</td></tr>
 <tr><td><code>reply_body</code> của <code>need_code</code>/<code>need_info</code> khớp nguyên văn khuôn D-4; ca danh sách rỗng; ca không có reporter</td><td>trả khuôn cũ</td></tr>
@@ -219,6 +219,7 @@ Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh 
 <p>Pass 1 — 2026-12-09: KHÔNG DUYỆT bản nháp 2. 1 P1 (D-3 cần sửa binding + draft), 5 P2, 5 P3. (<code>ams-inc-12-ams-feedback-review-09-12.md</code>)</p><p>Pass 2 — 2026-12-09: DUYỆT có điều kiện bản nháp 3. 0 P0/P1. P2-6 (sinh lại cần cả hai workbook, không có trên máy), P3-6 (bỏ khoá <code>s06d_evidence</code> trong overlay).</p>
 </section>
 <h2>Điều chỉnh khi làm</h2>
+<p>2026-12-09 (rà diff, #2903): giữ nguyên có chủ ý — 12_2 cắt im lặng quá 10 mục hỏi bổ sung (đúng chữ spec «tối đa 10 mục»; 12_1 mới có dòng «… và N mục khác»); biểu thức <code>concl</code>/<code>concl_err</code> của 12_1 còn nối <code>'.'</code> riêng (chỉ thẩm mỹ, kết quả đúng); <code>log_lines</code>/<code>log_summary</code>/<code>note_facts</code> còn lại là bằng chứng trong lượt chạy, dọn nếu cần thì mở issue tech-debt riêng. Đường MANUAL của D-1 nay có test (<code>test_the_manual_path_plans_and_hands_off_the_epic</code>); <code>test_s1_w1_inc12</code> sửa kỳ vọng epic.</p>
 <p>2026-12-09 (làm thêm, #2903): 12_1 chỉ nói «, log gọi nhà cung cấp» ở câu «Đã kiểm» khi việc tra log thật sự chạy và đọc được (<code>log_checked = 1</code> và <code>log_unread = 0</code>); không có giao dịch PIS hoặc đọc log lỗi thì bỏ cụm này. Khuôn đã duyệt không đổi, chỉ thêm đầu vào <code>log_checked</code> cho <code>s06e_ticket_text</code>. Binding INC-12.2#5 không còn nhắc ảnh bằng chứng. Vì nội dung 12_1 đổi sau commit đầu, gate pack-versions đòi tăng nên 12_1 là <b>2.5.0</b> (2.4.0 chưa từng lên CI).</p>
 <p>2026-12-09: <code>origin/ci</code> nhận #2845 trong lúc làm (W1-01 1.109.4, <code>ams_use_case_fields</code> 1.51.0), nên nhánh này dùng <b>W1-01 1.109.5</b> và <b>bảng 1.52.0</b>; số ghi ở D-1 là số trước khi ghép.</p>
 <section class="card">
@@ -233,7 +234,7 @@ Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh 
 <p>2026-12-09, chủ dự án chốt (coordinator chuyển): <b>tra log NCC (<code>ict-log-read</code>) là việc phụ, lỗi ở đó không được ảnh hưởng use case</b>.</p>
 <ul>
 <li>Skill đã khai <code>on_tool_error: degrade</code> và bước giữ <code>for_each.on_item_error: continue</code>; không đổi. Lỗi auth không đổi nhánh kết luận, trạng thái lượt, PL / Epic hay bàn giao (test mới giả lập 401 so với lượt đọc được log).</li>
-<li>Comment: khi có giao dịch chưa đọc được log (<code>log_unread &gt; 0</code>), câu «Đã kiểm» chỉ bỏ phần «log gọi nhà cung cấp»; không còn «chưa tra log nhà cung cấp». Điều này thay một phần câu của R-3 và R-5 («giữ nguyên câu Đã kiểm»).</li>
+<li>Comment: khi có giao dịch chưa đọc được log (<code>log_unread &gt; 0</code>), câu «Đã kiểm» chỉ bỏ phần «log gọi nhà cung cấp»; không còn «chưa tra log nhà cung cấp». Điều này thay một phần câu của R-3 và R-5 («giữ nguyên câu Đã kiểm»); xem thêm đoạn «làm thêm» ở đầu mục này (log chỉ được nêu khi đã đọc).</li>
 <li>Hệ quả cho E2E: <code>tool_error=auth</code> (T-4) không còn là điều kiện chặn E2E; chỉ dòng «log gọi nhà cung cấp» chưa kiểm được cho tới khi sửa credential.</li>
 </ul>
 </section>
@@ -251,7 +252,7 @@ Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh 
 <tr><td>P3-3</td><td>Sửa: bỏ dẫn xuất chết, chuyển test log NCC.</td></tr>
 <tr><td>P3-4</td><td>Thành OQ-6, khuyến nghị không thêm vì chủ đã chốt khuôn gọn.</td></tr>
 <tr><td>P3-5</td><td>Giữ chữ (hành vi có từ trước), thêm ví dụ.</td></tr>
-<tr><td>P2-6 (rà lần 2)</td><td>Sửa: D-3 và T-1 làm không cần workbook (sửa tay draft theo binding, finish offline, <code>test_s1d_finish</code>).</td></tr>
+<tr><td>P2-6 (rà lần 2)</td><td>Sửa: D-3 và T-1 làm không cần workbook (sửa tay draft theo binding, cách finish offline và <code>test_s1d_finish</code> sau đó bị bỏ, xem «Điều chỉnh khi làm»).</td></tr>
 <tr><td>P3-6 (rà lần 2)</td><td>Sửa: D-3 bỏ khoá <code>s06d_evidence</code> trong overlay của hai WF.</td></tr></table>
 </section>
 </div>
