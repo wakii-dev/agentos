@@ -24163,6 +24163,10 @@
     "defaultMessage": "Máy không trả kết quả kịp — thử lại.",
     "description": "Lý do chạy thử không đạt: timeout"
   },
+  "work.devices-api.replay.fail-write-denied": {
+    "defaultMessage": "Máy chưa có quyền ghi tệp. Trong Thiết bị, hãy liên kết lại máy với quyền “Ghi tệp trong thư mục được cấp”, rồi chạy thử lại.",
+    "description": "Lý do chạy thử không đạt: write_denied"
+  },
   "work.devices-api.replay.refuse-device-unavailable": {
     "defaultMessage": "Máy đã chọn bị thu hồi hoặc không được phép chạy lại thao tác web — kiểm tra máy trong trang Thiết bị rồi chạy lại.",
     "description": "409 device_unavailable khi xếp lần chạy thử"
