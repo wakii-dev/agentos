@@ -114,18 +114,24 @@ def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
 
 
 def load_failure_reason(exc: Exception, title: str) -> str:
-    """The Vietnamese sentence shown for an input whose choices could not be loaded —
-    ONE wording for the chat turn and the run form (``api/_run_form_options``). A
-    password sign-in will not fix itself on retry: the hub's own sentence already
-    names the system and the SSO button (``mcp_requester_identity``), so it is kept
-    whole — likewise a company sign-in the gateway could not use; every other failure
-    names the input and asks to retry later."""
+    """User-facing copy shared by chat and the run form.
+
+    The sign-in cases already provide a public system name and sign-in guidance.
+    For every other failure use the bounded reason; exception details can include
+    internal server or tool identifiers.
+    """
     from ..tools.mcp_requester_identity import SIGN_IN_REASONS
 
-    if getattr(exc, "reason", "") in SIGN_IN_REASONS:
+    reason = getattr(exc, "reason", None)
+    if reason in SIGN_IN_REASONS:
         return str(exc)
-    return (f"Em chưa lấy được danh sách «{title}» từ hệ thống ({exc}), "
-            f"anh chị thử lại sau giúp em.")
+
+    prefix = f"Em chưa lấy được danh sách «{title}»."
+    if reason in ("timeout", "http"):
+        return f"{prefix} Hệ thống chưa trả được dữ liệu, anh chị thử lại sau giúp em."
+    if reason in ("auth", "not_permitted"):
+        return f"{prefix} Anh chị nhờ quản trị viên kiểm tra quyền truy cập giúp em."
+    return f"{prefix} Anh chị nhờ quản trị viên kiểm tra nguồn danh sách giúp em."
 
 
 def prepare(

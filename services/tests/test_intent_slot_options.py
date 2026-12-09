@@ -90,7 +90,8 @@ def test_a_failed_source_leaves_the_slot_missing_with_a_reason(monkeypatch, exc)
     specs, given, refs = _prepare({"kind": "ODY"})
     assert "kind" not in given  # an unchecked value is never forwarded
     reason = refs[slot_options.REASONS_KEY]["kind"]
-    assert reason.startswith("Em chưa lấy được danh sách «Loại»") and str(exc) in reason
+    assert reason.startswith("Em chưa lấy được danh sách «Loại».")
+    assert str(exc) not in reason
     filled = fill_deterministic(specs, "nghỉ ODY phép năm", today=date(2026, 10, 26),
                                 given=given)
     assert "kind" not in filled.params  # nor read from the text
@@ -98,19 +99,23 @@ def test_a_failed_source_leaves_the_slot_missing_with_a_reason(monkeypatch, exc)
     assert slot_options.question(plan).endswith(reason)
 
 
-@pytest.mark.parametrize("exc, expected", [
-    (McpCallError("Hệ thống X cần đăng nhập SSO.", reason="sso_required"),
-     "Hệ thống X cần đăng nhập SSO."),
-    (McpCallError("timeout", reason="http"),
-     "Em chưa lấy được danh sách «Loại» từ hệ thống (timeout), anh chị thử lại sau giúp em."),
-    (mcp_options.OptionsSourceError("kết quả không có '/types'."),
-     "Em chưa lấy được danh sách «Loại» từ hệ thống (kết quả không có '/types'.), "
-     "anh chị thử lại sau giúp em."),
+@pytest.mark.parametrize("reason", ["sso_required", "sso_relogin"])
+def test_sign_in_copy_from_the_hub_is_kept(reason):
+    message = "Hệ thống X cần anh chị đăng nhập lại bằng tài khoản công ty."
+    assert slot_options.load_failure_reason(McpCallError(message, reason=reason), "Loại") == message
+
+
+@pytest.mark.parametrize(("reason", "suffix"), [
+    ("timeout", "Hệ thống chưa trả được dữ liệu, anh chị thử lại sau giúp em."),
+    ("http", "Hệ thống chưa trả được dữ liệu, anh chị thử lại sau giúp em."),
+    ("auth", "Anh chị nhờ quản trị viên kiểm tra quyền truy cập giúp em."),
+    ("not_permitted", "Anh chị nhờ quản trị viên kiểm tra quyền truy cập giúp em."),
+    *[(reason, "Anh chị nhờ quản trị viên kiểm tra nguồn danh sách giúp em.")
+      for reason in ("source_invalid", "table_unavailable", "policy", "schema", "ssrf", "unknown")],
 ])
-def test_the_failure_sentence_is_one_wording_for_chat_and_run_form(exc, expected):
-    """``api/_run_form_options`` shows the SAME sentence (one helper, rules §6.4): the
-    hub's SSO sentence whole, every other failure named + "thử lại sau"."""
-    assert slot_options.load_failure_reason(exc, "Loại") == expected
+def test_failure_copy_uses_the_reason_without_internal_details(reason, suffix):
+    exc = McpCallError("Máy chủ công cụ 'lc-leave' đang tắt.", reason=reason)
+    assert slot_options.load_failure_reason(exc, "Loại") == f"Em chưa lấy được danh sách «Loại». {suffix}"
 
 
 def test_one_source_is_called_once_per_turn(calls):
