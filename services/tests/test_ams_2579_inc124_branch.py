@@ -8,7 +8,8 @@ change. What differs from INC-12.2, all in the workflow's own derivations:
   shop 30298 (title / description label, or the ``shop_code`` input) and no other shop. Codes of
   both branches, or shop 30298 + another shop with a code of another shop ⇒ ``mixed_branch`` ⇒
   AMS chooses (DD-2, AD-82).
-* R-13: INC-12.4 needs only a pending image (no partner / KTHO image); the ask never names one.
+* R-13: INC-12.4 needs only a pending image (no partner / KTHO image); the ask never names one
+  (#2929: INC-12.2 too, wf 1.6.0 — see test_ams_2929_inc122_one_image.py).
 * R-14: INC-12.4 status 1 or 2 ⇒ ict5 (PL ICT5 through ``ams_w3_conclusions``); no ICT2.1 any more.
   INC-12.2 status 1 stays «AMS chọn».
 * R-15: an INC-12.4 pending image contradicts when it shows a final status, «Đã tạo» on a PIM 2 or
@@ -195,7 +196,7 @@ def test_the_12_2_ict5_comment_uses_the_same_format():
     parts = note.split("\n\n")
     assert parts[0] == "*Kết quả:* Giao dịch thu hộ đang chờ xử lý trên PIM, chuyển ICT5 kiểm tra."
     assert parts[1].split("\n") == ["*Đã kiểm:*", _SRC,
-                                    "- Ảnh requester gửi (trạng thái pending, check với đối tác hoặc xác nhận KTHO): đạt.",
+                                    "- Ảnh trạng thái pending requester gửi: đạt.",
                                     '- Ticket ghi: "chưa có mã GD NCC nên KTHO không check được"']
     assert parts[2] == _TABLE_HEAD + f"\n|{OTHER}|Điện Lực Miền Nam|Đang xử lý (2)|19/08/2026 14:52|Chờ ICT5 xử lý|"
     assert parts[3].startswith("*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại") and len(parts) == 4
@@ -289,7 +290,7 @@ def _facts(status: list[int], images: list[dict], branch: str = "INC-12.4", clai
 
 def test_the_online_branch_needs_only_a_pending_image():
     assert _facts([2], [{"label": "Đang xử lý"}])["state"] == "ict5"
-    assert _facts([2], [{"label": "Đang xử lý"}], branch="INC-12.2")["state"] == "need_info"   # 12.2 kept
+    assert _facts([2], [{"label": "Đang xử lý"}], branch="INC-12.2")["state"] == "ict5"   # #2929: 12.2 too
     got = _facts([2], [{"kind": "other"}])
     assert got["state"] == "need_info" and len(got["asks"]) == 1
     assert "đối tác" not in got["asks"][0] and "KTHO" not in got["asks"][0]
@@ -336,7 +337,7 @@ def test_the_golden_has_every_case_of_the_spec():
             "c124_choose_two_shops", "c124_lookup_error_403"}
     ids = [json.loads(ln)["id"] for ln in GOLDEN.read_text("utf-8").splitlines()[1:]]
     assert want <= C124 and "c122_choose_online_30298" not in ids
-    assert {"c122_choose_status_1", "c122_need_info_no_partner"} <= set(ids)
+    assert {"c122_choose_status_1", "c122_ict5_one_image_only"} <= set(ids)
 
 def _mutated(pack: dict, step: str, name: str, old: str, new: str) -> dict:
     d = next(x for x in _step(pack, step)["params"]["derivations"] if x["as"] == name)
@@ -348,8 +349,6 @@ MUTATIONS = {
     "drop_shop_label": ("s00b_ticket_facts", "branches",
                         " or (col['online_ticket'] == 1 and col['other_shop'] == 0)", "",
                         "c124_ict5_shop_on_ticket"),
-    "partner_image_on_12_4": ("s04c_facts", "images_ok", "col['is124'] == 1 or ", "",
-                              "c124_ict5_status_2"),
     "status_1_of_12_4_to_choose": ("s04b_pis_facts", "code_results",
                                    " or (t['status'] == 1 and br == 'INC-12.4')", "", "c124_ict5_status_1"),
     "status_1_of_12_2_to_ict5": ("s04b_pis_facts", "code_results",
@@ -392,7 +391,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.5.0"  # 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.6.0"  # 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone

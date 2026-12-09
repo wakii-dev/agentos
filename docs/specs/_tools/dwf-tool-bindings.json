@@ -1626,7 +1626,7 @@
    "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-2 / OW-2: rẽ nhánh tính ở cổng đầu vào #0 (mã 30298* ⇒ ams_choose vì INC-12.4 chưa làm); không thêm bước. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
   },
   "INC-12.2#2": {
-   "skill": "Kiểm tra: ảnh trạng thái giao dịch đang pending; ảnh check với đối tác hoặc xác nhận KTHO",
+   "skill": "Kiểm tra: ảnh trạng thái giao dịch đang pending",
    "tools": {
     "jira-files": [
      "jira_get_attachment"

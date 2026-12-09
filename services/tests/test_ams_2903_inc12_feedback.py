@@ -49,7 +49,7 @@ def _table(rel: str, name: str) -> dict:
 
 def test_versions():
     pack = _json(f"{W3}.json")
-    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.5.0", "1.5.0")
+    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.5.0", "1.6.0")
     assert _table(f"{W3}.json", "ams_w3_conclusions")["version"] == "1.4.0"
     assert _table(f"{W1}.json", "ams_use_case_fields")["version"] == "1.52.0"
     assert _wf(_json(f"{W1}.json"), "wf_ams_w1_01")["version"] == "1.111.1"
@@ -202,7 +202,7 @@ def test_pack_draft_and_overlay_agree_on_the_changed_steps(wid):
 # ── The short «ask for more» comment (D-4) ──
 
 INTRO = "nhờ anh/chị bổ sung thông tin còn thiếu:"
-PARTNER = "ảnh check với đối tác (bên xử lý là đối tác + kết quả phản hồi) hoặc xác nhận KTHO"
+ASK = "ảnh trạng thái giao dịch đang pending (màn mRSA / PIM, thấy mã giao dịch)"
 
 
 def _text(wid: str, check_id: str, **kw) -> dict:
@@ -234,9 +234,9 @@ def test_need_code_is_one_sentence_and_the_missing_items():
 
 @pytest.mark.parametrize("wid", [WF121, WF122])
 def test_need_info_drops_the_leading_thieu_and_keeps_requests_as_written(wid):
-    got = _text(wid, "need_info", asks=[f"thiếu {PARTNER}", "gửi lại ảnh a.png"])
+    got = _text(wid, "need_info", asks=[f"thiếu {ASK}", "gửi lại ảnh a.png"])
     assert got["reply_body"] == \
-        f"Dear anh/chị [~requester.mock], {INTRO}\n- {PARTNER}\n- gửi lại ảnh a.png"
+        f"Dear anh/chị [~requester.mock], {INTRO}\n- {ASK}\n- gửi lại ảnh a.png"
 
 
 @pytest.mark.parametrize("wid", [WF121, WF122])

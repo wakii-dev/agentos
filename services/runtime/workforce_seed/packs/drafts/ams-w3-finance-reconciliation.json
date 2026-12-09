@@ -1417,7 +1417,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#2.1",
-            "title": "Kiểm tra: ảnh trạng thái giao dịch đang pending; ảnh check với đối tác hoặc xác nhận KTHO (2.1)",
+            "title": "Kiểm tra: ảnh trạng thái giao dịch đang pending (2.1)",
             "type": "ai_generated"
           },
           {
@@ -1686,7 +1686,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_12_2"
       },
-      "description": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối: giao dịch thu hộ (Payoo, nộp tiền ngân hàng, …) đã thu tiền nhưng PIM vẫn Đang xử lý / Pending. Đầu vào: mã giao dịch FRT; ảnh trạng thái pending; ảnh check đối tác hoặc xác nhận KTHO. Kết quả: PL ICT5 khi PIM Đang xử lý, còn lại AMS chọn hoặc phản hồi requester.",
+      "description": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối: giao dịch thu hộ (Payoo, nộp tiền ngân hàng, …) đã thu tiền nhưng PIM vẫn Đang xử lý / Pending. Đầu vào: mã giao dịch FRT; ảnh trạng thái pending (một ảnh mRSA / PIM đọc được). Kết quả: PL ICT5 khi PIM Đang xử lý, còn lại AMS chọn hoặc phản hồi requester.",
       "domain": "ams",
       "id": "wf_ams_inc_12_2",
       "name": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối",
