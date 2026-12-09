@@ -325,7 +325,7 @@ def test_putting_not_matched_before_ams_choose_turns_the_golden_red(tmp_path, mo
 # Each case runs s02a → s02b (OCR double) → s02c (masking) → s02d (extractor double + Phase-C) →
 # s02e → s04c on the shared fake engine; the golden cases are c122_*short_code*.
 
-SHORT_CASES = {"c122_ict5_short_code_pim_list": "ict5", "c122_ict5_short_code_waiver": "ict5",
+SHORT_CASES = {"c122_ict5_short_code_pim_list": "ict5", "c122_ict5_short_code_glued_time": "ict5", "c122_ict5_short_code_waiver": "ict5",
                "c122_ict5_short_code_8_pim_list": "ict5",
                "c122_need_info_short_code_other_tail": "need_info",
                "c122_need_info_short_code_8_other_tail": "need_info",
@@ -511,7 +511,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.7.0" and wf["status"] == "published"  # 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.7.1" and wf["status"] == "published"  # 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}

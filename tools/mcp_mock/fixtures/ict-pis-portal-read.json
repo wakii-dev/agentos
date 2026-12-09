@@ -216,6 +216,25 @@
       }
      ]
     },
+    "11201MOCKTXNGLUEDTIME6098224": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXNGLUEDTIME6098224",
+       "internalReferenceCode": "PM-MOCK-6098224",
+       "partnerTransactionCode": "NCC-MOCK-6098224",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
     "11201MOCKTXN1220002ABCDEFGH": {
      "totalCount": 2,
      "items": [

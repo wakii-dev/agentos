@@ -71,6 +71,10 @@ IMAGES: dict[str, dict] = {
     # R-3.3 (1.0.1): the PIM / mRSA LIST shows only the 7 last characters (shortTransactionCode) of
     # a code; every mock code ends in «BCDEFGH», so a ticket with two codes shares that tail
     "pim-list-short.png": _list(SHORT),
+    # #2945 (FADS-53371 / 53375): the extractor returns the code with the masked time glued behind it
+    "pim-list-glued-time.png": {**_list("6098224"), "txn_code": "6098224 16:***", "ocr": (
+        "Quản lý tình trạng đơn hàng\nTìm kiếm: 11201MOCKTX\n"
+        "Thu hộ | Thu hộ hóa đơn điện mẫu | Đang xử lý | 6098224 16:*** | 18/11/2026 (mẫu)")},
     "pim-list-short-no-label.png": {**_list(SHORT), "ui_status_label": None, "ocr": (
         f"Quản lý tình trạng đơn hàng\nThu hộ | Thu hộ hóa đơn điện mẫu | {SHORT} | 18/11/2026 (mẫu)")},
     "pim-list-other-tail.png": _list("BCDEFGX"),
