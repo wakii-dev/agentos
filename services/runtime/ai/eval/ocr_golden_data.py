@@ -102,6 +102,22 @@ def file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def renormalize_agreed(labels: dict[str, dict]) -> int:
+    """Recompute ``value_norm`` of every agreed generic field from its ``value`` with the
+    CURRENT :func:`norm` (R-13): the stored value was written by the rules of labelling
+    time, so a scorer fix would otherwise reach only the fields review touched. One
+    normaliser for both sides. Returns how many stored values changed."""
+    changed = 0
+    for label in labels.values():
+        for f in label.get("fields") or []:
+            if f.get("status") != "agreed":
+                continue
+            value_norm = norm(f.get("kind"), f.get("value"))
+            changed += value_norm != f.get("value_norm")
+            f["value_norm"] = value_norm
+    return changed
+
+
 def load_golden(golden_dir: Path, *, use_review: bool = True,
                 partition: str = DEFAULT_PARTITION) -> Golden:
     """Partition ``partition`` of the golden at ``golden_dir``, its review file applied
@@ -117,6 +133,7 @@ def load_golden(golden_dir: Path, *, use_review: bool = True,
     if unknown:
         raise GoldenError(f"labels for {len(unknown)} key(s) not in {names['items']}")
     sha = {n: file_sha256(golden_dir / n) for n in required}
+    renormalize_agreed(labels)
     review: dict[str, Any] = {"applied": False}
     review_path = golden_dir / names["review"]
     if use_review and review_path.is_file():
