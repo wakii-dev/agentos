@@ -18,6 +18,7 @@
  *     `message_id`, và có thể là hội thoại MỚI). Kết thúc đi đúng đường của `send`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { withoutLiveEcho } from "./liveTurnEcho";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
@@ -41,6 +42,7 @@ const MSG = defineMessages({
 
 export interface LiveTurn {
   question: string;
+  sentAfter?: KbMessage["id"] | null; // tin cuối transcript lúc gửi (#2968, liveTurnEcho.ts)
   /** Chữ bong bóng người dùng khi khác câu gửi đi — nhãn mục vừa chọn ở thẻ hỏi lại (#2966). */
   shown?: string;
   /** Chữ đang stream, hoặc `done.reply` khi lượt bị từ chối. */
@@ -110,7 +112,6 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   const autoConfirmRef = useRef<((card: KbConfirmCard, conversation: string | null) => void) | null>(null);
   /** Id tin CUỐI của transcript lúc gửi — nhận ra hàng của lượt không có `message_id`
    *  (tạm dừng). Không dùng số tin: trang mới nhất có cỡ cố định nên số tin có thể không tăng. */
-  const sentAfterIdRef = useRef<KbMessage["id"] | null>(null);
   const [live, setLive] = useState<LiveTurn | null>(null);
   /** Lượt tạm hiện tại cho callback (trả lại thẻ xác nhận khi theo dõi lỗi trước khi chạy). */
   const liveRef = useRef<LiveTurn | null>(null);
@@ -216,10 +217,10 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     // transcript. Dọn lượt tạm khi transcript đã dài hơn lúc gửi và kết thúc bằng hàng trợ
     // lý cùng `tier` MỚI (id khác tin cuối lúc gửi) — nếu không, câu thông báo hiện hai lần.
     const last = messages[messages.length - 1];
-    if (last && last.id !== sentAfterIdRef.current && last.role === "assistant" && last.tier === done.tier) {
+    if (last && last.id !== (live?.sentAfter ?? null) && last.role === "assistant" && last.tier === done.tier) {
       setLive(null);
     }
-  }, [messages, live?.done]);
+  }, [messages, live?.done, live?.sentAfter]);
 
   // Unmount → hủy stream đang chạy (không để setState sau khi tháo component).
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -273,9 +274,8 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      sentAfterIdRef.current = lastMessageId;
       setStreamError("");
-      setLive({ question, shown: extra.shown, text: "", toolNote: "", progress: null, standaloneQuestion: "", done: null, streaming: true });
+      setLive({ question, shown: extra.shown, sentAfter: lastMessageId, text: "", toolNote: "", progress: null, standaloneQuestion: "", done: null, streaming: true });
       // Holder (không dùng biến thường): TypeScript không theo được phép gán bên
       // trong callback, nên biến thường sẽ bị hẹp kiểu xuống `null`.
       const result: { done: KbDone | null } = { done: null };
@@ -370,13 +370,12 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      sentAfterIdRef.current = lastMessageId;
       setStreamError("");
       const question = request.kind === "recheck"
         ? request.option.label
         : before?.question || request.card.title;
       setLive({
-        question, text: "", toolNote: RUN_FOLLOW.following, progress: null,
+        question, sentAfter: lastMessageId, text: "", toolNote: RUN_FOLLOW.following, progress: null,
         standaloneQuestion: "", done: null, streaming: true, runCard: null,
       });
       const result: { done: KbDone | null; started: boolean } = { done: null, started: false };
@@ -490,7 +489,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   );
 
   return {
-    conversations, conversationItems, detail, messages, detailScope, myScopes,
+    conversations, conversationItems, detail, messages: withoutLiveEcho(messages, live), detailScope, myScopes,
     live, streamError, activeScope,
     conversationQuery, searchConversations: setConversationQuery,
     send, resendWithScope, resendWithSection, resendWithIntent, submitForm, stop, chooseScope,
