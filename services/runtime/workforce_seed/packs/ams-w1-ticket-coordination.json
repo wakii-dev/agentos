@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2746 (2026-12-09, VADS-35320): W1-01 1.112.1, ams_use_case_fields 1.53.0 — bật required_in_use_case = true cho VADS · SR-01.2 (giống TADS · SR-22.1 #2845) để kể cả lượt thiếu thông tin cũng đi qua wf_ams_sr_01_2 2.2.9 → WF-W1-02 (vừa comment nhờ bổ sung vừa đổi Incident → Support Request).",
     "#2922 (2026-12-10, sheet AMS v02 «Kịch bản comment», anh Minh 09/12): ams_required_fields 1.27.0 — thêm cột ask_alt / ask_alt_when (regex trên tiêu đề + mô tả đã fold_text; khớp ⇒ hỏi ask_alt thay ask; mọi dòng khác để trống); bốn dòng SR-18.1 đổi `ask` thành danh từ («hình ảnh mã khách trên RSA và mã TCQG», «mã LC Vaccine của khách», «mã TCQG (15 số) của khách», «mã shop (5 số)»); dòng SR-18.1 · image: ticket có «gỡ» và không có «gộp / xoá / gắn / cập nhật» ⇒ «hình ảnh mã khách trên RSA». ams_ask_styles 1.4.0 — SR-18.1 = 'dear_info' («Dear anh/chị [~reporter], nhờ anh/chị cung cấp thêm <mục>, <mục> cho yêu cầu này trước khi thực hiện trên hệ thống ạ.»); SR-04.2 giữ 'dear'. W1-01 1.112.0 (trên ci 1.111.2) — s03b_ask_reasons đọc thêm summary / description, chọn ask_alt khi khớp, thêm nhánh style dear_info. Bắt buộc mã TCQG không đổi.",
     "#2746 (2026-12-09, SR-01.2): W1-01 1.111.2, ams_required_fields 1.26.0 — bỏ bắt buộc ảnh (image) cho SR-01.2 (chỉ còn customer_code và description); wf_ams_sr_01_2 2.2.8 cho nhánh missing_info handoff sang WF-W1-02 (reply_only) để comment nhờ bổ sung giống SR-22.1.",
     "#2845 (2026-12-09, TADS-68535): W1-01 1.111.1 (trên ci 1.111.0) — s03r_required_values.order_mismatch thêm điều kiện `and len(col['rules'] or []) > 0` ⇒ khi use case bật required_in_use_case = true (rules = [], như SR-22.1), W1-01 không tự chặn lệch mã đơn mà chuyển thẳng sang wf_ams_sr_22_1 → WF-W1-02 để vừa nhắc đủ trường còn thiếu vừa chuyển Incident → Support Request.",
@@ -4962,7 +4963,7 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": true
         },
         {
           "project": "FADS",
@@ -5075,7 +5076,7 @@
           "required_in_use_case": false
         }
       ],
-      "version": "1.52.0"
+      "version": "1.53.0"
     },
     {
       "columns": [
@@ -8880,7 +8881,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.112.0"
+      "version": "1.112.1"
     },
     {
       "data_classes": [

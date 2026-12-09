@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.8" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.9" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -165,6 +165,7 @@ def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     for key in _steps()["s02e_handoff"]["params"]["business_keys"]:
         assert key in sent, key
     assert "epic" in sent and "labels" not in sent  # Epic VADS-998 on matched lane (as SR-18.1)
+    assert sent["issue_type_to"] == "${s02d_ticket_text.rows_derived.0.issue_type_to}"
     assert sent["monitor"] == "${monitor}"  # #2218: pass the chosen AMS Monitor username to W1-02
 def _w1_01_handoff_keys() -> list[str]:
     step = next(s for s in _wf(_w1(), "wf_ams_w1_01")["definition"]["steps"] if s["id"] == "s07c_action")
@@ -548,6 +549,7 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
     assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"
     for v in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", "missing_info"):
         assert _s02d(v)["start_on_conclusion"] == "today", v
+        assert _s02d(v)["issue_type_to"] == "Support Request", v
     for v in STOPS:
         assert _s02d(v)["start_on_conclusion"] == "", v
 

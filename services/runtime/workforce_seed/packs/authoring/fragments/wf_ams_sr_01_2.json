@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.2.8",
+    "version": "2.2.9",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -1442,6 +1442,10 @@
               {
                 "as": "stop_reason",
                 "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'no_monitor': 'Không đọc được email tài khoản Jira của Monitor đã chọn để tra khách trên hệ thống tiêm chủng. Kiểm tra lại Monitor rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc kết quả tra không rõ trạng thái hoạt động. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "'Support Request'"
               }
             ]
           }
@@ -1497,6 +1501,7 @@
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
+              "issue_type_to": "${s02d_ticket_text.rows_derived.0.issue_type_to}",
               "monitor": "${monitor}",
               "pl": "${s02d_ticket_text.rows_derived.0.pl}",
               "pl_classify_only": "${s02d_ticket_text.rows_derived.0.pl_classify_only}",

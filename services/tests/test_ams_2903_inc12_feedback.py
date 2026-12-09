@@ -51,8 +51,8 @@ def test_versions():
     pack = _json(f"{W3}.json")
     assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.5.0", "1.6.0")
     assert _table(f"{W3}.json", "ams_w3_conclusions")["version"] == "1.4.0"
-    assert _table(f"{W1}.json", "ams_use_case_fields")["version"] == "1.52.0"
-    assert _wf(_json(f"{W1}.json"), "wf_ams_w1_01")["version"] == "1.112.0"
+    assert _table(f"{W1}.json", "ams_use_case_fields")["version"] == "1.53.0"
+    assert _wf(_json(f"{W1}.json"), "wf_ams_w1_01")["version"] == "1.112.1"
 
 
 # ── Epic at the scan (D-1) ──
