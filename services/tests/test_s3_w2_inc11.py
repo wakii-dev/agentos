@@ -409,7 +409,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     }
     overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
     authored = overlay["workflows"][INC11]
-    assert authored["version"] == _workflow()["version"] == "2.5.0"
+    assert authored["version"] == _workflow()["version"] == "2.6.0"
     assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
     steps = _steps()
     assert all(value == steps[sid][key] for sid, step in authored["steps"].items()
