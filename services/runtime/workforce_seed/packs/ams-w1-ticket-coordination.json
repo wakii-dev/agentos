@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2746 (2026-12-09, SR-01.2): W1-01 1.111.2, ams_required_fields 1.26.0 — bỏ bắt buộc ảnh (image) cho SR-01.2 (chỉ còn customer_code và description); wf_ams_sr_01_2 2.2.8 cho nhánh missing_info handoff sang WF-W1-02 (reply_only) để comment nhờ bổ sung giống SR-22.1.",
     "#2845 (2026-12-09, TADS-68535): W1-01 1.111.1 (trên ci 1.111.0) — s03r_required_values.order_mismatch thêm điều kiện `and len(col['rules'] or []) > 0` ⇒ khi use case bật required_in_use_case = true (rules = [], như SR-22.1), W1-01 không tự chặn lệch mã đơn mà chuyển thẳng sang wf_ams_sr_22_1 → WF-W1-02 để vừa nhắc đủ trường còn thiếu vừa chuyển Incident → Support Request.",
     "#2919 (2026-12-09, E2E FADS-53341): W1-01 1.111.0, ams_required_fields 1.25.0 — tier `any_of`: các dòng cùng use_case + field khai `any_of` là một nhóm «một là đủ» (W1-01 s03r_required_values gộp present; thiếu cả nhóm ⇒ hỏi một lần theo dòng đầu). SR-09.1 · system = link HOẶC ảnh đính kèm (thêm dòng image_attachment).",
     "#2903 (spec ams-inc-12-ams-feedback, 2026-12-09): W1-01 1.110.1 (trên ci 1.110.0), ams_use_case_fields 1.52.0 (trên ci 1.51.0) — bốn dòng FADS · INC-12.1/12.2/12.3/12.4 thêm epic FADS-20845 (12.2 / 12.4 giữ monitor_only nên lượt quét không ghi Epic). Không đổi bước nào.",
@@ -6087,15 +6088,6 @@
         },
         {
           "use_case": "SR-01.2",
-          "field": "image",
-          "label": "ảnh user đính kèm trên ticket",
-          "pattern": "",
-          "source": "image_attachment",
-          "ask": "Anh/chị đính kèm giúp em ảnh user gửi kèm yêu cầu (ảnh chụp màn hình hoặc chứng từ)",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-01.2",
           "field": "customer_code",
           "label": "mã profile khách hàng (mã LP hoặc SĐT, cần ít nhất một)",
           "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)|(?<![\\d.\\-/:])(?:0|\\+?84) ?[135789](?: ?\\d){8}(?!\\d|[\\-/:]\\d|\\.\\d)",
@@ -6107,7 +6099,7 @@
           "use_case": "SR-01.2",
           "field": "description",
           "label": "mô tả lỗi (mục Mô tả)",
-          "pattern": "(?m)^ *(?:h3\\. *)?[+ ]*mo ta(?> loi(?> *\\(actual\\)|)|)[ +:]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:h3\\. *)?[+ ]*(?:shop|ma shop|ma kh|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
+          "pattern": "(?m)^ *(?:h3\\. *)?[+ ]*mo ta(?> loi(?> *\\(actual\\)|)|)[ +:]+[a-z0-9]|\\n *(?!h3\\.|(?:shop|ma shop|ma kh|nguoi bao|oa|mo ta|ams da tiep nhan)\\b)[^\\n]*[a-z]{2,} +[a-z]{2,}",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em nội dung mô tả lỗi hoặc lý do cần hỗ trợ ở mục Mô tả",
           "tier": ""
@@ -6185,7 +6177,7 @@
           "tier": ""
         }
       ],
-      "version": "1.25.0"
+      "version": "1.26.0"
     },
     {
       "name": "ams_line_evidence",
@@ -8653,7 +8645,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.111.1"
+      "version": "1.111.2"
     },
     {
       "data_classes": [

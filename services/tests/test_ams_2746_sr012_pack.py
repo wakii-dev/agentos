@@ -24,8 +24,8 @@ SERVER, TOOL = "vac-person-lookup", "getVaccinePersonByLcvId"
 SKILL = "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id"
 PHONE_SERVER, PHONE_TOOL = "vac-person-lookup-by-phone", "getVaccinePersonByPhone"
 PHONE_SKILL = "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
-STOPS = ("missing_info", "no_monitor", "read_failed")
-VERDICTS = ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", *STOPS)
+STOPS = ("no_monitor", "read_failed")
+VERDICTS = ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", "missing_info", *STOPS)
 LP, LP_INACTIVE = "LP900000000000000002", "LP900000000000000011"  # synthetic
 NAME = "Nguyễn Thị Mẫu"  # invented
 MONITOR = "monitor.mau@mock.example"
@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.7" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.8" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -150,7 +150,7 @@ def test_the_only_hand_off_is_the_w1_02_card():
     assert p["business_keys"] == ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]
     assert p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
-    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'need_lp', 'title_desc_mismatch']"
+    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'need_lp', 'title_desc_mismatch', 'missing_info']"
 def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     """Both sides: the keys of ``handoff_inputs`` (this workflow) ↔ the inputs W1-02 declares and reads (the W1 pack)."""
     sent = _steps()["s02e_handoff"]["params"]["handoff_inputs"]
@@ -196,17 +196,17 @@ def test_the_check_is_red_when_the_four_widened_inputs_are_removed():
 # ── R-2 (#2398): ONE source for the code pattern; the facts, by the repo's engine ───────────────
 def test_the_w1_gate_rows_are_the_image_and_one_two_branch_customer_code_row():
     rows = {r["field"]: r for r in _rules()}
-    assert list(rows) == ["image", "customer_code", "description"] and rows["image"]["source"] == "image_attachment"
+    assert list(rows) == ["customer_code", "description"]
     assert "|" in rows["customer_code"]["pattern"] and rows["description"]["source"] == "text"
     text = json.dumps(_steps()["s00b_ticket_facts"], ensure_ascii=False)
     assert "s00r_required.rows_derived.0.rules" in text and "lp\\\\d" not in text  # the pattern is read from the gate row, not copied
-def _facts(ticket: str, *, typed: str = "", present=(1, 1, 1), complete: int = 1, monitor: str = MONITOR, error: str = "",
+def _facts(ticket: str, *, typed: str = "", present=(1, 1), complete: int = 1, monitor: str = MONITOR, error: str = "",
            attachments=IMG, attachment_typed: str = "", summary: str = "", description: str = "",
            comments=(), excluded_indexes: str = "") -> dict:
     rules = _rules()
     row = {"attachment_typed": attachment_typed, "attachments": attachments, "cc_typed": typed,
            "comments": list(comments), "description": description, "excluded_indexes": excluded_indexes,
-           "gate_complete": complete, "gate_missing": "" if complete else "ảnh đính kèm", "key": ticket.lower(),
+           "gate_complete": complete, "gate_missing": "" if complete else "mô tả lỗi (mục Mô tả)", "key": ticket.lower(),
            "monitor_email_raw": monitor, "present": list(present), "rules": rules, "summary": summary,
            "ticket_error": error, "ticket_raw": ticket}
     return _derive("s00b_ticket_facts", row)
@@ -256,17 +256,18 @@ def test_s00q_phone_resolved_branches():
     direct = _q(need_phone_lookup=0, cc=LP, p_count=0, p_status=None)
     assert (direct["pre_stop_resolved"], direct["resolved_cc"], direct["lcv_ready"]) == ("", LP, 1)
 def test_the_gate_still_asks_when_the_customer_code_or_the_image_is_missing_so_it_is_not_need_lp():
-    no_code = _facts("||*Mô tả*|khách chưa có mã nhờ vô hiệu hóa|", complete=0, present=(1, 0, 1))
+    no_code = _facts("||*Mô tả*|khách chưa có mã nhờ vô hiệu hóa|", complete=0, present=(0, 1))
     assert (no_code["pre_stop"], no_code["ready"], no_code["lookup"]) == ("missing_info", 0, [])
-    phone_no_image = _facts("||*Mô tả*|091 234 5678 - Tên Khách nhờ vô hiệu hóa|", complete=0, present=(0, 1, 1), attachments=[])
-    assert phone_no_image["pre_stop"] == "missing_info" and phone_no_image["ready"] == 0
-    no_desc = _facts(f"|h3. +_*Mã KH*_+|{LP}|\n|h3. +_*Mô tả lỗi (Actual)*_+||", complete=0, present=(1, 1, 0))
+    no_desc = _facts(f"|h3. +_*Mã KH*_+|{LP}|\n|h3. +_*Mô tả lỗi (Actual)*_+||", complete=0, present=(1, 0))
     assert (no_desc["pre_stop"], no_desc["ready"], no_desc["lookup"]) == ("missing_info", 0, [])
+    # Image is optional: a ticket with LP + description and no attachments is ready
+    no_image = _facts(f"||*Mô tả*|{LP} - Tên Khách nhờ vô hiệu hóa|", complete=1, present=(1, 1), attachments=[])
+    assert no_image["pre_stop"] == "" and no_image["ready"] == 1
 def test_a_typed_lp_code_wins_over_the_ticket():
     got = _facts("||*Mô tả*|khách chưa ghi mã|", typed=LP_INACTIVE.lower())
     assert (got["cc"], got["ready"]) == (LP_INACTIVE, 1)
-@pytest.mark.parametrize("kwargs, expect", [({"error": "x"}, "read_failed"), ({"complete": 0, "present": (0, 1, 1)}, "missing_info"),
-                                            ({"complete": 0, "present": (1, 1, 0)}, "missing_info"), ({"monitor": ""}, "no_monitor")])
+@pytest.mark.parametrize("kwargs, expect", [({"error": "x"}, "read_failed"), ({"complete": 0, "present": (0, 1)}, "missing_info"),
+                                            ({"complete": 0, "present": (1, 0)}, "missing_info"), ({"monitor": ""}, "no_monitor")])
 def test_s00b_stops_before_any_lookup(kwargs, expect):
     got = _facts(f"||*Mô tả*|{LP} - {NAME}|", **kwargs)
     assert (got["pre_stop"], got["ready"], got["lookup"]) == (expect, 0, [])
@@ -398,8 +399,13 @@ def test_a_stop_hands_nothing_over_and_says_what_a_person_should_do(verdict):
     assert out["stop_reason"] and (out["reply_result"], out["reply_cause"], out["reply_text"], out["pl"], out["ticket_note"]) == ("",) * 5
     if verdict == "read_failed":
         assert "Jira" in _s02d("read_failed", ticket_unread=1)["stop_reason"] and "hồ sơ khách" in out["stop_reason"]
-    if verdict == "missing_info":
-        assert "ảnh đính kèm" in out["stop_reason"]
+def test_missing_info_hands_over_to_w1_02_with_sr221_style_reply_only_comment():
+    out = _s02d("missing_info", missing_text="mô tả lỗi (mục Mô tả)")
+    assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["epic"], out["stop_reason"]) == (
+        True, "", False, "", "", "")
+    assert out["reply_text"] == "Dear [~sangpt19], nhờ anh/chị bổ sung thêm thông tin còn thiếu: mô tả lỗi (mục Mô tả)."
+    assert _s02d("missing_info", reporter_name="", missing_text="mô tả lỗi (mục Mô tả)")["reply_text"] == (
+        "Dear anh/chị, nhờ anh/chị bổ sung thêm thông tin còn thiếu: mô tả lỗi (mục Mô tả).")
 @pytest.mark.parametrize("verdict", VERDICTS)
 def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
     steps = _steps()
@@ -407,12 +413,12 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
              "s02d_ticket_text": {"rows_derived": [{"verdict": verdict, "stop_reason": _s02d(verdict)["stop_reason"]}]}}
     assert eval_guard_tristate(steps["s02c_evidence"]["guard"], state) is (verdict in ("matched", "already_inactive"))
     handoff = steps["s02e_handoff"]
-    assert eval_guard_tristate(handoff["guard"], state) is (verdict in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch"))
+    assert eval_guard_tristate(handoff["guard"], state) is (verdict in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", "missing_info"))
     cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
     assert [c["review"] for c in cases] == ([verdict] if verdict in STOPS else [])  # a conclusion is handed over, not degraded
     assert [c["review"] for c in handoff["degrade_when_skipped"]["cases"]] == list(STOPS)
-    ready = {"s00q_phone_resolved": {"rows_derived": [{"lcv_ready": 0 if verdict in (*STOPS[:2], "need_lp") else 1}]}}
-    assert eval_guard_tristate(steps["s01a_get_person_by_lcv"]["guard"], ready) is (verdict not in (*STOPS[:2], "need_lp"))
+    ready = {"s00q_phone_resolved": {"rows_derived": [{"lcv_ready": 0 if verdict in ("missing_info", "no_monitor", "need_lp") else 1}]}}
+    assert eval_guard_tristate(steps["s01a_get_person_by_lcv"]["guard"], ready) is (verdict not in ("missing_info", "no_monitor", "need_lp"))
 # ── R-1 copy rule: nothing a user reads carries the jargon ──────────────────────────────────────
 def test_displayed_text_has_no_banned_v2_jargon_word():
     wf, d = _wf(), _wf()["definition"]
@@ -445,7 +451,7 @@ def test_the_golden_covers_every_verdict_and_never_writes_or_asks_an_approval():
             assert phone_calls == 1 and lcv_calls == (1 if d[check] in ("matched", "already_inactive") else 0), c["id"]
         target = d["outputs.s02e_handoff.target_workflow"]
         assert target == "wf_ams_w1_02" or target == {"$present": False}, c["id"]
-        assert (target == "wf_ams_w1_02") == (d[check] in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch")), c["id"]  # ONE hand-off per conclusion
+        assert (target == "wf_ams_w1_02") == (d[check] in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", "missing_info")), c["id"]  # ONE hand-off per conclusion
     ids = {c["id"] for c in cases}
     phone_multi = [c for c in cases if c["id"] == "sr012_need_lp_phone_only_multi_family_asks_for_lp_code"][0]["expect"]["decisions"]
     assert phone_multi[check] == "need_lp" and phone_multi["outputs.s02e_handoff.target_workflow"] == "wf_ams_w1_02"
@@ -540,7 +546,7 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
 def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_comment():
     # 1) Start Date: SR-01.2 hands start_on_conclusion='today' so W1-02 writes customfield_10403 even on reply_only/pl_classify_only
     assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"
-    for v in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch"):
+    for v in ("matched", "already_inactive", "no_customer", "need_lp", "title_desc_mismatch", "missing_info"):
         assert _s02d(v)["start_on_conclusion"] == "today", v
     for v in STOPS:
         assert _s02d(v)["start_on_conclusion"] == "", v

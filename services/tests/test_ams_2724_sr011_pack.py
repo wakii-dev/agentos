@@ -270,12 +270,12 @@ def test_w1_has_exactly_the_customer_code_and_full_name_rows_and_the_versions_ar
         assert not re.search(row["pattern"], _fold(row["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["customer_code"]["pattern"]).groups == 0  # one match = the code (LP or 15 digits)
     assert re.compile(rows["full_name"]["pattern"]).groups == 2  # (name before LP) | (name after a «họ tên» label)
-    assert table["version"] == "1.25.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits)
-    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.111.1"
+    assert table["version"] == "1.26.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits)
+    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.111.2"
     assert rows["customer_code"]["pattern"] == r"(?<![a-z0-9])(?:lp|lcv)\d+|(?<!\d)\d{15}(?!\d)"  # the same LC form as SR-18.1 (#2824)
     assert "lcv" in rows["full_name"]["pattern"]  # the name written before an LCV… code is read like the one before an LP… code
     auth = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.111.1"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.111.2"
 
 
 @pytest.mark.parametrize("description, summary", [(SHAPE_A, "[58064] Kiểm tra thông tin KH"), (SHAPE_B, SUMMARY_B),
