@@ -84,6 +84,7 @@
   ],
   "pack": {
     "_comment": [
+      "TEST INC-19.1 (2026-12-09): pack 0.7.49 — INC-19.1 2.13.0 comment ngắn + luật voucher_paid.",
       "#2915 (2026-12-09, VADS-35284 run_b9cbfd43ab7f4176 / run_3d115e1d8e84400f): pack 0.7.48 — INC-11.1 2.6.0 cổng ảnh s00d: ảnh là đơn KHÁC với mã đơn của ticket (S1: đầu màn hình RSA cả hai bộ đọc cùng đọc một mã 7-9 số khác hậu tố SO, không phải dạng số điện thoại (≥9 số bắt đầu bằng 0); S2: dãy ≥20 số cùng họ, không có mảnh 8 ký tự nào của SO và 7 số cuối khác 7 số cuối của SO ≥2 vị trí) ⇒ class other_order ⇒ verdict clear: không tra RSA, W1-04 hỏi lại nêu mã đơn trên ảnh. Chỉ s00d đổi; ngờ (một bộ đọc, lệch 1 số) vẫn pass + ghi chú.",
       "#2807 (2026-12-09): pack 0.7.47 — INC-06.1 2.10.1 thêm dòng «Hiện tại team check ở thời điểm này như sau:».",
       "#2798 (2026-12-08): pack 0.7.46 — SR-22.2 1.3.1 câu hỏi thiếu thông tin «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin …» (TADS-68422).",
@@ -243,7 +244,7 @@
       "#2823 T-5c (2026-12-08, spec ocr-core-quality R-5, nguồn c): INC-03.1 2.18.0 + INC-03.2 2.17.0 (pack_version giữ 0.7.40) — s02d_image_fields / s02d2_code_reread / s02d4_detail_reread dùng document_image_extract@1.2.0 và nối inputs.code_candidates = ${s00b_ticket_facts.rows_derived.0.run_codes} (mã đơn của ticket, danh sách chuỗi): một mã đọc trên ảnh trùng một mã đơn của ticket là nguồn (c), cùng nguồn (a) đọc toàn ảnh ⇒ verified, không cần lần đọc lại theo dải. Các expr s02e / s04i không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.48",
+    "pack_version": "0.7.49",
     "worker": {
       "owner_sub": "khoipd"
     },

@@ -127,24 +127,27 @@ def test_fix_a_hand_over_lists_only_the_handed_orders():
                    {"order_code": B, "check_id": "proof_received", "pl": "PL1.1", "team": "payment",
                     "labels": ["PayNT"], "epic": "TADS-2778", "reason": ""}])
     assert got["has_pl"] == 1 and got["handoff_pl"] == "PL1.1"
-    assert [ln.split(",")[0] for ln in got["order_lines"]] == [f"- Đơn {B}"]
-    assert got["ticket_sentence"] == "Kiểm 2 đơn, chuyển xử lý 1 đơn:"
+    # 2.13.0 (chị Ngân 09/12): một câu, nêu đơn khi ticket có nhiều đơn; bỏ «Kiểm N đơn, chuyển xử lý …»
+    assert got["order_lines"] == [f"Đã có chứng từ thanh toán đính kèm ticket (đơn {B})."]
+    assert got["ticket_sentence"] is None
     assert A not in got["ticket_note"] and B in got["ticket_note"]
 
 
 def test_a_reply_to_the_requester_still_lists_every_order():
     got = _ticket([{"order_code": A, "check_id": "refund_line", "pl": "", "reason": ""},
                    {"order_code": B, "check_id": "no_payment", "pl": "", "reason": ""}])
-    assert got["has_pl"] == 0 and got["ticket_sentence"] == "Kiểm 2 đơn:"
-    assert [ln.split(",")[0] for ln in got["order_lines"]] == [f"- Đơn {A}", f"- Đơn {B}"]
+    assert got["has_pl"] == 0 and got["ticket_sentence"] is None  # 2.13.0: bỏ «Kiểm N đơn:»
+    assert got["order_lines"] == [f"Đơn {A} AR đã có phiếu chi RF1 (đã duyệt), nhờ [~70480] kiểm tra lại.",
+                                  f"Chi tiết đơn hàng {B} trên RSA chưa ghi nhận line thu, nhờ [~70480] cung cấp thêm "
+                                  "chứng từ đã thanh toán."]
 
 
 def test_versions():
-    assert _wf()["version"] == "2.12.0"
+    assert _wf()["version"] == "2.13.0"
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.48"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.49"
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1") == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.62.1"

@@ -116,4 +116,4 @@ def test_versions():
             _w1_table("ams_use_case_fields")["version"]) == ("1.4.0", "1.27.0", "1.52.0")
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     assert next(x for x in pack["workflows"] if x["id"] == SR)["version"] == "1.3.1"
-    assert pack["pack_version"] == "0.7.48"
+    assert pack["pack_version"] == "0.7.49"

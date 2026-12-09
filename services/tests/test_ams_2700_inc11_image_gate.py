@@ -480,7 +480,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.6.0" and pack["pack_version"] == "0.7.48"
+    assert _wf(pack, INC11)["version"] == "2.6.0" and pack["pack_version"] == "0.7.49"
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
