@@ -144,6 +144,8 @@ def test_the_reaper_never_fails_a_parked_run(store):
     with store._conn() as c:
         store._exec(c, "UPDATE runs SET started_at=%s WHERE run_id = ANY(%s)",
                     (old, [parked, waiting_login, orphan]))
+        store._exec(c, "UPDATE audit_events SET created_at=%s WHERE run_id = ANY(%s)",
+                    (old, [parked, waiting_login, orphan]))  # #2948: reaper reads last activity
 
     assert store.reap_stale_runs(stale_seconds=4 * 3600) == [orphan]
 

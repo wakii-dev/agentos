@@ -356,23 +356,24 @@ class PgStore:
         """Backstop sweep: fail runs stuck in a NON-terminal status way past any
         legitimate duration. A run whose Temporal workflow died/was lost (worker crash,
         Postgres restart mid-run, an orphaned execution) leaves the DB row at 'running'
-        FOREVER — never findable as 'done' and cluttering history (runs stuck 'running'
-        6+ days on the live cluster). This fails any run still non-terminal whose
-        ``started_at`` is older than ``stale_seconds`` (set GENEROUSLY — well beyond the
-        worst real run — so a live run is never reaped). A PARKED run (``_RUN_PARKED_STATUSES``)
-        waits for a person, not a worker — never reaped. Respects the terminal-status guard
-        in ``set_run_status``; idempotent. → the reaped run ids (for the G-8 alerts)."""
+        FOREVER — never 'done', cluttering history (stuck 6+ days on the live cluster).
+        This fails any run still non-terminal whose ``started_at`` AND last audit event
+        (#2948: a run resumed after a wait is alive) are older than ``stale_seconds`` (set
+        GENEROUSLY). A PARKED run (``_RUN_PARKED_STATUSES``) waits for a person, not a worker —
+        never reaped. Respects the terminal-status guard; idempotent. → reaped run ids."""
         cutoff = self._now() - timedelta(seconds=stale_seconds)
         with self._conn() as c:
-            rows = self._fetchall(c, "SELECT run_id FROM runs WHERE status <> ALL(%s) "
-                                  "AND started_at IS NOT NULL AND started_at < %s",
-                                  (list(_RUN_TERMINAL_STATUSES + _RUN_PARKED_STATUSES), cutoff))
+            rows = self._fetchall(
+                c, "SELECT run_id FROM runs r WHERE status <> ALL(%s) AND started_at < %s AND NOT "
+                   "EXISTS (SELECT 1 FROM audit_events a WHERE a.run_id = r.run_id AND "
+                   "a.created_at >= %s)",
+                (list(_RUN_TERMINAL_STATUSES + _RUN_PARKED_STATUSES), cutoff, cutoff))
         ids = [r["run_id"] for r in (rows or [])]
         hrs = max(1, stale_seconds // 3600)
         for rid in ids:
             self.set_run_status(
                 rid, "failed",
-                error=(f"{REAPED_ERROR_PREFIX} (no terminal result after {hrs}h; the "
+                error=(f"{REAPED_ERROR_PREFIX} (no activity for {hrs}h; the "
                        "workflow worker likely died mid-run). Re-run to retry."))
         if ids:
             logger.warning("reaped %d stale non-terminal run(s) older than %ss", len(ids), stale_seconds)
