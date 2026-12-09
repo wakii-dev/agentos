@@ -347,7 +347,8 @@ def ocr_image_to_markdown(
     data URI, through the same page-image read as a PDF page (:func:`read_page_image`:
     a dense landscape image as a grid of tiles when ``kb.ocr.tile_layout`` says so, R-10;
     each read via ``_ocr_page``: deliverability check, vision budget, sanitiser,
-    degenerate guard). The result has the
+    degenerate guard), framed as an ``image`` (a screenshot or a photo, #2896), not as a
+    document page. The result has the
     shape of a one-page :func:`ocr_pdf_to_markdown` (``<!-- page: 1 -->``)."""
     if media_type not in _IMAGE_MEDIA:
         raise ValueError(f"ocr_image_to_markdown: media_type must be one of "
@@ -361,7 +362,7 @@ def ocr_image_to_markdown(
     key = page_key(digest, 1) if page_key is not None else page_object_key(tenant_id, digest, 1)
     url = _store_page_image(key, image, media_type=media_type)
     text, tokens = read_page_image(service, image, media_type, url, page_no=1, total=1,
-                                   tenant_id=tenant_id)
+                                   tenant_id=tenant_id, source="image")
     return _finish(["<!-- page: 1 -->", text] if text else ["<!-- page: 1 -->"],
                    filename=filename, tenant_id=tenant_id, digest=digest, total=1,
                    sent=1, with_text=int(bool(text)), chars=len(text), tokens=tokens,

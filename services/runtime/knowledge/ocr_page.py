@@ -27,7 +27,7 @@ import base64
 import logging
 import re
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 from .metrics_extra import (
     OCR_FAILURES, OCR_PAGES, OCR_SANITIZED, OCR_STAGE_SECONDS, OCR_TILED_IMAGES, OCR_TOKENS,
@@ -59,6 +59,66 @@ SYSTEM_PROMPT = (
     "- Trang trắng hoặc không có chữ: trả về chuỗi rỗng."
 )
 
+#: The image frame (#2896): an image ATTACHMENT is a screenshot (phone, desktop, web,
+#: POS, chat app) or a photo of a paper document — not a page of an internal policy.
+#: Same transcription rules as :data:`SYSTEM_PROMPT`, plus: every visible string,
+#: including the screen chrome a page frame lets the model skip.
+IMAGE_SYSTEM_PROMPT = (
+    "Bạn là công cụ OCR cho ảnh đính kèm tiếng Việt.\n"
+    "Ảnh có thể là ảnh chụp màn hình (điện thoại, máy tính, trang web, máy bán hàng, "
+    "ứng dụng chat) hoặc ảnh chụp một tài liệu giấy.\n"
+    "Nhiệm vụ: ghi lại nguyên văn MỌI chữ nhìn thấy trên ảnh dưới dạng Markdown.\n"
+    "Quy tắc bắt buộc:\n"
+    "- Ghi MỌI chuỗi chữ nhìn thấy, kể cả: thanh trạng thái và thanh tác vụ (giờ, ngày), "
+    "phần đầu trang, thanh địa chỉ (URL), các tab, nút bấm, nhãn, huy hiệu, chuỗi phiên "
+    "bản, chữ trong logo, thông báo nổi và cửa sổ bật lên.\n"
+    "- Đọc theo thứ tự từ trên xuống dưới, từ trái sang phải.\n"
+    "- Giữ NGUYÊN VĂN chữ, số, ngày, mã hiệu trên ảnh. Không diễn giải, không tóm tắt, "
+    "không sửa chính tả, không bổ sung thông tin không có trên ảnh.\n"
+    "- Mã, số và cách viết lạ giữ đúng như trên ảnh; không thêm hay bớt khoảng trắng "
+    "bên trong một mã.\n"
+    "- Giữ cấu trúc: danh sách thành gạch đầu dòng; bảng thành bảng Markdown đúng số cột.\n"
+    "- Không thêm lời bình, không thêm tiêu đề, không mô tả ảnh.\n"
+    "- Chữ không đọc được: ghi [không đọc được] tại đúng vị trí đó.\n"
+    "- Ảnh không có chữ: trả về chuỗi rỗng."
+)
+
+
+class OcrFrame(NamedTuple):
+    """What the model is told the input IS: the system prompt + the user prompt of a
+    whole read and of one tile (``{i}``/``{n}``)."""
+
+    system_prompt: str
+    whole_prompt: str
+    tile_prompt: str
+
+
+_PAGE_USER = ("Đây là ảnh trang {i}/{n} của một văn bản nội bộ. "
+              "Ghi lại nguyên văn nội dung trang này dưới dạng Markdown.")
+
+#: The ONE frame table (#2896). The kind comes from the deterministic entry point, never
+#: from a classifier: ``ocr_pdf_to_markdown`` ⇒ ``document_page`` (the prompt of before,
+#: byte-identical — a PDF page tile keeps it too); ``ocr_image_to_markdown`` ⇒ ``image``.
+OCR_FRAMES: dict[str, OcrFrame] = {
+    "document_page": OcrFrame(SYSTEM_PROMPT, _PAGE_USER, _PAGE_USER),
+    "image": OcrFrame(
+        IMAGE_SYSTEM_PROMPT,
+        "Đây là ảnh đính kèm. Ghi lại nguyên văn mọi chữ nhìn thấy trên ảnh dưới dạng "
+        "Markdown.",
+        "Đây là ô {i}/{n} của một ảnh đính kèm (ảnh được cắt thành nhiều ô chồng mép). "
+        "Ghi lại nguyên văn mọi chữ nhìn thấy trong ô này dưới dạng Markdown."),
+}
+OCR_SOURCES = frozenset(OCR_FRAMES)
+
+
+def ocr_frame(source: str) -> OcrFrame:
+    """The frame of ``source``; an unknown kind fails loud (no silent default frame)."""
+    try:
+        return OCR_FRAMES[source]
+    except KeyError:
+        raise ValueError(f"OCR source {source!r} is not one of {sorted(OCR_SOURCES)}") \
+            from None
+
 
 class OcrUnavailable(Exception):
     """OCR could not run (or could not finish) for this document.
@@ -88,7 +148,8 @@ def pixel_size(image: bytes) -> tuple[int, int] | None:
 def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
               tenant_id: str, image_bytes: int | None = None,
               image_size: tuple[int, int] | None = None,
-              image_tokens: int | None = None) -> tuple[str, int]:
+              image_tokens: int | None = None, source: str = "document_page",
+              tile: bool = False) -> tuple[str, int]:
     """One page → ``(markdown, tokens)`` via the vision tier.
 
     The image is proven DELIVERABLE first (TD-0451): ``images=[url]`` is best-effort
@@ -104,7 +165,9 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
     ``kb.ocr.image_tokens_dense``, R-10); ``None`` = the size rule. Any other failure
     also raises :class:`OcrUnavailable`: the gateway already retried, so a hard failure
     here means this page has no text — and a document with a silently missing page is
-    worse than a refused one."""
+    worse than a refused one. ``source`` / ``tile`` pick the prompt frame
+    (:data:`OCR_FRAMES`, #2896); the retry keeps the same frame."""
+    ocr_frame(source)  # fail loud before any check or model call
     from services.runtime.ai.image_budget import choose_image_tokens, load_budget
     from services.runtime.ai.image_fetch import can_deliver_image
 
@@ -120,7 +183,8 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
     read_tokens = (choose_image_tokens(image_size, budget) if image_tokens is None
                    else image_tokens)
     text, tokens, cap_hit = _complete_page(service, image_url, page_no=page_no, total=total,
-                                           tenant_id=tenant_id, image_tokens=read_tokens)
+                                           tenant_id=tenant_id, image_tokens=read_tokens,
+                                           source=source, tile=tile)
 
     def _retry(image_tokens: int | None = None) -> tuple[str, int, bool] | None:
         """The one retry: the read's budget for a loop (R-8), the retry budget after a
@@ -129,7 +193,7 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
             return _complete_page(service, image_url, page_no=page_no, total=total,
                                   tenant_id=tenant_id, hint=OCR_RETRY_HINT,
                                   image_tokens=read_tokens if image_tokens is None
-                                  else image_tokens)
+                                  else image_tokens, source=source, tile=tile)
         except OcrUnavailable as exc:  # the first read is still there to be cut
             logger.warning("kb ocr page %d/%d: degenerate-retry failed (%s)", page_no,
                            total, exc.reason)
@@ -175,7 +239,8 @@ def tile_plan(size: tuple[int, int] | None, layout: str,
 
 
 def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, *,
-                    page_no: int, total: int, tenant_id: str) -> tuple[str, int]:
+                    page_no: int, total: int, tenant_id: str,
+                    source: str = "document_page") -> tuple[str, int]:
     """ONE page image (a PDF page render or an image attachment) → ``(markdown, tokens)``.
 
     Not eligible for tiling (:func:`tile_plan`) ⇒ exactly the one ``_ocr_page`` call of
@@ -186,7 +251,9 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
     texts are joined in reading order with a blank line, no marker. One tile failing
     ⇒ :class:`OcrUnavailable` for the whole image (same reason), never a partial text
     and never a silent whole-image read. Pillow unable to cut ⇒ the whole-image read,
-    logged + counted ``crop_failed`` (resolvable, visible)."""
+    logged + counted ``crop_failed`` (resolvable, visible). ``source`` is the input kind
+    (:data:`OCR_FRAMES`, #2896) every read of this image — whole or tile — is framed as."""
+    ocr_frame(source)
     from services.runtime.ai.image_budget import load_budget
     from services.runtime.ai.image_tiles import TileCropError, crop
 
@@ -199,7 +266,8 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
 
     def _whole() -> tuple[str, int]:
         return _ocr_page(service, image_url, page_no=page_no, total=total,
-                         tenant_id=tenant_id, image_bytes=len(data), image_size=size)
+                         tenant_id=tenant_id, image_bytes=len(data), image_size=size,
+                         source=source)
 
     if boxes is None:
         return _whole()
@@ -217,7 +285,7 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
             text, tile_tokens = _ocr_page(
                 service, data_uri(media_type, tile), page_no=i, total=len(tiles),
                 tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
-                image_tokens=budget.image_tokens_dense)
+                image_tokens=budget.image_tokens_dense, source=source, tile=True)
         except OcrUnavailable as exc:
             OCR_TILED_IMAGES.labels(layout=layout, outcome="failed").inc()
             raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{len(tiles)} ({layout}): "
@@ -231,22 +299,23 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
 
 def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
                    tenant_id: str, hint: str = "",
-                   image_tokens: int | None = None) -> tuple[str, int, bool]:
+                   image_tokens: int | None = None, source: str = "document_page",
+                   tile: bool = False) -> tuple[str, int, bool]:
     """ONE gateway call for one page → ``(sanitized markdown, tokens, cap_hit)``.
 
     ``hint`` extends the user prompt (the degenerate retry); ``image_tokens`` is the
-    vision budget (R-2); every other parameter is identical. ``cap_hit`` = the call
+    vision budget (R-2); ``source`` / ``tile`` pick the frame (#2896); every other
+    parameter is identical. ``cap_hit`` = the call
     stopped at ``OCR_MAX_TOKENS_PER_PAGE`` (counted ``token_cap_hit`` here, R-4)."""
+    frame = ocr_frame(source)
+    user_prompt = (frame.tile_prompt if tile else frame.whole_prompt).format(i=page_no,
+                                                                          n=total)
     started = time.perf_counter()
     try:
         resp = service.complete(
             feature=OCR_FEATURE,
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=(
-                f"Đây là ảnh trang {page_no}/{total} của một văn bản nội bộ. "
-                "Ghi lại nguyên văn nội dung trang này dưới dạng Markdown."
-                + (f" {hint}" if hint else "")
-            ),
+            system_prompt=frame.system_prompt,
+            user_prompt=user_prompt + (f" {hint}" if hint else ""),
             model_tier="vision",
             images=[image_url],
             temperature=0,
@@ -331,7 +400,8 @@ def sanitize_ocr_markdown(text: str) -> tuple[str, int]:
 
 
 __all__ = [
-    "OCR_FEATURE", "OCR_MAX_TOKENS_PER_PAGE", "OCR_PAGE_TIMEOUT_S", "OcrUnavailable",
-    "SYSTEM_PROMPT", "data_uri", "pixel_size", "read_page_image", "sanitize_ocr_markdown",
+    "IMAGE_SYSTEM_PROMPT", "OCR_FEATURE", "OCR_FRAMES", "OCR_MAX_TOKENS_PER_PAGE",
+    "OCR_PAGE_TIMEOUT_S", "OCR_SOURCES", "OcrFrame", "OcrUnavailable", "SYSTEM_PROMPT",
+    "data_uri", "ocr_frame", "pixel_size", "read_page_image", "sanitize_ocr_markdown",
     "tile_plan",
 ]

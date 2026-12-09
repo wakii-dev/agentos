@@ -8,16 +8,19 @@ số; tiền là số nguyên VND; ngày giờ ISO"), so a run re-scored here re
 
 * code — letters and digits only, upper-cased (``"DH-12 34"`` → ``"DH1234"``);
 * amount — an integer number of VND (``"1.250.000đ"`` → ``1250000``; a trailing ``,00`` /
-  ``.5`` decimal part is dropped first);
+  ``.5`` decimal part is dropped first; a million unit ``tr`` / ``triệu`` scales the number it
+  follows, its ``.`` / ``,`` + 1–2 digits read as a decimal: ``"4.5tr"`` → ``4500000``);
 * date / time — ``YYYY-MM-DD``, ``HH:MM`` or ``YYYY-MM-DDTHH:MM`` read by the pipeline's
   ``datetime`` reader (``grounding.datetime_parts``; seconds dropped: not every screen shows
-  them; ``dd/mm/yyyy`` is read day-first, ``PM``/``CH`` add 12 h);
+  them; ``dd/mm/yyyy`` is read day-first unless the second part cannot be a month (> 12):
+  then the date is month-first ``m/d/yyyy``, a US taskbar; ``PM``/``CH`` add 12 h);
 * enum — the stripped string; anything else — NFC case-folded words.
 
 Pure: no I/O, no model, no clock.
 """
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from typing import Any
@@ -35,14 +38,50 @@ DATE_KINDS = frozenset({"datetime", "date", "time"})
 _NULL_WORDS = frozenset({"null", "none", "n/a"})
 
 _DECIMAL_TAIL = re.compile(r"[.,]\d{1,2}\s*(đ|VND|vnd|₫)?\s*$")
+#: Amount units written after a number (``4.99Tr``, ``2 triệu``) → multiplier. Only units the
+#: golden's amounts use (a ``K`` in the OCR texts is a follower count, never an amount).
+_AMOUNT_UNITS = {"tr": 1_000_000, "triệu": 1_000_000}
+_UNIT_SUFFIX = re.compile(
+    r"^(?P<num>.*?\d)[ \t]*(?P<unit>triệu|tr)\.?\s*(?:đồng|đ|vnd|₫)?\s*$", re.I)
+#: One amount written in a text: digit groups joined by ONE ``.`` / ``,`` (thousands or
+#: decimal mark), optionally a unit. Never across a space, a line break or a table pipe —
+#: ``"399000, 184000"`` is two amounts; a space between digit groups is not read as a
+#: thousands separator (no golden amount is written that way).
+_AMOUNT_TOKEN = re.compile(r"\d+(?:[.,]\d+)*(?:[ \t]?(?:triệu|tr)(?!\w))?", re.I)
+#: A list of amounts ``"a, b"`` (comma + one space) — the shape a list-valued amount label
+#: is normalised from (:func:`norm_amount` reads it as one value), so a text that writes
+#: the same list matches it; each member still matches on its own.
+_AMOUNT_LIST = re.compile(r"\d+(?:[.,]\d+)*(?:, \d+(?:[.,]\d+)*)+")
+#: ``m/d/yyyy`` with a day > 12 in the middle — read month-first.
+_MONTH_FIRST = re.compile(r"\b(\d{1,2})([/-])(\d{1,2})\2(\d{4})\b")
+#: A time of day in a text; the AM/PM marker must be a whole word on the same line (``09:13``
+#: then ``Chi tiết`` on the next line is not ``09:13 CH``).
+_TEXT_TIME = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?(?:[ \t]*(?:AM|PM|SA|CH)(?!\w))?", re.I)
+_BR = re.compile(r"<br\s*/?>", re.I)
 
 
 def norm_code(value: Any) -> str:
     return re.sub(r"[^0-9A-Za-z]", "", str(value)).upper()
 
 
+def _unit_amount(number: str, multiplier: int) -> int | None:
+    """``"4.99"`` × 1e6: the last ``.``/``,`` + 1–2 digits is the decimal mark, any other
+    separator a thousands mark."""
+    whole, sep, frac = number, "", ""
+    tail = re.search(r"[.,](\d{1,2})$", number)
+    if tail:
+        whole, sep, frac = number[: tail.start()], ".", tail.group(1)
+    digits = re.sub(r"\D", "", whole)
+    if not digits:
+        return None
+    return round(float(f"{digits}{sep}{frac}") * multiplier)
+
+
 def norm_amount(value: Any) -> int | None:
     text = str(value)
+    unit = _UNIT_SUFFIX.match(text.strip())
+    if unit:
+        return _unit_amount(unit.group("num").strip(), _AMOUNT_UNITS[unit.group("unit").lower()])
     if _DECIMAL_TAIL.search(text):
         text = re.sub(r"[.,]\d{1,2}(?!\d)\s*$", "",
                       text.strip().rstrip("đdĐDVNDvnd₫ ").strip())
@@ -50,12 +89,19 @@ def norm_amount(value: Any) -> int | None:
     return int(digits) if digits else None
 
 
+def _day_first(match: re.Match[str]) -> str:
+    first, sep, second, year = match.groups()
+    if int(first) <= 12 < int(second):  # the middle part cannot be a month: m/d/yyyy
+        return f"{second}{sep}{first}{sep}{year}"
+    return match.group(0)
+
+
 def norm_datetime(value: Any) -> str | None:
     """``YYYY-MM-DD``, ``HH:MM`` or ``YYYY-MM-DDTHH:MM`` — read by the pipeline's own
     ``datetime`` reader (:func:`.grounding.datetime_parts`, spec ocr-core-quality T-13), so a
     label and a read value are parsed by ONE rule; seconds dropped (not every screen shows
     them). ``None`` when the text is not one date and / or one time of day."""
-    parts = datetime_parts(str(value))
+    parts = datetime_parts(_MONTH_FIRST.sub(_day_first, str(value)))
     if parts is None:
         return None
     day, clock = parts[0], parts[1]
@@ -88,8 +134,10 @@ def norm(kind: str, value: Any) -> Any:
 
 
 def strip_markdown(text: str | None) -> str:
-    """OCR markdown → plain text (table pipes, bold, LaTeX arrows, page markers)."""
+    """OCR markdown → plain text (table pipes, bold, LaTeX arrows, page markers, HTML
+    entities, ``<br>`` line breaks inside a table cell)."""
     out = re.sub(r"<!--.*?-->", " ", text or "")
+    out = _BR.sub(" ", html.unescape(out))
     out = re.sub(r"\$\\?[a-zA-Z]+\$|\\[a-zA-Z]+(\{[^}]*\})*", " ", out)
     out = re.sub(r"\|\s*:?-{3,}:?\s*", " ", out)
     out = out.replace("|", " ").replace("**", "").replace("__", "").replace("#", " ")
@@ -141,11 +189,11 @@ def in_text(kind: str, value_norm: Any, text: str | None) -> bool:
     if kind in CODE_KINDS:
         return value_norm in norm_code(plain)
     if kind == "amount":
-        return value_norm in {norm_amount(x) for x in re.findall(r"\d[\d.,\s]*\d|\d", plain)}
+        tokens = _AMOUNT_TOKEN.findall(plain) + _AMOUNT_LIST.findall(plain)
+        return value_norm in {norm_amount(x) for x in tokens}
     if kind in DATE_KINDS:
         dates = {norm_datetime(x) for x in re.findall(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}", plain)}
-        times = {norm_datetime(x) for x in
-                 re.findall(r"\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|SA|CH)?", plain, re.I)}
+        times = {norm_datetime(x) for x in _TEXT_TIME.findall(plain)}
         return all(part in dates or part in times for part in str(value_norm).split("T"))
     return str(value_norm) in norm_text(plain)
 
