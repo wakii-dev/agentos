@@ -2,7 +2,8 @@
 required data of step 2.1, route the three sample tickets (FADS-48640, TADS-66653, VADS-34660) and give SR-09.1 its
 PL / Epic / Assignee = Monitor per project. SYNTHETIC paraphrases of the sample tickets (no real names, mails or codes).
 Red when reverted: with the SR-09.1 required rows removed the gate asks nothing, and with the SR-09.1 keyword rows removed
-the samples no longer route to SR-09.1.
+the samples no longer route to SR-09.1. #2919: «hệ thống cần phân quyền» is a link OR an attached image (an any_of group of
+two rows, folded by W1-01 s03r_required_values); red when the image row or the fold is removed.
 """
 from __future__ import annotations
 import json
@@ -35,11 +36,32 @@ VADS = ("VADS", "Phân quyền vào app mRSA vaccine cho chức danh 01096 - NV 
         "||*Mô tả*|Dạ nhờ anh chị kiểm tra user ko được phân quyền vào app mRSA vaccine \\\\ User 40001 Nguyễn Văn A - nva.mau01@fpt.com "
         "\\\\ bạn khác 40002 thì có phân quyền (ảnh minh họa)|\n||*Người báo*|TESTER01|\n||*OA*|4286323096989563675|")
 SAMPLES = {"FADS-48640": FADS, "TADS-66653": TADS, "VADS-34660": VADS}
-def _check(summary, description, attachments=IMG, rows=None, comments=None):
+def _w1_values_step(pack=None):
+    wf = next(w for w in (pack or _pack())["workflows"] if w["id"] == "wf_ams_w1_01")
+    return next(s for s in wf["definition"]["steps"] if s["id"] == "s03r_required_values")
+
+
+def _check(summary, description, attachments=IMG, rows=None, comments=None, step=None):
+    """The gate as W1-01 runs it: the skill (s03r_required), then the step that settles ``present`` /
+    ``missing_text`` (s03r_required_values — #2919: it folds an ``any_of`` group into one item)."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
     rules = [r for r in (rows if rows is not None else _rows("ams_required_fields")) if r["use_case"] == UC]
     (out,) = required_check([dict(use_case=UC, required=rules, provided={}, description=description, summary=summary,
                                   comments=comments or [], attachments=attachments, agent_comment_times=[])])
-    return out
+    row = {"rules": out["rules"], "initial_present": out["present"], "provided": out["provided"], "text": out["text"],
+           "ticket_raw": out["ticket_raw"], "summary": summary, "description": description, "comments": comments or [],
+           "excluded_indexes": out.get("_excluded_indexes", ""), "use_case": UC}
+    done = asyncio.run(derive_column.execute((step or _w1_values_step())["params"], pd.DataFrame([row]),
+                                             OpContext(expr=ExprEngine()))).iloc[0].to_dict()
+    return {**out, "present": list(done["present"]), "missing_text": done["missing_text"],
+            "complete": 1 if done["missing_text"] == "" else 0}
 def _missing(out):
     return [r["field"] for r, p in zip(out["rules"], out["present"], strict=True) if p == 0]
 def _route(text, project, rows=None):
@@ -61,13 +83,73 @@ def _full(**drop):
         text = text.replace(parts[k], "")
     return summary, text
 # ── required data (sheet step 2.1) ─────────────────────────────────────────────────────────────
-def test_the_old_four_rows_are_gone_and_the_five_sheet_rows_are_all_required_text_rows():
+def test_the_old_four_rows_are_gone_and_the_five_sheet_items_are_required_the_system_by_link_or_image():
     rows = [r for r in _rows("ams_required_fields") if r["use_case"] == UC]
-    assert [r["field"] for r in rows] == FIELDS
+    assert [r["field"] for r in rows] == ["system"] + FIELDS
     assert not {"target_user", "requested_role", "approval_confirmation", "requested_scope"} & {r["field"] for r in rows}
-    assert all(r["source"] == "text" and r["tier"] == "" and r["pattern"] and len(r["pattern"]) <= 200 for r in rows)
+    # #2919 (R-1 «link HOẶC ảnh»): the system is ONE any_of group of two rows — the text row (a link or a picture word)
+    # first, so its label / ask is the one asked; then the attached-image row
+    assert [(r["field"], r["source"], r["tier"]) for r in rows[:2]] == [("system", "text", "any_of"),
+                                                                       ("system", "image_attachment", "any_of")]
+    assert rows[1]["pattern"] == "" and rows[1]["label"] == rows[0]["label"] and rows[1]["ask"] == rows[0]["ask"]
+    texts = [rows[0]] + rows[2:]
+    assert all(r["source"] == "text" and r["pattern"] and len(r["pattern"]) <= 200 for r in texts)
+    assert all(r["tier"] == "" for r in rows[2:])
     assert all(r["ask"].strip() and re.search(r"[À-ỹ]", r["ask"]) for r in rows)
-    assert [r["label"] for r in rows] == ["hệ thống cần phân quyền", "mã Inside", "mail @fpt.com", "chức danh", "mục đích"]
+    assert [r["label"] for r in texts] == ["hệ thống cần phân quyền", "mã Inside", "mail @fpt.com", "chức danh", "mục đích"]
+
+
+SHOT = [{"id": "10001", "filename": "screenshot-1.png", "mime_type": "image/png"}]  # the E2E ticket FADS-53341
+
+
+@pytest.mark.parametrize("attachments", [SHOT, IMG, [{"id": "2", "filename": "he-thong", "mime_type": "image/jpeg"}],
+                                         [{"id": "3", "filename": "Hệ thống.HEIC", "mime_type": ""}]])
+def test_an_attached_image_alone_is_the_system_no_link_or_picture_word_needed(attachments):
+    # #2919: FADS-53341 attached screenshot-1.png, wrote no link and no picture word, and W1-01 still asked for the system
+    summary, desc = _full(system=True)
+    from services.runtime.text_utils import strip_accents_vi
+
+    assert not re.search(_system_rows()[0]["pattern"], strip_accents_vi(summary + "\n" + desc).lower())  # no link, no word
+    out = _check(summary, desc, attachments=attachments)
+    assert _missing(out) == [] and out["complete"] == 1, out["missing_text"]
+
+
+@pytest.mark.parametrize("attachments", [[], [{"id": "4", "filename": "danh-sach.xlsx",
+                                               "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}]])
+def test_neither_a_link_nor_an_image_asks_for_the_system_once(attachments):
+    summary, desc = _full(system=True)
+    out = _check(summary, desc, attachments=attachments)
+    assert _missing(out) == ["system"] and out["missing_text"] == "hệ thống cần phân quyền"
+    asks = [r["ask"] for r, p in zip(out["rules"], out["present"], strict=True) if p == 0]
+    assert asks == [_system_rows()[0]["ask"]]  # one question, the one of the text row (s03b_ask_reasons reads `present`)
+
+
+def _system_rows(rows=None):
+    return [r for r in (rows if rows is not None else _rows("ams_required_fields")) if r["use_case"] == UC and r["field"] == "system"]
+
+
+def test_red_when_the_image_row_is_removed_an_attached_image_is_not_the_system():
+    summary, desc = _full(system=True)
+    rows = [r for r in _rows("ams_required_fields") if not (r["use_case"] == UC and r["source"] == "image_attachment")]
+    assert _missing(_check(summary, desc, attachments=SHOT)) == []
+    assert _missing(_check(summary, desc, attachments=SHOT, rows=rows)) == ["system"]
+
+
+def test_red_when_w1_scores_each_row_alone_a_link_without_an_image_is_asked_again():
+    """Reverted fold (s03r_required_values present = each row alone): the image row of the group is «missing» on a ticket
+    with a link, and an image ticket still misses the text row — the two-row group would be asked twice / always."""
+    import copy
+
+    step = copy.deepcopy(_w1_values_step())
+    present = next(d for d in step["params"]["derivations"] if d["as"] == "present")
+    present["expr"] = ("[1 if cell_text(map_value('tier', r, '')) == 'optional' else col['row_present'][i] "
+                       "for i, r in enumerate(col['rules'])]")
+    summary, desc = _full()
+    assert _missing(_check(summary, desc, attachments=[])) == []
+    assert _missing(_check(summary, desc, attachments=[], step=step)) == ["system"]
+    summary, desc = _full(system=True)
+    assert _missing(_check(summary, desc, attachments=SHOT, step=step)) == ["system"]
+    assert _missing(_check(summary, desc, attachments=[], step=step)) == ["system", "system"]
 def test_a_ticket_with_everything_passes_the_gate_and_nothing_is_asked():
     summary, desc = _full()
     out = _check(summary, desc, attachments=[])
@@ -124,7 +206,7 @@ def test_the_ask_texts_never_match_any_pattern_so_asking_never_satisfies_the_gat
     from services.runtime.text_utils import strip_accents_vi
     rows = [r for r in _rows("ams_required_fields") if r["use_case"] == UC]
     combined = strip_accents_vi(" ".join(r["ask"] for r in rows)).lower()
-    for r in rows:
+    for r in (r for r in rows if r["pattern"]):  # the image row has no pattern: only an attachment makes it present
         assert not re.search(r["pattern"], strip_accents_vi(r["ask"]).lower()), (r["field"], r["ask"])
         assert not re.search(r["pattern"], combined), (r["field"], "combined asks")
 def test_a_comment_of_the_requester_completes_the_data():
@@ -261,9 +343,10 @@ def test_the_route_is_unchanged_needs_no_confirmation_and_does_not_conclude_in_w
 def test_versions_follow_the_changed_tables_and_the_overlay_carries_w1_01():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
+    # #2919: 1.25.0 = the system row of SR-09.1 is an any_of group (text + image_attachment); the other three are ci's
     assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"],
-            versions["ams_use_case_routes"]) == ("1.22.0", "1.41.0", "1.48.0", "1.22.0")
+            versions["ams_use_case_routes"]) == ("1.25.0", "1.43.0", "1.52.0", "1.22.0")
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == "1.110.1"
+    assert w01 == "1.111.0"
     assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == w01
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "1.62.1"  # W1-02 reads the three PL tables (8.ICT row added)
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "1.64.1"  # W1-02 reads the three PL tables (8.ICT row added)
