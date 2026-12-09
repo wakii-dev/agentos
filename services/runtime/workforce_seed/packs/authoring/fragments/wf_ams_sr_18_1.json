@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "2.7.0 (#2922, sheet AMS v02 «Kịch bản comment», anh Minh 09/12; trên 2.6.0 của #2930): lệch mã TCQG ⇒ «Dear anh/chị [~reporter], nhờ anh/chị check lại mã TCQG trên ticket đang không khớp với thông tin check được trên hệ thống (ảnh kết quả tra đính kèm ticket). Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.» (không dựng được ảnh ⇒ bỏ cụm ảnh); không có khách ⇒ «… nhờ anh/chị check lại mã khách trên ticket: hệ thống không tìm thấy khách hàng có mã này. Nếu vẫn cần cập nhật, …»; khớp ⇒ team_comment «Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ.» (W1-02 thay {assignee} bằng tag SM được gán, thay «Dear Anh/Chị SM»).",
     "#2930 (2026-12-09, spec ams-sr-18-1 R-15, AMS anh Minh VADS-35286): wf_ams_sr_18_1 2.6.0 — ảnh bằng chứng s02c_evidence mỗi cặp mã LCV ↔ mã TCQG một dòng (cột «Mã LCV», «Mã TCQG trên ticket», «Mã TCQG trên hệ thống», «Kết quả»; ticket không ghi mã TCQG ⇒ hai ô TCQG để trống). Tiêu đề, khối Ticket / Kết luận, dòng nguồn giữ nguyên. Không đổi cách ghép cặp, cách tra RSA, kết luận hay bàn giao W1-02.",
     "#2924 (2026-12-09, spec ams-sr-18-1 R-14): wf_ams_sr_18_1 2.5.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s02d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-18.1 «Hỗ trợ cập nhật thông tin khách hàng», Long Châu / VADS (spec ams-sr-18-1 bản 6, #2652): use case CHỈ là Bước 4 của quy trình chuẩn (sheet «Use case» hàng 63, «Bước» hàng 253-255: Bước 4, 4.1, 4.2); Bước 1-3 và 5-9 là các workflow W1 dùng chung, không đụng. Hand-written workflow, cùng khuôn wf_ams_sr_02_1_vac / wf_ams_sr_04_2: this file is the source (include_workflows of the W5 overlay).",
@@ -8,7 +9,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_18_1",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
@@ -1244,11 +1245,11 @@
               },
               {
                 "as": "reply_text",
-                "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' ' + col['kind_text'] + ' trên ticket không khớp với hệ thống. ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống check mã này không tồn tại, nhờ anh/chị kiểm tra lại giúp.'}, '')"
+                "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại ' + col['kind_text'] + ' trên ticket đang không khớp với thông tin check được trên hệ thống' + (' (ảnh kết quả tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'no_customer': col['reply_greeting'] + ' nhờ anh/chị check lại mã khách trên ticket: hệ thống không tìm thấy khách hàng có mã này' + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.'}, '')"
               },
               {
                 "as": "team_comment",
-                "expr": "'Dear Anh/Chị SM, nhờ anh/chị hỗ trợ cập nhật giúp em.' if col['is_matched'] == 1 else ''"
+                "expr": "'Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ.' if col['is_matched'] == 1 else ''"
               },
               {
                 "as": "skip_narrative",

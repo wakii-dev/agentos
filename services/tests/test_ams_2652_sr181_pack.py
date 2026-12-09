@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.6.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.7.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -380,7 +380,7 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_team_the_image_and
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
     # #2824 (AMS anh Minh 08/12): the ticket goes to the project ⇒ no requester reply, one line for the SM, no LLM summary
     assert (out["reply_result"], out["reply_cause"], out["reply_text"]) == ("", "", "")
-    assert out["team_comment"] == "Dear Anh/Chị SM, nhờ anh/chị hỗ trợ cập nhật giúp em." and out["skip_narrative"] is True
+    assert out["team_comment"] == "Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ." and out["skip_narrative"] is True  # #2922: W1-02 tags the SM it assigns
     assert "Bước 4" in out["ticket_note"] and "Yêu cầu theo ticket" in out["ticket_note"]
     assert "(mã trên ticket)" not in out["ticket_note"] and LCV not in out["ticket_note"] and T1 not in out["ticket_note"]
     no_image = _s02d("matched", evidence_ref="")
@@ -423,8 +423,9 @@ def test_the_ticket_note_masks_the_lcv_with_the_pattern_of_the_gate_row_7_to_18_
 def test_mismatch_says_which_kind_does_not_match_and_asks_to_check_and_update_with_the_image(verdict, kinds, what):
     out = _s02d(verdict, bad_kinds=kinds)
     assert (out["pl"], out["assignee_team"], out["reply_only"], out["ticket_note"]) == ("", "", True, "")
-    # #2824 (AMS anh Minh 08/12): only «không khớp», no system value shown to the requester
-    assert out["reply_text"] == f"Dear anh/chị [~sangpt19], {what} trên ticket không khớp với hệ thống. Nhờ anh/chị kiểm tra lại giúp em."
+    # #2922 (sheet AMS v02 «Kịch bản comment»): only «không khớp», no system value shown to the requester
+    assert out["reply_text"] == (f"Dear anh/chị [~sangpt19], nhờ anh/chị check lại {what} trên ticket đang không khớp với thông tin check "
+                                 f"được trên hệ thống (ảnh kết quả tra đính kèm ticket). Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.")
     assert what in out["reply_result"] and out["reply_greeting"] == "Dear anh/chị [~sangpt19],"
     assert (out["team_comment"], out["skip_narrative"]) == ("", False)
     assert len(out["evidence_files"]) == 1
@@ -435,8 +436,9 @@ def test_mismatch_says_which_kind_does_not_match_and_asks_to_check_and_update_wi
 def test_no_customer_replies_that_no_customer_has_the_code_and_asks_to_check_without_an_image():
     out = _s02d("no_customer", evidence_ref="")
     assert (out["pl"], out["reply_only"], out["evidence_files"]) == ("", True, [])
-    # #2824 (AMS anh Minh 08/12)
-    assert out["reply_text"] == "Dear anh/chị [~sangpt19], hệ thống check mã này không tồn tại, nhờ anh/chị kiểm tra lại giúp."
+    # #2922 (sheet AMS v02 «Kịch bản comment»)
+    assert out["reply_text"] == ("Dear anh/chị [~sangpt19], nhờ anh/chị check lại mã khách trên ticket: hệ thống "
+                                 "không tìm thấy khách hàng có mã này. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.")
     assert out["reply_result"] and out["reply_cause"] and out["team_comment"] == ""
 
 
@@ -511,7 +513,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.6.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.7.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
