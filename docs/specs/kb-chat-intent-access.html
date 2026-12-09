@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chat quy định — định tuyến ý định và quyền thấy quy trình</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chat quy định — định tuyến ý định và quyền thấy quy trình</h1>
+  <div class="sub">Spec slug <code>kb-chat-intent-access</code> · Issue <code>#2965</code> · Owner B · Born 2026-12-09</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-09</td><td>B duyệt kế hoạch qua chat (#2965). <span class="lock">Đã duyệt</span></td></tr>
+      <tr><td>2026-12-09</td><td>M: code + test cho R-1..R-6 (B01, B04, B05, B06); chờ chạy pytest trên EKS và triển khai.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Chat quy định (<code>/kb-chat</code> web và nhúng trong app) chạy Intent Gateway (<code>services/runtime/intent/</code>, <code>portal_turn</code>) TRƯỚC KB cascade. Dùng thật ở tenant Long Châu (2026-12-08/09) lộ bốn lỗi:</p>
+    <table>
+      <tr><th>Bug</th><th>Hiện tượng</th><th>Gốc (lớp · file)</th><th>Vì sao chưa bắt được</th></tr>
+      <tr><td>B01</td><td>Mọi nhân viên được gợi ý quy trình HR (HR-12f, HR-08…).</td><td>Governance · <code>intent/context.py::allowed_labels</code> chỉ áp nửa "được giao" của <code>may_run</code>; worker HR không có dòng <code>worker_members</code> nên mở cho mọi người (<code>legacy_no_roster</code>); roster không có cách nói "mọi người giữ vai trò X".</td><td>Docstring cũ chủ ý không lọc <code>runs.trigger</code> ở tầng gợi ý ("cổng effect chặn sau").</td></tr>
+      <tr><td>B04</td><td>"tôi muốn hỏi quy định chế độ nghỉ phép" → thẻ "Anh chị muốn làm việc nào ạ?" (<code>lc-leave.getLeaveTypes</code> 0.9328 vs <code>wf_leave_request</code> 0.9318).</td><td>Validation · <code>intent/stage_a_decide.py::resolve</code>: mọi điểm Stage A ~0.90, kNN không tách; bộ marker mood (<code>asks_how</code>, <code>asks_about</code>) không có danh từ chính sách (quy định / chính sách / chế độ).</td><td>Golden chưa có lượt hỏi chính sách mà nhãn đầu là tool/quy trình.</td></tr>
+      <tr><td>B05</td><td>"chính sách nghỉ không lương" → clarify (HR-12f 0.9034 &gt; kb 0.9020), "Chính sách …" → kb.</td><td>Context · <code>intent/router.py::embed</code> nhúng chuỗi thô; e5 nhạy hoa/thường.</td><td>Không có chuẩn hoá trước embed; không test hai cách viết.</td></tr>
+      <tr><td>B06</td><td>Nút clarify hiện "lc-leave · getLeaveTypes".</td><td>Tool · <code>tools/mcp_catalog_sync.py</code> đặt <code>display_name="&lt;server&gt; · &lt;tool&gt;"</code>; <code>context._tool_labels</code> dùng nó làm tiêu đề.</td><td><code>_clarify_options</code> không phân biệt tiêu đề người đọc với định danh.</td></tr>
+    </table>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><code>worker_members</code> nhận <code>member_kind='role'</code>: <code>member_ref</code> là tên vai trò, khớp với vai trò của người dùng. Ghi qua <code>POST /workers/{id}/members</code>.</td><td>Migration idempotent nới CHECK; vai trò không có trong <code>VALID_ROLES</code> ⇒ 422; <code>may_run</code> trả <code>member_role</code>; người duyệt theo vai trò cũng khớp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Một quy tắc, hai hình: atom <code>role_member</code> dùng chung cho <code>assignment_predicate</code> (SQL gợi ý) và <code>may_run/_probe</code>.</td><td>Bảng chân trị trong <code>test_tb_perm_membership</code> đồng ý trên cả case vai trò.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>"Ẩn" (B 2026-12-09, quyết định (c)): không có <code>runs.trigger</code> ⇒ không gợi ý <code>workflow:</code>/<code>status:&lt;id&gt;</code> nào.</td><td><code>allowed_labels</code> và <code>admits</code> (đường cap) bỏ nhãn quy trình; KB / <code>status</code> trơn còn nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Lượt hỏi CHÍNH SÁCH (danh từ quy định / chính sách / chế độ / quy chế / nội quy, không phải yêu cầu làm việc) mà nhãn đầu là việc và có nhãn kb ⇒ KB, không clarify, không t1.</td><td>B04, B05 ⇒ <code>route kb:default</code> lý do <code>policy_question</code> (tier bật hay tắt); "tạo đơn nghỉ phép giúp em", "xin nghỉ phép" vẫn ra việc.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Chuẩn hoá MỘT chỗ trước embed (NFC + casefold + gộp khoảng trắng), cả lượt hỏi lẫn corpus.</td><td>Hai cách viết ⇒ cùng chuỗi đưa vào embedder; có lệnh re-embed corpus.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Lựa chọn clarify chỉ hiện tiêu đề tiếng Việt; tool không có tiêu đề người đọc ⇒ bỏ khỏi lựa chọn.</td><td>Không còn "server · tool" trên nút; nhãn vẫn định tuyến được.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng một lượt chat sau thay đổi</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">S1 allowed_labels</span><span class="d">+ runs.trigger (R-3) · role_member (R-1/2)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">router.embed</span><span class="d">normalize_text (R-5)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">stage_a_decide.resolve</span><span class="d">policy_to_kb (R-4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">_clarify_options</span><span class="d">display_title (R-6)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span></div>
+    </div>
+
+    <h3>Vị trí, file, mẫu, đường chuẩn</h3>
+    <table>
+      <tr><th>R</th><th>Component (G0)</th><th>File</th><th>Mẫu / đường chuẩn</th></tr>
+      <tr><td>R-1, R-2</td><td>Governance</td><td><code>migrations/worker_members.py</code>, <code>workers/membership.py</code>, <code>workers/membership_store.py</code></td><td>Atom <code>unit_member</code> trong <code>_fragments</code>; vocabulary một nguồn <code>MEMBER_KINDS</code> (DDL = validate).</td></tr>
+      <tr><td>R-3</td><td>Governance</td><td><code>intent/context.py</code></td><td><code>membership.has_permission</code> (một RBAC resolver, fail-DENY).</td></tr>
+      <tr><td>R-4</td><td>Validation</td><td><code>intent/mood.py</code> (<code>asks_about_policy</code>), <code>intent/stage_a_decide.py</code> (<code>policy_to_kb</code>), <code>intent/router.py::decide</code></td><td>Lớp từ đóng, gấp dấu như <code>TOPIC_NOUNS</code>/<code>INFO_VERBS</code>; <code>_to_kb</code> có sẵn.</td></tr>
+      <tr><td>R-5</td><td>Context</td><td><code>intent/router.py</code> (<code>normalize_text</code>, <code>embed</code>, <code>embed_many</code>), <code>intent/backfill.py</code> (<code>--reembed</code>)</td><td>Mọi người ghi corpus đã đi qua <code>router.embed</code>/<code>embed_many</code> ⇒ chuẩn hoá ở đó là một chỗ.</td></tr>
+      <tr><td>R-6</td><td>Tool</td><td><code>intent/context.py</code> (<code>_tool_title</code>, <code>AllowedLabels.display_title</code>), <code>intent/gateway.py::_clarify_options</code>, <code>intent/decision.py</code></td><td><code>chat_cards.next_steps_from_candidates</code> đã bỏ nhãn không có tiêu đề — cùng quy ước.</td></tr>
+    </table>
+
+    <h3>Data model / API</h3>
+    <ul>
+      <li><code>worker_members.member_kind</code> ∈ <code>user | org_unit | role</code>. Bảng đã tồn tại: khối <code>DO $$</code> chỉ tạo lại <code>chk_worker_members_kind</code> khi định nghĩa thiếu một kind (lần 2 không khoá bảng).</li>
+      <li><code>POST /workers/{id}/members</code> body không đổi (<code>member_kind</code> là <code>str</code>, không enum trong <code>contracts/</code>); kind <code>role</code> + vai trò lạ ⇒ 422 <code>WORKER_INVALID</code>.</li>
+      <li><code>assignment_params</code> thêm <code>wm_roles</code> (<code>ASSIGNMENT_PARAM_KEYS</code>).</li>
+    </ul>
+
+    <h3>Boundary contracts</h3>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Kiểm</th></tr>
+      <tr><td>DDL CHECK ↔ validate</td><td><code>MEMBER_KINDS</code> ↔ <code>validate_member</code></td><td>Cùng tuple; test relax migration + vai trò lạ.</td></tr>
+      <tr><td>SQL predicate ↔ row check</td><td><code>assignment_predicate</code> ↔ <code>may_run</code></td><td>Bảng chân trị có vai trò.</td></tr>
+      <tr><td>API ↔ FE</td><td><code>_view</code> ↔ <code>WorkerMembers.tsx</code></td><td>FE không đổi: dòng <code>role</code> hiện <code>member_label</code> = tên vai trò và loại thô "role" (OQ-1).</td></tr>
+      <tr><td>AllowedLabels.titles ↔ người đọc</td><td><code>_tool_title</code> ↔ <code>_clarify_options</code>, <code>decision.build_state</code>, <code>next_steps_from_candidates</code></td><td>Tiêu đề rỗng ⇒ ẩn khỏi người; prompt Stage B vẫn thấy nhãn.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm dependency (stdlib <code>unicodedata</code>, <code>re</code>; psycopg/pgvector có sẵn)</td><td>—</td><td>—</td><td><span class="ok">N/A</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: <code>role</code> cũng khớp người duyệt (O-4, <code>_matches_approver</code>) — để một dòng <code>role/approver</code> không làm roster duyệt "không ai khớp". Đường duyệt chéo tenant theo tên (<code>_approval_cross_tenant</code>) giữ không xét vai trò.</li>
+      <li>AD-2: R-4 áp khi nhãn đầu thuộc họ task/status (không chỉ effectful) và đặt sau mood/grounding (lượt "… xong chưa", "chạy quy trình X" giữ nguyên). Danh từ có động từ áp dụng (đăng ký, nộp, làm đơn, đề nghị, yêu cầu) ⇒ là việc.</li>
+      <li>AD-3: Không đổi <code>display_name</code> trong <code>mcp_catalog_sync</code> (màn danh mục tool còn dùng); tiêu đề người đọc tính ở tầng ý định: <code>display_name</code> rồi câu đầu <code>description</code>, loại chuỗi chứa định danh của tool.</li>
+      <li>AD-4: Không sửa FE (<code>WorkerMembers.tsx</code>): dữ liệu vai trò ghi qua API sau triển khai; thêm lựa chọn "Vai trò" vào form là OQ-1.</li>
+      <li>AD-5: <code>import_kb_examples</code> chép vector từ <code>kb_intent_example</code> (chưa chuẩn hoá). Re-embed sau triển khai phủ các dòng hiện có; dòng nhập mới sau đó vẫn mang vector KB — ghi OQ-3.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>R</th><th>Status · bằng chứng</th></tr>
+      <tr><td>T-1</td><td>Migration nới CHECK + <code>MEMBER_KINDS</code> có <code>role</code>; validate vai trò.</td><td>R-1</td><td>✅ code · test <code>test_tb_perm_membership</code> (4 test mới) — chờ EKS</td></tr>
+      <tr><td>T-2</td><td>Atom <code>role_member</code> trong <code>_fragments</code>, predicate, probe, approver; <code>wm_roles</code>.</td><td>R-1, R-2</td><td>✅ code · bảng chân trị mở rộng — chờ EKS</td></tr>
+      <tr><td>T-3</td><td><code>allowed_labels</code> / <code>admits</code> cần <code>runs.trigger</code>; sửa docstring.</td><td>R-3</td><td>✅ code · <code>test_tb_perm_intent_door</code> (3 test mới) — chờ EKS</td></tr>
+      <tr><td>T-4</td><td><code>asks_about_policy</code> + <code>policy_to_kb</code> trong <code>resolve</code> và <code>router.decide</code>.</td><td>R-4</td><td>✅ <code>test_kb_chat_intent_access</code> pure: đỏ trước / xanh sau</td></tr>
+      <tr><td>T-5</td><td><code>normalize_text</code> trong <code>embed</code>/<code>embed_many</code>; <code>backfill --reembed</code>.</td><td>R-5</td><td>✅ pure: đỏ trước / xanh sau</td></tr>
+      <tr><td>T-6</td><td><code>_tool_title</code>, <code>display_title</code>, lọc ở <code>_clarify_options</code>.</td><td>R-6</td><td>✅ pure: đỏ trước / xanh sau</td></tr>
+      <tr><td>T-7</td><td>Dữ liệu sau deploy: vai trò HR cho 8 worker HR Long Châu; re-embed corpus.</td><td>R-1, R-5</td><td>⬜ sau deploy (orchestrator)</td></tr>
+      <tr><td>T-8</td><td>E2E thật qua ingress (tài khoản có / không có vai trò HR).</td><td>R-1..R-6</td><td>⬜ orchestrator</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Đã chạy (2026-12-09, máy dev, test không cần DB)</h3>
+    <ul>
+      <li><code>pytest --noconftest services/tests/test_kb_chat_intent_access.py</code>: trước sửa <b>28 đỏ / 3 xanh</b> (3 xanh là test giữ hành vi: lệnh vẫn ra việc, không có nhãn kb thì không về kb); sau sửa <b>31/31 xanh</b>.</li>
+      <li>Các file <code>test_intent_*.py</code>, <code>test_kb_intent*.py</code>, <code>test_s3_h7_route.py</code>, <code>test_mcp_admin_tool_examples.py</code> chạy phần không cần DB: danh sách đỏ trước và sau <b>giống hệt</b> (5 đỏ có sẵn, do thiếu DB/app env), không thêm đỏ mới.</li>
+      <li><code>ruff check</code> sạch trên mọi file đổi. Kích thước: <code>membership.py</code> 499, <code>gateway.py</code> 500 (≤ 500).</li>
+      <li>Dữ liệu thật: tài khoản thử <code>nhilny</code> có vai trò client <code>agentos-api: hr.operator</code> (Keycloak ain-dev) ⇒ sau R-1/R-3 vẫn THẤY quy trình HR đúng quyết định (a); kiểm "Ẩn" phải dùng tài khoản không có vai trò hr.*.</li>
+    </ul>
+    <h3>Chưa chạy — cần EKS (orchestrator)</h3>
+    <pre>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh \
+  services/tests/test_tb_perm_membership.py services/tests/test_tb_perm_intent_door.py \
+  services/tests/test_kb_chat_intent_access.py -n 4
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests -k "intent or membership or tb_perm or worker_members" -n 4
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''</pre>
+    <h3>Sau deploy</h3>
+    <p>1. Giao 8 worker HR cho vai trò HR (B quyết (a); <code>wf_leave_request</code> thuộc <code>wk_hr_leave_v1</code> — không đụng, quyết (b)). 17 quy trình <code>wf_hr_*.long_chau</code> không lưu trữ thuộc đúng các worker <code>wk_hr_h1,h2,h4,h5,h6,h7,h8,h9.long_chau</code> (SQL 2026-12-09). Gọi API bằng tài khoản quản trị (cần <code>workers.write</code> + quản lý worker):</p>
+    <pre>for w in h1 h2 h4 h5 h6 h7 h8 h9; do for r in hr.operator hr.lead; do
+  curl -sS -X POST "https://&lt;host&gt;/bff/api/workers/wk_hr_${w}.long_chau/members" \
+    -H 'content-type: application/json' --cookie "&lt;session&gt;" \
+    -d "{\"member_kind\":\"role\",\"member_ref\":\"${r}\",\"role\":\"user\"}"
+done; done</pre>
+    <p>Hoặc SQL tương đương (khi chưa có phiên quản trị):</p>
+    <pre>INSERT INTO worker_members (id, worker_id, tenant_id, member_kind, member_ref, role, granted_by)
+SELECT 'wm_' || substr(md5(w || r), 1, 12), w, 'long_chau', 'role', r, 'user', 'kb-chat-intent-access'
+FROM unnest(ARRAY['wk_hr_h1.long_chau','wk_hr_h2.long_chau','wk_hr_h4.long_chau','wk_hr_h5.long_chau',
+                  'wk_hr_h6.long_chau','wk_hr_h7.long_chau','wk_hr_h8.long_chau','wk_hr_h9.long_chau']) w,
+     unnest(ARRAY['hr.operator','hr.lead']) r
+ON CONFLICT DO NOTHING;   -- 16 dòng</pre>
+    <p>2. Re-embed corpus ý định theo dạng chuẩn hoá (R-5), chạy trong pod worker/api:</p>
+    <pre>python -m services.runtime.intent.backfill --tenant long_chau --reembed            # đếm
+python -m services.runtime.intent.backfill --tenant long_chau --tenant fptshop --reembed --apply</pre>
+    <p>3. Golden ý định sau re-embed, so với lần chạy trước:</p>
+    <pre>python -m services.runtime.ai.eval.intent_golden_run --set golden --out tmp/intent-golden/kb-chat-intent-access
+python -m services.runtime.ai.eval.intent_golden_score --run tmp/intent-golden/kb-chat-intent-access</pre>
+    <p>4. E2E qua <code>/kb-chat</code>: tài khoản không có hr.* không thấy gợi ý HR; "tôi muốn hỏi quy định chế độ nghỉ phép" và "chính sách nghỉ không lương" / "Chính sách nghỉ không lương" ⇒ câu trả lời KB; "xin nghỉ phép" ⇒ quy trình nghỉ phép; không nút clarify nào hiện "server · tool".</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Thêm lựa chọn "Vai trò" vào form giao việc (<code>WorkerMembers.tsx</code>, cần chữ i18n + cập nhật hướng dẫn)? Hiện ghi qua API; danh sách hiện loại "role" thô.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Quyết định (b) "nghỉ phép mở cho mọi người" vẫn cần <code>runs.trigger</code> (hiện chỉ <code>ams.*</code>, <code>finance.operator/tax_lead</code>, <code>hr.operator/lead</code>, <code>platform.admin</code>). Nhân viên thường không có vai trò này thì trước và sau thay đổi đều không chạy được — có mở <code>runs.trigger</code> cho <code>tenant.member</code> không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Nhập ví dụ KB (<code>events.import_kb_examples</code>) chép vector chưa chuẩn hoá; có nên chuẩn hoá cả <code>kb_intent_example</code> hay re-embed định kỳ?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/v3-teach-byot.html</code> (O-3, O-4 — roster worker).</li>
+      <li><code>docs/specs/capability-registry-orchestrator.html</code> (Stage A/B, R-8).</li>
+      <li><code>services/runtime/workers/membership.py</code>, <code>services/runtime/intent/</code>.</li>
+      <li>Issue #2965.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-09</h3>
+    <p>Tự kiểm của M: red-before/green-after cho phần pure; phần PG chờ chạy trên EKS. Chưa có senior review.</p>
+  </section>
+
+</div>
+</body>
+</html>

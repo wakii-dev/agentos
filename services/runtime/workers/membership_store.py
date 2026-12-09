@@ -67,6 +67,12 @@ def validate_member(member_kind: str, member_ref: str, role: str
         raise MemberValidationError(f"role phải là một trong {list(MEMBER_ROLES)}")
     if not ref:
         raise MemberValidationError("member_ref không được rỗng")
+    if kind == "role":
+        # A role nobody can hold would arm the roster and match no one (fail-loud: 422).
+        from services.api.auth import VALID_ROLES
+
+        if ref not in VALID_ROLES:
+            raise MemberValidationError(f"vai trò '{ref}' không tồn tại trong hệ thống")
     return kind, ref, member_role
 
 

@@ -95,7 +95,7 @@ def build_state(text_redacted: str, options: dict[str, str],
     titles = titles or {}
     lines = [f'Câu của người dùng: "{text_redacted.strip()}"', "", "Các phương án:"]
     for symbol, label in options.items():
-        lines.append(f"{symbol}) {titles.get(label, label)}")
+        lines.append(f"{symbol}) {titles.get(label) or label}")
     lines += ["", "Chỉ trả về một ký tự là mã phương án.", "Trả lời:"]
     return "\n".join(lines)
 

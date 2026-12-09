@@ -14,16 +14,16 @@ scheduled firing             ``may_run_as_subject`` (handoff IR-5)
 approval inbox + decide      ``may_decide`` / ``visible_approvals`` (+ R-9 assignee)
 ===========================  ==============================================
 
-The roster CRUD the ``/workers/{id}/members`` route needs lives in the sibling
-:mod:`services.runtime.workers.membership_store` (same rule, split only to keep
-both files inside the 500-LOC code-health budget — rules §6.2).
+Roster CRUD (``/workers/{id}/members``) lives in :mod:`.membership_store` (split for
+the 500-LOC budget). A ``role`` member matches the principal's app roles (R-1).
 
 The rule
 --------
 ::
 
     may_run = runs.trigger ∧ ( assigned member of the owning worker
-                             ∨ member of an assigned org unit (or a child of it) )
+                             ∨ member of an assigned org unit (or a child of it)
+                             ∨ holder of an assigned app role )
 
 There is deliberately **no visibility carve-out** (spec ``v3-teach-byot`` AD-1): once
 a worker has a roster, ONLY its members run its workflows. Workers default to a
@@ -75,7 +75,7 @@ logger = logging.getLogger("agentos.runtime.workers.membership")
 PERMISSION_RUN_TRIGGER = "runs.trigger"
 
 #: Named parameters :func:`assignment_predicate` needs bound in the host query.
-ASSIGNMENT_PARAM_KEYS: tuple[str, ...] = ("wm_sub", "wm_units", "wm_bypass")
+ASSIGNMENT_PARAM_KEYS: tuple[str, ...] = ("wm_sub", "wm_units", "wm_roles", "wm_bypass")
 
 
 @dataclass(frozen=True)
@@ -148,6 +148,11 @@ def _fragments(wid: str) -> dict[str, str]:
             f"EXISTS (SELECT 1 FROM worker_members m WHERE {live} "
             "AND m.member_kind = 'org_unit' "
             "AND m.member_ref = ANY(%(wm_units)s::text[]))"),
+        # spec kb-chat-intent-access R-1: "everyone holding app role X".
+        "role_member": (
+            f"EXISTS (SELECT 1 FROM worker_members m WHERE {live} "
+            "AND m.member_kind = 'role' "
+            "AND m.member_ref = ANY(%(wm_roles)s::text[]))"),
     }
 
 
@@ -163,7 +168,8 @@ def assignment_predicate(alias: str = "w") -> str:
             f" OR {alias}.worker_id IS NULL"
             f" OR NOT {frag['has_roster']}"
             f" OR {frag['user_member']}"
-            f" OR {frag['unit_member']})")
+            f" OR {frag['unit_member']}"
+            f" OR {frag['role_member']})")
 
 
 def assignment_params(target: Any, principal: Any, *, tenant_id: str,
@@ -172,6 +178,7 @@ def assignment_params(target: Any, principal: Any, *, tenant_id: str,
     return {"wm_sub": subject_of(principal),
             "wm_units": list(principal_unit_refs(target, principal,
                                                  tenant_id=tenant_id)),
+            "wm_roles": list(roles_of(principal)),
             "wm_bypass": bool(is_admin(principal) if bypass is None else bypass)}
 
 
@@ -238,11 +245,14 @@ def subject_of(principal: Any) -> str:
     return str(getattr(principal, "username", "") or "")
 
 
+def roles_of(principal: Any) -> tuple[str, ...]:
+    """The principal's app roles (``Principal.roles``), as matched by ``member_kind='role'``."""
+    return tuple(str(r) for r in (getattr(principal, "roles", ()) or ()) if str(r))
+
+
 def is_admin(principal: Any) -> bool:
     """``platform.admin`` — the bypass every other gate in this codebase honours."""
-    if bool(getattr(principal, "is_admin", False)):
-        return True
-    return "platform.admin" in tuple(getattr(principal, "roles", ()) or ())
+    return bool(getattr(principal, "is_admin", False)) or "platform.admin" in roles_of(principal)
 
 
 def has_permission(principal: Any, key: str = PERMISSION_RUN_TRIGGER) -> bool:
@@ -270,16 +280,16 @@ def has_permission(principal: Any, key: str = PERMISSION_RUN_TRIGGER) -> bool:
 
 # ── may_run ──────────────────────────────────────────────────────────────────
 
-_PROBE_KEYS = ("has_roster", "user_member", "unit_member")
+_PROBE_KEYS = ("has_roster", "user_member", "unit_member", "role_member")
 
 
-def _probe(target: Any, *, worker_id: str, sub: str, units: Sequence[str]
-           ) -> dict[str, bool]:
+def _probe(target: Any, *, worker_id: str, sub: str, units: Sequence[str],
+           roles: Sequence[str] = ()) -> dict[str, bool]:
     """Evaluate the rule's atoms for ONE worker, in one round trip."""
     frag = _fragments("%(wm_worker_id)s")
     sql = "SELECT " + ", ".join(f"{frag[k]} AS {k}" for k in _PROBE_KEYS)
     row = fetch_one(target, sql, {"wm_worker_id": worker_id, "wm_sub": sub,
-                                  "wm_units": list(units)})
+                                  "wm_units": list(units), "wm_roles": list(roles)})
     return {k: bool(row.get(k)) for k in _PROBE_KEYS}
 
 
@@ -309,13 +319,15 @@ def _assignment_decision(target: Any, principal: Any, row: dict) -> Decision:
                     getattr(principal, "tenant_id", "") or "")
     units = principal_unit_refs(target, principal, tenant_id=tenant_id)
     probe = _probe(target, worker_id=worker_id, sub=subject_of(principal),
-                   units=units)
+                   units=units, roles=roles_of(principal))
     if not probe["has_roster"]:
         return Decision(True, "legacy_no_roster", worker_id=worker_id)
     if probe["user_member"]:
         return Decision(True, "member_user", worker_id=worker_id)
     if probe["unit_member"]:
         return Decision(True, "member_org_unit", worker_id=worker_id)
+    if probe["role_member"]:
+        return Decision(True, "member_role", worker_id=worker_id)
     # No visibility carve-out (AD-1, spec v3-teach-byot O-3): once a worker has a
     # roster, ONLY its members run it. Workers default to a shared visibility, so a
     # visibility-based bypass would reopen every workflow to the whole tenant in
@@ -392,16 +404,10 @@ def worker_of_run(target: Any, run_id: str) -> str:
 
 
 def _matches_approver(approvers: Sequence[dict[str, Any]], *, sub: str,
-                      units: Sequence[str]) -> bool:
-    unit_set = set(units)
-    for row in approvers:
-        kind = str(row.get("member_kind") or "")
-        ref = str(row.get("member_ref") or "")
-        if kind == "user" and sub and ref == sub:
-            return True
-        if kind == "org_unit" and ref in unit_set:
-            return True
-    return False
+                      units: Sequence[str], roles: Sequence[str] = ()) -> bool:
+    refs = {"user": {sub} - {""}, "org_unit": set(units), "role": set(roles)}
+    return any(str(r.get("member_ref") or "") in refs.get(str(r.get("member_kind") or ""), ())
+               for r in approvers)
 
 
 def _assignee_verdict(principal: Any, assigned_sub: Any) -> bool | None:
@@ -434,7 +440,8 @@ def may_decide(target: Any, principal: Any, *, run_id: str = "",
     units = principal_unit_refs(target, principal,
                                 tenant_id=str(getattr(principal, "tenant_id", "")
                                               or ""))
-    if _matches_approver(approvers, sub=subject_of(principal), units=units):
+    if _matches_approver(approvers, sub=subject_of(principal), units=units,
+                         roles=roles_of(principal)):
         return Decision(True, "assigned_approver", worker_id=wid)
     return Decision(False, "approver_not_assigned",
                     "phiếu này thuộc người duyệt được giao của nhân viên số", wid)
@@ -467,7 +474,7 @@ def decidable_run_ids(target: Any, principal: Any,
         if wid not in verdict:
             approvers = approvers_for(target, wid)
             verdict[wid] = (not approvers) or _matches_approver(
-                approvers, sub=sub, units=units)
+                approvers, sub=sub, units=units, roles=roles_of(principal))
         if verdict[wid]:
             out.add(rid)
     return out
@@ -487,6 +494,6 @@ __all__ = [
     "ASSIGNMENT_PARAM_KEYS", "PERMISSION_RUN_TRIGGER", "Decision",
     "approvers_for", "assignment_params", "assignment_predicate", "cursor_of",
     "decidable_run_ids", "fetch_one", "fetch_rows", "has_permission", "is_admin",
-    "may_decide", "may_run", "may_run_as_subject", "principal_unit_refs",
+    "may_decide", "may_run", "may_run_as_subject", "principal_unit_refs", "roles_of",
     "subject_of", "visible_approvals", "worker_of_run",
 ]
