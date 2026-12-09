@@ -188,6 +188,13 @@ def _guard_input(turn: KbTurn) -> dict[str, Any] | None:
     return frame
 
 
+def _in_thread(turn: KbTurn) -> bool:
+    """Has Tím already replied in this conversation? (#2967 B12 — smalltalk class)."""
+    from .kb_answer_history import prior_assistant_replies
+
+    return bool(prior_assistant_replies(turn))
+
+
 def _turn_body(
     turn: KbTurn, *, chosen_scope_id: int | None, kept_scope_id: int | None,
     section_id: int | None, mock: bool,
@@ -218,7 +225,8 @@ def _turn_body(
         turn.intent = router.INTENT_SMALLTALK
         trace.note_intent(closing)
         trace.stop(trace_mod.STAGE_CLOSING, router.INTENT_SMALLTALK)
-        yield emit_done(turn, reply=kb_persona.smalltalk_reply(turn.search_question),
+        yield emit_done(turn, reply=kb_persona.smalltalk_reply(
+                            turn.search_question, in_thread=_in_thread(turn)),
                         verdict=VERDICT_ABSTAINED, tier=TIER_SMALLTALK)
         return
 
@@ -262,7 +270,8 @@ def _turn_body(
 
     if decision.intent == router.INTENT_SMALLTALK:
         trace.stop(trace_mod.STAGE_INTENT, decision.intent)
-        yield emit_done(turn, reply=kb_persona.smalltalk_reply(turn.search_question),
+        yield emit_done(turn, reply=kb_persona.smalltalk_reply(
+                            turn.search_question, in_thread=_in_thread(turn)),
                         verdict=VERDICT_ABSTAINED, tier=TIER_SMALLTALK)
         return
     if decision.intent.startswith("action:"):

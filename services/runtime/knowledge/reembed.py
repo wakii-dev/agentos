@@ -11,7 +11,7 @@ Each vector home has its OWN prefix contract and must be rebuilt with the same
 silently depressed:
 
     table              text column  → vector column     kind     written by
-    kb_chunk           section_path + text → embedding  passage  knowledge/ingest.py
+    kb_chunk           doc_title + section_path + text → embedding  passage  ingest.py
     kb_faq             question     → embedding         query    faq_store.embed_question
     kb_intent_example  text         → embedding         query    intent_seed.bootstrap
     kb_intent_example  text_folded  → embedding_folded  query    intent_seed.bootstrap
@@ -83,6 +83,9 @@ class VectorPair:
     #: embedding (``kb_chunk`` is embedded as ``section_path`` + body). Empty ⇒ the
     #: text column IS the embedded text.
     context_col: str = ""
+    #: Column holding the row's document title, leading the context (#2967 B10:
+    #: ``kb_chunk.doc_title``). Empty ⇒ no title in the embedded text.
+    title_col: str = ""
 
 
 @dataclass(frozen=True)
@@ -110,7 +113,8 @@ class VectorTable:
 # verifier (``etl_v2.verify.check_vectors``) counts NULLs through this same rule.
 TABLES: tuple[VectorTable, ...] = (
     VectorTable("kb_chunk", "passage",
-                (VectorPair("text", "embedding", context_col="section_path"),),
+                (VectorPair("text", "embedding", context_col="section_path",
+                            title_col="doc_title"),),
                 eligible=row_active("kb_chunk")),
     VectorTable("kb_faq", "query", (VectorPair("question", "embedding"),),
                 eligible="status NOT IN ('rejected', 'archived')"),
@@ -179,6 +183,8 @@ def _select_text(table: VectorTable) -> str:
         parts.append(f"{pair.text_col} AS t{i}")
         if pair.context_col:
             parts.append(f"{pair.context_col} AS ctx{i}")
+        if pair.title_col:
+            parts.append(f"{pair.title_col} AS ti{i}")
     return ", ".join(parts)
 
 
@@ -190,7 +196,8 @@ def _embed_source(pair: VectorPair, row: Any, idx: int = 0) -> str:
     body = str(_get(row, f"t{idx}", 1 + idx) or "")
     if not pair.context_col:
         return body
-    return chunk_embedding_text(str(_get(row, f"ctx{idx}", 2 + idx) or ""), body)
+    title = str(_get(row, f"ti{idx}", 3 + idx) or "") if pair.title_col else ""
+    return chunk_embedding_text(str(_get(row, f"ctx{idx}", 2 + idx) or ""), body, title)
 
 
 def _cos(a: list[float], b: list[float]) -> float:

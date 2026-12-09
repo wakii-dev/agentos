@@ -201,6 +201,7 @@ SMALLTALK_VENTING_REPLY = persona.SMALLTALK_VENTING_REPLY
 #: T0 ``smalltalk`` when the message CLOSES the exchange ("cảm ơn nha"). Third
 #: class of the same picker — a thank-you must never get the introduction.
 SMALLTALK_THANKS_REPLY = persona.SMALLTALK_THANKS_REPLY
+SMALLTALK_ACK_REPLY = persona.SMALLTALK_ACK_REPLY  # #2967 B12
 
 #: T0 ``out_of_scope`` — a real question the KB cannot serve (logged, R-07).
 OUT_OF_SCOPE_REPLY = persona.OUT_OF_SCOPE_REPLY
@@ -340,7 +341,7 @@ __all__ = [
     "MAX_TOKENS", "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY", "NO_ANSWER_TOKEN",
     "OUT_OF_SCOPE_REPLY", "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
     "REFUSAL_VERIFY_FAILED",
-    "REWRITE_UNCLEAR_REPLY", "SMALLTALK_REPLY", "SMALLTALK_VENTING_REPLY",
+    "REWRITE_UNCLEAR_REPLY", "SMALLTALK_ACK_REPLY", "SMALLTALK_REPLY", "SMALLTALK_VENTING_REPLY",
     "SNIPPET_CHARS", "SYSTEM_PROMPT",
     "UNDERSTOOD_AS_PREFIX",
     "build_context_block", "build_user_prompt", "clarify_options_line",

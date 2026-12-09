@@ -354,7 +354,7 @@ class KnowledgeIngestor:
             # the two can never embed different text for the same row.
             with _m.measure_ingest("embed"):
                 embeddings = _embed_batch(
-                    [chunk_embedding_text(c.section_path, c.text) for c in chunks],
+                    [chunk_embedding_text(c.section_path, c.text, title or "") for c in chunks],
                     kind="passage",
                 )
             # Tables, like the embed above, are CPU over the SOURCE FILE and must be
@@ -370,7 +370,8 @@ class KnowledgeIngestor:
             with _m.measure_ingest("store"):
                 set_tenant_scope(self.conn, self.tenant_id)
                 section_ids = write_sections(self.conn, doc_id, self.tenant_id, sections)
-                write_chunks(self.conn, doc_id, chunks, section_ids, embeddings, metadata)
+                write_chunks(self.conn, doc_id, chunks, section_ids, embeddings, metadata,
+                             doc_title=title or "")
                 # kb_table in the SAME transaction as the sections: `kb_table.section_id`
                 # points at a row written two lines up, so a table can neither outlive
                 # nor precede its section. The gate decides each table's status
