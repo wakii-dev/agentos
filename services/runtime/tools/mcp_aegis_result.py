@@ -137,9 +137,9 @@ def aegis_endpoint(server_key: str, row_base_url: str | None,
 
 
 def wire_arguments(policy: McpToolPolicy, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Copy the tool arguments and carry the run tenant through Aegis (mail-worker AD-8)."""
+    """Copy the arguments and carry the run tenant to opted-in Aegis servers (mail-worker AD-8)."""
     outgoing = arguments.copy()
-    if policy.transport == "aegis" and policy.zone != "external":
+    if policy.transport == "aegis" and policy.zone != "external" and policy.tenant_via_args:
         outgoing[TENANT_ARG] = policy.tenant_id
     else:
         outgoing.pop(TENANT_ARG, None)

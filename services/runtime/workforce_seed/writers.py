@@ -259,6 +259,19 @@ def _credential_system(pack: dict, server: dict) -> str | None:
     return value
 
 
+def _tenant_via_args(server: dict) -> bool | None:
+    """The pack's per-server tenant opt-in (mail-worker AD-8), or None if omitted."""
+    if "tenant_via_args" not in server:
+        return None
+    value = server["tenant_via_args"]
+    key = server["server_key"]
+    if not isinstance(value, bool):
+        raise ValueError(f"server {key!r}: tenant_via_args must be a boolean")
+    if value and server.get("transport") != "aegis":
+        raise ValueError(f"server {key!r}: tenant_via_args=true requires transport 'aegis'")
+    return value
+
+
 def _seed_servers(store, conn, pack: dict, tenant_id: str,
                   tools: dict[tuple[str, str], dict]) -> tuple[int, int]:
     """Server rows, then the tool rows of ``tools`` (``loader._tool_index``) that do not
@@ -275,6 +288,7 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             server = {**server, "allow_tools": sorted(
                 set(server["allow_tools"]) | {n for (k, n) in tools if k == server_key})}
         _check_transport_zone(pack, server)
+        tenant_via_args = _tenant_via_args(server)
         base_url = _server_base_url(store, conn, pack, server, tenant_id)
         # ``credential_headers``: the pack declares header NAMES (schema: an array); the row
         # stores ``{name: "secret"}`` (never a value — the PAT lives in the vault).
@@ -288,8 +302,10 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " credential_headers, transport, enabled, updated_by, zone, credential_system) "
-            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed',?,?) "
+            " credential_headers, transport, enabled, updated_by, zone, credential_system, "
+            " tenant_via_args) "
+            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed',?,?,"
+            " COALESCE(?::boolean, FALSE)) "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
             # A pack silent on display_name keeps the row's (the operator's / the pack
             # that named it) — a "" here renamed the SHARED server to its key in every
@@ -327,6 +343,7 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             # R-12: the pack's system when it states one; a silent pack keeps the row's.
             " credential_system = COALESCE(EXCLUDED.credential_system, "
             "                              mcp_servers.credential_system), "
+            " tenant_via_args = COALESCE(?::boolean, mcp_servers.tenant_via_args), "
             # An admin's disable is a decision, not drift: a re-seed (every api boot with
             # demo packs) never re-enables a server or a tool (senior review 2026-10-25).
             " updated_by = 'seed', updated_at = NOW()",
@@ -337,8 +354,9 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
              int(server.get("timeout_s") or 30), written_json, server.get("transport"),
-             _zone(server_key), _credential_system(pack, server), base_url, headers_json,
-             "transport" in server or pack.get("schema") != SCHEMA_V2),
+             _zone(server_key), _credential_system(pack, server), tenant_via_args,
+             base_url, headers_json, "transport" in server or pack.get("schema") != SCHEMA_V2,
+             tenant_via_args),
         )
         _check_zone(store, conn, server_key, tenant_id)
         if written:

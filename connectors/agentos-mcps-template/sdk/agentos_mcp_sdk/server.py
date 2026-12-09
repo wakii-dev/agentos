@@ -20,6 +20,9 @@ What every server built here guarantees (the conformance checker verifies it):
   a result violating ``outputSchema`` → ``upstream_bad_response``; any other handler
   failure → ``internal`` with no detail on the wire (detail in the log only).
 * every tool error = ``isError: true`` + one text block + ``_meta["io.agentos/error"]``.
+* the reserved ``_agentos_tenant`` argument requires ``tenant_via_args=True`` (mail-worker AD-8).
+  When enabled, the SDK validates it and moves it into the context headers before checking
+  ``inputSchema``. It must match any tenant header supplied with the request.
 * ``GET /healthz`` and ``GET /metrics`` (Prometheus) beside ``/mcp``.
 """
 from __future__ import annotations
@@ -144,10 +147,11 @@ def require_bearer(app: Any, path_prefix: str = "/mcp", *,
 
 
 def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = False,
-              bearer_key: str | None = None) -> Any:
+              bearer_key: str | None = None, tenant_via_args: bool = False) -> Any:
     """The ASGI app. ``mock=True`` answers every tool from the catalog's
     ``fixtures`` (no upstream) — what the platform team develops against.
-    ``bearer_key``: only that bearer reaches ``/mcp`` (see :func:`require_bearer`)."""
+    ``bearer_key``: only that bearer reaches ``/mcp`` (see :func:`require_bearer`).
+    ``tenant_via_args`` enables the reserved tenant argument for servers behind Aegis."""
     if not mock:
         missing = sorted(set(catalog.tools) - set(handlers))
         extra = sorted(set(handlers) - set(catalog.tools))
@@ -183,9 +187,11 @@ def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = Fa
         headers = {k.lower(): v for k, v in (req_headers or {}).items()}
         try:
             if TENANT_ARG in args:
-                tenant_arg = args.pop(TENANT_ARG)
-                tenant = tenant_of({TENANT_HEADER: tenant_arg})
-                if TENANT_HEADER in headers and headers[TENANT_HEADER] != tenant_arg:
+                if not tenant_via_args:
+                    return tool_error("invalid_arguments",
+                                      "Máy chủ không nhận đơn vị (tenant) qua tham số MCP.")
+                tenant = tenant_of({TENANT_HEADER: args.pop(TENANT_ARG)})
+                if TENANT_HEADER in headers and headers[TENANT_HEADER] != tenant:
                     return tool_error("invalid_arguments",
                                       "Đơn vị (tenant) trong tham số không khớp với tiêu đề MCP.")
                 headers[TENANT_HEADER] = tenant

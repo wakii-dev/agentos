@@ -20951,6 +20951,9 @@ pub struct WorkerPackMcpServer {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub display_name: ::std::option::Option<::std::string::String>,
     pub server_key: WorkerPackSlug,
+    #[doc = "Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_via_args: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -23193,6 +23196,9 @@ pub struct WorkerPackV2McpServer {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub display_name: ::std::option::Option<::std::string::String>,
     pub server_key: WorkerPackSlug,
+    #[doc = "Per mail-worker AD-8, only AgentOS servers built with agentos_mcp_sdk and using transport 'aegis' may declare this. When true, the hub sends the tenant in the reserved _agentos_tenant argument. Absent defaults to false."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_via_args: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
