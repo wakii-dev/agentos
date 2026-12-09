@@ -257,6 +257,7 @@ def _best_sections(rows: Sequence[dict[str, Any]], terms: frozenset[str],
 
 def with_siblings(
     turn: Any, hits: Sequence[dict[str, Any]], *, requested: Any, resolution: Any,
+    exclude: Collection[int] = (),
 ) -> list[dict[str, Any]]:
     """R-9 — ``hits`` plus the on-topic best section of each missing family sibling.
 
@@ -282,6 +283,7 @@ def with_siblings(
     if not seeds:
         return pool
     present = {int(h["document_id"]) for h in pool if h.get("document_id") is not None}
+    present |= {int(d) for d in exclude}  # #2894: referred documents are never siblings
     binds = _binds(turn, closure.retrieval_scope_ids(turn, requested))
     titles = _family_titles(turn, seeds, exclude=sorted(present), binds=binds)
     family = _family_rows(turn, list(titles)[:MAX_SIBLINGS], binds=binds)
@@ -385,22 +387,28 @@ def branch_step(turn: Any, hits: Sequence[dict[str, Any]], *, requested: Any,
     """The cascade's ONE case step (R-8/R-9 + R-1/R-2): pull missing siblings, decide
     at document level for a family, then at section level within what is kept.
     Returns ``(hits, Clarification)``; the caller asks back on options, else answers
-    from ``narrowed`` (or ``hits``)."""
+    from ``narrowed`` (or ``hits``). Referred evidence (#2894, ``kb_followup_referral``)
+    is set aside for the decision and handed back with whatever is kept."""
     from . import kb_clarify as clarify
     from . import metrics as ai_metrics
+    from .kb_followup_referral import own
 
     question = turn.search_question
-    pool = with_siblings(turn, hits, requested=requested, resolution=resolution)
+    cases, referred = own(hits)  # #2894: a referred document is never a rival case
+    pool = with_siblings(turn, cases, requested=requested, resolution=resolution,
+                         exclude={int(h["document_id"]) for h in referred})
     found = decide(pool, question=question, naming=_naming(turn))
     if found is not None and clarify.may_ask(found.options):
         ai_metrics.KB_CLARIFY.labels(kind="cross_document").inc()
-        return pool, found
+        return [*pool, *referred], found
     if found is not None and found.narrowed is not None:
         pool = list(found.narrowed)
     section = clarify.decide(pool, question=question)
     if found is not None and found.narrowed is not None and section == clarify.Clarification():
         ai_metrics.KB_CLARIFY.labels(kind="narrowed").inc()
-    return pool, section
+    if section.narrowed is not None:
+        section = clarify.Clarification(narrowed=(*section.narrowed, *referred))
+    return [*pool, *referred], section
 
 
 def _naming(turn: Any) -> str:

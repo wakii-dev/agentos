@@ -260,7 +260,7 @@ def binds(hits: Sequence[dict[str, Any]], found: Anchor | None) -> bool:
 
 
 def restrict_to(
-    hits: Sequence[dict[str, Any]], found: Anchor,
+    hits: Sequence[dict[str, Any]], found: Anchor, question: str = "",
 ) -> list[dict[str, Any]]:
     """The pool a bound turn may answer from (R-4) — pure.
 
@@ -293,15 +293,15 @@ def restrict_to(
     #2883: a document the anchored document's own passages name by code ("xem văn
     bản GMT-HS-01") is part of the thread's subject and is kept too, AFTER the
     anchored passages (:func:`kb_followup_referral.widen` — one hop, pool-only,
-    identifier codes).
+    identifier codes, only when it delegates the asked part of ``question`` — #2894;
+    tagged ``referred`` so the case step never offers it as a rival case).
     """
-    from .kb_followup_referral import widen
+    from .kb_followup_referral import mark, widen
 
     pool = list(hits or ())
-    wide = widen(pool, found)
+    wide = widen(pool, found, question)
     kept = [hit for hit in pool if found.holds(hit)]
-    kept += [hit for hit in pool if not found.holds(hit) and wide.holds(hit)]
-    found = wide
+    kept += [mark(hit) for hit in pool if not found.holds(hit) and wide.holds(hit)]
     if len(kept) >= MIN_ANCHORED_PASSAGES:
         return kept
     kept_ids = {id(h) for h in kept}
@@ -366,7 +366,7 @@ def on_topic(
     if not confirming:
         return []
     if found is not None and any(found.holds(hit) for hit in confirming):
-        return restrict_to(pool, found)
+        return restrict_to(pool, found, question)
     scores = relevance(pool)
     top = pool[scores.index(max(scores))]  # first maximum = the pool's own order
     documents = {hit.get("document_id") for hit in confirming}
