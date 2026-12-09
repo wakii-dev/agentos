@@ -176,6 +176,9 @@ class LintContext:
     #: table name → {pack_id: tenants} (``table_owners``)
     table_owners: dict[str, dict] = field(default_factory=dict)
 
+    #: pack id → position in the auto-sync manifest
+    sync_order: dict[str, int] = field(default_factory=dict)
+
     def catalog_tool(self, server: str, tool: str) -> tuple[str, str] | None:
         """``(effects, level "Lx")`` from the catalog row, else the external-zone tool
         contract (``dwf_catalog.tool_row`` — one source), or ``None`` when unknown."""
@@ -185,17 +188,20 @@ class LintContext:
 def build_context(*, library_paths: list[Path] | None = None,
                   rai_checklist: dict | None = None) -> LintContext:
     catalog = load_catalog()
+    from services.runtime.workforce_seed.pack_sync import load_manifest
     from services.runtime.workforce_seed.pack_tools import human_only_servers
 
     human = frozenset(s[0] for s in catalog.SERVERS
                       if _HUMAN_ONLY_MARK in str(s[3])) | human_only_servers()
     paths = default_library_paths() + list(library_paths or [])
+    manifest = load_manifest()
+    order = {pack: i for i, pack in enumerate(manifest["libraries"] + manifest["workers"])}
     return LintContext(
         catalog=catalog, validator=schema_validator(), library=library_index(paths),
         tenants=known_tenants(), use_cases=use_case_tokens(catalog),
         rai_checklist=rai_checklist, rai_records=load_rai_records(), human_only_servers=human,
         workflows=worker_workflows(paths), workflow_inputs=workflow_inputs(paths),
-        table_owners=table_owners(paths))
+        table_owners=table_owners(paths), sync_order=order)
 
 
 __all__ = ["LintContext", "PACK_DIR", "ROOT", "build_context", "load_json"]
