@@ -390,3 +390,23 @@ def test_a_case_seeds_the_records_its_tools_read_after_its_fixtures(tmp_path):
                       encoding="utf-8")
     with pytest.raises(ValueError, match="mock records server"):
         load_golden(golden)
+
+
+@pytest.mark.parametrize("width", [40, 41])
+def test_first_actual_result_table_fits_chat(tmp_path, width):
+    class ResultPlatform(FakePlatform):
+        def handle(self, request):
+            if request.method == "GET" and request.url.path.endswith("/summary"):
+                return httpx.Response(200, json={"results": [
+                    {"step_id": "first", "columns": [f"col_{i}" for i in range(width)]},
+                    {"step_id": "second", "columns": [f"col_{i}" for i in range(45)]},
+                ]})
+            return super().handle(request)
+
+    mocks = FakeMocks()
+    _main(tmp_path, ResultPlatform(mocks), mocks, "--limit", "1")
+    error = _records(tmp_path)["leave_annual_1d"]["error"]
+    if width == 40:
+        assert error is None
+    else:
+        assert "first result table 'first' has 41 columns" in error

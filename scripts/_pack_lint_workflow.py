@@ -30,7 +30,6 @@ MIN_INTENT_NEGATIVES = 3
 #: Delegation level from which a worker needs a completed RAI checklist (rules §11).
 RAI_FLOOR = 3
 
-_TEMPLATE_RE = re.compile(r"\$\{|\{\{")
 
 
 def _level(value: Any) -> int:
@@ -72,7 +71,7 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
     ``scope_values`` (ONE tenant's bound definition, hr-12-fptshop-tenant R-2): the shared
     tool's tenant-scope values are collected there for :func:`tenant_scope_findings`
     instead of being judged here (bound, they are literals by construction)."""
-    import jsonschema
+    from _pack_lint_validation import tool_argument_problems
 
     out = []
     for step, server, tool in mcp_targets(definition):
@@ -91,21 +90,9 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
             out.append(Finding("mcp_tools", at, f"op is a {compiled} but {server}.{tool} is "
                                f"a {decl['effects']}"))
         schema = decl.get("input_schema") or {}
-        props = schema.get("properties") or {}
         args = inputs.get("arguments") if isinstance(inputs.get("arguments"), dict) else {}
-        if props or schema.get("additionalProperties") is False:
-            for name in sorted(set(args) - set(props)):
-                out.append(Finding("mcp_tools", at, f"argument {name!r} is not an input of "
-                                   f"{server}.{tool} ({sorted(props)})"))
-        for name in sorted(set(schema.get("required") or []) - set(args)):
-            out.append(Finding("mcp_tools", at, f"required argument {name!r} of "
-                               f"{server}.{tool} is missing"))
-        for name, value in args.items():
-            if name in props and not _TEMPLATE_RE.search(json.dumps(value, ensure_ascii=False)):
-                try:
-                    jsonschema.validate(value, props[name])
-                except jsonschema.ValidationError as exc:
-                    out.append(Finding("mcp_tools", at, f"argument {name!r}: {exc.message}"))
+        out.extend(Finding("mcp_tools", at, problem) for problem in
+                   tool_argument_problems(schema, args, f"{server}.{tool}"))
         if is_shared(pack) and scope_values is not None:
             for name in scope_arguments(decl):
                 scope_values[(at, f"{server}.{tool}", name)] = args.get(name)

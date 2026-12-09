@@ -58,7 +58,7 @@ for _p in (str(ROOT), str(SCRIPTS)):
 
 from _pack_lint_checks import (  # noqa: E402
     Finding, check_conditions, check_human_only, check_library_ids, check_loader, check_schema,
-    check_secrets, check_step_shapes, check_tenants, check_todo, resolve_usages,
+    check_secrets, check_step_shapes, check_tenants, check_todo, resolve_usages, workflow_steps,
 )
 from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
 from _pack_lint_follow_up import check_follow_ups  # noqa: E402
@@ -67,6 +67,9 @@ from _pack_lint_readiness import check_readiness  # noqa: E402
 from _pack_lint_sensitive import check_sensitive_attributes  # noqa: E402
 from _pack_lint_ticket_note import check_ticket_notes  # noqa: E402
 from _pack_lint_user_text import check_user_text  # noqa: E402
+from _pack_lint_validation import (  # noqa: E402
+    check_first_result_width, check_regex, check_table_install_order,
+)
 from _pack_lint_workflow import (  # noqa: E402
     check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
     check_intent, check_rai, check_rule_tables, check_tables, check_tool_levels, check_tools,
@@ -85,7 +88,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
     """Every finding for one pack document (empty list = clean)."""
     if not isinstance(pack, dict):
         return [Finding("schema", "$", "a pack must be a JSON object")]
-    findings: list[Finding] = []
+    findings = check_regex(pack, "$")
     for check in _DOCUMENT_CHECKS:
         findings += check(pack, ctx)
     if pack_v2.pack_kind(pack) == pack_v2.KIND_LIBRARY:
@@ -112,7 +115,11 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         findings += check_follow_ups(workflow, ctx, where)
         steps, found = resolve_usages(workflow, ctx, where)
         findings += found + check_handoffs(pack, steps, where, ctx)
+        for i_step, (authored, resolved) in enumerate(zip(workflow_steps(workflow), steps)):
+            if authored is not resolved:
+                findings += check_regex(resolved, f"{where}.resolved_steps[{i_step}]")
         findings += check_data_flow(pack, workflow, steps, where, ctx)
+        findings += check_table_install_order(pack, steps, ctx, where)
         findings += check_rule_tables(pack, steps, where)
         try:  # the seed's own validation, on the usages as the seed will resolve them
             loader._validate_workflow(pack, workflow, steps)
@@ -124,6 +131,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
             except loader.PackValidationError:
                 continue  # nothing compiles; the loader finding says why
         definitions.append(definition)
+        findings += check_first_result_width(definition, where)
         findings += check_readiness(workflow, definition, ctx, where)
         findings += check_tools(pack, workflow, definition, tools, ctx, where,
                                 None if tenant is None else scope_values.setdefault(tenant, {}))

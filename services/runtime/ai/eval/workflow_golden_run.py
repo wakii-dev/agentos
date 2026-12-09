@@ -48,6 +48,8 @@ from typing import Any, Protocol
 import httpx
 
 from services.api.config_tunables import get_kb_eval_auth_env
+from services.runtime.ai.chat_card_run_result import CHAT_RESULT_MAX_COLUMNS
+from services.runtime.run_summary import SUMMARY_STATUSES
 
 from .kb_eval_auth import (
     PASSWORD_ENV,
@@ -287,6 +289,8 @@ class CaseRunner:
             record["runs"]["children"] = await handoff_children(
                 self.client.request, run, requester,
                 settle=lambda child: self._settle(child, requester, deadline, record))
+            if run.get("status") in SUMMARY_STATUSES:
+                await self._check_first_result_width(run_id, requester)
         except (httpx.HTTPError, MockControlError, RuntimeError, TimeoutError, KeyError,
                 ValueError) as exc:
             record["error"] = f"{type(exc).__name__}: {exc}"
@@ -297,6 +301,16 @@ class CaseRunner:
         record["http_5xx"] = list(self.client.http_5xx)
         record["elapsed_s"] = round(time.monotonic() - started, 2)
         return record
+
+    async def _check_first_result_width(self, run_id: str, requester: str) -> None:
+        response = await self.client.request("GET", f"/runs/{run_id}/summary", requester)
+        if response.status_code == 404:  # summary unavailable for this run
+            return
+        response.raise_for_status()
+        tables = response.json().get("results") or []
+        if tables and len(columns := tables[0].get("columns") or []) > CHAT_RESULT_MAX_COLUMNS:
+            raise RuntimeError(f"first result table {tables[0].get('step_id')!r} has "
+                               f"{len(columns)} columns, chat limit is {CHAT_RESULT_MAX_COLUMNS}")
 
     async def _settle(self, run_id: str, user: str, deadline: float,
                       record: dict[str, Any]) -> dict[str, Any] | None:
