@@ -252,7 +252,10 @@ def _inc023_notes() -> list[tuple[str, dict, dict]]:
                               "ref": "https://fptshop.com.vn/dien-thoai/mau-x",
                               "reply_cause": row["requester_reply_cause"],
                               "reply_result": row["requester_reply_result"],
-                              "web": "no" if c == "web_image_missing" else "yes"}])[0]
+                              "web": "no" if c == "web_image_missing" else "yes",
+                              # #2812 step inputs; empty keeps «Dear anh/chị,» and no tag
+                              "reporter_user": "", "monitor_user": "",
+                              "assignee_monitor": ""}])[0]
         out.append((c, got, row))
     return out
 
