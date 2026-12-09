@@ -325,7 +325,7 @@ def test_putting_not_matched_before_ams_choose_turns_the_golden_red(tmp_path, mo
 # Each case runs s02a → s02b (OCR double) → s02c (masking) → s02d (extractor double + Phase-C) →
 # s02e → s04c on the shared fake engine; the golden cases are c122_*short_code*.
 
-SHORT_CASES = {"c122_ict5_short_code_pim_list": "ict5", "c122_ict5_short_code_glued_time": "ict5", "c122_ict5_short_code_waiver": "ict5",
+SHORT_CASES = {"c122_ict5_short_code_pim_list": "ict5", "c122_ict5_short_code_glued_time": "ict5", "c122_ict5_ocr_label_tail": "ict5", "c122_ict5_ocr_digits_code": "ict5", "c122_ict5_short_code_waiver": "ict5",
                "c122_ict5_short_code_8_pim_list": "ict5",
                "c122_need_info_short_code_other_tail": "need_info",
                "c122_need_info_short_code_8_other_tail": "need_info",
@@ -366,7 +366,8 @@ def _mutate_images(old: str, new: str) -> dict:
 @pytest.mark.parametrize("old, new, flipped", [
     # 1.0.0: only the whole code ⇒ the PIM list image never counts
     ("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] "
-     "else cit[0] if len(cit) == 1 else ''", "else ''",
+     "else cit[0] if len(cit) == 1 "
+     "else osk[0] if len(osk) == 1 and fold_text(lv) in col['pending_labels'] else ''", "else ''",
      "c122_ict5_short_code_pim_list"),
     # a tail shared by two ticket codes would count
     ("sk[0] if len(sk) == 1 and", "sk[0] if len(sk) >= 1 and",
@@ -384,7 +385,8 @@ def test_each_short_code_guard_is_load_bearing(tmp_path, monkeypatch, old, new, 
 
 def test_the_short_code_mutation_turns_the_full_golden_red(tmp_path, monkeypatch):
     pack = _mutate_images("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] "
-                          "else cit[0] if len(cit) == 1 else ''", "else ''")
+                          "else cit[0] if len(cit) == 1 "
+                          "else osk[0] if len(osk) == 1 and fold_text(lv) in col['pending_labels'] else ''", "else ''")
     code_, _, _ = _run(tmp_path, monkeypatch, pack=pack)
     assert code_ == 1
 
@@ -511,7 +513,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.7.1" and wf["status"] == "published"  # 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.7.2" and wf["status"] == "published"  # 1.7.2 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
