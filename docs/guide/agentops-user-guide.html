@@ -809,6 +809,12 @@ The region and the region code are looked up by the employee's <strong>ward code
   <li><b>Missing / expired / revoked PAT</b> — the run waits (<em>Chờ đăng nhập</em>) with a sentence naming the system, and you get a <em>"Cần đăng ký PAT …"</em> task in <b>Việc chờ tôi</b>. Its button <b>Đăng ký PAT &lt;system&gt;</b> opens this page with the system preselected and the cursor in the PAT field — paste the token, pick the expiry, tick the consent and click <b>Lưu kết nối</b>. Registering the PAT <b>resumes the run</b> from that step and closes the task.</li>
   <li><b>Refused PAT</b> (your account lacks the right) — the step stops naming the system and person; ask that system's admin for the right, then run again.</li>
 </ul>
+<h4 id="s6b-sr-10-1-roles">SR-10.1 · Request access to Jira or Confluence</h4>
+<ol class="steps">
+  <li><b>Requester.</b> Open SR-10.1 and enter the account that needs access, the Jira project or group or the Confluence space, and the reason. Include the Jira request ticket if there is one. The requester does not need to register an admin PAT to submit the form.</li>
+  <li><b>AMS approver.</b> Open <b>Phiếu duyệt</b> (Approvals), check the account and requested access, and complete any missing destination fields before deciding. If the workflow needs to comment on the Jira ticket, it uses the approver's own Jira PAT.</li>
+  <li><b>Workflow owner.</b> In <b>Kết nối hệ thống của từng bước</b> (System connections per step), bind the owner's Jira and Confluence connections for the lookup and grant steps that need them. The grant runs after approval using the owner's connection. The approver does not need an admin PAT to grant access.</li>
+</ol>
 <h4 id="s6b-connections-shared">Digital workers shared across chains (HO)</h4>
 <p>A digital worker shared by HO (e.g. HR) has <b>one instance per chain</b> (FPTShop, Long Châu…). Connections and bindings always belong to <b>exactly one chain</b>, so the owner manages each instance:</p>
 <ul class="steps">

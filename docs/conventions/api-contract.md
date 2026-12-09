@@ -150,27 +150,14 @@ GET /api/<resource>?cursor=<opaque>&limit=<int (default 50, max 200)>
 
 ### Body shape
 
-**Audit verdict:** BE uses FastAPI's default error shape: `{"detail": "<string>"}`. There is NO RFC 7807 (`type`/`title`/`status`/`detail`) compliance, and no machine-readable `error_code` field.
+Canonical application errors return `application/problem+json` (RFC 9457). The body includes
+`type`, `title`, `status` and `detail`, plus a stable machine-readable `code`. The canonical
+handler also returns `X-Trace-Id` for correlation. See `services/api/error_handlers.py`.
 
-```jsonc
-// ✅ Real BE error (FastAPI default — both manual HTTPException and Pydantic 422)
-{"detail": "run not found"}
-
-// ✅ Real 422 (FastAPI auto) — array under detail
-{"detail": [
-  {"type": "missing", "loc": ["body", "username"], "msg": "Field required",
-   "input": {"password": "demo"}}
-]}
-
-// ❌ NOT used — do not implement these without an ADR
-{"error": {"code": "RUN_NOT_FOUND", "message": "...", "trace_id": "..."}}
-{"type": "about:blank", "title": "Not Found", "status": 404, ...}  // RFC 7807
-```
-
-**Rule:**
-- Keep `{detail: <string|list>}` envelope — change requires ADR (FE `lib/api.js` normalizes off this exact shape).
-- Use `raise HTTPException(<status>, "<message>")` consistently; messages SHOULD be lower-case, short, no trailing period.
-- Custom error codes (`error_code`, `error_id`) are **not currently emitted** — flagged as a gap; introduce via ADR if observability needs require it. Until then, `trace_id` propagates through OTel + structured logs (see `backend-architecture.md` §"Observability").
+Use the registered application error code for programmatic handling and the localized `detail`
+for display. Existing FastAPI `HTTPException` responses still use `{"detail": "..."}`, and request
+validation errors use HTTP 422 with an array under `detail`. Clients should accept both envelopes
+during migration.
 
 ### Mutation response shape
 

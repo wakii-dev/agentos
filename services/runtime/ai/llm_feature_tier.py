@@ -59,8 +59,8 @@ FEATURE_OPT_IN_TIER: dict[str, tuple[str, str]] = {
 def opt_in_tier(feature: str, tenant_id: str | None) -> str | None:
     """The dedicated tier ``tenant_id`` opted ``feature`` into, else ``None``.
 
-    Not wrapped in a fail-safe: when the opt-in cannot be read the call must fail
-    loud rather than silently run on a model the tenant did not choose."""
+    The effective setting uses the configured seed when no stored value can be read.
+    Without an opt-in in that value, the caller keeps its default tier."""
     entry = FEATURE_OPT_IN_TIER.get(feature)
     if entry is None or not tenant_id:
         return None
