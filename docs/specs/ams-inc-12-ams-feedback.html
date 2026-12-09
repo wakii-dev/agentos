@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-12.1–12.4 sửa theo phản hồi AMS 09/12</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { white-space: pre-wrap; background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>INC-12.1–12.4 — sửa theo phản hồi AMS 09/12</h1>
+<div class="sub">Spec slug <code>ams-inc-12-ams-feedback</code> · Born 2026-12-09 · Base <code>origin/ci</code> 89a1f7f07 (pack AMS không đổi so với c680a4d03)</div>
+<h2>Changelog</h2>
+<section class="card">
+<table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-12-09</td><td>Bản nháp 1. <span class="gate">CHỜ APPROVE: «approve spec ams-inc-12-ams-feedback»</span></td></tr>
+<tr><td>2026-12-09</td><td>Bản nháp 2 (đối chiếu UC khác, <code>INC-12-compare-other-ucs-09-12.md</code> mục 3): 12.2/12.4 giữ <code>monitor_only=true</code>; khuôn hỏi bổ sung dẫn SR-04; ghi điểm lệch về ảnh; FADS-53299 có hai nguyên nhân; thêm câu hỏi về <code>team_comment</code>. Vẫn CHỜ APPROVE.</td></tr>
+<tr><td>2026-12-09</td><td>Bản nháp 3: sửa theo rà độc lập pass 1 (xem «Đã sửa theo rà»). Vẫn CHỜ APPROVE.</td></tr>
+<tr><td>2026-12-09</td><td>Bản nháp 4: sửa P2-6, P3-6 của rà lần 2. Vẫn CHỜ APPROVE.</td></tr></table>
+</section>
+<h2>Context</h2>
+<section class="card">
+<p>AMS test 4 ticket trên CI ngày 08/12 (FADS-53298 … 53301) và báo: chưa gán Epic Link; comment hỏi bổ sung dài; ảnh bảng kiểm PNG không cần; FADS-53299 không có comment bước tiếp.</p><h3>Gốc và bằng chứng</h3><table><tr><th>Hiện tượng</th><th>Gốc</th><th>Bằng chứng</th></tr>
+<tr><td>Không có Epic Link</td><td>Không nơi nào cấp giá trị <code>epic</code>. W1-02 chỉ ghi Epic từ input <code>epic</code>.</td><td><code>ams_use_case_fields</code> 4 dòng INC-12.x có <code>epic=&quot;&quot;</code>; <code>ams_w3_conclusions</code> không có cột <code>epic</code>; <code>s06g_handoff</code> của 12_1/12_2 không truyền <code>epic</code>. Changelog 4 ticket không có lần ghi Epic. <code>editmeta</code> FADS-53299 có trường Epic Link.</td></tr>
+<tr><td>Ảnh PNG trên ticket</td><td>Bước <code>s06d_evidence</code> (<code>table_evidence_image</code>) của chính hai WF, đính qua <code>evidence_files</code>.</td><td><code>ams-w3-finance-reconciliation.json</code> dòng ~4460 (12_1), ~6652 (12_2).</td></tr>
+<tr><td>Comment hỏi dài</td><td><code>s06e_ticket_text.reply_body</code> dùng chung khuôn kết quả (Kết quả / Đã kiểm / bảng / Kết luận / Cần bổ sung). W1-04 đăng nguyên văn.</td><td>Comment 1677807, 1677865 trên FADS-53298.</td></tr>
+<tr><td>FADS-53299 không có comment</td><td>Không phải lỗi pack, xem mục «Ngoài phạm vi».</td><td>run_7728ff9000324754, run_121695688b01440d.</td></tr></table><h3>Ngoài phạm vi: FADS-53299</h3><p>Người test xoá Monitor 18 giây sau khi W1-01 đọc ticket, nên 12_2 1.4.1 dừng <code>degraded</code> (<code>no_monitor</code>, chưa tra gì). Ticket im lặng vì <b>hai</b> lỗi nền tảng:</p><ol><li><b>Thẻ dự phòng #2517 không có người duyệt hợp lệ.</b> Mọi use case <code>concludes</code> kết thúc không chuyển kết luận được W1-02 ghi comment dự phòng (<code>on_no_handback</code>). Lượt run_8aa307cebf894441 (W1-02 1.62.2) <code>failed</code> ở <code>s05_approval</code>: <code>approver_from = ${s04c_actor…monitor_email}</code> ra đúng Monitor (input <code>monitor</code> của chuỗi giao), nhưng người này lúc 17:15 <b>thuộc đơn vị long_chau, chưa được làm việc ở fptshop</b> (<code>approval.approver_missing</code>). Monitor <b>không</b> rỗng; cơ chế thẻ dự phòng dùng cùng người duyệt như mọi thẻ W1-02. Thiếu sót nền tảng: thẻ dự phòng không có người duyệt thì không còn đường nào báo lên ticket. </li><li><b>Khoá bàn giao.</b> Sau khi gắn lại Monitor, <code>s07c_action</code> dùng lại lượt <code>degraded</code> (<code>reuse_reason: same_version</code>; <code>services/runtime/activities/handoff_version.py</code>, <code>CONCLUDED_WITH_VERSION</code>, #2345) nên không chạy lại.</li></ol><p>Spec này <b>không sửa pack hay engine</b> cho ca này. Đề xuất <b>một issue nền tảng gộp cả hai</b>: chỉ sửa khoá thì lần thẻ dự phòng hỏng sau ticket vẫn im lặng. Các lượt sau cùng ngày (17:56 trở đi) chạy được với cùng Monitor, nên quyền fptshop có lẽ được cấp giữa chừng (chưa kiểm lịch sử cấp quyền). Trả lời AMS: 53299 là lỗi cấu hình quyền cộng lỗi nền tảng chưa sửa trong vòng này; 12.2 chưa được chứng minh đạt cho tới khi E2E trên ticket mới.</p>
+</section>
+<h2>Requirements</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+<tr><td>R-1</td><td>Gắn Epic Link <b>FADS-20845</b> lúc quét cho INC-12.1 / 12.3 (12.2 / 12.4 giữ <code>monitor_only=true</code> nên có Epic lúc kết luận).</td><td>Ticket INC-12.1 / 12.3 đang Open, chưa có Monitor AMS: sau thẻ gắn Monitor (W1-02), <code>customfield_10101</code> = FADS-20845.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-2</td><td>Gắn Epic khi kết luận.</td><td>Thẻ W1-02 của nhánh <code>ict5</code> (12_1, 12_2) và <code>ams_choose</code> (12_2) mang <code>epic=FADS-20845</code>; duyệt xong ticket có Epic.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-3</td><td>Bỏ ảnh bảng kiểm ở 12_1 và 12_2: không bước nào <b>sinh hay đính ảnh mới</b>.</td><td>Không còn bước <code>table_evidence_image</code> / <code>evidence_files</code> trong hai WF; lượt mới không đính <code>pis-check-*</code> / <code>inc122-check-*</code>; không comment nào nhắc «ảnh bằng chứng». <b>Giữ <code>s00b_ticket_facts.bot_image_pattern</code></b> để loại PNG bot cũ còn trên ticket khỏi ảnh requester. Câu «Đã kiểm: …, log gọi nhà cung cấp» giữ nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-4</td><td>Comment hỏi bổ sung gọn, chỉ cho <code>need_code</code> / <code>need_info</code>.</td><td>Đúng một câu mở đầu có tag reporter + gạch đầu dòng; mục không bắt đầu bằng «thiếu».</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-5</td><td>Không đổi comment kết quả.</td><td><code>reply_body</code> / <code>ticket_note</code> của <code>ict5</code>, <code>not_matched</code>, <code>pis_not_found</code>, <code>ams_choose</code>, <code>lookup_error</code> chỉ mất câu về ảnh bằng chứng. Không thêm dòng log NCC. Luật kết luận, PL, đích bàn giao, giữ trạng thái không đổi.</td><td><span class="pill p1">Must</span></td></tr></table>
+</section>
+<h2>Design</h2>
+<section class="card">
+<div class="flow">
+<div class="fnode act"><span class="t">W1-01 quét</span><span class="d">đọc ams_use_case_fields: epic (mới)</span></div><span class="farrow">→</span>
+<div class="fnode"><span class="t">W1-02 gắn trường</span><span class="d">ghi Monitor + Epic</span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">12_1 / 12_2</span><span class="d">bỏ s06d; comment gọn; s06g truyền epic</span></div><span class="farrow">→</span>
+<div class="fnode good"><span class="t">W1-04 / W1-02</span><span class="d">không đổi bước</span></div></div>
+<div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Không đổi code</span></div><h3>D-1 · Epic lúc quét (mẫu INC-21.1)</h3><p>Epic cố định theo nhóm use case nên khai ở cả hai nơi: D-1 (<code>ams_use_case_fields</code>, mẫu INC-21.1 → FADS-2740) và D-2 (bảng kết luận, mẫu INC-03.1 → TADS-18205, INC-13.1 → TADS-1079). Cả hai là phạm vi chính.</p><ul><li><code>ams_use_case_fields</code>: 4 dòng FADS · INC-12.1/.2/.3/.4 thêm <code>epic: "FADS-20845"</code>. Bảng 1.50.0 → <b>1.51.0</b>, W1-01 1.109.3 → <b>1.109.4</b> để workflow đã cài bind dòng mới (khuôn #2706 / #2066).</li><li>12.1 / 12.3 (<code>monitor_only=false</code>): Epic được ghi ngay lúc quét, kể cả khi đang hỏi bổ sung.</li><li>12.2 / 12.4 <b>giữ <code>monitor_only=true</code></b> (như INC-03.1): W1-02 <code>epic_ok</code> có <code>not monitor_only_on</code> (#2537) nên lượt quét không ghi Epic; Epic có lúc kết luận (D-2). Nhánh hỏi bổ sung của 12.2 / 12.4 chưa có Epic. Xem OQ-2.</li><li>Giới hạn: ticket đã có Monitor AMS và Assignee thì W1-01 không bàn giao gắn trường (<code>s07e</code> guard); Epic chỉ được gắn ở lượt kết luận.</li><li>Đường chạy tay / KB Chat trong chính 12_1 và 12_2 (<code>ib_fields_plan</code> đọc cùng bảng, <code>ib_fields_handoff</code> truyền <code>epic</code>) cũng ghi Epic cho 12.1 / 12.3 khi lên 2.4.0 / 1.5.0. Thêm một ca test MANUAL.</li><li>Dòng 12.2 / 12.4 làm <code>s02e.note_epic</code> ghi «không ghi được» vào <code>skip_note</code> (chỉ log, không lên thẻ), giống SR-04.2 / SR-09.1 hiện có; ghi vào issue nền tảng, không sửa ở đây.</li><li>Phần W1 thuộc chủ nền tảng (playbook AMS), cần chủ đó đồng ý.</li></ul><h3>D-2 · Epic khi kết luận</h3><ul><li><code>ams_w3_conclusions</code> 1.3.0 → <b>1.4.0</b>: thêm cột <code>epic</code> (string); 4 dòng INC-12.x · <code>ict5</code> = FADS-20845; dòng khác để trống.</li><li>Nhánh <code>ams_choose</code> (12_2): thêm 2 dòng INC-12.2 / INC-12.4 · <code>ams_choose</code> (<code>pl</code> null, <code>labels</code> [], <code>in_masterdata</code> false, <code>epic</code> FADS-20845) và nới guard <code>s06b_conclusion</code> thành <code>check_id in ['ict5', 'ams_choose']</code>. Một nguồn giá trị, không hardcode trong bước. PL vẫn rỗng, thẻ vẫn do AMS chọn.</li><li><code>s06g_handoff</code> (12_1, 12_2): <code>"epic": "${s06b_conclusion.rows_mapped.0.epic?}"</code>, thêm <code>epic</code> vào <code>business_keys</code>.</li><li>Thẻ <code>s05_approval</code> của W1-02 cho sửa Epic (#2807); thẻ kết luận <code>s05c</code> không cho sửa. W1-02 không đổi.</li><li>Vì <code>business_keys</code> có thêm <code>epic</code>, thẻ kết luận cũ đang chờ (không epic) được thay bằng thẻ mới (<code>single_card</code>).</li><li>Bảng <code>ams_w3_conclusions</code> còn được INC-01.1 / 05.1 / 16.1 / 16.2 đọc: dòng của họ để <code>epic</code> rỗng, bảng gắn theo bản workflow nên bản đã cài không đổi.</li></ul><h3>D-3 · Bỏ ảnh bảng kiểm</h3><table><tr><th>Việc</th><th>12_1</th><th>12_2</th></tr>
+<tr><td>Xoá bước <code>s06d_evidence</code>, gỡ <code>depends_on</code> / tham chiếu</td><td>✓</td><td>✓</td></tr>
+<tr><td><code>s06e</code>: bỏ <code>evidence_ref</code>, <code>evidence_filename</code>, <code>evidence_files</code> và câu chữ</td><td>biến <code>ev</code></td><td><code>evid_line</code> (cả <code>note_1…4</code>, <code>reply_body</code>)</td></tr>
+<tr><td><code>s06f</code>, <code>s06g</code>: bỏ khoá <code>evidence_files</code></td><td>✓</td><td>✓</td></tr>
+<tr><td><code>s04c_facts</code>: bỏ dẫn xuất chỉ phục vụ ảnh</td><td><code>evidence_rows</code>, và <code>log_lines</code> / <code>log_summary</code> nếu không còn nơi đọc (lời gọi log vẫn phục vụ <code>log_note</code>)</td><td><code>image_title</code>, <code>source_note</code>. <b>Giữ <code>evidence_rows</code></b> (bảng comment dùng)</td></tr></table><p><b>Bước <code>s06d_evidence</code> được sinh từ binding vào draft; overlay chỉ bổ sung guard / inputs / params</b> và không đổi được <code>depends_on</code>. Xoá ở cả ba nơi, không cần workbook AMS/HR:</p><ol><li><code>docs/specs/_tools/dwf-tool-bindings.json</code>: bỏ phần tử <code>table_evidence_image</code> khỏi <code>after</code> của <code>INC-12.1#6</code> và <code>INC-12.2#6</code>; sửa chữ «ảnh bằng chứng» trong <code>note</code> / <code>title</code> của <code>INC-12.1#5</code>, <code>#6</code>, <code>INC-12.2#6</code> (gồm title bước <code>ticket_text</code>).</li><li>Sửa tay <code>packs/drafts/ams-w3-finance-reconciliation.json</code> đúng như generator sẽ ra: xoá <code>s06d_evidence</code> ở hai WF; <code>s06e_ticket_text.depends_on = ["s06c_result"]</code>; <code>title</code> chép nguyên văn từ binding.</li><li>Overlay <code>packs/authoring/ams-w3-finance-reconciliation.json</code>: <b>xoá khoá <code>s06d_evidence</code></b> trong <code>steps</code> của <code>wf_ams_inc_12_1</code> và <code>wf_ams_inc_12_2</code> (còn khoá thì <code>FinishError … is not a step of the draft</code>), sửa các bước còn tham chiếu nó.</li><li>Sinh pack thành phẩm offline: ghi <code>services/tests/_dwf_finish_support.finished_text("ams-w3-finance-reconciliation")</code> vào <code>packs/ams-w3-finance-reconciliation.json</code>; làm tương tự với <code>ams-w1-ticket-coordination</code> vì overlay W1 đổi.</li><li>Cổng: <code>services/tests/test_s1d_finish.py</code> (finish == pack; cấu trúc và <code>depends_on</code> khớp draft). Test cần xlsx tự skip.</li></ol><p>Khi có workbook thì sinh lại bằng <code>pack_from_template.py</code>. Không dùng <code>--check</code> làm cổng lúc này và không sửa tay báo cáo mapping. Rủi ro còn lại: người sau chạy <code>--check</code> có thể thấy drift cũ của repo (theo rà lần 2, chưa tự chạy), không riêng thay đổi này. Không giữ bước với guard luôn sai.</p><p>W1-02 / W1-04 đã guard theo <code>evidence_files</code>, không cần sửa. Ảnh requester (<code>s02a</code>–<code>s02e</code>) không đổi. Chấp nhận mất khỏi ticket: bảng log NCC, kênh bán, sản phẩm, nhà cung cấp, ghi chú lệch trạng thái (vẫn xem được trong lượt chạy).</p><p><b>Điểm lệch so với chuẩn chung:</b> ở nhánh hỏi bổ sung, bỏ ảnh là khớp các UC khác (INC-03.1, 21.1 chỉ đính khi đã có kết luận). Ở nhánh kết luận ICT5, các UC khác đều đính ảnh bằng chứng (trừ INC-13.1); INC-12 <b>bỏ theo yêu cầu riêng của AMS cho INC-12</b>, không đổi chuẩn cho use case khác.</p><h3>D-4 · Khuôn hỏi bổ sung (mẫu SR-04)</h3><p>Căn cứ: SR-04 (xoá tài khoản gia đình, Done 03/12) hỏi bằng một lời chào liền câu, không bảng, không «Kết quả / Đã kiểm / Kết luận». Comment thật trên TADS-68033 (id 1647959, đã che người nhận):</p><pre>Dear anh/chị [~reporter], khách hàng theo số điện thoại trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và update ticket giúp em.</pre><p>Giữ «Dear anh/chị [~user]» (không viết «Dear reporter»). <code>ams_ask_styles</code> không áp được vì chỉ đổi câu hỏi do W1-01 đăng, không đổi <code>reply_body</code> của use case.</p><p>Chỉ đổi <code>s06e_ticket_text.reply_body</code> khi <code>cid in ['need_code','need_info']</code>:</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- &lt;mục 1&gt;
+- &lt;mục 2&gt;</pre><ul><li>Nguồn mục: <code>need_code</code> = danh sách <code>s00b_ticket_facts.missing</code>; <code>need_info</code> = <code>s04c_facts.asks</code>.</li><li>Bỏ tiền tố «thiếu » ở đầu mục; mục dạng yêu cầu («kiểm tra lại…», «gửi lại ảnh…», «mã giao dịch … không trùng…») giữ nguyên chữ.</li><li>12_2 <code>s06e_ticket_text</code> hiện chỉ nhận <code>missing_text</code>: thêm input <code>missing</code> (danh sách).</li><li>Mục <code>need_code</code> «đúng một mã đơn hàng (ticket có N mã: …)» của 12_1 giữ nguyên chữ (hành vi in mã có từ trước), xem ví dụ dưới.</li><li>Giữ giới hạn hiện có: 12_1 tối đa 5 mục + «… và N mục khác», mỗi mục ≤ 180 ký tự; 12_2 tối đa 10 mục; giữ lọc ký tự wiki của 12_2.</li><li>Không có reporter ⇒ «Dear anh/chị, nhờ …».</li><li>Danh sách mục rỗng (vd quá 50 ảnh) ⇒ một gạch đầu dòng lấy từ <code>reply_action</code>, không bao giờ gửi câu dẫn trống.</li><li><code>reply_greeting</code>, <code>reply_result</code>, <code>reply_cause</code>, <code>reply_action</code> giữ nguyên (input của W1-04).</li><li>Các dòng chuyển hướng / ghi chú / cảnh báo không còn trong comment hỏi bổ sung.</li></ul><h3>12_1 · need_code (12.1)</h3><p class="flabel">Trước</p><pre>Dear anh/chị [~reporter],
+
+Kết quả: Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin.
+
+Đã kiểm: mô tả ticket; chưa tra đơn và giao dịch vì thiếu thông tin.
+
+Kết luận: để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending và ảnh check với đối tác; ticket chưa có mã shop, mã đơn hàng.
+
+Nhờ anh/chị bổ sung mã shop, mã đơn hàng vào mô tả ticket.</pre><p class="flabel">Sau</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- mã shop
+- mã đơn hàng</pre><h3>12_1 · need_code, ticket có nhiều mã đơn</h3><p class="flabel">Sau</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- đúng một mã đơn hàng (ticket có 2 mã: …&lt;7 số cuối&gt;, …&lt;7 số cuối&gt;)</pre><p class="muted">Trong comment thật mã được in như hiện tại; ở spec này che.</p><h3>12_1 · need_info (12.1 / 12.3)</h3><p class="flabel">Trước</p><pre>Dear anh/chị [~reporter],
+
+Kết quả: Chưa kết luận được giao dịch của đơn …&lt;7 số cuối&gt; (shop &lt;mã shop&gt;) vì còn thiếu thông tin.
+
+Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi (chưa đạt); chưa tra log nhà cung cấp.
+
+||Mục||Kết quả||
+|Trạng thái đơn|Hoàn tất cọc (6)|
+|Giao dịch NCC …&lt;7 số cuối&gt;|Đang xử lý (2)|
+
+Kết luận: chưa đủ thông tin để kết luận giao dịch treo; ảnh bằng chứng đính kèm.
+
+Cần bổ sung:
+- thiếu ảnh check với đối tác (người xử lý là đối tác, mã giao dịch đang pending, kết quả đối tác phản hồi)
+
+Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) rồi phản hồi trên ticket.</pre><p class="flabel">Sau</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- ảnh check với đối tác (người xử lý là đối tác, mã giao dịch đang pending, kết quả đối tác phản hồi)</pre><h3>12_2 · need_code (12.2)</h3><p class="flabel">Trước</p><pre>Dear anh/chị [~reporter],
+
+*Kết quả:* Chưa kiểm tra được giao dịch vì ticket chưa có mã giao dịch thu hộ FRT (…).
+
+*Đã kiểm:*
+- Mô tả ticket; chưa tra PIM vì ticket chưa đủ thông tin.
+
+*Kết luận:* Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT, ảnh trạng thái giao dịch đang pending và ảnh check với đối tác (hoặc xác nhận KTHO). Nhờ anh/chị bổ sung mã giao dịch thu hộ FRT vào mô tả ticket.</pre><p class="flabel">Sau</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- mã giao dịch thu hộ FRT (5 số mã shop + 20–35 chữ/số, ví dụ trên phiếu thu hộ)</pre><h3>12_2 · need_info (12.2 cửa hàng)</h3><p class="flabel">Trước</p><pre>Dear anh/chị [~reporter],
+
+*Kết quả:* Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu.
+
+*Đã kiểm:*
+- Trạng thái giao dịch trên PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor.
+- Ảnh requester gửi (trạng thái pending, check với đối tác hoặc xác nhận KTHO): chưa đạt.
+
+||Mã giao dịch||Dịch vụ||Trạng thái trên PIM||Cập nhật gần nhất (giờ PIM)||Kết quả||
+|…&lt;7 số cuối&gt;|&lt;dịch vụ&gt;|Đang xử lý (2)|&lt;giờ&gt;|&lt;kết quả&gt;|
+
+*Kết luận:* Còn thiếu hoặc chưa đúng:
+- thiếu ảnh check với đối tác (bên xử lý là đối tác + kết quả phản hồi) hoặc xác nhận KTHO đã trừ tiền
+Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) rồi phản hồi trên ticket. Ảnh bằng chứng đính kèm ticket.</pre><p class="flabel">Sau</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- ảnh check với đối tác (bên xử lý là đối tác + kết quả phản hồi) hoặc xác nhận KTHO đã trừ tiền</pre><h3>12_2 · need_info (12.4 online)</h3><p class="flabel">Trước</p><pre>(khung như 12.2, mục:)
+- thiếu ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)</pre><p class="flabel">Sau</p><pre>Dear anh/chị [~reporter], nhờ anh/chị bổ sung thông tin còn thiếu:
+- ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)</pre><h3>File được sửa / không được sửa</h3><table><tr><th>Được sửa</th><th>Không được sửa</th></tr>
+<tr><td><code>workforce_seed/packs/ams-w3-finance-reconciliation.json</code> và <code>authoring/</code> tương ứng (WF 12_1, 12_2, bảng <code>ams_w3_conclusions</code>)<br><code>packs/ams-w1-ticket-coordination.json</code> và <code>authoring/</code> (cần chủ nền tảng đồng ý): <b>chỉ</b> 4 dòng INC-12.x của <code>ams_use_case_fields</code>, version bảng + W1-01, <code>_comment</code><br><code>docs/specs/_tools/dwf-tool-bindings.json</code> (chỉ 3 mục INC-12 nêu ở D-3)<br><code>packs/drafts/ams-w3-finance-reconciliation.json</code> (sửa tay theo binding)<br>golden <code>wf_ams_inc_12_{1,2}*.jsonl</code>, test liên quan</td><td>Code engine / API / UI (<code>services/runtime/activities</code>, <code>services/api</code>, <code>services/ui-v2</code>)<br>Bước của W1-01, W1-02, W1-04<br>WF và dòng bảng của use case khác</td></tr></table><h3>Version</h3><table><tr><th>Đối tượng</th><th>Hiện tại (ci = CI)</th><th>Mới</th></tr>
+<tr><td><code>wf_ams_inc_12_1</code></td><td>2.3.0</td><td><b>2.5.0</b></td></tr>
+<tr><td><code>wf_ams_inc_12_2</code></td><td>1.4.1</td><td><b>1.5.0</b></td></tr>
+<tr><td><code>ams_w3_conclusions</code></td><td>1.3.0</td><td>1.4.0</td></tr>
+<tr><td><code>ams_use_case_fields</code></td><td>1.51.0</td><td>1.52.0</td></tr>
+<tr><td><code>wf_ams_w1_01</code></td><td>1.110.0 (repo)</td><td>1.110.1</td></tr></table><p class="muted">Kiểm lại bản lớn nhất trên origin/ci và CI trước khi cài; chạy <code>scripts/check_pack_versions.py --base origin/ci</code> và bump thêm mọi chỗ nó yêu cầu.</p><h3>Harness (G0) và cổng nền tảng chạm tới</h3><ul><li>Context (bảng cấu hình), Orchestration (WF, bàn giao). Không có prompt hay model mới. Sửa bằng dữ liệu pack, không <code>if</code> theo use case trong code nền tảng.</li><li><code>business_keys</code> thêm <code>epic</code>; <code>item_key</code> / <code>item_version</code> không đổi. <code>s07c_action</code> có <code>rerun_on_target_upgrade</code>: ticket INC-12 còn mở đã chạy bản cũ sẽ được chạy lại khi publish bản mới (OQ-3).</li><li>Sau deploy kiểm: WF published, kết nối từng bước <code>ready</code>, <code>GET /admin/auto-approval/steps</code> không có chính sách <code>stale</code>.</li></ul><h3>Technology verification</h3><p>Không thêm thư viện, API hay tool mới; chỉ dữ liệu pack và skill đã ghim.</p>
+</section>
+<h2>Tasks</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+<tr><td>T-0</td><td>Spec đặt ở <code>docs/specs/ams-inc-12-ams-feedback.html</code> (đã có, chưa commit; đưa vào nhánh của issue) → Issue GitLab + <code>claim.sh &lt;n&gt; --spec ams-inc-12-ams-feedback</code>; một issue nền tảng riêng gộp thẻ dự phòng <code>ApproverMissing</code> và khoá bàn giao <code>degraded</code></td><td>M</td><td>approve</td><td>✅ #2903 (phần nền tảng: #2901)</td></tr>
+<tr><td>T-1</td><td>12_1 2.5.0 và 12_2 1.5.0: D-2, D-3 (binding + sửa tay draft, bỏ khoá <code>s06d_evidence</code> ở overlay, sửa tay (finish offline bị bỏ, xem «Điều chỉnh khi làm»); không cần workbook), D-4; bảng <code>ams_w3_conclusions</code>; golden + test</td><td>M</td><td>T-0</td><td>✅ #2903 — sửa tay, xem «Điều chỉnh khi làm»</td></tr>
+<tr><td>T-2</td><td>W1: D-1 (bảng 1.52.0, W1-01 1.110.1) + test ghim version</td><td>M</td><td>T-0 (cùng nhánh, không chung file pack với T-1)</td><td>✅ #2903</td></tr>
+<tr><td>T-3</td><td>Test Postgres, review độc lập (G8), scan bí mật, MR Draft</td><td>M</td><td>T-1, T-2</td><td>⬜</td></tr>
+<tr><td>T-4</td><td>Xử lý <code>tool_error=auth</code> của <code>ict-log-read</code> (credential <code>log-center-ict</code> / grant UC-AO-001)</td><td>D / người quản aegis</td><td>—</td><td>⬜</td></tr>
+<tr><td>T-5</td><td>Deploy, kiểm sau deploy, E2E CI 4 nhánh</td><td>M + D</td><td>T-3, T-4</td><td>⬜</td></tr></table>
+</section>
+<h2>Verification</h2>
+<section class="card">
+<h3>Test đỏ khi gỡ bản sửa</h3><table><tr><th>Test (mới hoặc sửa)</th><th>Đỏ khi</th></tr>
+<tr><td>Dòng INC-12.x của <code>ams_use_case_fields</code> qua <code>ams_ticket_fields_plan</code> → W1-02 <code>s02e</code>: 12.1/12.3 <code>epic_ok</code> đúng; 12.2/12.4 vẫn <code>monitor_only</code> và không ghi Epic lúc quét</td><td>gỡ <code>epic</code> khỏi dòng, hoặc đổi <code>monitor_only</code></td></tr>
+<tr><td><code>s06b</code> + <code>s06g</code> với tham số thật từ pack: <code>ict5</code> (4 use case) và <code>ams_choose</code> ra <code>epic=FADS-20845</code>, PL của <code>ams_choose</code> vẫn rỗng</td><td>gỡ cột, dòng, guard hoặc handoff_inputs</td></tr>
+<tr><td>Không WF INC-12 nào có <code>table_evidence_image</code> / <code>evidence_files</code>; không câu comment nào chứa «ảnh bằng chứng»; <code>pack, draft, overlay và binding khớp nhau ở các bước đổi</code> (<code>test_ams_2903_inc12_feedback</code>; <code>test_s1d_finish</code> đã đỏ trên ci, không còn là cổng)</td><td>khôi phục binding, <code>s06d</code> hoặc <code>ev</code>/<code>evid_line</code></td></tr>
+<tr><td><code>bot_image_pattern</code> vẫn loại <code>pis-check-run_*</code> / <code>inc122-check-run_*</code> (viết lại <code>test_s1_w3_golden</code> «evidence image of an earlier run», không còn đọc tên file từ <code>s06d</code>)</td><td>gỡ bộ lọc</td></tr>
+<tr><td>Hai test log NCC trong <code>test_s1_w3_golden</code> chuyển sang kiểm <code>log_note</code> / <code>s04d_log_rows</code> (gồm che mã), không xoá</td><td>mất log hoặc lộ mã</td></tr>
+<tr><td><code>reply_body</code> của <code>need_code</code>/<code>need_info</code> khớp nguyên văn khuôn D-4; ca danh sách rỗng; ca không có reporter</td><td>trả khuôn cũ</td></tr>
+<tr><td><code>reply_body</code>/<code>ticket_note</code> của các nhánh kết quả không đổi ngoài câu về ảnh</td><td>khuôn gọn lan sang nhánh kết quả</td></tr></table><h3>Golden và test phải đổi</h3><ul><li><code>services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl</code>, <code>wf_ams_inc_12_2.jsonl</code>, hai file <code>_broken</code>. Ngưỡng không đổi (<code>evidence_rate</code> tính theo dữ liệu tool, không theo PNG).</li><li>Test của INC-12: <code>test_s1_w1_inc12</code>, <code>test_s1_w3_golden</code>, <code>test_s1_w3_pack</code>, <code>test_s1d_finish</code>, <code>test_s1e_conclusions</code>, <code>test_ams_2393_uc_unassigned</code> (2 dòng <code>ams_choose</code> mới), <code>test_ams_2302_inc121_{comment_table,not_found_answers,monitor,long_image_text,pis_403}</code>, <code>test_ams_2519_intake_pl_classify</code> (ghim 12_1 2.3.0), <code>test_ams_2578_inc12_w1_keywords</code>, <code>test_ams_2579_{inc122_aegis,inc124_branch}</code>, <code>test_ams_2782_inc12_image_fix</code>, <code>test_2783_reroute_boundary</code>, <code>_w3_inc12{1,2}_doubles</code>.</li><li>Ghim W1-01 <code>1.109.3</code> (34 file): <code>test_2259_w1_pack</code>, <code>test_ams_{2054_inc031_followups, 2087_sr022_vac_pack, 2132_sr221_pack, 2190_handoff_version_rsa_403, 2201_w1_01_chat_confirm, 2321_inc021_w1_routing, 2332_monitor_gate_by_route, 2333_required_data, 2345_ticket_lock, 2375_w1_pack, 2377_sr2401_standard, 2380_one_chat_card, 2389_inc022_w1_routing, 2394_inc211_required_fields, 2463_sr051_required_fields, 2536_inc241_w1_routing, 2578_inc12_w1_keywords, 2579_inc122_aegis, 2607_sr171_ticket_fields, 2613_w1_routing, 2618_w1_group_route, 2652_sr181_w1, 2662_w1_sr051_keywords, 2681_inc261_w1_routing, 2724_sr011_pack, 2746_sr012_w1, 2756_sr201_w1, 2757_sr091_w1, 2798_sr222_dear_basis, 2841_w102_ack_comment, 2848_inc11_no_ticket, sr131_w1_otp_keywords, w1_access_confirmation}</code>.</li><li>Ghim <code>ams_use_case_fields</code> <code>1.50.0</code>: thêm <code>test_ams_2706_w1_sr051_fields</code>, <code>test_ams_2126_sr231_pack</code> và các file trên có ghim bảng.</li><li>Trước khi sửa chạy lại <code>grep -rlnE '1\.109\.3|1\.50\.0|2\.3\.0|1\.4\.1' services/tests</code> (danh sách đổi theo <code>ci</code>; 65 file khớp, gồm cả khớp ngẫu nhiên).</li><li>Chạy trên Postgres (rules P2.2); so danh sách đỏ với baseline <code>ci</code> cùng sha.</li></ul><h3>E2E CI (tenant fptshop)</h3><p><b>Điều kiện tiên quyết:</b></p><ul><li><code>ict-log-read</code> hết lỗi <code>tool_error=auth</code> (cả 3 lượt 2.3.0 ngày 08/12 đều lỗi, nên dòng log NCC thật của !1211 chưa từng chạy). Chưa xong thì chưa E2E.</li><li>Chủ cho phép tạo / ghi ticket test. Dùng <b>ticket mới clone</b>, không dùng ticket QC đã báo.</li><li>Monitor có quyền fptshop và PAT còn hạn; bỏ Monitor trên bản clone <b>ngay khi tạo, trước lượt quét</b>, không sửa khi lượt đang chạy.</li></ul><table><tr><th>Nhánh</th><th>Bước 1: ticket thiếu thông tin</th><th>Bước 2: bổ sung</th></tr>
+<tr><td>12.1 đơn tại shop</td><td>thiếu ảnh đối tác ⇒ comment gọn; Epic có từ lúc quét</td><td>đủ ảnh ⇒ ICT5; comment kết quả có «log gọi nhà cung cấp»; Epic giữ</td></tr>
+<tr><td>12.2 thu hộ cửa hàng</td><td>thiếu ảnh đối tác ⇒ comment gọn; chưa có Epic</td><td>đủ ảnh ⇒ ICT5, Epic lúc kết luận (hoặc <code>ams_choose</code> theo dữ liệu PIM, thẻ mang Epic)</td></tr>
+<tr><td>12.3 thẻ nạp online (30298)</td><td>thiếu ảnh pending ⇒ comment gọn; Epic</td><td>đủ ⇒ ICT5</td></tr>
+<tr><td>12.4 thu hộ online (30298)</td><td>thiếu ảnh pending ⇒ comment gọn; chưa có Epic</td><td>đủ ⇒ ICT5, Epic lúc kết luận</td></tr></table><p>Mỗi nhánh ghi run id, comment id, changelog Epic, danh sách attachment (không có PNG bảng kiểm). Thêm một lượt chạy tay (KB Chat) cho 12.1 để kiểm Epic đường MANUAL. Không tái hiện ca xoá Monitor giữa lượt. <code>need_code</code> kiểm bằng test; chạy thêm một ticket thật nếu chủ cho phép. Dữ liệu giao dịch còn treo trên PIM/PIS là điều kiện để ra ICT5; hết treo thì ghi rõ nhánh đạt được.</p>
+</section>
+<h2>Open Questions</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Question</th><th>Đề xuất / Decision</th><th>Date</th></tr>
+<tr><td>OQ-1</td><td><b>AMS xác nhận Epic</b> cho cả 4 use case là FADS-20845 «7.18.FADS. Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng»? Sheet AMS không ghi Epic.</td><td>Chủ đã chốt FADS-20845 (6 ticket mẫu trong sheet đều gắn epic này). Chờ AMS xác nhận.</td><td>—</td></tr>
+<tr><td>OQ-2</td><td>Có đổi 12.2/12.4 sang <code>monitor_only=false</code> để Epic ghi ngay lúc quét không? Đổi thì lúc quét ghi thêm Due date / Start Date.</td><td><b>Khuyến nghị: không đổi.</b> Giữ như INC-03.1, Epic có lúc kết luận.</td><td>—</td></tr>
+<tr><td>OQ-3</td><td><code>s07c_action.rerun_on_target_upgrade=true</code>: sau publish, ticket INC-12 còn mở đã được hỏi bổ sung mà requester chưa trả lời sẽ bị <b>hỏi lần hai</b> (khuôn mới), trái chuẩn «hỏi một lần» của playbook. Chấp nhận?</td><td>Đọc Jira 09/12 trên các ticket đã có lượt 12_1 / 12_2: chỉ còn <b>FADS-53299</b> đang Open, và ticket này chưa từng được hỏi. Khuyến nghị: chấp nhận; liệt kê lại ngay trước deploy, nếu có ticket đang chờ requester thì báo AMS trước. Không sửa engine.</td><td>—</td></tr>
+<tr><td>OQ-4</td><td>Epic AMS đã tự gắn khác FADS-20845 sẽ bị ghi đè ở lượt kết luận. Chấp nhận?</td><td>Chấp nhận ở vòng này (W1-02 không đổi).</td><td>—</td></tr>
+<tr><td>OQ-5</td><td>Comment ICT5 có gửi cho người được giao bằng <code>team_comment</code> như INC-03.1 không? Hiện 53298 tag reporter, 53301 không tag ai.</td><td><b>Khuyến nghị: không mở rộng lần này</b> vì AMS chưa phàn nàn. Nếu làm sau, cần kiểm W1-02 xử lý <code>{assignee}</code> khi đi cùng <code>skip_narrative</code> (chưa kiểm).</td><td>—</td></tr>
+<tr><td>OQ-6</td><td>Khuôn gọn bỏ gợi ý «(ảnh JPG/PNG, dưới 3 MB)». Có giữ một dòng cuối khi mục thiếu là ảnh không?</td><td>Khuyến nghị: không, theo ví dụ AMS; ảnh sai định dạng / quá cỡ đã được nêu thành mục riêng ở lượt sau.</td><td>—</td></tr></table><p><b>Đã chốt (chủ, 09/12):</b> Epic gắn cả lúc quét và khi kết luận; bỏ ảnh bảng kiểm, giữ câu «Đã kiểm … log gọi nhà cung cấp»; comment gọn chỉ cho <code>need_code</code>/<code>need_info</code>, không thêm dòng log NCC; FADS-53299 không sửa pack, một issue nền tảng cho cả hai nguyên nhân.</p>
+</section>
+<h2>References</h2>
+<section class="card">
+<ul><li><code>docs/INC-12-ams-feedback-findings-09-12.md</code> (điều tra), <code>docs/INC-12-ams-feedback-handoff-09-12.md</code>, <code>INC-12-compare-other-ucs-09-12.md</code> (đối chiếu UC khác).</li><li><code>docs/specs/ams-inc-12-1-aegis.html</code>, <code>ams-inc-12-2-aegis.html</code>, <code>ams-inc-12-1-ncc-log.html</code>, <code>ams-inc-12-image-check-fix.html</code>, <code>ams-inc-12-pim-type-check.html</code>. Spec này thay phần «ảnh bằng chứng» và khuôn hỏi bổ sung của các spec đó.</li><li><code>docs/ams-e2e-flow-standard.md</code> (nếu có trên máy chủ dự án), <code>docs/guide/ams-use-case-playbook.md</code>, <code>.kiro/steering/rules.md</code>.</li></ul>
+</section>
+<h2>Reviewer Log</h2>
+<section class="card">
+<p>Pass 1 — 2026-12-09: KHÔNG DUYỆT bản nháp 2. 1 P1 (D-3 cần sửa binding + draft), 5 P2, 5 P3. (<code>ams-inc-12-ams-feedback-review-09-12.md</code>)</p><p>Pass 2 — 2026-12-09: DUYỆT có điều kiện bản nháp 3. 0 P0/P1. P2-6 (sinh lại cần cả hai workbook, không có trên máy), P3-6 (bỏ khoá <code>s06d_evidence</code> trong overlay).</p>
+</section>
+<h2>Điều chỉnh khi làm</h2>
+<p>2026-12-09 (rà diff, #2903): giữ nguyên có chủ ý — 12_2 cắt im lặng quá 10 mục hỏi bổ sung (đúng chữ spec «tối đa 10 mục»; 12_1 mới có dòng «… và N mục khác»); biểu thức <code>concl</code>/<code>concl_err</code> của 12_1 còn nối <code>'.'</code> riêng (chỉ thẩm mỹ, kết quả đúng); <code>log_lines</code>/<code>log_summary</code>/<code>note_facts</code> còn lại là bằng chứng trong lượt chạy, dọn nếu cần thì mở issue tech-debt riêng. Đường MANUAL của D-1 nay có test (<code>test_the_manual_path_plans_and_hands_off_the_epic</code>); <code>test_s1_w1_inc12</code> sửa kỳ vọng epic.</p>
+<p>2026-12-09 (làm thêm, #2903): 12_1 chỉ nói «, log gọi nhà cung cấp» ở câu «Đã kiểm» khi việc tra log thật sự chạy và đọc được (<code>log_checked = 1</code> và <code>log_unread = 0</code>); không có giao dịch PIS hoặc đọc log lỗi thì bỏ cụm này. Khuôn đã duyệt không đổi, chỉ thêm đầu vào <code>log_checked</code> cho <code>s06e_ticket_text</code>. Binding INC-12.2#5 không còn nhắc ảnh bằng chứng. Vì nội dung 12_1 đổi sau commit đầu, gate pack-versions đòi tăng nên 12_1 là <b>2.5.0</b> (2.4.0 chưa từng lên CI).</p>
+<p>2026-12-09: <code>origin/ci</code> nhận #2845 trong lúc làm (W1-01 1.109.4, <code>ams_use_case_fields</code> 1.51.0), rồi #2724 (W1-01 1.109.5) và #2909 (W1-01 1.110.0), nên nhánh này dùng <b>W1-01 1.110.1</b> và <b>bảng 1.52.0</b>; số ghi ở D-1 là số trước khi ghép.</p>
+<section class="card">
+<p>2026-12-09, coordinator đồng ý. <b>Bỏ cách sinh pack bằng <code>finished_text</code> và bỏ cổng <code>finish(draft + overlay) == pack</code></b> của D-3, T-1 và Verification. Issue #2903.</p>
+<ul>
+<li>Trên <code>origin/ci</code> 89a1f7f07 chưa sửa gì, <code>test_s1d_finish</code> đã đỏ 8 ca (52 pass, 1 skip).</li>
+<li>Overlay W2 <code>include_workflows</code> ghi đường dẫn <code>fragments/wf_ams_sr_03_1.json</code> thay vì tên (5bd338cd4, #2837), nên finish của mọi pack dừng với <code>FinishError</code>.</li>
+<li>Draft và overlay đã lạc hậu xa so với pack đang ship (W1 thiếu khoảng 20 bảng, gồm <code>ams_use_case_fields</code>). Ghi đè pack bằng kết quả finish sẽ mất dữ liệu.</li>
+<li>Thay bằng: sửa cùng một thay đổi vào pack ship, draft, binding và overlay W3 (tiền lệ #2253 / #2275); W1 sửa pack ship và version W1-01 trong overlay. Cổng thay thế là test cấu trúc mới <code>test_ams_2903_inc12_feedback</code>, ghim các bất biến của spec trên cả bốn nơi.</li>
+<li>Không sửa overlay W2. Hai lỗi có sẵn ở trên cần issue riêng.</li>
+</ul>
+<p>2026-12-09, chủ dự án chốt (coordinator chuyển): <b>tra log NCC (<code>ict-log-read</code>) là việc phụ, lỗi ở đó không được ảnh hưởng use case</b>.</p>
+<ul>
+<li>Skill đã khai <code>on_tool_error: degrade</code> và bước giữ <code>for_each.on_item_error: continue</code>; không đổi. Lỗi auth không đổi nhánh kết luận, trạng thái lượt, PL / Epic hay bàn giao (test mới giả lập 401 so với lượt đọc được log).</li>
+<li>Comment: khi có giao dịch chưa đọc được log (<code>log_unread &gt; 0</code>), câu «Đã kiểm» chỉ bỏ phần «log gọi nhà cung cấp»; không còn «chưa tra log nhà cung cấp». Điều này thay một phần câu của R-3 và R-5 («giữ nguyên câu Đã kiểm»); xem thêm đoạn «làm thêm» ở đầu mục này (log chỉ được nêu khi đã đọc).</li>
+<li>Hệ quả cho E2E: <code>tool_error=auth</code> (T-4) không còn là điều kiện chặn E2E; chỉ dòng «log gọi nhà cung cấp» chưa kiểm được cho tới khi sửa credential.</li>
+</ul>
+</section>
+<h2>Đã sửa theo rà</h2>
+<section class="card">
+<table><tr><th>Phát hiện</th><th>Xử lý</th></tr>
+<tr><td>P1-1</td><td>Sửa: D-3 thêm binding + draft + pack, file được sửa, T-1, test. Phụ thuộc workbook đã gỡ ở P2-6.</td></tr>
+<tr><td>P2-1</td><td>Sửa: liệt kê đủ file ghim W1-01 1.109.3, bảng fields 1.50.0, thêm lệnh grep.</td></tr>
+<tr><td>P2-2</td><td>Sửa: R-3 viết lại, giữ <code>bot_image_pattern</code>, thêm test.</td></tr>
+<tr><td>P2-3</td><td>Sửa theo bằng chứng run (khác giả thuyết của reviewer): Monitor không rỗng; người duyệt chính là Monitor nhưng chưa có quyền làm việc ở fptshop.</td></tr>
+<tr><td>P2-4</td><td>Sửa: OQ-3 nêu hệ quả hỏi lần hai và số ticket còn mở.</td></tr>
+<tr><td>P2-5</td><td>Sửa: spec ở <code>docs/specs/</code>, T-0 ghi đưa vào nhánh trước khi claim.</td></tr>
+<tr><td>P3-1</td><td>Sửa: D-1 ghi đường MANUAL, thêm test và một lượt E2E.</td></tr>
+<tr><td>P3-2</td><td>Giữ, không sửa pack: chỉ là log, W1-02 ngoài phạm vi; ghi vào issue nền tảng.</td></tr>
+<tr><td>P3-3</td><td>Sửa: bỏ dẫn xuất chết, chuyển test log NCC.</td></tr>
+<tr><td>P3-4</td><td>Thành OQ-6, khuyến nghị không thêm vì chủ đã chốt khuôn gọn.</td></tr>
+<tr><td>P3-5</td><td>Giữ chữ (hành vi có từ trước), thêm ví dụ.</td></tr>
+<tr><td>P2-6 (rà lần 2)</td><td>Sửa: D-3 và T-1 làm không cần workbook (sửa tay draft theo binding, cách finish offline và <code>test_s1d_finish</code> sau đó bị bỏ, xem «Điều chỉnh khi làm»).</td></tr>
+<tr><td>P3-6 (rà lần 2)</td><td>Sửa: D-3 bỏ khoá <code>s06d_evidence</code> trong overlay của hai WF.</td></tr></table>
+</section>
+</div>
+</body>
+</html>
