@@ -113,3 +113,44 @@ def test_tads_68509_w1_01_hands_sr221_missing_info_to_uc_so_incident_converts_to
     assert w["s02e"]["type_to"] == SR
     assert w["s02e"]["fields"]["issuetype"] == {"name": SR}
     assert "Loại ticket: Incident → Support Request" in w["s02e"]["card_plan_note"]
+
+
+def test_tads_68535_w1_01_does_not_block_sr221_order_mismatch_when_rules_empty():
+    """TADS-68535: with required_in_use_case=True (rules=[]), W1-01 s03r_required_values does NOT block on
+    order_mismatch; SR-22.1 handles mismatch + missing User thao tác and W1-02 converts Incident -> Support Request."""
+    from services.tests.test_ams_2333_required_data import _derive as _w1_derive_step, _steps as _w1_steps
+
+    summary = "[AI TEST] SR-22.1 Check log thao tác của user trên đơn Long Châu 80006523641796138406526"
+    description = "Nhờ anh/ chị kiểm tra log user nào đã thu tiền và hoàn tất đơn giúp em nha\n\n80006523641796138406525"
+
+    # W1-01 s03r_required_values with rules=[] (from s03l_line_values when required_in_use_case=True)
+    vals = _w1_derive_step(_w1_steps()["s03r_required_values"], {
+        "s03r_required": {"rows_derived": [{"rules": [], "present": [], "provided": {}, "text": f"{summary}\n{description}",
+                                            "ticket_raw": f"{summary}\n{description}"}]},
+        "s01a_jira_get_issue": {"summary": summary, "description": description, "comments": []},
+        "s07a_project_key": {"rows_derived": [{"use_case": "SR-22.1"}]},
+    })
+    assert vals["order_mismatch"] == 0
+    assert vals["missing_text"] == ""
+
+    # SR-22.1 Step 8 catches BOTH order_mismatch + missing User thao tác -> W1-02 converts Incident -> Support Request
+    out = _step5(
+        check_id="missing_info", code_valid=0, order_code="", pl_row="", team_row="",
+        missing=["mã user thao tác"], reporter_name="baobtg", order_mismatch=1,
+        summary_order_codes=["80006523641796138406526"], desc_order_codes=["80006523641796138406525"],
+    )
+    assert out["issue_type_to"] == SR and out["handoff_reply_only"] is True
+    assert out["handoff_reply_text"] == (
+        "Dear [~baobtg] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006523641796138406526) "
+        "và Description (80006523641796138406525) và bổ sung thêm thông tin: User thao tác, ví dụ User: baobtg."
+    )
+    w = w102(
+        {"issue_key": "TADS-68535", "project_key": "TADS", "issue_type": "Incident",
+         "pl": "", "monitor": "90005", "reply_only": True,
+         "reply_text": out["handoff_reply_text"], "issue_type_to": out["issue_type_to"],
+         "ticket_note": out["ticket_note"], "_handoff_parent": "run_68535"},
+        ticket_monitor="90005",
+    )
+    assert w["s02e"]["type_to"] == SR
+    assert w["s02e"]["fields"]["issuetype"] == {"name": SR}
+    assert "Loại ticket: Incident → Support Request" in w["s02e"]["card_plan_note"]
