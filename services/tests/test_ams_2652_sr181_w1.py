@@ -278,8 +278,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.24.0", "1.42.0", "1.48.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.109.5"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.24.0", "1.43.0", "1.51.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.110.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
@@ -298,3 +298,13 @@ def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
     assert _ver(kw["version"]) > _ver("1.31.0"), "keywords must be above the 1.31.0 that long_chau binds on ci"
     assert auth["workflows"]["wf_ams_w1_01"]["version"] == w01
     assert any(r["use_case"] == UC and r["project"] == "VADS" for r in kw["rows"])
+
+
+# ── #2909: the most frequent real title «Gỡ mã TCQG ra khỏi profile (KH) …» (VADS-35260 went to SR-01.1) ──
+@pytest.mark.parametrize("title", ["[58236] Gỡ mã TCQG ra khỏi profile khách hàng do TVV tạo dư",
+                                   f"[58068] Gỡ mã TCQG ra khỏi profile KH {LP}", f"[58160] Gỡ mã TCQG khỏi profile {LP}"])
+def test_go_ma_tcqg_ra_khoi_profile_routes_to_sr181_and_is_red_without_the_row(title):
+    text = title + "\n" + _form("58236", f"Khách A - {LP} - {T1} \\\\ nhờ anh chị gỡ mã TCQG ra khỏi profile")
+    use_case, scores = _route(text)
+    assert use_case == UC and scores[UC] - max((v for k, v in scores.items() if k != UC), default=0) >= 1, scores
+    assert _route(text, _without_row("khỏi"))[0] != UC

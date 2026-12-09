@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.4.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -203,7 +203,7 @@ def test_the_customer_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_
     assert server["base_url"].endswith(f"/mcp/{SERVER}")
     read = _steps()["s01a_get_person_by_lcv"]
     assert read["skill_ref"] == {"skill_id": SKILL, "version": "1.0.0"}
-    assert read["for_each"] == {"actor_from": "${cust.monitor_email}", "as": "cust", "max_items": 1, "on_item_error": "continue",
+    assert read["for_each"] == {"actor_from": "${cust.monitor_email}", "as": "cust", "max_items": 200, "on_item_error": "continue",
                                 "over": "${s00b_ticket_facts.rows_derived.0.lookup}"}
     assert read["guard"] == "s00b_ticket_facts.rows_derived.0.ready == 1" and read["params"] == {"lcv_id": "${cust.lcv_id}"}
 
@@ -268,7 +268,7 @@ def test_s00b_takes_every_code_on_the_ticket_and_the_lcv_to_look_up_prefers_the_
     complete = 1 if lcv_id and tcqg else 0
     assert got["complete"] == complete
     assert got["ready"] == complete  # a lookup needs the mã LCV AND a mã TCQG to compare
-    assert got["lookup"] == ([{"lcv_id": lcv_id, "monitor_email": "monitor.mau@mock.example"}] if complete else [])
+    assert got["lookup"] == ([{"lcv_id": c.upper(), "monitor_email": "monitor.mau@mock.example"} for c in lcv] if complete else [])  # #2909: one per LCV
     if not complete:
         assert got["missing_text"] == ("mã LCV" if not lcv_id else "mã TCQG")
 def test_s00b_lcv_to_look_up_is_the_first_lcv_of_the_description_then_the_first_lcv_anywhere():
@@ -290,23 +290,21 @@ def test_s00b_stops_before_any_lookup(pre, expect):
 # ── R-3: the verdict, by the repo's engine, for every case ──────────────────────────────────────
 
 
-def _s01b(*, rsa_person="p-0001", rsa_lcv=LCV, rsa_tcqg=T1, lcv=(LCV.lower(),), tcqg=(T1,), count=1, failed=0, status="succeeded", pre="") -> dict:
-    return _derive("s01b_customer_facts", {"count": count, "failed": failed, "status": status, "issue_key": "VADS-1", "pre_stop": pre,
-                                           "rsa_person": rsa_person, "rsa_lcv": rsa_lcv, "rsa_tcqg": rsa_tcqg,
-                                           "lcv_list": list(lcv), "tcqg_list": list(tcqg),
-                                           "lcv_pick": lcv[0] if lcv else "", "tcqg_pick": tcqg[0] if tcqg else "",
-                                           "lcv_show": ", ".join(c.upper() for c in lcv), "tcqg_show": ", ".join(tcqg)})
+def _s01b(*, rsa_person="p-0001", rsa_lcv=LCV, rsa_tcqg=T1, lcv=(LCV.lower(),), tcqg=(T1,), count=None, failed=0, pre="") -> dict:
+    """#2909: one RSA answer per LCV of the pairs; the first LCV is paired with the first TCQG, the others are existence-only."""
+    pairs = [[c, tcqg[0] if k == 0 and tcqg else ""] for k, c in enumerate(lcv)]
+    item = {"lcvId": rsa_lcv, "nationalVaccineCode": rsa_tcqg, "personId": rsa_person} if (rsa_person or rsa_lcv or rsa_tcqg) else {}
+    return _derive("s01b_customer_facts", {"count": len(pairs) if count is None else count, "failed": failed, "issue_key": "VADS-1",
+                                           "pre_stop": pre, "items": [item], "pairs": pairs})
 @pytest.mark.parametrize("kwargs, verdict, bad", [
     ({}, "matched", []),
     ({"rsa_lcv": f" {LCV.lower()} ", "rsa_tcqg": f" {T1[:5]} {T1[5:]}"}, "matched", []),  # case / space insensitive
-    ({"tcqg": ("790000000000077", T1)}, "mismatch", ["mã TCQG"]),  # #2738: only the CHOSEN code is compared, not any code of the ticket
-    ({"lcv": ("lp900000000000000007", LCV.lower())}, "mismatch", ["mã LCV"]),
+    ({"tcqg": ("790000000000077", T1)}, "mismatch", ["mã TCQG"]),  # the PAIRED code is compared, not any code of the ticket
+    ({"lcv": ("lp900000000000000007", LCV.lower())}, "no_customer", None),  # #2909: every LCV is looked up, one has no answer
     ({"rsa_tcqg": "790000000000099"}, "mismatch", ["mã TCQG"]),  # found, the TCQG code differs ⇒ Bước 8 (sheet)
-    ({"rsa_lcv": "LP900000000000000099"}, "mismatch", ["mã LCV"]),
-    ({"rsa_lcv": "LP900000000000000099", "rsa_tcqg": "790000000000099"}, "mismatch", ["mã LCV", "mã TCQG"]),
+    ({"rsa_lcv": "LP900000000000000099"}, "no_customer", None),  # the answer is for another code: this LCV has no record
     ({"rsa_person": "", "rsa_lcv": "", "rsa_tcqg": ""}, "no_customer", None),  # an empty answer = no person with this code
-    ({"failed": 1, "status": "failed", "rsa_person": "", "rsa_lcv": "", "rsa_tcqg": ""}, "read_failed", None),  # a tool error: nothing is concluded
-    ({"status": "failed"}, "read_failed", None),
+    ({"failed": 1, "rsa_person": "", "rsa_lcv": "", "rsa_tcqg": ""}, "read_failed", None),  # a tool error: nothing is concluded
     ({"count": 0, "rsa_person": "", "rsa_lcv": "", "rsa_tcqg": ""}, "read_failed", None),
     ({"rsa_tcqg": ""}, "read_failed", None),  # a person without a TCQG code: nothing to compare, no «sai» reply to the requester
     ({"pre": "missing_info"}, "missing_info", None),
@@ -508,7 +506,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.3.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.4.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
@@ -533,12 +531,9 @@ def _facts(description: str, comments: list[dict], *, excluded: str = "", summar
 
 
 def _verdict(facts: dict, rsa_lcv: str = LCV, rsa_tcqg: str = T1) -> str:
-    return _derive("s01b_customer_facts", {"count": 1, "failed": 0, "status": "succeeded", "issue_key": "VADS-1", "pre_stop": facts["pre_stop"],
-                                           "rsa_person": "p-0001", "rsa_lcv": rsa_lcv, "rsa_tcqg": rsa_tcqg, "lcv_list": facts["lcv_list"],
-                                           "tcqg_list": facts["tcqg_list"], "lcv_pick": facts["lcv_pick"], "tcqg_pick": facts["tcqg_pick"],
-                                           "lcv_show": facts["lcv_show"], "tcqg_show": facts["tcqg_show"]})["verdict"]
-
-
+    return _derive("s01b_customer_facts", {"count": len(facts["pairs"]), "failed": 0, "issue_key": "VADS-1", "pre_stop": facts["pre_stop"],
+                                           "items": [{"lcvId": rsa_lcv, "nationalVaccineCode": rsa_tcqg, "personId": "p-0001"}],
+                                           "pairs": facts["pairs"]})["verdict"]
 WRONG_T, WRONG_L = "790000000000099", "LP900000000000000099"
 
 
@@ -584,3 +579,61 @@ def test_a_wrong_tcqg_only_in_the_comment_wins_over_a_right_description_and_mism
     got = _facts(f"khách {LCV}, mã {T1}", [_comment(f"sửa lại thành {WRONG_T}", "2026-12-04T10:00:00")])
     assert got["tcqg_pick"] == WRONG_T  # documents the priority: the requester's newest word is the one compared
     assert _verdict(got) == "mismatch"
+
+# ── #2909: every LCV is paired with the TCQG code it holds NOW (synthetic copies of the VADS ticket shapes) ──
+_A, _B, _C, _D = "LP580000000000000001", "LP580000000000000002", "LP580000000000000003", "LP580000000000000004"
+_T = ["70100000000000" + str(i) for i in range(1, 10)]  # 15 digits, synthetic
+_PAIR_CASES = {
+    # form «Shop / Mô tả»: «Tên - LP… - TCQG» (VADS-35247, the dash glued to the code)
+    "one_line": ("[58068] Gỡ mã TCQG ra khỏi profile", f"||*Shop*|58068|\n||*Mô tả*|KH: Khách A - {_A}- {_T[0]} \\\\ Nhờ anh chị gỡ mã TCQG ra khỏi profile|",
+                 {_A: _T[0]}),
+    # two customers, one per line (VADS-35185)
+    "two_lines": ("[58212] Gỡ mã TCQG ra khỏi profile", f"||*Mô tả*|KH1 : Khách A - {_A} - {_T[0]} \\\\ KH2: Khách B - {_B} - {_T[1]} \\\\ Nhờ anh chị gỡ mã TCQG|",
+                  {_A: _T[0], _B: _T[1]}),
+    # «Mã TCQG đúng: X» is the NEW code (VADS-33804)
+    "ma_dung_is_new": (f"Cập nhật mã TCQG {_T[1]} vào profile KH {_A}", f"||*Mô tả*|KH: Khách A - {_A} - {_T[0]} \\\\ Mã TCQG đúng: {_T[1]} \\\\ Nhờ anh chị cập nhật mã TCQG đúng {_T[1]} vào profile {_A}|",
+                       {_A: _T[0]}),
+    # «gỡ X ra khỏi LP» names the code on the profile (VADS-33810, VADS-35244 in the title)
+    "go_ra_khoi": (f"Gỡ mã TCQG {_T[0]} ra khỏi profile KH {_A}", f"||*Mô tả*|Khách A {_A} - Mã đúng: {_T[1]} \\\\ nhờ anh chị gỡ mã TCQG {_T[0]} ra khỏi profile giúp em|",
+                   {_A: _T[0]}),
+    # h3 form, the TCQG row holds the current code, the description the new one (VADS-4455)
+    "h3_form_new_in_text": (f"Cập nhật mã TCQG {_T[1]} vào profile KH {_A}", f"|h3. +_*Mã shop*_+|58005|\n|h3. +_*Mã KH*_+|{_A} - Khách A|\n|h3. +_*Mã TCQG*_+|{_T[0]} (mã TCQG sai)|\n"
+                            f"|h3. +_*Mô tả lỗi (Actual)*_+|Cập nhật mã TCQG đúng {_T[1]} vào profile KHLC {_A} giúp em.|", {_A: _T[0]}),
+    # the KH row names the current code, the MTCQG row the one to attach (VADS-26633)
+    "gan_vao": (f"Cập nhật MTCQG {_T[1]} vào profile {_A}", f"|h3. +_*KH*_+|KH: {_A} - Khách A  - {_T[0]}|\n|h3. +_*MTCQG *_+|{_T[1]}|\n|h3. +_*Mô tả lỗi (Actual)*_+|Nhờ anh chị gắn MTCQG {_T[1]} vào profile {_A}|",
+                {_A: _T[0]}),
+    # a second customer only in the title, written «LP…/TCQG» (VADS-4213): content + title
+    "title_pairs": (f"Cập nhật thông tin mũi tiêm của mã {_B}/{_T[1]} qua mã {_A}/{_T[0]} giúp em và xoá mã {_B}/{_T[1]}",
+                    f"|h3. *_+Mã KH+_*|{_A}|\n|h3. +_*Mã TCQG*_+|{_T[0]}|\n|h3. +_*Mô tả lỗi (Actual)*_+|Bạn này đang có 2 mã TCQG , 1 mã {_T[0]} , 1 mã {_T[1]} ( mã sai )|",
+                    {_A: _T[0], _B: _T[1]}),
+    # two LCV and one TCQG: the first LCV is paired, the other only has to exist (VADS-4572, VADS-15056)
+    "two_lcv_one_tcqg": ("Cập nhật lịch sử tiêm", f"|h3. +_*Mã KH*_+|{_A}|\n|h3. +_*Mã TCQG*_+|{_T[0]}|\n|h3. +_*Mô tả lỗi (Actual)*_+|ra 2 mã KHLC: {_A} và {_B}. Nhờ anh chị gộp lại|",
+                         {_A: _T[0], _B: ""}),
+    # «gỡ mã TCGQ X khỏi mã LP» (typo TCGQ) names the profile, not the LCV next to it (VADS-19465)
+    "go_khoi_typo": ("Xoá mã TCGQ tạo trùng", f"|h3. +_*Mô tả lỗi (Actual)*_+|Cập nhật mũi tiêm từ mã {_A} sang mã {_B} và gỡ mã TCGQ {_T[0]} khỏi mã {_A} để shop inactive|",
+                     {_A: _T[0], _B: ""}),
+    # several customers in free text, one code moved from one profile to another (VADS-5801)
+    "many_customers": ("Cập nhật thông tin mã TCQG", f"{_A} - {_T[0]} (mã TCQG đúng) {_B} - {_T[1]} (mã ecom)\n\nGỡ mã TCQG {_T[0]} ra khỏi profile {_A}. Và cập nhật {_T[0]} vào profile {_B}\n\n"
+                       f"Mã TCQG: {_T[2]}\n\n{_C} (Ecom đẩy)\n\n{_D}\n\nnhờ anh chị gỡ mã TCQG trên profile {_D}", {_A: _T[0], _B: _T[1], _C: _T[2], _D: ""}),
+    # only the NEW code is written: nothing to compare, the profile only has to exist
+    "only_new": (f"Cập nhật mã TCQG {_T[1]} vào profile KH {_A}", f"||*Mô tả*|Nhờ anh chị cập nhật mã TCQG {_T[1]} vào profile {_A} giúp em|", {_A: ""}),
+    "new_before_old": ("Cập nhật mã TCQG", f"||*Mô tả*|KH {_A} mã đúng {_T[1]}, mã hiện tại {_T[0]}|", {_A: _T[0]}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_PAIR_CASES))
+def test_every_lcv_is_paired_with_the_tcqg_it_holds_now_and_looked_up_once(name):
+    title, desc, want = _PAIR_CASES[name]
+    got = _derive("s00b_ticket_facts", _s00b_row(desc, summary=title))
+    assert {p[0].upper(): p[1] for p in got["pairs"]} == want, (name, got["pairs"])
+    assert [x["lcv_id"] for x in got["lookup"]] == list(want), name  # one RSA lookup per LCV (for_each, max 200)
+
+
+def test_a_mismatch_on_any_pair_is_a_mismatch_and_a_missing_profile_is_no_customer():
+    pairs = [[_A.lower(), _T[0]], [_B.lower(), _T[1]], [_C.lower(), ""]]
+    rsa = [{"lcvId": _A, "nationalVaccineCode": _T[0]}, {"lcvId": _B, "nationalVaccineCode": _T[1]}, {"lcvId": _C, "nationalVaccineCode": _T[5]}]
+    run = lambda items: _derive("s01b_customer_facts", {"count": 3, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": items, "pairs": pairs})
+    ok = run(rsa)
+    assert ok["verdict"] == "matched" and len(ok["evidence_job"][0]["rows"]) == 5  # 3 LCV rows + 2 TCQG rows
+    assert run([rsa[0], {"lcvId": _B, "nationalVaccineCode": _T[3]}, rsa[2]])["verdict"] == "mismatch"
+    assert run([rsa[0], rsa[1], {}])["verdict"] == "no_customer"  # the existence-only LCV has no record
