@@ -199,13 +199,13 @@ def workflow_context(conn: Any, workflow_id: str, tenant_id: str) -> dict[str, A
     """:func:`definition_of` by workflow id (also an ephemeral tool-plan workflow)."""
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT id, name, worker_id, definition_json FROM workflows "
+            "SELECT id, name, domain, worker_id, definition_json FROM workflows "
             "WHERE id = %s AND tenant_id = %s", (workflow_id, tenant_id))
         row = cur.fetchone()
     if row is None:
         return {}
     definition = row["definition_json"] or {}
-    return {"workflow_id": row["id"], "name": row["name"],
+    return {"workflow_id": row["id"], "name": row["name"], "domain": row.get("domain") or "",
             "worker_id": row["worker_id"],
             "definition": definition if isinstance(definition, dict) else {}}
 

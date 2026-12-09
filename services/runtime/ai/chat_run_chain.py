@@ -44,7 +44,7 @@ MAX_DEPTH = _ENGINE_MAX_DEPTH
 MAX_RUNS = 12
 #: ``activities/handoff.INITIATOR`` (asserted equal in tests).
 HANDOFF_INITIATOR = "handoff"
-#: Portal path of a run (same as ``chat_run_followup.RUN_PATH``).
+#: Portal path of a run (same as ``routes_kb_chat_intent.RUN_PATH``).
 RUN_PATH = "/runs/{run_id}"
 
 STOP_DEPTH = "depth"
@@ -323,9 +323,11 @@ def _stop_note(chain: RunChain) -> str | None:
     return None
 
 
-def chain_context(chain: RunChain, *,
-                  result_cards: tuple[dict[str, Any], ...] = ()) -> ChainContext | None:
-    """``None`` when the message has nothing to say about a hand-off."""
+def chain_context(chain: RunChain, *, result_cards: tuple[dict[str, Any], ...] = (),
+                  name_of: Callable[[Mapping[str, Any]], str] | None = None
+                  ) -> ChainContext | None:
+    """``None`` when the message has nothing to say about a hand-off. ``name_of(run)`` = how
+    the chat names the run's workflow (``chat_cards.display_title``); default the raw name."""
     target = chain.effective
     handed = str(target.get("initiator") or "") == HANDOFF_INITIATOR
     note = _stop_note(chain)
@@ -337,7 +339,8 @@ def chain_context(chain: RunChain, *,
     moved = str(target.get("run_id") or "") != str(root.get("run_id") or "")
     return ChainContext(
         handed=handed,
-        from_name=str(root.get("workflow_name") or root.get("workflow_id") or "") if moved else "",
+        from_name=(name_of(root) if name_of else str(root.get("workflow_name")
+                                                     or root.get("workflow_id") or "")) if moved else "",
         failure_reason=safe_failure_reason(target) if handed and _status(target) == "failed"
         else None,
         note=note,

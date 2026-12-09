@@ -153,7 +153,8 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     from ..workflow_versions.runtime_load import definition_for_activity
     from . import chat_cards
     from .chat_run_chain import chain_context, chain_from_store, definition_of, pending_approval
-    from .chat_run_followup import compose
+    from .chat_cards import display_title
+    from .chat_run_followup import compose, request_params
     from .surface_cowork import guard_answer, workflow_context
 
     chain = chain_from_store(store, run, may_decide=may_decide)
@@ -162,10 +163,19 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     workflow_id = str(run.get("workflow_id") or "")
     tenant_id = str(run.get("tenant_id") or "")
     definition, _source = definition_for_activity(store, workflow_id, run_id=run_id)
-    name = str(workflow_context(conn, workflow_id, tenant_id).get("name") or workflow_id)
+    context = workflow_context(conn, workflow_id, tenant_id)
+    raw_name = str(context.get("name") or workflow_id)
+    name = display_title(raw_name, context.get("domain"))
+
+    def name_of(item: Mapping[str, Any]) -> str:  # another run of the chain, same rule
+        if str(item.get("workflow_id") or "") == workflow_id:
+            return name
+        other = workflow_context(conn, str(item.get("workflow_id") or ""), tenant_id)
+        return display_title(str(item.get("workflow_name") or other.get("name")
+                                 or item.get("workflow_id") or ""), other.get("domain"))
 
     def guard(text: str) -> str | None:
-        return guard_answer(conn, question=name, answer=text, tenant_id=tenant_id,
+        return guard_answer(conn, question=raw_name, answer=text, tenant_id=tenant_id,
                             turn_id=str(turn_id or run_id))
 
     steps = store.list_steps(run_id)
@@ -185,11 +195,14 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
                       approval_card=approval_card, guard=guard,
                       result_card=None if run_id in chain.borrowed
                       else _result_card(store, run, definition=definition, steps=steps),
-                      chain=chain_context(chain, result_cards=earlier))
+                      chain=chain_context(chain, result_cards=earlier, name_of=name_of))
     root = chain.runs[0]
     if root is not run:  # a conversation opened for the request is named after the request
-        message = dataclasses.replace(
-            message, title=str(root.get("workflow_name") or message.title))
+        message = dataclasses.replace(message, title=name_of(root) or message.title)
+    ticket = str(request_params(root.get("inputs_json") or root.get("inputs")).get("issue_key")
+                 or "").strip()
+    if ticket and message.title:  # two workflows may read alike once the code is cut: the ticket tells
+        message = dataclasses.replace(message, title=f"{ticket} · {message.title}")
     if message.kind == KIND_RESULT and not message.held:
         from . import run_recap  # spec kb-chat-run-recap R-7: the Portal waits for it
 

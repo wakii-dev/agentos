@@ -111,8 +111,16 @@ def _live_status(card: dict[str, Any], store: Any) -> dict[str, Any]:
     if phase == card.get("phase") and (phase != _AWAITING_LOGIN or (
             card.get("wait_kind") == wait_kind and card.get("wait_for") == wait_for)):
         return card
+    recheck = None
+    if phase == "degraded":  # #2953: a business stop is not «dừng giữa chừng»
+        from services.runtime.ai.chat_run_followup import recheck_of_run
+
+        try:
+            recheck = recheck_of_run(store, run or {})
+        except Exception:  # noqa: BLE001 — unknown ⇒ the plain text, never a raise into the transcript
+            logger.warning("run %s: recheck not read", card.get("run_id"), exc_info=True)
     return run_status(run_id=str(card["run_id"]), workflow_id=str(card.get("workflow_id") or ""),
-                      phase=phase, step_index=int(card.get("step_index") or 0),
+                      phase=phase, step_index=int(card.get("step_index") or 0), recheck=recheck,
                       steps_total=int(card.get("steps_total") or 0),
                       step_id=card.get("step_id"), wait_kind=wait_kind, wait_for=wait_for,
                       # the wait text is run_status's own (session / another person's session)

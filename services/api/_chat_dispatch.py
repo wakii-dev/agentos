@@ -234,6 +234,7 @@ async def sheet_run_stream(prepared: Mapping[str, Any]) -> Any:
 
     from services.runtime.ai.chat_card_schema import TERMINAL_RUN_PHASES
     from services.runtime.ai.chat_stream import UiMessageStream, relay_run_status
+    from services.runtime.ai.chat_run_followup import recheck_of_run
     from services.runtime.run_result_chat import result_card_for
     from services.runtime.intent.sheet_run_end import end_cards
 
@@ -249,7 +250,8 @@ async def sheet_run_stream(prepared: Mapping[str, Any]) -> Any:
                 steps_total=int(prepared.get("steps_total") or 0),
                 read_run=lambda: store.get_run(run_id),
                 read_steps=lambda: store.list_steps(run_id),
-                read_approval=lambda: _pending_approval(store, run_id, tenant_id)):
+                read_approval=lambda: _pending_approval(store, run_id, tenant_id),
+                read_recheck=lambda run: recheck_of_run(store, run)):
             yield out.card(card)
         run = await asyncio.to_thread(store.get_run, run_id) or {}
         phase = str(run.get("status") or "")
