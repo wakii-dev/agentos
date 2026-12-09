@@ -179,6 +179,12 @@ def test_every_downstream_read_field_is_marked_used(doc):
     assert not wrong, wrong
 
 
+def test_direct_transport_shows_fixture_evidence_without_claiming_deployment(rendered):
+    appendix = rendered.split('id="out"', 1)[1]
+    assert "Đã có trên aegis CI" not in appendix
+    assert "Chưa ghi nhận ngày đối chiếu hợp đồng" in appendix
+
+
 def test_build_is_deterministic_and_committed_file_is_current(rendered, tmp_path):
     out = tmp_path / "a.html"
     assert builder.main(["--out", str(out)]) == 0

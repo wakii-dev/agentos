@@ -11,6 +11,7 @@ WORKDIR /repo/services/ui-v2
 COPY services/ui-v2/package.json services/ui-v2/package-lock.json* ./
 RUN npm install --no-audit --no-fund
 COPY scripts/build-fe-i18n.mjs scripts/check-fe-bundle-i18n.mjs /repo/scripts/
+COPY contracts/generated/ts/openapi.ts /repo/contracts/generated/ts/openapi.ts
 COPY services/ui-v2/ ./
 RUN npm run build
 

@@ -214,15 +214,8 @@ def _workflow_classes() -> dict[str, list[str]]:
 
 
 def aliases() -> dict[str, list[str]]:
-    """Dispatch aliases: a server whose whole tool contract is served, identically, by ≥2
-    other servers (it routes to one of them at run time and has no endpoint of its own)."""
-    tools = {s[0]: set(s[4]) for s in cat.SERVERS}
-    out = {}
-    for key, mine in tools.items():
-        targets = sorted(o for o, theirs in tools.items() if o != key and mine <= theirs)
-        if len(targets) >= 2:
-            out[key] = targets
-    return out
+    """Only catalog servers that actually dispatch can share an alias."""
+    return {"rsa-by-project": ["rsa-ecom", "rsa-ict", "rsa-pharmacy", "rsa-vaccine"]}
 
 
 # ── derivation ───────────────────────────────────────────────────────────────────────
@@ -351,13 +344,16 @@ def build_model() -> Model:
         for srv in targets or [key[0]]:
             wfs, via = rows.get((srv, key[1]), (set(), ""))
             rows[(srv, key[1])] = (wfs | use.get(key, set()), via or (key[0] if targets else ""))
-    # a download tool named by an asked tool's output is asked too (the platform calls it)
+    direct_rows = set(rows)
+    # A download-only tool still inherits the workflows that need its output
+    # ref. A direct caller takes precedence over the implicit-only marker.
     implicit: dict[tuple[str, str], set[str]] = defaultdict(set)
     for (srv, name), (wfs, via) in sorted(rows.items()):
         contract = contracts.get((srv, name)) or contracts[(via, name)]
         for dl in sorted(download_tools(contract.get("output_schema") or {})):
             if (srv, dl) in catalog_tools and (srv, dl) in contracts:
-                implicit[(srv, dl)].add(name)
+                if (srv, dl) not in direct_rows:
+                    implicit[(srv, dl)].add(name)
                 more = rows.get((srv, dl), (set(), ""))
                 rows[(srv, dl)] = (more[0] | wfs, more[1])
 
@@ -396,12 +392,20 @@ def build_model() -> Model:
     for srv, tools in tools_by_srv.items():
         _key, name, tenant, token, _t = cat.SERVER_INDEX[srv]
         wfs = sorted({w for t in tools for w in t.workflows})
+        confirmed = {w for t in tools for w in use.get((srv, t.name), ())}
+        possible = {w for t in tools if t.via_alias for w in use.get((t.via_alias, t.name), ())}
+        # Shared RSA routes depend on the ticket at runtime. Attribute known
+        # direct use to its server and keep the unresolved routes visible.
+        priority = _priority(len(confirmed if possible else wfs))
+        if possible - confirmed:
+            priority = (f"{priority} · còn tuyến RSA chưa xác định" if confirmed
+                        else "Chờ xác định tuyến RSA")
         systems.append(System(
             key=srv, name=name, tenant=_tenant(tenant), auth=_auth(token),
             data_classes=_data_classes([t for t in tools if not t.implicit_of],
                                        catalog_tools, wf_classes), tools=tools,
             workflows=wfs, workers=sorted({owner[w] for w in wfs if w in owner}),
-            priority=_priority(len(wfs))))
+            priority=priority))
     systems.sort(key=lambda s: (-len(s.workflows), s.key))
     keys = {s.key for s in systems}
     questions = [q for q in content["questions"] if q["server"] == "*" or q["server"] in keys]

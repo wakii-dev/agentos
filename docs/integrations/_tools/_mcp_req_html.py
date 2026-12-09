@@ -81,7 +81,8 @@ def write_html(model, tot, path: Path) -> None:
     out += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in c["overview"]]
     out.append(f"<dt>Cột đầu mối</dt><dd>{_e(' · '.join(c['contact_columns']))}</dd></dl>")
     out.append("<h2 id=systems>Hệ thống</h2><p class=mut>Mỗi hệ thống một dòng. Ưu tiên theo "
-               "số workflow phụ thuộc. Trong file Excel, team điền thêm: "
+               "số workflow phụ thuộc đã xác định. Workflow gọi alias RSA được liệt kê ở các đích "
+               "có thể nhận nên số workflow của các đích này là giới hạn trên. Trong file Excel, team điền thêm: "
                f"{_e(', '.join(c['contact_columns']))}.</p>")
     out.append(_table(SYSTEM_COLS, system_rows(model), code_cols=(0,)))
     out.append("<h2 id=tools>Tools</h2><p class=mut>Mỗi thao tác một dòng: dữ liệu vào/ra, "

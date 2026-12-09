@@ -9,6 +9,7 @@
  * (`services/api/routes_kb_faq.py` + `services/runtime/knowledge/faq_store.py`);
  * FE không tự đổi sang camelCase.
  */
+import type { components } from "../../../../contracts/generated/ts/openapi";
 import type { KbFaqReviewState } from "@/lib/kbLifecycleTypes";
 
 /**
@@ -393,39 +394,20 @@ export interface KbFaqCreateInput {
   override_reason?: string;
 }
 
-export interface KbFaqPatchInput {
-  question?: string;
-  answer?: string;
-  paraphrases?: string[];
-  effective_from?: string;
-  effective_to?: string;
-  /** D-12 — server BẮT BUỘC (thiếu ⇒ 422 `fields.row_version`); lấy từ hàng đang xem. */
-  row_version?: number;
-  override_gate?: boolean;
-  override_reason?: string;
-}
+type FaqPatch = components["schemas"]["KbFaqPatch"];
+type FaqCancel = components["schemas"]["KbFaqCancel"];
 
-/** Vượt cổng bám văn bản (R-10b) — chỉ gửi khi `allowed_actions` có `override_gate`. */
-export interface KbFaqGateOverride {
-  override_gate?: boolean;
-  /** Bắt buộc khi `override_gate` (≤ 500 ký tự). */
-  override_reason?: string;
-}
+/** Các trường nội dung có thể bỏ qua khi PATCH, còn phiên bản của hàng là bắt buộc. */
+export type KbFaqPatchInput = Partial<Omit<FaqPatch, "row_version">> & Pick<FaqPatch, "row_version">;
 
-/** Body `POST /kb/faq/{id}/cancel` (Huỷ, R-7). */
-export interface KbFaqCancelInput {
-  /** Mã đang hoạt động của `GET /kb/admin/cancel-reasons`. */
-  reason_code: string;
-  /** Bắt buộc khi mã yêu cầu (`requires_note`, vd `KHAC`); ≤ 500 ký tự. */
-  note?: string;
-  row_version: number;
-}
+/** Vượt cổng bám văn bản (R-10b), chỉ gửi khi allowed_actions cho phép. */
+export type KbFaqGateOverride = Partial<Pick<FaqPatch, "override_gate" | "override_reason">>;
 
-/** Body `POST /kb/faq/{id}/remove` (Gỡ, R-8) — lý do bắt buộc. */
-export interface KbFaqRemoveInput {
-  reason: string;
-  row_version: number;
-}
+/** Body POST /kb/faq/{id}/cancel. Một số mã huỷ yêu cầu ghi chú. */
+export type KbFaqCancelInput = Omit<FaqCancel, "note"> & Partial<Pick<FaqCancel, "note">>;
+
+/** Body POST /kb/faq/{id}/remove (Gỡ, R-8). */
+export type KbFaqRemoveInput = components["schemas"]["KbFaqRemove"];
 
 /** Gợi ý trùng khi thêm FAQ (UC13) — không bao giờ chặn. */
 export interface KbFaqDuplicateWarning {

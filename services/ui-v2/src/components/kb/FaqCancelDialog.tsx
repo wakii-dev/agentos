@@ -14,7 +14,7 @@ import type { KbFaq } from "@/lib/kbFaqTypes";
 import type { FaqLifecycleState } from "@/lib/kbFaqLabels";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
-import { REASON_MAX, readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { REASON_MAX, readWriteError, requireFaqRowVersion, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -71,7 +71,7 @@ export function FaqCancelDialog({ row, code, state, onClose }: {
 
   const cancel = useMutation({
     mutationFn: () => kbFaqApi.cancelFaq(row.id, {
-      reason_code: reasonCode, note: note.trim(), row_version: row.row_version ?? 0,
+      reason_code: reasonCode, note: note.trim(), row_version: requireFaqRowVersion(row.row_version),
     }),
     onMutate: () => setError(""),
     onSuccess: () => { refresh(); onClose(); },

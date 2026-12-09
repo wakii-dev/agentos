@@ -7,6 +7,7 @@
  *
  * Mọi page/component gọi qua đây (rules.md §3.7: cấm raw fetch ngoài lib).
  */
+import type { components } from "../../../../contracts/generated/ts/openapi";
 import { call, qs } from "@/lib/http";
 import { datedExportFilename } from "@/lib/fileDownload";
 import type {
@@ -27,11 +28,11 @@ const MSG = defineMessages({
 /**
  * spec kb-doc-faq-lifecycle D-12 — MỌI thao tác ghi FAQ mang `row_version` của hàng
  * đang xem (list/detail đều trả). Server BẮT BUỘC: thiếu ⇒ 422 `fields.row_version`,
- * cũ ⇒ 409 `STALE_VERSION` (đọc bằng `staleVersionOf`). Các hàm cũ nhận nó ở tham số
- * cuối (optional về KIỂU chỉ để caller hiện có còn biên dịch; màn mới phải truyền).
+ * cũ ⇒ 409 `STALE_VERSION` (đọc bằng `staleVersionOf`).
  */
-const withVersion = <T extends object>(body: T, rowVersion?: number): T & { row_version?: number } =>
-  (rowVersion === undefined ? body : { ...body, row_version: rowVersion });
+type FaqRowVersion = components["schemas"]["KbRowVersion"];
+type DocumentApproval = components["schemas"]["KbApprovalDocumentDecision"];
+type RejectApproval = components["schemas"]["KbApprovalReject"];
 
 export interface KbFaqFilters {
   status?: string;
@@ -120,9 +121,9 @@ export const kbFaqApi = {
    * `retracted`/`archived` ⇒ **409 `INVALID_TRANSITION`** (đường về của chúng là
    * "Khôi phục", có chạy lại cổng).
    */
-  requestChanges(faqId: number, note: string, rowVersion?: number): Promise<KbFaq> {
+  requestChanges(faqId: number, note: string, rowVersion: FaqRowVersion): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/request-changes`, {
-      method: "POST", body: withVersion({ note }, rowVersion),
+      method: "POST", body: { note, row_version: rowVersion },
     });
   },
 
@@ -141,23 +142,23 @@ export const kbFaqApi = {
    * Gỡ khỏi T1 (soft): T2 vẫn trả lời được từ văn bản nguồn. Có chuỗi duyệt ⇒ đây
    * chính là `removeFaq` (lý do bắt buộc) — màn mới dùng `removeFaq`.
    */
-  retractFaq(faqId: number, reason = "", rowVersion?: number): Promise<KbFaq> {
+  retractFaq(faqId: number, reason = "", rowVersion: FaqRowVersion): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/retract`, {
-      method: "POST", body: withVersion({ reason }, rowVersion),
+      method: "POST", body: { reason, row_version: rowVersion },
     });
   },
 
   /** Khôi phục — backend CHẠY LẠI cổng, có thể trả 422 nếu điều kiện vẫn chưa đạt. */
-  restoreFaq(faqId: number, rowVersion?: number): Promise<KbFaq> {
+  restoreFaq(faqId: number, rowVersion: FaqRowVersion): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/restore`, {
-      method: "POST", body: withVersion({}, rowVersion),
+      method: "POST", body: { row_version: rowVersion },
     });
   },
 
   /** Xác nhận bản sửa tay sau khi mục nguồn đổi — xoá cờ "cần xem lại". */
-  acknowledgeFaq(faqId: number, rowVersion?: number): Promise<KbFaq> {
+  acknowledgeFaq(faqId: number, rowVersion: FaqRowVersion): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/acknowledge`, {
-      method: "POST", body: withVersion({}, rowVersion),
+      method: "POST", body: { row_version: rowVersion },
     });
   },
 
@@ -250,9 +251,9 @@ export const kbFaqApi = {
   },
 
   /** Đưa FAQ (trở lại) chuỗi duyệt ở bước 1 — "gửi duyệt". */
-  submitFaq(faqId: number, rowVersion?: number): Promise<KbFaq> {
+  submitFaq(faqId: number, rowVersion: FaqRowVersion): Promise<KbFaq> {
     return call(`/kb/approval/faq/${encodeURIComponent(String(faqId))}/submit`, {
-      method: "POST", body: withVersion({}, rowVersion),
+      method: "POST", body: { row_version: rowVersion },
     });
   },
 
@@ -263,12 +264,12 @@ export const kbFaqApi = {
    * `per_document` trả **409 `WRONG_GRANULARITY`**: dùng `approveDocument` — trừ FAQ "Đề xuất huỷ" (#2769), luôn duyệt từng câu.
    */
   approveFaq(
-    faqId: number, note = "", rowVersion?: number, override: KbFaqGateOverride = {},
+    faqId: number, note = "", rowVersion: FaqRowVersion, override: KbFaqGateOverride = {},
   ): Promise<KbFaq> {
     // Cấp 2 duyệt thẳng ở Mở (skip-ahead) chạy cổng bám văn bản ⇒ 422 `GATE_BLOCKED`
     // (`gateBlockedOf`); khi `allowed_actions` có `override_gate` thì gửi lại kèm lý do.
     return call(`/kb/approval/faq/${encodeURIComponent(String(faqId))}/approve`, {
-      method: "POST", body: withVersion({ note, ...override }, rowVersion),
+      method: "POST", body: { note, ...override, row_version: rowVersion },
     });
   },
 
@@ -280,7 +281,7 @@ export const kbFaqApi = {
    */
   rejectFaq(
     faqId: number, reason: string,
-    lifecycle: { reason_code?: string; note?: string; row_version?: number } = {},
+    lifecycle: Partial<Pick<RejectApproval, "reason_code" | "note">> & Pick<RejectApproval, "row_version">,
   ): Promise<KbFaq> {
     // Có chuỗi duyệt: route này là ALIAS của `cancelFaq` (cần `reason_code` +
     // `row_version`) — màn mới gọi thẳng `cancelFaq`.
@@ -298,12 +299,11 @@ export const kbFaqApi = {
    */
   approveDocument(
     documentId: number,
-    params: { stage?: string; note?: string; row_versions?: Record<number, number> } = {},
+    params: Partial<Pick<DocumentApproval, "stage" | "note">> & Pick<DocumentApproval, "row_versions">,
   ): Promise<KbDocumentRelease> {
     // `row_versions` = `{faq_id: row_version}` cho MỌI hàng đang chờ của văn bản
     // (server bắt buộc; thiếu một hàng ⇒ 422, cả lô không ghi).
-    const body: Record<string, unknown> = { stage: params.stage ?? "", note: params.note ?? "" };
-    if (params.row_versions) body.row_versions = params.row_versions;
+    const body: DocumentApproval = { stage: "", note: "", ...params };
     return call(`/kb/approval/documents/${encodeURIComponent(String(documentId))}/approve`, {
       method: "POST", body,
     });

@@ -99,7 +99,7 @@ describe("kbFaqApi — vòng đời FAQ (spec kb-doc-faq-lifecycle R-7/R-8/R-10b
     expect(rows[0]?.department_slug).toBe("hr");
   });
 
-  it("mọi thao tác ghi cũ mang row_version khi có", async () => {
+  it("mọi thao tác ghi gửi row_version từ hàng đang xem", async () => {
     await kbFaqApi.patchFaq(1, { answer: "a", row_version: 2 });
     expect(body()).toEqual({ answer: "a", row_version: 2 });
     await kbFaqApi.retractFaq(1, "r", 2);
@@ -123,8 +123,8 @@ describe("kbFaqApi — vòng đời FAQ (spec kb-doc-faq-lifecycle R-7/R-8/R-10b
     await kbFaqApi.approveFaq(4, "", 6, { override_gate: true, override_reason: "đã đối chiếu" });
     expect(lastCall()[0]).toBe(`${BASE}/kb/approval/faq/4/approve`);
     expect(body()).toEqual({ note: "", override_gate: true, override_reason: "đã đối chiếu", row_version: 6 });
-    await kbFaqApi.approveFaq(4);
-    expect(body()).toEqual({ note: "" });
+    await kbFaqApi.approveFaq(4, undefined, 7);
+    expect(body()).toEqual({ note: "", row_version: 7 });
   });
 
   it("createFaq trả warnings[] (gợi ý trùng, không chặn)", async () => {

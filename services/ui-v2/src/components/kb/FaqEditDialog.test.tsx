@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
 import { kbFaqApi } from "@/lib/kbFaqApi";
@@ -235,6 +235,7 @@ function renderEdit(allowed: string[]) {
       <FaqEditDialog faqId={FAQ.id} allowedActions={allowed} onClose={vi.fn()} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("Sửa FAQ — phiên bản, row_version, 409, cổng bám văn bản", () => {
@@ -255,18 +256,40 @@ describe("Sửa FAQ — phiên bản, row_version, 409, cổng bám văn bản",
     expect(vi.mocked(kbFaqApi.patchFaq).mock.calls[0][1].override_gate).toBeUndefined();
   });
 
-  it("409 STALE_VERSION ⇒ “Đã được X xử lý lúc T”, không ghi đè, chữ đang sửa giữ nguyên", async () => {
-    vi.mocked(kbFaqApi.patchFaq).mockRejectedValue(apiError(409, {
+  it("giữ version đang sửa qua lần làm mới ngầm và chỉ gửi bản mới khi người dùng bấm lưu lại sau 409", async () => {
+    const latest = { ...FAQ, row_version: 6, revision: 4 };
+    vi.mocked(kbFaqApi.patchFaq).mockRejectedValueOnce(apiError(409, {
       error: "STALE_VERSION", code: "STALE_VERSION", edited_by: "hr.lead",
       updated_at: "2026-10-27T03:15:00Z", current_row_version: 6, message_vi: "x",
-    }));
-    renderEdit(["edit"]);
+    })).mockResolvedValueOnce(latest);
+    const query = renderEdit(["edit"]);
     const answer = await screen.findByLabelText("Đáp án");
     fireEvent.change(answer, { target: { value: "Bản sửa của tôi" } });
+
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue(latest);
+    await act(() => query.refetchQueries({ queryKey: ["kb", "faq", FAQ.id] }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     expect(await screen.findByText(/Đã được hr\.lead xử lý lúc/)).toBeTruthy();
+    expect(kbFaqApi.patchFaq).toHaveBeenCalledTimes(1);
+    expect(kbFaqApi.patchFaq).toHaveBeenNthCalledWith(1, FAQ.id,
+      expect.objectContaining({ row_version: 5, answer: "Bản sửa của tôi" }));
     expect((screen.getByLabelText("Đáp án") as HTMLTextAreaElement).value).toBe("Bản sửa của tôi");
+
+    await screen.findByText(/lưu thành bản 5/);
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(kbFaqApi.patchFaq).toHaveBeenNthCalledWith(2, FAQ.id,
+      expect.objectContaining({ row_version: 6, answer: "Bản sửa của tôi" })));
+  });
+
+  it("không gửi PATCH khi API không trả row_version", async () => {
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue({ ...FAQ, row_version: undefined });
+    renderEdit(["edit"]);
+    await screen.findByLabelText("Đáp án");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByText(/Không lưu được FAQ/)).toBeTruthy();
+    expect(kbFaqApi.patchFaq).not.toHaveBeenCalled();
   });
 
   it("422 cổng chặn + có `override_gate` ⇒ bắt lý do rồi gửi lại kèm vượt cổng", async () => {

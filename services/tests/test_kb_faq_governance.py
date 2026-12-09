@@ -538,6 +538,16 @@ def test_two_people_approving_the_same_faq_one_wins_one_gets_409(seeded):
     assert _row(faq_id)["approval_stage_id"] == _chain()[1].id
 
 
+def test_edit_without_row_version_is_refused_without_a_write(seeded):
+    faq_id = seeded["faq_ids"][0]
+    before = _row(faq_id)
+    res = _client(AUTHOR).patch(f"/kb/faq/{faq_id}", json={"answer": GOOD})
+    assert res.status_code == 422, res.text
+    assert "row_version" in res.text
+    after = _row(faq_id)
+    assert (after["row_version"], after["answer"]) == (before["row_version"], before["answer"])
+
+
 def test_a_stale_edit_or_cancel_is_refused(seeded):
     faq_id = seeded["faq_ids"][0]
     stale = _row(faq_id)["row_version"]

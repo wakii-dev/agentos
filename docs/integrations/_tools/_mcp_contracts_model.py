@@ -248,7 +248,7 @@ class Model:
     flows: dict[str, Workflow]
     external: list[ToolDoc]
     deferred: list[dict]
-    aegis_direct: list[tuple[str, list[str]]]
+    direct_tools: list[tuple[str, str, str | None]]
     totals: dict
 
 
@@ -410,4 +410,6 @@ def build() -> Model:
               "writes": sum(d.tool.effect == "write" for d in tools),
               "workflows": len({w for d in tools for w in d.tool.workflows})}
     return Model(systems=systems, flows=flows, external=external, deferred=base.deferred,
-                 aegis_direct=[(s, list(t)) for s, t in direct], totals=totals)
+                 direct_tools=[(server, tool, contracts.get((server, tool), {}).get("verified_against"))
+                               for server, tool in sorted({(s, t) for s, ts in direct for t in ts})],
+                 totals=totals)
