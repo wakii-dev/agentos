@@ -196,15 +196,16 @@ def test_the_notify_hand_off_has_pl_assignee_no_epic_no_reply_no_testing():
 def test_the_note_says_sent_failed_or_not_found_and_keeps_the_dropped_messages():
     ok = _note("notify_sent", 1, 0)["ticket_note"]
     assert ok.startswith("Đã kiểm tra log PTT trong khoảng 2026-10-19 00:00 – 2026-10-19 23:59 (giờ VN): hệ thống đã gửi")
-    assert ok.endswith("Khách vẫn báo không nhận được tin, nhờ team Notify kiểm tra tiếp với nhà mạng.")
+    assert ok.endswith("Khách vẫn báo không nhận được tin. " + TEMPLATE_INC)  # AMS template row 5 (09/12)
     bad = _note("notify_sent", 2, 1)["ticket_note"]
-    assert "trong đó 1 tin gửi lỗi hoặc chưa gửi được" in bad and bad.endswith(
-        "Nhờ team Notify kiểm tra nguyên nhân tin gửi lỗi.")
+    assert "trong đó 1 tin gửi lỗi hoặc chưa gửi được" in bad and bad.endswith(" " + TEMPLATE_INC)
     none = _note("notify_not_sent", 0, 0, excluded=2)["ticket_note"]
     assert "Ngoài khoảng giờ này PTT còn 2 tin khác, không tính." in none
-    assert none.endswith("Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notify"
-                         " check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này.")
+    assert none.endswith("Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT. " + TEMPLATE_INC)
 
+
+#: AMS template row 5 (Incident, phase Chuyển dự án Bước 6), the Notify assignee tagged (owner 09/12) / Câu mẫu AMS dòng 5
+TEMPLATE_INC = f"Nhờ team dự án của [~{NOTIFY_ASSIGNEE}] kiểm tra và xử lý giúp AMS case này ạ."
 
 #: Workflow internals that must never reach a Jira comment (owner 07/12) / Thông tin nội bộ không được lên comment
 INTERNAL = ("Bước", "Kết quả", "s0", "ams_", "wf_", "INC-26", "SR-13", "PL2", "check_id", "rows_", "None", "{", "}",
@@ -229,7 +230,8 @@ def test_every_inc26_ticket_note_reads_like_a_person_wrote_it(check_id, msg, bad
         "unchecked_count": unchecked, "bad_count": bad}])
     note = out["ticket_note"]
     assert note and note[0].isupper() and note.endswith("."), note
-    assert not [w for w in INTERNAL if w in note], (note, [w for w in INTERNAL if w in note])
+    bare = note.replace(f"[~{NOTIFY_ASSIGNEE}]", NOTIFY_ASSIGNEE)  # the AMS template tags the person (owner 09/12): the only brackets allowed
+    assert not [w for w in INTERNAL if w in bare], (note, [w for w in INTERNAL if w in bare])
     assert "Tra log PTT: khung" not in note and "Chưa tra log PTT." not in note  # the old machine wording / câu cũ
 
 

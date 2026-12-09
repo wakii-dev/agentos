@@ -147,8 +147,8 @@ def test_the_noti_hand_off_is_not_sent_without_a_reply_and_the_note_asks_the_ass
         assert (out["handoff_pl"], out["handoff_assignee"], out["handoff_epic"], out["handoff_to_testing"]) == (
             "PL2.3", "VietHQ3", epic, None), project
         assert (out["reply_result"], out["reply_cause"]) == ("", "")
-        assert out["ticket_note"] == ("Khách báo không nhận được thông báo trên app. Nhờ [~VietHQ3] kiểm tra giúp em "
-                                      "vì sao khách không nhận được thông báo.")
+        assert out["ticket_note"] == ("Khách báo không nhận được thông báo trên app. Nhờ [~VietHQ3] hỗ trợ yêu cầu này "
+                                      "giúp AMS ạ.")  # AMS template row 6 (09/12)
         for bad in ("PTT", "SMS", "PL2.", "khung", "Bước", "  "):
             assert bad not in out["ticket_note"], bad
 
@@ -293,7 +293,7 @@ def test_the_requester_reply_is_unchanged_by_the_shorter_note():
 
 
 def test_the_workflow_is_one_version_and_the_noti_comment_is_recorded():
-    assert _wf()["version"] == "2.5.1"
+    assert _wf()["version"] == "2.5.2"
     assert any("noti" in c and "2026-12-08" in c for c in _pack()["_comment"])
 
 
