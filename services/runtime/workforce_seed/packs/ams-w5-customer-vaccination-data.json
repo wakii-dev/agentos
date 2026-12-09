@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2924 (2026-12-09, spec ams-sr-18-1 R-14): wf_ams_sr_18_1 2.5.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s02d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "wf_ams_sr_01_1 2.4.0 (#2724, bảng AMS verify 2026-12-09): ảnh Bước 4.3 (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) chỉ khi khớp; matched ⇒ PL Vaccine + Assignee anhblv1; mã LC Vaccine nhận LP… và LCV…. Bảng ams_w5_tcqg_conclusions 2.1.0.",
     "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; no workflow of this pack writes RSA any more (SR-01.1 is a read-only check since 2.3.0, #2724 Draft 4). SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
     "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
@@ -8933,6 +8934,10 @@
                 {
                   "as": "stop_reason",
                   "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra khách (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc hồ sơ chưa có mã TCQG để so với ticket. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 }
               ]
             },
@@ -8989,6 +8994,7 @@
                 "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s02d_ticket_text.rows_derived.0.issue_type_to}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s02d_ticket_text.rows_derived.0.pl}",
                 "project_key": "${project_key}",
@@ -9049,7 +9055,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "data_classes": [

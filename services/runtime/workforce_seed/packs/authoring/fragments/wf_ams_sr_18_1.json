@@ -1,12 +1,13 @@
 {
   "_comment": [
+    "#2924 (2026-12-09, spec ams-sr-18-1 R-14): wf_ams_sr_18_1 2.5.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s02d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-18.1 «Hỗ trợ cập nhật thông tin khách hàng», Long Châu / VADS (spec ams-sr-18-1 bản 6, #2652): use case CHỈ là Bước 4 của quy trình chuẩn (sheet «Use case» hàng 63, «Bước» hàng 253-255: Bước 4, 4.1, 4.2); Bước 1-3 và 5-9 là các workflow W1 dùng chung, không đụng. Hand-written workflow, cùng khuôn wf_ams_sr_02_1_vac / wf_ams_sr_04_2: this file is the source (include_workflows of the W5 overlay).",
     "2.0.0 thay 1.2.7. Đọc ticket bằng jira-requester-read (skill_owner_secret). Bước 4 = cổng bảng ams_required_fields (bốn dòng riêng: image, lcv_code, tcqg_code, shop_code; thiếu ⇒ W1-01 hỏi requester một lần, Bước 8; «Lý do ticket» là từ khoá của bảng ams_use_case_keywords). Bước 4.1 = aegis vac-person-lookup.getVaccinePersonByLcvId(lcvId) chỉ đọc bằng SSO của Monitor (item_actor_sso, aegis MR !463; trường nationalVaccineCode do MR aegis tiếp theo thêm vào select), «thông tin khớp mô tả của user» = có hồ sơ VÀ mã LCV hệ thống == mã LCV ticket VÀ mã TCQG hệ thống nằm trong các mã TCQG trên ticket (cùng mẫu của cổng, một nguồn #2398). Bước 4.2 = ảnh bảng bằng chứng (table_evidence_image, chỉ khi đã đọc được hồ sơ). MỘT bàn giao sang wf_ams_w1_02 (single_card, item_key ${issue_key}:conclusion, item_version = phiên bản nội dung requester); W1-02 tự chuyển W1-04. Không bước nào giao thẳng W1-04, không mcp_jira_confluence_*, không ghi RSA, không duyệt riêng (sheet: không cần phê duyệt).",
     "Kết luận: matched ⇒ pl Vaccine + assignee_team rsa_vaccine (đội ⇒ Assignee theo ams_team_pic) + ảnh + ticket_note cho dự án lấy log + reply_result / reply_cause; mismatch (có hồ sơ nhưng mã TCQG khác ticket) / no_customer (kết quả rỗng) ⇒ reply_only + reply_text (+ ảnh khi có) = Bước 8, không PL; missing_info / no_monitor / read_failed (lỗi aegis, hoặc hồ sơ chưa có mã TCQG để so) ⇒ không bàn giao, degraded với mã review. Aegis nói «kết quả lỗi hoặc rỗng nghĩa là không tìm thấy»: ở đây chỉ kết quả RỖNG mới là «không tìm thấy» (báo requester); lỗi gọi là read_failed (trung tính, người xem) vì báo nhầm «sai mã» cho requester khi aegis lỗi tạm thời tệ hơn dừng. Chữ gửi requester không in lại mã LCV / TCQG và không có chữ «AMS»."
   ],
   "workflow": {
     "id": "wf_ams_sr_18_1",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
@@ -1279,6 +1280,10 @@
               {
                 "as": "stop_reason",
                 "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra khách (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc hồ sơ chưa có mã TCQG để so với ticket. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "'Support Request'"
               }
             ]
           }
@@ -1335,6 +1340,7 @@
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
+              "issue_type_to": "${s02d_ticket_text.rows_derived.0.issue_type_to}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s02d_ticket_text.rows_derived.0.pl}",
               "project_key": "${project_key}",
