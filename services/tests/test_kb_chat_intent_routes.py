@@ -401,3 +401,58 @@ def test_a_person_without_a_run_role_is_not_offered_the_workflow(
     cards = done.get("cards") or []
     assert all(c.get("card") != "confirm" for c in cards), cards
     assert WF not in str(cards)
+
+
+def _user_rows(conversation_id: str) -> list[str]:
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT content FROM kb_message WHERE conversation_id = %s "
+                        "AND role = 'user' ORDER BY created_at", (conversation_id,))
+            return [r["content"] for r in cur.fetchall()]
+
+
+def test_a_gateway_handled_turn_keeps_the_persons_message_once(
+        client, workflow, decision_tier, kb_stub):
+    """#2968 (B14): a turn the gateway answers with a card stored no user row, so the
+    reopened conversation showed only the bot. RED when ``_prepare_turn`` does not open
+    the conversation and write the person's row on the gateway branch."""
+    decision_tier["choose"] = f"workflow:{WF}"
+    done = _ask(client, "chạy quy trình đối soát sao kê ngân hàng")
+    assert done["tier"] == "intent" and kb_stub == []
+    conversation_id = done["conversation_id"]
+    assert conversation_id
+    assert _user_rows(conversation_id) == ["chạy quy trình đối soát sao kê ngân hàng"]
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT title, user_sub FROM kb_conversation WHERE id = %s",
+                        (conversation_id,))
+            row = cur.fetchone()
+    assert row["title"] == "chạy quy trình đối soát sao kê ngân hàng"
+    assert row["user_sub"] == USER
+    # a second gateway turn in the same conversation adds exactly one more row
+    done = _ask(client, "chạy quy trình đối soát sao kê ngân hàng tháng này",
+                conversation_id=conversation_id)
+    assert done["conversation_id"] == conversation_id
+    assert len(_user_rows(conversation_id)) == 2
+
+
+def test_a_kb_turn_still_writes_the_persons_message_once(client, workflow, monkeypatch):
+    """The KB branch's row stays ``run_kb_turn``'s alone — no second write (#2968)."""
+    from services.runtime.ai import kb_answer, kb_answer_store
+    from services.runtime.intent import gateway
+
+    def _boom(*a, **k):
+        raise RuntimeError("embedder down")  # ⇒ the KB cascade
+
+    def _run_kb_turn(conn, **kw):  # the cascade's own user-row write, nothing else
+        kb_answer_store.insert_message(conn, kw["tenant_id"], kw["conversation_id"],
+                                       role="user", content=kw["question"])
+        yield {"event": "done", "data": {"reply": "kb", "verdict": "answered",
+                                         "tier": "T2", "turn_id": kw["turn_id"],
+                                         "conversation_id": kw["conversation_id"]}}
+
+    monkeypatch.setattr(gateway, "gateway_turn", _boom)
+    monkeypatch.setattr(kb_answer, "run_kb_turn", _run_kb_turn)
+    done = _ask(client, "nghỉ phép năm được bao nhiêu ngày")
+    assert done["tier"] == "T2"
+    assert _user_rows(done["conversation_id"]) == ["nghỉ phép năm được bao nhiêu ngày"]

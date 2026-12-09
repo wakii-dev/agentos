@@ -21,11 +21,12 @@ uses, and only then:
   gateway path (spec access-request-chat-self-service R-1/R-2).
 
 The non-KB reply goes out as ONE ``done`` frame carrying ``cards`` (validated
-``chat_card`` union, the same builders Cowork uses). It is NOT written to the KB
-transcript: ``kb_message`` is the Q&A record (verdict/tier/citations), and the
-audit row of the turn is ``intent_event`` (written by the gateway). The frame
-therefore carries ``message_id = null`` (no feedback on a card) and echoes the
-conversation the client is in, so the FE keeps the live card on screen.
+``chat_card`` union, the same builders Cowork uses). The reply is NOT written to the
+KB transcript: ``kb_message`` is the Q&A record (verdict/tier/citations), and the
+audit row of the turn is ``intent_event`` (written by the gateway). The person's own
+row IS written, by the caller (``routes_kb_chat._prepare_turn``, #2968), so reopening
+the conversation shows what they asked. The frame carries ``message_id = null`` (no
+feedback on a card) and echoes the conversation, which the caller has already opened.
 
 Guard: the gateway's S0 runs ``guard.check_input`` on surface ``kb_chat``. When
 the turn is then handed to the KB cascade, its own input guard sees the SAME
