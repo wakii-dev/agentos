@@ -38,10 +38,11 @@ SERVERS = ("lc-rsa-order-read", "lc-rsa-ecom-assignment-read")
 # §Design «Dòng W1 đề xuất»: ams_required_fields 1.5.0 ships them with this use case (owner 2026-11-30)
 W1_ROWS = [
     {"use_case": UC, "field": "image", "label": "ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)", "pattern": "",
-     "source": "image_attachment", "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)", "tier": ""},
+     "source": "image_attachment", "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
+     "ask_alt": "", "ask_alt_when": "", "tier": ""},  # #2922: ams_required_fields + ask_alt / ask_alt_when
     {"use_case": UC, "field": "order_code", "label": "mã đơn hàng ecom (23 chữ số)",
      "pattern": "(?<![0-9])[0-9]{23}(?![0-9])", "source": "text", "ask": "thiếu mã đơn hàng ecom (23 chữ số)",
-     "tier": ""},
+     "ask_alt": "", "ask_alt_when": "", "tier": ""},
 ]
 
 
@@ -58,7 +59,7 @@ def compiled() -> dict:
 
 def test_w1_ships_the_image_and_the_23_digit_order_code_rows():
     table = next(t for t in _json(W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.15.0"
+    assert table["version"] == "1.28.0"  # #2977 resync: 1.28.0 after f81e50761 (#2025 INC-06.1 two images); #2922 ask_alt columns
     assert [r for r in table["rows"] if r["use_case"] == UC] == W1_ROWS
 
 

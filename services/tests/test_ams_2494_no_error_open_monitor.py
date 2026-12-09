@@ -82,13 +82,15 @@ def test_pl_conclusion_keeps_confirm(definitions, tmp_path, monkeypatch):
 
 
 # Frozen review baseline: approval dictionaries + gated-write identities only.
+# #2977 resync: s05h/s05t/s05a/s05c moved with the card assignee (#2740 W1-02 1.58.0, #2743 1.58.1;
+# s05c also #2704 INC-19.1); s05_approval with #2807.
 FINGERPRINTS = {
     "wf_ams_w1_02": {
         "s05_approval": "3f1cd690cae7e82f2074028c3b0d2be1228e17dda18aad64ba65f0a15a2e642e",
-        "s05h_chat_approval": "6abab7cbcbe8ead17b199e82ab6fcecfb5ab2c23feeee7b668288517943fcd06",
-        "s05t_confirm_approval": "402b620b90fce4339500256509b5a04082470cde77d66358541d369961caeea0",
-        "s05a_assign_approval": "a2464fbd0f6477bf99256e262a04816d6ab58cfa9fce4f5b27b725c98c72d46e",
-        "s05c_conclusion_approval": "bf27cd00429b1915e6bd5cd9cd121f0f98886bcbcd02092f8827ce673ebed995",
+        "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
+        "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
+        "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
+        "s05c_conclusion_approval": "8b0af491fa3a0aa7733e30ec5ac9ba1dbe54f77a539dbfca4c411286af2376f6",
     },
     "wf_ams_w1_04": {
         "s03_approval": "dc84ea43bb1dfe6b91eb68d4b4c501b21658621c54357fe769896eb7cb8119d6",

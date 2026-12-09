@@ -105,4 +105,4 @@ def test_the_fragments_and_the_pack_carry_the_same_expression_and_versions():
         assert _find(frag, "text_codes") == _find(pack[wf_id], "text_codes")
         assert pack[wf_id]["version"] == version
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.15.0"
+    assert table["version"] == "1.28.0"  # #2977 resync: ams_required_fields 1.28.0 (f81e50761 #2025; #2922 ask_alt)
