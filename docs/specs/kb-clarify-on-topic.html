@@ -130,7 +130,7 @@
     <ul>
       <li>Component: <b>Validation</b> (cổng tất định trước khi một ứng viên thành nút) + UI.</li>
       <li><code>services/runtime/ai/kb_clarify_terms.py</code> — mới: <code>GENERIC_POLICY_NOUNS</code>, <code>mark_key</code>, <code>specific_topic</code>, <code>on_topic</code>, <code>offerable</code>.</li>
-      <li><code>kb_clarify.py</code> (<code>detect</code> lọc ứng viên qua <code>offerable</code> trước <code>option_cases</code>; <code>_qualified_topics</code> thêm <code>on_topic</code>; metric <code>agentos_kb_clarify_total{kind="not_a_case_off_topic"}</code>), <code>kb_branch_family.py</code> (<code>decide</code> lọc <code>chosen</code>).</li>
+      <li><code>kb_clarify.py</code> (<code>detect</code> lọc ứng viên qua <code>offerable</code> trước <code>option_cases</code>; <code>_qualified_topics</code> thêm <code>on_topic</code>; metric <code>agentos_kb_clarify_total{kind="not_a_case_off_topic"}</code>), <code>kb_branch_family.py</code> (<code>_members</code> gom họ theo <code>specific_topic</code> thay cho <code>topic_terms</code> — đoạn chung "Chính sách" không còn đủ làm một họ; bản đầu lọc <code>chosen</code> theo từng đoạn đã loại nhầm thành viên hợp lệ khi đoạn được tìm thấy không nhắc lại chủ đề, xem Reviewer Log).</li>
       <li>B02: <code>kb_answer.py::_picked_option</code> (mới) — hàng user của lượt có <code>section_id</code> mang <code>clarify_options=[lựa chọn đã bấm]</code>, lấy từ thẻ hỏi lại cuối của CHÍNH hội thoại (không tin chữ client). FE: <code>kbTypes.ts::messageText</code> (mới, dùng chung 2 trang), <code>useKbChat.ts</code> (<code>LiveTurn.shown</code>), <code>pages/KbChat.tsx</code>, <code>embed/EmbedKbChatPage.tsx</code>.</li>
       <li>Mẫu làm theo: <code>shared_words</code> / <code>_is_stop_word</code> (chính sách giữ dấu đã có ở kb-role-clarify Rev 3, #2818) và <code>competing</code> (#2839, luật chỉ-thu-hẹp có metric).</li>
       <li>Canonical path: giữ <code>covers_topic</code>/<code>topic_terms</code> nguyên (15+ caller: follow-up, evidence, verify…); cổng mới chỉ đứng ở chỗ sinh NÚT.</li>
@@ -158,7 +158,7 @@
       <tr><th>ID</th><th>Task</th><th>Req</th><th>Evidence</th><th>Status</th></tr>
       <tr><td>T-1</td><td>Cổng <code>on_topic</code>/<code>offerable</code> giữ dấu + bỏ danh từ loại văn bản</td><td>R-2, R-3</td><td><code>test_kb_clarify_on_topic.py</code> 26/26 (local, pure)</td><td>✅</td></tr>
       <tr><td>T-2</td><td>Nối cổng vào 3 nơi sinh lựa chọn</td><td>R-1, R-4</td><td>Gỡ nối ⇒ 2 test đỏ (family + repro 1); có nối ⇒ xanh. Danh sách lỗi pure-suite trùng baseline.</td><td>✅ (PG chờ EKS)</td></tr>
-      <tr><td>T-3</td><td>B02 server: hàng user mang lựa chọn đã bấm</td><td>R-5</td><td><code>test_kb_branch_family.py::test_the_pick_is_what_the_transcript_shows_for_the_user</code> — cần PG, chạy trên EKS</td><td>✅ code · ⬜ chạy</td></tr>
+      <tr><td>T-3</td><td>B02 server: hàng user mang lựa chọn đã bấm</td><td>R-5</td><td><code>test_kb_branch_family.py::test_the_pick_is_what_the_transcript_shows_for_the_user</code> — cần PG, chạy trên EKS</td><td>✅ (EKS pod 2026-12-09: 312 passed)</td></tr>
       <tr><td>T-4</td><td>B02 FE: bong bóng lượt tạm + transcript (web + app nhúng)</td><td>R-5</td><td>vitest <code>KbChat.clarifyPick.test.tsx</code> 3/3, <code>EmbedKbChatPage.test.tsx</code> 11/11; gỡ fix ⇒ đỏ; <code>check:fe</code> OK; 198 file / 2245 test vitest xanh</td><td>✅</td></tr>
       <tr><td>T-5</td><td>Hướng dẫn VN + EN</td><td>R-6</td><td><code>docs/guide/user-guide.html</code>, <code>agentops-user-guide.html</code></td><td>✅</td></tr>
       <tr><td>T-6</td><td>Mặc định phạm vi web = app</td><td>—</td><td>Không có logic riêng của app để dùng chung ⇒ OQ-1</td><td>❌ chờ B</td></tr>
@@ -209,7 +209,9 @@
   <section class="card">
     <h3>Pass 1 — 2026-12-09</h3>
     <p>Tự review của Maker: drift sạch (file nằm trong danh sách §Design); kích thước <code>kb_clarify.py</code> 500, <code>useKbChat.ts</code> 499, <code>kb_clarify_terms.py</code> 472; ruff sạch. Chưa có senior review và chưa chạy PG trên EKS.</p>
-  </section>
+    <h3>Pass 2 — 2026-12-09 (orchestrator)</h3>
+  <ul><li>Chạy trên pod test EKS: bản lọc <code>offerable</code> trong <code>decide</code> làm đỏ <code>test_unnamed_question_with_one_retrieved_member_asks_back</code> (thành viên "Nhân viên bán hàng" bị loại vì đoạn được tìm thấy chỉ có 5/8 từ chủ đề). Gốc ở tầng gom họ: chuyển cổng vào <code>_members</code> (<code>specific_topic</code>). Sau sửa: 312 passed; baseline <code>ci</code> 285 passed (cùng bộ trừ file mới).</li></ul>
+</section>
 </div>
 </body>
 </html>
