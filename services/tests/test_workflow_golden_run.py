@@ -12,7 +12,9 @@ import asyncio
 import json
 import subprocess
 from pathlib import Path
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from services.runtime.ai.eval import workflow_golden_run as run
@@ -70,6 +72,24 @@ def test_requester_starts_and_approver_decides(tmp_path):
     started = next(r for r in platform.runs.values())
     assert started["workflow_id"] == "wf_leave_request"
     assert started["inputs"]["start_date"] != "${today+7}"  # resolved by code, not sent raw
+
+
+def test_approval_sends_amended_inputs():
+    client = AsyncMock()
+    client.request.return_value = httpx.Response(200)
+    runner = run.CaseRunner(load_golden(GOLDEN), client, FakeMocks(),
+                            users={"approver": "finance.approver"}, case_timeout_s=1, poll_s=0)
+    approvals = {"approvals": [
+        {"step_id": "manager_approval", "status": "pending", "approval_id": "approval-1"},
+    ]}
+    amendments = {"reason": "updated reason"}
+    step = {"step_id": "manager_approval", "as_user": "approver",
+            "decision": "approved", "amendments": amendments}
+    assert asyncio.run(runner._decide(approvals, step, {"decided": []})) == "approval-1"
+    client.request.assert_awaited_once_with(
+        "POST", "/approvals/approval-1/decide", "finance.approver",
+        json_body={"status": "approved", "comment": None, "amendments": amendments},
+    )
 
 
 def test_each_case_resets_then_applies_its_fixture_and_the_run_ends_reset(tmp_path):

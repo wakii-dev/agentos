@@ -79,6 +79,27 @@ def test_a_requester_without_company_sso_skips_with_the_reason(monkeypatch, caps
     assert "1 skipped" in out and "#1596" in out and "requester=e2e.finance.lead" in out
 
 
+def test_login_refusal_fails_one_row_and_prints_the_summary(monkeypatch, capsys):
+    check_sso = LANE._requesters_without_sso
+    ran = _offline(monkeypatch)
+    monkeypatch.setattr(LANE, "_requesters_without_sso", check_sso)
+    monkeypatch.setattr(LANE, "load_rows", lambda: [INC08, INC08])
+    attempts = iter([False, True])
+
+    def mint(_persona):
+        if not next(attempts):
+            raise SystemExit("login refused")
+        return "offline-token"
+
+    from services.runtime.tools import mcp_requester_identity
+
+    monkeypatch.setattr(LANE.T, "mint_token", mint)
+    monkeypatch.setattr(mcp_requester_identity, "token_signed_in_via_sso", lambda _token: True)
+    assert LANE.main() == 1 and len(ran) == 1
+    output = capsys.readouterr().out
+    assert "login refused" in output and "3/4 checks passed" in output
+
+
 def test_a_missing_mock_skips_before_the_sso_check(monkeypatch, capsys):
     ran = _offline(monkeypatch, mocks_missing=["ict-order-read (MockControlError: …)"])
     assert LANE.main() == 0 and ran == []
