@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2903 (spec ams-inc-12-ams-feedback, 2026-12-09): W1-01 1.110.1 (trên ci 1.110.0), ams_use_case_fields 1.52.0 (trên ci 1.51.0) — bốn dòng FADS · INC-12.1/12.2/12.3/12.4 thêm epic FADS-20845 (12.2 / 12.4 giữ monitor_only nên lượt quét không ghi Epic). Không đổi bước nào.",
     "#2903 (spec ams-inc-12-ams-feedback, 2026-12-09): W1-01 1.109.5 (trên ci 1.109.4), ams_use_case_fields 1.52.0 (trên ci 1.51.0) — bốn dòng FADS · INC-12.1/12.2/12.3/12.4 thêm epic FADS-20845 (12.2 / 12.4 giữ monitor_only nên lượt quét không ghi Epic). Không đổi bước nào.",
     "#2909 (2026-12-09, AMS 24 ticket VADS): ams_use_case_keywords 1.43.0 — dòng VADS · SR-18.1 «gỡ (mã) (TCQG) (<15 số>) (ra) khỏi» không còn bắt buộc mã 15 số (tiêu đề phổ biến «Gỡ mã TCQG ra khỏi profile …», VADS-35260 vào SR-01.1). W1-01 1.110.0 chỉ để đọc bảng mới.",
     "#2724 (2026-12-09, bảng AMS verify): W1-01 1.109.5 — ams_required_fields 1.24.0 ở finished pack (SR-01.1 customer_code / full_name nhận mã LCV…). Overlay chỉ nâng version.",
@@ -1591,7 +1592,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.110.0",
+      "version": "1.110.1",
       "status": "published"
     },
     "wf_ams_w1_02": {
