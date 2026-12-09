@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2930 (2026-12-09, spec ams-sr-18-1 R-15, AMS anh Minh VADS-35286): wf_ams_sr_18_1 2.6.0 — ảnh bằng chứng s02c_evidence mỗi cặp mã LCV ↔ mã TCQG một dòng (cột «Mã LCV», «Mã TCQG trên ticket», «Mã TCQG trên hệ thống», «Kết quả»; ticket không ghi mã TCQG ⇒ hai ô TCQG để trống). Tiêu đề, khối Ticket / Kết luận, dòng nguồn giữ nguyên. Không đổi cách ghép cặp, cách tra RSA, kết luận hay bàn giao W1-02.",
     "#2924 (2026-12-09, spec ams-sr-18-1 R-14): wf_ams_sr_18_1 2.5.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s02d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-18.1 «Hỗ trợ cập nhật thông tin khách hàng», Long Châu / VADS (spec ams-sr-18-1 bản 6, #2652): use case CHỈ là Bước 4 của quy trình chuẩn (sheet «Use case» hàng 63, «Bước» hàng 253-255: Bước 4, 4.1, 4.2); Bước 1-3 và 5-9 là các workflow W1 dùng chung, không đụng. Hand-written workflow, cùng khuôn wf_ams_sr_02_1_vac / wf_ams_sr_04_2: this file is the source (include_workflows of the W5 overlay).",
     "2.0.0 thay 1.2.7. Đọc ticket bằng jira-requester-read (skill_owner_secret). Bước 4 = cổng bảng ams_required_fields (bốn dòng riêng: image, lcv_code, tcqg_code, shop_code; thiếu ⇒ W1-01 hỏi requester một lần, Bước 8; «Lý do ticket» là từ khoá của bảng ams_use_case_keywords). Bước 4.1 = aegis vac-person-lookup.getVaccinePersonByLcvId(lcvId) chỉ đọc bằng SSO của Monitor (item_actor_sso, aegis MR !463; trường nationalVaccineCode do MR aegis tiếp theo thêm vào select), «thông tin khớp mô tả của user» = có hồ sơ VÀ mã LCV hệ thống == mã LCV ticket VÀ mã TCQG hệ thống nằm trong các mã TCQG trên ticket (cùng mẫu của cổng, một nguồn #2398). Bước 4.2 = ảnh bảng bằng chứng (table_evidence_image, chỉ khi đã đọc được hồ sơ). MỘT bàn giao sang wf_ams_w1_02 (single_card, item_key ${issue_key}:conclusion, item_version = phiên bản nội dung requester); W1-02 tự chuyển W1-04. Không bước nào giao thẳng W1-04, không mcp_jira_confluence_*, không ghi RSA, không duyệt riêng (sheet: không cần phê duyệt).",
@@ -7,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_18_1",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
@@ -993,7 +994,7 @@
               },
               {
                 "as": "evidence_rows",
-                "expr": "[r for c in col['checks'] for r in ([{'kind': 'Mã LCV', 'ticket': upper_text(c[0]), 'system': upper_text(c[0]) if c[3] == 1 else 'chưa có', 'result': 'Khớp' if c[3] == 1 else 'Không khớp'}] + ([{'kind': 'Mã TCQG', 'ticket': c[1], 'system': c[2] or 'chưa có', 'result': 'Khớp' if c[2] == c[1] else 'Không khớp'}] if c[1] else []))]"
+                "expr": "[{'lcv': upper_text(c[0]) if c[3] == 1 else upper_text(c[0]) + ' (không có trên RSA)', 'ticket_tcqg': c[1], 'system_tcqg': '' if c[1] == '' else (c[2] or 'chưa có') if c[3] == 1 else 'chưa có', 'result': 'Khớp' if c[3] == 1 and (c[1] == '' or c[2] == c[1]) else 'Không khớp'} for c in col['checks']]"
               },
               {
                 "as": "evidence_job",
@@ -1123,16 +1124,16 @@
           "params": {
             "column_map": [
               {
-                "as": "Mã",
-                "from": "kind"
+                "as": "Mã LCV",
+                "from": "lcv"
               },
               {
-                "as": "Trên ticket",
-                "from": "ticket"
+                "as": "Mã TCQG trên ticket",
+                "from": "ticket_tcqg"
               },
               {
-                "as": "Trên hệ thống",
-                "from": "system"
+                "as": "Mã TCQG trên hệ thống",
+                "from": "system_tcqg"
               },
               {
                 "as": "Kết quả",
@@ -1140,9 +1141,9 @@
               }
             ],
             "columns": [
-              "Mã",
-              "Trên ticket",
-              "Trên hệ thống",
+              "Mã LCV",
+              "Mã TCQG trên ticket",
+              "Mã TCQG trên hệ thống",
               "Kết quả"
             ],
             "highlight": {

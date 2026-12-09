@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.5.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.6.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -320,14 +320,19 @@ def test_the_verdict_for_every_case(kwargs, verdict, bad):
     assert (len(jobs) == 1) == (verdict in ("matched", "mismatch"))  # an image only when a record was read and compared
     if jobs:
         assert jobs[0]["header"] == [{"key": "VADS-1", "overall": "Khớp" if verdict == "matched" else "Không khớp"}]
-        assert {tuple(sorted(r)) for r in jobs[0]["rows"]} == {("kind", "result", "system", "ticket")}
+        assert {tuple(sorted(r)) for r in jobs[0]["rows"]} == {("lcv", "result", "system_tcqg", "ticket_tcqg")}
 def test_the_evidence_table_has_only_codes_and_the_result_never_a_name_phone_or_birthday():
     got = _s01b(rsa_tcqg="790000000000099", lcv=(LCV.lower(),), tcqg=(T1,))
     rows = got["evidence_job"][0]["rows"]
-    assert [(r["kind"], r["result"]) for r in rows] == [("Mã LCV", "Khớp"), ("Mã TCQG", "Không khớp")]
+    assert rows == [{"lcv": LCV, "ticket_tcqg": T1, "system_tcqg": "790000000000099", "result": "Không khớp"}]  # #2930: one row per customer
     ev = _steps()["s02c_evidence"]
     assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
-    assert ev["params"]["columns"] == ["Mã", "Trên ticket", "Trên hệ thống", "Kết quả"]
+    assert ev["params"]["columns"] == ["Mã LCV", "Mã TCQG trên ticket", "Mã TCQG trên hệ thống", "Kết quả"]
+    assert [m["from"] for m in ev["params"]["column_map"]] == ["lcv", "ticket_tcqg", "system_tcqg", "result"]
+    # #2930: only the table changes — the title, the Ticket / Kết luận block and the source line stay
+    assert ev["inputs"]["title"] == "Kết quả đối chiếu mã khách hàng theo ticket ${job.key}"
+    assert [i["label"] for i in ev["params"]["info"]] == ["Ticket", "Kết luận"]
+    assert ev["inputs"]["source_note"].endswith("không phải ảnh chụp màn hình")
     assert ev["inputs"]["filename"] == "vac-customer-check-${run_id}.png"
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
     assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'mismatch']"
@@ -506,7 +511,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.5.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.6.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
@@ -634,6 +639,19 @@ def test_a_mismatch_on_any_pair_is_a_mismatch_and_a_missing_profile_is_no_custom
     rsa = [{"lcvId": _A, "nationalVaccineCode": _T[0]}, {"lcvId": _B, "nationalVaccineCode": _T[1]}, {"lcvId": _C, "nationalVaccineCode": _T[5]}]
     run = lambda items: _derive("s01b_customer_facts", {"count": 3, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": items, "pairs": pairs})
     ok = run(rsa)
-    assert ok["verdict"] == "matched" and len(ok["evidence_job"][0]["rows"]) == 5  # 3 LCV rows + 2 TCQG rows
+    assert ok["verdict"] == "matched" and len(ok["evidence_job"][0]["rows"]) == 3  # #2930: one row per LCV ↔ TCQG pair
     assert run([rsa[0], {"lcvId": _B, "nationalVaccineCode": _T[3]}, rsa[2]])["verdict"] == "mismatch"
     assert run([rsa[0], rsa[1], {}])["verdict"] == "no_customer"  # the existence-only LCV has no record
+
+
+def test_the_evidence_has_one_row_per_pair_and_a_blank_tcqg_when_the_ticket_writes_none():  # #2930
+    pairs = [[_A.lower(), _T[0]], [_B.lower(), _T[1]], [_C.lower(), ""]]
+    rsa = [{"lcvId": _A, "nationalVaccineCode": _T[0]}, {"lcvId": _B, "nationalVaccineCode": _T[3]}, {"lcvId": _C, "nationalVaccineCode": _T[5]}]
+    got = _derive("s01b_customer_facts", {"count": 3, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": rsa, "pairs": pairs})
+    assert got["evidence_job"][0]["rows"] == [
+        {"lcv": _A, "ticket_tcqg": _T[0], "system_tcqg": _T[0], "result": "Khớp"},
+        {"lcv": _B, "ticket_tcqg": _T[1], "system_tcqg": _T[3], "result": "Không khớp"},
+        {"lcv": _C, "ticket_tcqg": "", "system_tcqg": "", "result": "Khớp"},  # no TCQG on the ticket ⇒ both TCQG cells blank, not «chưa có»
+    ]
+    gone = _derive("s01b_customer_facts", {"count": 2, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": [rsa[0], {}], "pairs": pairs[:2]})
+    assert gone["evidence_rows"][1] == {"lcv": f"{_B} (không có trên RSA)", "ticket_tcqg": _T[1], "system_tcqg": "chưa có", "result": "Không khớp"}

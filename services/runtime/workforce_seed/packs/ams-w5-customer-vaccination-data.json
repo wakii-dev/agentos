@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2930 (2026-12-09, spec ams-sr-18-1 R-15, AMS anh Minh VADS-35286): wf_ams_sr_18_1 2.6.0 — ảnh bằng chứng s02c_evidence mỗi cặp mã LCV ↔ mã TCQG một dòng (cột «Mã LCV», «Mã TCQG trên ticket», «Mã TCQG trên hệ thống», «Kết quả»; ticket không ghi mã TCQG ⇒ hai ô TCQG để trống). Tiêu đề, khối Ticket / Kết luận, dòng nguồn giữ nguyên. Không đổi cách ghép cặp, cách tra RSA, kết luận hay bàn giao W1-02.",
     "#2924 (2026-12-09, spec ams-sr-18-1 R-14): wf_ams_sr_18_1 2.5.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s02d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "wf_ams_sr_01_1 2.4.0 (#2724, bảng AMS verify 2026-12-09): ảnh Bước 4.3 (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) chỉ khi khớp; matched ⇒ PL Vaccine + Assignee anhblv1; mã LC Vaccine nhận LP… và LCV…. Bảng ams_w5_tcqg_conclusions 2.1.0.",
     "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; no workflow of this pack writes RSA any more (SR-01.1 is a read-only check since 2.3.0, #2724 Draft 4). SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
@@ -8642,7 +8643,7 @@
                 },
                 {
                   "as": "evidence_rows",
-                  "expr": "[r for c in col['checks'] for r in ([{'kind': 'Mã LCV', 'ticket': upper_text(c[0]), 'system': upper_text(c[0]) if c[3] == 1 else 'chưa có', 'result': 'Khớp' if c[3] == 1 else 'Không khớp'}] + ([{'kind': 'Mã TCQG', 'ticket': c[1], 'system': c[2] or 'chưa có', 'result': 'Khớp' if c[2] == c[1] else 'Không khớp'}] if c[1] else []))]"
+                  "expr": "[{'lcv': upper_text(c[0]) if c[3] == 1 else upper_text(c[0]) + ' (không có trên RSA)', 'ticket_tcqg': c[1], 'system_tcqg': '' if c[1] == '' else (c[2] or 'chưa có') if c[3] == 1 else 'chưa có', 'result': 'Khớp' if c[3] == 1 and (c[1] == '' or c[2] == c[1]) else 'Không khớp'} for c in col['checks']]"
                 },
                 {
                   "as": "evidence_job",
@@ -8772,16 +8773,16 @@
             "params": {
               "column_map": [
                 {
-                  "as": "Mã",
-                  "from": "kind"
+                  "as": "Mã LCV",
+                  "from": "lcv"
                 },
                 {
-                  "as": "Trên ticket",
-                  "from": "ticket"
+                  "as": "Mã TCQG trên ticket",
+                  "from": "ticket_tcqg"
                 },
                 {
-                  "as": "Trên hệ thống",
-                  "from": "system"
+                  "as": "Mã TCQG trên hệ thống",
+                  "from": "system_tcqg"
                 },
                 {
                   "as": "Kết quả",
@@ -8789,9 +8790,9 @@
                 }
               ],
               "columns": [
-                "Mã",
-                "Trên ticket",
-                "Trên hệ thống",
+                "Mã LCV",
+                "Mã TCQG trên ticket",
+                "Mã TCQG trên hệ thống",
                 "Kết quả"
               ],
               "highlight": {
@@ -9050,7 +9051,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "data_classes": [
