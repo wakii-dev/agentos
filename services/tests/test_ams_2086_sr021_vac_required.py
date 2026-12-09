@@ -116,7 +116,9 @@ def test_every_row_of_the_table_has_the_tier_column_and_every_pattern_fits_the_e
     assert all(set(r) == {c["name"] for c in t["columns"]} for r in t["rows"])
     # #2848: the one `optional` row is INC-11.1 · ticket_code (W1-01 does not ask for it); every other row stays untiered
     assert [(r["use_case"], r["field"]) for r in t["rows"] if r["tier"] == "optional"] == [("INC-11.1", "ticket_code")]
-    assert {r["tier"] for r in t["rows"] if r["use_case"] not in (VAC, "SR-02.2-VAC") and r["tier"] != "optional"} == {""}  # #2087: SR-02.2-VAC carries the same tiers
+    # #2919: the one `any_of` group is SR-09.1 · system (link OR attached image)
+    assert [(r["use_case"], r["field"]) for r in t["rows"] if r["tier"] == "any_of"] == [("SR-09.1", "system")] * 2
+    assert {r["tier"] for r in t["rows"] if r["use_case"] not in (VAC, "SR-02.2-VAC") and r["tier"] not in ("optional", "any_of")} == {""}  # #2087: SR-02.2-VAC carries the same tiers
     assert all(len(r["pattern"]) <= 200 for r in t["rows"] if r["use_case"] == VAC)
     assert {r["source"] for r in t["rows"]} <= {"text", "image_attachment", "media_attachment", "template_attachment"}  # the skill's own vocabulary (#2613: + template_attachment, check 1.3.0)
 
