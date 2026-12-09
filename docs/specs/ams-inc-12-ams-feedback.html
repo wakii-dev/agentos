@@ -84,7 +84,8 @@
 <tr><td>2026-12-09</td><td>Bản nháp 1. <span class="gate">CHỜ APPROVE: «approve spec ams-inc-12-ams-feedback»</span></td></tr>
 <tr><td>2026-12-09</td><td>Bản nháp 2 (đối chiếu UC khác, <code>INC-12-compare-other-ucs-09-12.md</code> mục 3): 12.2/12.4 giữ <code>monitor_only=true</code>; khuôn hỏi bổ sung dẫn SR-04; ghi điểm lệch về ảnh; FADS-53299 có hai nguyên nhân; thêm câu hỏi về <code>team_comment</code>. Vẫn CHỜ APPROVE.</td></tr>
 <tr><td>2026-12-09</td><td>Bản nháp 3: sửa theo rà độc lập pass 1 (xem «Đã sửa theo rà»). Vẫn CHỜ APPROVE.</td></tr>
-<tr><td>2026-12-09</td><td>Bản nháp 4: sửa P2-6, P3-6 của rà lần 2. Vẫn CHỜ APPROVE.</td></tr></table>
+<tr><td>2026-12-09</td><td>Bản nháp 4: sửa P2-6, P3-6 của rà lần 2. Vẫn CHỜ APPROVE.</td></tr>
+<tr><td>2026-12-09</td><td>#2945: <code>wf_ams_inc_12_2</code> 1.7.1 — <code>s02e_image_rows</code> chuẩn hoá mã giao dịch dính giờ bị che («6098224 16:***», FADS-53371 / 53375), xem T-6.</td></tr></table>
 </section>
 <h2>Context</h2>
 <section class="card">
@@ -183,7 +184,8 @@ Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh 
 <tr><td>T-2</td><td>W1: D-1 (bảng 1.52.0, W1-01 1.110.1) + test ghim version</td><td>M</td><td>T-0 (cùng nhánh, không chung file pack với T-1)</td><td>✅ #2903</td></tr>
 <tr><td>T-3</td><td>Test Postgres, review độc lập (G8), scan bí mật, MR Draft</td><td>M</td><td>T-1, T-2</td><td>⬜</td></tr>
 <tr><td>T-4</td><td>Xử lý <code>tool_error=auth</code> của <code>ict-log-read</code> (credential <code>log-center-ict</code> / grant UC-AO-001)</td><td>D / người quản aegis</td><td>—</td><td>⬜</td></tr>
-<tr><td>T-5</td><td>Deploy, kiểm sau deploy, E2E CI 4 nhánh</td><td>M + D</td><td>T-3, T-4</td><td>⬜</td></tr></table>
+<tr><td>T-5</td><td>Deploy, kiểm sau deploy, E2E CI 4 nhánh</td><td>M + D</td><td>T-3, T-4</td><td>⬜</td></tr>
+<tr><td>T-6</td><td>#2945 (E2E 09/12 mục 9.4): <code>s02e_image_rows</code> của 12_2 dùng cụm đầu toàn chữ số dài 7 hoặc 8 khi mã trích xuất dính đuôi (giờ bị che) và mã cũ không khớp; 12_2 1.7.1 (pack + overlay), test <code>test_ams_2945_inc122_txn_tail.py</code>, golden <code>c122_ict5_short_code_glued_time</code>. 12_1 không đổi (s02e khác, chưa gặp lỗi)</td><td>M</td><td>T-1</td><td>✅ #2945</td></tr></table>
 </section>
 <h2>Verification</h2>
 <section class="card">
