@@ -35,6 +35,7 @@ from . import kb_clarify_terms as qterms
 from . import kb_contact
 from . import kb_evidence_admit as admit
 from . import kb_evidence_gate as evidence_gate
+from . import kb_followup_referral as referral
 from . import kb_scope as scope_mod
 from . import kb_table_detect
 from . import kb_turn_trace as trace_mod
@@ -62,6 +63,20 @@ REASON_SECTION_NO_EVIDENCE = "section_no_evidence"
 #: pool is 5; the composer reads the first few most closely).
 COVERAGE_TOP_K = 3
 
+
+def resolve_scope(
+    hits: Sequence[dict[str, Any]], *, requested: Any, visible: Any,
+) -> tuple[Any, list[dict[str, Any]]]:
+    """Scope resolution + the ADR-0068 containment cut, on the NON-referred hits.
+
+    #2894: a referred passage (:mod:`kb_followup_referral`) is the anchored
+    document's continuation — it never elects a scope (a sibling scope would ask
+    back) and a containment cut never leaves it as the only evidence. Retrieval
+    already applied the ACL to it, so it is appended after the cut unchanged.
+    """
+    cases, referred = referral.own(hits)
+    resolution = scope_mod.resolve_from_candidates(cases, requested=requested, visible=visible)
+    return resolution, [*scope_mod.restrict_to_containing_scope(cases, resolution), *referred]
 
 def _passage_words(hit: dict[str, Any]) -> set[str]:
     """Folded words a passage offers the question: its text, heading and title (the
@@ -173,8 +188,7 @@ def evidence_stages(
             return
 
     with trace.stage(trace_mod.STAGE_SCOPE_RESOLUTION):
-        resolution = scope_mod.resolve_from_candidates(
-            hits, requested=requested, visible=visible)
+        resolution, scoped = resolve_scope(hits, requested=requested, visible=visible)
         trace.note_resolution(resolution)
     if resolution.status == scope_mod.STATUS_NEEDS_SCOPE:
         trace.stop(trace_mod.STAGE_SCOPE_RESOLUTION, "needs_scope")
@@ -185,7 +199,7 @@ def evidence_stages(
                           verdict=VERDICT_ABSTAINED, body=copy.REFUSAL_NO_EVIDENCE,
                           reason=REASON_NO_HITS)
         return
-    hits = scope_mod.restrict_to_containing_scope(hits, resolution)  # ADR-0068 rule 2
+    hits = scoped  # ADR-0068 rule 2 cut, referred evidence kept after it
     top_score = float(hits[0]["score"])
     # R-15: the decision tier estimates P(these passages can answer) and the turn
     # refuses below τ. With the tier DISABLED (the default — spec T-13, OQ-12/13)
@@ -205,7 +219,7 @@ def evidence_stages(
             contact = kb_contact.resolve_contact(turn.conn, turn.tenant_id)
             # #19: candidates exist but span several subjects — offer them instead
             # of "chưa tìm thấy" (R-7: real options only).
-            options = clarify.topics(hits, question=turn.search_question)
+            options = clarify.topics(referral.own(hits)[0], question=turn.search_question)
             asks = section_id is None and clarify.may_ask(options)
             trace.note_clarify("topics", options, may_ask=asks)
     if gate.weak:
@@ -234,7 +248,8 @@ def evidence_stages(
             elif not asks:
                 # R-11: a VAGUE question whose evidence ties across documents asks
                 # which policy (the #19 options) instead of composing to a refusal.
-                options = clarify.vague_topics(hits, question=turn.search_question)
+                options = clarify.vague_topics(referral.own(hits)[0],
+                                               question=turn.search_question)
                 asks = clarify.may_ask(options)
                 if asks:
                     trace.note_clarify("vague", options, may_ask=True)
@@ -281,5 +296,5 @@ def evidence_stages(
 
 __all__ = [
     "REASON_NO_HITS", "REASON_OPEN_CONFLICT", "REASON_SECTION_NO_EVIDENCE",
-    "REASON_WEAK_EVIDENCE", "evidence_stages", "stop_refuse",
+    "REASON_WEAK_EVIDENCE", "evidence_stages", "resolve_scope", "stop_refuse",
 ]
