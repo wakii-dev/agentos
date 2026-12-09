@@ -384,6 +384,8 @@
     <h3>Pass 3 — 2026-12-09 (senior review MR !1280)</h3>
     <p>P1: khoá gửi tới cả server Aegis giữ ⇒ opt-in theo server (Rev 8). P2: SDK nhận tenant chỉ từ tham số ⇒ chỉ khi server bật cờ. P2: thiếu test legacy / giá trị không phải chuỗi / audit ⇒ thêm. P3: so sánh header dùng giá trị chuẩn hoá. P3: hub 500/500 dòng ⇒ không thêm dòng vào hub.</p>
     <p>SPEC-QUESTION của Codex: JSON Schema pack (<code>WorkerPackV2McpServer</code>, <code>additionalProperties:false</code>) chặn <code>tenant_via_args</code> ⇒ khai trường boolean, <code>dependentRequired</code> transport như <code>aegis_server</code>; sinh lại client.</p>
+    <h3>Pass 4 — 2026-12-09 (senior review lượt 2, MR !1280 @36b76e5c4)</h3>
+    <p>0 actionable P0–P3: thứ tự tham số SQL seed, hành vi seed, policy, schema + client sinh lại, SDK đều đúng; P1/P2/P3 lượt 1 đã đóng. Lưu ý còn lại: <code>mcp_client_hub.py</code> 500/500 dòng.</p>
   </section>
 
 </div>
