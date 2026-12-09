@@ -183,11 +183,15 @@ def _restated(message: Mapping[str, Any], step: Mapping[str, Any], cards: list[d
     from services.runtime.ai.chat_card_schema import TERMINAL_RUN_PHASES
     from services.runtime.ai.chat_run_followup import restate_follow
 
-    live = next((c for c in cards if c.get("card") == "run_status"
-                 and c.get("run_id") == run_id), None)
+    def status_of(items):
+        return next((c for c in items if c.get("card") == "run_status"
+                     and c.get("run_id") == run_id), None)
+
+    live, kept = status_of(cards), status_of(step.get("cards") or [])
     stored = str(step.get("phase") or "")
-    if live is None or not stored or live.get("phase") == stored \
-            or not isinstance(message.get("content"), str):
+    # the card's own sentence changed: another phase, or the same wait for another person (#2418)
+    if live is None or kept is None or not stored or not isinstance(message.get("content"), str) \
+            or live.get("status_text") == kept.get("status_text"):
         return message
     return {**message, "content": restate_follow(
         message["content"], stored_phase=stored, live_text=str(live.get("status_text") or ""),

@@ -292,12 +292,13 @@ def test_a_card_read_stays_out_of_the_enforcement_telemetry(store, monkeypatch):
 
 # ── #2961: the text of a run_follow follows the run (not only its card) ──────
 
-def _written(phase: str, *, definition=None, inputs=None, name="Phản hồi kết quả", **extra):
+def _written(phase: str, *, definition=None, steps=(), inputs=None, chain=None, tool_reply=None,
+             name="Phản hồi kết quả", **extra):
     """The row ``kb_run_message.write`` stores: REAL ``compose`` output for a run still at ``phase``."""
     run = _run(RUN, phase, **extra)
     run["inputs_json"] = inputs or {}
-    msg = compose(run=run, steps=[], definition=definition or {}, name=name,
-                  guard=lambda text: None)
+    msg = compose(run=run, steps=list(steps), definition=definition or {}, name=name,
+                  guard=lambda text: None, chain=chain, tool_reply=tool_reply)
     assert msg.kind == "run_follow"
     return {"role": "assistant", "verdict": "answered", "content": msg.text,
             "next_step": {"run_id": RUN, "kind": msg.kind, "phase": msg.phase,
@@ -332,24 +333,36 @@ def test_a_refused_run_reads_refused_in_the_text(monkeypatch):
     assert out["content"].splitlines()[0] == f"«Phản hồi kết quả»: {chat_cards.REJECTED_TEXT}"
 
 
+_SKIP_DEFINITION = {"steps": [
+    {"id": "s01_read", "type": "transform", "inputs": {}},
+    {"id": "s02_check", "type": "transform", "inputs": {}, "depends_on": ["s01_read"],
+     "guard": "s01_read.ok",
+     "degrade_when_skipped": {"reason": "Chưa tra được PIM.", "cases": [
+         {"when": "not s01_read.ok", "reason": "Chưa tra được PIM — AMS kiểm tra lại."}]}}]}
+_SKIP_ROWS = [{"step_id": "s01_read", "status": "succeeded", "outputs_json": {"ok": False}}]
+
+
 def test_a_business_stop_keeps_its_skip_notice_line(monkeypatch):
     """The notice is business wording kept only here for a mid-chain run: never dropped."""
-    row = _written("running")
-    row["content"] = row["content"].replace(
-        "\n", "\nPhần chưa làm được: AMS khai PL rồi chuyển.\n", 1)
+    row = _written("running", definition=_SKIP_DEFINITION, steps=_SKIP_ROWS)
+    assert "Phần chưa làm được: Chưa tra được PIM — AMS kiểm tra lại." in row["content"]
     out = _overlay(monkeypatch, row, status="degraded")
-    assert "Phần chưa làm được: AMS khai PL rồi chuyển." in out["content"].splitlines()
+    assert "Phần chưa làm được: Chưa tra được PIM — AMS kiểm tra lại." in out["content"].splitlines()
     assert out["content"].splitlines()[0].endswith(out["next_step"]["cards"][0]["status_text"])
 
 
 def test_a_hand_off_message_keeps_its_chain_lines_and_cards(monkeypatch):
-    row = _written("running")
-    row["content"] += "\nViệc này được chuyển tiếp từ «INC-18.1».\n• Mã ticket: FADS-1"
+    from services.runtime.ai.chat_run_chain import ChainContext
+
+    chain = ChainContext(from_name="INC-18.1", note="Lượt trước đã xong.")
+    row = _written("running", inputs={"ticket": "FADS-1"}, chain=chain, tool_reply="Đã nhận.")
     table = {"card": "run_result", "title": "t"}
     row["next_step"]["cards"].append(table)
     out = _overlay(monkeypatch, row, status="succeeded")
-    lines = out["content"].splitlines()
-    assert "Việc này được chuyển tiếp từ «INC-18.1»." in lines and "• Mã ticket: FADS-1" in lines
+    before, after = row["content"].splitlines(), out["content"].splitlines()
+    assert "Việc này được chuyển tiếp từ «INC-18.1»." in after and "Đã nhận." in after
+    assert "Lượt trước đã xong." in after
+    assert after[1:] == [line for line in before[1:] if line != chat_run_followup.FOLLOW_PROMISE]
     assert out["next_step"]["cards"][1] == table
 
 
@@ -358,6 +371,15 @@ def test_a_waiting_run_text_follows_the_waiting_card(monkeypatch):
     assert out["content"].splitlines()[0] == (
         f"«Phản hồi kết quả»: {out['next_step']['cards'][0]['status_text']}")
     assert chat_run_followup.FOLLOW_PROMISE in out["content"].splitlines()  # still to come
+
+
+def test_the_same_wait_for_another_person_reads_as_the_card_does(monkeypatch):
+    """#2418: stored as «anh chị đăng nhập», now the card says whose sign-in it waits for."""
+    row = _written("awaiting_login")
+    monkeypatch.setattr(_kb_chat_viewer, "_login_wait", lambda run_id, store: ("session", "Nguyễn A"))
+    out = _overlay(monkeypatch, row, status="awaiting_login")
+    text = out["next_step"]["cards"][0]["status_text"]
+    assert "Nguyễn A" in text and out["content"].splitlines()[0] == f"«Phản hồi kết quả»: {text}"
 
 
 def test_an_unchanged_phase_or_unknown_first_line_or_unreadable_run_stay_as_stored(monkeypatch):

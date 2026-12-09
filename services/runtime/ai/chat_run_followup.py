@@ -337,7 +337,7 @@ def restate_follow(text: str, *, stored_phase: str, live_text: str, drop_promise
 
 def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
               recheck: bool = True) -> str:
-    from .chat_cards import _PHASE_TEXT, DEGRADED_HANDOFF_TEXT, REJECTED_TEXT
+    from .chat_cards import DEGRADED_HANDOFF_TEXT, REJECTED_TEXT
 
     if phase == "succeeded" and str(run.get("outcome") or "") == "rejected":
         reason = str(_as_dict(run.get("outcome_detail")).get("reason") or "").strip()
@@ -348,11 +348,8 @@ def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
         reason = public_reason(run.get("error"))
         lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
         return lead + (f" {reason}" if reason else "")
-    if phase == "awaiting_approval":
-        line = APPROVAL_SENT
-        return line + (f"\nPhần chưa gửi được: {notice}" if notice else "")
-    text = _PHASE_TEXT.get(phase) or _PHASE_TEXT["running"]
-    return text + (f"\nPhần chưa làm được: {notice}" if notice else "")
+    unable = "gửi" if phase == "awaiting_approval" else "làm"
+    return follow_headline(phase) + (f"\nPhần chưa {unable} được: {notice}" if notice else "")
 
 
 def compose(
@@ -430,9 +427,9 @@ def compose(
 
 
 __all__ = [
-    "APPROVAL_SENT", "CHAT_RUN_MESSAGE", "FOLLOW_PROMISE", "HANDOFF_STAMP_KEYS", "KINDS", "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT",
-    "RECHECK_LABEL",
-    "RECHECK_PREFIX", "RunMessage", "SERVER_INPUT_KEYS", "blackboard", "compose",
-    "recheck_chip_id", "recheck_offered", "recheck_run_of", "request_params", "request_rows", "restate_follow", "follow_headline",
+    "APPROVAL_SENT", "CHAT_RUN_MESSAGE", "FOLLOW_PROMISE", "HANDOFF_STAMP_KEYS", "KINDS",
+    "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT", "RECHECK_LABEL", "RECHECK_PREFIX", "RunMessage",
+    "SERVER_INPUT_KEYS", "blackboard", "compose", "follow_headline", "recheck_chip_id",
+    "recheck_offered", "recheck_run_of", "request_params", "request_rows", "restate_follow",
     "skip_notice",
 ]
