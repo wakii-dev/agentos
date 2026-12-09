@@ -94,6 +94,7 @@ async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
     """The started run's relay, then its hand-off children's while time is left: one window
     for the whole chain, not one per run. Ends on the run the chain now points at."""
     from services.runtime.ai import chat_stream
+    from services.runtime.ai.chat_run_followup import recheck_of_run
     from services.runtime.ai.chat_run_chain import chain_from_store, definition_of
 
     from ._kb_chat_viewer import asker_may_decide
@@ -113,6 +114,7 @@ async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
                 read_run=lambda: store.get_run(watched),
                 read_steps=lambda: store.list_steps(watched),
                 read_approval=lambda: _pending_approval(store, watched, tenant_id),
+                read_recheck=lambda run: recheck_of_run(store, run),
                 max_seconds=deadline - loop.time()):
             yield card
         if loop.time() >= deadline:

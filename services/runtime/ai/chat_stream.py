@@ -203,6 +203,7 @@ async def relay_run_status(
     max_seconds: float = RELAY_MAX_SECONDS,
     poll_seconds: float = RELAY_POLL_SECONDS,
     read_wait_kind: Callable[[], Any] | None = None,
+    read_recheck: Callable[[Mapping[str, Any]], bool] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Yield ``run_status`` (and a final ``approval``) card for a started run.
 
@@ -220,10 +221,14 @@ async def relay_run_status(
     the run stream instead of holding HTTP open. The last case yields nothing
     extra: the client already has the latest card and can reconnect with
     ``Last-Event-ID``.
+
+    ``read_recheck(run)`` (``chat_run_followup.recheck_of_run`` bound to the store) is read
+    only when the run is ``degraded``: ``False`` ⇒ every cause is a business stop and the
+    card says so (#2953) instead of «Đã dừng giữa chừng».
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max(1.0, float(max_seconds))
-    last: tuple[str, int, str | None, str | None, str | None] | None = None
+    last: tuple[str, int, str | None, str | None, str | None, bool | None] | None = None
     while True:
         run = await asyncio.to_thread(read_run)
         if run is None:
@@ -238,13 +243,19 @@ async def relay_run_status(
         if phase == "awaiting_login":  # why it waits (#2374) and who must act (#2418)
             wait_kind, wait_for = _kind_and_person(
                 await asyncio.to_thread(read_wait_kind or _wait_kind_reader(run_id)))
-        signature = (phase, done, current, wait_kind, wait_for)
+        recheck = None
+        if phase == "degraded" and read_recheck is not None:
+            try:
+                recheck = await asyncio.to_thread(read_recheck, run)
+            except Exception:  # noqa: BLE001 — unknown ⇒ the plain text; a read error never ends the stream
+                logger.warning("run %s: recheck not read", run_id, exc_info=True)
+        signature = (phase, done, current, wait_kind, wait_for, recheck)
         if signature != last:
             last = signature
             yield cards.run_status(
                 run_id=run_id, workflow_id=workflow_id, phase=phase,
                 step_index=done, steps_total=max(steps_total, done),
-                step_id=current, wait_kind=wait_kind, wait_for=wait_for,
+                step_id=current, wait_kind=wait_kind, wait_for=wait_for, recheck=recheck,
                 degraded_reason=(str(run.get("error") or "") or None)
                 if phase == "degraded" else None)
         if phase in TERMINAL_RUN_PHASES:

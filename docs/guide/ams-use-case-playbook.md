@@ -93,7 +93,7 @@ Ticket test: tiêu đề bắt đầu `[AI TEST]` (máy quét CI chỉ nhận ti
 | 2. Jira tự động | Đính ảnh | UC tra hệ thống bằng SSO Monitor → comment tóm tắt + kết luận, ảnh bằng chứng, PL/Hạn/Assignee/Monitor → phản hồi requester; trạng thái giữ nguyên |
 | 3. Chat | Dán link ticket vào chat, bấm xác nhận | Chạy như kịch bản 2, kết quả hiện trong chat |
 | 4. Khoá theo ticket | Sau khi có kết luận: sửa Assignee/PL | Không chạy lại, không phiếu trùng; requester comment thì chạy lại |
-| 5. Từ chối | Từ chối phiếu trên AgentOS | Không comment lên ticket |
+| 5. Từ chối | Từ chối phiếu trên AgentOS | Không comment lên ticket (trừ UC khai `reject_asks_reporter`); ticket chưa có Monitor thì không ghi gì lên Jira, lượt chạy không `failed` (#2955) |
 
 Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc ảnh bằng chứng và thẻ duyệt xem còn chữ kỹ thuật không.
 
@@ -107,7 +107,7 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Sửa tay ticket sau kết luận ⇒ phiếu trùng | Phiên bản handoff = Jira `updated` | Phiên bản = hoạt động của requester (#2345) |
 | Thẻ/ảnh còn chữ kỹ thuật (run\_id, API, UTC…) | Không có luật kiểm chữ người dùng thấy | Lint `user_text` + ratchet; đọc ảnh/thẻ thật trong E2E |
 | Nhãn hành động rỗng trên thẻ | Test dùng tên tham số tự đặt | Test lấy đúng tham số thật từ pack (kiểm cả hai phía) |
-| Từ chối phiếu vẫn comment lên ticket | Bước comment ở đường từ chối | Từ chối trên AgentOS không ghi Jira |
+| Từ chối phiếu vẫn comment lên ticket | Bước comment ở đường từ chối | Từ chối: không comment (trừ UC khai `reject_asks_reporter`); chỉ gán Assignee + Monitor = người từ chối khi ticket đã có Monitor đứng tên; chưa có Monitor thì bỏ bước ghi, không để run `failed` (#2955) |
 | Phải thiết kế lại 2–3 lần | Thiết kế bỏ qua luật nền tảng (SoD, version) | Thiết kế phải liệt kê mọi cổng nền tảng chạm tới trước khi code |
 | Thiếu dữ liệu vẫn chuyển «1. Confirm» (#2371) | Viết biểu thức trong handoff\_inputs; ô này chỉ nhận đường dẫn | Tính cột đúng/sai trong một bước derive, handoff chỉ trỏ đường dẫn tới cột đó |
 | Chat không hiện phiếu gắn Monitor (#2372) | Lượt chat dùng lại phiếu do máy quét tạo; chat chỉ hiện phiếu của chuỗi do chính người hỏi khởi | “Mượn” phiếu đang chờ khi người hỏi có quyền quyết; không lộ kết quả/lỗi/đầu vào của chuỗi khác |

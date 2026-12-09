@@ -19,6 +19,7 @@ passes ``chat_card_schema.validate_card``, so an impossible card cannot ship.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable, Mapping, Sequence
 
 from .chat_card_schema import (
@@ -82,6 +83,29 @@ def rejected_text(run: Mapping[str, Any]) -> str:
     refused = str(run.get("status") or "") == "succeeded" \
         and str(run.get("outcome") or "") == "rejected"
     return REJECTED_TEXT if refused else ""
+
+
+#: Workflow domains whose name starts with its business code («INC-18.1 - Lỗi lệch …»,
+#: «WF-W1-01 - …»): the code is how the team files a workflow, not what the person asked
+#: for, so the chat shows the name without it (#2953; owner 2026-12-09: the card follows the
+#: ticket / the business, not a code). Other domains keep their name until the owner says.
+CODE_TITLE_DOMAINS: frozenset[str] = frozenset({"ams"})
+#: «<CODE> - » at the start (letters, then dash-joined parts: INC-18.1, SR-22.2, WF-W1-01).
+_CODE_PREFIX = re.compile(r"^\s*[A-Z]{1,6}(?:-[0-9A-Za-z.]+)+\s+[-–—]\s+")
+#: «(bước 1–3)» / «(Bước 5)» at the end — the position in the team's own process sheet.
+_STEP_SUFFIX = re.compile(r"\s*\(\s*[Bb]ước\s*[0-9][0-9\s–—,.-]*\)\s*$")
+
+
+def display_title(name: str, domain: str | None = None) -> str:
+    """``name`` as the chat shows it: without the leading business code and the trailing
+    «(bước N)» when ``domain`` is one of :data:`CODE_TITLE_DOMAINS`; a name with nothing left
+    after the cut, and every other domain, comes back unchanged. One rule for the message
+    text, the card title and the conversation title."""
+    text = str(name or "")
+    if str(domain or "").strip().lower() not in CODE_TITLE_DOMAINS:
+        return text
+    cut = _STEP_SUFFIX.sub("", _CODE_PREFIX.sub("", text, count=1)).strip()
+    return cut or text
 
 
 # ── simple cards ─────────────────────────────────────────────────────────────
@@ -366,13 +390,15 @@ def run_status(
     steps_total: int = 0, step_id: str | None = None,
     status_text: str = "", degraded_reason: str | None = None,
     artifacts: Sequence[str] = (), wait_kind: str | None = None,
-    wait_for: str | None = None,
+    wait_for: str | None = None, recheck: bool | None = None,
 ) -> dict[str, Any]:
     """One live card for the whole run (plan AD-5 folds progress + result).
 
     ``phase`` is ``runs.status`` verbatim; ``degraded_reason`` is set ONLY on the
     ``degraded`` phase, which is what makes "it stopped, here is why"
-    distinguishable from "it failed".
+    distinguishable from "it failed". ``recheck`` (``degraded`` only): ``False`` = every cause
+    is a business stop (``chat_run_followup.recheck_offered``) ⇒ «Đã có kết quả — cần anh chị
+    xử lý tiếp.», not «Đã dừng giữa chừng»; ``None`` = not known, the plain text.
     """
     from .chat_run_chain import public_reason  # one rule for what the chat quotes (#2113)
 
@@ -380,7 +406,9 @@ def run_status(
     kind = wait_kind if normalised == "awaiting_login" and wait_kind in WAIT_KINDS else None
     person = str(wait_for or "").strip() if kind == "session" else ""
     default_text = (SESSION_WAIT_FOR_TEXT.format(person=person) if person
-                    else SESSION_WAIT_TEXT if kind == "session" else _PHASE_TEXT.get(normalised, ""))
+                    else SESSION_WAIT_TEXT if kind == "session"
+                    else DEGRADED_HANDOFF_TEXT if normalised == "degraded" and recheck is False
+                    else _PHASE_TEXT.get(normalised, ""))
     return validate_card({
         **({"wait_kind": kind} if kind else {}),
         **({"wait_for": person} if person else {}),

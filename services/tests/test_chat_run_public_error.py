@@ -109,7 +109,7 @@ def test_the_degraded_run_message_never_quotes_the_technical_error(reason):
                       name="Không in được boom", guard=lambda text: None)
     _no_leak(message.text)
     _no_leak(json.dumps(message.cards, ensure_ascii=False))
-    assert message.text.endswith("Chi tiết lượt chạy: /runs/run_df3d")
+    assert "run_df3d" not in message.text and "/runs/" not in message.text  # #2953
 
 
 def test_the_skip_notice_of_a_running_run_is_quoted_the_same_way():

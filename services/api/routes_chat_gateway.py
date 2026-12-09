@@ -275,7 +275,7 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
     """confirm: start the run, then relay its status until it parks or ends."""
     from services.runtime.ai import chat_cards as cards
     from services.runtime.ai.chat_stream import UiMessageStream, relay_run_status
-
+    from services.runtime.ai.chat_run_followup import recheck_of_run
     out = UiMessageStream("msg_" + secrets.token_hex(6))
     yield out.start()
     if prepared.get("cancelled"):
@@ -292,9 +292,9 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
         async for card in relay_run_status(
                 run_id=run_id, workflow_id=workflow_id,
                 steps_total=int(prepared.get("steps_total") or 0),
-                read_run=lambda: store.get_run(run_id),
-                read_steps=lambda: store.list_steps(run_id),
-                read_approval=lambda: _pending_approval(store, run_id, tenant_id)):
+                read_run=lambda: store.get_run(run_id), read_steps=lambda: store.list_steps(run_id),
+                read_approval=lambda: _pending_approval(store, run_id, tenant_id),
+                read_recheck=lambda run: recheck_of_run(store, run)):
             yield out.card(card)
         reply = await asyncio.to_thread(tool_reply_now, prepared)  # R-7: the tool's answer
         for frame in out.text(reply or ""):

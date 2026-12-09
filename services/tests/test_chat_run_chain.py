@@ -244,7 +244,7 @@ def test_a_failed_child_is_said_with_its_reason_never_as_done(seams):
     assert "Việc chạy không thành công. Lý do: Tài khoản Jira chưa có quyền." in message.text
     assert "Xong việc" not in message.text
     assert "được chuyển tiếp từ «Quy trình p»" in message.text
-    assert message.text.endswith("Chi tiết lượt chạy: /runs/c")
+    assert "/runs/" not in message.text  # #2953: the card's «Mở lượt chạy» link is the way in
     status = message.cards[0]
     assert status["card"] == "run_status" and status["run_id"] == "c"
     assert status["phase"] == "failed" and "Tài khoản Jira chưa có quyền" in status["status_text"]
@@ -346,8 +346,7 @@ def test_no_handoff_message_is_byte_for_byte_what_it_was(seams):
     """Literal copied from ``origin/ci`` (dc19754e) output. RED on ANY change."""
     run = _run("p", "failed", initiator=USER, error="ValueError: secret detail")
     message = _message(_Store(run), run)
-    assert message.text == ("«Tên wf_p»: Việc chạy không thành công.\n"
-                            "Chi tiết lượt chạy: /runs/p")
+    assert message.text == "«Tên wf_p»: Việc chạy không thành công."  # #2953: no /runs/ line
     assert list(message.cards) == [GOLD_CARD]
     assert kb_run_message.envelope(message) == {"run_id": "p", "kind": "run_result",
                                                 "phase": "failed", "cards": [GOLD_CARD]}
@@ -497,7 +496,7 @@ def test_no_handoff_stream_is_byte_for_byte_what_it_was(monkeypatch, seams):
     frames = _follow(monkeypatch, _Store(run), run)
     status = {**GOLD_CARD, "phase": "succeeded", "status_text": "Xong việc."}
     assert frames == [("card", status), ("done", {
-        "reply": "«Tên wf_p»: Xong việc.\nChi tiết lượt chạy: /runs/p", "verdict": "answered",
+        "reply": "«Tên wf_p»: Xong việc.", "verdict": "answered",
         "tier": "intent", "intent": "run_result", "scope": None, "scope_options": [],
         "citations": [], "contact": "", "turn_id": "t1", "conversation_id": "conv_new",
         "message_id": "msg_p", "standalone_question": None, "clarify_options": [],

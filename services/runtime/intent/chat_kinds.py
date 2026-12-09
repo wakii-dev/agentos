@@ -37,7 +37,7 @@ RUNS_PATH = "/runs"
 
 _RUNS_SQL = """
     SELECT r.run_id, r.workflow_id, r.status, r.error, r.started_at,
-           w.name AS workflow_name, w.definition_json
+           w.name AS workflow_name, w.domain, w.definition_json
     FROM runs r JOIN workflows w ON w.id = r.workflow_id
     WHERE r.tenant_id = %(tenant)s AND r.initiator = %(sub)s
       AND r.workflow_id = ANY(%(workflows)s::text[])
@@ -46,6 +46,8 @@ _RUNS_SQL = """
 """
 
 _STEPS_SQL = "SELECT step_id, status FROM run_steps WHERE run_id = %s ORDER BY id"
+#: read only for a degraded run (#2953): the outputs say whether the stop was a business one.
+_STEP_OUTPUTS_SQL = "SELECT step_id, status, outputs_json FROM run_steps WHERE run_id = %s ORDER BY id"
 
 
 #: Plan kinds this module renders.
@@ -129,20 +131,38 @@ def status_reply(
     for row in rows:
         with conn.cursor() as cur:
             cur.execute(_STEPS_SQL, (row["run_id"],))
-            done, current = _step_progress(list(cur.fetchall()))
+            step_rows = list(cur.fetchall())
+        done, current = _step_progress(step_rows)
         phase = str(row["status"] or "pending")
+        recheck = _recheck_of(conn, row) if phase == "degraded" else None
         card = cards.run_status(
             run_id=str(row["run_id"]), workflow_id=str(row["workflow_id"]),
             phase=phase, step_index=done,
             steps_total=max(_steps_total(row["definition_json"]), done),
-            step_id=current,
+            step_id=current, recheck=recheck,
             degraded_reason=(str(row["error"] or "") or None)
             if phase == "degraded" else None)
         built.append(card)
-        lines.append(f"• {row['workflow_name'] or row['workflow_id']} — "
+        lines.append(f"• {cards.display_title(row['workflow_name'] or row['workflow_id'], row.get('domain'))} — "
                      f"{_when(row['started_at'])}: {card['status_text']}")
     text = f"Dạ, {len(rows)} lượt chạy gần nhất của {subject}:\n" + "\n".join(lines)
     return KindReply(text, tuple(built))
+
+
+def _recheck_of(conn: Any, row: Mapping[str, Any]) -> bool | None:
+    """``chat_run_followup.recheck_offered`` on the run's PINNED definition (the workflow's live
+    one only for a run never pinned) and its step rows with outputs; ``None`` = not readable."""
+    from services.runtime.ai.chat_run_followup import recheck_offered
+    from services.runtime.workflow_versions.store import pinned_definition_for_run
+
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_STEP_OUTPUTS_SQL, (row["run_id"],))
+            step_rows = list(cur.fetchall())
+            definition = pinned_definition_for_run(cur, str(row["run_id"]))
+        return recheck_offered(definition or row["definition_json"] or {}, row, step_rows)
+    except Exception:  # noqa: BLE001 - the card then says the plain text, never fails the reply
+        return None
 
 
 def reply_for_plan(
