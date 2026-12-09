@@ -131,8 +131,8 @@ def extract_key_facts(text: str, *, limit: int = MAX_KEY_FACTS) -> list[str]:
 def _joined_code(haystack: str, start: int, key: str) -> bool:
     """Is the CODE-shaped ``key`` (it holds a hyphen, e.g. ``hs-01``) found at ``start``
     the TAIL of a longer code — preceded by a hyphen glued to a letter/digit
-    ("gmt-hs-01")? Only the left side is guarded: a prefix-style marker ("sk-ant") must
-    still match the longer token it opens ("sk-ant-…"). A plain fact ("9 ngày") is never
+    ("gmt-hs-01")? Only the left side is guarded: a prefix-style marker ("ab-cd") must
+    still match the longer token it opens ("ab-cd-…"). A plain fact ("9 ngày") is never
     code-guarded: "6-9 ngày" still states it."""
     if "-" not in key.strip("-") or not key[0].isalnum() or start < 2:
         return False
