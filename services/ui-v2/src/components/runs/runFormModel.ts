@@ -119,6 +119,7 @@ export type FieldChoices = {
  * server vì nó đã nêu tên hiển thị của hệ thống và cách đăng nhập. Lý do vắng/lạ ⇒ giữ câu server, cho Thử lại.
  */
 const OPTIONS_REASONS: Record<string, { message: MessageDescriptor | null; retryable: boolean }> = {
+  table_unavailable: { message: MSG.optionsUnavailable, retryable: false },
   source_invalid: { message: MSG.optionsUnavailable, retryable: false },
   policy: { message: MSG.optionsUnavailable, retryable: false },
   schema: { message: MSG.optionsUnavailable, retryable: false },
