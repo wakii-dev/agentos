@@ -54,7 +54,7 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     # #2474 2.2.0: system_sent note counts the messages; 2.1.0: INC-08.1 standard (ticket read, one W1-02 card)
     # 2.5.0 (#2681 rebase on #2762): INC-26.01 rules merged with #2762 (noti_not_received, new SR-13.1 wording)
     # 2.5.0 (#2681 gộp #2762): luật INC-26.01 gộp với luật mới của #2762
-    assert _wf()["version"] == "2.5.1"  # 2.5.1 (#2762): the tester's not_sent sentence + Assignee / Monitor
+    assert _wf()["version"] == "2.5.2"  # 2.5.2 (#2762, 09/12: not_sent follows the masterdata Assignee); 2.5.1 (#2762): the tester's not_sent sentence + Assignee / Monitor
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():
@@ -439,9 +439,9 @@ def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_t
             got["date_and_time_read_from_ticket"][win + "window_to"]) == ("2026-10-19T07:15:00", "2026-10-19T11:15:00")
     hand = "outputs.s06_handoff."
     for cid in ("no_message_tads_route_project", "no_message_vads_window_crosses_midnight"):
-        # 2.5.1: not_sent goes to the ticket's Assignee, none (these golden tickets) => the Monitor, never the table's VietHQ3
+        # 2.5.2: not_sent goes to the masterdata person (VietHQ3), never to the ticket's Assignee / the Monitor
         assert (got[cid][hand + "inputs.pl"], got[cid][hand + "inputs.assignee"],
-                got[cid][hand + "inputs.assignee_from_monitor"]) == ("PL2.3", None, True)
+                got[cid][hand + "inputs.assignee_from_monitor"]) == ("PL2.3", "VietHQ3", None)
     for cid in ("with_time_window_several_messages", "date_only_whole_day_messages", "no_message_tads_route_project",
                 "no_message_vads_window_crosses_midnight", "date_and_time_read_from_ticket"):
         assert got[cid][hand + "target_workflow"] == "wf_ams_w1_02" and got[cid]["writes"] == 0
@@ -642,9 +642,9 @@ def test_tads_system_sent_hands_pl_2_2_the_epic_and_testing_vads_keeps_the_statu
 
 def test_the_ticket_note_names_the_dropped_and_the_unchecked_messages():
     ns = _s05("not_sent", "TADS", msg_count=0, excluded=1)
-    assert ns["ticket_note"] == ("Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị bên dự án"
-                                 " kiểm tra. Em đã kiểm tra log gửi tin từ 15:10 đến 19:10 ngày 06/11/2026. Ngoài khoảng thời"
-                                 " gian này còn 1 tin khác, em không tính.")  # #2762 2.5.1 (no Assignee, no Monitor in this row)
+    assert ns["ticket_note"] == ("Em đã kiểm tra log gửi tin từ 15:10 đến 19:10 ngày 06/11/2026: không thấy tin nào gửi tới số của"
+                                 " khách. Ngoài khoảng thời gian này còn 1 tin khác, em không tính. Nhờ [~VietHQ3] hỗ trợ yêu cầu"
+                                 " này giúp AMS ạ.")  # #2762 2.5.2: AMS template row 6, the masterdata person
     ss = _s05("system_sent", "TADS", excluded=2, unchecked=1)
     assert ss["ticket_note"].endswith("Chi tiết từng tin ở ảnh đính kèm. Ngoài khoảng thời gian này còn 2 tin khác, em"
                                       " không tính. Có 1 tin không rõ giờ gửi, em vẫn tính vào.")

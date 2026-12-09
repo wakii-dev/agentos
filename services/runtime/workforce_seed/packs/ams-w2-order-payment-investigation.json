@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2762 (2026-12-09, tester ca TADS-68544): pack 0.7.52 — wf_ams_sr_13_1 2.5.2 + wf_ams_inc_26_1 1.0.2: kết luận not_sent bàn giao W1-02 người theo ams_w2_conclusions (VietHQ3, PL2.3) thay vì Assignee hiện tại / Monitor; comment tag đúng người đó; comment nhánh chuyển dự án theo câu mẫu AMS (xem _comment của hai workflow). Dòng bảng không có người ⇒ không rơi về Monitor. ams_w2_conclusions không đổi.",
     "TADS-68545 (2026-12-09): pack 0.7.51 — SR-22.2 1.4.0 sửa ảnh bằng chứng theo góp ý AMS.",
     "#2927 (2026-12-09, VADS-35295/35296/35298, owner 2026-12-09): pack 0.7.50 — INC-11.1 2.7.0. (B) s00d: cổng ảnh chỉ cho qua khi có ≥1 ảnh class err không phải other_order; ảnh không đọc được / từ chối / chữ giống lỗi / mã gần giống / chưa nhận ra màn hình / clip / HEIC / quá nhiều ảnh KHÔNG bao giờ đủ ⇒ clear, không tra RSA, W1-04 hỏi lại theo mẫu Bước 8 (comment-templates.csv); bỏ has_unsure / read_count / other_media (chỉ verdict đọc). (A) s03e `issue_type_to` = 'Incident' (một nguồn quyết loại ticket của INC-11.1; guard s03e = có kết luận) → s03c handoff + business_keys `issue_type_to` → W1-02 (có sẵn từ INC-21.1) ghi fields.issuetype sau phiếu duyệt; cùng loại ⇒ không ghi. (C) s03e `team_comment` («Dear anh/chị {assignee}, / Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ. / Vấn đề: <Jira summary ≤200> / Đơn…, mã thanh toán…, trạng thái đơn… / Kết quả / Nguyên nhân», một lần @) thay `ticket_note`; s03c truyền team_comment + skip_narrative, bỏ reply_result / reply_cause / ticket_note (business_keys: bỏ reply_*) ⇒ một comment, không còn W1-04 reply; bỏ khỏi s03e các đầu vào reason / money_text / pay_real_text (chỉ ticket_note đọc). (D) ams_w2_conclusions 1.57.0: INC-11.1 VADS payment_recorded requester_reply_cause «…vì sao đơn vẫn báo lỗi dù khoản này đã được ghi nhận.» (RSA trả Completed ở cả 3 ticket ⇒ câu «đơn chưa hoàn tất» sai); payment_not_recorded không giả định trạng thái đơn.",
     "TEST INC-19.1 (2026-12-09): pack 0.7.49 — INC-19.1 2.13.0 comment ngắn + luật voucher_paid.",
@@ -703,7 +704,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.51",
+  "pack_version": "0.7.52",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -43637,29 +43638,28 @@
             "inputs": {
               "rows": [
                 {
-                  "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
-                  "bad_count": "${s02c_status_split.rows_derived.0.bad_count || 0}",
-                  "burst_note": "${s02b_count.rows_derived.0.burst_note || ''}",
-                  "channels": "${s02b_count.rows_derived.0.channels_text || ''}",
                   "check_id": "${s04_conclusion.rows_mapped.0.check_id}",
+                  "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
+                  "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
+                  "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
+                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
+                  "lines": "${s02b_count.rows_derived.0.lines || ''}",
+                  "sources": "${s02b_count.rows_derived.0.sources || ''}",
+                  "need_text": "${s00c_ticket_fields.rows_derived.0.need_text}",
+                  "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
+                  "reply_cause_row": "${s04_conclusion.rows_mapped.0.requester_reply_cause?}",
+                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
                   "epic_row": "${s04_conclusion.rows_mapped.0.epic?}",
                   "excluded_count": "${s02b_count.rows_derived.0.excluded_count || 0}",
-                  "failed_count": "${s02b_count.rows_derived.0.failed_count || 0}",
-                  "lines": "${s02b_count.rows_derived.0.lines || ''}",
-                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
-                  "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
-                  "need_text": "${s00c_ticket_fields.rows_derived.0.need_text}",
-                  "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
-                  "reply_cause_row": "${s04_conclusion.rows_mapped.0.requester_reply_cause?}",
-                  "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
-                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
-                  "sources": "${s02b_count.rows_derived.0.sources || ''}",
-                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
-                  "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
                   "unchecked_count": "${s02b_count.rows_derived.0.unchecked_count || 0}",
-                  "use_case": "${s00v_use_case.rows_derived.0.use_case}",
-                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
-                  "window_text": "${s02b_count.rows_derived.0.window_text || ''}"
+                  "window_text": "${s02b_count.rows_derived.0.window_text || ''}",
+                  "burst_note": "${s02b_count.rows_derived.0.burst_note || ''}",
+                  "channels": "${s02b_count.rows_derived.0.channels_text || ''}",
+                  "failed_count": "${s02b_count.rows_derived.0.failed_count || 0}",
+                  "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
+                  "bad_count": "${s02c_status_split.rows_derived.0.bad_count || 0}",
+                  "use_case": "${s00v_use_case.rows_derived.0.use_case}"
                 }
               ]
             },
@@ -43687,16 +43687,12 @@
                   "expr": "regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1)"
                 },
                 {
-                  "as": "ticket_person",
-                  "expr": "(cell_text(col['ticket_assignee']) if regex_match(cell_text(col['ticket_assignee']), '^[A-Za-z0-9._-]{2,64}$') else '') if col['check_id'] == 'not_sent' else ''"
-                },
-                {
                   "as": "handoff_assignee",
-                  "expr": "((col['ticket_person'] or None) if col['has_pl'] == 1 else None) if col['check_id'] == 'not_sent' else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None))"
+                  "expr": "(col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None))"
                 },
                 {
                   "as": "handoff_assignee_from_monitor",
-                  "expr": "(True if col['has_pl'] == 1 and col['ticket_person'] == '' else None) if col['check_id'] == 'not_sent' else (True if col['has_pl'] == 1 and cell_text(col['assignee_row']) == '' and cell_text(col['ticket_assignee']) == '' else None)"
+                  "expr": "None if col['check_id'] == 'not_sent' else (True if col['has_pl'] == 1 and cell_text(col['assignee_row']) == '' and cell_text(col['ticket_assignee']) == '' else None)"
                 },
                 {
                   "as": "handoff_confirmed",
@@ -43715,12 +43711,24 @@
                   "expr": "((' Ngoài khoảng thời gian này còn ' + cell_text(col['excluded_count']) + ' tin khác, em không tính.') if num(col['excluded_count']) > 0 else '') + ((' Có ' + cell_text(col['unchecked_count']) + ' tin không rõ giờ gửi, em vẫn tính vào.') if num(col['unchecked_count']) > 0 else '')"
                 },
                 {
-                  "as": "ask_who",
-                  "expr": "('[~' + cell_text(col['handoff_assignee']) + ']') if regex_match(cell_text(col['handoff_assignee']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị bên dự án'"
+                  "as": "assignee_tag",
+                  "expr": "('[~' + cell_text(col['handoff_assignee']) + ']') if regex_match(cell_text(col['handoff_assignee']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "reporter_tag",
+                  "expr": "('[~' + cell_text(col['requester_user']) + ']') if cell_text(col['requester_user']) != '' else 'anh/chị'"
+                },
+                {
+                  "as": "is_inc",
+                  "expr": "1 if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else 0"
+                },
+                {
+                  "as": "transfer_line",
+                  "expr": "(('Nhờ team dự án của ' + col['assignee_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
                 },
                 {
                   "as": "not_sent_who",
-                  "expr": "(('[~' + (col['ticket_person'] or cell_text(col['monitor_name'])) + ']') if regex_match((col['ticket_person'] or cell_text(col['monitor_name'])), '^[A-Za-z0-9._-]{2,64}$') else 'bên dự án') if col['check_id'] == 'not_sent' else ''"
+                  "expr": "((col['assignee_tag'] or 'bên dự án')) if col['check_id'] == 'not_sent' else ''"
                 },
                 {
                   "as": "excluded_note_inc",
@@ -43728,11 +43736,11 @@
                 },
                 {
                   "as": "not_sent_comment",
-                  "expr": "('Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị {assignee} kiểm tra.' + ((' Em đã kiểm tra log gửi tin ' + col['window_text'] + '.') if col['excluded_note'] != '' else '') + col['excluded_note']) if col['check_id'] == 'not_sent' else ''"
+                  "expr": "('Em đã kiểm tra log gửi tin' + ((' ' + col['window_text']) if cell_text(col['window_text']) != '' else '') + ': không thấy tin nào gửi tới số của khách.' + col['excluded_note'] + ' Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.') if col['check_id'] == 'not_sent' else ''"
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "(('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': có ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP gửi tới số khách, trong đó ' + cell_text(col['bad_count']) + ' tin gửi lỗi hoặc chưa gửi được (' + col['status_counts'] + '). Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Nhờ team Notify kiểm tra nguyên nhân tin gửi lỗi.') if num(col['bad_count']) > 0 else ('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP tới số khách (' + col['status_counts'] + '), nguồn gửi ' + col['sources'] + '. Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Khách vẫn báo không nhận được tin, nhờ team Notify kiểm tra tiếp với nhà mạng.')) if col['check_id'] == 'notify_sent' else (('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': không có tin SMS/ZNS/OTP nào gửi tới số khách.' + col['excluded_note_inc'] + ' Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notify check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này.') if col['check_id'] == 'notify_not_sent' else (text_replace(col['not_sent_comment'], '{assignee}', col['not_sent_who']) if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được thông báo.') if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else ((('Chưa kiểm tra được log PTT: ' + col['need_text'] + '.') if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else ('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.')) if col['check_id'] == 'need_info' else '')))))"
+                  "expr": "((('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': có ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP gửi tới số khách, trong đó ' + cell_text(col['bad_count']) + ' tin gửi lỗi hoặc chưa gửi được (' + col['status_counts'] + '). Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' ' + col['transfer_line']) if num(col['bad_count']) > 0 else ('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP tới số khách (' + col['status_counts'] + '), nguồn gửi ' + col['sources'] + '. Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Khách vẫn báo không nhận được tin. ' + col['transfer_line'])) if col['check_id'] == 'notify_sent' else (('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': không có tin SMS/ZNS/OTP nào gửi tới số khách.' + col['excluded_note_inc'] + ' Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT. ' + col['transfer_line']) if col['check_id'] == 'notify_not_sent' else (text_replace(col['not_sent_comment'], '{assignee}', col['not_sent_who']) if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. ' + col['transfer_line']) if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else ((('Chưa kiểm tra được log PTT: ' + col['need_text'] + '.') if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else ('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.')) if col['check_id'] == 'need_info' else ''))))))"
                 },
                 {
                   "as": "handoff_team_comment",
@@ -43865,7 +43873,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.1"
+      "version": "2.5.2"
     },
     {
       "data_classes": [
@@ -54636,29 +54644,28 @@
             "inputs": {
               "rows": [
                 {
-                  "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
-                  "bad_count": "${s02c_status_split.rows_derived.0.bad_count || 0}",
-                  "burst_note": "${s02b_count.rows_derived.0.burst_note || ''}",
-                  "channels": "${s02b_count.rows_derived.0.channels_text || ''}",
                   "check_id": "${s04_conclusion.rows_mapped.0.check_id}",
+                  "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
+                  "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
+                  "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
+                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
+                  "lines": "${s02b_count.rows_derived.0.lines || ''}",
+                  "sources": "${s02b_count.rows_derived.0.sources || ''}",
+                  "need_text": "${s00c_ticket_fields.rows_derived.0.need_text}",
+                  "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
+                  "reply_cause_row": "${s04_conclusion.rows_mapped.0.requester_reply_cause?}",
+                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
                   "epic_row": "${s04_conclusion.rows_mapped.0.epic?}",
                   "excluded_count": "${s02b_count.rows_derived.0.excluded_count || 0}",
-                  "failed_count": "${s02b_count.rows_derived.0.failed_count || 0}",
-                  "lines": "${s02b_count.rows_derived.0.lines || ''}",
-                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
-                  "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
-                  "need_text": "${s00c_ticket_fields.rows_derived.0.need_text}",
-                  "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
-                  "reply_cause_row": "${s04_conclusion.rows_mapped.0.requester_reply_cause?}",
-                  "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
-                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
-                  "sources": "${s02b_count.rows_derived.0.sources || ''}",
-                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
-                  "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
                   "unchecked_count": "${s02b_count.rows_derived.0.unchecked_count || 0}",
-                  "use_case": "${s00v_use_case.rows_derived.0.use_case}",
-                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
-                  "window_text": "${s02b_count.rows_derived.0.window_text || ''}"
+                  "window_text": "${s02b_count.rows_derived.0.window_text || ''}",
+                  "burst_note": "${s02b_count.rows_derived.0.burst_note || ''}",
+                  "channels": "${s02b_count.rows_derived.0.channels_text || ''}",
+                  "failed_count": "${s02b_count.rows_derived.0.failed_count || 0}",
+                  "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
+                  "bad_count": "${s02c_status_split.rows_derived.0.bad_count || 0}",
+                  "use_case": "${s00v_use_case.rows_derived.0.use_case}"
                 }
               ]
             },
@@ -54686,16 +54693,12 @@
                   "expr": "regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1)"
                 },
                 {
-                  "as": "ticket_person",
-                  "expr": "(cell_text(col['ticket_assignee']) if regex_match(cell_text(col['ticket_assignee']), '^[A-Za-z0-9._-]{2,64}$') else '') if col['check_id'] == 'not_sent' else ''"
-                },
-                {
                   "as": "handoff_assignee",
-                  "expr": "((col['ticket_person'] or None) if col['has_pl'] == 1 else None) if col['check_id'] == 'not_sent' else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None))"
+                  "expr": "(col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None))"
                 },
                 {
                   "as": "handoff_assignee_from_monitor",
-                  "expr": "(True if col['has_pl'] == 1 and col['ticket_person'] == '' else None) if col['check_id'] == 'not_sent' else (True if col['has_pl'] == 1 and cell_text(col['assignee_row']) == '' and cell_text(col['ticket_assignee']) == '' else None)"
+                  "expr": "None if col['check_id'] == 'not_sent' else (True if col['has_pl'] == 1 and cell_text(col['assignee_row']) == '' and cell_text(col['ticket_assignee']) == '' else None)"
                 },
                 {
                   "as": "handoff_confirmed",
@@ -54714,12 +54717,24 @@
                   "expr": "((' Ngoài khoảng thời gian này còn ' + cell_text(col['excluded_count']) + ' tin khác, em không tính.') if num(col['excluded_count']) > 0 else '') + ((' Có ' + cell_text(col['unchecked_count']) + ' tin không rõ giờ gửi, em vẫn tính vào.') if num(col['unchecked_count']) > 0 else '')"
                 },
                 {
-                  "as": "ask_who",
-                  "expr": "('[~' + cell_text(col['handoff_assignee']) + ']') if regex_match(cell_text(col['handoff_assignee']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị bên dự án'"
+                  "as": "assignee_tag",
+                  "expr": "('[~' + cell_text(col['handoff_assignee']) + ']') if regex_match(cell_text(col['handoff_assignee']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "reporter_tag",
+                  "expr": "('[~' + cell_text(col['requester_user']) + ']') if cell_text(col['requester_user']) != '' else 'anh/chị'"
+                },
+                {
+                  "as": "is_inc",
+                  "expr": "1 if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else 0"
+                },
+                {
+                  "as": "transfer_line",
+                  "expr": "(('Nhờ team dự án của ' + col['assignee_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
                 },
                 {
                   "as": "not_sent_who",
-                  "expr": "(('[~' + (col['ticket_person'] or cell_text(col['monitor_name'])) + ']') if regex_match((col['ticket_person'] or cell_text(col['monitor_name'])), '^[A-Za-z0-9._-]{2,64}$') else 'bên dự án') if col['check_id'] == 'not_sent' else ''"
+                  "expr": "((col['assignee_tag'] or 'bên dự án')) if col['check_id'] == 'not_sent' else ''"
                 },
                 {
                   "as": "excluded_note_inc",
@@ -54727,11 +54742,11 @@
                 },
                 {
                   "as": "not_sent_comment",
-                  "expr": "('Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị {assignee} kiểm tra.' + ((' Em đã kiểm tra log gửi tin ' + col['window_text'] + '.') if col['excluded_note'] != '' else '') + col['excluded_note']) if col['check_id'] == 'not_sent' else ''"
+                  "expr": "('Em đã kiểm tra log gửi tin' + ((' ' + col['window_text']) if cell_text(col['window_text']) != '' else '') + ': không thấy tin nào gửi tới số của khách.' + col['excluded_note'] + ' Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.') if col['check_id'] == 'not_sent' else ''"
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "(('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': có ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP gửi tới số khách, trong đó ' + cell_text(col['bad_count']) + ' tin gửi lỗi hoặc chưa gửi được (' + col['status_counts'] + '). Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Nhờ team Notify kiểm tra nguyên nhân tin gửi lỗi.') if num(col['bad_count']) > 0 else ('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP tới số khách (' + col['status_counts'] + '), nguồn gửi ' + col['sources'] + '. Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Khách vẫn báo không nhận được tin, nhờ team Notify kiểm tra tiếp với nhà mạng.')) if col['check_id'] == 'notify_sent' else (('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': không có tin SMS/ZNS/OTP nào gửi tới số khách.' + col['excluded_note_inc'] + ' Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT, nhờ team Notify check log tiếp với team dự án liên quan đến luồng bắn tin nhắn này.') if col['check_id'] == 'notify_not_sent' else (text_replace(col['not_sent_comment'], '{assignee}', col['not_sent_who']) if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. Nhờ ' + col['ask_who'] + ' kiểm tra giúp em vì sao khách không nhận được thông báo.') if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else ((('Chưa kiểm tra được log PTT: ' + col['need_text'] + '.') if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else ('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.')) if col['check_id'] == 'need_info' else '')))))"
+                  "expr": "((('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': có ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP gửi tới số khách, trong đó ' + cell_text(col['bad_count']) + ' tin gửi lỗi hoặc chưa gửi được (' + col['status_counts'] + '). Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' ' + col['transfer_line']) if num(col['bad_count']) > 0 else ('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin SMS/ZNS/OTP tới số khách (' + col['status_counts'] + '), nguồn gửi ' + col['sources'] + '. Chi tiết ở ảnh đính kèm.' + col['excluded_note_inc'] + ' Khách vẫn báo không nhận được tin. ' + col['transfer_line'])) if col['check_id'] == 'notify_sent' else (('Đã kiểm tra log PTT trong khoảng ' + col['window_label'] + ': không có tin SMS/ZNS/OTP nào gửi tới số khách.' + col['excluded_note_inc'] + ' Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT. ' + col['transfer_line']) if col['check_id'] == 'notify_not_sent' else (text_replace(col['not_sent_comment'], '{assignee}', col['not_sent_who']) if col['check_id'] == 'not_sent' else (('Khách báo không nhận được thông báo trên app. ' + col['transfer_line']) if col['check_id'] == 'noti_not_received' else (('Em đã kiểm tra log gửi tin ' + col['window_text'] + ': hệ thống đã gửi ' + cell_text(col['msg_count']) + ' tin' + ((' ' + col['channels']) if col['channels'] != '' else '') + ' tới số của khách, từ ' + col['sources'] + ((' (' + cell_text(col['failed_count']) + ' tin gửi lỗi)') if num(col['failed_count']) > 0 else '') + '.' + col['burst_note'] + ' Chi tiết từng tin ở ảnh đính kèm.' + col['excluded_note']) if col['check_id'] == 'system_sent' else ((('Chưa kiểm tra được log PTT: ' + col['need_text'] + '.') if cell_text(col['use_case'] if 'use_case' in col else '') == 'INC-26.01' else ('Em chưa kiểm tra được log gửi tin: ' + col['need_text'] + '.')) if col['check_id'] == 'need_info' else ''))))))"
                 },
                 {
                   "as": "handoff_team_comment",
@@ -54864,7 +54879,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }

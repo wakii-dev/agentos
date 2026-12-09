@@ -50,10 +50,10 @@ def test_the_noti_hand_off_makes_w1_02_write_pl_epic_and_the_named_assignee(conc
     assert col["fields"].get("assignee") == {"name": "VietHQ3"}
 
 
-def test_the_ask_who_derivation_sits_between_the_assignee_and_the_note_and_names_no_one():
-    """noti_not_received still asks the table's Assignee (``ask_who``); an empty / non-Jira name stays «anh/chị bên dự án»."""
+def test_the_assignee_tag_derivation_sits_between_the_assignee_and_the_note_and_names_no_one():
+    """2.5.2: every hand-off sentence tags the table's Assignee (``assignee_tag``); an empty / non-Jira name is «bên dự án»."""
     names = [d["as"] for d in _steps()["s05_text"]["params"]["derivations"]]
-    assert names.index("handoff_assignee") < names.index("ask_who") < names.index("ticket_note")
+    assert names.index("handoff_assignee") < names.index("assignee_tag") < names.index("transfer_line") < names.index("ticket_note")
     assert "Nhờ dự án kiểm tra" not in _derivation("s05_text", "ticket_note")
 
 

@@ -47,10 +47,10 @@ def _phones(text: str) -> set[str]:
 # Comment tự nhiên (kết quả + việc người nhận làm), chỉ kênh thực có
 _SENT_NOTE = ("Em đã kiểm tra log gửi tin {w}: hệ thống đã gửi {n} tin {ch} tới số của khách, từ {src}.{b} "
               "Chi tiết từng tin ở ảnh đính kèm.{x}")
-# #2762 2.5.1: the tester's sentence + the ticket's Assignee, none => the Monitor (here monitor.mau13); the searched
-# period + the dropped count follow only when messages were dropped / Câu của tester + Monitor khi ticket chưa có Assignee
-_NONE_NOTE = ("Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. "
-              "Nhờ anh/chị [~monitor.mau13] kiểm tra.{x}")
+# #2762 2.5.2: the AMS template sentence (row 6) tagging the masterdata person (VietHQ3); the searched period always
+# leads, the dropped count follows only when messages were dropped / Câu của tester + Monitor khi ticket chưa có Assignee
+_NONE_NOTE = ("Em đã kiểm tra log gửi tin {w}: không thấy tin nào gửi tới số của khách.{x} "
+              "Nhờ [~VietHQ3] hỗ trợ yêu cầu này giúp AMS ạ.")
 _BURST = (" Số này nhận 4 tin trong khoảng 7 phút (16:48–16:55), có thể người dùng đã bấm gửi lại nhiều lần.")
 _TWO = ("2026-12-07 07:54 ZNS từ SendRatingFLC (đã gửi); "
         "2026-12-07 07:39 SMS từ APPKHLC (đã gửi)")
@@ -109,7 +109,7 @@ def _case(i: int, row: tuple) -> dict:
     channels = " / ".join(sorted(set(re.findall(r"\d{2}:\d{2} (\w+) từ", lines or ""))))
     burst = _BURST if cid == "many_otp" else ""
     note = (_SENT_NOTE.format(w=label, n=count, ch=channels, src=sources, b=burst, x=_X1 if excluded == 1 else "")
-            if sent else _NONE_NOTE.format(x=({0: "", 1: _X1, 2: _X2}[excluded] and f" Em đã kiểm tra log gửi tin {label}." + {1: _X1, 2: _X2}[excluded])))
+            if sent else _NONE_NOTE.format(w=label, x={0: "", 1: _X1, 2: _X2}[excluded]))
     decisions = {
         "run.status": "succeeded",
         "calls.ptt-notify.list_messages": 1,
