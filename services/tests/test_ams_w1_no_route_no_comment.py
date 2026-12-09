@@ -1,4 +1,10 @@
-"""#2154 — W1-01 does not ask the requester back when the ticket has NO route.
+"""#2154 / #2951 — W1-01 and a ticket with NO route.
+
+#2951 (B: a tie between two use cases is asked too): a route that is empty WITHOUT a cause
+(``use_case_unknown``: no use case recognised, or a tie) is asked back with the AMS v02 «Bước 8»
+sentence, once per content; a recognised code whose workflow cannot run (``route_cause`` set,
+``use_case_unavailable``) is still NOT asked. The run stays degraded either way. The text below
+is the #2154 contract for the second case.
 
 No route = ``s07b_route.rows_mapped.0.workflow_id`` empty: the use case has no row in
 ``ams_use_case_routes``, or none was recognised. There is nothing to comment about (AMS picks the
@@ -77,27 +83,46 @@ def _skip_reasons(vars_: dict) -> list[str]:
 def test_a_recognised_use_case_without_a_route_is_not_asked_back():
     assert NOT_IN_TABLE not in {r["use_case"] for r in _routes()}
     why = f"mã use case {NOT_IN_TABLE} không có trong bảng quy trình"
-    vars_ = _vars([{"use_case": NOT_IN_TABLE, "workflow_id": None}], route_reason=why)
+    vars_ = _vars([{"use_case": NOT_IN_TABLE, "workflow_id": None, "target_cause": "not_found"}],
+                  route_reason=why)
     assert vars_["s03_evaluator"]["verdict"]["blocked"] > 0
     for sid in ASK_BACK_STEPS:
         assert _guard(sid, vars_) is False, sid
         assert "s07b_route" in _steps()[sid]["depends_on"], sid
-    assert _skip_reasons(vars_) == [NO_ROUTE.format(why=why)]
+    assert [t for t in _skip_reasons(vars_) if "chưa được cài đặt" in t], _skip_reasons(vars_)
 
 
-# ── (b) no use case recognised at all (use_case empty, route empty) ───────────
+def test_a_ticket_without_a_recognised_use_case_is_asked_back_once():
+    """#2951: unknown (or tied) route ⇒ the comment; same text already on the ticket ⇒ none."""
+    for rows_mapped in ([{"use_case": "", "workflow_id": ""}], [{"use_case": "", "workflow_id": None}], []):
+        vars_ = _vars(rows_mapped)
+        assert [_guard(sid, vars_) for sid in ASK_BACK_STEPS] == [True, True], rows_mapped
+        assert _skip_reasons(vars_) == [NO_ROUTE.format(why="mã use case không có trong bảng quy trình")]
+        vars_["s05a_ask_text"]["rows_derived"][0]["posted_before"] = 1
+        assert [_guard(sid, vars_) for sid in ASK_BACK_STEPS] == [False, False]
+    # no Monitor yet ⇒ W1-02 attaches one first (the comment is written as the Monitor)
+    vars_ = _vars([], applies=1, monitor="")
+    assert [_guard(sid, vars_) for sid in ASK_BACK_STEPS] == [False, False]
 
-@pytest.mark.parametrize("rows_mapped", [
-    [{"use_case": "", "workflow_id": ""}],
-    [{"use_case": "", "workflow_id": None}],
-    [],                                          # no route row at all
-])
-def test_a_ticket_without_a_recognised_use_case_is_not_asked_back(rows_mapped):
-    vars_ = _vars(rows_mapped)
-    for sid in ASK_BACK_STEPS:
-        assert _guard(sid, vars_) is False, sid
-    assert _skip_reasons(vars_) == [
-        NO_ROUTE.format(why="mã use case không có trong bảng quy trình")]
+
+def _ask(**over) -> dict:
+    from services.tests.test_ams_2798_sr222_dear_basis import _w1_derive, _w1_table
+
+    row = {"rules": [], "present": [], "reasons": ["chưa nhận diện được use case"], "missing_hit": 0,
+           "route_unknown": 1, "styles": _w1_table("ams_ask_styles")["rows"], "use_case": "",
+           "reporter_name": "chiennd22", "mention": "[~chiennd22] ", "key": "TADS-1", "route_note": "",
+           "unlisted_note": "", "order_mismatch": 0}
+    return _w1_derive("s03b_ask_reasons", {**row, **over})
+
+
+def test_the_unknown_use_case_comment_is_the_sheet_sentence():
+    tail = (" làm rõ thêm nội dung yêu cầu, đồng thời đính kèm hình ảnh/video minh họa liên quan "
+            "(nếu có) để AMS có cơ sở kiểm tra và hỗ trợ ạ.")
+    got = _ask()
+    assert got["ask_body"] == "Nhờ [~chiennd22]" + tail and got["ask_reporter"] == ""
+    assert _ask(mention="", reporter_name="")["ask_body"] == "Nhờ anh/chị" + tail
+    # a known use case keeps its own wording (route_unknown 0)
+    assert _ask(route_unknown=0, use_case="SR-10.1")["ask_body"].startswith("[~chiennd22] AMS đã tiếp nhận")
 
 
 def test_use_case_unknown_still_blocks_a_ticket_without_route():
