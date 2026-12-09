@@ -35,7 +35,8 @@ GOLDEN = ROOT / "services/tests/fixtures/workflow_golden" / f"{WF}.jsonl"
 N_ROWS = 10
 TABLE_HEAD, TABLE_ROW = "||Mục||Kết quả||", re.compile(r"^\|[^|\n]+\|[^|\n]+\|$")
 SHORT = ("need_code", "need_info")
-TO_W1_04 = ("need_code", "need_info", "lookup_error", "pis_not_found", "not_matched")
+# #2932: lookup_error is no W1-04 comment any more (degrades to the #2517 fallback card)
+TO_W1_04 = ("need_code", "need_info", "pis_not_found", "not_matched")
 
 
 def _wf(pack: dict, wid: str) -> dict:
@@ -200,6 +201,9 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
     out = {}
     for name, row in _cases(_status(w3)).items():
         got = _derive(step, row)
+        if got["check_id"] == "lookup_error":  # #2932: nothing is written to the ticket
+            assert got["reply_body"] == got["ticket_note"] == got["reply_result"] == "", name
+            continue
         if got["check_id"] == "ict5":
             assert got["reply_body"] == "", name
             comment = _w1_02(w1, got["ticket_note"])
@@ -213,7 +217,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.5.0"  # 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.6.0"  # 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_body"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
@@ -264,7 +268,7 @@ def test_the_golden_pins_the_new_comment():
     notes = [c["expect"]["decisions"][key + "ticket_note"] for c in cases
              if key + "ticket_note" in c["expect"]["decisions"]]
     bodies = [c["expect"]["decisions"][key + "reply_body"] for c in cases
-              if key + "reply_body" in c["expect"]["decisions"]]
+              if c["expect"]["decisions"].get(key + "reply_body")]  # "" = no comment (#2932)
     assert len(notes) >= 4 and len(bodies) >= 30
     assert all(TABLE_HEAD in n.split("\n") and "\nKết luận: " in n for n in notes)
     short = [b for b in bodies if "bổ sung thông tin còn thiếu:" in b]

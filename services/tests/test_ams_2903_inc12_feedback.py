@@ -49,7 +49,7 @@ def _table(rel: str, name: str) -> dict:
 
 def test_versions():
     pack = _json(f"{W3}.json")
-    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.5.0", "1.6.0")
+    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.6.0", "1.7.0")
     assert _table(f"{W3}.json", "ams_w3_conclusions")["version"] == "1.4.0"
     assert _table(f"{W1}.json", "ams_use_case_fields")["version"] == "1.52.0"
     assert _wf(_json(f"{W1}.json"), "wf_ams_w1_01")["version"] == "1.112.0"
@@ -259,7 +259,7 @@ def test_the_item_limits_stay():
 
 
 @pytest.mark.parametrize("wid, check_id", [
-    (WF121, "lookup_error"), (WF121, "pis_not_found"), (WF121, "not_matched"),
+    (WF121, "pis_not_found"), (WF121, "not_matched"),
     (WF122, "not_matched")])
 def test_result_comments_keep_their_shape(wid, check_id):
     body = _text(wid, check_id, action_row="Việc cần làm (mẫu).")["reply_body"]
