@@ -170,6 +170,27 @@ def test_builder_is_deterministic(tmp_path):
         assert (a / name).read_bytes() == (b / name).read_bytes(), name
 
 
+def test_implicit_download_does_not_hide_a_direct_workflow_use(monkeypatch):
+    original = builder._workflow_use
+
+    def workflow_use(lib):
+        uses = original(lib)
+        uses[("inside", "download_file")].add("wf_direct_download")
+        return uses
+
+    monkeypatch.setattr(builder, "_workflow_use", workflow_use)
+    system = next(row for row in builder.build_model().systems if row.key == "inside")
+    tool = next(row for row in system.tools if row.name == "download_file")
+    assert "wf_direct_download" in tool.workflows
+    assert not tool.implicit_of
+
+
+def test_real_log_servers_are_not_treated_as_dispatch_aliases():
+    aliases = builder.aliases()
+    assert sorted(aliases["rsa-by-project"]) == ["rsa-ecom", "rsa-ict", "rsa-pharmacy", "rsa-vaccine"]
+    assert "vac-log-read" not in aliases and "vac-log-errors" not in aliases
+
+
 def test_html_is_self_contained_and_matches_the_workbook(built):
     page = (built / builder.HTML_NAME).read_text(encoding="utf-8")
     assert "prefers-color-scheme:dark" in page and "<script" not in page

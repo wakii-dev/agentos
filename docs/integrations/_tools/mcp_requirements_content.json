@@ -11,6 +11,10 @@
   "version": "v03 — 2026-10-26 (ADR-0095: nội bộ FRT gọi MCP qua aegis)",
   "requester": "KhoiPD (KhoiPD@fpt.com) — AgentOS",
   "overview": [
+    [
+      "Phạm vi RSA",
+      "Các workflow gọi alias RSA được liệt kê ở mọi đích có thể nhận. Số workflow là giới hạn trên, ưu tiên dựa trên các workflow đã xác định đích."
+    ],
     ["Mục đích", "AgentOS là nền tảng nhân viên số (digital worker) của FRT. Nhân viên số chạy các quy trình AMS và HR, và cần đọc/ghi dữ liệu ở hệ thống của anh chị. Tài liệu này liệt kê CHÍNH XÁC các tool mà AgentOS cần hệ thống của anh chị mở ra (qua aegis): dữ liệu vào, dữ liệu ra, đọc hay ghi, quy trình nào dùng. Anh chị đăng ký hệ thống lên aegis với đúng các tool này, điền các cột nền xám (gồm URL aegis cho từng môi trường) và gửi lại; AgentOS nạp file đã điền vào registry môi trường của mình."],
     ["AgentOS gọi hệ thống thế nào", "Quyết định ADR-0095 (B, 2026-10-26): ở FRT, mọi lời gọi MCP tới hệ thống nội bộ đi qua aegis — AI gateway chung của team nền tảng. AgentOS KHÔNG gọi thẳng hệ thống của anh chị. Đường đi: nhân viên số → agentos-mcp-gateway (cổng thực thi của AgentOS: quyền theo tool, mức ủy quyền L0–L5, người duyệt, audit theo lượt chạy) → aegis → hệ thống. Cách xác thực tới hệ thống là chế độ token của aegis (token người dùng hoặc token dịch vụ của aegis); AgentOS gửi kèm X-AgentOS-Acting-As (người được đại diện) và mã lượt chạy để đối soát nhật ký."],
     ["Đọc và ghi", "Tool ĐỌC (mức L0–L1) chạy tự động. Tool GHI mức L2 chỉ ghi bản ghi mới theo mẫu; tool GHI mức L3 trở lên CHỈ được gọi sau khi một người duyệt trong quy trình (human-in-the-loop). Tool mức L4 do người làm — AgentOS không gọi (xem sheet 'Không làm đợt này')."],
