@@ -1,0 +1,79 @@
+{
+ "_comment": "PII-scrubbed OCR + vision read of the 2 images of VADS-35284 (run_b9cbfd43ab7f4176 SO …796747256982; run_3d115e1d8e84400f SO …717566771): names, phones (same shape), bank account, TCQ / examination codes replaced; order digits, labels and «Pay_Dore_00908» kept. Image 1 = RSA order screen «7566770 Hoàn tất» (vision order_code verified), image 2 = POS payment screen (22-digit order …7566770, vision error_code unverified).",
+ "so_b9cb": "58002961961796747256982",
+ "so_3d11": "58002100081796717566771",
+ "reads": [
+  {
+   "file": "screenshot-1.png",
+   "raw": "<!-- attachment: 1 -->\n<!-- page: 1 -->\n7566770 Hoàn tất\n\nKHÁCH TIÊM\nKhach Mau 01/01/2012 (14 Tuổi 1 Tháng 28 Ngày)\n\nMã TCQ: LP0000001\nMã LCV:\nPhiếu khảm: 1234567\nNgười thanh toán\nSố điện thoại:\nNgày mua: 08/12/2024 15:12\nNgày hoàn tất đơn: 08/12/2024 15:14\nCửa hàng: 58002 - VX HCM 1 Duong Mau\nTrả hàng: Xem bill | In bill | Gửi qua Zalo | Hợp đồng DV | In bảng kê\nNhan Vien Mau\n090000001\nKhach Mau 01/01/2012 (14 Tuổi 1 Tháng 28 Ngày)\n\nChi tiết sản phẩm | Ghi chú đơn\n\n| Phòng bệnh | Vắc xin | Đơn vị bán | Tiền sản phẩm | Giảm trực tiếp | Giảm giá lấy | Phí quản lý | SL | Thành tiền |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| Mũi tiêm đợt 1 | | | | | | | | |\n| VIÊM GAN B | HEBERBIOVAC 1ML - Cuba 00038230 | Lọ | 200.100đ | 0đ | 0đ | 0đ | 1 | 200.100đ |\n\n| | | | | | | | | |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | | | | | | | | |\n| | |"
+  },
+  {
+   "file": "screenshot-2.png",
+   "raw": "<!-- attachment: 1 -->\n<!-- page: 1 -->\nHợp thư - CellLog Thuốc RSA Web | Bán hàng +\n\nlongchau.fru.vn/sell 10001 - Nhan Vien Mau https://duocquocgia.com.vn PROD\n5800210081796717566770 Pay_Dore_00908\n\n< Về giỏ hàng\nPhương thức thanh toán Tổng tiền khách trả: 200,100 đ Trả lại khách: 0 đ TỔNG CỘNG 200,100 đ\n[x] Tiền mặt Tiền khách cần thanh toán 0 Tiền mặt khách đưa 0 Nhận 90 điểm F-Sell\n[ ] Chuyển khoản Tổng tiền khách chuyển 200,100 đ\nLấy thông tin chuyển khoản trước Thanh toán có thể duyệt\nChọn ngân hàng Số tài khoản Nội dung chuyển khoản Số tiền\nVPB 200000001 Nhập 0 d\n[ ] Upload ảnh Dùng lượng không quá 5MB [x] Thêm\n| Số tài khoản | Nội dung chuyển khoản | Tên tài khoản | Tên ngân hàng | Ngày chuyển | Số tiền |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| 200000001 | 5800210081796717566770 | Công ty Cổ Phần Dược Phẩm FPT Long Châu | VPB | 12/07/2024, 17:22:09 | 200,100 đ |\n[ ] Voucher Tiền khách chuyển 0\n[ ] Ví điện tử Tổng tiền 200,100 đ\nChi tiết giảm giá\nTiết kiệm 0 đ\nPhi giao hàng 0 đ\nLoại đơn Đơn bán tại quầy\nSố điện thoại KH 0900000001\nHọ tên khách hàng Khach Mau\n[ ] Voucher\n[ ] Ví điện tử\nHủy đơn (F8) Reset\nActivate Windows\nGo to Settings to activate Windows\nHoàn tất (F4)"
+  }
+ ],
+ "vision": [
+  {
+   "extraction": {
+    "data": {
+     "error_code": null,
+     "order_code": "7566770",
+     "error_message": null
+    },
+    "image": {
+     "width": 1600,
+     "height": 802
+    },
+    "evidence": {
+     "error_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "order_code": {
+      "status": "verified",
+      "source_span": {
+       "end": 9,
+       "quote": "7566770",
+       "start": 2
+      }
+     },
+     "error_message": {
+      "status": "empty",
+      "source_span": null
+     }
+    }
+   }
+  },
+  {
+   "extraction": {
+    "data": {
+     "error_code": null,
+     "order_code": null,
+     "error_message": null
+    },
+    "image": {
+     "width": 1600,
+     "height": 900
+    },
+    "evidence": {
+     "error_code": {
+      "reason": "cross_check",
+      "status": "unverified",
+      "read_value": "Pay_Core.00907",
+      "source_span": null,
+      "offered_quote": "Pay_Core.00907",
+      "offered_value": "Pay_Core.00907"
+     },
+     "order_code": {
+      "status": "empty",
+      "source_span": null
+     },
+     "error_message": {
+      "status": "empty",
+      "source_span": null
+     }
+    }
+   }
+  }
+ ]
+}
