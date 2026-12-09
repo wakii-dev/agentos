@@ -98,7 +98,8 @@ def _get(client, wf_id: str = WF_ID, user: str = "finance.lead"):
 def test_choices_with_hints_are_read_as_the_caller_for_the_sourced_inputs_only(
         client, store, tools):
     _seed(store)
-    r = _get(client)
+    headers = _bearer("finance.lead")
+    r = client.get(f"/v2/workflows/{WF_ID}/input-options", headers=headers)
     assert r.status_code == 200, r.text
     options = r.json()["options"]
     assert set(options) == {"kind", "group"}  # username declares no source ⇒ absent
@@ -112,7 +113,7 @@ def test_choices_with_hints_are_read_as_the_caller_for_the_sourced_inputs_only(
     assert set(by_tool) == {"hr_list_leave_kinds", "jira_list_groups"}
     call = by_tool["hr_list_leave_kinds"]
     assert call["principal_sub"] == "finance.lead"
-    assert call["principal_token"] == _bearer("finance.lead")["Authorization"][7:]
+    assert call["principal_token"] == headers["Authorization"].removeprefix("Bearer ")
     assert call["tenant_id"] == TENANT and call["compiled_effects"] == "read"
     assert call["arguments"] == {}
 

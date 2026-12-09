@@ -53,8 +53,11 @@ function rangeHint(s: KbSetting): string {
 }
 
 export function KbSettingRow({
-  setting, copy, busy, onSave,
-}: { setting: KbSetting; copy: KbSettingCopy; busy: boolean; onSave: (v: KbSettingValue) => void }) {
+  setting, copy, busy, onSave, invalidStoredMessage = MSG.invalidStored,
+}: {
+  setting: KbSetting; copy: KbSettingCopy; busy: boolean; onSave: (v: KbSettingValue) => void;
+  invalidStoredMessage?: MessageDescriptor;
+}) {
   const [draft, setDraft] = useState(String(setting.value));
   useEffect(() => { setDraft(String(setting.value)); }, [setting.value]);
 
@@ -106,7 +109,7 @@ export function KbSettingRow({
         {inputError && dirty && <p className="mt-1 text-xs text-status-warn" role="alert">{inputError}</p>}
         {setting.source === "invalid" && (
           <p className="mt-1 text-xs text-status-warn">
-            {t(MSG.invalidStored, { raw: setting.stored_raw, error: setting.error })}
+            {t(invalidStoredMessage, { raw: setting.stored_raw, error: setting.error })}
           </p>
         )}
       </td>

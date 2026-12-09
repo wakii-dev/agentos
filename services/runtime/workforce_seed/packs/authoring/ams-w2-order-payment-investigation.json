@@ -80,10 +80,11 @@
     "wf_ams_inc_24_1",
     "wf_ams_sr_20_1",
     "wf_ams_inc_26_1",
-    "fragments/wf_ams_sr_03_1.json"
+    "wf_ams_sr_03_1"
   ],
   "pack": {
     "_comment": [
+      "#2807 (2026-12-09): pack 0.7.47 — INC-06.1 2.10.1 thêm dòng «Hiện tại team check ở thời điểm này như sau:».",
       "#2798 (2026-12-08): pack 0.7.46 — SR-22.2 1.3.1 câu hỏi thiếu thông tin «Dear [~Reporter], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin …» (TADS-68422).",
       "#2807 (2026-12-08): pack 0.7.45 — INC-06.1 2.10.0 «Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» + Epic TADS-47652; ams_w2_conclusions 1.56.0.",
       "#2848 (2026-12-08, INC-11.1 không có «mã phiếu khám»; design-ticketless v2, aegis MR !515 tool getVaccineOrderByCode): pack 0.7.43 (ci đã dùng 0.7.42 của #2862) — INC-11.1 2.5.0. Ticket có mã phiếu khám ⇒ như 2.4.0 (s01a getVaccineOrderByTicket). Ticket KHÔNG có mã phiếu khám ⇒ s00b `go` không còn đòi mã đó (thứ tự dừng: ảnh/clip → Monitor), `lookup` rỗng và `lookup_code` = [{order_code, monitor_email}] (cổng ảnh s00d chặn cả hai danh sách khi «clear»); bước MỚI s01a2_get_vaccine_order_by_code (skill mcp_vac_order_read_get_vaccine_order_by_code@1.0.0, library-vac-sales 1.8.0, vòng một mục như s01a, đứng tên Monitor) đọc đơn chỉ theo mã đơn (RSA for-stc). s01b gộp MỘT lần đọc của bước đã chạy (`ord` = by_ticket hoặc by_code); depositedAmount / remainingAmount thuộc về một phiếu khám (CI 2026-12-08, đơn …0222234: theo phiếu 3885000, for-stc 0, totalDeposit 3885000) nên khi không có mã phiếu khám hai số đó KHÔNG tồn tại với lượt chạy (deposited / remaining = None, bất kể câu trả lời): «Đã trả» = «chưa có mã phiếu khám nên chưa đối chiếu số đã trả của đợt», không bao giờ in 0; số đã trả của đợt đọc ở cổng thanh toán của CHÍNH mã đã chọn (s03e: «Cổng thanh toán đã thu <số> cho mã <mã>», cả hai đường). Chọn mã thanh toán không đổi (không dùng phiếu khám): nhiều mã sống ⇒ dừng hỏi AMS như trước. Mã đơn không tồn tại trả lỗi 403 OMSAPI:00602 (không phải {}) ⇒ «Chưa đọc được đơn…» (không kết luận). Guard/degrade của s01b và s02b đọc «by_ticket hoặc by_code». Ô ticket_code bỏ x-agentos-chat-required. Không đổi ams_w2_conclusions (1.54.0; check_id vẫn theo isPayment), không thêm hàng kết luận. W1-01 + ams_required_fields: tier «optional» cho dòng INC-11.1 · ticket_code (vẫn trích mã khi có).",
@@ -241,7 +242,7 @@
       "#2823 T-5c (2026-12-08, spec ocr-core-quality R-5, nguồn c): INC-03.1 2.18.0 + INC-03.2 2.17.0 (pack_version giữ 0.7.40) — s02d_image_fields / s02d2_code_reread / s02d4_detail_reread dùng document_image_extract@1.2.0 và nối inputs.code_candidates = ${s00b_ticket_facts.rows_derived.0.run_codes} (mã đơn của ticket, danh sách chuỗi): một mã đọc trên ảnh trùng một mã đơn của ticket là nguồn (c), cùng nguồn (a) đọc toàn ảnh ⇒ verified, không cần lần đọc lại theo dải. Các expr s02e / s04i không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.46",
+    "pack_version": "0.7.47",
     "worker": {
       "owner_sub": "khoipd"
     },

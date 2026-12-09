@@ -212,6 +212,21 @@ describe("i18n build (scripts/build-fe-i18n.mjs + check-fe-bundle-i18n.mjs)", { 
     expect(call('undefined, "Gì đó", "x", "a.tsx"').err).toMatch(/without an id/);
   });
 
+  it("nạp catalog i18n khi đường dẫn module dùng dấu phân cách Windows", () => {
+    const r = node(`
+      const [, catalogs] = b.i18nBuildPlugins(() => null, root);
+      const base = root.replaceAll("/", String.fromCharCode(92));
+      const slash = String.fromCharCode(92);
+      console.log(JSON.stringify(["vi", "en"].map((locale) =>
+        catalogs.load([base, "src", "i18n", locale + "Messages.ts?import"].join(slash))
+      )));
+    `);
+    expect(r.status, r.err).toBe(0);
+    const [vi, en] = JSON.parse(r.out) as string[];
+    expect(vi).toMatch(/^export const VI_MESSAGES/);
+    expect(en).toMatch(/^export const EN_MESSAGES/);
+  });
+
   it("cổng bundle: bundle sạch ⇒ 0; id đọc được / description / chữ vi trong code / thiếu catalog ⇒ đỏ", () => {
     const assets = join(root, "dist/assets");
     const main = 'const M={title:{id:"1"},count:{id:"0"}};export{M};';

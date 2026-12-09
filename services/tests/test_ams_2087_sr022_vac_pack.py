@@ -111,7 +111,7 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_and_nothing_e
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.46" and _wf(pack)["version"] == "1.1.0"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.47" and _wf(pack)["version"] == "1.1.0"
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.2" and _wf(pack)["golden"].endswith("wf_ams_sr_02_2_vac.jsonl")
     # the workflows whose content this change did not touch keep their version (no rerun of concluded tickets)
     assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"] in ("wf_ams_sr_02_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_22_2", "wf_ams_sr_23_3", "wf_ams_inc_11_1", "wf_ams_inc_15_1")} == {
@@ -372,7 +372,7 @@ def test_the_w1_tables_carry_the_new_use_case_and_every_changed_table_and_the_w1
     w1 = _load(W1)
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields", "ams_required_fields")} == {
         "ams_use_case_routes": "1.23.0", "ams_use_case_keywords": "1.41.0", "ams_use_case_fields": "1.48.0", "ams_required_fields": "1.23.0"}  # INC-12.4 (Nháp 12): routes 1.19.0, fields 1.36.0
-    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.109.3" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.109.3"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.109.4" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.109.4"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [r for r in _table(w1, "ams_use_case_routes")["rows"] if r["use_case"] == VAC] == [{"use_case": VAC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}]
     assert [r for r in _table(w1, "ams_use_case_fields")["rows"] if r["use_case"] == VAC] == [
         {"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]

@@ -250,10 +250,9 @@ def _hosts(opts: tf.Options) -> dict[str, str]:
 
 def verify_db(conn, db: dict, rewrite: rr.Rewrite | None = None,
               progress: dict | None = None, opts: tf.Options | None = None) -> list[str]:
-    """Rows (+ the rows the transform phase deleted, from its record — a pending record
-    is settled by ``pg_xact_status``), the transform's effect re-counted on the target,
-    refs, sequences."""
-    bad = check_db(conn, db)
+    """After the catalog gate, verify rows (including transform deletions),
+    transform effects, references, and sequences."""
+    bad: list[str] = []
     record = ph.resolve(conn, progress or {})
     deleted = ph.deleted_rows(record)
     for t in db["tables"]:

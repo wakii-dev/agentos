@@ -24,7 +24,6 @@ import asyncio
 import copy
 import json
 import re
-import subprocess
 from pathlib import Path
 
 import pandas as pd
@@ -252,7 +251,10 @@ def _inc023_notes() -> list[tuple[str, dict, dict]]:
                               "ref": "https://fptshop.com.vn/dien-thoai/mau-x",
                               "reply_cause": row["requester_reply_cause"],
                               "reply_result": row["requester_reply_result"],
-                              "web": "no" if c == "web_image_missing" else "yes"}])[0]
+                              "web": "no" if c == "web_image_missing" else "yes",
+                              # #2812 step inputs; empty keeps «Dear anh/chị,» and no tag
+                              "reporter_user": "", "monitor_user": "",
+                              "assignee_monitor": ""}])[0]
         out.append((c, got, row))
     return out
 
@@ -472,9 +474,17 @@ def test_sr_13_1_system_sent_note_names_the_real_channels_and_only_the_failed_on
         "tới số của khách, từ PTT (1 tin gửi lỗi). Chi tiết từng tin ở ảnh đính kèm.")
 
 
+#: The SR-13.1 / SR-05.1 steps of ``ci`` these tests compare against (#2911: a checked-in
+#: snapshot because the EKS test image has no ``origin/ci`` ref).
+CI_BASELINE = Path(__file__).parent / "fixtures" / "ams_2474" / "ci_baseline.json"
+
+
+def _ci_baseline(stem: str) -> dict:
+    return json.loads(CI_BASELINE.read_text("utf-8"))[stem]
+
+
 def test_sr_13_1_lines_keep_their_text_with_the_shared_status_labels():
-    ci = json.loads(subprocess.check_output(
-        ["git", "show", f"origin/ci:services/runtime/workforce_seed/packs/{W2}.json"], cwd=ROOT))
+    ci = _ci_baseline(W2)
     count = _sr13("system_sent")["_count"]
     old = _derive(_uc_step(W2, "wf_ams_sr_13_1", "s02b_count", ci), [{
         "messages": count["messages"], "window_from": "2026-11-20T09:30:00",
@@ -492,8 +502,7 @@ def test_sr_13_1_need_info_note_says_why_nothing_was_checked():
 
 @pytest.mark.parametrize("state", list(SR05_STATES))
 def test_sr_05_1_note_states_result_and_reason_and_the_reply_is_unchanged(state):
-    ci = json.loads(subprocess.check_output(
-        ["git", "show", f"origin/ci:services/runtime/workforce_seed/packs/{W6}.json"], cwd=ROOT))
+    ci = _ci_baseline(W6)
     new, old = _sr05(state), _sr05(state, ci)
     # #2792 (AMS anh Khải, TADS-68418): a shop DSMS already has is answered «đã tồn tại trên hệ thống»
     was, now = "Đã cập nhật shop 12345", ("Shop 12345 đã tồn tại trên hệ thống nên không tạo mới, "

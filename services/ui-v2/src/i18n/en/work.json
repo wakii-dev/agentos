@@ -475,6 +475,7 @@
   "work.devices-api.replay.code-unsupported-action": "The recording has a Cowork action that is not supported yet.",
   "work.devices-api.replay.code-url-missing": "The open-page step has no address.",
   "work.devices-api.replay.fail-account-mismatch": "The signed-in account does not match the parameter row — stopped, nothing downloaded.",
+  "work.devices-api.replay.fail-write-denied": "This machine cannot write files. In Devices, link it again with permission to write files in granted folders, then run the test again.",
   "work.devices-api.replay.fail-device-offline": "Your machine is offline — open Cowork, then try again.",
   "work.devices-api.replay.fail-expectation": "The downloaded file does not match what was expected.",
   "work.devices-api.replay.fail-generic": "The test did not pass.",

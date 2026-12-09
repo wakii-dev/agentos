@@ -70,6 +70,29 @@ describe("IntentSettingsPanel", () => {
     expect(intentSettingsApi.get).toHaveBeenCalledWith("fptshop");
   });
 
+  it("labels link domains and explains invalid routing settings before saving", async () => {
+    const key = "intent.derive_hosts.jira";
+    const label = "Tên miền được phép cho liên kết jira";
+    const row: KbSetting = {
+      ...BASE, key, kind: "str", value: "jira.example.com", seed_value: "",
+      source: "invalid", stored_raw: "jira.example.com, /bad", error: "invalid domain",
+      minimum: null, maximum: null, choices: [],
+    };
+    vi.mocked(intentSettingsApi.get).mockResolvedValue({ tenant_id: "fptshop", settings: [row] });
+    renderPanel();
+
+    const input = await screen.findByLabelText(label);
+    expect(input).toHaveProperty("value", "jira.example.com");
+    expect(screen.getByText(/Giá trị đã lưu.*không hợp lệ.*Hệ thống chỉ áp dụng giá trị hợp lệ/)).toBeTruthy();
+    expect(screen.queryByText(/hệ thống dùng giá trị môi trường/i)).toBeNull();
+
+    fireEvent.change(input, { target: { value: "jira.example.com, tickets.example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: `Lưu ${label}` }));
+    await waitFor(() => expect(intentSettingsApi.set).toHaveBeenCalledWith(
+      "fptshop", key, "jira.example.com, tickets.example.com"));
+    expect(await screen.findByText(`Đã lưu “${label}” cho chuỗi fptshop.`)).toBeTruthy();
+  });
+
   it("saves the language mode as a string", async () => {
     renderPanel();
     fireEvent.change(await screen.findByLabelText(MODE_LABEL), { target: { value: "bilingual" } });

@@ -3,12 +3,13 @@
  * chọn, bắt buộc, nguồn giá trị (cố định / nhập khi chạy / ngày tương đối / theo danh
  * sách của bước lặp), mặc định, min/max, và kiểm tài khoản. Chỉ hiển thị + phát `patch`.
  */
+import { inputTypeLabel } from "@/lib/labels";
 import { Trash2 } from "lucide-react";
 import {
   PARAM_MODES, PARAM_TYPES, type RecordingParam, type RecordingParamMode,
 } from "@/lib/recordingStepsApi";
 import {
-  DATE_FORMATS, LAST_MONTH_START, PARAM_TYPE_LABELS, RELATIVE_PRESETS, TIME_FORMATS, htmlInputType,
+  DATE_FORMATS, LAST_MONTH_START, RELATIVE_PRESETS, TIME_FORMATS, htmlInputType,
 } from "@/components/recording/paramRules";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
@@ -98,7 +99,7 @@ export function ParamSchemaRow({ param, index, stepOptions, errors, onChange, on
         <label className="flex flex-col gap-1 text-[11px] text-muted">{t(MSG.type)}
           <select className={CTRL} value={param.type}
             onChange={(e) => set({ type: e.target.value as RecordingParam["type"], default: param.mode === "relative" ? param.default : null, format: null })}>
-            {PARAM_TYPES.map((pt) => <option key={pt} value={pt}>{PARAM_TYPE_LABELS[pt]}</option>)}
+            {PARAM_TYPES.map((pt) => <option key={pt} value={pt}>{inputTypeLabel(pt)}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-[11px] text-muted">{t(MSG.source)}

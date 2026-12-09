@@ -152,20 +152,20 @@ def test_prod_env_renders_every_chart_and_passes(tmp_path: Path) -> None:
     assert 'LLM_BASE_URL_GUARD: "http://192.0.2.95:8090/v1"' in api
 
 
-def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]]) -> None:
-    # B 2026-11-19 (#2306, ADR-0084): FAQ tier = Anthropic claude-opus-5-5 (the key from the
-    # release's Secrets Manager bundle); every other tier stays on the H100.
+def test_prod_runs_all_tiers_on_the_self_hosted_gateway(
+        rendered: dict[str, list[dict]]) -> None:
+    # ADR-0084: FAQ opt-in routing remains, using self-hosted Gemma on prod.
     for chart in ("agentos-api", "agentos-worker"):
         (cm,) = [d for d in rendered[chart]
                  if d["kind"] == "ConfigMap" and d["metadata"]["name"] == f"{chart}-config"]
         env = cm["data"]
         providers = {k.removeprefix("LLM_PROVIDER_"): v for k, v in env.items()
                      if k.startswith("LLM_PROVIDER_")}
-        assert providers.pop("FAQ", None) == "anthropic", chart
-        assert env.get("LLM_MODEL_FAQ") == "claude-opus-5-5", chart
-        assert "LLM_EXTRA_BODY_FAQ" not in env, chart  # refused for anthropic (config_llm)
-        assert env.get("LLM_TOOL_CHOICE_FAQ") == "auto", chart  # no forced tool on Opus 5.5
-        assert [k for k in env if k.startswith("LLM_TOOL_CHOICE_")] == ["LLM_TOOL_CHOICE_FAQ"]
+        assert providers.get("FAQ") == "openai_compat", chart
+        assert env.get("LLM_MODEL_FAQ") == "google/gemma-4-26B-A4B-it", chart
+        assert env.get("LLM_STRUCTURED_OUTPUT_FAQ") == "json_schema", chart
+        assert json.loads(env["LLM_EXTRA_BODY_FAQ"]) == {"reasoning_effort": "none"}, chart
+        assert "LLM_TOOL_CHOICE_FAQ" not in env, chart
         assert providers and set(providers.values()) == {"openai_compat"}, (chart, providers)
         for tier in providers:
             assert env.get(f"LLM_BASE_URL_{tier}") == "http://192.0.2.95:8090/v1", (chart, tier)
@@ -175,10 +175,9 @@ def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]
         (es,) = [d for d in rendered[chart] if d["kind"] == "ExternalSecret"
                  and d["metadata"]["name"] == f"{chart}-secret"]
         refs = {x["secretKey"]: x["remoteRef"] for x in es["spec"]["data"]}
-        assert refs.get("anthropic_api_key") == {
-            "key": f"/agentos/prod/{chart}", "property": "llm.anthropic_api_key"}, chart
+        assert "anthropic_api_key" not in refs, chart
         tmpl = es["spec"]["target"]["template"]["data"]
-        assert tmpl.get("ANTHROPIC_API_KEY") == "{{ .anthropic_api_key }}", chart
+        assert "ANTHROPIC_API_KEY" not in tmpl, chart
 
 
 def test_prod_log_center_ships_to_the_production_ingest(

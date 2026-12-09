@@ -233,7 +233,8 @@ def candidates(turn: Any, hits: Sequence[dict[str, Any]]) -> Candidates:
     if found is None:
         return Candidates(admitted, None)
     if followup.binds(admitted, found):
-        kept = followup.restrict_to(admitted, found)
+        kept = followup.restrict_to(admitted, found,
+                                    getattr(turn, "search_question", "") or "")
         if len(kept) != len(admitted):
             logger.info(
                 "kb turn %s: follow-up anchored to document(s) %s (%d/%d passages)",

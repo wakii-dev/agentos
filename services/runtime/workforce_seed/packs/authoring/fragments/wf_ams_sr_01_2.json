@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.2.6",
+    "version": "2.2.7",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -625,7 +625,9 @@
                 "attachment_typed": "${attachment_id?}",
                 "attachments": "${s00a_jira_get_issue.attachments?}",
                 "cc_typed": "${customer_code?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${s00r_required.rows_derived.0._excluded_indexes?}",
                 "gate_complete": "${s00r_required.rows_derived.0.complete}",
                 "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
                 "key": "${s00r_required.rows_derived.0.key}",
@@ -694,30 +696,6 @@
                 "expr": "1 if regex_match(col['pv_phone_norm'], '^0[135789][0-9]{8}$') else 0"
               },
               {
-                "as": "cc_list",
-                "expr": "([] if col['pv_is_phone'] == 1 else [col['pv_cc']]) if col['pv_cc'] != '' else col['lp_hits']"
-              },
-              {
-                "as": "phone_list",
-                "expr": "([col['pv_phone_norm']] if col['pv_is_phone'] == 1 else []) if col['pv_cc'] != '' else col['phone_hits']"
-              },
-              {
-                "as": "cc",
-                "expr": "upper_text(col['cc_list'][0]) if len(col['cc_list']) == 1 else ''"
-              },
-              {
-                "as": "cc_ok",
-                "expr": "1 if regex_match(col['cc'], '^LP[0-9]{7,18}$') else 0"
-              },
-              {
-                "as": "phone",
-                "expr": "col['phone_list'][0] if col['cc_ok'] == 0 and len(col['cc_list']) == 0 and len(col['phone_list']) == 1 else ''"
-              },
-              {
-                "as": "phone_ok",
-                "expr": "1 if col['phone'] != '' else 0"
-              },
-              {
                 "as": "sum_raw",
                 "expr": "cell_text(map_value('summary', col, ''))"
               },
@@ -755,11 +733,11 @@
               },
               {
                 "as": "sum_phones",
-                "expr": "sorted(set([p for p in [('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in col['sum_cc_all'] if regex_extract(m, 'lp[0-9]{7,18}', 0) == '']] if regex_match(p, '^0[135789][0-9]{8}$')])) if col['both_have_cc'] == 1 else []"
+                "expr": "sorted(set([p for p in [('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in col['sum_cc_all'] if regex_extract(m, 'lp[0-9]{7,18}', 0) == '']] if regex_match(p, '^0[135789][0-9]{8}$')])) if col['both_have_cc'] == 1 or (len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0) else []"
               },
               {
                 "as": "desc_phones",
-                "expr": "sorted(set([p for p in [('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in col['desc_cc_all'] if regex_extract(m, 'lp[0-9]{7,18}', 0) == '']] if regex_match(p, '^0[135789][0-9]{8}$')])) if col['both_have_cc'] == 1 else []"
+                "expr": "sorted(set([p for p in [('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in col['desc_cc_all'] if regex_extract(m, 'lp[0-9]{7,18}', 0) == '']] if regex_match(p, '^0[135789][0-9]{8}$')])) if col['both_have_cc'] == 1 or (len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0) else []"
               },
               {
                 "as": "sum_name_raw",
@@ -792,6 +770,54 @@
               {
                 "as": "cross_check",
                 "expr": "1 if col['cross_phone'] != '' and col['cross_lp'] != '' else 0"
+              },
+              {
+                "as": "header_lp",
+                "expr": "'' if col['title_desc_mismatch'] == 1 else (col['sum_lps'][0] if len(col['sum_lps']) == 1 and len(col['desc_lps']) == 1 and col['sum_lps'] == col['desc_lps'] else (col['sum_lps'][0] if len(col['sum_lps']) == 1 and len(col['desc_lps']) == 0 else (col['desc_lps'][0] if len(col['desc_lps']) == 1 and len(col['sum_lps']) == 0 else '')))"
+              },
+              {
+                "as": "header_phone",
+                "expr": "'' if col['title_desc_mismatch'] == 1 or len(col['sum_lps']) > 0 or len(col['desc_lps']) > 0 else (col['sum_phones'][0] if len(col['sum_phones']) == 1 and len(col['desc_phones']) == 1 and col['sum_phones'] == col['desc_phones'] else (col['sum_phones'][0] if len(col['sum_phones']) == 1 and len(col['desc_phones']) == 0 else (col['desc_phones'][0] if len(col['desc_phones']) == 1 and len(col['sum_phones']) == 0 else '')))"
+              },
+              {
+                "as": "human_comment_lp_groups",
+                "expr": "[g for g in [sorted(set([c for c in [regex_extract(m, 'lp[0-9]{7,18}', 0) for m in regex_findall(fold_text(cell_text(map_value('body', cmt, ''))), col['cc_pattern'])] if c != ''])) for i, cmt in enumerate(map_value('comments', col, []) or []) if cmt and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0] if col['cc_pattern'] else []"
+              },
+              {
+                "as": "latest_comment_lp",
+                "expr": "(col['human_comment_lp_groups'][-1][0] if len(col['human_comment_lp_groups'][-1]) == 1 else '') if len(col['human_comment_lp_groups']) > 0 else ''"
+              },
+              {
+                "as": "human_comment_phone_groups",
+                "expr": "[g for g in [sorted(set([p for p in [('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in regex_findall(fold_text(cell_text(map_value('body', cmt, ''))), col['cc_pattern']) if regex_extract(m, 'lp[0-9]{7,18}', 0) == '']] if regex_match(p, '^0[135789][0-9]{8}$')])) for i, cmt in enumerate(map_value('comments', col, []) or []) if cmt and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0] if col['cc_pattern'] and len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0 and len(col['human_comment_lp_groups']) == 0 else []"
+              },
+              {
+                "as": "latest_comment_phone",
+                "expr": "(col['human_comment_phone_groups'][-1][0] if len(col['human_comment_phone_groups'][-1]) == 1 else '') if len(col['human_comment_phone_groups']) > 0 else ''"
+              },
+              {
+                "as": "cc_list",
+                "expr": "[col['header_lp']] if col['header_lp'] != '' else ([] if col['header_phone'] != '' else (([] if col['pv_is_phone'] == 1 else [col['pv_cc']]) if col['pv_cc'] != '' else ([col['latest_comment_lp']] if len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0 and col['latest_comment_lp'] != '' else col['lp_hits'])))"
+              },
+              {
+                "as": "phone_list",
+                "expr": "[col['header_phone']] if col['header_phone'] != '' else (([col['pv_phone_norm']] if col['pv_is_phone'] == 1 else []) if col['pv_cc'] != '' else ([col['latest_comment_phone']] if len(col['sum_phones']) == 0 and len(col['desc_phones']) == 0 and col['latest_comment_phone'] != '' else col['phone_hits']))"
+              },
+              {
+                "as": "cc",
+                "expr": "upper_text(col['cc_list'][0]) if len(col['cc_list']) == 1 else ''"
+              },
+              {
+                "as": "cc_ok",
+                "expr": "1 if regex_match(col['cc'], '^LP[0-9]{7,18}$') else 0"
+              },
+              {
+                "as": "phone",
+                "expr": "col['phone_list'][0] if col['cc_ok'] == 0 and len(col['cc_list']) == 0 and len(col['phone_list']) == 1 else ''"
+              },
+              {
+                "as": "phone_ok",
+                "expr": "1 if col['phone'] != '' else 0"
               },
               {
                 "as": "cc_idx",

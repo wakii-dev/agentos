@@ -52,5 +52,5 @@ def test_fix_the_conclusion_names_no_pl_move():
 
 def test_versions():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
-    assert _wf()["version"] == frag["workflow"]["version"] == "2.10.0"
-    assert _pack()["pack_version"] == "0.7.46"
+    assert _wf()["version"] == frag["workflow"]["version"] == "2.10.1"
+    assert _pack()["pack_version"] == "0.7.47"

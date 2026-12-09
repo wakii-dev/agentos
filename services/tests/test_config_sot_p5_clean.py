@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from services.api import config
+from services.tests._config_homes import is_config_home
 
 
 # ── Repo layout ──────────────────────────────────────────────────────────────
@@ -31,7 +32,7 @@ _SERVICES = _REPO_ROOT / "services"
 
 # Files/dirs exempt from the single-config-home guard, each with a justification.
 #
-#   - services/api/config*.py        — the config home itself (owns the reads).
+# Config homes are registered in scripts/config-homes.txt.
 #   - services/tests/**              — tests legitimately set/read env.
 #   - services/sdk/**                — the domain-pack SDK CLI must stay
 #                                      dependency-free of the API config module.
@@ -51,26 +52,6 @@ _SERVICES = _REPO_ROOT / "services"
 #                                      production config surface. Mirrors the entry in
 #                                      services/tests/test_sot_guard.py.
 _ALLOWLIST_SUBSTRINGS = (
-    "/services/api/config.py",
-    "/services/api/config_infra.py",
-    # MR!394 Package 4P carved these two out of config_infra VERBATIM so the
-    # TLS/browser config owner fits the 500-LOC gate; both are config home.
-    "/services/api/config_llm.py",
-    "/services/api/config_integrations.py",
-    "/services/api/config_flags.py",
-    # Carved out of config.py the same way: it owns the env reads for the live
-    # integration flags, the analyzer mode, and the Postgres session timeouts. Already
-    # registered in ``scripts/lint-guardrails.sh`` (``is_config_file``); the omission
-    # HERE made this scan report the config home itself.
-    "/services/api/config_flags_extra.py",
-    "/services/api/config_tunables.py",
-    # Carved out of config_tunables VERBATIM (merge of origin/ci, size budget): map
-    # fan-out bounds + artifact retention seeds — config home, in ``is_config_file`` too.
-    "/services/api/config_run_limits.py",
-    # TD-0114 [P3] carved the pydantic-missing ``_Fallback`` out of config.py VERBATIM
-    # so that app-wide module fits the 500-LOC gate; it is the config home (it owns the
-    # os.environ reads that mirror every Settings field on the fallback path).
-    "/services/api/config_fallback.py",
     "/services/tests/",
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
@@ -79,14 +60,6 @@ _ALLOWLIST_SUBSTRINGS = (
     # same ONE rule (R-11) — KB_CHECK_PASSWORD read once in main() and injected into the
     # pure ``kb_eval_auth.resolve_password(..., env)``; otherwise the password goes on argv.
     "/services/runtime/ai/eval/kb_golden_run.py",
-    # ETL v2→v3 (T-33) config home: owns the SOURCE-side reads (v2 DSN + v2 object
-    # store credentials). A one-off migration job's secrets must not be added to the
-    # serving platform's Settings surface. Mirrors services/tests/test_sot_guard.py.
-    "/services/runtime/etl_v2/config.py",
-    # Device layer (v3-device-execution) config home: owns the Edge signing key / kid /
-    # gateway URL reads, fail-loud with no default (rules §6.3). Already a config file
-    # for ``scripts/lint-guardrails.sh`` (``*config.py``) — same class of slip as above.
-    "/services/runtime/devices/config.py",
     # Intent golden eval CLIs (T-15) — endpoint/model/api-key/test-DSN read once in
     # main() so a run can target an arbitrary endpoint. Same class as kb_release_check.
     "/services/runtime/ai/eval/intent_golden_generate.py",
@@ -100,9 +73,6 @@ _ALLOWLIST_SUBSTRINGS = (
     # serving platform's config surface.
     "/services/runtime/ai/eval/kb_faq_golden_build.py",
     "/services/runtime/ai/eval/kb_faq_golden_run.py",
-    # Cowork App Center config home (#2747), in ``is_config_file`` (``*config.py``) too; the
-    # omission here blocked conformance-gate on the 2026-12-08 prod release (#2856, #2857).
-    "/services/api/cowork_appcenter_config.py",
 )
 
 # Matches a real attribute access on the ``os`` module env API, e.g.
@@ -113,7 +83,7 @@ _OS_ENV_RE = re.compile(r"\bos\s*\.\s*(environ|getenv)\b")
 
 def _is_allowlisted(path: Path) -> bool:
     p = path.as_posix()
-    return any(sub in p for sub in _ALLOWLIST_SUBSTRINGS)
+    return is_config_home(path) or any(sub in p for sub in _ALLOWLIST_SUBSTRINGS)
 
 
 def _code_without_strings_and_comments(source: str) -> str:

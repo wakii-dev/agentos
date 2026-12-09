@@ -73,7 +73,7 @@ def test_fix_w1_01_asks_sr_22_2_in_ams_words():
 
 def test_fix_w1_01_leaves_the_sr_22_2_required_check_to_the_use_case():
     rows = _w1_table("ams_use_case_fields")["rows"]
-    assert [r["use_case"] for r in rows if r["required_in_use_case"]] == ["SR-22.2"]
+    assert [r["use_case"] for r in rows if r["required_in_use_case"]] == ["SR-22.2", "SR-22.1"]
     req = _w1_table("ams_required_fields")["rows"]
     base = {"required": req, "summary": "s", "description": "d", "comments": [], "reporter": "r", "reporter_name": "r",
             "supplied": "", "excluded_indexes": [], "uc_fields": rows}
@@ -111,9 +111,9 @@ def test_the_comment_code_is_still_found_after_the_new_ask():
 
 def test_versions():
     w = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w["version"] == "1.109.3"
+    assert w["version"] == "1.109.4"
     assert (_w1_table("ams_ask_styles")["version"], _w1_table("ams_required_fields")["version"],
-            _w1_table("ams_use_case_fields")["version"]) == ("1.3.0", "1.23.0", "1.50.0")
+            _w1_table("ams_use_case_fields")["version"]) == ("1.3.0", "1.23.0", "1.51.0")
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     assert next(x for x in pack["workflows"] if x["id"] == SR)["version"] == "1.3.1"
-    assert pack["pack_version"] == "0.7.46"
+    assert pack["pack_version"] == "0.7.47"

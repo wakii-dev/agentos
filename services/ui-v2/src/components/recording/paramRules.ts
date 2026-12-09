@@ -9,7 +9,7 @@
  */
 import { t, type MessageDescriptor } from "@/lib/i18n";
 import type { RecordingParam, RecordingParamType } from "@/lib/recordingStepsApi";
-import { PRESET_MSG, REASON_MSG, RULE_MSG, TYPE_MSG } from "@/components/recording/paramRules.messages";
+import { PRESET_MSG, REASON_MSG, RULE_MSG } from "@/components/recording/paramRules.messages";
 
 export const MAX_TEXT = 512;
 export const MAX_LABEL = 120;
@@ -63,8 +63,6 @@ function liveLabels<K extends string>(messages: Record<K, MessageDescriptor>): R
 
 /** Lý do (`reason`) của server → câu cho người dùng (theo ngôn ngữ đang chọn). */
 export const PARAM_REASON_LABELS: Readonly<Record<string, string>> = liveLabels(REASON_MSG);
-
-export const PARAM_TYPE_LABELS: Readonly<Record<RecordingParamType, string>> = liveLabels(TYPE_MSG);
 
 /**
  * Ô nhập HTML cho một kiểu tham số — MỘT chỗ cho mọi form (bảng danh sách lặp, form chạy,
