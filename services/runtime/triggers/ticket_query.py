@@ -146,6 +146,37 @@ def build_poll_arguments(input_schema: dict[str, Any], *, query: str, since: dat
     return args
 
 
+_ISSUE_KEY = re.compile(r"^[A-Za-z][A-Za-z0-9_]*-\d+$")
+
+
+def can_read_by_key(input_schema: dict[str, Any]) -> bool:
+    """Can the trigger's tool be asked for named tickets? Only a ``jql`` tool can (#2947)."""
+    return "jql" in dict((input_schema or {}).get("properties") or {})
+
+
+def build_key_arguments(input_schema: dict[str, Any], *, query: str, keys: list[str],
+                        test_prefixes: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Arguments to read ``keys`` AGAIN with the trigger's own condition: ``(<jql>) AND key in
+    (…) ORDER BY updated ASC`` — no watermark (the ticket is older than it). A ticket that no
+    longer matches the query is simply not returned. Keys are checked against the issue-key
+    shape before they reach the JQL; anything else is refused."""
+    props = dict((input_schema or {}).get("properties") or {})
+    if "jql" not in props:
+        raise _refuse("công cụ quét ticket không nhận jql — "
+                      "không đọc lại theo mã ticket được")
+    bad = [k for k in keys if not _ISSUE_KEY.match(str(k))]
+    if bad or not keys:
+        raise _refuse(f"mã ticket không hợp lệ để đọc lại: {bad or 'trống'}")
+    head = _ORDER_BY.split(query, maxsplit=1)[0].strip()
+    listed = ", ".join(sorted({str(k) for k in keys}))
+    args: dict[str, Any] = {"jql": narrow_jql_to_test(
+        f"({head}) AND key in ({listed}) ORDER BY updated ASC", test_prefixes)}
+    top = props.get("top_k")
+    if isinstance(top, dict) and isinstance(top.get("maximum"), int):
+        args["top_k"] = top["maximum"]
+    return args
+
+
 def _ticket_list(output: dict[str, Any]) -> list[Any]:
     lists = [v for v in (output or {}).values()
              if isinstance(v, list) and all(isinstance(x, dict) for x in v)]
