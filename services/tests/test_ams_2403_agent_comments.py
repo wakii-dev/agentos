@@ -345,6 +345,8 @@ def _card_cases():
 
 # Pinned inventory of every ams_ticket_required_check caller the walker visits (trials excluded):
 # a dropped or added caller is a diff here AND fails the table / orphan-reader cross-checks.
+# + the callers of the workflows added since (#2681 INC-26.1, SR-20.1, SR-01.2 #2746, SR-14.1, SR-18.1
+# #2922, SR-17.1); SR-03.1 (#2837) is NOT pinned: its caller breaks the contract below
 CALLER_INVENTORY = [
     'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03l_comment_history',
     'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03r_required',
@@ -352,11 +354,13 @@ CALLER_INVENTORY = [
     'ams-w2-order-payment-investigation.json::wf_ams_inc_15_1::ib_required',
     'ams-w2-order-payment-investigation.json::wf_ams_inc_21_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_inc_24_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_inc_26_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_13_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_20_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_22_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_22_2::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_23_1::s00r_required',
@@ -364,20 +368,33 @@ CALLER_INVENTORY = [
     'ams-w2-order-payment-investigation.json::wf_ams_sr_23_3::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_23_3::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_01_1::s00r_required',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_01_2::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_04_2::s00d_comment_history',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_14_1::s00l_comment_history',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_14_1::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_15_1::s00r_required',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_18_1::s00l_comment_history',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_18_1::s00r_required',
+    'ams-w6-access-config-admin.json::wf_ams_sr_17_1::s00r_required',
     'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_14_1::s00r_required',
     'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_21_1::s00r_required',
     'authoring/blocks/ams_ticket_intake.json::<root>::ib_required',
     'authoring/fragments/wf_ams_inc_24_1.json::wf_ams_inc_24_1::s00r_required',
+    'authoring/fragments/wf_ams_inc_26_1.json::wf_ams_inc_26_1::s00r_required',
     'authoring/fragments/wf_ams_sr_01_1.json::wf_ams_sr_01_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_01_2.json::wf_ams_sr_01_2::s00r_required',
     'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00l_comment_history',
     'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00r_required',
     'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00l_comment_history',
     'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00r_required',
     'authoring/fragments/wf_ams_sr_04_2.json::wf_ams_sr_04_2::s00d_comment_history',
     'authoring/fragments/wf_ams_sr_13_1.json::wf_ams_sr_13_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00r_required',
     'authoring/fragments/wf_ams_sr_15_1.json::wf_ams_sr_15_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_18_1.json::wf_ams_sr_18_1::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_18_1.json::wf_ams_sr_18_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_20_1.json::wf_ams_sr_20_1::s00r_required',
     'authoring/fragments/wf_ams_sr_22_1.json::wf_ams_sr_22_1::s00r_required',
     'authoring/fragments/wf_ams_sr_22_2.json::wf_ams_sr_22_2::s00r_required',
     'authoring/fragments/wf_ams_sr_23_1.json::wf_ams_sr_23_1::s00r_required',
@@ -386,6 +403,7 @@ CALLER_INVENTORY = [
     'authoring/fragments/wf_ams_sr_23_3.json::wf_ams_sr_23_3::s00r_required',
     'drafts/ams-w2-order-payment-investigation.json::wf_ams_inc_14_1::s00r_required',
     'drafts/ams-w2-order-payment-investigation.json::wf_ams_inc_21_1::s00r_required',
+    'drafts/ams-w6-access-config-admin.json::wf_ams_sr_17_1::s00r_required',
 ]
 
 

@@ -172,10 +172,8 @@ OLD_RULES = [
         ("export_purpose", "thiếu mục đích xuất dữ liệu"),
         ("export_period", "thiếu thời gian cần xuất"),
         ("export_rule", "thiếu rule lấy data"))],
-    ("SR-09.1", "target_user", "thiếu user cần phân quyền"),
-    ("SR-09.1", "requested_role", "thiếu quyền/role yêu cầu"),
-    ("SR-09.1", "approval_confirmation", "thiếu xác nhận trưởng bộ phận/owner hệ thống"),
-    ("SR-09.1", "requested_scope", "thiếu phạm vi cấp quyền"),
+    # #2757 (a02764599, sheet v02): the four old SR-09.1 rows are gone, replaced by five text rows
+    # (system · inside_code · email · job_title · purpose) pinned in test_ams_2757_sr091_w1.py
 ]
 
 

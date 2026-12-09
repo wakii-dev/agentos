@@ -289,9 +289,11 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
     # ib_fields_plan.pl is '' for INC-15.1 (monitor_only) but, for INC-12.1 / INC-12.3, the
     # ticket's existing PL — that hand-off still assigns the PL team + «1. Confirm» as on ci
     # until the block passes the flag too (follow-up reported with #2515)
-    assert set(s07e["handoff_inputs"]) - {"chat_decided", "pl_classify_only"} == set(
-        hand["handoff_inputs"])
-    assert {"chat_decided", "pl_classify_only"} <= set(s07e["handoff_inputs"])
+    # #2841 (d1f31ef4d): ack_comment is W1-01-only too (only TADS · SR-05.1 fills it; the block's
+    # use cases have none), so the block does not pass it
+    w1_only = {"chat_decided", "pl_classify_only", "ack_comment"}
+    assert set(s07e["handoff_inputs"]) - w1_only == set(hand["handoff_inputs"])
+    assert w1_only <= set(s07e["handoff_inputs"])
     conclusion = next(s for s in _wf(_w2(), WF)["definition"]["steps"]
                       if s["id"] == "s04e_handoff")["params"]["item_key"]
     assert conclusion != hand["item_key"]
