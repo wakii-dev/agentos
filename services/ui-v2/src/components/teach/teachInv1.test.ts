@@ -16,9 +16,11 @@ const DIR = join(process.cwd(), "src", "components", "teach");
 /** file → các biến `useState` được phép (trạng thái giao diện thuần). */
 const UI_ONLY_STATE: Record<string, string[]> = {
   "TeachChatPanel.tsx": ["text"], // chữ đang gõ trong ô nhập
-  "TeachFileDrop.tsx": ["dragging"], // đang kéo file ngang vùng thả
+  "TeachFileDrop.tsx": ["openSlot"], // chip file mẫu đang mở bảng xem trước (spec ui-ux-polish-wave-2 R-A5)
+  "TeachDropShell.tsx": ["dragging"], // đang kéo file ngang cột trái (spec ui-ux-polish-wave-2 R-A5)
   "TeachDeviceRecordBox.tsx": ["copied"], // phản hồi nút Copy
   "TeachRecordingDisclosure.tsx": ["open"], // mục gập đang mở
+  "TeachDraftSteps.tsx": ["opened"], // bước đang mở của cột phải (hiển thị tạm, không phải dữ liệu bền — spec ui-ux-polish-wave-2 R-A1)
 };
 
 function sources(): string[] {

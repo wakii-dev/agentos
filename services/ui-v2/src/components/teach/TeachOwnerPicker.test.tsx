@@ -1,6 +1,6 @@
 /**
- * Bộ chọn nhân viên số phụ trách — ô tìm chỉ hiện khi danh sách đủ dài + danh sách cuộn trong khung (U-5,
- * spec ui-ux-polish-wave-1 R-A5).
+ * Bộ chọn nhân viên số phụ trách — ô tìm chỉ hiện khi danh sách đủ dài (U-5, spec ui-ux-polish-wave-1 R-A5);
+ * KHÔNG còn khung cuộn riêng (spec ui-ux-polish-wave-2 R-A3: một vùng cuộn mỗi cột — cuộn lồng trong cuộn).
  */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -42,12 +42,10 @@ describe("TeachOwnerPicker — ô tìm theo độ dài danh sách (U-5)", () => 
     renderPicker(owners(2, { query: "Nhân" }));
     expect(screen.getByRole("searchbox")).toBeTruthy();
   });
-  it("danh sách radio nằm trong khung cuộn có scrollbar-ui", () => {
+  it("danh sách radio KHÔNG nằm trong khung cuộn riêng (R-A3) — đỏ khi trả lại max-h/overflow-y-auto", () => {
     const { container } = renderPicker(owners(7));
-    const box = container.querySelector(".overflow-y-auto");
-    expect(box).not.toBeNull();
-    expect(box!.className).toContain("max-h-72");
-    expect(box!.className).toContain("scrollbar-ui");
-    expect(box!.querySelectorAll('input[type="radio"]').length).toBe(7);
+    expect(container.querySelectorAll('input[type="radio"]').length).toBe(7);
+    expect(container.querySelector("[class*=\"overflow-y-\"]")).toBeNull();
+    expect(container.querySelector("[class*=\"max-h-\"]")).toBeNull();
   });
 });

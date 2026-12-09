@@ -12,6 +12,7 @@
  *
  * Không có env ⇒ bỏ qua. Đăng nhập bằng form `/login` thật như `teach-recorded.spec.ts`.
  */
+import { openTeachStep } from "./helpers/teach";
 import { account } from "./helpers/target";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
@@ -35,6 +36,8 @@ async function freshLesson(browser: Browser): Promise<Page> {
   const page = await context.newPage();
   await login(page);
   await page.goto(`/workflows/new/${SESSION}`);
+  // R-A1: khung dạy từng bước chỉ mount ở tab ② "Các bước".
+  await openTeachStep(page, "Các bước");
   await expect(page.getByTestId("lesson-panel")).toBeVisible({ timeout: 60_000 });
   return page;
 }

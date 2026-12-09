@@ -229,6 +229,27 @@ describe("FailedRunsPanel — dòng AI chưa chắc (#2489, spec ams-needs-revie
     summary_step: null, summary_tool: null, kind: "needs_review",
   };
 
+  it("R-B2: ô tìm lọc theo mã ticket (không phân biệt hoa thường), AND với loại, không khớp ⇒ thông báo", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([
+      { ...SYSTEM_ROW, id: 1, item_key: "TADS-68502" },
+      { ...SYSTEM_ROW, id: 2, item_key: "TADS-68511" },
+      { ...REVIEW_ROW, id: 3, item_key: "TADS-68503" },
+    ]);
+    renderPanel();
+    await screen.findAllByTestId("failed-run-row");
+    const box = screen.getByRole("searchbox", { name: "Tìm theo mã ticket" });
+    expect(box.getAttribute("placeholder")).toBe("Mã ticket, ví dụ TADS-123");
+    fireEvent.change(box, { target: { value: " tads-6850 " } });
+    await waitFor(() => expect(screen.getAllByTestId("failed-run-row")).toHaveLength(2));
+    expect(screen.queryByText("TADS-68511")).toBeNull();
+    fireEvent.click(screen.getByTestId("failed-kind-needs_review"));
+    await waitFor(() => expect(screen.getAllByTestId("failed-run-row")).toHaveLength(1));
+    expect(rowOf("TADS-68503")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "zzz" } });
+    expect(await screen.findByText(/Không có dòng nào khớp/)).toBeTruthy();
+    expect(screen.queryAllByTestId("failed-run-row")).toHaveLength(0);
+  });
+
   it("badge AI chưa chắc + câu lý do theo mã ca dừng, vẫn có Chạy lại / Đã xử lý tay", async () => {
     vi.mocked(failedRunsApi.list).mockResolvedValue([SYSTEM_ROW, REVIEW_ROW]);
     renderPanel();

@@ -18,6 +18,7 @@
  * Không có env ⇒ bỏ qua (project không chạy độc lập: dữ liệu do driver dựng). Đăng nhập bằng
  * form `/login` thật như `mcp-write-confirm.spec.ts`.
  */
+import { openTeachStep } from "./helpers/teach";
 import { account } from "./helpers/target";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -51,6 +52,7 @@ test.describe("Dạy quy trình có bước ghi thao tác (Portal)", () => {
   test("thẻ bước máy: danh sách bước, tham số có kiểu, chạy thử đạt", async ({ page }) => {
     await login(page);
     await page.goto(`/workflows/new/${SESSION}`);
+    await openTeachStep(page, "Các bước"); // R-A1: thẻ bước máy chỉ ở tab ②
     const cards = page.getByTestId("device-step");
     await expect(cards).toHaveCount(2, { timeout: 60_000 });
     const loop = cards.filter({ hasText: "Chạy lặp theo danh sách" });

@@ -219,7 +219,7 @@
   "work.approvals.failed.summary-step": "Step {step}: {phrase}.",
   "work.approvals.failed.summary-step-tool": "Step {step} calling {tool}: {phrase}.",
   "work.approvals.failed.tab": "Needs attention",
-  "work.approvals.failed.empty-filtered": "No rows of this kind.",
+  "work.approvals.failed.empty-filtered": "No rows match the filters.",
   "work.approvals.failed.filter-aria": "Filter by kind",
   "work.approvals.failed.filter-all": "All",
   "work.approvals.failed.chip-review": "AI not sure",
@@ -1324,5 +1324,6 @@
   "work.workflows.run.prefilled-no-clock": "The form is filled in with the previous shift's data. The time reference is counted from when you run it again.",
   "work.workflows.run.dropped": "The new version of the workflow no longer has these fields: {names}. Their old data is not used.",
   "work.workflows.run.reused-file": "Reusing the previous shift's file: {names}",
-  "work.runs.form.file-missing": "The previous shift's file is no longer available — choose the file again."
+  "work.runs.form.file-missing": "The previous shift's file is no longer available — choose the file again.",
+  "work.approvals.failed.search-label": "Search by ticket key"
 }

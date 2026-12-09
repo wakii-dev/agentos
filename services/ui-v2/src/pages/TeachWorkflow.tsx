@@ -17,16 +17,12 @@ import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { WizardFlow } from "@/components/wizard/WizardFlow";
-import { TeachActivatePanel } from "@/components/teach/TeachActivatePanel";
 import { TeachChatPanel } from "@/components/teach/TeachChatPanel";
-import { TeachDeviceStepsPanel } from "@/components/teach/TeachDeviceStepsPanel";
-import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
-import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
-import { TeachLessonPanel } from "@/components/teach/TeachLessonPanel";
+import { TeachDraftSteps } from "@/components/teach/TeachDraftSteps";
+import { TeachColumnTabs, teachColumnId, type TeachColumn } from "@/components/teach/TeachColumnTabs";
+import { TeachDropShell } from "@/components/teach/TeachDropShell";
 import { TeachSessionUnavailable } from "@/components/teach/TeachSessionUnavailable";
-import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
-import { activationReadiness } from "@/components/teach/teachDraftModel";
-import { draftNotifyStepIds, draftRelativeDefaults } from "@/components/teach/teachActivationFollowUp";
+import { TEACH_STEP_IDS, type TeachStepId } from "@/components/teach/teachStepModel";
 import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { useTeachSession } from "@/components/teach/useTeachSession";
 import { coworkTeachLink } from "@/lib/deviceStepApi";
@@ -48,6 +44,9 @@ export function TeachWorkflowPage() {
   const { sessionId } = useParams<{ sessionId?: string }>();
   // Biểu mẫu dự phòng mở/đóng — trạng thái tạm của giao diện, không phải dữ liệu bền.
   const [formOpen, setFormOpen] = useState(false);
+  // Màn hẹp (< lg): cột nào đang hiện + bước đang mở của cột phải (cho nhãn tab "Bản nháp · n/4"). Cả hai chỉ là hiển thị tạm.
+  const [column, setColumn] = useState<TeachColumn>("chat");
+  const [draftStep, setDraftStep] = useState<TeachStepId>("understand");
 
   const teach = useTeachSession({
     sessionId: sessionId ?? null,
@@ -100,11 +99,6 @@ export function TeachWorkflowPage() {
 
   const currentSession = sessionId ?? state.sessionId;
   const coworkLink = currentSession ? coworkTeachLink(currentSession) : null;
-  const readiness = activationReadiness({
-    draft: state.draft,
-    trial: state.trial,
-    trialStale: state.trialStale,
-  });
 
   return (
     <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden`}>
@@ -126,9 +120,15 @@ export function TeachWorkflowPage() {
       )}
       {teach.loadingDraft && <div className="mb-4"><Spinner label={t(MSG.loading)} /></div>}
 
+      <TeachColumnTabs active={column} onChange={setColumn} step={TEACH_STEP_IDS.indexOf(draftStep) + 1} total={TEACH_STEP_IDS.length} />
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:overflow-hidden">
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-hidden">
-          <div className="min-h-0 flex-1 lg:overflow-hidden">
+        {/* Cột trái: kéo file thả vào đâu trong cột cũng nạp (R-A5); chỉ MỘT vùng cuộn là log chat (R-A3).
+            Dưới lg chỉ một cột hiện (R-A7) — ẩn bằng class, không unmount để khỏi mất state. */}
+        <TeachDropShell
+          onFiles={teach.uploadSamples}
+          className={`${column === "chat" ? "flex" : "hidden"} min-h-0 min-w-0 flex-col lg:flex lg:overflow-hidden`}
+        >
+          <div id={teachColumnId("chat")} className="min-h-0 flex-1 lg:overflow-hidden">
             <TeachChatPanel
               turns={state.turns}
               sending={state.sending}
@@ -139,51 +139,23 @@ export function TeachWorkflowPage() {
               error={state.error}
               onSend={teach.sendMessage}
               onUndo={teach.undoLastTurn}
-            />
-          </div>
-          <div className="shrink-0">
-            <TeachFileDrop
               samples={state.samples}
-              busy={state.uploading}
+              uploading={state.uploading}
               onFiles={teach.uploadSamples}
             />
           </div>
-        </div>
-
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 scrollbar-ui lg:overflow-y-auto lg:pr-1">
-          {/* Dạy từng bước (teach-compose-v2): chỉ phiên dạy theo vòng mới có bài dạy — phiên
-              khác server trả 404 ⇒ khung tự ẩn. State nằm trong teachReducer (INV-1). */}
-          <TeachLessonPanel
+        </TeachDropShell>
+        {/* Cột phải: 4 bước, MỘT vùng cuộn (nội dung bước) + thanh bước/thanh dưới đứng yên (R-A1..R-A4). */}
+        <div
+          id={teachColumnId("draft")}
+          className={`${column === "draft" ? "flex" : "hidden"} min-h-0 min-w-0 flex-col lg:flex lg:overflow-hidden`}
+        >
+          <TeachDraftSteps
+            teach={teach}
+            deviceActions={deviceActions}
             sessionId={currentSession}
-            lesson={state.lesson}
-            dispatch={teach.dispatch}
-            onSay={teach.sendMessage}
-            chatBusy={state.sending}
-          />
-          <TeachDraftPanel
-            draft={state.draft}
-            trial={state.trial}
-            trialStale={state.trialStale}
-            trialRunning={state.trialRunning}
-            trialError={state.trialError}
-            onRunTrial={teach.runTrial}
             onOpenForm={() => setFormOpen(true)}
-          />
-          <TeachDeviceStepsPanel state={state} actions={deviceActions} />
-          <TeachRulesPanel draft={state.draft} />
-          <TeachActivatePanel
-            form={state.form}
-            onFormChange={(patch) => teach.dispatch({ type: "FORM_CHANGED", patch })}
-            owners={teach.owners}
-            hasNotifyStep={draftNotifyStepIds(state.draft).length > 0}
-            blockedReason={readiness.ready ? "" : readiness.reason}
-            formSaveError={state.formSaveError}
-            activating={state.activating}
-            activateError={state.activateError}
-            onActivate={teach.activate}
-            held={state.held}
-            onPublishHeld={teach.publishHeld}
-            previewInputs={draftRelativeDefaults(state.draft)}
+            onStepChange={setDraftStep}
           />
         </div>
       </div>

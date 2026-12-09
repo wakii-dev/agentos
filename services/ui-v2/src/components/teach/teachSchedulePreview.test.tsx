@@ -42,7 +42,7 @@ describe("xem trước lịch ở bảng kích hoạt (review MAP-11)", () => {
       <QueryClientProvider client={client}>
         <TeachActivatePanel form={{ ...initialTeachState.form, scheduleMode: "auto" }} onFormChange={vi.fn()}
           owners={{ candidates: [], viewerGroups: [], loading: false, error: null, truncated: false, query: "", setQuery: vi.fn() }}
-          blockedReason="" activating={false} activateError={null} onActivate={vi.fn()}
+          activating={false} activateError={null}
           previewInputs={draftRelativeDefaults(DRAFT)} />
       </QueryClientProvider>,
     );

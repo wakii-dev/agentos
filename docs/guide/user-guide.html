@@ -854,8 +854,8 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ol>
 
 <h3 id="approvals-failed-runs">Tab «Cần xử lý» — xem và chạy lại lần chạy tự động bị lỗi hệ thống hoặc AI chưa chắc</h3>
-<p>Khi một lần chạy tự động của ticket gặp <b>lỗi hệ thống</b> (công cụ hoặc hệ thống bên ngoài hỏng, trả dữ liệu sai lược đồ, hết phiên đăng nhập, thiếu PAT…), nền tảng <b>không</b> viết kết luận “Chưa tra được” hay comment vào ticket, <b>không</b> chuyển trạng thái, <b>không</b> chuyển ticket sang quy trình khác: ca làm dừng ở trạng thái lỗi và dòng lỗi hiện ở tab <b>Cần xử lý</b> (trước đây tên «Chạy lỗi») — tab thứ năm sau <b>Tất cả</b>, kèm số dòng đang mở. Lỗi nghiệp vụ (ví dụ không tìm thấy đơn, không đủ quyền xem đơn) vẫn được trả lời cho người gửi như trước.</p>
-<p><b>AI chưa chắc</b> (từ 2026-11-26, #2489): khi quy trình tự dừng vì chưa chắc kết quả — ví dụ INC-03.1 / INC-03.2 chưa đọc chắc mã đơn hoặc số tiền trên ảnh, ticket chưa có ảnh, chưa tra được đơn, chưa xác định được voucher — nền tảng <b>không</b> comment vào ticket nữa mà hiện một dòng mang huy hiệu <b>AI chưa chắc</b> ở cùng tab, kèm câu lý do viết theo 3 dòng (#2500): <b>chuyện gì</b> và ở đâu (tệp ảnh, giá trị đọc được) · <b>Việc cần làm:</b> bấm nút nào · <b>Chi tiết:</b> kết quả từng đơn. Dòng lỗi công cụ mang huy hiệu <b>Lỗi hệ thống</b> (hoặc <b>Chờ người xử lý</b> khi cần thêm PAT / đăng nhập lại). Nút <kbd>Tất cả</kbd> · <kbd>Lỗi hệ thống</kbd> · <kbd>AI chưa chắc</kbd> trên đầu danh sách lọc theo loại. Ai thấy dòng, ai được bấm và vòng đời dòng giống hệt dòng lỗi hệ thống. Anh chị xem ảnh / ticket, rồi bấm <kbd>Chạy lại</kbd> (chạy lại <b>toàn bộ</b> quy trình với cùng dữ liệu vào, đọc lại ticket và ảnh mới nhất) hoặc tự xử lý trên ticket rồi bấm <kbd>Đã xử lý tay</kbd>. Các ca cần người gửi bổ sung (thiếu mã đơn, mã đơn sai, ảnh lệch) vẫn được comment cho người gửi như trước.</p>
+<p>Khi một lần chạy tự động của ticket gặp <b>lỗi hệ thống</b> (công cụ hoặc hệ thống bên ngoài hỏng, trả dữ liệu sai lược đồ, hết phiên đăng nhập, thiếu PAT…), nền tảng <b>không</b> viết kết luận “Chưa tra được” hay comment vào ticket, <b>không</b> chuyển trạng thái, <b>không</b> chuyển ticket sang quy trình khác: ca làm dừng ở trạng thái lỗi và dòng lỗi hiện ở tab <b>Cần xử lý</b> (trước đây tên «Chạy lỗi») — tab thứ hai, ngay sau <b>Chờ duyệt</b> (thứ tự tab: <b>Chờ duyệt</b> · <b>Cần xử lý</b> · <b>Đã duyệt</b> · <b>Đã từ chối</b> · <b>Tất cả</b>), kèm số dòng đang mở. Lỗi nghiệp vụ (ví dụ không tìm thấy đơn, không đủ quyền xem đơn) vẫn được trả lời cho người gửi như trước.</p>
+<p><b>AI chưa chắc</b> (từ 2026-11-26, #2489): khi quy trình tự dừng vì chưa chắc kết quả — ví dụ INC-03.1 / INC-03.2 chưa đọc chắc mã đơn hoặc số tiền trên ảnh, ticket chưa có ảnh, chưa tra được đơn, chưa xác định được voucher — nền tảng <b>không</b> comment vào ticket nữa mà hiện một dòng mang huy hiệu <b>AI chưa chắc</b> ở cùng tab, kèm câu lý do viết theo 3 dòng (#2500): <b>chuyện gì</b> và ở đâu (tệp ảnh, giá trị đọc được) · <b>Việc cần làm:</b> bấm nút nào · <b>Chi tiết:</b> kết quả từng đơn. Dòng lỗi công cụ mang huy hiệu <b>Lỗi hệ thống</b> (hoặc <b>Chờ người xử lý</b> khi cần thêm PAT / đăng nhập lại). Nút <kbd>Tất cả</kbd> · <kbd>Lỗi hệ thống</kbd> · <kbd>AI chưa chắc</kbd> trên đầu danh sách lọc theo loại; cạnh đó là ô tìm theo <b>mã ticket</b> (ví dụ TADS-123), gõ tới đâu lọc tới đó và kết hợp với nút loại. Không dòng nào khớp thì tab ghi <i>Không có dòng nào khớp bộ lọc.</i> Ai thấy dòng, ai được bấm và vòng đời dòng giống hệt dòng lỗi hệ thống. Anh chị xem ảnh / ticket, rồi bấm <kbd>Chạy lại</kbd> (chạy lại <b>toàn bộ</b> quy trình với cùng dữ liệu vào, đọc lại ticket và ảnh mới nhất) hoặc tự xử lý trên ticket rồi bấm <kbd>Đã xử lý tay</kbd>. Các ca cần người gửi bổ sung (thiếu mã đơn, mã đơn sai, ảnh lệch) vẫn được comment cho người gửi như trước.</p>
 <p>Từ 2026-11-27 (#2533): ca <b>AI chưa chắc</b> không bị gắn thêm comment «Chưa kiểm được, AMS xử lý tay…» lên ticket nữa. Bấm <kbd>Chi tiết</kbd> để xem <b>bảng kết quả từng đơn</b> của lượt (với INC-03.x: đơn nào đã khớp, đã ghi nhận thanh toán, đơn nào chưa đọc chắc ảnh) — ticket nhiều đơn có một đơn chưa chắc thì cả ticket nằm ở đây, AMS xử lý tay hoặc bấm <kbd>Chạy lại</kbd>.</p>
 <ul>
   <li><b>Một dòng gồm:</b> mã ticket (bấm để mở ticket trên Jira, trong tab mới, khi môi trường có cấu hình đường dẫn; không thì chỉ hiện mã), tên quy trình, thời điểm, huy hiệu <b>Lỗi hệ thống</b> hoặc <b>Chờ người xử lý</b>, và một câu tóm tắt viết sẵn theo mã lỗi, ví dụ <i>Bước s03a_get_order_history gọi lc-rsa-order-read.getOrderHistory: dữ liệu trả về sai lược đồ.</i> Câu này do nền tảng ghép, không chép câu của hệ thống bên ngoài.</li>
@@ -1418,8 +1418,9 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <thead><tr><th>Khu vực</th><th>Nội dung</th></tr></thead>
   <tbody>
     <tr><td><b>Đầu trang</b></td><td>Tiêu đề <b>Dạy việc</b>, nút <b>Bản nháp đang dở</b> (mở <a href="#teams">danh sách bản nháp</a>) và, khi đã có phiên, liên kết <b>Mở trên Cowork</b> (mở phiên này trên app Cowork).</td></tr>
-    <tr><td><b>Cột trái</b></td><td>Khung hội thoại <b>Nói cho hệ thống biết bạn làm gì</b>, bên dưới là ô <b>Kéo file mẫu vào đây</b>.</td></tr>
-    <tr><td><b>Cột phải</b></td><td>Bản nháp: <b>Hệ thống hiểu việc của bạn</b>, <b>Các bước sẽ làm</b>, <b>Kết quả chạy thử</b>, rồi (khi có) <b>Bước làm trên máy của bạn</b> và <b>Quy tắc xử lý file</b>, cuối cùng là khung <b>Kích hoạt</b>. Với phiên dạy theo vòng còn có khung <b>Dạy từng bước</b> ở đầu cột.</td></tr>
+    <tr><td><b>Cột trái</b></td><td>Khung hội thoại <b>Nói cho hệ thống biết bạn làm gì</b>. Lần đầu (chưa có tin nhắn, chưa có file), giữa khung có câu ví dụ và ô lớn <b>Kéo file mẫu vào đây</b>. File đã nạp hiện thành các chip ngay trên ô nhập. Kéo file thả vào bất kỳ đâu trong cột trái đều được.</td></tr>
+    <tr><td><b>Cột phải</b></td><td>Bản nháp, chia thành 4 bước trên một thanh: <b>Hiểu việc</b> · <b>Các bước</b> · <b>Chạy thử</b> · <b>Kích hoạt</b>. Mỗi lúc chỉ mở một bước; mở trang thì tự vào bước đầu tiên chưa xong. Ô trên mỗi bước có dấu <b>✓</b> khi xong, hoặc một <b>số đỏ</b> là số việc còn thiếu. Dưới cùng cột là thanh cố định chứa nút việc tiếp theo và một dòng lý do nếu nút đang khoá.</td></tr>
+    <tr><td><b>Màn hình hẹp</b></td><td>Dưới 1024px, hai cột thành hai tab <b>Trò chuyện</b> và <b>Bản nháp · n/4</b> (n là bước đang mở).</td></tr>
   </tbody>
 </table>
 
@@ -1428,32 +1429,33 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Ở khung hội thoại, gõ việc cần làm vào ô <b>Mô tả việc cần làm</b>. Ví dụ hệ thống gợi ý: “Mỗi sáng đối soát sổ phụ ngân hàng với sổ nội bộ, lệch quá 1.000 đồng thì báo tôi.”</li>
   <li>Bấm <b>Gửi</b>, hoặc nhấn <kbd>Enter</kbd> (<kbd>Shift</kbd>+<kbd>Enter</kbd> để xuống dòng). Trong lúc hệ thống trả lời, ô nhập tạm khóa và có dòng <b>Đang suy nghĩ…</b></li>
   <li>Kéo file mẫu bạn vẫn dùng hằng ngày (<code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>, <code>.tsv</code>) vào ô <b>Kéo file mẫu vào đây</b>, hoặc bấm <b>Chọn file từ máy</b>. Có thể chọn nhiều file.</li>
-  <li>Mỗi file hiện thành một dòng gồm tên, số cột và vài tên cột đầu; bấm vào dòng để xem trước dữ liệu.</li>
+  <li>Mỗi file hiện thành một chip gồm tên và số cột; bấm chip để xem trước dữ liệu ngay bên dưới (mỗi lúc mở một file). Muốn thêm file, bấm chip <b>Thêm file</b>.</li>
 </ol>
 <p>Khi hệ thống cần hỏi lại, khung <b>Hệ thống hỏi lại</b> hiện câu hỏi, kèm các nút trả lời nhanh nếu có; nếu không có lựa chọn, hãy “trả lời ngay trong ô bên dưới”. Nếu lượt vừa rồi làm đổi bản nháp mà bạn không muốn, bấm <b>Hoàn tác thay đổi vừa rồi</b>.</p>
 <p>Muốn dựng từ dữ liệu mẫu kèm kết quả mong đợi, xem <a href="#teach-show-me">Dạy việc · Dựng từ dữ liệu mẫu</a>. Với việc phải làm trên trang web ở máy bạn (đăng nhập, tải file), xem <a href="#teach-device-steps">Bước làm trên máy</a> và <a href="#recording">Dạy portal (ghi thao tác)</a>.</p>
 
 <h3>Đọc bản nháp ở cột phải</h3>
 <ul>
-  <li><b>Hệ thống hiểu việc của bạn</b>: tóm tắt việc, <b>Dữ liệu dùng tới</b>, <b>Quy tắc đã ghi nhận</b>, <b>Còn thiếu thông tin</b> (câu còn mở), <b>Ghi chú của hệ thống</b> và dòng “Có bước cần người duyệt: …” nếu có. Khi chưa có gì, khung ghi “Chưa có gì — hãy mô tả việc bên trái hoặc kéo một file mẫu vào.”</li>
-  <li><b>Các bước sẽ làm</b>: danh sách bước do hệ thống dựng, kèm số bước. Khi chưa có, khung ghi <b>Chưa dựng được bước nào</b>.</li>
-  <li><b>Quy tắc xử lý file</b>: các quy tắc hệ thống sẽ làm mỗi lần chạy. Muốn đổi, hãy nói ở khung hội thoại (ví dụ “bỏ các dòng có số tiền bằng 0”).</li>
+  <li><b>① Hiểu việc</b> — khung <b>Hệ thống hiểu việc của bạn</b>: tóm tắt việc, <b>Dữ liệu dùng tới</b>, <b>Quy tắc đã ghi nhận</b> (điều bạn đã nói), <b>Còn thiếu thông tin</b> (câu còn mở), <b>Ghi chú của hệ thống</b> và dòng “Có bước cần người duyệt: …” nếu có. Khi chưa có gì, khung ghi “Chưa có gì — hãy mô tả việc bên trái hoặc kéo một file mẫu vào.” Thanh dưới có nút <b>Tiếp: Các bước</b>.</li>
+  <li><b>② Các bước</b> — khung <b>Các bước sẽ làm</b>: danh sách bước do hệ thống dựng, kèm số bước. Dưới mỗi bước là <b>Quy tắc xử lý</b> hệ thống sẽ làm mỗi lần chạy ở chính bước đó; bước làm trên máy bạn có nhãn <b>Trên máy</b>, và khung <b>Bước làm trên máy của bạn</b> cũng nằm ở bước này. Với phiên dạy theo vòng, khung <b>Dạy từng bước</b> nằm ở đầu bước này. Khi chưa có bước nào, khung ghi <b>Chưa dựng được bước nào</b>. Muốn đổi quy tắc, hãy nói ở khung hội thoại (ví dụ “bỏ các dòng có số tiền bằng 0”).</li>
+  <li><b>③ Chạy thử</b> — khung <b>Kết quả chạy thử</b> (xem bên dưới).</li>
+  <li><b>④ Kích hoạt</b> — khung <b>Kích hoạt</b> (xem bên dưới).</li>
 </ul>
 <p>Mỗi bước được hiện theo loại: <b>Lấy dữ liệu</b>, <b>Nhận file</b>, <b>Gọi hệ thống</b>, <b>Xử lý dữ liệu</b>, <b>Đối soát</b>, <b>Lập báo cáo</b>, <b>Chờ duyệt</b>, <b>Thông báo</b>, <b>Ghi vào hệ thống</b>, <b>Chạy lặp</b> hoặc <b>Việc khác</b>.</p>
 
 <h3>Chạy thử</h3>
 <ol class="steps">
-  <li>Ở thẻ <b>Các bước sẽ làm</b>, bấm <b>Chạy thử</b>. Nút chỉ dùng được khi bản nháp đã có ít nhất một bước.</li>
-  <li>Kết quả hiện ở thẻ <b>Kết quả chạy thử</b> kèm huy hiệu, ví dụ <b>Chạy thử đạt</b> hoặc <b>Chạy thử có bước lỗi</b>.</li>
+  <li>Ở bước <b>② Các bước</b>, bấm <b>Chạy thử</b> ở thanh dưới. Nút chỉ dùng được khi bản nháp đã có ít nhất một bước. Bấm xong, trang tự mở bước <b>③ Chạy thử</b>.</li>
+  <li>Kết quả hiện ở khung <b>Kết quả chạy thử</b> kèm huy hiệu, ví dụ <b>Chạy thử đạt</b> hoặc <b>Chạy thử có bước lỗi</b>. Chưa đạt thì thanh dưới có nút <b>Chạy thử lại</b> và một dòng lý do; đạt thì có nút <b>Tiếp: Kích hoạt</b>.</li>
   <li>Nếu bạn sửa bản nháp sau lần chạy thử, thẻ cảnh báo “Bản nháp đã thay đổi sau lần chạy thử này — hãy chạy lại để chắc chắn.” Hãy chạy thử lại trước khi kích hoạt.</li>
 </ol>
 <p>Chi tiết chạy thử từng bước: xem <a href="#teach-test-replay">Dạy việc · Chạy thử bước</a>. Với phiên dạy theo vòng, xem <a href="#teach-lesson">Dạy việc · Dạy từng bước</a>.</p>
 
 <h3>Xem chi tiết: biểu mẫu từng bước</h3>
-<p>Nút <b>Xem chi tiết</b> (cạnh <b>Chạy thử</b>) mở biểu mẫu từng bước trên cùng bản nháp. Biểu mẫu có thanh 5 bước: <b>Cung cấp thông tin</b>, <b>Nhân viên số đọc dữ liệu</b>, <b>Dựng báo cáo &amp; chạy thử</b>, <b>Xem lại &amp; lịch chạy</b>, <b>Kích hoạt</b>. Sửa ở đây rồi bấm <b>← Về danh sách</b> để đóng biểu mẫu và quay về hội thoại của chính phiên đó; hội thoại thấy ngay thay đổi vừa sửa. Dòng chú thích dưới nút ghi rõ: “Xem chi tiết” mở biểu mẫu từng bước trên cùng bản nháp này.</p>
+<p>Nút <b>Xem chi tiết</b> (ở bước <b>② Các bước</b>) mở biểu mẫu từng bước trên cùng bản nháp. Biểu mẫu có thanh 5 bước: <b>Cung cấp thông tin</b>, <b>Nhân viên số đọc dữ liệu</b>, <b>Dựng báo cáo &amp; chạy thử</b>, <b>Xem lại &amp; lịch chạy</b>, <b>Kích hoạt</b>. Sửa ở đây rồi bấm <b>← Về danh sách</b> để đóng biểu mẫu và quay về hội thoại của chính phiên đó; hội thoại thấy ngay thay đổi vừa sửa. Dòng chú thích dưới nút ghi rõ: “Xem chi tiết” mở biểu mẫu từng bước trên cùng bản nháp này.</p>
 
 <h3>Giao cho nhân viên số và kích hoạt</h3>
-<p>Khung <b>Kích hoạt</b> ở cuối cột phải gồm:</p>
+<p>Mở bước <b>④ Kích hoạt</b>. Khung <b>Kích hoạt</b> gồm:</p>
 <table class="ref">
   <thead><tr><th>Trường</th><th>Mô tả</th><th>Bắt buộc</th></tr></thead>
   <tbody>
@@ -1463,7 +1465,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
     <tr><td><b>Gửi tóm tắt qua FPT Chat</b></td><td>Chỉ hiện khi quy trình có bước thông báo; thêm người nhận ngoài bạn.</td><td>Không</td></tr>
   </tbody>
 </table>
-<p>Bấm <b>Kích hoạt quy trình</b>. Nút bị khóa cho tới khi đủ tên, người phụ trách và bản nháp sẵn sàng; lý do chưa kích hoạt được hiện ngay dưới nút, ví dụ “Hãy đặt tên cho quy trình.”, “Hãy chọn nhân viên số phụ trách quy trình này.”, “Hãy chạy thử một lần trước khi kích hoạt.”, hoặc “Còn N câu hỏi về quy tắc chưa trả lời.” Kích hoạt xong, hệ thống chuyển sang trang quy trình vừa tạo. Lịch và thông báo chi tiết: xem <a href="#teach-activate-recorded">Dạy việc · Lịch &amp; FPT Chat</a>.</p>
+<p>Bấm <b>Kích hoạt quy trình</b> ở thanh dưới. Nút bị khóa cho tới khi đủ tên, người phụ trách và bản nháp sẵn sàng; lý do chưa kích hoạt được hiện ngay dưới nút (chỉ một chỗ), ví dụ “Hãy đặt tên cho quy trình.”, “Hãy chọn nhân viên số phụ trách quy trình này.”, “Hãy chạy thử một lần trước khi kích hoạt.”, hoặc “Còn N câu hỏi về quy tắc chưa trả lời.” Kích hoạt xong, hệ thống chuyển sang trang quy trình vừa tạo. Lịch và thông báo chi tiết: xem <a href="#teach-activate-recorded">Dạy việc · Lịch &amp; FPT Chat</a>.</p>
 
 <div class="callout tip"><b>Mẹo.</b> Hãy kể cụ thể cột nào, điều kiện gì (“lệch quá 1.000 đồng”, “bỏ các dòng có số tiền bằng 0”). Quy tắc hệ thống chưa biểu diễn được sẽ hiện ở mục <b>Quy tắc chưa biểu diễn được</b> với lời nhắc nói lại cụ thể hơn ở khung hội thoại.</div>
 

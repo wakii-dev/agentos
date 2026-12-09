@@ -56,7 +56,7 @@ function renderPanel(state = initialTeachState, onPublishHeld = vi.fn()) {
           form={{ ...state.form, name: "Lấy đơn", workerId: "wk_1" }} onFormChange={vi.fn()}
           owners={{ candidates: [], viewerGroups: [], loading: false, error: null, truncated: false,
             query: "", setQuery: () => {} } as never}
-          blockedReason="" activating={false} activateError={null} onActivate={vi.fn()}
+          activating={false} activateError={null}
           held={state.held} onPublishHeld={onPublishHeld}
         />
       </MemoryRouter>

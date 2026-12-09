@@ -13,9 +13,7 @@ vi.mock("@/components/teach/useTeachSession", () => ({ useTeachSession: vi.fn() 
 vi.mock("@/components/teach/useTeachDeviceSteps", () => ({ useTeachDeviceSteps: vi.fn(() => ({})) }));
 vi.mock("@/components/teach/TeachChatPanel", () => ({ TeachChatPanel: () => <div data-testid="chat" /> }));
 vi.mock("@/components/teach/TeachFileDrop", () => ({ TeachFileDrop: () => null }));
-vi.mock("@/components/teach/TeachDraftPanel", () => ({ TeachDraftPanel: () => null }));
 vi.mock("@/components/teach/TeachDeviceStepsPanel", () => ({ TeachDeviceStepsPanel: () => null }));
-vi.mock("@/components/teach/TeachRulesPanel", () => ({ TeachRulesPanel: () => null }));
 vi.mock("@/components/teach/TeachLessonPanel", () => ({ TeachLessonPanel: () => <div data-testid="lesson" /> }));
 vi.mock("@/components/teach/TeachActivatePanel", () => ({ TeachActivatePanel: () => null }));
 

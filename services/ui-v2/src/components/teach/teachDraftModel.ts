@@ -381,7 +381,7 @@ export interface TeachReadiness {
  * được", KHÔNG được mặc định cho qua: mặc định-cho-qua chính là lỗi G-9 (BE nói `fail`,
  * FE chỉ biết `error` ⇒ coi như đạt).
  */
-const ACTIVATABLE_TRIAL_STATUS = new Set(["pass", "simulated"]);
+export const ACTIVATABLE_TRIAL_STATUS: ReadonlySet<string> = new Set(["pass", "simulated"]);
 
 /** Lý do chưa kích hoạt được, theo trạng thái BE đã biết. */
 const TRIAL_BLOCK_REASONS: Record<string, MessageDescriptor> = TRIAL_BLOCK_MSG;
