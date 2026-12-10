@@ -156,6 +156,21 @@ def test_two_different_names_are_a_mismatch():
     assert _facts(summary, desc)["pre_stop"] == "title_desc_mismatch"
 
 
+def test_a_match_without_a_name_says_both_codes_matched_and_goes_to_the_team():
+    """2.5.1 (E2E VADS-35386): the ticket has no name, so the reply must not say «mã và họ tên»."""
+    row = next(r for r in _table()["rows"] if r["conclusion"] == "matched")
+    base = {"epic_row": row["epic"], "evidence_filename": "x.png", "evidence_ref": "minio://g/x.png", "need_text": "",
+            "assignee_row": row["assignee"], "pl_row": row["pl"], "reply_cause_row": row["requester_reply_cause"],
+            "reply_result_row": row["requester_reply_result"], "reporter_name": "tester01", "tcqg_rel": "same",
+            "team_row": row["team"], "ticket_unread": 0, "verdict": "matched"}
+    no_name = _derive("s02d_ticket_text", {**base, "name_free": 1})
+    assert no_name["reply_result"] == "mã LC Vaccine và mã TCQG trên ticket khớp với dữ liệu trên hệ thống."
+    assert "họ tên" not in no_name["reply_text"] and "họ tên" not in no_name["ticket_note"]
+    assert no_name["reply_only"] is False and no_name["team_comment"].startswith("Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.")
+    named = _derive("s02d_ticket_text", {**base, "name_free": 0})
+    assert named["reply_result"] == row["requester_reply_result"]  # with a name: as before
+
+
 # ── 4. what W1-02 receives ────────────────────────────────────────────────────────────────────────────────
 
 

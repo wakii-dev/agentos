@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2724 (2026-12-10, E2E VADS-35386 / VADS-35387): wf_ams_sr_01_1 2.5.1 — kết luận nhờ requester (need_info / mismatch / not_found / title_desc_mismatch) bàn giao reply_only = true: ticket chỉ có MỘT comment mẫu AMS (không thêm đoạn tóm tắt + ghi chú của W1-02, như SR-01.2); khớp mà ticket không ghi họ tên ⇒ câu báo requester và ghi chú nói «mã LC Vaccine và mã TCQG trên ticket khớp», không nói «mã và họ tên».",
     "#2724 (2026-12-10, feedback AMS VADS-35362 / VADS-35364): wf_ams_sr_01_1 2.5.0 — họ tên không bắt buộc khi ticket ghi đủ cả mã LC Vaccine và mã TCQG (người khớp phải có đúng cả hai mã); kết luận mới title_desc_mismatch (Title và Description ghi khách khác nhau, ưu tiên trước mọi kiểm khác) với comment AMS «Title/Description thông tin Khách hàng không khớp nhau, nhờ @reporter kiểm tra lại.»; comment theo mẫu AMS (Bước 6 «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.», Bước 8 không khớp / thiếu thông tin); bàn giao start_on_conclusion = today cho mọi kết luận (Start Date như SR-01.2). Bảng ams_w5_tcqg_conclusions 2.2.0.",
     "#2930 (2026-12-09, spec ams-sr-18-1 R-15, AMS anh Minh VADS-35286): wf_ams_sr_18_1 2.6.0 — ảnh bằng chứng s02c_evidence mỗi cặp mã LCV ↔ mã TCQG một dòng (cột «Mã LCV», «Mã TCQG trên ticket», «Mã TCQG trên hệ thống», «Kết quả»; ticket không ghi mã TCQG ⇒ hai ô TCQG để trống). Tiêu đề, khối Ticket / Kết luận, dòng nguồn giữ nguyên. Không đổi cách ghép cặp, cách tra RSA, kết luận hay bàn giao W1-02.",
     "#2924 (2026-12-09, spec ams-sr-18-1 R-14): wf_ams_sr_18_1 2.5.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s02d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
@@ -1629,6 +1630,7 @@
                   "epic_row": "${s02b_conclusion.rows_mapped.0.epic?}",
                   "evidence_filename": "vac-customer-check-${run_id}.png",
                   "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
+                  "name_free": "${s00b_ticket_facts.rows_derived.0.name_free}",
                   "need_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                   "pl_row": "${s02b_conclusion.rows_mapped.0.pl?}",
                   "reply_cause_row": "${s02b_conclusion.rows_mapped.0.requester_reply_cause?}",
@@ -1689,6 +1691,10 @@
                   "expr": "True if col['is_matched'] == 1 else False"
                 },
                 {
+                  "as": "reply_only",
+                  "expr": "True if col['verdict'] in ['need_info', 'mismatch', 'not_found', 'title_desc_mismatch'] else False"
+                },
+                {
                   "as": "start_on_conclusion",
                   "expr": "'today' if col['verdict'] in ['matched', 'mismatch', 'not_found', 'need_info', 'title_desc_mismatch'] else ''"
                 },
@@ -1702,7 +1708,7 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "cell_text(col['reply_result_row'])"
+                  "expr": "'mã LC Vaccine và mã TCQG trên ticket khớp với dữ liệu trên hệ thống.' if col['verdict'] == 'matched' and col['name_free'] == 1 else cell_text(col['reply_result_row'])"
                 },
                 {
                   "as": "reply_cause",
@@ -1730,7 +1736,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "map_value(col['verdict'], {'matched': 'Thông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.' + col['tcqg_line'], 'mismatch': 'Chưa xác nhận được khách: mã trên ticket có trên hệ thống nhưng họ tên không khớp. Đã nhờ requester kiểm tra lại thông tin.', 'not_found': 'Chưa xác nhận được khách: hệ thống không tìm thấy khách theo mã trên ticket. Đã nhờ requester kiểm tra lại mã.', 'title_desc_mismatch': 'Chưa kiểm tra khách: Title và Description của ticket ghi thông tin khách hàng khác nhau. Đã nhờ requester kiểm tra lại.', 'need_info': 'Chưa kiểm tra khách: ticket còn thiếu ' + cell_text(col['need_text']) + '. Đã nhờ requester bổ sung.'}, '')"
+                  "expr": "map_value(col['verdict'], {'matched': (('Mã LC Vaccine và mã TCQG trên ticket khớp với dữ liệu trên hệ thống.') if col['name_free'] == 1 else 'Thông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.') + col['tcqg_line'], 'mismatch': 'Chưa xác nhận được khách: mã trên ticket có trên hệ thống nhưng họ tên không khớp. Đã nhờ requester kiểm tra lại thông tin.', 'not_found': 'Chưa xác nhận được khách: hệ thống không tìm thấy khách theo mã trên ticket. Đã nhờ requester kiểm tra lại mã.', 'title_desc_mismatch': 'Chưa kiểm tra khách: Title và Description của ticket ghi thông tin khách hàng khác nhau. Đã nhờ requester kiểm tra lại.', 'need_info': 'Chưa kiểm tra khách: ticket còn thiếu ' + cell_text(col['need_text']) + '. Đã nhờ requester bổ sung.'}, '')"
                 },
                 {
                   "as": "stop_reason",
@@ -1743,7 +1749,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#3.2",
-            "title": "Ghi chú cho dự án (Bước 5 «Comment», Bước 6 mẫu AMS «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.»), câu phản hồi requester (Bước 8, đúng mẫu comment AMS), danh sách ảnh bằng chứng, Start Date (= ngày chạy, mọi kết luận được bàn giao) và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3)",
+            "title": "Ghi chú cho dự án (Bước 5 «Comment», Bước 6 mẫu AMS «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.»), câu phản hồi requester (Bước 8, đúng mẫu comment AMS), danh sách ảnh bằng chứng, Start Date (= ngày chạy, mọi kết luận được bàn giao) và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3); kết luận nhờ requester ⇒ reply_only (chỉ một comment mẫu AMS, không comment đề xuất của W1-02)",
             "type": "ai_generated"
           },
           {
@@ -1804,6 +1810,7 @@
                 "pl_classify_only": "${s02d_ticket_text.rows_derived.0.pl_classify_only}",
                 "project_key": "${project_key}",
                 "reply_cause": "${s02d_ticket_text.rows_derived.0.reply_cause}",
+                "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
                 "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
                 "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
                 "skip_chain": "${s02d_ticket_text.rows_derived.0.skip_chain}",
@@ -1859,7 +1866,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
       "id": "wf_ams_sr_01_2",
