@@ -15,7 +15,7 @@ import pytest
 from services.tests.test_ams_2333_required_data import _derive, _steps
 from services.tests.test_s3_w4_inc02_3 import _s00c
 
-ASK = "link trang sản phẩm hoặc mã SKU"
+ASK = "link trang web bị lỗi hoặc mã SKU"
 FADS_53270 = ("[https://ci-estore-v2.fptshop.com.vn/phu-kien/tai-nghe-choang-dau-havit-h220d?sku=00872443]\r\n\r\n"
               "Khung search trên màn hình sku 00872443 bị nhảy xuống chồng đè lên text khác \r\n\r\nNhờ anh chị kiểm tra")
 IMAGE = [{"id": "1", "filename": "loi.png", "mime_type": "image/png", "size": 68}]
@@ -48,14 +48,16 @@ def _missing(text: str) -> str:
     "||*Tên/mã sản phẩm*|https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro|\n",  # labelled
     "https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14 bị lệch",                         # product link, no SKU
     "||banner||[https://fptshop.com.vn/collection/galaxy-z8-series]||",  # 2-segment page: INC-02.3 asks the API
+    # #3006 (AMS 08/12, FADS-53248 / 53462): a UI error may sit on any page, only the link is needed
+    "[https://ci-estore-v2.fptshop.com.vn/]\r\nLoại \"Máy lọc không khí\" bị mất icon",          # home page
+    "[https://fptshop.com.vn/may-tinh-xach-tay] bị lệch",                                       # 1-segment category
 ])
 def test_w1_01_no_longer_asks_for_a_product_the_ticket_gives(text):
     assert ASK not in _missing(text)
 
 
 @pytest.mark.parametrize("text", [
-    "[https://ci-estore-v2.fptshop.com.vn/]\r\nLoại \"Máy lọc không khí\" bị mất icon",          # home page
-    "[https://fptshop.com.vn/may-tinh-xach-tay] bị lệch",                                       # 1-segment category
+    "https://notfptshop.com.vn/a/b bị lệch",                                                   # not FPTShop
     "Đơn 123456789012345 hiển thị lỗi",                                                        # not a SKU
 ])
 def test_w1_01_still_asks_when_there_is_no_product_to_look_up(text):
