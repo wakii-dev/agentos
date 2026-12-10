@@ -7,6 +7,7 @@ rule. Red when reverted: the table, the two derivations, ``epic`` on the two han
 """
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -26,6 +27,16 @@ from services.tests.test_ams_2321_inc021_monitor import (
 
 TABLE = "ams_w4_inc_02_epic_rules"
 GOLDEN_022 = GOLDEN.with_name("wf_ams_inc_02_2.jsonl")
+# the Epic each golden case hands on (review P2: a value, not «one of the table»)
+EPICS_021: dict[str, str] = {
+    "inc021_link_without_sku_promo_for_another_sku": "FADS-1920",
+    "inc021_payment_error_logged": "FADS-1868",
+    "inc021_promo_condition_mismatch": "FADS-1920",
+    "inc021_promo_not_found": "FADS-1920",
+    "inc021_promo_not_found_with_pl_input": "FADS-1920",
+    "inc021_promo_not_loaded_on_web": "FADS-1920",
+    "inc021_promo_shown_for_another_sku": "FADS-1920",
+}
 
 
 def _rows() -> list[dict]:
@@ -43,10 +54,10 @@ NOTES = {"INC-02.1": ("wf_ams_inc_02_1", "s08d_ticket_note", "s08e_handoff"),
 
 def _epic(use_case: str, summary: str, description: str = "", *, check_id: str = "",
           project: str = "FADS") -> str:
-    """Only the Epic derivation of the pack's note step, on one ticket."""
+    """Only the Epic derivations of the pack's note step, on one ticket."""
     wf, note, _ = NOTES[use_case]
     params = _wf_steps(wf)[note]["params"]
-    only = [d for d in params["derivations"] if d["as"] == "handoff_epic"]
+    only = [d for d in params["derivations"] if d["as"] in ("epic_title", "epic_body", "handoff_epic")]
     row = {"summary": summary, "description": description, "check_id": check_id,
            "project_key": project, "epic_rules": _rows()}
     return _derive(note, row, {**params, "derivations": only})["handoff_epic"]
@@ -54,10 +65,20 @@ def _epic(use_case: str, summary: str, description: str = "", *, check_id: str =
 
 @pytest.mark.parametrize("summary,check_id,epic", [
     ("Không thêm được sản phẩm vào giỏ hàng", "payment_error_logged", "FADS-7718"),
+    ("Không add được sản phẩm vào giỏ hàng", "", "FADS-7718"),
+    ("Không add được máy vào giỏ", "", "FADS-7718"),
+    ("Không thêm được SP.", "", "FADS-7718"),
     ("Add sản phẩm báo lỗi trên web", "", "FADS-7718"),
     ("Thêm vào giỏ hàng không được", "promo_not_found", "FADS-7718"),
+    # a promotion problem that merely mentions the cart is a promotion problem (review P1-2)
     ("Không add được KM khi thanh toán", "payment_error_logged", "FADS-1920"),
+    ("Không có KM khi thêm sản phẩm vào giỏ", "", "FADS-1920"),
+    ("Thêm sản phẩm vào giỏ hàng nhưng không có KM", "", "FADS-1920"),
+    ("Lỗi khuyến mãi khi thêm vào giỏ", "", "FADS-1920"),
     ("Mã giảm giá / Voucher không áp dụng", "config_ok", "FADS-1920"),
+    # «thêm» in passing is not «không thêm được vào giỏ»
+    ("Xem thêm sản phẩm không hiển thị", "", "FADS-1868"),
+    ("Lỗi khi xem thêm sản phẩm", "", "FADS-1868"),
     ("Sai số tiền màn hình thanh toán", "payment_error_logged", "FADS-1868"),
     ("Lỗi hiển thị trên web", "promo_not_found", "FADS-1920"),
     ("Lỗi hiển thị trên web", "promo_not_loaded_on_web", "FADS-1920"),
@@ -75,16 +96,32 @@ def test_inc_02_1_picks_the_epic_by_keyword_then_conclusion_then_default(summary
     ("Thiếu thông tin khuyến mãi ở chi tiết sản phẩm", "FADS-1920"),
     ("CTKM không hiện ở trang sản phẩm", "FADS-1920"),
     ("Lỗi layout trang chi tiết", "FADS-1868"),
-    ("Bấm button không được", "FADS-1868"),
+    ("Bấm button không phản hồi", "FADS-1868"),
     ("Chọn màu không click được", "FADS-1868"),
 ])
 def test_inc_02_2_picks_the_epic_by_keyword_then_default(summary, epic):
     assert _epic("INC-02.2", summary) == epic
 
 
-def test_the_description_counts_and_a_link_does_not():
+def test_the_title_is_read_before_the_description():
+    assert _epic("INC-02.1", "Không thêm được sản phẩm vào giỏ",
+                 "Kèm mã khuyến mãi KM-1.") == "FADS-7718"
     assert _epic("INC-02.1", "Lỗi web", "Khách không thêm được SP vào giỏ.") == "FADS-7718"
-    link = "https://fptshop.com.vn/khuyen-mai/iphone?km=1 [xem|https://fptshop.com.vn/voucher]"
+    assert _epic("INC-02.2", "Lỗi layout", "Có khuyến mãi") == "FADS-1868"
+
+
+@pytest.mark.parametrize("log", ["dong log\n" * 3000, "\n" * 20000, "a " * 20000])
+def test_a_long_description_neither_fails_the_step_nor_loses_the_keywords(log):
+    """Each field is cut before the word split: the engine stops a comprehension at 5 000 items
+    and its regex answers False over 10 000 characters."""
+    assert _epic("INC-02.1", "Lỗi web", "Không áp được khuyến mãi.\n" + log) == "FADS-1920"
+    assert _epic("INC-02.1", "Lỗi khuyến mãi", log) == "FADS-1920"
+    assert _epic("INC-02.2", "Lỗi web", "Sai layout.\n" + log) == "FADS-1868"
+
+
+def test_a_link_does_not_count():
+    link = ("https://fptshop.com.vn/khuyen-mai/iphone?km=1 [xem|https://fptshop.com.vn/voucher] "
+            "fptshop.com.vn/khuyen-mai?km=1")
     assert _epic("INC-02.1", "Lỗi web", link) == "FADS-1868"
 
 
@@ -104,7 +141,8 @@ def test_every_row_is_usable_and_each_use_case_ends_with_its_default():
         own = [r for r in rows if r["use_case"] == use_case]
         defaults = [r for r in own if not r["pattern"] and not r["conclusion"]]
         assert defaults == own[-1:], use_case
-    assert _regex_match("khong them duoc san pham", rows[0]["pattern"])
+    add = next(r for r in rows if r["epic"] == "FADS-7718")
+    assert _regex_match("khong them duoc san pham", add["pattern"])
 
 
 @pytest.mark.parametrize("use_case", sorted(NOTES))
@@ -134,26 +172,27 @@ def test_every_epic_of_the_table_is_one_w1_02_writes():
     assert all(_w1_02_writes(r["epic"]) for r in _rows())
 
 
-def test_the_golden_hand_offs_of_inc_02_1_carry_an_epic_of_the_table(tmp_path):
-    epics = {r["epic"] for r in _rows() if r["use_case"] == "INC-02.1"}
-    sent = [_resolve_value(steps["s08e_handoff"]["inputs"], vars_)["inputs"]["epic"]
-            for vars_, steps, _ in _golden_runs(tmp_path)
-            if vars_.get("s08e_handoff", {}).get("target_workflow")]
-    assert sent and set(sent) <= epics
+def test_the_golden_hand_offs_of_inc_02_1_carry_the_epic_of_each_case(tmp_path):
+    sent = {case["id"]: _resolve_value(steps["s08e_handoff"]["inputs"], vars_)["inputs"]["epic"]
+            for vars_, steps, case in _golden_runs(tmp_path)
+            if vars_.get("s08e_handoff", {}).get("target_workflow")}
+    assert sent == EPICS_021
 
 
-def test_the_golden_hand_offs_of_inc_02_2_carry_an_epic_of_the_table(tmp_path, monkeypatch):
-    epics = {r["epic"] for r in _rows() if r["use_case"] == "INC-02.2"}
+def test_the_golden_hand_offs_of_inc_02_2_carry_the_epic_of_each_case(tmp_path, monkeypatch):
     code, _scores, engine = run_golden(
         GOLDEN_022, tmp_path, compile_workflows(load_pack(PACK_ID), "fptshop"), tenant="fptshop",
         **doubles(monkeypatch, "wf_ams_inc_02_2"))
     assert code == 0
-    sent = []
+    cases = {c["trigger"]["inputs"]["issue_key"]: c["id"]
+             for c in map(json.loads, GOLDEN_022.read_text("utf-8").splitlines()[1:])}
+    sent = {}
     for state in engine._state.values():
         compiled, vars_ = state["compiled"], state["vars"]
         if compiled.canonical.split(".")[0] != "wf_ams_inc_02_2":
             continue
         if vars_.get("s03f_handoff", {}).get("target_workflow"):
             step = next(x for x in compiled.definition["steps"] if x["id"] == "s03f_handoff")
-            sent.append(_resolve_value(step["inputs"], vars_)["inputs"]["epic"])
-    assert sent and set(sent) <= epics
+            sent[cases[vars_["issue_key"]]] = _resolve_value(step["inputs"], vars_)["inputs"]["epic"]
+    # no golden ticket of INC-02.2 names a promotion or a UI fault: all 46 hand-offs take the default
+    assert len(sent) == 46 and sent == dict.fromkeys(sent, "FADS-4787")

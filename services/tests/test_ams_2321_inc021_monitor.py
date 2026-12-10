@@ -395,7 +395,8 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "missing_lines": ["Không tìm thấy đơn O-1 trên RSA ICT."],
                                        "error_lines": ["Lỗi hệ thống khi đọc x (HTTP 504)."],
                                        "evidence_ref": "", "project_key": "FADS", "pl_in": "",
-                                       "conclusions_cfg": []})
+                                       "conclusions_cfg": [], "summary": "", "description": "",
+                                       "epic_rules": []})
     assert got["reply_greeting"] == (GREET if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
