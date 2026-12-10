@@ -98,6 +98,42 @@ def test_a_forming_multi_id_marker_is_held_mid_stream():
     assert stable_boundary("Anh chị kiểm tra trên Inside [c:1481, 14", final=False) == 0
 
 
+# ── G-a2 (#2982): the prefix is repeated inside one bracket ─────────────────
+#: Reproduced on dev EKS 2026-12-10 (tenant long_chau, gemma-4-26B): the composer
+#: wrote ``[c:2455, c:2396]`` / ``[c:3955, c:4514]``. The bracket was neither parsed
+#: nor stripped, so its chunk ids reached the claim extractor as figures ⇒
+#: ``claim_not_in_cited_chunk`` with detail ``('2396', '2455')`` on a proven answer.
+_REPEATED_PREFIX_ANSWER = _MULTI_ID_ANSWER.replace("[c:1481, 1480]", "[c:1481, c:1480]")
+
+
+def test_repeated_prefix_marker_parses_every_id_it_names():
+    assert parse_markers("Một ý [c:1481, c:1480] và [c: 9 ,c:7].") == [1481, 1480, 9, 7]
+
+
+def test_repeated_prefix_marker_digits_are_not_read_as_policy_figures():
+    result = verify_answer(_REPEATED_PREFIX_ANSWER, _MULTI_ID_HITS)
+    assert result.ok, f"{result.reason} detail={result.detail}"
+    assert result.cited_ids == (1481, 1480)
+
+
+def test_repeated_prefix_marker_is_removed_from_the_text_shown_to_the_user():
+    assert "[c:" not in strip_markers(_REPEATED_PREFIX_ANSWER)
+    assert "1480" not in to_display_text(_REPEATED_PREFIX_ANSWER)
+
+
+def test_an_unretrieved_id_inside_a_repeated_prefix_marker_still_fails():
+    answer = _MULTI_ID_ANSWER.replace("[c:1481, 1480]", "[c:1481, c:9999]")
+    result = verify_answer(answer, _MULTI_ID_HITS)
+    assert not result.ok
+    assert result.reason == REASON_UNKNOWN_CITATION
+    assert result.detail == ("9999",)
+
+
+def test_a_forming_repeated_prefix_marker_is_held_mid_stream():
+    assert stable_boundary("Anh chị kiểm tra trên Inside [c:1481, c:", final=False) == 0
+    assert stable_boundary("Anh chị kiểm tra trên Inside [c:1481, c:14", final=False) == 0
+
+
 # ── G-b: a lead-in may state a figure proven in its own block's chunks ───────
 
 _FPTCARE_FORMS = (
