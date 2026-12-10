@@ -111,7 +111,7 @@
     <tbody>
       <tr><td><code>sent</code></td><td>Đã gửi, cờ tắt. Không tạo mục chờ.</td></tr>
       <tr><td><code>waiting_for_reply</code></td><td>Đã gửi, mục chờ đã lưu. Flow gửi kết thúc. Kết quả cuối về qua callback.</td></tr>
-      <tr><td><code>send_failed</code> / <code>send_unknown</code></td><td>Lỗi gửi đã xác định hoặc cần đối soát. UC nhận mã trạng thái để xử lý. Flow theo dõi chỉ đọc các mục đã xác nhận gửi.</td></tr>
+      <tr><td><code>send_failed</code> / <code>send_unknown</code></td><td>Lỗi gửi đã xác định hoặc cần đối soát. Mã được ghi vào <code>mail_sends</code> và bước <code>send</code> thất bại (<code>MailNotSent</code>, không retry), nên lượt mail không bao giờ báo thành công khi thư chưa được xác nhận đã gửi (#3019, FADS-53496). Lần chạy lại với <code>send_unknown</code> tiếp tục đối soát; <code>send_failed</code> cần khoá gửi mới. Flow theo dõi chỉ đọc các mục đã xác nhận gửi.</td></tr>
     </tbody>
   </table>
 </section>
@@ -153,6 +153,7 @@
 <section class="card">
   <p>Pack <code>mail-worker</code> khai báo hai flow ở trạng thái <code>tested</code>. Luồng gửi dùng nhánh đã duyệt của workflow. Luồng nhận khai lịch 15 phút và chỉ được nền tảng kích hoạt lịch khi publish.</p>
   <p>Hợp đồng MCP gồm <code>send_tracked_mail</code>, <code>get_mail_dispatch</code> và <code>list_mail_replies</code>. Provider phải gắn mã gửi vào draft bền vững trước khi submit và giữ cùng mã trong thư đã gửi để đối soát. <code>get_mail_dispatch</code> trả một trong bốn trạng thái: <code>sent</code>, <code>failed</code>, <code>pending</code> (đang gửi) hoặc <code>not_found</code> (chưa từng lưu draft với mã này). Chỉ khi <code>not_found</code> và claim đã quá 10 phút thì lần chạy lại mới gửi, với cùng mã gửi. Trạng thái chưa rõ được giữ để đối soát và cần can thiệp nếu provider không thể kết luận. Giới hạn thời gian chờ của bản triển khai đầu là 31 ngày.</p>
+  <p>Lệnh gửi chạy bằng cách xác thực pack <code>mail-worker</code> khai cho server <code>mail</code> (<code>approver_sso</code>: SSO của người duyệt). Bước <code>mail_send</code> gọi MCP từ trong activity, nên các server nó gọi được khai ở <code>tools/mcp_activity_usages.py</code> để <code>definition_usages</code> thấy chúng và seed ghi cách xác thực cho <code>wf_mail_send</code>; thiếu khai báo này lệnh gửi rơi về mặc định server do pack khác đặt (#3019).</p>
   <p>Cần nối provider Graph live, cấp Aegis, triển khai đích nhận kết quả thử <code>wf_mail_test_result</code> và chạy E2E trước khi publish.</p>
 </section>
 

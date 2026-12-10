@@ -314,6 +314,7 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
     """
     from ..ai.mcp_step import compile_mcp_steps
     from ..triggers.pack_triggers import trigger_usages
+    from .mcp_activity_usages import activity_usages
     from .mcp_gate import MCP_ACTIVITY, MCP_ORIGIN_KEY
     from .mcp_soft_read import declared_optional
     from .mcp_targets import target_servers
@@ -321,6 +322,7 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for step in compile_mcp_steps(list((definition or {}).get("steps") or [])):
         if not isinstance(step, dict) or step.get("activity") != MCP_ACTIVITY:
+            out.extend(activity_usages(step))  # #3019: MCP called inside an activity
             continue
         inputs = step.get("inputs") or {}
         origin = step.get(MCP_ORIGIN_KEY) or {}

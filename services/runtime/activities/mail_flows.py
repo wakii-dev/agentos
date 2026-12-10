@@ -198,7 +198,10 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
     if row["input_hash"] != fingerprint:
         raise ApplicationError("Mail request_id already has different input", non_retryable=True)
     if row["result"]:
-        return row["result"]
+        stored = row["result"] if isinstance(row["result"], dict) else json.loads(row["result"])
+        if stored.get("status") == "send_failed":  # #3019: a rerun stays loud too
+            raise _not_sent("send_failed")
+        return stored
 
     # The mail server persists the draft under this ID before asking Graph to send, and
     # dedupes on it. Only the claim holder sends; anyone else reconciles by lookup, and
@@ -214,18 +217,29 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
             logger.info("Mail send claim taken over (tenant=%s)", tenant)
             response = await _send(ctx, store, tenant, key, mail, status_args)
     if response is None:
-        return _record_failed(store, key)
+        _record_failed(store, key)
+        raise _not_sent("send_failed")
     status = response.get("status")
     if status == "sent":
         result = _record_result(store, key, mail, response)
         MAIL_SEND_TOTAL.labels(outcome="sent").inc()
         return result
     if status == "failed":
-        return _record_failed(store, key)
-    # pending (in flight) or not_found under a live claim: the UC receives send_unknown;
-    # a rerun reconciles, and past CLAIM_TTL a not_found dispatch is sent by that rerun.
+        _record_failed(store, key)
+        raise _not_sent("send_failed")
+    # pending (in flight) or not_found under a live claim: a rerun reconciles, and past
+    # CLAIM_TTL a not_found dispatch is sent by that rerun. #3019: the step fails loud so
+    # the run never reads «succeeded» for a mail nobody knows was sent.
     MAIL_SEND_TOTAL.labels(outcome="unknown").inc()
-    return {"request_id": key[1], "status": "send_unknown"}
+    raise _not_sent("send_unknown")
+
+
+def _not_sent(status: str) -> ApplicationError:
+    """#3019 (FADS-53496): a mail that was not confirmed sent fails the step. Returning the
+    status let the run end «succeeded» while no step read it."""
+    message = ("Thư chưa được gửi." if status == "send_failed"
+               else "Chưa xác nhận được thư đã gửi; chạy lại để đối soát.")
+    return ApplicationError(message, status, type="MailNotSent", non_retryable=True)
 
 
 async def _send(ctx: dict, store: Any, tenant: str, key: tuple, mail: dict,
