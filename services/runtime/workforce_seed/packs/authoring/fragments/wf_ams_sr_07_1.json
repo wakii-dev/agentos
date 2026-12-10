@@ -8,11 +8,12 @@
     "Review pass 3 (2026-12-01): + review comment_too_long (bình luận vượt giới hạn chữ của regex_match ⇒ không đọc, R3).",
     "#2830 (spec ams-w7-mail-send): 2.1.0 — s09_mail_send_slot (Phase 1, mail_deferred) thay bằng s09_needs_review: «Cần xử lý» chỉ khi không chuyển W1-04 và không chuyển được mail (thiếu cấu hình mail_config_missing, mẫu có biến lạ mail_template_invalid, cùng các stop cũ); duyệt + gửi + chờ phản hồi ở wf_mail_send, kết quả về wf_ams_sr_data_export_mail_result.",
     "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
-    "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor."
+    "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
+    "#3046: 2.3.0 — mail xin duyệt bố cục mới (block ams_data_export), bảng ams_data_export_chains 1.2.0."
   ],
   "workflow": {
     "id": "wf_ams_sr_07_1",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi VACCINE",

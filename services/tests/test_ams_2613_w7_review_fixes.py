@@ -66,7 +66,10 @@ def test_the_monitor_never_confirms_not_even_with_w7s_own_reply_text():
     assert "confirm" in asked  # the reply W1-04 posts as the Monitor (#2936: one short sentence)
     v = run(reporter=STAFF, monitor=TPM, comments=[comment(TPM, asked)])
     assert outcome(v) == "confirm-missing"
-    assert _facts(v)["confirmers"] == [] and TPM not in [p["code"] for p in _facts(v)["lookup"]]
+    assert _facts(v)["confirmers"] == []
+    # #3046: the Monitor IS looked up — only to name the AMS owner in the mail, tagged so the
+    # confirm rule never reads it
+    assert all(p.get("monitor") == 1 for p in _facts(v)["lookup"] if p["code"] == TPM)
 
 
 def test_an_ams_account_never_confirms():

@@ -336,8 +336,9 @@ def test_the_body_ref_is_the_rendered_template(runs, wf):
     ref = _value(m, "outputs.ib_mail_send.inputs.mail.body_ref")
     body = objects[ref.split("://", 1)[1]].decode("utf-8")
     trigger = _cases(wf)["m_card_approved"]["trigger"]["inputs"]
-    assert body.startswith("Kính gửi anh/chị,<br>\n") and trigger["issue_key"] in body
-    assert trigger["export_rule"] in body and "mau-xuat.csv" in body
+    assert body.startswith("Dear anh,<br>\n") and trigger["issue_key"] in body
+    assert trigger["export_rule"] in body and "<th>" in body  # #3046: columns, file attached
+    assert "mau-xuat.csv" in _value(m, "outputs.ib_mail.rows_derived.0.attachment_names")
     assert body.count("Không cần confirm") == 1
 
 def _body(runs, wf: str, cid: str) -> str:
@@ -350,7 +351,10 @@ def test_the_ticket_link_comes_from_jira_self_and_a_ticket_value_is_escaped(runs
     body = _body(runs, wf, "t_issue_link_self")
     url = f"https://jira.mock.test/browse/{key}"
     assert f'<a href="{url}">{key}</a>' in body
-    assert "<script>" not in body and "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+    # #3046: the title is no longer in the body (subject only, plain text); nothing raw leaks
+    assert "<script>" not in body
+    subject = _value(runs[wf][3]["t_issue_link_self"], "outputs.ib_mail.rows_derived.0.mail_subject")
+    assert "<script>alert(1)</script>" in subject and "\n" not in subject
     summary = _value(runs[wf][3]["t_issue_link_self"],
                      "outputs.ib_mail_send.inputs.mail.approval_summary")
     assert f"Link ticket: {url}" in summary
@@ -360,7 +364,7 @@ def test_without_self_the_link_is_the_key_and_the_mail_is_still_handed(runs, wf)
     view = runs[wf][3]["u_issue_link_absent"]
     key = _cases(wf)["u_issue_link_absent"]["trigger"]["inputs"]["issue_key"]
     body = _body(runs, wf, "u_issue_link_absent")
-    assert "<a " not in body and f"theo ticket {key}:" in body
+    assert "<a " not in body and f"Ticket: {key}<br>" in body
     assert "Link ticket" not in _value(view, "outputs.ib_mail_send.inputs.mail.approval_summary")
     assert _value(view, "steps.ib_mail_send.status") == "succeeded"
 
@@ -381,13 +385,18 @@ def test_the_seed_rows_carry_no_account_and_no_host():
         assert "{issue_link}" in text and "<" not in text  # plain text, link from Jira
         assert "http" not in text and "@" not in text
 
+def _summary(wf: str) -> str:
+    case = _cases(wf)["m_card_approved"]
+    return case["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]["summary"]
+
+
 def test_each_chain_names_itself_in_the_mail_subject(runs):
     subjects = {wf: _value(runs[wf][3]["m_card_approved"],
                            "outputs.ib_mail.rows_derived.0.mail_subject") for wf in WFS}
     assert subjects == {
-        "wf_ams_sr_06_1": "[AMS] Xin duyệt xuất dữ liệu chuỗi ICT — ticket FADS-9615",
-        "wf_ams_sr_07_1": "[AMS] Xin duyệt xuất dữ liệu chuỗi Vaccine — ticket VADS-9715",
-        "wf_ams_sr_08_1": "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket TADS-9815"}
+        wf: f"[Request - Data - {label}] Hỗ trợ xuất data " + _summary(wf)
+        for wf, label in (("wf_ams_sr_06_1", "ICT"), ("wf_ams_sr_07_1", "VAC"),
+                          ("wf_ams_sr_08_1", "Thuốc"))}
 
 # ── the ONE mail result flow (R-7) ──────────────────────────────────────────
 def test_the_result_flow_golden_covers_the_five_branches_strict(runs):
