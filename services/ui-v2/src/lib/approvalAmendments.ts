@@ -56,6 +56,9 @@ export interface ApprovalEditableField {
   /** `true` ⇒ ô điền sẵn đề xuất duy nhất của lượt chạy (spec approval-card-prefill R-1):
    *  `value` là đề xuất đó; Đồng ý vẫn gửi nó (R-4) và báo tên ô ở `prefilled` (R-8). */
   prefilled?: boolean;
+  /** Nhóm của ô trên phiếu khai `repeat` (spec ams-sr-05-1-go-live R-17, AD-44), vd «Shop 83001»:
+   *  các ô liền nhau cùng nhóm vẽ thành một khối có tiêu đề. Vắng ⇒ ô đứng riêng như cũ. */
+  group?: string | null;
 }
 
 /** Tên của một giá trị theo `labels`, `null` khi không có tên khác mã (không bao giờ đoán). */
