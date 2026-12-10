@@ -37,6 +37,9 @@ BEFORE_S07A = (
     "assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
     "rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)")
 WRITES = ("s06qb_jira_add_comment", "s06qe_jira_transition")
+#: #3026: the part of the s06qe guard that is not shared with s07c; s07c runs when it is false.
+CONFIRMS = ("s06qa_ack_text.rows_derived.0.confirm_go and "
+            "s06qd_confirm_target.rows_derived.0.go")
 
 
 def _pack() -> dict:
@@ -157,12 +160,13 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.122.0", "1.66.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.122.0", "1.66.1")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.66.0"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.66.1"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
+        assert any(c.startswith("#3026 (2026-12-10): W1-02 1.66.1") for c in doc["_comment"])
 
 
 # ── W1-02 structure ───────────────────────────────────────────────────────────────────
@@ -254,18 +258,30 @@ def test_no_new_degraded_reason_for_a_use_case_without_ack_comment():
 def test_no_step_of_before_refers_to_the_new_steps():
     for wf_id in ("wf_ams_w1_01", "wf_ams_w1_02", "wf_ams_w1_03", "wf_ams_w1_04"):
         for sid, step in _steps(wf_id).items():
-            if wf_id == "wf_ams_w1_02" and (sid in NEW or sid in (READ, "s07b_transition")):
+            # #3026: s07c reads s06qd / s06qa so that one run has exactly one transition to 1. Confirm
+            if wf_id == "wf_ams_w1_02" and (
+                    sid in NEW or sid in (READ, "s07b_transition", "s07c_jira_transition")):
                 continue
             assert "s06q" not in json.dumps(step, ensure_ascii=False), (wf_id, sid)
 
 
 def test_the_steps_after_the_shared_read_keep_their_guard():
-    """#2870: only the read and its entry_by_name are widened; the project-team transition that writes
-    keeps the guard of before (it still excludes a fields_only run without team hand-over)."""
-    guard = _steps("wf_ams_w1_02")["s07c_jira_transition"]["guard"]
-    assert "s06q" not in guard
-    assert guard.endswith("and not (s00_run_inputs.rows_derived.0.fields_only_run and not "
-                          "s00_run_inputs.rows_derived.0.team_handover)")
+    """#2870: only the read and its entry_by_name are widened. #3026: the project-team transition that
+    writes keeps the guard of before and yields to s06qe, so one run moves the ticket once."""
+    s07c = _steps("wf_ams_w1_02")["s07c_jira_transition"]
+    old = ("and not (s00_run_inputs.rows_derived.0.fields_only_run and not "
+           "s00_run_inputs.rows_derived.0.team_handover)")
+    assert s07c["guard"].endswith(old + f" and not ({CONFIRMS})")
+    assert s07c["depends_on"] == ["s07b_transition", "s06qd_confirm_target"]
+    assert s07c["degrade_when_skipped"]["unless"].endswith(f" or ({CONFIRMS})")
+
+
+def test_one_run_has_one_transition_to_confirm():
+    """#3026: s06qe and s07c exclude each other; the part of the s06qe guard that s07c lacks is
+    CONFIRMS, and s07c runs only when it is false."""
+    steps = _steps("wf_ams_w1_02")
+    assert steps["s06qe_jira_transition"]["guard"].endswith(" and " + CONFIRMS)
+    assert f"and not ({CONFIRMS})" in steps["s07c_jira_transition"]["guard"]
 
 
 def test_the_status_is_chosen_by_destination_like_w1_04():

@@ -197,7 +197,8 @@
     "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1.",
     "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480).",
     "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
-    "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325."
+    "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325.",
+    "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -11705,12 +11706,13 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) or (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)"
             },
             "depends_on": [
-              "s07b_transition"
+              "s07b_transition",
+              "s06qd_confirm_target"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) and not (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -13338,7 +13340,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.66.0"
+      "version": "1.66.1"
     },
     {
       "data_classes": [

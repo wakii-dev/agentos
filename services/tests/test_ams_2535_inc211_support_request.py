@@ -101,4 +101,4 @@ def test_w1_02_input_is_declared_handoff_only_and_versions_agree():
     decl = next(i for i in wf["definition"]["inputs"] if i["name"] == "issue_type_to")
     assert (decl["required"], decl["handoff_only"], decl["type"]) == (False, True, "string")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert wf["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.66.0"  # #2934: W1-02 1.65.0
+    assert wf["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.66.1"  # #2934: W1-02 1.65.0
