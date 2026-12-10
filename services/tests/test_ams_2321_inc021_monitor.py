@@ -11,7 +11,7 @@ draft 4, R-9..R-12, AD-6..AD-10, AD-13; owner duyệt 2026-11-21).
   run through the real ``column_derive`` op / the rule condition mask; each rule is red when removed.
 * §4.2 / §5.2 — the W1-02 card (PL of ``ams_w4_conclusions`` unless AMS typed one, never the
   conclusion code; #2386, #2999) and
-  the W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
+  the W1-02 «không lỗi» → W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
 
 Offline, no DB. Red when reverted: each test names what it pins.
 """
@@ -412,19 +412,24 @@ def _target_inputs(target: str) -> set[str]:
 
 def test_the_hand_off_cards_follow_the_standard(tmp_path):
     steps = _steps()
-    w102, w104 = steps["s08e_handoff"]["params"], steps["s08f_handoff"]["params"]
+    w102, ask = steps["s08e_handoff"]["params"], steps["s08f_handoff"]["params"]
     # a rerun with another answer REPLACES the pending card (handoff_single_card keeps a card whose
     # business keys did not change): two error conclusions share the PL ⇒ the note must be a key
     assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note", "epic"]
-    assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
-    assert w104["single_card"] is True
+    assert ask["business_keys"] == ["reply_result", "reply_cause", "reply_action", "reply_greeting",
+                                    "pl", "epic", "monitor"]
+    assert (ask["item_key"], ask["single_card"]) == ("${issue_key}:conclusion", True)
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
     # from the conclusion table, never the conclusion code (#2386, #2999)
     assert w102["handoff_inputs"]["pl"] == "${s08d_ticket_note.rows_derived.0.handoff_pl}"
     assert set(w102["handoff_inputs"]) <= _target_inputs("wf_ams_w1_02")
-    assert w104["handoff_inputs"]["keep_status"] is True
-    assert set(w104["handoff_inputs"]) <= _target_inputs("wf_ams_w1_04")
-    cards = {"wf_ams_w1_02": 0, "wf_ams_w1_04": 0}
+    # #3037: no fault / asking back goes through W1-02's «không lỗi» lane, which keeps the status
+    assert (ask["handoff_inputs"]["pl_classify_only"], ask["handoff_inputs"]["reply_only"]) == (True,
+                                                                                                True)
+    assert "reply_to_testing" not in ask["handoff_inputs"]
+    assert ask["handoff_inputs"]["pl"] == "${s08d_ticket_note.rows_derived.0.handoff_pl}"
+    assert set(ask["handoff_inputs"]) <= _target_inputs("wf_ams_w1_02")
+    cards = {"s08e_handoff": 0, "s08f_handoff": 0}
     for vars_, steps_c, case in _golden_runs(tmp_path):
         decision = vars_["s08a_detect"]["decisions"][0]["check_id"]
         for sid in ("s08e_handoff", "s08f_handoff"):
@@ -435,12 +440,12 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
                 assert sent["pl"] == (case["trigger"]["inputs"].get("pl") or "ICT2.1"), case["id"]
                 assert sent["pl"] != decision and sent["monitor"] == "monitor.mau01", case["id"]
                 assert sent["assignee_team"] == "" and sent["evidence_ref"], case["id"]
-                cards["wf_ams_w1_02"] += 1
+                cards[sid] += 1
             else:
-                assert sent["keep_status"] is True, case["id"]
-                assert sent["greeting"] == (GREET if decision in REQUESTER else ""), case["id"]
-                cards["wf_ams_w1_04"] += 1
-    assert cards["wf_ams_w1_02"] >= 5 and cards["wf_ams_w1_04"] >= 9
+                assert sent["monitor"] == "monitor.mau01", case["id"]
+                assert sent["reply_greeting"] == (GREET if decision in REQUESTER else ""), case["id"]
+                cards[sid] += 1
+    assert cards["s08e_handoff"] >= 5 and cards["s08f_handoff"] >= 9
 
 
 # ── W1 data (R-13 / AD-14, owner chọn (a) 2026-11-21) ──────────────────────────────────

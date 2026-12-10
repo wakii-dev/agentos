@@ -519,14 +519,14 @@ def test_each_fact_fires_exactly_one_rule_and_each_rule_is_red_when_removed():
 
 
 def test_the_two_hand_offs_are_disjoint_and_cover_every_conclusion_but_the_stops():
-    w104 = STEPS["s03e_reply_handoff"]["guard"]
+    ask = STEPS["s03e_reply_handoff"]["guard"]
     w102 = STEPS["s03f_handoff"]["guard"]
-    to104 = set(re.findall(r"'([a-z_]+)'", w104))
+    to_ask = set(re.findall(r"'([a-z_]+)'", ask))
     to102 = set(re.findall(r"'([a-z_]+)'", w102))
     assert to102 == {"spec_mismatch", "spec_unchecked", "spec_match"}
-    assert to104 == {"need_input", "need_media", "product_unresolved", "lookup_error"}
-    assert not to104 & to102
-    assert set(FACTS) - to104 - to102 == {"ticket_unreadable", "no_monitor", "manual_check"}
+    assert to_ask == {"need_input", "need_media", "product_unresolved", "lookup_error"}
+    assert not to_ask & to102
+    assert set(FACTS) - to_ask - to102 == {"ticket_unreadable", "no_monitor", "manual_check"}
 
 
 # ── s03d: sentences ──────────────────────────────────────────────────────────────────────────
@@ -727,7 +727,10 @@ def test_conclusion_pl_and_per_spec_sentences_in_ticket_note_and_w1_04_reply():
                                        "unchecked_block": "Thông số chưa đối chiếu được:\n- RAM: PIM «—», Web «8 GB» — Chưa đối chiếu được (chưa tìm thấy SKU trên PIM portal).",
                                        "summary_line": "Đã đối chiếu 1 thông số: 0 khớp, 0 lệch, 1 chưa đối chiếu được.",
                                        "unchecked_lines": ["RAM: x."]})
-    assert unc["conclusion_pl"] == "" and unc["evidence_files"] == []
+    assert unc["conclusion_pl"] == "ICT2.1" and unc["evidence_files"] == []
+    assert unc["handoff_pl_classify_only"] is True and unc["handoff_reply_only"] is False  # #3037
+    typed = _derive("s03d_ticket_note", {**base, "check_id": "spec_unchecked", "pl_in": "ICT5"})
+    assert typed["handoff_pl"] == "ICT5" and typed["handoff_pl_classify_only"] is False  # team
     assert unc["handoff_skip_narrative"] is True
     ok = _derive("s03d_ticket_note", {**base, "check_id": "spec_match", "n_compared": 2, "n_ok": 2, "n_mismatch": 0})
     assert ok["conclusion_pl"] == "ICT2.1" and ok["handoff_pl_classify_only"] is True

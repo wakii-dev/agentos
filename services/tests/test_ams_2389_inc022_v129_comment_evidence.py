@@ -114,7 +114,7 @@ def _check_handoff_skip_narrative(steps: dict) -> None:
     assert hi.get("skip_narrative") == "${s03d_ticket_note.rows_derived.0.handoff_skip_narrative?}"
     ders = {d["as"]: d["expr"] for d in steps["s03d_ticket_note"]["params"]["derivations"]}
     assert ders.get("handoff_skip_narrative") == "True"
-    assert "skip_narrative" not in steps["s03e_reply_handoff"]["params"]["handoff_inputs"]
+    assert steps["s03e_reply_handoff"]["params"]["handoff_inputs"]["skip_narrative"] is True
 
 
 def _check_evidence_clean(title: str, source_note: str, conclusion: str, *, is_app: bool) -> None:
@@ -135,7 +135,7 @@ def _noto_cmaps() -> tuple[set[int], set[int]]:
 
 def test_v129_version_strategies_and_skip_narrative_contract_red_when_removed():
     wf = _wf()
-    assert (wf["version"], wf["status"]) == ("1.4.2", "published")  # #3024
+    assert (wf["version"], wf["status"]) == ("1.5.2", "published")  # #3037; #3024
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pim-portal-read": "item_actor_sso",
         "ict-product-read": "item_actor_sso",
