@@ -154,8 +154,8 @@
       <tr><td>T-2</td><td><code>kb_chunk_fit</code> + <code>kb_answer_prompt</code> + test (R-6)</td><td>M</td><td>—</td><td>✅</td></tr>
       <tr><td>T-3</td><td>Trace <code>compose.cut_chunks</code> (R-7)</td><td>M</td><td>T-2</td><td>✅</td></tr>
       <tr><td>T-5</td><td>FE: <code>conversation_id</code> từ <code>done</code>, nhãn xuống dòng, test (R-4, R-5)</td><td>M</td><td>—</td><td>✅</td></tr>
-      <tr><td>T-7</td><td>Đo độ dài prompt trước/sau trên bộ golden KB (D-2)</td><td>M</td><td>T-2</td><td>⬜</td></tr>
-      <tr><td>T-8</td><td>MR vào <code>ci</code>; sau khi reviewer merge và deploy: Playwright E2E kịch bản HR (R-9)</td><td>M</td><td>T-1…T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Đo độ dài prompt trước/sau (D-2). Đo trên số đoạn đang phục vụ ở dev (không chạy bộ golden): xem Reviewer Log.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>MR vào <code>ci</code> (!1356, đã merge); E2E trên dev sau deploy: R-4, R-5, R-9 đạt (2026-12-10). Hai lỗi còn lại tách ra #3003, #3004.</td><td>M</td><td>T-1…T-5</td><td>✅</td></tr>
     </table>
     <p class="muted">Đã bỏ T-4 và T-6 của bản đầu (nhóm A, đã có trên <code>ci</code> qua #2966). Không nạp lại 324/325 (owner chốt 2026-12-09): đoạn 4212 (3759 ký tự) dưới trần 4000 nên bộ soạn đã thấy dòng "Hạn mức khám". Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -176,8 +176,8 @@
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
       <tr><td>OQ-0</td><td>Thu hẹp phạm vi sau #2966; nạp lại 324/325?</td><td>Thu hẹp: owner đồng ý. Nạp lại 324/325: không cần.</td><td>2026-12-10</td></tr>
-      <tr><td>OQ-1</td><td><code>kb_evidence_gate</code> và <code>kb_condition_audit</code> vẫn nhìn đoạn bị cắt 1600 (giữ mặc định). Có truyền câu hỏi vào cho hai nơi này không?</td><td>Chưa. Đo ở T-7 rồi quyết.</td><td>—</td></tr>
-      <tr><td>OQ-2</td><td>Có nạp lại các văn bản cũ khác bị ảnh hưởng (45 văn bản có đoạn &gt; 1600) để hưởng R-8 không?</td><td>Chưa. Lên danh sách ở T-7, owner duyệt.</td><td>—</td></tr>
+      <tr><td>OQ-1</td><td><code>kb_evidence_gate</code> và <code>kb_condition_audit</code> vẫn nhìn đoạn bị cắt 1600 (giữ mặc định). Có truyền câu hỏi vào cho hai nơi này không?</td><td>Không. Đo ở T-7: chỉ 17 đoạn bảng &gt; 1600 ký tự đang phục vụ, mỗi lượt thêm tối đa vài nghìn ký tự; không có bằng chứng hai nơi này làm mất đáp án.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-2</td><td>Có nạp lại các văn bản cũ khác bị ảnh hưởng (45 văn bản có đoạn &gt; 1600) để hưởng R-8 không?</td><td>Không nạp lại. R-6 đã cứu các đoạn bảng ≤ 4000 ký tự mà không cần nạp lại. Danh sách đã đo: văn bản 324, 325, 341, 345, 356, 358, 359, 360, 361, 370, 382 (đang phục vụ, có đoạn bảng &gt; 1600). Nếu cần R-8 cho các văn bản này, HR nạp lại từng văn bản (đổi id đoạn, ảnh hưởng trích dẫn và FAQ đã gắn).</td><td>2026-12-10</td></tr>
       <tr><td>OQ-3</td><td>Tệp Q&amp;A 20260930 (document 118) nói hạn mức "sẽ gửi qua Email", mâu thuẫn với 324/325. HR sửa hoặc lưu trữ các dòng đó.</td><td>Việc của HR, không thuộc code.</td><td>—</td></tr>
       <tr><td>OQ-4</td><td>Nút chọn phạm vi và thẻ ý định cũng gửi lại câu cũ. Sửa cùng cách?</td><td>Chưa. Ngoài phạm vi.</td><td>—</td></tr>
     </table>
@@ -194,7 +194,8 @@
 
   <h2>Reviewer Log</h2>
   <section class="card">
-    <p class="muted">Chưa có.</p>
+    <p><b>2026-12-10, T-7 (dev, văn bản đang phục vụ, 881 đoạn):</b> 19 đoạn dài hơn 1600 ký tự; trong đó 17 đoạn bảng (15 đoạn 1601–4000, trung bình 2769 ký tự, thêm trung bình 1169 ký tự so với cắt cũ; 2 đoạn &gt; 4000, trung bình 7362, thêm đúng 2400 ký tự vì chỉ giữ dòng khớp) và 2 đoạn không phải bảng (vẫn cắt 1600). Trần trên lý thuyết 14 đoạn × 4000 = 56000 ký tự (cũ 22400) chỉ xảy ra nếu cả 14 đoạn đều là bảng lớn; thực tế một lượt chỉ có vài đoạn bảng nên thêm khoảng 1–3 nghìn ký tự.</p>
+    <p><b>2026-12-10, E2E sau deploy (<code>dev-ae9ec261d94f</code>, tài khoản <code>hr.manager.lc</code>, tenant Long Châu):</b> R-9 đạt (cấp nhân viên 700.000, cấp quản lý 2.500.000 đồng/người, đúng văn bản). R-4 đạt (bấm gợi ý trong hội thoại mới giữ nguyên hội thoại, bong bóng hiện đúng nhãn). R-5 đạt ở 390px (<code>whitespace-normal</code>, không cắt chữ). Không đạt, tách việc: câu "chi phí cho từng người" không lấy được văn bản 324/325 (#3004); bấm nút thứ hai trong cùng bong bóng bị từ chối (#3003). Trace <code>compose.cut_chunks</code> không kiểm được trên lượt trả lời được vì <code>kb_unanswered</code> chỉ ghi lượt không trả lời được.</p>
   </section>
 
 </div>
