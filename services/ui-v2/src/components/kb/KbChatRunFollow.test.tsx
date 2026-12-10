@@ -270,3 +270,106 @@ describe("#2521 dán ticket ⇒ MỘT phiếu: thẻ xác nhận của quy trìn
     expect(vi.mocked(kbApi.confirmFollow).mock.calls[1][1]).toBe(confirmIdempotencyKey(auto));
   });
 });
+
+describe("Chat MỚI + thẻ tự xác nhận ⇒ theo dõi xong mới đổi URL (#2997)", () => {
+  const AUTO: KbConfirmCard = { ...CONFIRM, auto_confirm: true };
+  const reply = "«Phân quyền»: Em đã gửi yêu cầu đi duyệt.";
+
+  function askNewChat() {
+    vi.mocked(kbApi.chat).mockImplementation(async (_b, onEvent) => {
+      onEvent({ event: "done", data: done({ reply: "Em chạy ngay đây.", cards: [AUTO],
+        conversation_id: "kbc_new" }) });
+    });
+    renderChat();
+    const box = screen.getByLabelText("Câu hỏi của anh chị");
+    fireEvent.change(box, { target: { value: QUESTION } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  }
+
+  it("stream /confirm không bị huỷ; thẻ cập nhật trực tiếp; xong mới mở hội thoại", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let signal: AbortSignal | undefined;
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async (_b, _k, onEvent, abort) => {
+      signal = abort;
+      onEvent({ event: "card", data: runCard("running") });
+      await gate;
+      onEvent({ event: "done", data: done({ reply, intent: "run_follow", conversation_id: "kbc_new",
+        message_id: "kbm_run", cards: [runCard("awaiting_approval")] }) });
+    });
+    vi.mocked(kbApi.getConversation).mockResolvedValue(conversation("kbc_new", [{
+      ...assistant("kbm_run", reply, [runCard("awaiting_approval")]), intent: "run_follow",
+    }]));
+    askNewChat();
+
+    expect(await screen.findByText("pha running")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50)); // một lần đổi URL sẽ kịp huỷ ở đây
+    expect(signal?.aborted).toBe(false);
+    expect(screen.getByText("pha running")).toBeTruthy();
+    expect(vi.mocked(kbApi.confirmFollow).mock.calls[0][0].conversation_id).toBe("kbc_new");
+    expect(kbApi.getConversation).not.toHaveBeenCalled();
+
+    release();
+    expect(await screen.findByText("pha awaiting_approval")).toBeTruthy();
+    expect(await screen.findByText(reply)).toBeTruthy();
+    expect(kbApi.getConversation).toHaveBeenCalledWith("kbc_new", expect.anything());
+  });
+
+  it("theo dõi lỗi ⇒ vẫn mở hội thoại, câu lỗi và thẻ lượt chạy ở lại", async () => {
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async (_b, _k, onEvent) => {
+      onEvent({ event: "card", data: runCard("running") });
+      onEvent({ event: "error", data: { error: "STREAM_FAILED", message_vi: "Em mất dấu lượt chạy này." } });
+    });
+    vi.mocked(kbApi.getConversation).mockResolvedValue(conversation("kbc_new", []));
+    askNewChat();
+
+    await waitFor(() => expect(kbApi.getConversation).toHaveBeenCalledWith("kbc_new", expect.anything()));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText("Em mất dấu lượt chạy này.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
+  });
+
+  /** Theo dõi còn mở: stream chỉ kết thúc khi test huỷ nó. */
+  function followForever() {
+    const seen: { signal?: AbortSignal } = {};
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async (_b, _k, onEvent, abort) => {
+      seen.signal = abort;
+      onEvent({ event: "card", data: runCard("running") });
+      await new Promise(() => undefined);
+    });
+    vi.mocked(kbApi.getConversation).mockImplementation(async (id) => conversation(id, []));
+    return seen;
+  }
+
+  it("«Dừng» khi đang theo dõi ⇒ huỷ stream, mở đúng hội thoại đã tạo", async () => {
+    const seen = followForever();
+    askNewChat();
+    expect(await screen.findByText("pha running")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dừng" }));
+    expect(seen.signal?.aborted).toBe(true);
+    await waitFor(() => expect(kbApi.getConversation).toHaveBeenCalledWith("kbc_new", expect.anything()));
+    expect(screen.queryByText("pha running")).toBeNull();
+  });
+
+  it("mở hội thoại khác khi đang theo dõi ⇒ huỷ stream, không kéo về hội thoại mới", async () => {
+    const seen = followForever();
+    vi.mocked(kbApi.listConversations).mockResolvedValue({ conversations: [{
+      id: "kbc_other", title: "Việc khác", scope_id: null, scope_label: null, status: "active",
+      created_at: null, updated_at: null, message_count: 1,
+    }], next_cursor: null, has_more: false });
+    askNewChat();
+    expect(await screen.findByText("pha running")).toBeTruthy();
+    fireEvent.click(await screen.findByText("Việc khác"));
+    await waitFor(() => expect(kbApi.getConversation).toHaveBeenCalledWith("kbc_other", expect.anything()));
+    expect(seen.signal?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(kbApi.getConversation).not.toHaveBeenCalledWith("kbc_new", expect.anything());
+
+    vi.mocked(kbApi.chat).mockClear();
+    const box = screen.getByLabelText("Câu hỏi của anh chị");
+    fireEvent.change(box, { target: { value: "câu tiếp theo" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(kbApi.chat).toHaveBeenCalled());
+    expect(vi.mocked(kbApi.chat).mock.calls[0][0].conversation_id).toBe("kbc_other");
+  });
+});

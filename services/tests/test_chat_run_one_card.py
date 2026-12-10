@@ -10,7 +10,7 @@ from contextlib import nullcontext
 
 import pytest
 
-from services.runtime.ai import kb_answer_store, kb_run_message
+from services.runtime.ai import kb_answer_store, kb_run_message, kb_run_settle
 from services.runtime.ai.chat_run_followup import RunMessage
 from services.tests.test_chat_run_chain import (TENANT, USER, _approval, _Conn, _run, _Store,
                                                 seams)  # noqa: F401 — fixture
@@ -87,6 +87,8 @@ def table(monkeypatch, seams):  # noqa: F811
 
     monkeypatch.setattr(kb_answer_store, "insert_message", _insert)
     monkeypatch.setattr(kb_answer_store, "touch_conversation", lambda *a, **kw: None)
+    # the conversation's title is not this module's subject (test_chat_chain_golden covers it)
+    monkeypatch.setattr(kb_run_settle, "name_conversation", lambda *a, **kw: None)
     return rows
 
 

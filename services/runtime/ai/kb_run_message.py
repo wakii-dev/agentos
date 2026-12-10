@@ -159,6 +159,7 @@ def write(conn: Any, *, tenant_id: str, conversation_id: str,
 
     Commits (the lock is released with it)."""
     from . import kb_answer_store as store
+    from .kb_run_settle import carried_lines, name_conversation
 
     if message.kind not in KINDS:
         raise ValueError(f"unknown run message kind {message.kind!r}")
@@ -172,10 +173,13 @@ def write(conn: Any, *, tenant_id: str, conversation_id: str,
         row = cur.fetchone()
         take_over = bool(row and message.kind == KIND_RESULT and row["intent"] == KIND_FOLLOW)
         if take_over:
+            text, settled = carried_lines(row["next_step"], message)
+            step = _carried(row["next_step"], message)
+            if settled:
+                step["settled"] = settled
             cur.execute(_TAKE_OVER_SQL, (
-                message.text, verdict, message.kind,
-                json.dumps(_carried(row["next_step"], message), ensure_ascii=False, default=str),
-                row["id"], tenant_id))
+                text, verdict, message.kind,
+                json.dumps(step, ensure_ascii=False, default=str), row["id"], tenant_id))
     if row is not None and not take_over:
         conn.commit()  # release the lock; nothing to write
         CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome="duplicate").inc()
@@ -184,6 +188,9 @@ def write(conn: Any, *, tenant_id: str, conversation_id: str,
         conn, tenant_id, conversation_id, role="assistant", content=message.text,
         verdict=verdict, tier=TIER, intent=message.kind, next_step=envelope(message))
     store.touch_conversation(conn, tenant_id, conversation_id)
+    if row is None and card and message.title:
+        name_conversation(conn, tenant_id=tenant_id, conversation_id=conversation_id,
+                          title=message.title)
     outcome = "held" if message.held else "replaced" if take_over else "written"
     CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome=outcome).inc()
     return message_id, True
@@ -292,16 +299,20 @@ def _result_card(store: Any, run: Mapping[str, Any], *, definition: dict | None,
         return None
 
 
-def post_result(run_id: str, *, store: Any | None = None) -> str | None:
+def post_result(run_id: str, *, store: Any | None = None,
+                schedule_recap: bool = False) -> str | None:
     """Run-end hook: write the message of a chat-started run that ended (R-12): its
     ``run_result``, or the ``run_follow`` of the child it handed work to while that child is
     still going (spec chat-inline-approval R-1).
 
     Returns the message id, or ``None`` (run unknown / not ended / not started from a
-    Portal conversation). Idempotent — the hook fires again on an activity retry."""
+    Portal conversation). Idempotent — the hook fires again on an activity retry.
+    ``schedule_recap`` — a request thread calls: the recap goes to its own threads."""
     if store is None:
         from ..store import Store
         store = Store()
+    from .kb_run_settle import settle_ancestors
+
     run = store.get_run(run_id)
     if not run or str(run.get("status") or "") not in TERMINAL_RUN_PHASES:
         return None
@@ -313,13 +324,18 @@ def post_result(run_id: str, *, store: Any | None = None) -> str | None:
         message = message_for(conn, store, run, turn_id=None)
         message_id, created = write(conn, tenant_id=tenant_id,
                                     conversation_id=conversation_id, message=message)
+        settle_ancestors(conn, store, tenant_id=tenant_id, conversation_id=conversation_id,
+                         message=message)
     if created and message.recap_expected:
         # Only the writer that CREATED the run_result row asks for the recap (the advisory
         # lock in ``write`` makes that exactly one caller); same worker thread, after the
         # result is durable, so a slow model never delays it (spec kb-chat-run-recap R-5).
         from . import run_recap
 
-        run_recap.post(message.run_id, conversation_id, tenant_id=tenant_id, store=store)
+        if schedule_recap:
+            run_recap.schedule(message.run_id, conversation_id, tenant_id=tenant_id)
+        else:
+            run_recap.post(message.run_id, conversation_id, tenant_id=tenant_id, store=store)
     return message_id
 
 
