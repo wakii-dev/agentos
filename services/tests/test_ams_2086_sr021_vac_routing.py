@@ -70,7 +70,8 @@ def test_other_projects_are_not_touched_the_rows_belong_to_vads():
 
 
 def test_removing_the_exclusions_or_a_bare_thao_tac_keyword_would_route_the_other_use_cases_here():
-    stripped = [dict(r, none_of=[]) if r["use_case"] == VAC else r for r in _rules()]
+    # Drop the SR-02.3-VAC row too so only SR-02.1's own exclusions are measured (#2088) / Bỏ cả dòng SR-02.3-VAC để chỉ đo none_of của SR-02.1
+    stripped = [dict(r, none_of=[]) if r["use_case"] == VAC else r for r in _rules() if r["use_case"] != "SR-02.3-VAC"]
     leaked = [t for t in STAY_OUT if _use_case("VADS", t, stripped) == VAC]
     assert len(leaked) >= 8, leaked
     bare = [dict(r, all_of=[r"(?i)\bthao t[aá]c\b"]) if r["use_case"] == VAC else r for r in _rules()]

@@ -113,7 +113,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.35.0"  # #3018: + max_values / ask_over
+    assert _table(_pack())["version"] == "1.36.0"  # #3018: + max_values / ask_over
 
 
 def test_ocr_steps_present_and_wired():
@@ -126,4 +126,4 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.121.2"
+    assert _wf(_pack())["version"] == "1.122.0"

@@ -205,7 +205,7 @@ def _w1_steps():
 def test_one_vads_lane_two_order_lanes_each_guarded_by_its_own_workflows_and_project():
     s = _w1_steps()
     exam, order, action = s["s07c_exam_action"], s["s07c_order_action"], s["s07c_action"]
-    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", WF, "wf_ams_sr_02_2_vac"]  # #2087: SR-02.2 VAC joins the same VADS lane
+    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", WF, "wf_ams_sr_02_2_vac", "wf_ams_sr_02_3_vac"]  # #2087: SR-02.2 VAC joins the same VADS lane
     assert order["params"]["allowed_targets"] == ["wf_ams_sr_23_1", "wf_ams_sr_23_3"]  # the FADS lane is untouched
     assert f"workflow_id != '{WF}'" in action["guard"] and f"== '{WF}'" in action["degrade_when_skipped"]["unless"]
     assert f"workflow_id == '{WF}'" in exam["guard"] and f"'{WF}'" in exam["degrade_when_skipped"]["unless"] and "!= 'VADS'" in exam["degrade_when_skipped"]["unless"]
