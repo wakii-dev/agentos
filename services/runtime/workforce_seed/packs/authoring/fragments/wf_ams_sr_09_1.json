@@ -1,11 +1,12 @@
 {
   "_comment": [
+    "#2984 (2026-12-10): wf_ams_sr_09_1 2.2.1 — s00b_ticket_facts không còn gắn cả bảng ams_required_fields (workflow không gọi ams_ticket_required_check, cổng thông tin bắt buộc đã chạy ở W1-01 s03r; test_ams_2403 chặn «gắn bảng mà không có caller»). Mẫu mã Inside thành tham số riêng inside_pattern của bước, nội dung giữ nguyên dòng SR-09.1/inside_code của bảng; bỏ ams_required_fields khỏi external_tables.",
     "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-09.1 «Phân quyền IAM» (spec ams-sr-09-1, #2757): hand-written fragment, replaces the 1.1.7 draft (the overlay holds it back with deploy:false, as SR-15.1 / SR-18.1). 2.0.0: đọc ticket bằng jira-requester-read, IAM bằng aegis iam-catalog + iam-user-access (item_actor_sso), phiếu AMS 2.3 / 6.1, đúng một bàn giao sang W1-02; không jira-confluence, không ghi IAM, không bước LLM."
   ],
   "workflow": {
     "id": "wf_ams_sr_09_1",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-09.1 - Phân quyền IAM",
@@ -664,7 +665,7 @@
                 "owners": "${table.ams_system_owners}",
                 "reporter": "${s00a_jira_get_issue.reporter?}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                "rules": "${table.ams_required_fields}",
+                "inside_pattern": "\\b(?:inside|user|nv|nhan\\s*vien|mnv|acc(?:ount)?|ma\\s*(?:nv|so|nhan\\s*vien))\\b[^a-z0-9\\n]{0,12}\\d{4,6}(?!\\d)",
                 "status": "${s00a_jira_get_issue.status?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
@@ -698,10 +699,6 @@
               {
                 "as": "req_text",
                 "expr": "fold_text(join_text([cell_text(col['summary']), cell_text(col['description'])] + [x['body'] for x in col['cm'] if x['bot'] == 0 and x['u'] != '' and x['u'] == cell_text(col['reporter_name'])], '\\n'))[:10000]"
-              },
-              {
-                "as": "inside_pattern",
-                "expr": "cell_text(map_value('inside_code', {cell_text(map_value('field', r, '')): cell_text(map_value('pattern', r, '')) for r in (col['rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'SR-09.1'}, ''))"
               },
               {
                 "as": "inside_all",
@@ -2466,7 +2463,6 @@
     }
   ],
   "external_tables": [
-    "ams_required_fields",
     "ams_reopen_statuses",
     "ams_use_case_fields"
   ],

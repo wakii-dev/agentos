@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2984 (2026-12-10): wf_ams_sr_09_1 2.2.1 — s00b_ticket_facts không còn gắn cả bảng ams_required_fields (workflow không gọi ams_ticket_required_check, cổng thông tin bắt buộc đã chạy ở W1-01 s03r; test_ams_2403 chặn «gắn bảng mà không có caller»). Mẫu mã Inside thành tham số riêng inside_pattern của bước, nội dung giữ nguyên dòng SR-09.1/inside_code của bảng; bỏ ams_required_fields khỏi external_tables.",
     "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "#2924 (2026-12-09, spec ams-sr-05-1-go-live R-21): wf_ams_sr_05_1 1.10.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s07d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
@@ -4432,7 +4433,7 @@
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
@@ -5091,7 +5092,7 @@
                   "owners": "${table.ams_system_owners}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "rules": "${table.ams_required_fields}",
+                  "inside_pattern": "\\b(?:inside|user|nv|nhan\\s*vien|mnv|acc(?:ount)?|ma\\s*(?:nv|so|nhan\\s*vien))\\b[^a-z0-9\\n]{0,12}\\d{4,6}(?!\\d)",
                   "status": "${s00a_jira_get_issue.status?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "ticket_error": "${s00a_jira_get_issue.tool_error?}",
@@ -5125,10 +5126,6 @@
                 {
                   "as": "req_text",
                   "expr": "fold_text(join_text([cell_text(col['summary']), cell_text(col['description'])] + [x['body'] for x in col['cm'] if x['bot'] == 0 and x['u'] != '' and x['u'] == cell_text(col['reporter_name'])], '\\n'))[:10000]"
-                },
-                {
-                  "as": "inside_pattern",
-                  "expr": "cell_text(map_value('inside_code', {cell_text(map_value('field', r, '')): cell_text(map_value('pattern', r, '')) for r in (col['rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'SR-09.1'}, ''))"
                 },
                 {
                   "as": "inside_all",
