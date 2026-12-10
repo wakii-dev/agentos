@@ -197,7 +197,9 @@ def _vector_only_admissible(hit: dict[str, Any]) -> bool:
     return 1 <= rank <= VECTOR_ONLY_MAX_RANK and score >= VECTOR_ONLY_MIN_SIMILARITY
 
 
-def candidates(turn: Any, hits: Sequence[dict[str, Any]]) -> Candidates:
+def candidates(
+    turn: Any, hits: Sequence[dict[str, Any]], *, picked: bool = False,
+) -> Candidates:
     """The ONE admission door: what this turn may answer from.
 
     Order matters and is the point of having one door:
@@ -229,6 +231,10 @@ def candidates(turn: Any, hits: Sequence[dict[str, Any]]) -> Candidates:
     admitted = admit(pool)
     if not admitted:
         return Candidates([], REASON_NO_LEXICAL_SUPPORT)
+    if picked:
+        # #3003: a button press chose its case; the thread's earlier answer must not
+        # anchor the pool to the OTHER case. ``pick_evidence`` narrows to the press.
+        return Candidates(admitted, None)
     found = followup.anchor(turn)
     if found is None:
         return Candidates(admitted, None)

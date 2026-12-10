@@ -165,7 +165,7 @@ def evidence_stages(
     # Evidence before scope (ADR-0050 gate ordering). ONE door decides what this
     # turn may answer from: R-2 admission + R-4 follow-up anchoring.
     with trace.stage(trace_mod.STAGE_ADMISSION):
-        gated = admit.candidates(turn, hits)
+        gated = admit.candidates(turn, hits, picked=section_id is not None)
         trace.note_admission(gated)
         note_coverage(turn, gated.hits, hits)
         if not gated.reason:
