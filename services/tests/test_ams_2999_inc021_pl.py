@@ -41,7 +41,7 @@ def test_the_step_reads_the_conclusion_table_and_the_runs_own_pl():
 
 
 @pytest.mark.parametrize("check_id", ERRORS + ASKING)
-def test_an_error_conclusion_takes_the_pl_of_the_table(check_id):
+def test_a_handed_over_conclusion_takes_the_pl_of_the_table(check_id):
     assert _note(check_id)["handoff_pl"] == "ICT2.1"
     assert _note(check_id, pl_in="ICT5")["handoff_pl"] == "ICT5"  # a PL AMS typed still wins
 

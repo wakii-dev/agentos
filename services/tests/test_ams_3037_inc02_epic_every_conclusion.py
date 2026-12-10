@@ -109,3 +109,16 @@ def test_a_failed_w102_field_write_fails_the_run_and_asks_nothing(tmp_path, monk
     assert "no_error_conclusion_pl_classify_only_2515: ['awaiting_approval', 'failed']" in (
         capsys.readouterr().err)
     assert res["hop2_handoff_w104"] is None and res["hop3_writes"] == []
+
+
+def test_inc_02_2_spec_unchecked_classifies_the_pl_and_keeps_its_one_comment(tmp_path, monkeypatch):
+    res = _run_chain_from_inc022(tmp_path, monkeypatch, inc_case_id="inc022_spec_unchecked",
+                                 epic_field=True)
+    inputs = res["hop1_handoff_w102"]["inputs"]
+    assert res["check_id"] == "spec_unchecked"
+    assert (inputs["pl"], inputs["pl_classify_only"], inputs["reply_only"]) == ("ICT2.1", True, False)
+    fields = next(a["fields"] for _, t, a in res["hop2_writes"] if t == "jira_update_issue")
+    assert fields[PL_FIELD] == [{"id": "31017"}] and fields[EPIC_FIELD] == inputs["epic"]
+    assert _row0(res["hop2_vars"]["s00_run_inputs"])["team_handover"] is False
+    assert [t for _, t, _ in res["hop2_writes"] + res["hop3_writes"]].count("jira_add_comment") == 1
+    assert res["hop2_handoff_w104"] is None
