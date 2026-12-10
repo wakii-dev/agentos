@@ -5078,12 +5078,12 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false,
+          "monitor_ams_required": true,
           "ack_comment": "",
           "required_in_use_case": false
         }
       ],
-      "version": "1.53.0"
+      "version": "1.53.1"
     },
     {
       "columns": [
@@ -8889,7 +8889,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.114.1"
+      "version": "1.114.2"
     },
     {
       "data_classes": [
