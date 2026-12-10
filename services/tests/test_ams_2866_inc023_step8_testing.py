@@ -19,8 +19,8 @@ import pytest
 from services.runtime.workforce_seed import load_pack
 
 PACK_ID, WF, TABLE = "ams-w4-channel-integration-check", "wf_ams_inc_02_3", "ams_w4_inc_02_3_conclusions"
-AMS_REPLY = ("Dear anh/chị [~nvmau02],\nEm check theo thông tin mình cung cấp thì không thấy bị lỗi. "
-             "Nhờ anh/chị kiểm tra lại giúp em.")
+AMS_REPLY = ("Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ t"
+             "hống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.")  # #3006: AMS «Kịch bản comment mẫu»
 
 
 def _steps() -> dict:
@@ -71,7 +71,7 @@ def test_ui_not_seen_replies_the_ams_sentence():
 def test_data_ok_does_not_claim_the_error_is_absent():
     """#2992: the AI saw the error (and the data is right), so the «không thấy bị lỗi» sentence would contradict it."""
     text = _s03c("data_ok")["reply_text"]
-    assert text.startswith("Dear anh/chị [~nvmau02],\n") and "không thấy bị lỗi" not in text
+    assert text.startswith("Em đã vào trang") and "không thấy bị lỗi" not in text and "Dear" not in text
 
 
 @pytest.mark.parametrize("conclusion", ["cms_not_published", "web_image_missing", "product_unresolved"])

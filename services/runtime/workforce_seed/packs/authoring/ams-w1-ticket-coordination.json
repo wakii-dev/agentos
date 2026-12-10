@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
     "#2937 / #2938 / #2939 (2026-12-10, FADS-53349): W1-01 1.115.0 (overlay chỉ nâng version; sửa ở finished pack như #2599 / #2951): ams_required_fields 1.29.0 (pattern export_period SR-06.1 / 07.1 / 08.1), s05a_ask_text ghim ams_requester_ask_text 1.2.0 (luật không hỏi lại khi ticket không đổi) + s03b_ask_reasons.ask_universe, s07c_action ca «chưa được phát hành». Chi tiết ở _comment của finished pack.",
     "#2947 (2026-12-09, retest INC-18.1 chat, FADS-53383): W1-01 1.113.1, W1-02 1.64.2, W1-04 1.14.2 — chữ người dùng thấy trong lý do dừng (degrade_when_skipped) bỏ mã quy trình: «… đã chuyển AMS gắn Monitor (W1-02)» → «… đã chuyển AMS gắn Monitor» (s07c_action, s07c_exam_action, s07c_order_action); W1-02 s08_reply_handoff, s08k_reply_handoff, s09_continue_w1_01 bỏ «WF-W1-04» / «WF-W1-01»; W1-04 s07t_target.stop_reason bỏ «W1-04». Lint user_text quét thêm lý do dừng + payload.why và mẫu mã quy trình. Phiếu chat KHÔNG có ô PL (theo #2569).",
     "#2746 (2026-12-09, VADS-35320): W1-01 1.112.1 — ams_use_case_fields 1.53.0 ở finished pack (bật required_in_use_case = true cho VADS · SR-01.2 giống TADS · SR-22.1 #2845). Overlay chỉ nâng version.",
@@ -1602,7 +1603,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.115.0",
+      "version": "1.115.1",
       "status": "published"
     },
     "wf_ams_w1_02": {

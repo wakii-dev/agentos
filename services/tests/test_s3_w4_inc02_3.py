@@ -380,8 +380,10 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
     ok = next(r for r in table["rows"] if r["conclusion"] == "ui_not_seen")
     # #2866 (AMS 08/12, Bước 8 «không thấy lỗi»): the AMS sentence, word for word
-    assert ok["requester_reply_result"] == "Em check theo thông tin mình cung cấp thì không thấy bị lỗi."
-    assert ok["requester_reply_cause"] == "Nhờ anh/chị kiểm tra lại giúp em." and "AMS" not in ok["requester_reply_cause"]
+    # #3006: AMS «Kịch bản comment mẫu» — thông tin mô tả chưa đúng với thông tin đã verify
+    assert ok["requester_reply_result"] == ("Nhờ {reporter} check lại thông tin báo lỗi đang không khớp với thông tin "
+                                            "check được trên hệ thống.")
+    assert ok["requester_reply_cause"].startswith("Nếu vẫn tiếp tục có nhu cầu kiểm tra")
     seen = next(r for r in table["rows"] if r["conclusion"] == "data_ok")  # #2992: the AI DID see the error
     assert "không thấy bị lỗi" not in seen["requester_reply_result"] + seen["requester_reply_cause"]
 
@@ -396,7 +398,7 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
     got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert got == want
     cause = next(r for r in got["rows"] if r["conclusion"] == "ui_not_seen")["requester_reply_cause"]
-    assert cause == "Nhờ anh/chị kiểm tra lại giúp em." and "không phải dữ liệu sản phẩm" not in cause  # #2866
+    assert cause.startswith("Nếu vẫn tiếp tục có nhu cầu kiểm tra") and "không phải dữ liệu sản phẩm" not in cause  # #3006
 
 
 def test_the_reads_run_like_inc_08_1_monitor_sso_for_aegis_and_runner_pat_for_jira():
