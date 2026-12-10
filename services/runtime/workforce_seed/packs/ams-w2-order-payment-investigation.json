@@ -18624,18 +18624,177 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [],
+            "id": "ib_run",
+            "inputs": {
+              "rows": [
+                {
+                  "handoff_parent": "${_handoff.parent_run_id?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "run_mode",
+                  "expr": "'AUTO' if cell_text(col['handoff_parent']) else 'MANUAL'"
+                },
+                {
+                  "as": "manual",
+                  "expr": "1 if col['run_mode'] == 'MANUAL' else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Tiếp nhận: lượt chạy tay / KB Chat (MANUAL) hay do WF-W1-01 chuyển (AUTO)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_run"
+            ],
+            "guard": "ib_run.rows_derived.0.manual == 1",
+            "id": "ib_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "title": "Tiếp nhận (MANUAL): đọc ticket Jira bằng PAT của người chạy (đọc mềm: ticket không đọc được ⇒ không gắn trường, lượt vẫn chạy)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_run",
+              "ib_get_issue"
+            ],
+            "guard": "ib_run.rows_derived.0.manual == 1",
+            "id": "ib_fields_plan",
+            "inputs": {
+              "rows": [
+                {
+                  "ams_team": "${table.ams_monitors}",
+                  "fields_cfg": "${table.ams_use_case_fields}",
+                  "key": "${issue_key}",
+                  "open_cfg": "${table.ams_open_statuses}",
+                  "pl_hold_cfg": "${table.ams_pl_placeholders}",
+                  "project_key": "${project_key}",
+                  "route": "wf_ams_inc_14_1",
+                  "status": "${ib_get_issue.status || ''}",
+                  "ticket_assignee": "${ib_get_issue.assignee_name || ''}",
+                  "ticket_monitor": "${ib_get_issue.monitor_name || ''}",
+                  "ticket_pl": "${ib_get_issue.pl || ''}",
+                  "use_case": "INC-14.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_fields_plan",
+              "version": "1.1.0"
+            },
+            "title": "Tiếp nhận (MANUAL): đề xuất Monitor / Assignee / PL / Epic theo ams_use_case_fields",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_run"
+            ],
+            "guard": "ib_run.rows_derived.0.manual == 1",
+            "id": "ib_own_route",
+            "inputs": {
+              "reference": "${table.ams_use_case_routes}",
+              "rows": [
+                {
+                  "use_case": "INC-14.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case"
+              ],
+              "right_on": [
+                "use_case"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Tiếp nhận (MANUAL): dòng của use case INC-14.1 trong bảng ams_use_case_routes (cột concludes: quy trình tự kết luận ⇒ PL trên phiếu gắn Monitor chỉ là phân loại)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_run",
+              "ib_fields_plan",
+              "ib_own_route"
+            ],
+            "guard": "ib_run.rows_derived.0.manual == 1 and ib_fields_plan.rows_derived.0.applies == 1 and ib_fields_plan.rows_derived.0.status_open and not ib_fields_plan.rows_derived.0.monitor_in_ams",
+            "id": "ib_fields_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "monitor",
+                "assignee",
+                "pl",
+                "epic",
+                "confirmed",
+                "monitor_only",
+                "assign_only"
+              ],
+              "handoff_inputs": {
+                "assign_only": "${ib_fields_plan.rows_derived.0.assign_only}",
+                "assignee": "${ib_fields_plan.rows_derived.0.assignee || ''}",
+                "assignee_from_monitor": "${ib_fields_plan.rows_derived.0.assignee_from_monitor}",
+                "confirmed": false,
+                "epic": "${ib_fields_plan.rows_derived.0.epic || ''}",
+                "fields_only": true,
+                "issue_key": "${issue_key}",
+                "issue_type": "${ib_get_issue.issuetype || issue_type}",
+                "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
+                "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+                "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
+                "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
+                "project_key": "${project_key}",
+                "ticket_note": ""
+              },
+              "item_key": "${issue_key}",
+              "item_version": "${ib_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "title": "Tiếp nhận (MANUAL): gắn Monitor (+ Assignee / PL / Epic theo cấu hình) sớm qua WF-W1-02 — chỉ khi ticket đang Open và chưa có Monitor AMS",
+            "type": "ai_generated"
+          },
+          {
             "depends_on": [
               "s00a_jira_get_issue",
-              "s00r_required"
+              "s00r_required",
+              "ib_fields_handoff"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
                   "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "fields_card": "${ib_fields_handoff.target_workflow?}",
                   "issue_key": "${issue_key}",
                   "key": "${s00r_required.rows_derived.0.key}",
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
                   "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "text": "${s00r_required.rows_derived.0.text}",
                   "ticket_error": "${s00a_jira_get_issue.tool_error?}",
@@ -18651,8 +18810,16 @@
                   "expr": "cell_text(col['monitor_email'])"
                 },
                 {
+                  "as": "fields_card",
+                  "expr": "1 if cell_text(col['fields_card']) != '' else 0"
+                },
+                {
+                  "as": "reassign",
+                  "expr": "1 if col['monitor_reassign'] in [True, 'true', 'True', 1] and col['fields_card'] == 1 else 0"
+                },
+                {
                   "as": "has_monitor",
-                  "expr": "1 if col['monitor_email'] != '' else 0"
+                  "expr": "1 if col['monitor_email'] != '' and col['reassign'] == 0 else 0"
                 },
                 {
                   "as": "ticket_unread",
@@ -18803,8 +18970,16 @@
                   "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
                 },
                 {
+                  "reason": "Monitor hiện tại của ticket không thuộc đội AMS — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor AMS, nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS gắn lại Monitor; gắn xong thì chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign == 1"
+                },
+                {
+                  "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS chọn Monitor; AMS duyệt phiếu thì WF-W1-01 chạy tiếp ticket với Monitor đã gắn.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card == 1"
+                },
+                {
                   "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1"
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card != 1"
                 },
                 {
                   "reason": "Mã đơn nhập tay «${s00b_ticket_facts.rows_derived.0.typed_rejected}» không phải số đơn (sai dạng hoặc là mã ticket) và ticket chưa có số đơn — chưa tra RSA. AMS nhập đúng mã đơn rồi chạy lại.",
@@ -19471,7 +19646,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.2"
+      "version": "2.3.1"
     },
     {
       "data_classes": [

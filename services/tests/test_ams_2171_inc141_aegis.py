@@ -67,14 +67,14 @@ def _ticket(desc: str, attachments: list | None = None, summary: str = "", comme
     gate = _gate(desc, summary, comments, attachments)
     return {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
             "attachments": IMAGE if attachments is None else attachments, "ticket_error": None, "typed": None,
-            "issue_key": "TADS-9140"}
+            "issue_key": "TADS-9140", "monitor_reassign": None, "fields_card": None}  # #3028: block skipped (AUTO, or its guard not met)
 
 
 def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
     # 2.2.1 (live 26/11): typed code through the W1 row, short reply, need-info back to the reporter;
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
-    assert wf["version"] == "2.2.2" and wf["status"] == "published"  # 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.3.1" and wf["status"] == "published"  # 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
@@ -83,8 +83,11 @@ def test_read_only_on_aegis_as_the_monitor():
         {"mcp_rsa_check_order_payment", "mcp_rsa_get_order"})
     calls = [s for s in compiled_definition(_pack(), WF)["steps"] if s.get("activity") == "mcp_call"]
     got = {(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"]) for s in calls}
+    # 2.3.0 (#3028): the shared ams_ticket_fields block re-reads the ticket with the runner's PAT (MANUAL only)
+    # 2.3.0 (#3028): khối ams_ticket_fields đọc lại ticket bằng PAT của người chạy (chỉ lượt tay)
     assert got == {("jira", "jira_get_issue", "read"), ("lc-rsa-order-read", "getOrderHistory", "read"),
-                   ("lc-payment-read", "getPaymentHistory", "read")}
+                   ("lc-payment-read", "getPaymentHistory", "read"),
+                   ("jira-requester-read", "jira_get_issue", "read")}
     assert "rsa-pharmacy" not in {s["server_key"] for s in _pack()["mcp_servers"]}
     reads = _steps(WF)
     for sid in ("s01a_get_order_history", "s02a_get_payment_history"):
@@ -120,7 +123,8 @@ def test_every_conclusion_goes_through_one_w1_02_hand_off():
     steps = _steps(WF)
     assert "s03f_handoff" not in steps
     hand = [s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
-    assert [s["id"] for s in hand] == [HANDOFF]
+    # #3028: + the intake block's Monitor card (MANUAL only) / + phiếu gắn Monitor của khối tiếp nhận
+    assert [s["id"] for s in hand] == ["ib_fields_handoff", HANDOFF]
     p = steps[HANDOFF]["params"]
     assert steps[HANDOFF]["guard"].startswith("s03b_conclusion.rows_mapped.0.check_id and (")  # every check_id
     assert (p["target_workflow"], p["item_key"], p["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
@@ -163,7 +167,8 @@ def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_p
     w1_02 = _w1("wf_ams_w1_02")["definition"]
     sent = {cid: payload for cid, (_run, payload) in runs.items() if payload is not None}
     assert set(runs) - set(sent) == {"d_no_order_code_stops_for_ams", "h_no_monitor", "i_payment_unreadable",
-                                     "n_typed_ticket_key_stops"}
+                                     "n_typed_ticket_key_stops", "o_no_monitor_open_opens_monitor_card",
+                                     "p_monitor_outside_ams_open_reassigns"}  # o / p: Monitor card only (#3028)
     for cid, hand in sent.items():
         check_declared_inputs(w1_02, hand)
         assert hand["monitor"] == "MonitorMau14", cid  # the ticket's Monitor (golden jira record)
@@ -452,7 +457,8 @@ def test_a_platform_comment_is_not_read_as_the_requester_s_order_code():
                              "attachments": IMAGE, "provided": {}, "agent_comment_times": [{"created": ledger}]}])
     row = {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
            "attachments": IMAGE,
-           "ticket_error": None, "typed": None, "issue_key": "TADS-9140"}
+           "ticket_error": None, "typed": None, "issue_key": "TADS-9140",
+           "monitor_reassign": None, "fields_card": None}  # #3028: block skipped (AUTO, or its guard not met)
     facts, = _derive(WF, "s00b_ticket_facts", [row])
     assert (facts["code"], facts["go"]) == ("", 0) and any("mã đơn" in m for m in gate["missing_list"])
 
