@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ams-w7-title-policy — W7 chức danh theo tenant · template trong mô tả</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W7 — chức danh không cần duyệt theo bảng của từng tenant · template viết trong mô tả</h1>
+  <div class="sub">Spec slug <code>ams-w7-title-policy</code> · Issue #3007, #3008 · Born 2026-12-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-10</td><td>Bản nháp đầu, theo quyết định của owner trong chat cùng ngày. <span class="gate">CHỜ approve spec ams-w7-title-policy</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Chức danh (#3007).</b> Bước <code>ib_titles</code> của SR-06.1/07.1/08.1 (pack <code>ams-w7-data-export</code> 1.3.0) đọc chức danh của reporter qua <code>ict-employee-title</code> / <code>lc-employee-title</code> (<code>getEmployeeTitle</code>). Sau đó nó quyết «cần confirm hay không» bằng 14 regex trong bảng <code>ams_title_rank</code>. Chạy thử 366 chức danh ICT qua đúng các regex đó:</p>
+    <ul>
+      <li>142 khớp «được», 152 khớp «không»: mọi «Trưởng nhóm…» đều bị coi là cần confirm.</li>
+      <li>6 chức danh ra «chưa rõ»; 66 chức danh không khớp mẫu nào. Cả hai nhóm đều rơi vào «Cần xử lý».</li>
+    </ul>
+    <p>Không ai chỉnh được kết quả mà không sửa pack.</p>
+    <p>File <code>review/DW-AMS/Chức danh FRT.xlsx</code> có 2 sheet: <b>ICT</b> (366 dòng, <code>JobTitleCode · JobTitleName · Chức danh thuộc shop</code>) và <b>LC</b> (498 dòng, <code>… · IsShop</code>).</p>
+    <ul>
+      <li>176 mã có ở cả 2 sheet, trong đó 162 mã mang tên khác nhau. Ví dụ <code>00656</code>: ICT = Trưởng nhóm Đào tạo, LC = Tổng Giám Đốc. Vì vậy <b>mã chỉ có nghĩa trong một công ty</b>.</li>
+      <li>Tool trả về <code>jobTitleCode</code> + <code>jobTitleName</code> (đã đọc từ <code>run_steps</code> trên dev EKS).</li>
+      <li>Mã thật <code>01161</code> (Chuyên viên dữ liệu và quảng cáo eCom, reporter 24237) <b>không có trong file</b>, nên file chưa đủ mọi chức danh.</li>
+    </ul>
+    <p><b>Template trong mô tả (#3008).</b> <code>ib_template</code> chỉ nhận template từ file Excel/CSV hoặc ảnh. Requester hay liệt kê cột ngay trong mô tả, bằng bảng Jira hoặc gạch đầu dòng «Tên cột: ghi chú». Khi đó ticket bị hỏi lại «chưa có template». Ví dụ thật (ticket «Suất mua đặc quyền»): 5 gạch đầu dòng Mã sản phẩm, Tên sản phẩm, Mã đơn hàng RSA, Ngày cập nhật doanh thu, Doanh số thực. Thời gian ghi «26/10 (data đến hết 25/10)».</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Mỗi tenant có bảng <code>ams_title_policy</code> riêng. fptshop nạp sẵn sheet ICT (company <code>ICT</code>), long_chau nạp sẵn sheet LC (company <code>LC</code>). Mọi dòng mặc định <b>tắt</b>.</td><td>Seed lên dev: fptshop có 366 dòng, long_chau có 498 dòng, tất cả <code>no_approval_needed=false</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Flow chỉ tra bảng của <b>tenant đang chạy</b>, theo khoá <code>(company của tool tìm ra reporter, jobTitleCode)</code>. Không đọc bảng của tenant khác.</td><td>Test: cùng mã, LC bật / ICT tắt. Flow fptshop với reporter ICT ⇒ cần confirm; flow long_chau với reporter LC ⇒ qua thẳng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Kết quả tra quyết như sau. Dòng có và bật ⇒ không cần confirm. Dòng có mà tắt, hoặc <b>không có dòng</b> ⇒ cần confirm như luật hiện tại. Không đọc được chức danh ⇒ «Cần xử lý» như hiện nay.</td><td>Test 4 nhánh; có golden SR-06.1 cho nhánh «bật».</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Bỏ hẳn regex: xoá bảng <code>ams_title_rank</code> và mọi chỗ đọc nó.</td><td><code>grep ams_title_rank</code> trên pack và test không còn kết quả (trừ changelog).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Màn sửa bảng pack trên Portal có ô tìm (theo mọi cột chữ) và bộ lọc theo cột bool/chữ ngắn. Thêm dòng có sẵn (nút «Thêm dòng»). Áp chung cho mọi bảng lớn, không làm riêng cho bảng này.</td><td>vitest + Playwright: tìm «00656» ra 1 dòng; lọc «đã bật»; thêm dòng mới rồi lưu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Khi cần confirm vì chức danh <b>không có trong bảng</b>, card và comment hỏi lại vẫn như hiện tại. Riêng ghi chú cho Monitor có thêm «Chức danh «X» (ICT, mã 01161) chưa có trong danh sách — AMS lead thêm nếu được phép».</td><td>Test câu ghi chú.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>Template viết trong mô tả: đọc tất định (a) bảng Jira <code>||A||B||</code> và (b) danh sách gạch đầu dòng / đánh số đứng ngay sau câu dẫn có từ «chỉ số / cột / trường / thông tin / field … (như sau | gồm)». Phần trước «:» là tên cột, phần sau là ghi chú. Từ 2 cột trở lên mới tính.</td><td>Ticket mẫu «Suất mua đặc quyền» ra đúng 5 cột. Gạch đầu dòng kể bối cảnh (không có câu dẫn) ⇒ 0 cột.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Thứ tự nguồn template: file → ảnh → mô tả. Template lấy từ mô tả được ghi rõ trên phiếu duyệt gửi mail («Template lấy từ mô tả ticket» + danh sách cột).</td><td>Test card; golden SR-06.1 có ca mô tả.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Thời gian «đến hết dd/mm», không có ngày bắt đầu: nhận ngày kết thúc. Ngày bắt đầu hỏi lại bằng một câu theo mẫu: «Nhờ anh/chị [~reporter] làm rõ thời gian bắt đầu cần xuất dữ liệu cho yêu cầu này.»</td><td>Test pattern + câu hỏi.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-10</td><td>RAI W7 cho pack 1.4.0 (owner ký bằng việc merge MR).</td><td><code>test_gov_rai_records</code> xanh.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng quyết «cần confirm»</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">ib_title_ict / ib_title_lc</span><span class="d">getEmployeeTitle → jobTitleCode, jobTitleName</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">ib_titles</span><span class="d">company = tool nào ra người (ICT/LC, đã có <code>source</code>)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">ams_title_policy (tenant đang chạy)</span><span class="d">tra (company, code)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">verdict</span><span class="d">bật ⇒ yes · tắt / không có ⇒ no (+ ghi chú) · đọc lỗi ⇒ Cần xử lý</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span><span class="l-err">Bỏ: ams_title_rank (regex)</span></div>
+    </div>
+
+    <h3>Bảng <code>ams_title_policy</code> (pack table, theo tenant)</h3>
+    <table>
+      <tr><th>Cột</th><th>Kiểu</th><th>Ghi chú</th></tr>
+      <tr><td><code>company</code></td><td>string</td><td><code>ICT</code> | <code>LC</code></td></tr>
+      <tr><td><code>code</code></td><td>string</td><td><code>JobTitleCode</code>, giữ số 0 đầu</td></tr>
+      <tr><td><code>name</code></td><td>string</td><td>Chỉ để người đọc và tìm, không dùng để quyết</td></tr>
+      <tr><td><code>is_shop</code></td><td>boolean</td><td>Từ cột «Chức danh thuộc shop» / <code>IsShop</code></td></tr>
+      <tr><td><code>no_approval_needed</code></td><td>boolean</td><td>Mặc định <code>false</code>; AMS lead bật</td></tr>
+    </table>
+    <ul>
+      <li>Bảng pack vốn đã lưu theo tenant: overlay của tenant thắng bản mặc định, và màn Portal chọn tenant trước khi sửa (<code>PackTablesPanel.tsx</code>). Vì vậy R-2 là hệ quả của cách lưu sẵn có, không cần cơ chế mới. Seed theo tenant dùng đường template tenant sẵn có của pack AMS (như <code>ams_data_export_chains</code>).</li>
+      <li>Ai sửa, lúc nào: dùng lịch sử phiên bản bảng pack sẵn có. Kiểm khi làm T-3; nếu chưa có thì ghi Open Question, không tự dựng audit mới.</li>
+      <li>Dữ liệu nạp: sinh JSON từ file xlsx bằng một script một lần, rồi chép vào pack. File xlsx không commit (thư mục <code>review/</code>). Tên chức danh là dữ liệu tổ chức, không phải PII.</li>
+    </ul>
+
+    <h3>Template trong mô tả</h3>
+    <ul>
+      <li>Thêm derivation trong <code>ib_template</code> (cùng chỗ đọc <code>sheet_columns</code> / ảnh). Không gọi LLM: một case không đọc được thì vẫn hỏi lại như hiện tại, đúng nguyên tắc fail-loud và không bịa cột.</li>
+      <li>Từ khoá của câu dẫn để trong bảng <code>ams_data_export_words</code> (dữ liệu), không hardcode.</li>
+      <li>Cột lấy từ mô tả được đưa vào cùng chỗ với cột từ file, nên kiểm cột PII (<code>ams_pii_column_aliases</code>) và mail dùng lại đúng đường hiện có.</li>
+    </ul>
+
+    <h3>Version</h3>
+    <p><code>ams-w7-data-export</code> 1.3.0 → 1.4.0; SR-06.1/07.1/08.1 2.1.1 → 2.2.0; bảng mới 1.0.0; bỏ <code>ams_title_rank</code>. UI: <code>PackTableEditor.tsx</code> (145 dòng, còn trong ngân sách 300) và <code>PackTablesPanel.tsx</code>. Có cập nhật user-guide VN và EN.</p>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện</td><td>—</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul><li>Mã không có trong bảng ⇒ coi như «tắt» (cần confirm), không dừng flow. Cách này an toàn hơn «Cần xử lý» và đúng ý «chưa bật thì phải confirm». Xem OQ-1.</li></ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Sinh dữ liệu 2 tenant từ xlsx; thêm bảng <code>ams_title_policy</code> vào pack W7 (finished + authoring) theo tenant</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td><code>ib_titles</code> tra (company, code) thay cho regex; bỏ <code>ams_title_rank</code>; ghi chú R-6; cập nhật golden SR-06/07/08.1</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Portal: tìm + lọc trong <code>PackTableEditor</code>; i18n; user-guide VN/EN</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Template từ mô tả (R-7, R-8) + từ khoá trong <code>ams_data_export_words</code>; card ghi nguồn</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>«đến hết dd/mm» + câu hỏi ngày bắt đầu (R-9)</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Bump version, RAI 1.4.0, test EKS so với baseline, MR</td><td>M</td><td>T-1..T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Sau merge: deploy, seed, AMS lead bật thử 1 chức danh, chạy lại ticket thật trên dev</td><td>B/D</td><td>T-6</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1..R-4, R-6: test pack mới (seed đủ số dòng, 4 nhánh verdict, tách tenant, không còn regex) + golden SR-06.1.</li>
+      <li>R-5: vitest <code>PackTables.test.tsx</code> + <code>npm run check:fe</code>.</li>
+      <li>R-7..R-9: test derivation với mô tả mẫu (bảng Jira, gạch đầu dòng có/không câu dẫn, «đến hết 25/10»).</li>
+      <li>E2E dev EKS: bật 1 chức danh ở fptshop, không bật ở long_chau; chạy 1 ticket mỗi bên ⇒ đúng 1 bên qua thẳng. Ticket mô tả template bằng gạch đầu dòng ⇒ phiếu duyệt hiện đủ cột.</li>
+      <li>Bộ test AMS trên EKS: không có test đỏ mới so với <code>ci</code> sạch.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>File chưa đủ chức danh (thiếu mã thật <code>01161</code>). Mã không có trong bảng thì xử lý thế nào: (a) cần confirm + ghi chú (đề xuất), hay (b) «Cần xử lý»?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Ai được sửa bảng: chỉ <code>ams.lead</code> của tenant, hay mọi người có quyền sửa bảng pack (quyền hiện tại)?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Yêu cầu xuất định kỳ («1 lần/tuần») ngoài phạm vi spec này; có mở issue riêng không?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-w7-mail-send.html</code>, MR !1360 (#2936–#2941, pack W7 1.3.0)</li>
+      <li><code>services/runtime/workforce_seed/packs/ams-w7-data-export.json</code> — bước <code>ib_titles</code>, <code>ib_template</code></li>
+      <li><code>services/ui-v2/src/components/admin/PackTableEditor.tsx</code>, <code>PackTablesPanel.tsx</code></li>
+      <li><code>docs/governance/rai/ams-w7-data-export.json</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-10</h3>
+    <p>Chưa review.</p>
+  </section>
+</div>
+</body>
+</html>
