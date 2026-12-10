@@ -118,7 +118,8 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     # CI has 2.1.0 published (Portal bump) and ci #2860 took 2.2.0 for the old definition: 2.3.0 is the read-only check, 2.3.1 (#2724, CI VADS-35267) takes the Monitor
     # from the ticket, 2.4.0 follows the AMS table verified 2026-12-09 (evidence image only on a match, PL Vaccine + Assignee anhblv1, LP… / LCV… codes)
     # 2.5.0 (AMS feedback VADS-35362 / 35364): no name needed with both codes, Title/Description mismatch, AMS comment templates, Start Date
-    assert shipped["version"] == "2.5.0" and shipped["status"] == "published"
+    # 2.5.1 (E2E VADS-35386 / 35387): ask-back conclusions post only the AMS comment (reply_only); a match without a name says «mã LC Vaccine và mã TCQG»
+    assert shipped["version"] == "2.5.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi" in shipped["data_purpose"].lower()
@@ -533,7 +534,7 @@ def _s02d(verdict: str, **kw) -> dict:
     base = {"epic_row": row.get("epic", ""), "evidence_filename": "vac-customer-check-run_0123456789abcdef.png",
             "evidence_ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png", "need_text": "họ tên khách hàng",
             "assignee_row": row.get("assignee", ""), "pl_row": row.get("pl", ""), "reply_cause_row": row.get("requester_reply_cause", ""),
-            "reply_result_row": row.get("requester_reply_result", ""), "reporter_name": "sangpt19", "tcqg_rel": "", "team_row": row.get("team", ""),
+            "reply_result_row": row.get("requester_reply_result", ""), "reporter_name": "sangpt19", "tcqg_rel": "", "team_row": row.get("team", ""), "name_free": 0,
             "ticket_unread": 0, "verdict": verdict}
     return _derive("s02d_ticket_text", {**base, **kw})
 
@@ -578,6 +579,7 @@ def test_a_conclusion_without_a_match_asks_the_requester_with_one_card_and_no_pl
                                  "need_info": "Nhờ [~sangpt19] cung cấp thêm thông tin họ tên khách hàng cho yêu cầu này trước khi thực hiện trên hệ thống."}[verdict]
     assert "[~" not in _s02d(verdict, reporter_name="")["reply_text"] and "anh/chị" in _s02d(verdict, reporter_name="")["reply_text"]
     assert out["start_on_conclusion"] == "today"  # Start Date is written on every handed-off conclusion (AMS feedback)
+    assert out["reply_only"] is True  # 2.5.1 (VADS-35387): W1-02 adds no summary / note comment, the ticket carries only the AMS comment
     assert _s02d(verdict, reporter_name="")["handoff_assignee"] is None
     if verdict == "need_info":
         assert "họ tên khách hàng" in out["ticket_note"] and out["reply_cause"].startswith("Còn thiếu: họ tên khách hàng")
@@ -608,7 +610,8 @@ def test_the_only_hand_off_is_the_w1_02_card():
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
     assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'not_found', 'need_info', 'title_desc_mismatch']"
     sent = p["handoff_inputs"]
-    assert not {"proof_note", "reply_only", "labels"} & set(sent) and sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
+    assert sent["reply_only"] == "${s02d_ticket_text.rows_derived.0.reply_only}"  # 2.5.1: ask-back ⇒ only the AMS comment
+    assert not {"proof_note", "labels"} & set(sent) and sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert sent["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
     assert sent["assignee"] == "${s02d_ticket_text.rows_derived.0.handoff_assignee?}"
     assert sent["confirmed"] == "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}"
