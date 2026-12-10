@@ -12,6 +12,7 @@ import zipfile
 import zlib
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger("agentos.onboarding.doc_parser")
 
@@ -87,6 +88,43 @@ def parse_document_bytes(
     return _err("UNSUPPORTED_FORMAT", f"Unsupported file format: {ext}")
 
 
+def _table_rows(table: Any) -> list[list[str]]:
+    """Rows of a docx table with every MERGED cell written once (spec
+    ``kb-chat-clarify-pick`` R-8).
+
+    python-docx returns a horizontally merged cell once per grid column it spans, so the
+    pipe table carried every such cell twice (kb_chunk 4212: 3759 chars for 1904 of
+    content, the answering row past the prompt cut). Identity (``_tc``), never text
+    equality, decides, so two neighbours that merely hold the same words stay two cells.
+
+    Widths stay uniform (the table readers downstream expect it): a grid column that
+    never carries a cell of its own (in every row it is the left half of a merge, or
+    empty) is dropped from ALL rows; a cell still repeated across kept columns (a
+    full-width merged row) is written once and left blank after.
+    """
+    grid = [list(row.cells) for row in table.rows]
+    width = max((len(cells) for cells in grid), default=0)
+    redundant = {
+        j for j in range(width)
+        if all(j >= len(cells)
+               or (j + 1 < len(cells) and cells[j]._tc is cells[j + 1]._tc)
+               or not cells[j].text.strip() for cells in grid)
+    }
+    if len(redundant) == width:  # nothing carries content: keep the grid as parsed
+        redundant = set()
+    rows: list[list[str]] = []
+    for cells in grid:
+        row: list[str] = []
+        previous = None
+        for j, cell in enumerate(cells):
+            if j in redundant:
+                continue
+            row.append("" if previous is not None and cell._tc is previous else cell.text.strip())
+            previous = cell._tc
+        rows.append(row)
+    return rows
+
+
 def _parse_docx(content: bytes, size: int, max_pages: int) -> dict:
     try:
         from docx import Document
@@ -154,12 +192,7 @@ def _parse_docx(content: bytes, size: int, max_pages: int) -> dict:
     paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
     text = "\n".join(paragraphs)
 
-    tables: list[list[list[str]]] = []
-    for table in doc.tables:
-        rows = []
-        for row in table.rows:
-            rows.append([cell.text.strip() for cell in row.cells])
-        tables.append(rows)
+    tables: list[list[list[str]]] = [_table_rows(table) for table in doc.tables]
 
     # Body-level blocks in document order (paragraphs + tables), so a consumer can keep a
     # table next to the clause that introduces it. ``text``/``tables`` above are unchanged.
@@ -175,9 +208,7 @@ def _parse_docx(content: bytes, size: int, max_pages: int) -> dict:
                 blocks.append({"kind": "p", "text": para_text})
         elif tag == "tbl":
             tbl = Table(child, doc)
-            blocks.append(
-                {"kind": "table", "rows": [[cell.text.strip() for cell in row.cells] for row in tbl.rows]}
-            )
+            blocks.append({"kind": "table", "rows": _table_rows(tbl)})
 
     return {
         "ok": True,

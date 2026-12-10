@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KB chat: bảng dài không bị cắt mất đáp án; bấm gợi ý ngay sau câu trả lời đầu không mất hội thoại</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KB chat: bảng dài không bị cắt mất đáp án; bấm gợi ý ngay sau câu trả lời đầu không mất hội thoại</h1>
+  <div class="sub">Spec slug <code>kb-chat-clarify-pick</code> · Owner Trần Thành Long · Born 2026-12-09 · Issue #2913 (HR góp ý mục 1)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-09</td><td>Bản đầu: nhóm A (bấm gợi ý là một lượt thật) + nhóm B (bảng dài bị cắt). Owner duyệt (<code>approve spec kb-chat-clarify-pick</code>).</td></tr>
+      <tr><td>2026-12-10</td><td><b>Thu hẹp phạm vi (owner đồng ý).</b> Sau khi rebase, <code>ci</code> đã có MR #2966 (hungnt49, spec <code>kb-clarify-on-topic</code>) xử lý bong bóng hiện nhãn đã chọn, lưu mục đã chọn vào dòng người dùng và bỏ gợi ý lạc đề. Bỏ khỏi spec này: R-1 (bong bóng), R-2 (từ chối lựa chọn lạ: id lạ đã bị ACL của <code>kb_clarify.restrict</code> chặn), R-3 (câu hỏi mang nhãn: bước 1 đã chứng minh nó không phải nguyên nhân từ chối). Còn lại: R-4, R-5 (giao diện) và nhóm B (R-6..R-9). Cần duyệt lại: <span class="muted"><code>approve spec kb-chat-clarify-pick</code></span>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề HR báo</h3>
+    <p>HR hỏi "chi phí cho từng người". Bot hỏi lại: cấp nhân viên hay cấp quản lý. HR bấm một nút thì thấy lại câu hỏi cũ, rồi bot trả "Không đủ căn cứ". Bấm nút nào cũng vậy.</p>
+    <h3>Đo được (dev, 2026-12-09)</h3>
+    <ul>
+      <li>Hội thoại <code>kbc_b27a74927459</code>, lượt 10:02: cả 3 lần bấm đều kết thúc <code>composer_no_answer</code>. Hai văn bản được gợi ý có đáp án: văn bản 324 "Chính sách khám sức khoẻ cấp nhân viên 2026" ghi "Hạn mức khám: Tối đa 700.000 đồng/người"; văn bản 325 "…cho cấp quản lý 2026" ghi "Tối đa 2.500.000 đồng/người".</li>
+      <li><b>Câu hỏi thiếu trường hợp không phải nguyên nhân.</b> Gõ tay "chi phí khám sức khoẻ định kì cho cấp nhân viên là bao nhiêu?" trong hội thoại mới (<code>kbc_436221f9564e</code>): không pin, không viết lại, đoạn 4212 của văn bản 324 được lấy về và xếp đầu, bot vẫn <code>composer_no_answer</code>.</li>
+      <li><b>Nguyên nhân gốc:</b> <code>kb_answer_prompt._chunk_block</code> cắt mỗi đoạn ở <code>MAX_CHUNK_CHARS = 1600</code>. Đoạn 4212 dài 3759 ký tự, dòng "Hạn mức khám" nằm ở ký tự 2259, bộ soạn không bao giờ thấy nó. Docstring của hằng số giả định đoạn "~1200 ký tự", còn <code>structure.chunk_section_text</code> chủ ý giữ nguyên cả bảng dù vượt ngân sách. Hai module mâu thuẫn nhau và mất mát không để lại dấu vết.</li>
+      <li>Bảng dài gấp đôi vì ô gộp trong Word bị ghi lặp (mỗi ô xuất hiện 2 lần). Gộp các ô lặp thì đoạn 4212 còn 1904 ký tự (đo trên nội dung thật).</li>
+      <li>Phạm vi: 156/2685 đoạn trên dev dài hơn 1600 ký tự (45 văn bản); p50 của nhóm này là 2835, p95 là 15317, dài nhất 80219 ký tự.</li>
+      <li>Chưa sửa trên <code>ci</code> sau #2966: <code>useKbChat.send</code> vẫn gửi <code>conversation_id: conversationId ?? null</code> (bấm ngay sau câu đầu, khi URL chưa đổi, mở hội thoại mới và mất câu trả lời; #2913 ghi 6/9 lần), và <code>ClarifyOptions</code> dùng <code>Button</code> có <code>whitespace-nowrap</code> nên nhãn dài bị cắt chữ trên điện thoại.</li>
+    </ul>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>Bong bóng hiện nhãn đã chọn, gợi ý lạc đề: đã có trên <code>ci</code> (#2966, #2914).</li>
+      <li>Lọc lựa chọn theo "phủ chủ đề" bằng từ khoá (đề xuất trong #2913): không làm, sẽ loại đúng văn bản 324/325 vì chúng ghi "Hạn mức", không có chữ "chi phí".</li>
+      <li>Nội dung tệp Q&amp;A 20260930 (document 118) nói "hạn mức sẽ gửi qua Email", mâu thuẫn với 324/325: việc sửa dữ liệu của HR (OQ-3).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td colspan="4"><b>Giao diện</b></td></tr>
+      <tr><td>R-4</td><td>Bấm một nút ngay sau câu trả lời đầu của hội thoại mới (URL chưa đổi) vẫn nằm trong hội thoại của <code>done</code>: không mở hội thoại mới, không mất câu trả lời.</td><td><code>useKbChat.firstTurn.test.tsx</code>: sau <code>done</code> mà <code>onConversationCreated</code> chưa đổi URL, lượt chọn gửi <code>conversation_id = done.conversation_id</code>; hội thoại thật sự mới vẫn gửi <code>null</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Nhãn nút gợi ý xuống dòng, không bị cắt chữ trên màn hình hẹp (WebView nhúng).</td><td><code>ClarifyOptions.test</code>: mọi nút có <code>whitespace-normal</code> và không còn <code>whitespace-nowrap</code>; ảnh chụp 390px ở E2E.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td colspan="4"><b>Bảng dài không bị cắt mất đáp án</b></td></tr>
+      <tr><td>R-6</td><td>Đoạn bảng (bắt đầu bằng <code>|</code>) dài hơn <code>MAX_CHUNK_CHARS</code> nhưng không quá <code>MAX_TABLE_CHUNK_CHARS</code> (4000) được đưa nguyên vẹn cho bộ soạn. Đoạn bảng dài hơn nữa: giữ 2 dòng tiêu đề + các dòng nguyên vẹn xếp theo độ trùng từ với câu hỏi (hoà thì dòng ngắn trước), giữ thứ tự gốc, có một dòng báo số dòng bị bỏ. Không bao giờ cắt giữa dòng. Đoạn không phải bảng giữ cắt đầu 1600 như cũ.</td><td><code>test_kb_answer_prompt_table</code>: đoạn có dạng của văn bản 324 (3759 ký tự, "Hạn mức khám" ở ký tự ~2259) còn dòng đó; đoạn lớn hơn 4000 giữ tiêu đề + dòng khớp câu hỏi, mọi dòng giữ lại còn nguyên; đoạn văn thường vẫn cắt 1600.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Mọi lần một đoạn bị cắt hoặc bỏ dòng đều ghi vào trace lượt (<code>compose.cut_chunks[{chunk_id, kept, total}]</code>); không còn cắt im lặng.</td><td><code>test_kb_answer_prompt_table</code>: trace có mục khi cắt, không có mục khi không cắt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Khi chuyển bảng Word sang văn bản (<code>onboarding/doc_parser._table_rows</code>), ô gộp chỉ xuất hiện một lần: nhận diện theo danh tính ô (<code>_tc</code>), không so sánh chữ, nên hai ô liền kề cùng chữ nhưng không gộp vẫn giữ. Độ rộng các dòng giữ đồng đều: cột lưới không bao giờ mang ô riêng (mọi dòng nó là nửa trái của ô gộp hoặc rỗng) bị bỏ khỏi MỌI dòng; ô gộp còn lặp qua các cột giữ lại (dòng gộp toàn chiều ngang) ghi một lần, phần sau để trống. Chỉ áp dụng cho văn bản nạp mới; văn bản đã nạp không bị nạp lại tự động (nạp lại đổi id đoạn, ảnh hưởng trích dẫn và FAQ đã gắn). Trường hợp HR vẫn được R-6 cứu mà không cần nạp lại.</td><td><code>test_kb_docx_merged_cells</code>: docx có ô gộp ra một ô và độ rộng đồng đều; hai ô liền kề cùng chữ nhưng không gộp ra hai ô; dòng gộp toàn chiều ngang; bảng không gộp không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>E2E trên dev (sau khi MR được merge, reviewer deploy): kịch bản của HR cho ra 700.000 đồng/người (cấp nhân viên) và 2.500.000 đồng/người (cấp quản lý).</td><td>Playwright: hỏi "chi phí cho từng người", bấm từng nút, câu trả lời có số tiền đúng và trích văn bản đúng; trace lượt không có <code>cut_chunks</code> cho đoạn 4212.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Nạp docx</span><span class="d">ô gộp ghi một lần (R-8)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">kb_chunk</span><span class="d">bảng giữ nguyên cả khối (không đổi)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">_chunk_block</span><span class="d">bảng ≤ 4000 giữ nguyên; dài hơn chọn dòng (R-6)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">trace cut_chunks</span><span class="d">không cắt im lặng (R-7)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Vị trí và file sửa (G4.1)</h3>
+    <table>
+      <tr><th>Lớp</th><th>File</th><th>Việc</th></tr>
+      <tr><td>Runtime AI</td><td><code>services/runtime/ai/kb_chunk_fit.py</code> (mới)</td><td>Hàm thuần <code>fit_chunk</code>: vừa/cắt một đoạn cho prompt, chọn dòng bảng.</td></tr>
+      <tr><td>Prompt</td><td><code>kb_answer_prompt.py</code>, <code>kb_answer_progressive.py</code></td><td><code>MAX_TABLE_CHUNK_CHARS</code>; <code>build_context_block(hits, question, cuts)</code>. Mặc định không có <code>question</code>/<code>cuts</code> nên <code>kb_evidence_gate</code> và <code>kb_condition_audit</code> không đổi hành vi.</td></tr>
+      <tr><td>Trace</td><td><code>kb_turn_trace.py</code></td><td>Trường <code>cut_chunks</code> (điền tại chỗ), vào <code>compose</code> khi có.</td></tr>
+      <tr><td>Ingest</td><td><code>services/runtime/onboarding/doc_parser.py</code></td><td><code>_table_rows</code> dùng ở cả <code>tables</code> và <code>blocks</code>.</td></tr>
+      <tr><td>FE</td><td><code>components/kb/useKbChat.ts</code> (498/500 dòng), <code>ClarifyOptions.tsx</code></td><td>Một dòng đổi tại chỗ (R-4); lớp <code>whitespace-normal</code> (R-5).</td></tr>
+    </table>
+
+    <h3>Quyết định thiết kế</h3>
+    <ul>
+      <li><b>D-1 Sửa bảng ở hai lớp.</b> Gốc: ingest ghi lặp ô gộp (R-8). Lớp chặn: prompt không được cắt đáp án im lặng (R-6, R-7). Chỉ sửa ingest thì 45 văn bản cũ vẫn hỏng; chỉ sửa prompt thì embedding vẫn nhiễu bởi chữ lặp.</li>
+      <li><b>D-2 Số 4000.</b> Đoạn 4212 sau khi gộp ô lặp còn 1904 ký tự, p50 của nhóm &gt; 1600 là 2835 trước khi gộp. 4000 chứa phần lớn bảng nguyên vẹn mà không đổi trần số đoạn (14). Xấu nhất tăng thêm tối đa (4000 − 1600) ký tự cho mỗi đoạn bảng (chi phí, P5.4); đo ở T-7.</li>
+      <li><b>D-3 Không đổi contract</b> (không route, không trường, không mã lỗi mới).</li>
+    </ul>
+    <h3>Rủi ro</h3>
+    <ul>
+      <li><code>test_the_prompt_ceiling_is_the_sum_of_the_pool_caps</code> tính trần từ <code>MAX_CHUNK_CHARS</code> (không đổi); hằng số bảng thêm riêng.</li>
+      <li>Bảng gộp sai thứ tự cột nếu cột "nửa trái" thật ra mang nội dung: quy tắc chỉ bỏ cột mà MỌI dòng đều là nửa trái của ô gộp hoặc rỗng.</li>
+      <li>Nếu E2E (R-9) vẫn đỏ sau khi sửa: dừng và phân tích lại (G4.3 bước 6), không vá thêm.</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. <code>python-docx</code> 1.2.0 (bản đang dùng): <code>row.cells</code> trả cùng một đối tượng cho mọi cột mà một ô gộp ngang chiếm; kiểm bằng test.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><code>doc_parser._table_rows</code> + <code>test_kb_docx_merged_cells</code> (R-8)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td><code>kb_chunk_fit</code> + <code>kb_answer_prompt</code> + test (R-6)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Trace <code>compose.cut_chunks</code> (R-7)</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>FE: <code>conversation_id</code> từ <code>done</code>, nhãn xuống dòng, test (R-4, R-5)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Đo độ dài prompt trước/sau trên bộ golden KB (D-2)</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>MR vào <code>ci</code>; sau khi reviewer merge và deploy: Playwright E2E kịch bản HR (R-9)</td><td>M</td><td>T-1…T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Đã bỏ T-4 và T-6 của bản đầu (nhóm A, đã có trên <code>ci</code> qua #2966). Không nạp lại 324/325 (owner chốt 2026-12-09): đoạn 4212 (3759 ký tự) dưới trần 4000 nên bộ soạn đã thấy dòng "Hạn mức khám". Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-6, R-7: <code>services/tests/test_kb_answer_prompt_table.py</code> (thuần). R-8: <code>services/tests/test_kb_docx_merged_cells.py</code> (thuần).</li>
+      <li>R-4: <code>useKbChat.firstTurn.test.tsx</code>. R-5: <code>ClarifyOptions.test.tsx</code>.</li>
+      <li>Hồi quy chạm vào chỗ sửa (cần Postgres, chạy bằng <code>test-eks</code>): <code>test_kb_turn_trace</code>, <code>test_kb_answer_cascade</code>, <code>test_kb_conversation</code>, <code>test_kb_routes</code>, <code>test_kb_followup_topic</code>, <code>test_kb_followup_cache</code>.</li>
+      <li>R-9 (sau khi merge và deploy, qua cổng thật): kịch bản HR trên <code>ci-agentos.frt.vn</code> tenant Long Châu, bấm lần lượt cấp nhân viên, cấp quản lý; ảnh chụp 390px; <code>kb_unanswered</code> không có dòng mới.</li>
+      <li>Lệnh: pytest PG-only theo P2.2, <code>npx vitest run</code>, <code>npx tsc --noEmit</code>, <code>npm run check:i18n</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-0</td><td>Thu hẹp phạm vi sau #2966; nạp lại 324/325?</td><td>Thu hẹp: owner đồng ý. Nạp lại 324/325: không cần.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-1</td><td><code>kb_evidence_gate</code> và <code>kb_condition_audit</code> vẫn nhìn đoạn bị cắt 1600 (giữ mặc định). Có truyền câu hỏi vào cho hai nơi này không?</td><td>Chưa. Đo ở T-7 rồi quyết.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Có nạp lại các văn bản cũ khác bị ảnh hưởng (45 văn bản có đoạn &gt; 1600) để hưởng R-8 không?</td><td>Chưa. Lên danh sách ở T-7, owner duyệt.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Tệp Q&amp;A 20260930 (document 118) nói hạn mức "sẽ gửi qua Email", mâu thuẫn với 324/325. HR sửa hoặc lưu trữ các dòng đó.</td><td>Việc của HR, không thuộc code.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Nút chọn phạm vi và thẻ ý định cũng gửi lại câu cũ. Sửa cùng cách?</td><td>Chưa. Ngoài phạm vi.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue #2913 (HR mục 1), #2914, #2966 (MR đã merge: <code>docs/specs/kb-clarify-on-topic.html</code>), #2846.</li>
+      <li><code>docs/specs/kb-policy-chatbot.html</code> R-31; <code>.kiro/steering/rules.md</code> G1, G4.1, G4.3, P2.3, P5.4, P8.1.</li>
+      <li>Số đo: hội thoại <code>kbc_b27a74927459</code> (HR), <code>kbc_436221f9564e</code> (kiểm chứng), đoạn <code>kb_chunk</code> 4212/4213, phân bố độ dài đoạn trên dev 2026-12-09.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Chưa có.</p>
+  </section>
+
+</div>
+</body>
+</html>

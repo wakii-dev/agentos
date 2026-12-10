@@ -61,6 +61,14 @@ describe("ClarifyOptions — hỏi lại theo trường hợp (R-3)", () => {
     expect(onPick).toHaveBeenCalledWith(CASES[1]);
   });
 
+  it("nhãn dài xuống dòng, không bị cắt chữ trên màn hình hẹp (kb-chat-clarify-pick R-5)", () => {
+    renderOptions([...CASES, ESCAPE]);
+    for (const button of screen.getAllByRole("button")) {
+      expect(button.className).toContain("whitespace-normal");
+      expect(button.className).not.toContain("whitespace-nowrap");
+    }
+  });
+
   it("không có lựa chọn nào ⇒ không hiện gì (không khung rỗng)", () => {
     renderOptions([]);
     expect(screen.queryByText(TIM.clarifyTitle)).toBeNull();
