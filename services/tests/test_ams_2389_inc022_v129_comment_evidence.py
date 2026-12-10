@@ -135,7 +135,7 @@ def _noto_cmaps() -> tuple[set[int], set[int]]:
 
 def test_v129_version_strategies_and_skip_narrative_contract_red_when_removed():
     wf = _wf()
-    assert (wf["version"], wf["status"]) == ("1.5.0", "published")  # #3037; #3024
+    assert (wf["version"], wf["status"]) == ("1.5.1", "published")  # #3037; #3024
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pim-portal-read": "item_actor_sso",
         "ict-product-read": "item_actor_sso",

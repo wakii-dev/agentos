@@ -519,14 +519,14 @@ def test_each_fact_fires_exactly_one_rule_and_each_rule_is_red_when_removed():
 
 
 def test_the_two_hand_offs_are_disjoint_and_cover_every_conclusion_but_the_stops():
-    w104 = STEPS["s03e_reply_handoff"]["guard"]
+    ask = STEPS["s03e_reply_handoff"]["guard"]
     w102 = STEPS["s03f_handoff"]["guard"]
-    to104 = set(re.findall(r"'([a-z_]+)'", w104))
+    to_ask = set(re.findall(r"'([a-z_]+)'", ask))
     to102 = set(re.findall(r"'([a-z_]+)'", w102))
     assert to102 == {"spec_mismatch", "spec_unchecked", "spec_match"}
-    assert to104 == {"need_input", "need_media", "product_unresolved", "lookup_error"}
-    assert not to104 & to102
-    assert set(FACTS) - to104 - to102 == {"ticket_unreadable", "no_monitor", "manual_check"}
+    assert to_ask == {"need_input", "need_media", "product_unresolved", "lookup_error"}
+    assert not to_ask & to102
+    assert set(FACTS) - to_ask - to102 == {"ticket_unreadable", "no_monitor", "manual_check"}
 
 
 # ── s03d: sentences ──────────────────────────────────────────────────────────────────────────

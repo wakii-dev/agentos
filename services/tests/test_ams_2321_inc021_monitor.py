@@ -11,7 +11,7 @@ draft 4, R-9..R-12, AD-6..AD-10, AD-13; owner duyệt 2026-11-21).
   run through the real ``column_derive`` op / the rule condition mask; each rule is red when removed.
 * §4.2 / §5.2 — the W1-02 card (PL of ``ams_w4_conclusions`` unless AMS typed one, never the
   conclusion code; #2386, #2999) and
-  the W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
+  the W1-02 «không lỗi» → W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
 
 Offline, no DB. Red when reverted: each test names what it pins.
 """

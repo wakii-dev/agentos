@@ -108,7 +108,7 @@ def test_the_dispatcher_may_hand_over_to_inc021_and_its_contract_holds():
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))
     me = next(w for w in load_pack("ams-w4-channel-integration-check")["workflows"] if w["id"] == WF)
-    assert me["status"] == "published" and me["version"] == "1.5.0"  # #3037; #3024
+    assert me["status"] == "published" and me["version"] == "1.5.1"  # #3037; #3024
     declared = {i["name"]: i for i in me["definition"]["inputs"]}
     passed = set(dispatch["handoff_inputs"])
     assert passed <= set(declared), sorted(passed - set(declared))      # else refused at run time
