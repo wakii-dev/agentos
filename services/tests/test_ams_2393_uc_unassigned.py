@@ -129,6 +129,9 @@ def test_caller_naming_nobody_keeps_status_and_naming_anyone_does_not(caller):
         if not _refs(hi.get(key)):
             continue
         got = _caller_run(hi, {key})
+        if key == "pl" and hi.get("pl_classify_only") is True:  # #2515 / #3037: a classification
+            assert got["uc_unassigned"] is True and got["confirmed_run"] is False, key  # names nobody
+            continue
         assert got["uc_unassigned"] is False, key
         if hi.get("confirmed") is None:  # a caller that pins ``confirmed`` (INC-12.1 false) keeps it
             assert got["confirmed_run"] is True, key

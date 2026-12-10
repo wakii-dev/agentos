@@ -417,7 +417,7 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
     # business keys did not change): two error conclusions share the PL ⇒ the note must be a key
     assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note", "epic"]
     assert ask["business_keys"] == ["reply_result", "reply_cause", "reply_action", "reply_greeting",
-                                    "epic", "monitor"]
+                                    "pl", "epic", "monitor"]
     assert (ask["item_key"], ask["single_card"]) == ("${issue_key}:conclusion", True)
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
     # from the conclusion table, never the conclusion code (#2386, #2999)
@@ -426,7 +426,8 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
     # #3037: no fault / asking back goes through W1-02's «không lỗi» lane, which keeps the status
     assert (ask["handoff_inputs"]["pl_classify_only"], ask["handoff_inputs"]["reply_only"]) == (True,
                                                                                                 True)
-    assert "reply_to_testing" not in ask["handoff_inputs"] and "pl" not in ask["handoff_inputs"]
+    assert "reply_to_testing" not in ask["handoff_inputs"]
+    assert ask["handoff_inputs"]["pl"] == "${s08d_ticket_note.rows_derived.0.handoff_pl}"
     assert set(ask["handoff_inputs"]) <= _target_inputs("wf_ams_w1_02")
     cards = {"s08e_handoff": 0, "s08f_handoff": 0}
     for vars_, steps_c, case in _golden_runs(tmp_path):

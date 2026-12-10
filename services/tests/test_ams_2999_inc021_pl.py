@@ -16,8 +16,8 @@ from services.tests.test_ams_2393_uc_unassigned import _s00
 
 ERRORS = ("payment_error_logged", "promo_not_found", "promo_not_loaded_on_web",
           "promo_condition_mismatch")
-OTHERS = ("config_ok", "need_media", "need_input", "input_unresolved", "lookup_error",
-          "no_monitor", "ticket_unreadable")
+ASKING = ("config_ok", "need_media", "need_input", "input_unresolved", "lookup_error")  # #3037
+OTHERS = ("no_monitor", "ticket_unreadable")
 
 
 def _table(pack_id: str, name: str) -> list[dict]:
@@ -40,7 +40,7 @@ def test_the_step_reads_the_conclusion_table_and_the_runs_own_pl():
         "${table.ams_w4_conclusions}", "${pl?}", "${project_key}")
 
 
-@pytest.mark.parametrize("check_id", ERRORS)
+@pytest.mark.parametrize("check_id", ERRORS + ASKING)
 def test_an_error_conclusion_takes_the_pl_of_the_table(check_id):
     assert _note(check_id)["handoff_pl"] == "ICT2.1"
     assert _note(check_id, pl_in="ICT5")["handoff_pl"] == "ICT5"  # a PL AMS typed still wins

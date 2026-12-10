@@ -235,7 +235,7 @@ def test_the_hand_off_cards_follow_the_standard():
         "reply_only", "reply_to_testing", "reply_text", "epic",
     ]
     assert ask["business_keys"] == ["reply_result", "reply_cause", "reply_action", "reply_greeting",
-                                    "epic", "monitor"]
+                                    "pl", "epic", "monitor"]
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
     assert (ask["item_key"], ask["single_card"]) == ("${issue_key}:conclusion", True)
     assert w102["item_version"] == ask["item_version"] == "${s00a_jira_get_issue.updated?}"
@@ -243,6 +243,7 @@ def test_the_hand_off_cards_follow_the_standard():
     assert w102["handoff_inputs"]["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert set(w102["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_02")
     assert ask["handoff_inputs"]["reply_only"] is True
+    assert ask["handoff_inputs"]["pl"] == "${s03d_ticket_note.rows_derived.0.handoff_pl}"
     assert "reply_to_testing" not in ask["handoff_inputs"]
     assert ask["handoff_inputs"]["evidence_files"] == "${s03d_ticket_note.rows_derived.0.evidence_files}"
     assert set(ask["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_02")
