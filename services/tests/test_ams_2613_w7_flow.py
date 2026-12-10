@@ -289,7 +289,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
     version = "2.5.0" if wf_id == "wf_ams_sr_06_1" else "2.3.0"  # #3046
-    assert pack["pack_version"] == "1.5.0" and _wf(wf_id)["version"] == version
+    assert pack["pack_version"] == "1.6.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045 chains row SR-20.1
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -383,7 +383,7 @@ def test_the_new_tables_are_valid_and_hold_no_person_data():
     chains = {(r["project"], r["use_case"]): r["extra_labels"]
               for r in _table("ams_data_export_chains")}
     assert chains == {("FADS", "SR-06.1"): [], ("VADS", "SR-07.1"): [],
-                      ("TADS", "SR-08.1"): ["GORIC"]}
+                      ("TADS", "SR-08.1"): ["GORIC"], ("FADS", "SR-20.1"): []}  # #3045: SR-20.1 mail
 
 
 # ── the flow (R-16, R-4, R-6, R-8, R-21, R-22) ──────────────────────────────

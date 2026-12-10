@@ -108,11 +108,13 @@ def test_every_value_is_escaped_only_platform_markup_is_html():
 
 def test_the_seed_rows_use_the_new_layout_and_only_known_variables():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
-    assert chains["version"] == "1.2.0"
+    assert chains["version"] == "1.3.0"  # #3045: row SR-20.1 + agree_* columns
     for row in chains["rows"]:
         assert row["mail_body_template"].startswith("Dear anh,\n")
-        for var in ("{requester}", "{confirm_block}", "{ams_owner}", "{export_purpose}",
-                    "{export_rule}", "{export_period}", "{template_table}", "{issue_link}"):
+        # #3045: SR-20.1 (key phần mềm) has no purpose / period / template — the same layout otherwise
+        w7 = row["use_case"] != "SR-20.1"
+        for var in ("{requester}", "{confirm_block}", "{ams_owner}", "{export_rule}", "{issue_link}") + (
+                ("{export_purpose}", "{export_period}", "{template_table}") if w7 else ()):
             assert var in row["mail_body_template"], var
         assert row["mail_to"] == row["mail_cc"] == []
     mail = _mail(run(reporter="NV-MOCK-2602"))

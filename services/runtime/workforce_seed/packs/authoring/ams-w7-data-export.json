@@ -23,9 +23,10 @@
       "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (danh sách chức danh theo mã, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
       "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau.",
       "1.2.0 (#2830, spec ams-w7-mail-send): SR-06/07/08.1 2.1.0 — một lần duyệt ở wf_mail_send (Monitor), gửi có chờ phản hồi 3 ngày; bảng ams_data_export_chains 1.1.0 (+ mail_to, mail_cc, mail_subject_template, mail_body_template); + wf_ams_sr_data_export_mail_result 1.0.0 (một luồng nhận kết quả cho cả 3 SR: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý»).",
-      "1.3.0 (#2939 / #2936, 2026-12-10, FADS-53349): SR-06/07/08.1 2.1.1 — (a) lý do dừng «Chưa tra được chức danh» tách theo nguyên nhân: cổng đơn vị từ chối tài khoản chạy (lỗi tra có chữ «chưa được làm việc ở đơn vị», cột gate_refused của ib_titles ⇒ gate_blocked của ib_decide) ⇒ «Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.»; lỗi khác giữ câu cũ nhưng bỏ «(lỗi hệ thống: <mã>)» khi mã chỉ là reporter (failed_note chỉ liệt kê mã người khác). (b) câu W7 nhờ requester gửi WF-W1-04 (reply_text của ib_decide) đổi sang MỘT câu ngắn «Nhờ anh/chị [~reporter] …» đọc từ bảng mới ams_data_export_asks 1.0.0 (confirm_tbp, confirm_bod, title_missing, other + ask_template_missing), không còn «Dear», đoạn lý do, chữ chức danh."
+      "1.3.0 (#2939 / #2936, 2026-12-10, FADS-53349): SR-06/07/08.1 2.1.1 — (a) lý do dừng «Chưa tra được chức danh» tách theo nguyên nhân: cổng đơn vị từ chối tài khoản chạy (lỗi tra có chữ «chưa được làm việc ở đơn vị», cột gate_refused của ib_titles ⇒ gate_blocked của ib_decide) ⇒ «Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.»; lỗi khác giữ câu cũ nhưng bỏ «(lỗi hệ thống: <mã>)» khi mã chỉ là reporter (failed_note chỉ liệt kê mã người khác). (b) câu W7 nhờ requester gửi WF-W1-04 (reply_text của ib_decide) đổi sang MỘT câu ngắn «Nhờ anh/chị [~reporter] …» đọc từ bảng mới ams_data_export_asks 1.0.0 (confirm_tbp, confirm_bod, title_missing, other + ask_template_missing), không còn «Dear», đoạn lý do, chữ chức danh.",
+      "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi."
     ],
-    "pack_version": "1.5.0",
+    "pack_version": "1.6.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
@@ -45,8 +46,8 @@
     "tables": [
       {
         "name": "ams_data_export_chains",
-        "version": "1.2.0",
-        "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid.",
+        "version": "1.3.0",
+        "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid. 1.2.0 (#3045, spec ams-sr-20-1-software-key AD-8/AD-9): thêm dòng FADS · SR-20.1 (xin KhoiPD duyệt xuất key, {export_rule} = mã đơn + mã sản phẩm × số lượng key do SR-20.1 ghép) và ba cột kết quả đồng ý agree_pl / agree_epic / agree_team_comment (wf_ams_sr_data_export_mail_result chuyển W1-02; {issue_key} được thay, {assignee} để W1-02 tag người xử lý); trống ⇒ như cũ (W7 không ghi PL / Epic / comment riêng).",
         "columns": [
           {
             "name": "project",
@@ -79,6 +80,18 @@
           {
             "name": "mail_body_template",
             "type": "string"
+          },
+          {
+            "name": "agree_pl",
+            "type": "string"
+          },
+          {
+            "name": "agree_epic",
+            "type": "string"
+          },
+          {
+            "name": "agree_team_comment",
+            "type": "string"
           }
         ],
         "rows": [
@@ -90,7 +103,10 @@
             "mail_to": [],
             "mail_cc": [],
             "mail_subject_template": "[Request - Data - ICT] Hỗ trợ xuất data {summary}",
-            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,"
+            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+            "agree_pl": "",
+            "agree_epic": "",
+            "agree_team_comment": ""
           },
           {
             "project": "VADS",
@@ -100,7 +116,10 @@
             "mail_to": [],
             "mail_cc": [],
             "mail_subject_template": "[Request - Data - VAC] Hỗ trợ xuất data {summary}",
-            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,"
+            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+            "agree_pl": "",
+            "agree_epic": "",
+            "agree_team_comment": ""
           },
           {
             "project": "TADS",
@@ -112,7 +131,23 @@
             "mail_to": [],
             "mail_cc": [],
             "mail_subject_template": "[Request - Data - Thuốc] Hỗ trợ xuất data {summary}",
-            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,"
+            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+            "agree_pl": "",
+            "agree_epic": "",
+            "agree_team_comment": ""
+          },
+          {
+            "project": "FADS",
+            "use_case": "SR-20.1",
+            "extra_labels": [],
+            "mail_profile": "sr-20-1",
+            "mail_to": [],
+            "mail_cc": [],
+            "mail_subject_template": "[Request - Data - Key phần mềm] Hỗ trợ xuất key phần mềm {summary}",
+            "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất key phần mềm sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nThông tin đơn hàng: {export_rule}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+            "agree_pl": "ICT5",
+            "agree_epic": "FADS-3347",
+            "agree_team_comment": "Dear anh/chị {assignee},\nYêu cầu xuất key phần mềm của ticket {issue_key} đã được anh Khôi đồng ý qua mail. Nhờ anh/chị xuất key giúp em theo mã đơn hàng và mã sản phẩm × số lượng key trên ticket."
           }
         ]
       },

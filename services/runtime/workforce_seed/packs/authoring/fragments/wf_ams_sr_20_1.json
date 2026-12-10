@@ -3,7 +3,8 @@
     "1.1.0 (#2756 lượt 4, khuôn SR-23.1): PL / Epic theo kết luận đọc từ bảng ams_w2_conclusions 1.50.0 (dòng SR-20.1 · FADS · all_passed = ICT5 · FADS-3347) qua bước mới s02b_conclusion (table_lookup 1.0.0, use_case · project · check_id); s02d không còn pl / epic trong cfg. Mọi mã đạt mà bảng chưa có dòng ⇒ không bàn giao, lượt degraded (review no_conclusion_config), không bao giờ gửi kết luận thiếu PL.",
     "SR-20.1 «Cung cấp file KEY phần mềm», FPT Shop / FADS (spec ams-sr-20-1-software-key, #2756; B duyệt 2026-12-07, AD-3…AD-7). Hand-written workflow theo khuôn wf_ams_sr_23_1 (đọc ticket → cổng ams_required_fields → tra đơn bằng SSO của Monitor → bảng kết luận → MỘT bàn giao WF-W1-02). Chỉ đọc: không ghi Jira, không ghi hệ thống bán hàng, không mô hình (không extract / llm_generate); key và mật khẩu không bao giờ được đọc hay ghi.",
     "Luồng: s00a đọc ticket (jira, chủ quy trình) → s00r ams_ticket_required_check@1.2.0 trên dòng SR-20.1 của ams_required_fields (order_code, sku, quantity, confirmation_approved) → s00b tách mã đơn (mã MỚI NHẤT theo thứ tự tiêu đề → mô tả → comment), từng mã SP + số lượng key trên CÙNG dòng (mẫu đọc từ dòng sku / quantity của bảng, một nguồn #2398; ticket một mã + một số lượng ở hai dòng khác nhau vẫn ghép được), xác nhận của người duyệt đầu (lượt do W1-01 chuyển: W1-01 đã kiểm qua ams_confirmers + needs_confirmation; chạy tay: comment của username trong ams_confirmers dòng SR-20.1) → s01a getOrderCheckSnapshot MỘT lần cho đơn (AD-3), phiên SSO của Monitor → s01b so từng mã SP trên lines[]: (a) có trên đơn, (b) số lượng ticket bằng tổng số lượng các dòng cùng mã, (c) trạng thái đơn thuộc ok_status_names (dữ liệu, hiện chỉ Completed — OQ-1) → s01c bảng một dòng / mã SP → s02a rule_table_decision → s02d chữ phản hồi / ghi chú / thẻ (câu mẫu là dữ liệu của bước, PL / Epic / use case là cfg của bước) → s02e MỘT bàn giao WF-W1-02.",
-    "Kết luận: all_passed ⇒ PL ICT5 + Epic FADS-3347 + team_comment (cmt 6, chỗ giữ {assignee} ⇒ W1-02 tag người của ams_assignee_by_pl FADS · ICT5) + reject_asks_reporter + use_case (AMS Từ chối trên thẻ ⇒ W1-02 comment cmt 5 theo ams_reject_replies, lý do = lý do AMS nhập); thẻ ghi «chờ KhoiPD duyệt xuất data qua mail» (AD-5, phần mail làm khi có skill mail — OQ-5). all_failed / mixed ⇒ không PL, reply_only + MỘT câu gộp (cmt 1/2/3; mixed liệt kê mã đạt và mã chưa đạt). need_info (cổng đủ nhưng chưa ghép được số lượng cho từng mã) ⇒ reply_only xin bổ sung. not_on_rsa (đơn không có: trả {} hoặc OMSAPI:00602) ⇒ thẻ AMS không PL (AD-6), ghi chú cần tra POS ICT (R-3: khung, chưa gọi API — OQ-4). missing_info / no_monitor / read_failed / too_many_skus ⇒ không bàn giao, lượt degraded có mã review."
+    "Kết luận: all_passed ⇒ PL ICT5 + Epic FADS-3347 + team_comment (cmt 6, chỗ giữ {assignee} ⇒ W1-02 tag người của ams_assignee_by_pl FADS · ICT5) + reject_asks_reporter + use_case (AMS Từ chối trên thẻ ⇒ W1-02 comment cmt 5 theo ams_reject_replies, lý do = lý do AMS nhập); thẻ ghi «chờ KhoiPD duyệt xuất data qua mail» (AD-5, phần mail làm khi có skill mail — OQ-5). all_failed / mixed ⇒ không PL, reply_only + MỘT câu gộp (cmt 1/2/3; mixed liệt kê mã đạt và mã chưa đạt). need_info (cổng đủ nhưng chưa ghép được số lượng cho từng mã) ⇒ reply_only xin bổ sung. not_on_rsa (đơn không có: trả {} hoặc OMSAPI:00602) ⇒ thẻ AMS không PL (AD-6), ghi chú cần tra POS ICT (R-3: khung, chưa gọi API — OQ-4). missing_info / no_monitor / read_failed / too_many_skus ⇒ không bàn giao, lượt degraded có mã review.",
+    "1.2.0 (#3045, spec ams-sr-20-1-software-key T-9, AD-8/AD-9): mọi mã đạt ⇒ KHÔNG còn thẻ W1-02 chờ AMS bấm; quy trình soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7 sở hữu, external_tables; người nhận / CC / mẫu nhập trên Portal) bằng đúng biểu thức của bước ib_mail khối W7 (s03a_mail), lưu body.html (s03b_body_ref, write_ref) rồi chuyển wf_mail_send (s03c_mail_send: Monitor duyệt gửi một lần, chờ trả lời 3 ngày, kết quả về wf_ams_sr_data_export_mail_result — đồng ý ⇒ W1-02 PL / Epic / comment nhờ xuất key theo cột agree_* của dòng chuỗi; từ chối ⇒ W1-04 câu ams_reject_replies SR-20.1). Không có tệp đính kèm. Thiếu người nhận / mẫu ⇒ «Cần xử lý» mail_config_missing, mẫu có biến lạ ⇒ mail_template_invalid, không gửi. Các kết luận khác giữ nguyên một bàn giao s02e sang W1-02."
   ],
   "workflow": {
     "data_classes": [
@@ -520,7 +521,7 @@
           },
           "skill_ref": {
             "skill_id": "mcp_jira_jira_get_issue",
-            "version": "1.1.0"
+            "version": "1.2.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-20.1#1",
           "title": "Đọc ticket: tiêu đề, mô tả, comment, đính kèm và Monitor (Bước 1)",
@@ -1155,7 +1156,9 @@
                   "ask": "Nhờ anh/chị kiểm tra và cập nhật lại thông tin trên ticket giúp em.",
                   "need": "nhờ anh/chị bổ sung trên ticket {items} (mỗi mã sản phẩm một dòng, ghi số lượng key ngay sau mã).",
                   "c6": "Dear anh/chị {assignee},\nYêu cầu xuất key phần mềm của ticket này đã được anh Khôi đồng ý qua mail. Nhờ anh/chị xuất key giúp em:\n- Mã đơn hàng: {order}\n- Mã sản phẩm × số lượng key: {skus}",
-                  "pos": "Chưa thấy đơn hàng {order} trên hệ thống bán hàng ICT; cần tra đơn trên POS ICT (chưa có kết nối tự động) rồi xử lý tiếp."
+                  "pos": "Chưa thấy đơn hàng {order} trên hệ thống bán hàng ICT; cần tra đơn trên POS ICT (chưa có kết nối tự động) rồi xử lý tiếp.",
+                  "mail_rule": "mã đơn hàng {order}; mã sản phẩm × số lượng key: {skus}",
+                  "mail_confirm": "Đã có xác nhận của người duyệt đầu (Giám đốc ngành hàng) trên ticket."
                 },
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                 "verdict": "${s02a_detect.decisions.0.check_id}"
@@ -1223,7 +1226,15 @@
               },
               {
                 "as": "stop_reason",
-                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'all_passed': ('Mọi mã đạt nhưng bảng kết luận của W2 chưa có dòng PL / Epic cho SR-20.1 (FADS · all_passed). Bổ sung dòng bảng rồi chạy lại.' if col['pl'] == '' else ''), 'missing_info': 'Ticket chưa đủ thông tin (còn thiếu: ' + cell_text(col['missing_text']) + '). W1-01 hỏi lại requester; bổ sung trên ticket rồi chạy lại.', 'too_many_skus': 'Ticket ghi hơn 10 mã sản phẩm; tách ticket hoặc kiểm tay.', 'no_monitor': 'Ticket chưa có Monitor để tra đơn trên hệ thống bán hàng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được đơn trên hệ thống bán hàng (lỗi hệ thống hoặc Monitor chưa có quyền xem đơn). Không kết luận gì về đơn; kiểm tra rồi chạy lại.'}, '')"
+                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin (còn thiếu: ' + cell_text(col['missing_text']) + '). W1-01 hỏi lại requester; bổ sung trên ticket rồi chạy lại.', 'too_many_skus': 'Ticket ghi hơn 10 mã sản phẩm; tách ticket hoặc kiểm tay.', 'no_monitor': 'Ticket chưa có Monitor để tra đơn trên hệ thống bán hàng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được đơn trên hệ thống bán hàng (lỗi hệ thống hoặc Monitor chưa có quyền xem đơn). Không kết luận gì về đơn; kiểm tra rồi chạy lại.'}, '')"
+              },
+              {
+                "as": "mail_rule",
+                "expr": "text_replace(text_replace(cell_text(map_value('mail_rule', col['texts'], '')), '{order}', cell_text(col['order_code'])), '{skus}', cell_text(col['sku_text'])) if col['is_pass'] == 1 else ''"
+              },
+              {
+                "as": "mail_confirm",
+                "expr": "cell_text(map_value('mail_confirm', col['texts'], '')) if col['is_pass'] == 1 else ''"
               }
             ]
           },
@@ -1257,21 +1268,17 @@
                 "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
                 "review": "read_failed",
                 "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'"
-              },
-              {
-                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
-                "review": "no_conclusion_config",
-                "when": "s02d_ticket_text.rows_derived.0.verdict == 'all_passed' and s02d_ticket_text.rows_derived.0.pl == ''"
               }
             ],
-            "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem."
+            "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
+            "unless": "s02d_ticket_text.rows_derived.0.verdict == 'all_passed'"
           },
           "depends_on": [
             "s02d_ticket_text",
             "s00v_requester_version",
             "s00a_jira_get_issue"
           ],
-          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['all_passed', 'all_failed', 'mixed', 'need_info', 'not_on_rsa'] and (s02d_ticket_text.rows_derived.0.verdict != 'all_passed' or s02d_ticket_text.rows_derived.0.pl != '')",
+          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['all_failed', 'mixed', 'need_info', 'not_on_rsa']",
           "id": "s02e_handoff",
           "params": {
             "allowed_targets": [
@@ -1311,14 +1318,297 @@
             "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-20.1#5",
-          "title": "Một bàn giao sang WF-W1-02 (ghi Jira chỉ sau khi AMS duyệt): mọi mã đạt ⇒ thẻ chờ duyệt xuất data, PL / Epic, comment nhờ xuất key; chưa đạt / vừa đạt vừa chưa ⇒ một phản hồi gộp cho requester; không thấy đơn ⇒ thẻ cần tra POS, không PL",
+          "title": "Một bàn giao sang WF-W1-02 (ghi Jira chỉ sau khi AMS duyệt): chưa đạt / vừa đạt vừa chưa ⇒ một phản hồi gộp cho requester; không thấy đơn ⇒ thẻ cần tra POS, không PL (mọi mã đạt đi đường mail s03*)",
           "type": "ai_generated"
+        },
+        {
+          "id": "s03a_mail",
+          "type": "ai_generated",
+          "title": "Soạn mail xin KhoiPD duyệt xuất key từ mẫu của dòng FADS · SR-20.1 (bảng ams_data_export_chains, đúng biểu thức ib_mail của W7): chữ được escape rồi mới thành HTML, link ticket dựng từ địa chỉ Jira; To / CC = account + @fpt.com; thiếu người nhận ⇒ mail-config-missing, biến lạ ⇒ mail-template-invalid (không gửi); không tệp đính kèm",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-20.1#4.3",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s02d_ticket_text"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "issue_key": "${issue_key}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "rule": "${s02d_ticket_text.rows_derived.0.mail_rule}",
+                "attachments": [],
+                "confirm_line": "${s02d_ticket_text.rows_derived.0.mail_confirm}",
+                "rule_found": "",
+                "project_key": "${project_key}",
+                "reporter": "${s00a_jira_get_issue.reporter?}",
+                "chains": "${table.ams_data_export_chains}",
+                "sheet_fetch": [],
+                "image_fetch": [],
+                "self": "${s00a_jira_get_issue.self?}",
+                "description_line": "",
+                "reporter_code": "${s00a_jira_get_issue.reporter_name?}",
+                "monitor_code": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor_label": "${monitor?}",
+                "people": [],
+                "bod_accounts": [],
+                "confirmer": null,
+                "confirm_image": null,
+                "purpose": "",
+                "purpose_found": "",
+                "period": "",
+                "period_found": "",
+                "template_source": "none",
+                "sheet_columns": [],
+                "description_columns": [],
+                "monitor_people": []
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "rule_text",
+                "expr": "cell_text(col['rule']) or cell_text(col['rule_found'])"
+              },
+              {
+                "as": "mail_attachments",
+                "expr": "(col['attachments'] or []) + ([{'ref': cell_text(map_value('ref', col['confirm_image'], '')), 'filename': cell_text(map_value('file', col['confirm_image'], ''))}] if not is_null(col['confirm_image']) and cell_text(map_value('file', col['confirm_image'], '')) != '' and cell_text(map_value('file', col['confirm_image'], '')) not in [a['filename'] for a in (col['attachments'] or [])] else [])"
+              },
+              {
+                "as": "attachment_names",
+                "expr": "join_text([a['filename'] for a in col['mail_attachments']], ', ')"
+              },
+              {
+                "as": "chain",
+                "expr": "([r for r in (col['chains'] or []) if r and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('use_case', r, '')) == 'SR-20.1'] + [None])[0]"
+              },
+              {
+                "as": "to_accounts",
+                "expr": "[cell_text(a) for a in (map_value('mail_to', col['chain'], []) or []) if cell_text(a) != '']"
+              },
+              {
+                "as": "cc_accounts",
+                "expr": "[cell_text(a) for a in (map_value('mail_cc', col['chain'], []) or []) if cell_text(a) != '']"
+              },
+              {
+                "as": "subject_tpl",
+                "expr": "cell_text(map_value('mail_subject_template', col['chain'], ''))"
+              },
+              {
+                "as": "body_tpl",
+                "expr": "cell_text(map_value('mail_body_template', col['chain'], ''))"
+              },
+              {
+                "as": "bad_vars",
+                "expr": "[v for v in regex_findall(col['subject_tpl'] + '\\n' + col['body_tpl'], '\\\\{[^{}\\\\s]{1,40}\\\\}') if v not in ['{issue_key}', '{summary}', '{reporter}', '{confirm_line}', '{attachment_names}', '{export_rule}', '{requester}', '{confirm_block}', '{ams_owner}', '{export_purpose}', '{export_period}', '{issue_link}', '{template_table}']]"
+              },
+              {
+                "as": "p_by",
+                "expr": "dict([[cell_text(map_value('code', p, '')), p] for p in (col['people'] or []) + (col['monitor_people'] or []) if p])"
+              },
+              {
+                "as": "requester_p",
+                "expr": "map_value(cell_text(col['reporter_code']), col['p_by'], None)"
+              },
+              {
+                "as": "requester_line",
+                "expr": "join_text([x for x in [cell_text(col['reporter_code']), cell_text(map_value('name', col['requester_p'], '')) or cell_text(col['reporter']), ('BOD' if cell_text(col['reporter_code']) in (col['bod_accounts'] or []) else cell_text(map_value('title', col['requester_p'], '')))] if x != ''], ' - ')"
+              },
+              {
+                "as": "monitor_p",
+                "expr": "map_value(cell_text(col['monitor_code']), col['p_by'], None)"
+              },
+              {
+                "as": "ams_line",
+                "expr": "join_text([x for x in [cell_text(col['monitor_code']), cell_text(map_value('name', col['monitor_p'], '')) or ('' if regex_match(cell_text(col['monitor_label']), '@') else cell_text(col['monitor_label'])), cell_text(map_value('title', col['monitor_p'], ''))] if x != ''], ' - ')"
+              },
+              {
+                "as": "confirmer_code",
+                "expr": "cell_text(map_value('account', col['confirmer'], ''))"
+              },
+              {
+                "as": "confirmer_p",
+                "expr": "map_value(col['confirmer_code'], col['p_by'], None)"
+              },
+              {
+                "as": "confirm_block",
+                "expr": "('+ ' + join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ')) if col['confirmer_code'] != '' else (('+ Ảnh xác nhận (đính kèm): ' + cell_text(map_value('file', col['confirm_image'], ''))) if not is_null(col['confirm_image']) else ('+ ' + cell_text(col['confirm_line'])))"
+              },
+              {
+                "as": "purpose_text",
+                "expr": "cell_text(col['purpose']) or cell_text(col['purpose_found']) or '(xem ticket)'"
+              },
+              {
+                "as": "period_text",
+                "expr": "cell_text(col['period']) or cell_text(col['period_found']) or '(xem ticket)'"
+              },
+              {
+                "as": "table_columns",
+                "expr": "[cell_text(c) for c in ((col['sheet_columns'] if cell_text(col['template_source']) == 'sheet' else (col['description_columns'] if cell_text(col['template_source']) == 'description' else [])) or []) if cell_text(c) != '']"
+              },
+              {
+                "as": "table_html",
+                "expr": "('<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\" style=\"border-collapse:collapse\"><tr>' + join_text(['<th>' + text_replace(text_replace(text_replace(text_replace(text_replace(c, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</th>' for c in col['table_columns']], '') + '</tr></table>') if len(col['table_columns']) > 0 else ('(xem ảnh template đính kèm)' if cell_text(col['template_source']) == 'image' else '(xem tệp đính kèm)')"
+              },
+              {
+                "as": "values",
+                "expr": "[[k, text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']]]]"
+              },
+              {
+                "as": "plain_values",
+                "expr": "[[p[0], text_replace(text_replace(p[1], '\\r', ' '), '\\n', ' ')] for p in col['values']]"
+              },
+              {
+                "as": "jira_host",
+                "expr": "regex_extract(cell_text(col['self']), '^(https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?)(?:/|$)', 1) or ''"
+              },
+              {
+                "as": "ticket_href",
+                "expr": "(col['jira_host'] + '/browse/' + cell_text(col['issue_key'])) if col['jira_host'] != '' else ''"
+              },
+              {
+                "as": "link_html",
+                "expr": "('<a href=\"' + text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_href'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '\">' + text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</a>') if col['ticket_href'] != '' else text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['issue_key']), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;')"
+              },
+              {
+                "as": "body_text",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
+              },
+              {
+                "as": "mail_subject",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['subject_tpl'], '{issue_link}', cell_text(col['issue_key'])), '{template_table}', ''), '{issue_key}', col['plain_values'][0][1]), '{summary}', col['plain_values'][1][1]), '{reporter}', col['plain_values'][2][1]), '{confirm_line}', col['plain_values'][3][1]), '{attachment_names}', col['plain_values'][4][1]), '{export_rule}', col['plain_values'][5][1]), '{requester}', col['plain_values'][6][1]), '{confirm_block}', col['plain_values'][7][1]), '{ams_owner}', col['plain_values'][8][1]), '{export_purpose}', col['plain_values'][9][1]), '{export_period}', col['plain_values'][10][1]), '\\x01', '{'), '\\r', ' '), '\\n', ' ')"
+              },
+              {
+                "as": "mail_body_html",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_text'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;'), '\\n', '<br>\\n'), '\\x02', col['link_html']), '\\x03', col['table_html'])"
+              },
+              {
+                "as": "mail_state",
+                "expr": "'mail-config-missing' if len(col['to_accounts']) == 0 or col['subject_tpl'] == '' or col['body_tpl'] == '' else ('mail-template-invalid' if len(col['bad_vars']) > 0 else 'ready')"
+              },
+              {
+                "as": "bad_vars_line",
+                "expr": "join_text(col['bad_vars'], ', ')"
+              },
+              {
+                "as": "mail_to",
+                "expr": "[a + '@fpt.com' for a in col['to_accounts']]"
+              },
+              {
+                "as": "mail_cc",
+                "expr": "[a + '@fpt.com' for a in col['cc_accounts']]"
+              },
+              {
+                "as": "approval_summary",
+                "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['description_line']), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+              },
+              {
+                "as": "fetched",
+                "expr": "[x for x in (col['sheet_fetch'] or []) + (col['image_fetch'] or []) if x and cell_text(map_value('filename', x, '')) in [a['filename'] for a in col['mail_attachments']]]"
+              },
+              {
+                "as": "ref_files",
+                "expr": "[cell_text(map_value('base64', x, '')) for x in col['fetched'] if regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+              },
+              {
+                "as": "mail_files",
+                "expr": "[{'filename': cell_text(map_value('filename', x, '')), 'text': map_value('text', x, None), 'base64': map_value('base64', x, None), 'mime_type': cell_text(map_value('mime_type', x, ''))} for x in col['fetched'] if not regex_match(cell_text(map_value('base64', x, '')), '^minio://')]"
+              },
+              {
+                "as": "file_count",
+                "expr": "len(col['mail_files'])"
+              }
+            ]
+          },
+          "guard": "s02d_ticket_text.rows_derived.0.verdict == 'all_passed'"
+        },
+        {
+          "id": "s03b_body_ref",
+          "type": "ai_generated",
+          "title": "Lưu nội dung mail (body.html) thành tệp tham chiếu trong vùng của đơn vị",
+          "skill_ref": {
+            "skill_id": "write_ref",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-20.1#4.3",
+          "depends_on": [
+            "s03a_mail"
+          ],
+          "guard": "s02d_ticket_text.rows_derived.0.verdict == 'all_passed' and s03a_mail.rows_derived.0.mail_state == 'ready'",
+          "inputs": {
+            "files": [
+              {
+                "filename": "body.html",
+                "text": "${s03a_mail.rows_derived.0.mail_body_html}",
+                "mime_type": "text/html"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s03c_mail_send",
+          "type": "ai_generated",
+          "title": "Chuyển mail xin KhoiPD duyệt sang An Điều Phối Thư (wf_mail_send): Monitor của ticket duyệt gửi một lần, chờ phản hồi 3 ngày, kết quả về wf_ams_sr_data_export_mail_result",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-20.1#4.3",
+          "depends_on": [
+            "s03a_mail",
+            "s03b_body_ref",
+            "s00a_jira_get_issue"
+          ],
+          "guard": "s02d_ticket_text.rows_derived.0.verdict == 'all_passed' and s03a_mail.rows_derived.0.mail_state == 'ready'",
+          "params": {
+            "allowed_targets": [
+              "wf_mail_send"
+            ],
+            "target_workflow": "wf_mail_send",
+            "item_key": "${issue_key}",
+            "handoff_inputs": {
+              "mail": {
+                "to": "${s03a_mail.rows_derived.0.mail_to}",
+                "cc": "${s03a_mail.rows_derived.0.mail_cc}",
+                "subject": "${s03a_mail.rows_derived.0.mail_subject}",
+                "body_ref": "${s03b_body_ref.refs.0.ref}",
+                "attachments": [],
+                "wait_for_reply": true,
+                "reply_timeout_seconds": 259200,
+                "result_target": "wf_ams_sr_data_export_mail_result",
+                "correlation_id": "${issue_key}",
+                "approver": "${s00a_jira_get_issue.monitor_name?}",
+                "approval_summary": "${s03a_mail.rows_derived.0.approval_summary}"
+              }
+            }
+          },
+          "degrade_when_skipped": {
+            "reason": "Mọi mã đạt nhưng chưa chuyển được mail xin duyệt xuất key; cần người xem.",
+            "unless": "s02d_ticket_text.rows_derived.0.verdict != 'all_passed'",
+            "cases": [
+              {
+                "when": "s03a_mail.rows_derived.0.mail_state == 'mail-config-missing'",
+                "review": "mail_config_missing",
+                "reason": "Mọi mã đạt nhưng chưa có người nhận hoặc mẫu thư xin duyệt xuất key cho dòng ${project_key} · SR-20.1 của bảng chuỗi xuất dữ liệu — Admin nhập người duyệt và mẫu thư trên Portal (Bảng tra cứu) rồi chạy lại; chưa gửi thư."
+              },
+              {
+                "when": "s03a_mail.rows_derived.0.mail_state == 'mail-template-invalid'",
+                "review": "mail_template_invalid",
+                "reason": "Mẫu thư xin duyệt xuất key của dòng ${project_key} · SR-20.1 có biến không hỗ trợ (${s03a_mail.rows_derived.0.bad_vars_line}) — sửa mẫu trên Portal (chỉ dùng {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule}) rồi chạy lại; chưa gửi thư."
+              }
+            ]
+          }
         }
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_20_1"
     },
-    "description": "Use case «Cung cấp file KEY phần mềm» (SR-20.1, FADS, chỉ đọc): ticket đã đủ mã đơn, mã sản phẩm, số lượng key và xác nhận của người duyệt (cổng W1-01, thiếu ⇒ hỏi requester một lần). Bước 4.1 tra đơn trên hệ thống bán hàng ICT một lần bằng SSO của Monitor và kiểm từng mã sản phẩm: có trên đơn, đúng số lượng, đơn đã hoàn tất. Mọi mã đạt ⇒ thẻ AMS chờ duyệt xuất data qua mail (Duyệt ⇒ PL, Epic và comment nhờ xuất key; Từ chối ⇒ comment cho requester kèm lý do). Có mã chưa đạt ⇒ một phản hồi gộp cho requester. Không thấy đơn ⇒ thẻ AMS cần tra POS ICT. Quy trình không ghi Jira, không đọc hay ghi key.",
+    "description": "Use case «Cung cấp file KEY phần mềm» (SR-20.1, FADS, chỉ đọc): ticket đã đủ mã đơn, mã sản phẩm, số lượng key và xác nhận của người duyệt (cổng W1-01, thiếu ⇒ hỏi requester một lần). Bước 4.1 tra đơn trên hệ thống bán hàng ICT một lần bằng SSO của Monitor và kiểm từng mã sản phẩm: có trên đơn, đúng số lượng, đơn đã hoàn tất. Mọi mã đạt ⇒ soạn mail xin duyệt xuất key (người nhận, mẫu trên Portal) và chuyển luồng gửi thư: Monitor duyệt gửi, chờ trả lời 3 ngày; đồng ý ⇒ PL, Epic và comment nhờ xuất key; từ chối ⇒ comment cho requester kèm lý do trong thư. Có mã chưa đạt ⇒ một phản hồi gộp cho requester. Không thấy đơn ⇒ thẻ AMS cần tra POS ICT. Quy trình không ghi Jira, không đọc hay ghi key.",
     "domain": "ams",
     "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_20_1.jsonl",
     "id": "wf_ams_sr_20_1",
@@ -1348,12 +1638,13 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "external_tables": [
     "ams_required_fields",
     "ams_reopen_statuses",
-    "ams_confirmers"
+    "ams_confirmers",
+    "ams_data_export_chains"
   ],
   "mcp_servers": [],
   "intent_labels": [
