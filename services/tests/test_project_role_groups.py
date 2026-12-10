@@ -127,7 +127,7 @@ def test_the_groups_definition_names_no_group_and_keeps_groups_only():
     text = json.dumps(entry, ensure_ascii=False)
     assert not any(g in text for g in [*TADS_GROUPS, "jira-administrators"])
     assert "follow_up" not in entry["spec"]["provenance"]  # nothing person-shaped to read
-    assert load_pack("library-atlassian-aegis")["pack_version"] == "1.15.0"  # … 1.15.0 get_issue self (#2830)
+    assert load_pack("library-atlassian-aegis")["pack_version"] == "1.16.0"  # … 1.16.0 confluence add-to-group gone (aegis#546)
     assert load_pack("library-table")["pack_version"] == "1.33.0"  # see test_s2b_library_defs for the history
 
 

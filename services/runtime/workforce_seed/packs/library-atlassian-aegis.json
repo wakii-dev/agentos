@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.15.0",
+  "pack_version": "1.16.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -21,6 +21,7 @@
     "1.13.0 (spec ams-inc-12-1-aegis AD-12, #2302): mcp_jira_requester_read_jira_get_issue@1.1.0 APPENDED = 1.0.1 + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): a ticket the runner's PAT cannot read (404 / no permission / no PAT / 5xx / timeout) ends the step with {tool_error, degraded} instead of failing the run, so wf_ams_inc_12_1 still reads the order, the PIS transaction and the provider call log of a typed code and says «chưa đọc được ticket». The published 1.0.1 is untouched: every other usage keeps its hard read.",
     "1.14.0 (#2420, aegis#311 MR !316): mcp_jira_files_jira_get_attachment@1.1.0 APPENDED = 1.0.0 + optional integer inputs max_px (64–8192) / max_bytes (10000–3000000) bound to the tool's own arguments (an absent one is left out of the call, skill_library.apply_params) and outputs resized / original_size_bytes: a PNG/JPEG/WebP picture comes back shrunk (JPEG) so a 1,57 MB photo no longer hits the gateway's size cut (aegis#269, TADS-67492). The published 1.0.0 is untouched (W1-01 s01c reads text attachments with it). New tool errors read by status (mcp_aegis_result.CALL_STATUS_REASONS): 422 image_* ⇒ code invalid_arguments, 503 image_busy ⇒ code upstream_unavailable.",
     "1.15.0 (#2830, spec ams-w7-mail-send): mcp_jira_jira_get_issue@1.2.0 APPENDED = 1.1.0 + ONE optional output self (the issue's REST URL, aegis MR !514) so W7 builds the ticket link; an absent self is left blank. 1.0.3 / 1.1.0 are untouched for every other usage.",
+    "1.16.0 (aegis#546): mcp_confluence_admin_confluence_add_user_to_group left this pack — aegis no longer serves confluence_add_user_to_group (groups sync from AD: the API answers 204 and changes nothing, aegis 17/11/2026) and SR-10.1 stopped using it (spec ams-sr10-access-split D-9). No workflow binds it; rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
   ],
   "deployment": {
@@ -1649,76 +1650,6 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-admin.jira_add_user_to_group"
-        }
-      }
-    },
-    {
-      "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
-      "version": "1.0.0",
-      "status": "published",
-      "mcp_server": "confluence-admin",
-      "tools": [
-        "confluence_add_user_to_group"
-      ],
-      "credential": "required",
-      "delegation_level": "L3",
-      "parameters": [
-        {
-          "name": "username",
-          "description": "Username Confluence của người được cấp",
-          "required": true
-        },
-        {
-          "name": "group",
-          "description": "Tên group",
-          "required": true
-        }
-      ],
-      "spec": {
-        "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
-        "name": "Thêm người vào group Confluence (aegis)",
-        "skill_type": "action",
-        "mission": "Thêm một tài khoản vào một group Confluence qua aegis — ghi quyền, cần duyệt; hệ thống không trả nội dung (204).",
-        "inputs": [
-          {
-            "name": "username",
-            "type": "string",
-            "required": true,
-            "description": "Username Confluence của người được cấp"
-          },
-          {
-            "name": "group",
-            "type": "string",
-            "required": true,
-            "description": "Tên group"
-          }
-        ],
-        "outputs": [
-          {
-            "name": "result",
-            "type": "object"
-          }
-        ],
-        "operations": [
-          {
-            "id": "call_confluence_add_user_to_group",
-            "kind": "tool_call",
-            "description": "Thêm một tài khoản vào một group Confluence qua aegis — ghi quyền, cần duyệt; hệ thống không trả nội dung (204).",
-            "params": {
-              "server": "confluence-admin",
-              "tool": "confluence_add_user_to_group",
-              "idempotency": "run_step",
-              "arguments": {
-                "username": "${username}",
-                "group": "${group}"
-              }
-            }
-          }
-        ],
-        "acceptance_criteria": [],
-        "version": 1,
-        "provenance": {
-          "library_key": "mcp:confluence-admin.confluence_add_user_to_group"
         }
       }
     },
