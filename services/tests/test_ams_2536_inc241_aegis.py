@@ -135,7 +135,12 @@ def test_the_golden_covers_every_verification_case():
         "g3_many_tickets_match_after_push", "g4_many_tickets_push_time_1900", "h_refcode_filter", "i_rsa_403",
         "j_assignment_tool_error", "k_no_monitor", "l_push_time_missing", "m_reassigned_after_push",
         "n_typed_ticket_key_stops", "o_unassigned_ticket", "p_order_fields_missing", "q_push_date_only",
-        "q2_push_time_1900"}
+        "q2_push_time_1900",
+        # 1.1.0: MANUAL run, Monitor card of the intake block / lượt tay, phiếu gắn Monitor của khối tiếp nhận
+        "r_no_monitor_open_opens_monitor_card", "s_monitor_outside_ams_open_reassigns",
+        "t_monitor_outside_ams_not_open_no_card",
+        # 1.2.0: real aegis shape (push +00:00, isCOD «N», 0 ticket), UTC push + COD / dữ liệu aegis thật
+        "u_real_aegis_shape_no_ticket", "v_push_utc_cod_unpaid_after_push"}
     for cid, c in _cases().items():  # one conclusion at most, never a second check_id (AD-13), never a write
         assert c["expect"]["decisions"]["outputs.s03a_detect.decisions.1"] == {"$present": False}, cid
         assert c["expect"]["decisions"]["writes"] == 0, cid
@@ -191,7 +196,8 @@ def test_the_push_time_is_vietnam_time_and_the_ticket_time_utc(tmp_path):
 def test_every_conclusion_goes_through_one_w1_02_hand_off():
     steps = _steps()
     hand = [s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
-    assert [s["id"] for s in hand] == [HANDOFF]
+    # 1.1.0: + the intake block's Monitor card (MANUAL only) / + phiếu gắn Monitor của khối tiếp nhận (chỉ lượt tay)
+    assert [s["id"] for s in hand] == ["ib_fields_handoff", HANDOFF]
     p = steps[HANDOFF]["params"]
     assert (p["target_workflow"], p["item_key"], p["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
     table = next(t for t in _json(W2)["tables"] if t["name"] == "ams_w2_conclusions")
@@ -209,7 +215,8 @@ def test_the_real_hand_off_matches_w1_02(golden):
     assert set(golden[2]) - set(sent) == {
         "g_many_tickets_no_match", "g2_many_tickets_match_before_push", "g4_many_tickets_push_time_1900",
         "j_assignment_tool_error", "k_no_monitor", "l_push_time_missing", "n_typed_ticket_key_stops",
-        "p_order_fields_missing", "q_push_date_only", "q2_push_time_1900"}  # the stops never hand off
+        "p_order_fields_missing", "q_push_date_only", "q2_push_time_1900",
+        "r_no_monitor_open_opens_monitor_card", "s_monitor_outside_ams_open_reassigns"}  # the stops never hand off (r / s: Monitor card only)
     for cid, hand in sent.items():
         check_declared_inputs(w1_02, hand)
         assert hand["monitor"] == "MonitorMau24", cid
@@ -223,6 +230,15 @@ def test_the_real_hand_off_matches_w1_02(golden):
             assert (hand["pl"], hand["assignee_team"], hand["assignee"]) == (None, None, None), cid
             assert hand["issue_type_to"] == "Support Request", cid
             assert hand["reply_result"] and hand["reply_cause"] and hand["reply_action"], cid
+            assert "ảnh màn Phân công" not in hand["reply_action"], cid  # 1.2.0: no request for that image
+        elif conclusion == "assignment_not_found":  # 1.2.0: no ticket of the order ⇒ Monitor checks by hand
+            assert (hand["pl"], hand["assignee_team"], hand["assignee"], hand["issue_type_to"]) == (
+                None, None, None, ""), cid  # keeps the Monitor, never a Support Request / giữ Monitor, không đổi loại
+            assert hand["reply_text"].startswith("AMS đang chuyển team kiểm tra đơn "), cid
+            assert (hand["reply_result"], hand["reply_cause"], hand["reply_action"]) == ("", "", ""), cid
+            assert "không thấy phiếu phân công nào của đơn" in hand["ticket_note"], cid
+            assert [f["filename"].split("-run_")[0] for f in hand["evidence_files"]] == [
+                "ecom-order", "ecom-assignment"], cid
         else:  # order_not_found: back to the reporter, not confirmed, no type change
             assert conclusion == "order_not_found", cid
             assert (hand["pl"], hand["assignee"], hand["confirmed"], hand["issue_type_to"]) == (
@@ -267,10 +283,32 @@ def _s01b(**kw) -> dict:
     ({"isPayment": False, "remainingAmount": 50000}, False, 0, "chưa thanh toán đủ, còn thiếu 50000đ"),
     ({"isPayment": False, "remainingAmount": 180000}, True, 180000, "thu tiền khi giao (COD) 180000đ, chưa thu"),
     (None, None, None, "AMS chưa kiểm được tình trạng thanh toán"),
-    ({"isPayment": True}, "true", None, "AMS chưa kiểm được tình trạng thanh toán"),  # a string is not a boolean
+    # 1.2.0 (TADS-68666): aegis returns isCOD as «Y» / «N» / aegis trả isCOD dạng chuỗi «Y» / «N»
+    ({"isPayment": True}, "N", None, "đã thanh toán đủ"),
+    ({"isPayment": False, "remainingAmount": 210000}, "Y", 210000, "thu tiền khi giao (COD) 210000đ, chưa thu"),
+    ({"isPayment": True}, "true", None, "đã thanh toán đủ"),
+    ({"isPayment": True}, "có", None, "AMS chưa kiểm được tình trạng thanh toán"),  # an unknown word is not a flag
 ])
 def test_s_payment_phrases(payment, is_cod, amount, phrase):
     assert _s01b(payment=payment, is_cod=is_cod, amount_cod=amount)["pay_phrase"] == phrase
+
+
+@pytest.mark.parametrize(("push", "created", "push_iso", "created_iso"), [
+    # aegis on CI: push UTC «+00:00», created Vietnam time without offset / CI thật: đẩy đơn UTC, tạo đơn giờ VN
+    ("2026-12-08T03:28:53.204+00:00", "2026-12-08T10:28:30.281", "2026-12-08T03:28:53.204+00:00",
+     "2026-12-08T10:28:30.281+07:00"),
+    ("2026-11-20T01:00:00Z", "2026-11-20T07:40:00", "2026-11-20T01:00:00Z", "2026-11-20T07:40:00+07:00"),
+    ("2026-11-20T08:00:00", "2026-11-20T07:40:00", "2026-11-20T08:00:00+07:00", "2026-11-20T07:40:00+07:00"),
+    ("2026-11-20", "2026-11-20T07:40:00", "", "2026-11-20T07:40:00+07:00"),  # a date only is not a moment
+    # review F1: a sentinel the date parser rejects stays '' (push_time_missing), never crashes s01c
+    ("0001-01-01T00:00:00", "2026-11-20T07:40:00", "", "2026-11-20T07:40:00+07:00"),
+    ("9999-12-31T23:59:59+00:00", "2026-13-01T07:40:00", "", ""),
+])
+def test_the_order_times_keep_the_system_offset(push, created, push_iso, created_iso):
+    """1.2.0 (TADS-68666): before, a value with an offset failed the regex ⇒ push_at_iso '' ⇒ push_time_missing on
+    every real run. / Trước đây chuỗi có offset không khớp ⇒ mọi lượt thật dừng push_time_missing."""
+    got = _s01b(push_at=push, created=created)
+    assert (got["push_at_iso"], got["created_at_iso"]) == (push_iso, created_iso)
 
 
 @pytest.mark.parametrize(("kw", "in_s", "in_c"), [
@@ -300,7 +338,8 @@ def test_the_w1_gate_and_s00b_agree_on_the_order_code(desc, code):
                              "provided": {}, "agent_comment_times": []}])
     assert (not any("mã đơn" in m for m in gate["missing_list"])) is bool(code), gate["missing_list"]
     row = {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
-           "ticket_error": None, "typed": None, "issue_key": "TADS-9640"}
+           "ticket_error": None, "typed": None, "issue_key": "TADS-9640",
+           "monitor_reassign": None, "fields_card": None}  # 1.1.0: intake block skipped (AUTO, or its guard not met) / khối tiếp nhận bị bỏ qua
     assert _derive("s00b_ticket_facts", row)["code"] == code
 
 
