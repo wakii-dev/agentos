@@ -229,21 +229,23 @@ def _ci_inputs(target: str) -> set[str]:
 def test_the_hand_off_cards_follow_the_standard():
     pack = load_pack(PACK_ID)
     steps = _steps(pack)
-    w102, w104 = steps["s03f_handoff"]["params"], steps["s03e_reply_handoff"]["params"]
+    w102, ask = steps["s03f_handoff"]["params"], steps["s03e_reply_handoff"]["params"]
     assert w102["business_keys"] == [
         "assignee_team", "pl", "pl_classify_only", "monitor", "ticket_note",
         "reply_only", "reply_to_testing", "reply_text", "epic",
     ]
-    assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
+    assert ask["business_keys"] == ["reply_result", "reply_cause", "reply_action", "reply_greeting",
+                                    "epic", "monitor"]
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
-    assert (w104["item_key"], w104["single_card"]) == ("${issue_key}:reply", True)
-    assert w102["item_version"] == w104["item_version"] == "${s00a_jira_get_issue.updated?}"
+    assert (ask["item_key"], ask["single_card"]) == ("${issue_key}:conclusion", True)
+    assert w102["item_version"] == ask["item_version"] == "${s00a_jira_get_issue.updated?}"
     assert w102["handoff_inputs"]["pl"] == "${s03d_ticket_note.rows_derived.0.handoff_pl}"
     assert w102["handoff_inputs"]["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert set(w102["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_02")
-    assert w104["handoff_inputs"]["keep_status"] is True
-    assert w104["handoff_inputs"]["evidence_files"] == "${s03d_ticket_note.rows_derived.0.evidence_files}"
-    assert set(w104["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_04")
+    assert ask["handoff_inputs"]["reply_only"] is True
+    assert "reply_to_testing" not in ask["handoff_inputs"]
+    assert ask["handoff_inputs"]["evidence_files"] == "${s03d_ticket_note.rows_derived.0.evidence_files}"
+    assert set(ask["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_02")
     assert steps["s03c_evidence"]["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
     assert {steps[s]["skill_ref"]["version"] for s in ("s03e_reply_handoff", "s03f_handoff")} == {"1.3.0"}
     # AD-28 + AD-32 (#2602): FADS · INC-02.2 · spec_mismatch & spec_match -> PL ICT2.1 in ams_w4_conclusions
@@ -260,7 +262,7 @@ def test_the_hand_off_cards_follow_the_standard():
 
 
 def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypatch):
-    cards = {"wf_ams_w1_02": 0, "wf_ams_w1_04": 0, "none": 0}
+    cards = {"s03f_handoff": 0, "s03e_reply_handoff": 0, "none": 0}
     for vars_, steps, case in _golden_runs(tmp_path, monkeypatch):
         decision = (vars_.get("s03a_detect") or {}).get("decisions", [{}])[0].get("check_id")
         sent_ids = [sid for sid in ("s03e_reply_handoff", "s03f_handoff")
@@ -316,22 +318,23 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
                     assert "Thông số chưa đối chiếu được:" in note and want_hdr not in note, case["id"]
                 if cmp0["named_rows_n"] == 0:
                     assert "không xác định được thông số requester nêu" in note.lower(), case["id"]
-            cards["wf_ams_w1_02"] += 1
+            cards[sid] += 1
         else:
             assert decision != "spec_match", case["id"]
-            assert sent.get("keep_status") is True, case["id"]
+            assert sent.get("reply_only") is True and "reply_to_testing" not in sent, case["id"]
+            assert sent.get("monitor") == "monitor.mau01", case["id"]
             issue = (case.get("mock", {}).get("records", {}).get("jira-requester-read") or [{}])[0].get(
                 "outputs", {}).get("jira_get_issue", {})
             rname, rdisp = str(issue.get("reporter_name") or ""), str(issue.get("reporter") or "")
             want_greet = (f"Dear anh/chị [~{rname}]," if rname else (f"Dear anh/chị {rdisp}," if rdisp else "Dear anh/chị,"))
-            assert sent.get("greeting") == (want_greet if decision in TO_REQ else ""), case["id"]
-            assert "[~reporter]" not in str(sent.get("greeting") or ""), case["id"]
+            assert sent.get("reply_greeting") == (want_greet if decision in TO_REQ else ""), case["id"]
+            assert "[~reporter]" not in str(sent.get("reply_greeting") or ""), case["id"]
             ev_files = sent.get("evidence_files") or []
             assert ev_files == [], case["id"]
-            cards["wf_ams_w1_04"] += 1
+            cards[sid] += 1
         # AD-21: the used-device long code never reaches a card
         assert "MDT-MOCK" not in json.dumps(sent, ensure_ascii=False), case["id"]
-    assert cards["wf_ams_w1_02"] >= 46 and cards["wf_ams_w1_04"] >= 12 and cards["none"] >= 4
+    assert cards["s03f_handoff"] >= 46 and cards["s03e_reply_handoff"] >= 12 and cards["none"] >= 4
 
 
 def test_the_used_device_code_stays_out_of_the_result_and_the_evidence(tmp_path, monkeypatch):

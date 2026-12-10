@@ -3125,7 +3125,7 @@
                   "when": "s08a_detect.decisions.0.check_id == 'no_monitor'"
                 },
                 {
-                  "reason": "${s08a_detect.decisions.0.reason}. ${s08d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                  "reason": "${s08a_detect.decisions.0.reason}. ${s08d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-02 gắn Epic rồi WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
                   "when": "s08a_detect.decisions.0.check_id == 'lookup_error'"
                 }
               ],
@@ -3181,33 +3181,41 @@
             "id": "s08f_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
               ],
               "business_keys": [
-                "result",
-                "cause",
-                "requester_action",
-                "greeting"
+                "reply_result",
+                "reply_cause",
+                "reply_action",
+                "reply_greeting",
+                "epic",
+                "monitor"
               ],
               "handoff_inputs": {
-                "cause": "${s08d_ticket_note.rows_derived.0.reply_cause}",
-                "greeting": "${s08d_ticket_note.rows_derived.0.reply_greeting}",
+                "epic": "${s08d_ticket_note.rows_derived.0.handoff_epic}",
                 "issue_key": "${issue_key}",
-                "keep_status": true,
-                "requester_action": "${s08d_ticket_note.rows_derived.0.reply_action}",
-                "result": "${s08d_ticket_note.rows_derived.0.reply_result}"
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl_classify_only": true,
+                "project_key": "${project_key}",
+                "reply_action": "${s08d_ticket_note.rows_derived.0.reply_action}",
+                "reply_cause": "${s08d_ticket_note.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s08d_ticket_note.rows_derived.0.reply_greeting}",
+                "reply_only": true,
+                "reply_result": "${s08d_ticket_note.rows_derived.0.reply_result}",
+                "skip_narrative": true
               },
-              "item_key": "${issue_key}:reply",
+              "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
               "single_card": true,
-              "target_workflow": "wf_ams_w1_04"
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.6",
-            "title": "Kết luận đúng cấu hình → WF-W1-04 (phản hồi Requester)",
+            "title": "Không lỗi / thiếu thông tin / lỗi tra → WF-W1-02 (Epic) → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)",
             "type": "ai_generated"
           }
         ],
@@ -3244,7 +3252,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.5.0"
     },
     {
       "data_classes": [
@@ -6369,34 +6377,42 @@
             "id": "s03e_reply_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
               ],
               "business_keys": [
-                "result",
-                "cause",
-                "requester_action",
-                "greeting"
+                "reply_result",
+                "reply_cause",
+                "reply_action",
+                "reply_greeting",
+                "epic",
+                "monitor"
               ],
               "handoff_inputs": {
-                "cause": "${s03d_ticket_note.rows_derived.0.reply_cause}",
+                "epic": "${s03d_ticket_note.rows_derived.0.handoff_epic}",
                 "evidence_files": "${s03d_ticket_note.rows_derived.0.evidence_files}",
-                "greeting": "${s03d_ticket_note.rows_derived.0.reply_greeting}",
                 "issue_key": "${issue_key}",
-                "keep_status": true,
-                "requester_action": "${s03d_ticket_note.rows_derived.0.reply_action}",
-                "result": "${s03d_ticket_note.rows_derived.0.reply_result}"
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl_classify_only": true,
+                "project_key": "${project_key}",
+                "reply_action": "${s03d_ticket_note.rows_derived.0.reply_action}",
+                "reply_cause": "${s03d_ticket_note.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s03d_ticket_note.rows_derived.0.reply_greeting}",
+                "reply_only": true,
+                "reply_result": "${s03d_ticket_note.rows_derived.0.reply_result}",
+                "skip_narrative": true
               },
-              "item_key": "${issue_key}:reply",
+              "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
               "single_card": true,
-              "target_workflow": "wf_ams_w1_04"
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.5",
-            "title": "Thiếu thông tin / ảnh / không tìm thấy SP / lỗi tra → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)",
+            "title": "Thiếu thông tin / ảnh / không tìm thấy SP / lỗi tra → WF-W1-02 (Epic) → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)",
             "type": "ai_generated"
           },
           {
@@ -6411,7 +6427,7 @@
                   "when": "s03a_detect.decisions.0.check_id == 'no_monitor'"
                 },
                 {
-                  "reason": "${s03a_detect.decisions.0.reason}. ${s03d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                  "reason": "${s03a_detect.decisions.0.reason}. ${s03d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-02 gắn Epic rồi WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
                   "when": "s03a_detect.decisions.0.check_id == 'lookup_error'"
                 },
                 {
@@ -6510,7 +6526,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.5.0"
     },
     {
       "data_classes": [

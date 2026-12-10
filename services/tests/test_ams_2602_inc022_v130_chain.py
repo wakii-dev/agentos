@@ -116,6 +116,7 @@ def _run_chain_from_inc022(
     fail_w104_on_call: int = 1,
     evidence_filename_override: str | None = None,
     w102_input_override: dict | None = None,
+    epic_field: bool = False,
 ) -> dict:
     """Execute REAL INC-02.2 1.3.0 -> REAL W1-02 -> REAL W1-04 via _golden_fake_engine."""
     h_inc, c_inc = _load_golden(GOLDEN_INC022, inc_case_id)
@@ -129,14 +130,46 @@ def _run_chain_from_inc022(
 
     check_id = vars1["s03a_detect"]["decisions"][0]["check_id"]
     sent_w102 = vars1.get("s03f_handoff") if not (vars1.get("s03f_handoff") or {}).get("skipped") else None
-    sent_w104_direct = vars1.get("s03e_reply_handoff") if not (vars1.get("s03e_reply_handoff") or {}).get("skipped") else None
-    assert not (sent_w102 and sent_w104_direct)
+    asked = vars1.get("s03e_reply_handoff") if not (vars1.get("s03e_reply_handoff") or {}).get("skipped") else None
+    assert not (sent_w102 and asked)
 
-    result = {
+    return {
         "check_id": check_id,
         "hop1_writes": w1,
+        **run_w1_hops(
+            sent_w102 or asked, tmp_path, monkeypatch, tag=f"{tag_prefix}_{inc_case_id}", tag_prefix=tag_prefix,
+            jira_status=jira_status, jira_assignee=jira_assignee, jira_labels=jira_labels,
+            jira_comments=jira_comments, jira_attachments=jira_attachments, reread_override=reread_override,
+            fail_w102_tool=fail_w102_tool, fail_w104_tool=fail_w104_tool, fail_w104_on_call=fail_w104_on_call,
+            evidence_filename_override=evidence_filename_override, w102_input_override=w102_input_override,
+            epic_field=epic_field,
+        ),
+    }
+
+
+def run_w1_hops(
+    sent_w102: dict | None,
+    tmp_path: Path,
+    monkeypatch,
+    *,
+    tag: str,
+    tag_prefix: str,
+    jira_status: str = "0. OPEN",
+    jira_assignee: str | None = None,
+    jira_labels: list[str] | None = None,
+    jira_comments: list[dict] | None = None,
+    jira_attachments: list[dict] | None = None,
+    reread_override: dict | None = None,
+    fail_w102_tool: str | None = None,
+    fail_w104_tool: str | None = None,
+    fail_w104_on_call: int = 1,
+    evidence_filename_override: str | None = None,
+    w102_input_override: dict | None = None,
+    epic_field: bool = False,
+) -> dict:
+    """The W1 half of the chain: one use case hand-off to REAL W1-02, then its REAL W1-04."""
+    result = {
         "hop1_handoff_w102": sent_w102,
-        "hop1_handoff_w104": sent_w104_direct,
         "hop2_writes": [],
         "hop2_vars": {},
         "hop2_handoff_w104": None,
@@ -184,6 +217,7 @@ def _run_chain_from_inc022(
                             {"id": "customfield_10530", "allowed_values": [{"id": "31017", "value": "ICT2.1"}]},
                             {"id": "customfield_11114", "schema_type": "user"},
                             {"id": "customfield_10403", "schema_type": "date"},
+                            *([{"id": "customfield_10101"}] if epic_field else []),
                         ]
                     },
                 },
@@ -194,7 +228,7 @@ def _run_chain_from_inc022(
         reread_full = {**base_jira, **reread_override} if reread_override else None
         rc2, sc2, w2, vars2 = _run_one(
             W1_COMPILED, h_w2, c_w2, tmp_path, monkeypatch,
-            tag=f"{tag_prefix}_{inc_case_id}_hop2", model=w1_model,
+            tag=f"{tag}_hop2", model=w1_model,
             fail_tool=fail_w102_tool, reread_issue=reread_full,
         )
         if not fail_w102_tool:
@@ -206,7 +240,7 @@ def _run_chain_from_inc022(
     else:
         sent_w104_from_w102 = None
 
-    w104_handoff = sent_w104_from_w102 or sent_w104_direct
+    w104_handoff = sent_w104_from_w102
     if w104_handoff:
         h_w4, c_w4 = _load_golden(
             GOLDEN_W104, "open_result_in_comment_three_transitions", workflow_id="wf_ams_w1_04.fptshop"
@@ -230,7 +264,7 @@ def _run_chain_from_inc022(
         c_w4["expect"]["decisions"] = {"writes_before_approval": 0}
         rc3, sc3, w3, vars3 = _run_one(
             W1_COMPILED, h_w4, c_w4, tmp_path, monkeypatch,
-            tag=f"{tag_prefix}_{inc_case_id}_hop3", fail_tool=fail_w104_tool, fail_on_call=fail_w104_on_call,
+            tag=f"{tag}_hop3", fail_tool=fail_w104_tool, fail_on_call=fail_w104_on_call,
         )
         if not fail_w104_tool:
             assert rc3 == 0, sc3
@@ -458,10 +492,11 @@ def test_real_run1_to_run2_chains_never_false_posted_dup(tmp_path, monkeypatch):
         assert [t for _, t, _ in nxt["hop3_writes"]] == ["jira_add_comment", "jira_transition", "jira_transition", "jira_transition"], label
 
 
-def test_need_input_stays_on_w104_keep_status_true(tmp_path, monkeypatch):
+def test_need_input_goes_through_w102_and_still_asks_once_keep_status(tmp_path, monkeypatch):
     r = _run_chain_from_inc022(tmp_path, monkeypatch, inc_case_id="inc022_need_input_no_ref")
-    assert r["check_id"] == "need_input" and r["hop1_handoff_w102"] is None and r["hop2_writes"] == []
-    assert r["hop1_handoff_w104"]["inputs"]["keep_status"] is True
+    assert r["check_id"] == "need_input" and r["hop1_handoff_w102"]["target_workflow"] == "wf_ams_w1_02"
+    assert [t for _, t, _ in r["hop2_writes"]] == ["jira_update_issue"]
+    assert r["hop2_handoff_w104"]["inputs"]["keep_status"] is True
     assert [(s, t) for s, t, _ in r["hop3_writes"]] == [("jira-write", "jira_add_comment")]
 
 

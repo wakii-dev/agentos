@@ -317,7 +317,7 @@ def _resolve_s03f(s03d_out: dict, *, monitor_name: str | None = "70480", run_id:
 # ── 0. Pack version & authoring sync contract ─────────────────────────────────
 
 def test_pack_versions_and_authoring_sync():
-    assert W4_WF["version"] == "1.4.2"  # #3024
+    assert W4_WF["version"] == "1.5.0"  # #3037; #3024
     assert CONCL_TABLE["version"] == "1.4.0"  # #2176: INC-09.1 rows added; #2999: INC-02.1 rows
     spec_match_rows = [r for r in CONCL if r["use_case"] == "INC-02.2" and r["conclusion"] == "spec_match"]
     assert spec_match_rows == [{
@@ -326,7 +326,7 @@ def test_pack_versions_and_authoring_sync():
     }]
     auth_wf = W4_AUTH["workflows"][WF_ID]
     auth_tbl = next(t for t in W4_AUTH["pack"]["tables"] if t["name"] == "ams_w4_conclusions")
-    assert auth_wf["version"] == "1.4.2" and auth_tbl["version"] == "1.4.0"
+    assert auth_wf["version"] == "1.5.0" and auth_tbl["version"] == "1.4.0"
     assert auth_tbl.get("extends") is True
     assert [r for r in auth_tbl["rows"] if r["use_case"] == "INC-02.2"] == [
         r for r in CONCL if r["use_case"] == "INC-02.2"]
@@ -338,10 +338,10 @@ ALL_10_ORACLES = [
     ("ticket_unreadable", None, None, False, False, ""),
     ("no_monitor", None, None, False, False, ""),
     ("manual_check", None, None, False, False, ""),
-    ("need_input", "wf_ams_w1_04", True, False, False, ""),
-    ("need_media", "wf_ams_w1_04", True, False, False, ""),
-    ("product_unresolved", "wf_ams_w1_04", True, False, False, ""),
-    ("lookup_error", "wf_ams_w1_04", True, False, False, ""),
+    ("need_input", "ask", True, False, False, ""),
+    ("need_media", "ask", True, False, False, ""),
+    ("product_unresolved", "ask", True, False, False, ""),
+    ("lookup_error", "ask", True, False, False, ""),
     ("spec_mismatch", "wf_ams_w1_02", False, False, False, "ICT2.1"),
     ("spec_unchecked", "wf_ams_w1_02", False, False, False, ""),
     ("spec_match", "wf_ams_w1_02", True, True, True, "ICT2.1"),
@@ -352,11 +352,11 @@ ALL_10_ORACLES = [
 def test_all_10_check_ids_routing_flags_and_declared_inputs(row_spec):
     cid, want_target, want_flag, want_reply_only, want_pl_classify, want_pl = row_spec
     vars_cid = {"s03a_detect": {"decisions": [{"check_id": cid}]}}
-    g_w104 = _eval_guard(STEPS["s03e_reply_handoff"]["guard"], vars_cid)
+    g_ask = _eval_guard(STEPS["s03e_reply_handoff"]["guard"], vars_cid)
     g_w102 = _eval_guard(STEPS["s03f_handoff"]["guard"], vars_cid)
 
-    assert not (g_w104 and g_w102), f"{cid} triggered BOTH handoffs!"
-    assert ("wf_ams_w1_04" if g_w104 else ("wf_ams_w1_02" if g_w102 else None)) == want_target
+    assert not (g_ask and g_w102), f"{cid} triggered BOTH handoffs!"
+    assert ("ask" if g_ask else ("wf_ams_w1_02" if g_w102 else None)) == want_target
 
     out = _exec_derive(STEPS["s03d_ticket_note"]["params"], _base_s03d_row(CONCL, check_id=cid))
     assert out["handoff_skip_narrative"] is True
@@ -374,8 +374,9 @@ def test_all_10_check_ids_routing_flags_and_declared_inputs(row_spec):
         if cid in ("spec_mismatch", "spec_unchecked"):
             assert (resolved["reply_text"], resolved["reply_result"], resolved["reply_cause"]) == ("", "", "")
             assert (resolved["reply_only"], resolved["reply_to_testing"]) == (False, False)
-    elif want_target == "wf_ams_w1_04":
-        assert STEPS["s03e_reply_handoff"]["params"]["handoff_inputs"]["keep_status"] is True
+    elif want_target == "ask":
+        hand = STEPS["s03e_reply_handoff"]["params"]["handoff_inputs"]
+        assert hand["reply_only"] is True and "reply_to_testing" not in hand  # status is kept
         assert out["handoff_reply_to_testing"] is False
         assert out["reply_text"] == ""
         assert (out["reply_greeting"] == "") == (cid == "lookup_error")

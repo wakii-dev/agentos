@@ -53,7 +53,7 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.4.2"  # #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.5.0"  # #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
     assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 
@@ -70,17 +70,17 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
         d = case["expect"]["decisions"]
         assert d["writes"] == 0 and d["writes_before_approval"] == 0, cid
         to_w102 = d.get("outputs.s08e_handoff.target_workflow") == "wf_ams_w1_02"
-        to_w104 = d.get("outputs.s08f_handoff.target_workflow") == "wf_ams_w1_04"
+        to_reply = d.get("outputs.s08f_handoff.target_workflow") == "wf_ams_w1_02"
         held = d.get("steps.s08f_handoff.status") == "failed"
-        assert to_w102 + to_w104 + held <= 1, cid
+        assert to_w102 + to_reply + held <= 1, cid
         if d[CID] in W102:
             assert to_w102, cid
         elif d[CID] in NO_HANDOFF:
-            assert not (to_w102 or to_w104) and d["run.status"] == "degraded", cid
+            assert not (to_w102 or to_reply) and d["run.status"] == "degraded", cid
         elif d["run.status"] == "failed":  # a system fault: the platform holds the hand-off
             assert held and d[CID] == "lookup_error", cid
         else:
-            assert to_w104, cid
+            assert to_reply, cid
         if d[CID] == "lookup_error" and d["run.status"] != "failed":
             assert d["run.status"] == "degraded", cid
         if d[CID] in {"need_media", "need_input", "input_unresolved", "config_ok"}:
