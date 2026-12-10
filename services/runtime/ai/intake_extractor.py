@@ -171,7 +171,7 @@ def _apply_redaction(text: str, tenant_id: str) -> tuple[str, dict[str, Any], An
                 "strict redaction produced a non-string result; refusing to send raw text"
             )
         try:
-            redactor.assert_no_leak(redacted, text, policy)
+            redactor.assert_no_leak(redacted, text, policy, tenant_id=tenant_id)
         except AssertionError as exc:
             raise RedactionStrictError(
                 f"strict redaction left identity in output: {exc}"
