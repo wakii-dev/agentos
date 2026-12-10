@@ -87,6 +87,7 @@
       <tr><td>2026-12-09</td><td>M: code + test cho R-1..R-6 (B01, B04, B05, B06); chờ chạy pytest trên EKS và triển khai.</td></tr>
       <tr><td>2026-12-10</td><td>Rev 2 (#3031 #3032 #3033), từ E2E nhiều tài khoản 10/12: thêm B07–B09, R-7..R-13, T-9..T-17; OQ-2 đã quyết (B 10/12).</td></tr>
       <tr><td>2026-12-10</td><td>B duyệt Rev 2 (<code>approve spec</code>); OQ-4 chốt 13 server HR; được tự commit/push/merge khi xanh và nạp dữ liệu qua API. <span class="lock">Đã duyệt</span></td></tr>
+      <tr><td>2026-12-10</td><td>Rev 2 xong: MR !1395 merge (<code>30bcc058</code>), deploy <code>dev-e5c17594fe2b</code>, dữ liệu T-15 nạp qua API, E2E T-17 đạt; #3031 #3032 #3033 đóng; phần còn lại #3038.</td></tr>
     </table>
   </section>
 
@@ -258,7 +259,7 @@
       <tr><td>T-4</td><td><code>asks_about_policy</code> + <code>policy_to_kb</code> trong <code>resolve</code> và <code>router.decide</code>.</td><td>R-4</td><td>✅ <code>test_kb_chat_intent_access</code> pure: đỏ trước / xanh sau</td></tr>
       <tr><td>T-5</td><td><code>normalize_text</code> trong <code>embed</code>/<code>embed_many</code>; <code>backfill --reembed</code>.</td><td>R-5</td><td>✅ pure: đỏ trước / xanh sau</td></tr>
       <tr><td>T-6</td><td><code>_tool_title</code>, <code>display_title</code>, lọc ở <code>_clarify_options</code>.</td><td>R-6</td><td>✅ pure: đỏ trước / xanh sau</td></tr>
-      <tr><td>T-7</td><td>Dữ liệu sau deploy: vai trò HR cho 8 worker HR Long Châu; re-embed corpus.</td><td>R-1, R-5</td><td>⬜ sau deploy (orchestrator)</td></tr>
+      <tr><td>T-7</td><td>Dữ liệu sau deploy: vai trò HR cho 8 worker HR Long Châu; re-embed corpus.</td><td>R-1, R-5</td><td>🔄 roster HR 8 worker Long Châu: ✅ có trong DB (16 dòng, đọc 10/12); re-embed corpus: chưa kiểm</td></tr>
       <tr><td>T-8</td><td>E2E thật qua ingress (tài khoản có / không có vai trò HR).</td><td>R-1..R-6</td><td>✅ 10/12 (<code>dev-8a72e988fa99</code>): longlh75/khaidd3 không có gợi ý HR, hongvtx có HR-12a/b/f, HR-08, HR-14; hoa/thường cùng kết quả; không còn "server · tool". Lộ thêm B07–B09 ⇒ Rev 2.</td></tr>
       <tr><td colspan="4"><b>Rev 2</b> — DAG: Stage 1 song song {T-9+T-10, T-12+T-13} (không chung file) → Stage 2 {T-11 + T-14} (cùng <code>intent/context.py</code>) → Stage 3 deploy + T-15..T-17</td></tr>
       <tr><td>T-9</td><td><code>membership_access.py</code>: <code>owner_predicate</code>, <code>visible_workflow_ids</code>, <code>workflow_visible</code>, <code>explicit_member_predicate</code>, <code>may_trigger</code> + test ma trận (PG).</td><td>R-7, R-9</td><td>✅ <code>test_workflow_visibility_rev2.py</code> 13 pure + 83 PG xanh trên EKS</td></tr>
@@ -267,9 +268,9 @@
       <tr><td>T-12</td><td>Cột <code>mcp_servers.allowed_roles</code> (migration 2 lần không lỗi) + <code>routes_mcp_servers</code> PATCH/GET + 422; hợp đồng OpenAPI + client sinh lại.</td><td>R-11</td><td>✅ <code>test_mcp_allowed_roles.py</code> 12 pure + 4 PG; <code>test_routes_mcp_servers</code> xanh; <code>contracts-check</code> OK</td></tr>
       <tr><td>T-13</td><td><code>tools/mcp_access.py::tool_allowed</code> + <code>check_tool_choice</code> từ chối (<code>ERR_MCP_TOOL_ROLE</code>).</td><td>R-11</td><td>✅ pure + PG xanh</td></tr>
       <tr><td>T-14</td><td><code>context._tool_labels(conn, principal, tenant)</code>: lọc tenant + <code>tool_allowed</code>; test gợi ý ↔ chạy cùng luật.</td><td>R-11, R-12</td><td>✅ <code>test_access_rev2_doors.py</code></td></tr>
-      <tr><td>T-15</td><td>Sau deploy: roster HR FPT Shop (R-8), roster nghỉ phép (R-10), <code>allowed_roles</code> theo OQ-4 (R-13).</td><td>R-8, R-10, R-13</td><td>⬜ orchestrator</td></tr>
-      <tr><td>T-16</td><td>pytest trên EKS (Job hoặc pod tạm khi ECR bị chặn) + danh sách đỏ so baseline <code>origin/ci</code>.</td><td>R-7..R-12</td><td>🔄 lượt 1: 318 file liên quan, 7622 xanh; đỏ mới chỉ 2 test cũ mã hoá luật cũ (đã sửa sau review), 14 đỏ có sẵn ở baseline. Lượt 2 sau review: xem §Verification</td></tr>
-      <tr><td>T-17</td><td>E2E qua ci-agentos.frt.vn bằng tài khoản thật: khoipd/ngannn10 (AMS), longlh75 (tenant.member), khaidd3, hongvtx (HR LC), laipt2 (HR FPT Shop), factory.admin(.fpt).</td><td>R-7..R-13</td><td>⬜</td></tr>
+      <tr><td>T-15</td><td>Sau deploy: roster HR FPT Shop (R-8), roster nghỉ phép (R-10), <code>allowed_roles</code> theo OQ-4 (R-13).</td><td>R-8, R-10, R-13</td><td>✅ 10/12 qua API (factory.admin / factory.admin.fpt): 14 dòng roster HR FPT Shop, 1 dòng <code>role: tenant.member</code> cho <code>wk_hr_leave_v1</code>, <code>allowed_roles</code> cho 11 server FPT Shop + 13 server Long Châu (<code>lc-family-*</code> chỉ có ở Long Châu)</td></tr>
+      <tr><td>T-16</td><td>pytest trên EKS (Job hoặc pod tạm khi ECR bị chặn) + danh sách đỏ so baseline <code>origin/ci</code>.</td><td>R-7..R-12</td><td>✅ pod tạm trên dev EKS: 9306 xanh (318+ file liên quan); không đỏ mới so baseline <code>b4994beb0</code> (15 đỏ có sẵn, gồm <code>test_handoff_input_derive::test_all_54_…</code>)</td></tr>
+      <tr><td>T-17</td><td>E2E qua ci-agentos.frt.vn bằng tài khoản thật: khoipd/ngannn10 (AMS), longlh75 (tenant.member), khaidd3, hongvtx (HR LC), laipt2 (HR FPT Shop), factory.admin(.fpt).</td><td>R-7..R-13</td><td>✅ 10/12 trên <code>dev-e5c17594fe2b</code> (MR !1395) — xem §Verification "Kết quả E2E Rev 2"</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -332,6 +333,16 @@ PATCH /bff/api/admin/mcp/servers/&lt;id&gt;  {"allowed_roles":["hr.operator","hr
       <tr><td>hongvtx</td><td>"kiểm tra ticket chế độ BHXH"</td><td>vẫn có HR-08 / tool HR</td></tr>
     </table>
     <p class="muted">Không bấm chạy quy trình HR thật; cửa chạy kiểm bằng test PG (ma trận T-9/T-11).</p>
+    <h3>Kết quả E2E Rev 2 (10/12, <code>dev-e5c17594fe2b</code>)</h3>
+    <table>
+      <tr><th>Tài khoản</th><th>Kết quả</th><th>Đạt</th></tr>
+      <tr><td>ngannn10 (AMS LC)</td><td><code>/workflows?q=HR</code>: 0 <code>wf_hr_*</code>; chi tiết <code>wf_hr_12f.long_chau</code> 404</td><td class="ok">✅</td></tr>
+      <tr><td>khoipd (AMS LC)</td><td>thấy 7 <code>wf_hr_*.long_chau</code> — đều có <code>owner_sub = khoipd</code> (dữ liệu seed) ⇒ đúng luật chủ sở hữu; <code>wf_hr_12f.long_chau</code> (không phải chủ) 404</td><td class="ok">✅</td></tr>
+      <tr><td>hongvtx (HR LC)</td><td>17 <code>wf_hr_*.long_chau</code>; chi tiết 200; chat "giảm BHXH do nghỉ việc" ⇒ HR-12a/12b/12f, "kiểm tra ticket chế độ BHXH" ⇒ HR-08</td><td class="ok">✅</td></tr>
+      <tr><td>laipt2 (HR FPT Shop)</td><td>16 <code>wf_hr_*.fptshop</code>; chi tiết 200; khác tenant 404</td><td class="ok">✅</td></tr>
+      <tr><td>factory.admin(.fpt)</td><td>42 workflow / 33 HR — như trước</td><td class="ok">✅</td></tr>
+      <tr><td>longlh75 (tenant.member)</td><td>"xin nghỉ phép" ⇒ <code>workflow:wf_leave_request</code> (<code>kbc_f3469b5fb1b5</code>; trước đó bị từ chối); "kiểm tra ticket chế độ BHXH" ⇒ không còn <code>inside.*</code> (<code>kbc_d6b6dffaaf98</code>); "giảm BHXH do nghỉ việc" ⇒ không gợi ý HR</td><td class="ok">✅</td></tr>
+    </table>
   </section>
 
   <h2>Open Questions</h2>
