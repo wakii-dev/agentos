@@ -548,7 +548,7 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
     assert table["version"] == "1.57.0"  # no new conclusion row: check_id still follows isPayment
     w1_pack = json.loads(w1.W1.read_text("utf-8"))
-    assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.119.0"
+    assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.120.0"
     assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.33.0"
     assert wf["definition"]["mcp_server_strategies"][VAC] == "item_actor_sso"
     ticket = next(i for i in wf["definition"]["inputs"] if i["name"] == "ticket_code")
