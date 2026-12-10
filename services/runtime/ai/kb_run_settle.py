@@ -102,13 +102,47 @@ def _chain_of(store: Any, message: RunMessage, tenant_id: str) -> list[Mapping[s
 
 
 def _reason(run: Mapping[str, Any]) -> str | None:
-    """The sentence an ended run owes the chat; ``None`` when it owes none."""
+    """The sentence an ended run owes the chat; ``None`` when it owes none, ``""`` when it
+    owes one that cannot be shown."""
     from .chat_run_chain import public_reason, safe_failure_reason
 
     status = str(run.get("status") or "")
     if status == "degraded":
         return public_reason(run.get("error"))
     return safe_failure_reason(run) if status == "failed" else None
+
+
+def _cards(conn: Any, tenant_id: str, conversation_id: str) -> list[tuple[Any, dict]]:
+    with conn.cursor() as cur:
+        cur.execute(_CARDS_SQL, (tenant_id, conversation_id, [KIND_FOLLOW, KIND_RESULT]))
+        return [(row, _step(row)) for row in cur.fetchall()]
+
+
+def _amend(conn: Any, row: Mapping[str, Any], step: dict, content: str,
+           settled: dict[str, str], *, tenant_id: str, conversation_id: str) -> bool:
+    """Write ``content`` + ``settled`` onto the card ``row`` if it is still as read, under the
+    card writers' own lock. ``False`` ⇒ somebody wrote in between."""
+    old = str(row["content"] or "")
+    with conn.cursor() as cur:
+        cur.execute(_LOCK_SQL, (f"kb_run_message:{step.get('run_id')}",))
+    now = next((p for p in _cards(conn, tenant_id, conversation_id) if p[0]["id"] == row["id"]),
+               None)
+    written = 0
+    if now is not None and str(now[0]["content"] or "") == old and now[1] == step:
+        with conn.cursor() as cur:
+            cur.execute(_AMEND_SQL, (
+                content, json.dumps({**step, "settled": settled}, ensure_ascii=False, default=str),
+                row["id"], tenant_id, old))
+            written = cur.rowcount
+    conn.commit()
+    return bool(written)
+
+
+def _own_line(old: str, line: str) -> str:
+    """``old`` saying ``line`` on its own card: it takes the place of the notice written while
+    the run was still going (parked: «gửi», fewer reasons), else goes under the headline."""
+    notice = next((x for x in old.split("\n") if x.startswith(NOTICE_LINE.split("{")[0])), None)
+    return old.replace(notice, line, 1) if notice else _after_headline(old, line)
 
 
 def _settle(conn: Any, run: Mapping[str, Any], reason: str, *, tenant_id: str,
@@ -118,9 +152,8 @@ def _settle(conn: Any, run: Mapping[str, Any], reason: str, *, tenant_id: str,
 
     run_id = str(run.get("run_id") or "")
     for _attempt in range(2):
-        with conn.cursor() as cur:
-            cur.execute(_CARDS_SQL, (tenant_id, conversation_id, [KIND_FOLLOW, KIND_RESULT]))
-            rows = [(row, _step(row)) for row in cur.fetchall()]
+        rows = _cards(conn, tenant_id, conversation_id)
+        conn.commit()  # the guard below may call a model: no transaction held meanwhile
         if any(run_id in (step.get("settled") or {}) for _row, step in rows):
             return
         own = next((p for p in rows if str(p[1].get("run_id") or "") == run_id), None)
@@ -134,29 +167,38 @@ def _settle(conn: Any, run: Mapping[str, Any], reason: str, *, tenant_id: str,
         old = str(row["content"] or "")
         context = workflow_context(conn, str(run.get("workflow_id") or ""), tenant_id)
         raw = str(run.get("workflow_name") or context.get("name") or run.get("workflow_id") or "")
-        line, content = "", old
-        if reason not in old:
-            line = NOTICE_LINE.format("làm") + reason
-            if not own:
-                line = f"«{display_title(raw, context.get('domain'))}»: {line}"
-            notice = next((x for x in old.split("\n")
-                           if own and x.startswith(NOTICE_LINE.split("{")[0])), None)
-            content = old.replace(notice, line, 1) if notice else _after_headline(old, line)
+        line = NOTICE_LINE.format("làm") + reason
+        if not own:
+            line = f"«{display_title(raw, context.get('domain'))}»: {line}"
+        content = old
+        if line not in old.split("\n"):
+            content = _own_line(old, line) if own else _after_headline(old, line)
             if guard_answer(conn, question=raw, answer=content, tenant_id=tenant_id,
                             turn_id=run_id) is not None:
                 CHAT_RUN_MESSAGE.labels(kind=row["intent"], outcome="amend_held").inc()
                 return
-        step["settled"] = {**(step.get("settled") or {}), run_id: line}
-        with conn.cursor() as cur:  # the card's own writers take the same lock
-            cur.execute(_LOCK_SQL, (f"kb_run_message:{step.get('run_id')}",))
-            cur.execute(_AMEND_SQL, (content, json.dumps(step, ensure_ascii=False, default=str),
-                                     row["id"], tenant_id, old))
-            written = cur.rowcount
-        conn.commit()
-        if written:
-            if line:
-                CHAT_RUN_MESSAGE.labels(kind=row["intent"], outcome="amended").inc()
+        settled = {**(step.get("settled") or {}), run_id: line}
+        if _amend(conn, row, step, content, settled, tenant_id=tenant_id,
+                  conversation_id=conversation_id):
+            CHAT_RUN_MESSAGE.labels(kind=row["intent"], outcome="amended").inc()
             return
+    CHAT_RUN_MESSAGE.labels(kind=KIND_FOLLOW, outcome="amend_conflict").inc()
+
+
+def _withdraw(conn: Any, message: RunMessage, *, tenant_id: str, conversation_id: str) -> None:
+    """The run got a card of its own that says its reason (its hook came late): the sentence
+    put on another run's card for it is taken back, so it is still said once."""
+    run_id = message.run_id
+    for row, step in _cards(conn, tenant_id, conversation_id):
+        settled = step.get("settled") or {}
+        line = settled.get(run_id)
+        if not line or str(step.get("run_id") or "") == run_id:
+            continue
+        if line.partition(NOTICE_LINE.format("làm"))[2] not in message.text:
+            continue
+        content = "\n".join(x for x in str(row["content"] or "").split("\n") if x != line)
+        _amend(conn, row, step, content, {**settled, run_id: ""}, tenant_id=tenant_id,
+               conversation_id=conversation_id)
 
 
 def settle_ancestors(conn: Any, store: Any, *, tenant_id: str, conversation_id: str,
@@ -164,10 +206,14 @@ def settle_ancestors(conn: Any, store: Any, *, tenant_id: str, conversation_id: 
     """After ``message`` was written: every ended run of its chain gets its reason said once.
     Idempotent. Never raises — the card just written is already the truth."""
     try:
+        if message.kind == KIND_RESULT and not message.held:
+            _withdraw(conn, message, tenant_id=tenant_id, conversation_id=conversation_id)
         for run in _chain_of(store, message, tenant_id):
             reason = _reason(run)
             if reason:
                 _settle(conn, run, reason, tenant_id=tenant_id, conversation_id=conversation_id)
+            elif reason == "":
+                CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome="no_reason").inc()
     except Exception:  # noqa: BLE001 — best effort; counted and logged
         CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome="error").inc()
         logger.warning("chat card amend failed (run=%s)", message.run_id, exc_info=True)

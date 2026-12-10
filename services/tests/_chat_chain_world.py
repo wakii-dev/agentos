@@ -94,6 +94,8 @@ class World:
         self.store = RunStore(connect)
         self.connect = connect
         self.conversation = ""
+        #: Every ``(parent run, step)`` the script handed work off through.
+        self.handed: list[tuple[str, str]] = []
         #: Called once, from inside the next message compose (the output guard).
         self.during_compose: Callable[[], None] | None = None
         self._wire(monkeypatch)
@@ -180,6 +182,7 @@ class World:
 
     def hand_off(self, parent: str, step: str, child: str, workflow: str, **kw: Any) -> None:
         self.start(child, workflow, parent=parent, **kw)
+        self.handed.append((parent, step))
         run = self.store.runs[parent]
         run["outputs_json"] = {**(run["outputs_json"] or {}),
                                step: {"run_id": child, "handoff": True,

@@ -328,4 +328,48 @@ describe("Chat MỚI + thẻ tự xác nhận ⇒ theo dõi xong mới đổi UR
     expect(screen.getByText("Em mất dấu lượt chạy này.")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
   });
+
+  /** Theo dõi còn mở: stream chỉ kết thúc khi test huỷ nó. */
+  function followForever() {
+    const seen: { signal?: AbortSignal } = {};
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async (_b, _k, onEvent, abort) => {
+      seen.signal = abort;
+      onEvent({ event: "card", data: runCard("running") });
+      await new Promise(() => undefined);
+    });
+    vi.mocked(kbApi.getConversation).mockImplementation(async (id) => conversation(id, []));
+    return seen;
+  }
+
+  it("«Dừng» khi đang theo dõi ⇒ huỷ stream, mở đúng hội thoại đã tạo", async () => {
+    const seen = followForever();
+    askNewChat();
+    expect(await screen.findByText("pha running")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dừng" }));
+    expect(seen.signal?.aborted).toBe(true);
+    await waitFor(() => expect(kbApi.getConversation).toHaveBeenCalledWith("kbc_new", expect.anything()));
+    expect(screen.queryByText("pha running")).toBeNull();
+  });
+
+  it("mở hội thoại khác khi đang theo dõi ⇒ huỷ stream, không kéo về hội thoại mới", async () => {
+    const seen = followForever();
+    vi.mocked(kbApi.listConversations).mockResolvedValue({ conversations: [{
+      id: "kbc_other", title: "Việc khác", scope_id: null, scope_label: null, status: "active",
+      created_at: null, updated_at: null, message_count: 1,
+    }], next_cursor: null, has_more: false });
+    askNewChat();
+    expect(await screen.findByText("pha running")).toBeTruthy();
+    fireEvent.click(await screen.findByText("Việc khác"));
+    await waitFor(() => expect(kbApi.getConversation).toHaveBeenCalledWith("kbc_other", expect.anything()));
+    expect(seen.signal?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(kbApi.getConversation).not.toHaveBeenCalledWith("kbc_new", expect.anything());
+
+    vi.mocked(kbApi.chat).mockClear();
+    const box = screen.getByLabelText("Câu hỏi của anh chị");
+    fireEvent.change(box, { target: { value: "câu tiếp theo" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(kbApi.chat).toHaveBeenCalled());
+    expect(vi.mocked(kbApi.chat).mock.calls[0][0].conversation_id).toBe("kbc_other");
+  });
 });

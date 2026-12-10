@@ -348,8 +348,10 @@ def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
         from .chat_run_chain import public_reason
 
         reason = public_reason(run.get("error"))
-        lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
-        return lead + (f" {reason}" if reason else "")
+        if recheck:
+            return "Đã dừng giữa chừng." + (f" {reason}" if reason else "")
+        # A business stop: the part not done is said like on every other ended card (#2997).
+        return DEGRADED_HANDOFF_TEXT + (f"\n{NOTICE_LINE.format('làm')}{reason}" if reason else "")
     unable = "gửi" if phase == "awaiting_approval" else "làm"
     return follow_headline(phase) + (f"\n{NOTICE_LINE.format(unable)}{notice}" if notice else "")
 

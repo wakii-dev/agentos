@@ -21,6 +21,8 @@ from typing import Callable
 
 import pytest
 
+from services.runtime.ai.chat_run_followup import blackboard
+from services.runtime.specs.guard import eval_guard_tristate
 from services.runtime.specs.run_terminal import degrade_causes, join_reasons
 from services.tests._chat_chain_world import (LINK, NOT_ESCALATED, NO_MONITOR, ORDER, REMINDED,
                                               TENANT, TICKET, USER, World, derived, table,
@@ -39,7 +41,7 @@ REPLY = "Phản hồi kết quả cho requester"
 INTAKE_TABLE = "Kiểm ticket đã đủ thông tin bắt buộc của use case"
 ORDER_TABLE = "Kết quả so trạng thái đơn RSA ↔ POS"
 
-NOT_SENT, NOT_DONE = "Phần chưa gửi được: ", "Phần chưa làm được: "
+NOT_DONE = "Phần chưa làm được: "
 FROM = re.compile(r"Việc này được chuyển tiếp từ «([^»]+)»\.")
 
 
@@ -56,10 +58,35 @@ def intake_rows() -> tuple:
             table("s03r_required", {"agent_comment_note": "Đã đủ thông tin"}))
 
 
-def conclusion_rows() -> tuple:
-    """W1-02 writing a conclusion that stays with AMS."""
+def attach_rows() -> tuple:
+    """W1-02 after it attached the Monitor: it runs the intake again."""
+    return (derived("s00_run_inputs", fields_only_run=True, transition_only_run=False,
+                    assign_only_run=False),
+            derived("s02h_ticket_state", status_open=True, conclusion_lane=False),
+            ("s02a_jira_get_issue", {"monitor_name": "", "status": "Open"}),
+            derived("s02e_transform", monitor_ok=True),
+            ("s05_approval", {"status": "approved"}), ("s05h_chat_approval", {"status": "approved"}),
+            ("s06c_jira_update_issue", {"succeeded": True}))
+
+
+def second_intake_rows() -> tuple:
+    """W1-01 again, now with a Monitor: it hands the ticket to its use case."""
+    return (derived("s07d_fields", applies=1, monitor="ams.monitor", monitor_reassign=False),
+            derived("s01t_tracking", skip=0),
+            ("s07b_route", {"rows_mapped": [{"workflow_id": INC, "target_cause": ""}]}),
+            ("s03_evaluator", {"verdict": {"blocked": 0}}))
+
+
+def detect_rows() -> tuple:
+    return (order_row(), ("s03a_detect", {"decisions": [{"check_id": "matched"}]}),
+            ("s03b_conclusion", {"rows_mapped": [{"pl": "ICT1"}]}))
+
+
+def conclusion_rows(*, reply_ready: bool = True) -> tuple:
+    """W1-02 writing a conclusion that stays with AMS (``reply_ready``: it can pass the answer
+    on to W1-04)."""
     return (derived("s02h_ticket_state", status_open=True, conclusion_lane=True),
-            derived("s00_run_inputs", uc_unassigned=True),
+            derived("s00_run_inputs", uc_unassigned=True, reply_ready=reply_ready),
             derived("s02e_transform", assignee_from_uc_fallback=True),
             derived("s05cz_actor", drop_assignee=False))
 
@@ -94,28 +121,50 @@ def _park_intake(w: World) -> None:
     w.park("r1", "s06m_chat_confirm_monitor")
 
 
-def _after_approval(w: World) -> None:
-    """The person approves; every later run is written by the run-end hooks."""
+def _to_the_order_check(w: World) -> None:
+    """The person approves; W1-01 → W1-02 → W1-01 → INC-18.1, each written by its hook."""
     w.approve("r1")
     w.hand_off("r1", "s07e_fields_handoff", "r2", W1_02)
     degrade(w, "r1", NO_MONITOR, "s07c_action")
     w.hook("r1")
+    w.rows("r2", *attach_rows())
     w.hand_off("r2", "s09_continue_w1_01", "r3", W1_01)
     w.end("r2")
     w.hook("r2")
+    w.rows("r3", *second_intake_rows())
     w.hand_off("r3", "s07c_action", "r4", INC)
     w.end("r3")
     w.hook("r3")
-    w.rows("r4", order_row())
+
+
+def _conclude(w: World, *, reply_ready: bool = True) -> None:
+    """INC-18.1 hands to W1-02, which concludes the ticket stays with AMS."""
+    w.rows("r4", *detect_rows())
+    w.hand_off("r4", "s03g_handoff", "r5", W1_02)
+    w.end("r4")
+    w.rows("r5", *conclusion_rows(reply_ready=reply_ready))
+    if reply_ready:
+        w.hand_off("r5", "s08k_reply_handoff", "r6", W1_04)
+    degrade(w, "r5", NOT_ESCALATED, "s07kc_jira_transition")
+
+
+def _reply(w: World) -> None:
+    w.end("r6")
+    w.hook("r6")
+
+
+def _after_approval(w: World) -> None:
+    """Every later run is written by the run-end hooks, parents first."""
+    _to_the_order_check(w)
+    w.rows("r4", *detect_rows())
     w.hand_off("r4", "s03g_handoff", "r5", W1_02)
     w.end("r4")
     w.hook("r4")
     w.rows("r5", *conclusion_rows())
-    w.hand_off("r5", "s08_reply_handoff", "r6", W1_04)
+    w.hand_off("r5", "s08k_reply_handoff", "r6", W1_04)
     degrade(w, "r5", NOT_ESCALATED, "s07kc_jira_transition")
     w.hook("r5")
-    w.end("r6")
-    w.hook("r6")
+    _reply(w)
 
 
 def tab_stays_open(w: World) -> None:
@@ -133,6 +182,29 @@ def tab_leaves_before_the_question(w: World) -> None:
     _after_approval(w)
 
 
+def child_hooks_run_first(w: World) -> None:
+    """The conclusion's hook runs before the order check's: the run has no card yet when its
+    reason is first written."""
+    _start_intake(w)
+    _park_intake(w)
+    w.relay("r1")
+    _to_the_order_check(w)
+    _conclude(w)
+    w.hook("r5")
+    w.hook("r4")
+    _reply(w)
+
+
+def the_conclusion_is_the_last_run(w: World) -> None:
+    _start_intake(w)
+    _park_intake(w)
+    w.relay("r1")
+    _to_the_order_check(w)
+    _conclude(w, reply_ready=False)
+    w.hook("r4")
+    w.hook("r5")
+
+
 def tab_follows_into_the_children(w: World) -> None:
     """No question to stop at: the relay walks down the chain and writes for the third run."""
     _start_intake(w)
@@ -144,6 +216,7 @@ def tab_follows_into_the_children(w: World) -> None:
             w.hand_off("r1", "s07e_fields_handoff", "r2", W1_02)
             degrade(w, "r1", NO_MONITOR, "s07c_action")
         elif card["run_id"] == "r2" and run["status"] == "running":
+            w.rows("r2", *attach_rows())
             w.hand_off("r2", "s09_continue_w1_01", "r3", W1_01)
             w.end("r2")
         elif card["run_id"] == "r3":
@@ -215,20 +288,28 @@ REMIND_TITLE = "Nhắc requester lấy confirm phân quyền IAM"
 
 SCENARIOS: dict[str, tuple[Callable[[World], None], Expect]] = {
     "tab_stays_open": (tab_stays_open, Expect(
-        CHAIN, ((NO_MONITOR, "r1", NOT_SENT), (NOT_ESCALATED, "r5", NOT_DONE)),
+        CHAIN, ((NO_MONITOR, "r1", NOT_DONE), (NOT_ESCALATED, "r5", NOT_DONE)),
         FULL_TITLE, (INTAKE_TABLE, ORDER_TABLE))),
     "tab_leaves_before_the_question": (tab_leaves_before_the_question, Expect(
         CHAIN, ((NO_MONITOR, "r1", NOT_DONE), (NOT_ESCALATED, "r5", NOT_DONE)),
         FULL_TITLE, (INTAKE_TABLE, ORDER_TABLE))),
+    "child_hooks_run_first": (child_hooks_run_first, Expect(
+        CHAIN,
+        ((NO_MONITOR, "r1", NOT_DONE), (NOT_ESCALATED, "r5", NOT_DONE)),
+        FULL_TITLE, (INTAKE_TABLE, ORDER_TABLE))),
+    "the_conclusion_is_the_last_run": (the_conclusion_is_the_last_run, Expect(
+        {"r1": None, "r2": INTAKE, "r3": ATTACH, "r4": INTAKE, "r5": ORDER_CHECK},
+        ((NO_MONITOR, "r1", NOT_DONE), (NOT_ESCALATED, "r5", NOT_DONE)),
+        FULL_TITLE, (INTAKE_TABLE, ORDER_TABLE))),
     "tab_follows_into_the_children": (tab_follows_into_the_children, Expect(
         {"r3": ATTACH}, ((NO_MONITOR, "r3", f"«{INTAKE}»: {NOT_DONE}"),), FULL_TITLE)),
     "tab_leaves_then_the_last_run_ends": (tab_leaves_then_the_last_run_ends, Expect(
-        {"r2": INTAKE}, ((NO_MONITOR, "r2", f"«{INTAKE}»: {NOT_DONE}"), (NOT_ESCALATED, "r2", "")),
+        {"r2": INTAKE}, ((NO_MONITOR, "r2", f"«{INTAKE}»: {NOT_DONE}"), (NOT_ESCALATED, "r2", NOT_DONE)),
         FULL_TITLE)),
     "run_ends_while_the_relay_writes": (run_ends_while_the_relay_writes, Expect(
-        {"s1": None}, ((REMINDED, "s1", ""),), REMIND_TITLE)),
+        {"s1": None}, ((REMINDED, "s1", NOT_DONE),), REMIND_TITLE)),
     "one_run_without_a_ticket": (one_run_without_a_ticket, Expect(
-        {"s1": None}, ((REMINDED, "s1", ""),), REMIND_TITLE)),
+        {"s1": None}, ((REMINDED, "s1", NOT_DONE),), REMIND_TITLE)),
 }
 
 
@@ -311,6 +392,17 @@ def test_the_fixture_runs_are_what_the_engine_would_record(seen):
         assert join_reasons(degrade_causes(steps, vars_, vars_=vars_)) == run["error"], run_id
 
 
+def test_every_hand_off_of_the_script_is_one_the_engine_would_make(seen):
+    """The hand-off step's own guard is true on the rows the script wrote for its run."""
+    store = seen.world.store
+    for run_id, step_id in seen.world.handed:
+        run = store.runs[run_id]
+        definition = workflows()[run["workflow_id"]]["definition"]
+        guard = next(s for s in definition["steps"] if s["id"] == step_id).get("guard")
+        vars_, _finished = blackboard(definition, run, store.list_steps(run_id))
+        assert eval_guard_tristate(guard, dict(vars_)) is True, (run_id, step_id)
+
+
 def test_one_card_per_run_and_none_missing(seen):
     assert [run_id for run_id, _text in seen.cards()] == list(seen.expect.cards)
 
@@ -333,8 +425,6 @@ def test_a_skipped_part_is_said_once_on_its_own_card(seen):
         text = found[0][1]
         assert text.count(sentence) == 1, text
         assert before + sentence in text, text
-        if not before:
-            assert NOT_SENT + sentence not in text and NOT_DONE + sentence not in text, text
 
 
 def test_no_card_reads_stale_or_machine_made(seen):
