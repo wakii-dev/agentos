@@ -352,7 +352,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.57.0",
+        "version": "1.58.0",
         "columns": [
           {
             "name": "team",
@@ -1774,7 +1774,7 @@
             "epic": "",
             "in_masterdata": true,
             "labels": [],
-            "pl": "GORIC",
+            "pl": "Data",
             "pl_classify_only": false,
             "priority": 1,
             "project": "VADS",
