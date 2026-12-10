@@ -84,6 +84,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2681 (2026-12-10, tester TADS-68616 / 68619 / 68620): pack 0.7.57 — ams_w2_conclusions 1.59.0: ba dòng TADS · INC-26.01 có PL (notify_sent, notify_not_sent, noti_not_received) thêm epic TADS-2610 «2.3.14.AMS. Lỗi KH không nhận được tin nhắn SMS/ZMS»; need_info không PL nên không gắn epic (như mọi kết luận không PL).",
       "#2807 (2026-12-10, chị Ngân): pack 0.7.56 — INC-06.1 2.10.2 chuyển dự án «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
       "#2762 (2026-12-09, tester ca TADS-68544): pack 0.7.52 — wf_ams_sr_13_1 2.5.2 + wf_ams_inc_26_1 1.0.2: kết luận not_sent bàn giao W1-02 người theo ams_w2_conclusions (VietHQ3, PL2.3) thay vì Assignee hiện tại / Monitor; comment tag đúng người đó; comment nhánh chuyển dự án theo câu mẫu AMS (xem _comment của hai workflow). Dòng bảng không có người ⇒ không rơi về Monitor. ams_w2_conclusions không đổi.",
       "TADS-68545 (2026-12-09): pack 0.7.51 — SR-22.2 1.4.0 sửa ảnh bằng chứng theo góp ý AMS.",
@@ -251,7 +252,7 @@
       "#2972: pack 0.7.55 — wf_ams_sr_23_2 1.5.2: #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.56",
+    "pack_version": "0.7.57",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -354,7 +355,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.58.0",
+        "version": "1.59.0",
         "columns": [
           {
             "name": "team",
@@ -1720,7 +1721,7 @@
             "team": "",
             "priority": null,
             "assignee": "67442",
-            "epic": "",
+            "epic": "TADS-2610",
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
@@ -1735,7 +1736,7 @@
             "team": "",
             "priority": null,
             "assignee": "67442",
-            "epic": "",
+            "epic": "TADS-2610",
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
@@ -1765,7 +1766,7 @@
             "team": "",
             "priority": null,
             "assignee": "67442",
-            "epic": "",
+            "epic": "TADS-2610",
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false

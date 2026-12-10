@@ -293,7 +293,7 @@ def test_the_requester_reply_is_unchanged_by_the_shorter_note():
 
 
 def test_the_workflow_is_one_version_and_the_noti_comment_is_recorded():
-    assert _wf()["version"] == "2.5.2"
+    assert _wf()["version"] == "2.5.3"  # 2.5.3: INC-26.01 branch only (#2681)
     assert any("noti" in c and "2026-12-08" in c for c in _pack()["_comment"])
 
 

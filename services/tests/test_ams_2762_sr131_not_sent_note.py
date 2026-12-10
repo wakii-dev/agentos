@@ -170,7 +170,9 @@ def test_the_other_conclusions_send_no_team_comment_so_w1_02_keeps_their_comment
 
 @pytest.mark.parametrize(("use_case", "who", "sentence"), [
     ("SR-13.1", "[~VietHQ3]", "Nhờ [~VietHQ3] hỗ trợ yêu cầu này giúp AMS ạ."),
-    ("INC-26.01", "[~67442]", "Nhờ team dự án của [~67442] kiểm tra và xử lý giúp AMS case này ạ.")])
+    # INC-26.01 (tester 10/12): the person is tagged at the head of the comment, the sentence says «anh/chị»
+    # INC-26.01: người được tag ở đầu comment, câu mẫu nói «anh/chị»
+    ("INC-26.01", "[~67442]", "Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.")])
 def test_the_transfer_sentence_follows_the_ams_template_of_the_ticket_type(use_case, who, sentence):
     """Phase Chuyển dự án (Bước 6): Support Request ⇒ template row 6, Incident (INC-26.01) ⇒ template row 5, tagging the
     masterdata person. Mẫu 5 / 6 theo loại ticket."""
@@ -183,3 +185,6 @@ def test_the_transfer_sentence_follows_the_ams_template_of_the_ticket_type(use_c
         "channels": "", "failed_count": 0, "reporter_user": "nv.mau13", "ticket_assignee": "", "excluded_count": 0,
         "unchecked_count": 0, "window_text": "", "burst_note": "", "use_case": use_case}])
     assert out["ticket_note"] == "Khách báo không nhận được thông báo trên app. " + sentence
+    # SR-13.1 tags inside the sentence, INC-26.01 at the head via W1-02 {assignee} / Vị trí tag theo use case
+    assert out["handoff_team_comment"] == (
+        ("{assignee} " + out["ticket_note"]) if use_case == "INC-26.01" else None)

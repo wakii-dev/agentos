@@ -54,7 +54,7 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     # #2474 2.2.0: system_sent note counts the messages; 2.1.0: INC-08.1 standard (ticket read, one W1-02 card)
     # 2.5.0 (#2681 rebase on #2762): INC-26.01 rules merged with #2762 (noti_not_received, new SR-13.1 wording)
     # 2.5.0 (#2681 gộp #2762): luật INC-26.01 gộp với luật mới của #2762
-    assert _wf()["version"] == "2.5.2"  # 2.5.2 (#2762, 09/12: not_sent follows the masterdata Assignee); 2.5.1 (#2762): the tester's not_sent sentence + Assignee / Monitor
+    assert _wf()["version"] == "2.5.3"  # 2.5.3 (#2681: INC-26.01 branch only); 2.5.2 (#2762, 09/12: not_sent follows the masterdata Assignee); 2.5.1 (#2762): the tester's not_sent sentence + Assignee / Monitor
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():

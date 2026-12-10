@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2681 (2026-12-10, tester TADS-68616 / 68619 / 68620): pack 0.7.57 — ams_w2_conclusions 1.59.0: ba dòng TADS · INC-26.01 có PL (notify_sent, notify_not_sent, noti_not_received) thêm epic TADS-2610 «2.3.14.AMS. Lỗi KH không nhận được tin nhắn SMS/ZMS»; need_info không PL nên không gắn epic (như mọi kết luận không PL).",
+    "#2807 (2026-12-10, chị Ngân): pack 0.7.56 — INC-06.1 2.10.2 chuyển dự án «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
     "#2807 (2026-12-10, chị Ngân): INC-06.1 2.10.2 — chuyển dự án: «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
     "#2762 (2026-12-09, tester ca TADS-68544): pack 0.7.52 — wf_ams_sr_13_1 2.5.2 + wf_ams_inc_26_1 1.0.2: kết luận not_sent bàn giao W1-02 người theo ams_w2_conclusions (VietHQ3, PL2.3) thay vì Assignee hiện tại / Monitor; comment tag đúng người đó; comment nhánh chuyển dự án theo câu mẫu AMS (xem _comment của hai workflow). Dòng bảng không có người ⇒ không rơi về Monitor. ams_w2_conclusions không đổi.",
     "TADS-68545 (2026-12-09): pack 0.7.51 — SR-22.2 1.4.0 sửa ảnh bằng chứng theo góp ý AMS.",
@@ -723,7 +725,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.56",
+  "pack_version": "0.7.57",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -2135,7 +2137,7 @@
         {
           "assignee": "67442",
           "conclusion": "notify_sent",
-          "epic": "",
+          "epic": "TADS-2610",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.3",
@@ -2150,7 +2152,7 @@
         {
           "assignee": "67442",
           "conclusion": "notify_not_sent",
-          "epic": "",
+          "epic": "TADS-2610",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.3",
@@ -2180,7 +2182,7 @@
         {
           "assignee": "67442",
           "conclusion": "noti_not_received",
-          "epic": "",
+          "epic": "TADS-2610",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.3",
@@ -2268,7 +2270,7 @@
           "use_case": "SR-03.1"
         }
       ],
-      "version": "1.58.0"
+      "version": "1.59.0"
     },
     {
       "columns": [
@@ -44096,7 +44098,7 @@
                 },
                 {
                   "as": "transfer_line",
-                  "expr": "(('Nhờ team dự án của ' + col['assignee_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
+                  "expr": "(('Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
                 },
                 {
                   "as": "not_sent_who",
@@ -44116,7 +44118,7 @@
                 },
                 {
                   "as": "handoff_team_comment",
-                  "expr": "col['not_sent_comment'] or None"
+                  "expr": "col['not_sent_comment'] or (('{assignee} ' + col['ticket_note']) if col['is_inc'] == 1 and col['assignee_tag'] != '' and col['check_id'] in ['notify_sent', 'notify_not_sent', 'noti_not_received'] else None)"
                 },
                 {
                   "as": "image_title",
@@ -44245,7 +44247,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.2"
+      "version": "2.5.3"
     },
     {
       "data_classes": [
@@ -55102,7 +55104,7 @@
                 },
                 {
                   "as": "transfer_line",
-                  "expr": "(('Nhờ team dự án của ' + col['assignee_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
+                  "expr": "(('Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
                 },
                 {
                   "as": "not_sent_who",
@@ -55122,7 +55124,7 @@
                 },
                 {
                   "as": "handoff_team_comment",
-                  "expr": "col['not_sent_comment'] or None"
+                  "expr": "col['not_sent_comment'] or (('{assignee} ' + col['ticket_note']) if col['is_inc'] == 1 and col['assignee_tag'] != '' and col['check_id'] in ['notify_sent', 'notify_not_sent', 'noti_not_received'] else None)"
                 },
                 {
                   "as": "image_title",
@@ -55251,7 +55253,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.2"
+      "version": "1.1.0"
     }
   ]
 }

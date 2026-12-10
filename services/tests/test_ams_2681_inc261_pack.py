@@ -3,7 +3,7 @@
 INC-26.01 (khách đã thao tác nhưng không nhận được OTP, TADS Incident) runs ``wf_ams_sr_13_1``:
 the use case comes from DATA (``ams_w2_use_case_variants``: project + issue type), the decision
 rules carry the use case, every PTT outcome goes to the Notify team (PL2.3 + the assignee of the
-conclusion rows, epic left to AMS, no requester reply). SR-13.1 keeps its behaviour — its golden
+conclusion rows, epic TADS-2610 (tester 10/12), no requester reply). SR-13.1 keeps its behaviour — its golden
 expectations are unchanged. Behaviour is scored by the golden (``test_s3_w2_golden.py``); this file
 pins the data, the expressions that a golden cannot isolate, and the INC-26.01 golden cases.
 INC-26.01 dùng chung workflow SR-13.1; file này ghim dữ liệu + biểu thức + ca golden INC-26.01.
@@ -26,6 +26,8 @@ WF = "wf_ams_sr_13_1"
 STEM = "ams-w2-order-payment-investigation"
 #: Jira username of the Notify assignee (AMS inc-26.1-Q-2) / username Jira người nhận team Notify
 NOTIFY_ASSIGNEE = "67442"  # ThoaNTT (Jira [~67442])
+#: Epic «2.3.14.AMS. Lỗi KH không nhận được tin nhắn SMS/ZMS» (tester 10/12, TADS-68616) / Epic SMS/ZMS
+EPIC = "TADS-2610"
 
 
 def _pack() -> dict:
@@ -61,12 +63,12 @@ def test_the_variant_table_has_exactly_the_tads_incident_row():
         ("TADS", "Incident", "INC-26.01", "delivered, sent")]
 
 
-def test_every_inc26_transfer_goes_to_pl_2_3_and_the_notify_assignee_with_no_epic_and_no_reply():
+def test_every_inc26_transfer_goes_to_pl_2_3_the_notify_assignee_and_the_sms_epic_with_no_reply():
     rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == "INC-26.01"]
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"], r["epic"]) for r in rows} == {
-        ("TADS", "notify_sent", "PL2.3", NOTIFY_ASSIGNEE, ""),
-        ("TADS", "notify_not_sent", "PL2.3", NOTIFY_ASSIGNEE, ""),
-        ("TADS", "noti_not_received", "PL2.3", NOTIFY_ASSIGNEE, ""),  # #2762 noti, INC-26.01 rule / noti theo luật INC-26.01
+        ("TADS", "notify_sent", "PL2.3", NOTIFY_ASSIGNEE, EPIC),
+        ("TADS", "notify_not_sent", "PL2.3", NOTIFY_ASSIGNEE, EPIC),
+        ("TADS", "noti_not_received", "PL2.3", NOTIFY_ASSIGNEE, EPIC),  # #2762 noti, INC-26.01 rule / noti theo luật INC-26.01
         ("TADS", "need_info", "", "", "")}
     for r in rows:
         if r["conclusion"] != "need_info":
@@ -184,13 +186,20 @@ def _note(check_id: str, msg_count: int, bad: int, excluded: int = 0) -> dict:
     return out
 
 
-def test_the_notify_hand_off_has_pl_assignee_no_epic_no_reply_no_testing():
-    """Notify hand-off: PL2.3 + 67442, no epic, no reply, no testing. / Phiếu chuyển Notify: PL2.3 + 67442, không epic, không trả lời, không testing."""
+def test_the_notify_hand_off_has_pl_assignee_epic_no_reply_no_testing():
+    """Notify hand-off: PL2.3 + 67442 + epic, no reply, no testing; the comment opens with the tag.
+    Phiếu chuyển Notify: PL2.3 + 67442 + epic, không trả lời, không testing; comment mở đầu bằng tag."""
     for cid, n in (("notify_sent", 1), ("notify_not_sent", 0)):
         o = _note(cid, n, 0)
         assert (o["handoff_pl"], o["handoff_assignee"], o["handoff_epic"], o["handoff_to_testing"],
                 o["handoff_confirmed"], o["reply_result"], o["reply_cause"]) == (
-            "PL2.3", NOTIFY_ASSIGNEE, None, None, None, "", "")
+            "PL2.3", NOTIFY_ASSIGNEE, EPIC, None, None, "", "")
+        # W1-02 replaces {assignee} with the tag of the Assignee it wrote (#2383) / W1-02 thay bằng tag người vừa gán
+        assert o["handoff_team_comment"] == "{assignee} " + o["ticket_note"]
+    noti = _note("noti_not_received", 0, 0)
+    assert (noti["handoff_epic"], noti["handoff_team_comment"]) == (EPIC, "{assignee} " + noti["ticket_note"])
+    need = _note("need_info", 0, 0)
+    assert (need["handoff_epic"], need["handoff_team_comment"]) == (None, None)  # goes to the reporter / về Requester
 
 
 def test_the_note_says_sent_failed_or_not_found_and_keeps_the_dropped_messages():
@@ -204,8 +213,9 @@ def test_the_note_says_sent_failed_or_not_found_and_keeps_the_dropped_messages()
     assert none.endswith("Không tìm thấy tin nhắn phù hợp với hình ảnh Khách hàng cung cấp trên PTT. " + TEMPLATE_INC)
 
 
-#: AMS template row 5 (Incident, phase Chuyển dự án Bước 6), the Notify assignee tagged (owner 09/12) / Câu mẫu AMS dòng 5
-TEMPLATE_INC = f"Nhờ team dự án của [~{NOTIFY_ASSIGNEE}] kiểm tra và xử lý giúp AMS case này ạ."
+#: AMS template row 5 (Incident, phase Chuyển dự án Bước 6); the person is tagged at the head of the comment
+#: (tester 10/12), so the sentence says «anh/chị» / Câu mẫu AMS dòng 5, người đã được tag ở đầu comment
+TEMPLATE_INC = "Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ."
 
 #: Workflow internals that must never reach a Jira comment (owner 07/12) / Thông tin nội bộ không được lên comment
 INTERNAL = ("Bước", "Kết quả", "s0", "ams_", "wf_", "INC-26", "SR-13", "PL2", "check_id", "rows_", "None", "{", "}",
@@ -288,7 +298,8 @@ def test_the_golden_has_the_inc26_cases_with_the_notify_card():
         d = cases[cid]["expect"]["decisions"]
         assert cases[cid]["trigger"]["inputs"]["issue_type"] == "Incident"
         assert (d[hand + "pl"], d[hand + "assignee"], d[hand + "epic"], d[hand + "reply_result"]) == (
-            "PL2.3", NOTIFY_ASSIGNEE, None, "")
+            "PL2.3", NOTIFY_ASSIGNEE, EPIC, "")
+        assert d[hand + "team_comment"] == "{assignee} " + d[hand + "ticket_note"]
         assert d["outputs.s03_detect.decisions"][0]["use_case"] == "INC-26.01"
     assert cases["inc26_failed_to_notify"]["mock"]["fixtures"]["ptt-notify"]["ptt-notify.list_messages"] == "__failed__"
     assert cases["inc26_ptt_error_fails_loud"]["expect"]["decisions"]["run.status"] == "failed"
