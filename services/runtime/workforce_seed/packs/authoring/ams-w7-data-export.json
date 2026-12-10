@@ -7,7 +7,8 @@
     "Review pass 3 (2026-12-01): ams_data_export_words + negation-gap, phủ định tiếng Anh (can't / cannot / won't / wouldn't / unable to / not able to), negation-raw (khỏi / hông / đừng khớp chữ gốc), conditional / conditional-after, header-line (R1, R2, R4, R6). Bảng vẫn mới của 1.1.0 ⇒ giữ 1.0.0.",
     "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
     "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
-    "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0)."
+    "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0).",
+    "#3040 (2026-12-10): wf_ams_sr_06_1 2.4.0 — chỉ nâng version: CI đã có 2.3.0 phát hành lại từ Portal (Portal tự đánh số) nên 2.2.0 của pack bị từ chối (bản đã xuất bản bất biến) và cả pack W7 không đồng bộ. Định nghĩa giữ nguyên 2.2.0 của #3008; SR-07.1 / SR-08.1 giữ 2.2.0."
   ],
   "include_workflows": [
     "wf_ams_sr_06_1",
