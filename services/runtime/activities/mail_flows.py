@@ -343,11 +343,13 @@ async def _deliver(store: Any, row: dict, targets: list[str]) -> None:
     from ..triggers.spawn import mark_dispatched
     from ..triggers.workflows import RUN_WORKFLOW, TASK_QUEUE
 
+    # #3044 (FADS-53554): the reply is an external event found hours later, not the next step
+    # of the send ⇒ the result run roots a fresh chain (parentage kept for identity/lineage).
     spawned = start_handoff(store, {
         "parent_run_id": row["run_id"], "step_id": "mail_reply_result",
         "item_key": row["request_id"], "target_workflow": row["result_target"],
         "allowed_targets": targets, "inputs": row["result"],
-    })
+    }, event_root=True)
     if spawned.get("dispatched"):
         return
     client = await client_factory()

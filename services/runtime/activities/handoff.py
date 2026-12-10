@@ -60,6 +60,10 @@ MAX_REENTRY = 1
 #: Hand-offs in a whole chain: ONE source for ``ai/chat_run_chain`` (its walk depth).
 MAX_CHAIN_DEPTH = (MAX_REENTRY + 1) * MAX_DEPTH
 REENTRY_KEY = "reentry"
+#: #3044: a run minted for an EXTERNAL EVENT (a mail reply found by the scan, hours later) is
+#: a fresh root: depth and re-entry count start again below it. Only platform code sets it
+#: (``start_handoff(event_root=True)``; never read from a step payload); parentage is kept.
+EVENT_ROOT_KEY = "event_root"
 ORIGIN = "handoff"
 INITIATOR = "handoff"
 
@@ -111,9 +115,14 @@ def _utc_text(moment: Any) -> str | None:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def _is_boundary(row: dict[str, Any]) -> bool:
+def _stamped(row: dict[str, Any], key: str) -> bool:
     stamp = _inputs_of(row.get("inputs_json")).get("_handoff")
-    return isinstance(stamp, dict) and stamp.get(REENTRY_KEY) is True
+    return isinstance(stamp, dict) and stamp.get(key) is True
+
+
+def _is_boundary(row: dict[str, Any]) -> bool:
+    """A segment start: an ``allow_reentry`` boundary or an event root (#3044)."""
+    return _stamped(row, REENTRY_KEY) or _stamped(row, EVENT_ROOT_KEY)
 
 
 def ancestor_workflows(store: Any, parent: dict[str, Any]) -> list[str]:
@@ -134,12 +143,15 @@ def ancestor_workflows(store: Any, parent: dict[str, Any]) -> list[str]:
 
 
 def boundaries_in_chain(store: Any, parent: dict[str, Any]) -> int:
-    """Continuation boundaries from ``parent`` up the WHOLE chain."""
+    """Continuation boundaries from ``parent`` up the chain, back to the nearest event root
+    (#3044: an external event starts a fresh chain; its own re-entry budget)."""
     count, seen = 0, set()
     row: dict[str, Any] | None = parent
     while row is not None and row["run_id"] not in seen and len(seen) <= MAX_CHAIN_DEPTH + 1:
         seen.add(row["run_id"])
-        count += _is_boundary(row)
+        if _stamped(row, EVENT_ROOT_KEY):
+            break
+        count += _stamped(row, REENTRY_KEY)
         cursor = row.get("parent_run_id")
         row = _run_row(store, cursor) if cursor else None
     return count
@@ -272,8 +284,10 @@ def live_handoff(store: Any, *, tenant_id: str, target_id: str, item_key: str,
     return {**found, "reuse_reason": reason}
 
 
-def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
-    """The activity body (store-injectable). Raises ``targets.SpawnRefused``. A
+def start_handoff(store: Any, payload: dict[str, Any], *,
+                  event_root: bool = False) -> dict[str, Any]:
+    """The activity body (store-injectable). Raises ``targets.SpawnRefused``.
+    ``event_root`` (#3044, platform callers only) stamps the child as a fresh root. A
     ``single_card`` step decides and mints under the item's lock
     (:func:`.handoff_single_card.lock`), keyed by the run's tenant and the RESOLVED target
     (after :func:`tenant_instance`), so two raw spellings of one target share one lock."""
@@ -426,6 +440,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                                  "from_workflow": parent["workflow_id"], "item_key": item_key,
                                  "parent_started_at": _utc_text(parent.get("started_at")),
                                  **({REENTRY_KEY: True} if allow_reentry else {}),
+                                 **({EVENT_ROOT_KEY: True} if event_root else {}),
                                  **_no_handback(payload)}},
             initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
             parent_run_id=parent_run_id)
@@ -475,7 +490,8 @@ async def start_handoff_run(payload: dict) -> dict:
     return result
 
 
-__all__ = ["MAX_CHAIN_DEPTH", "MAX_DEPTH", "MAX_REENTRY", "REENTRY_KEY", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
+__all__ = ["EVENT_ROOT_KEY", "MAX_CHAIN_DEPTH", "MAX_DEPTH", "MAX_REENTRY", "REENTRY_KEY",
+           "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
            "ancestor_workflows", "boundaries_in_chain", "latest_hand", "live_handoff", "start_handoff",
            "start_handoff_run",
            "tenant_instance"]
