@@ -19,7 +19,8 @@
     "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL.",
     "#2912 (AMS test sheet 17/11, FADS-52162 FB-0025; ICT 09/12: RSA keeps no history of the promotions of an order; spec ams-sr-23-ict-order-checks R-11, AD-17…AD-21): wf_ams_sr_23_2 1.5.0 — one read of the RSA ICT HTTP log by order code (ict-log-read.searchRsaOrderLogs through the one-tool definition mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0 (library-log-center 1.2.1; the compile gate refuses a literal server / tool on the role definition mcp_log_search), Log Center key skill_owner_secret, scope=actions, window = order creation − 5 min … retention, capped at the end of the run day) only when the order was read and the log is still within sr021_log_retention_days (s01d … s01g); the lines whose METHOD + path match the W2 table ams_promotion_log_actions and carry an employee code become ONE sentence «Thao tác khuyến mãi của NV (theo log): …» in the ticket note, the evidence image and the chat (≤ 10 lines; no line / expired / not searched / tool error / truncated all said, never a silent blank); the log never changes the conclusion. A requester code not on the order adds «hệ thống không lưu lịch sử CTKM trên đơn …» (R-11c). New advanced input as_of (default D, like SR-23.1). Order status stays verbatim (PartialReturn; R-11d, no change).",
     "wf_ams_sr_23_2 1.5.1 #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0.",
-    "wf_ams_sr_23_2 1.5.2 #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence."
+    "wf_ams_sr_23_2 1.5.2 #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence.",
+    "wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845)."
   ],
   "workflow": {
     "data_classes": [
@@ -693,7 +694,9 @@
                 "req_present": "${s00r_required.rows_derived.0.present?}",
                 "req_rules": "${s00r_required.rows_derived.0.rules?}",
                 "text": "${s00r_required.rows_derived.0.text}",
-                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "description": "${s00a_jira_get_issue.description?}"
               }
             ]
           },
@@ -701,8 +704,20 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "summary_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(map_value('summary', col, ''))[:10000], '(?<![0-9])[0-9]{20,25}(?![0-9])')))"
+              },
+              {
+                "as": "desc_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(map_value('description', col, ''))[:10000], '(?<![0-9])[0-9]{20,25}(?![0-9])')))"
+              },
+              {
+                "as": "order_mismatch",
+                "expr": "1 if len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+              },
+              {
                 "as": "code",
-                "expr": "cell_text(col['code']) if regex_match(cell_text(col['code']), '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') else [x if x != '' else cell_text(col['code']) for x in [cell_text(regex_extract(cell_text(col['text']), '((?<![0-9])[0-9]{20,25}(?![0-9]))', 1))]][0]"
+                "expr": "'' if col['order_mismatch'] == 1 else (cell_text(col['code']) if regex_match(cell_text(col['code']), '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') else [x if x != '' else cell_text(col['code']) for x in [cell_text(regex_extract(cell_text(col['text']), '((?<![0-9])[0-9]{20,25}(?![0-9]))', 1))]][0])"
               },
               {
                 "as": "code_valid",
@@ -818,7 +833,8 @@
                 "source": "Đọc từ RSA ICT (ict-order-read) và Promotion ICT (ict-promotion-read) qua aegis lúc chạy lượt ${run_id} — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình",
                 "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
-                "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}"
+                "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
+                "upstream_code": "${s01a_get_order_check_snapshot.report.0.upstream_code?}"
               }
             ]
           },
@@ -844,6 +860,10 @@
               {
                 "as": "read_reason",
                 "expr": "(first_text([cell_text(map_value('label', r)) for r in (col['err_labels'] or []) if cell_text(map_value('match', r)) != '' and regex_match(col['read_error'], cell_text(map_value('match', r)))]) or map_value(regex_extract(col['read_error'], '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['err_map'], 'lỗi khi tra — chi tiết ở trang lượt chạy')) if col['read_error'] != '' else ''"
+              },
+              {
+                "as": "order_absent",
+                "expr": "1 if col['read_error'] != '' and cell_text(map_value('upstream_code', col, '')) == 'OMSAPI:00602' else 0"
               },
               {
                 "as": "order_found",
@@ -2141,7 +2161,12 @@
                 "asked_text": "${s01b_order_facts.rows_derived.0.asked_text?}",
                 "promo_log": "${s01g_promotion_log.rows_derived.0.log_text?}",
                 "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
-                "read_reason": "${s01b_order_facts.rows_derived.0.read_reason?}"
+                "read_reason": "${s01b_order_facts.rows_derived.0.read_reason?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "order_absent": "${s01b_order_facts.rows_derived.0.order_absent?}",
+                "order_mismatch": "${s00b_ticket_facts.rows_derived.0.order_mismatch}",
+                "summary_order_codes": "${s00b_ticket_facts.rows_derived.0.summary_order_codes}",
+                "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes}"
               }
             ]
           },
@@ -2211,6 +2236,42 @@
               {
                 "as": "handoff_skip_narrative",
                 "expr": "True"
+              },
+              {
+                "as": "ask_case",
+                "expr": "col['check_id'] in ['missing_info', 'info_incomplete']"
+              },
+              {
+                "as": "mismatch_case",
+                "expr": "num(map_value('order_mismatch', col, 0)) == 1"
+              },
+              {
+                "as": "absent_case",
+                "expr": "col['check_id'] == 'order_not_found' and num(map_value('order_absent', col, 0)) == 1"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "'Support Request' if col['ask_case'] or col['absent_case'] else ''"
+              },
+              {
+                "as": "reporter_tag",
+                "expr": "('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+              },
+              {
+                "as": "ask_items",
+                "expr": "([cell_text(m) for m in (col['missing'] or []) if cell_text(m) != ''] + (['mã đơn hàng (20–25 chữ số)'] if col['code_valid'] == 0 and len([m for m in (col['missing'] or []) if 'mã đơn' in cell_text(m)]) == 0 else [])) if col['ask_case'] and not col['mismatch_case'] and col['ticket_unread'] != 1 else []"
+              },
+              {
+                "as": "mismatch_other_items",
+                "expr": "[cell_text(m) for m in (col['missing'] or []) if cell_text(m) != '' and 'mã đơn' not in cell_text(m)]"
+              },
+              {
+                "as": "handoff_reply_text",
+                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin: ' + join_text(col['ask_items'], '; ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.') if len(col['ask_items']) > 0 else ''))"
+              },
+              {
+                "as": "handoff_reply_only",
+                "expr": "col['handoff_reply_text'] != ''"
               }
             ]
           }
@@ -2235,7 +2296,10 @@
             "business_keys": [
               "assignee",
               "pl",
-              "monitor"
+              "monitor",
+              "issue_type_to",
+              "reply_only",
+              "reply_text"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -2246,7 +2310,10 @@
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
-              "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}"
+              "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+              "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
+              "reply_only": "${s03d_ticket_text.rows_derived.0.handoff_reply_only?}",
+              "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -2290,7 +2357,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.5.2"
+    "version": "1.6.0"
   },
   "external_tables": [
     "ams_required_fields"

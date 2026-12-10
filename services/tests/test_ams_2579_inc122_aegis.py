@@ -505,9 +505,9 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
     assert fields["INC-12.2"]["monitor_only"] is True
     assert fields["INC-12.4"] == {**fields["INC-12.2"], "use_case": "INC-12.4"}
     assert (tables["ams_use_case_routes"]["version"], tables["ams_use_case_fields"]["version"]) == (
-        "1.22.0", "1.53.1")  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); #2641: + SR-17.1 row
+        "1.22.0", "1.54.0")  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); #2641: + SR-17.1 row
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.121.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w101["version"] == "1.121.2"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     act = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert INC122 in act["allowed_targets"]
     declared = {i["name"] for i in _wf()["definition"]["inputs"]}

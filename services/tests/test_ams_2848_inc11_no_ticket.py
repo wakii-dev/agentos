@@ -546,15 +546,15 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     wf = next(w for w in pack["workflows"] if w["id"] == INC11)
     overlay = json.loads((w1.W2.parent / "authoring" / w1.W2.name).read_text("utf-8"))
     assert (wf["version"], overlay["workflows"][INC11]["version"], pack["pack_version"], overlay["pack"]["pack_version"]) == (
-        "2.8.0", "2.8.0", "0.7.59", "0.7.59")  # 0.7.59: many orders (#3018)
+        "2.8.0", "2.8.0", "0.7.60", "0.7.60")  # 0.7.59: many orders (#3018)
     assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and any(c.startswith("#2848") for c in pack["_comment"])  # MR sau chèn dòng mới lên đầu (#2807)
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
     assert table["version"] == "1.57.0"  # no new conclusion row: check_id still follows isPayment
     w1_pack = json.loads(w1.W1.read_text("utf-8"))
-    assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.121.1"
-    assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.34.0"
+    assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.121.2"
+    assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.35.0"
     assert wf["definition"]["mcp_server_strategies"][VAC] == "item_actor_sso"
     ticket = next(i for i in wf["definition"]["inputs"] if i["name"] == "ticket_code")
     assert ticket["required"] is False and "x-agentos-chat-required" not in ticket
