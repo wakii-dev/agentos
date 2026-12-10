@@ -9,7 +9,8 @@ draft 4, R-9..R-12, AD-6..AD-10, AD-13; owner duyệt 2026-11-21).
   its 401 becomes a ``lookup_error`` note for the Monitor, pinned on the pack's own expressions.
 * Ticket-level conclusion table (data, AD-8): the pack's ``s07c_facts.state`` + ``s08a_detect`` rules
   run through the real ``column_derive`` op / the rule condition mask; each rule is red when removed.
-* §4.2 / §5.2 — the W1-02 card (PL empty unless AMS typed one, never the conclusion code; #2386) and
+* §4.2 / §5.2 — the W1-02 card (PL of ``ams_w4_conclusions`` unless AMS typed one, never the
+  conclusion code; #2386, #2999) and
   the W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
 
 Offline, no DB. Red when reverted: each test names what it pins.
@@ -393,7 +394,8 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "status_label": "Đúng cấu hình", "sku": "1", "has_promo": True,
                                        "missing_lines": ["Không tìm thấy đơn O-1 trên RSA ICT."],
                                        "error_lines": ["Lỗi hệ thống khi đọc x (HTTP 504)."],
-                                       "evidence_ref": ""})
+                                       "evidence_ref": "", "project_key": "FADS", "pl_in": "",
+                                       "conclusions_cfg": []})
     assert got["reply_greeting"] == (GREET if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
@@ -411,12 +413,13 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
     steps = _steps()
     w102, w104 = steps["s08e_handoff"]["params"], steps["s08f_handoff"]["params"]
     # a rerun with another answer REPLACES the pending card (handoff_single_card keeps a card whose
-    # business keys did not change): PL / team are empty by decision ⇒ the note must be a key
-    assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note"]
+    # business keys did not change): two error conclusions share the PL ⇒ the note must be a key
+    assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note", "epic"]
     assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
     assert w104["single_card"] is True
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
-    assert w102["handoff_inputs"]["pl"] == "${pl || ''}"  # never the conclusion code (#2386)
+    # from the conclusion table, never the conclusion code (#2386, #2999)
+    assert w102["handoff_inputs"]["pl"] == "${s08d_ticket_note.rows_derived.0.handoff_pl}"
     assert set(w102["handoff_inputs"]) <= _target_inputs("wf_ams_w1_02")
     assert w104["handoff_inputs"]["keep_status"] is True
     assert set(w104["handoff_inputs"]) <= _target_inputs("wf_ams_w1_04")
@@ -428,7 +431,7 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
                 continue
             sent = _resolve_value(steps_c[sid]["inputs"], vars_)["inputs"]
             if sid == "s08e_handoff":
-                assert sent["pl"] == (case["trigger"]["inputs"].get("pl") or ""), case["id"]
+                assert sent["pl"] == (case["trigger"]["inputs"].get("pl") or "ICT2.1"), case["id"]
                 assert sent["pl"] != decision and sent["monitor"] == "monitor.mau01", case["id"]
                 assert sent["assignee_team"] == "" and sent["evidence_ref"], case["id"]
                 cards["wf_ams_w1_02"] += 1

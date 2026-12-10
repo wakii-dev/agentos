@@ -318,7 +318,7 @@ def _resolve_s03f(s03d_out: dict, *, monitor_name: str | None = "70480", run_id:
 
 def test_pack_versions_and_authoring_sync():
     assert W4_WF["version"] == "1.3.0"
-    assert CONCL_TABLE["version"] == "1.3.0"  # #2176: INC-09.1 rows added
+    assert CONCL_TABLE["version"] == "1.4.0"  # #2176: INC-09.1 rows added; #2999: INC-02.1 rows
     spec_match_rows = [r for r in CONCL if r["use_case"] == "INC-02.2" and r["conclusion"] == "spec_match"]
     assert spec_match_rows == [{
         "use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_match",
@@ -326,7 +326,7 @@ def test_pack_versions_and_authoring_sync():
     }]
     auth_wf = W4_AUTH["workflows"][WF_ID]
     auth_tbl = next(t for t in W4_AUTH["pack"]["tables"] if t["name"] == "ams_w4_conclusions")
-    assert auth_wf["version"] == "1.3.0" and auth_tbl["version"] == "1.3.0"
+    assert auth_wf["version"] == "1.3.0" and auth_tbl["version"] == "1.4.0"
     assert auth_tbl.get("extends") is True
     assert [r for r in auth_tbl["rows"] if r["use_case"] == "INC-02.2"] == [
         r for r in CONCL if r["use_case"] == "INC-02.2"]
