@@ -26,6 +26,7 @@ from .kb_answer_store import TITLE_CHARS
 logger = logging.getLogger("agentos.runtime.ai.kb_run_settle")
 
 HELD_VERDICT = "abstained"
+_NOTICE_START = NOTICE_LINE.split("{")[0]
 _LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))"
 _CARDS_SQL = (
     "SELECT id, content, verdict, intent, next_step FROM kb_message WHERE tenant_id = %s "
@@ -46,8 +47,10 @@ def _step(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _after_headline(text: str, *lines: str) -> str:
+    """``lines`` under the headline, after the card's own notice when it has one there."""
     head, *rest = text.split("\n")
-    return "\n".join([head, *lines, *rest])
+    own = 1 if rest and rest[0].startswith(_NOTICE_START) else 0
+    return "\n".join([head, *rest[:own], *lines, *rest[own:]])
 
 
 def carried_lines(old_step: Any, message: RunMessage) -> tuple[str, dict[str, str]]:
@@ -119,16 +122,24 @@ def _cards(conn: Any, tenant_id: str, conversation_id: str) -> list[tuple[Any, d
 
 
 def _amend(conn: Any, row: Mapping[str, Any], step: dict, content: str,
-           settled: dict[str, str], *, tenant_id: str, conversation_id: str) -> bool:
-    """Write ``content`` + ``settled`` onto the card ``row`` if it is still as read, under the
-    card writers' own lock. ``False`` ⇒ somebody wrote in between."""
+           settled: dict[str, str], *, run_id: str, tenant_id: str,
+           conversation_id: str) -> bool:
+    """Write ``content`` + ``settled`` onto the card ``row``. It holds the card writers' own
+    locks — the card's and that of ``run_id``, the run the sentence is about (sorted, so two
+    amends cannot deadlock) — and reads again under them. ``False`` ⇒ somebody wrote in
+    between: the card changed, or the sentence is now said by another card."""
     old = str(row["content"] or "")
     with conn.cursor() as cur:
-        cur.execute(_LOCK_SQL, (f"kb_run_message:{step.get('run_id')}",))
-    now = next((p for p in _cards(conn, tenant_id, conversation_id) if p[0]["id"] == row["id"]),
-               None)
+        for key in sorted({str(step.get("run_id") or ""), run_id}):
+            cur.execute(_LOCK_SQL, (f"kb_run_message:{key}",))
+    rows = _cards(conn, tenant_id, conversation_id)
+    now = next((p for p in rows if p[0]["id"] == row["id"]), None)
+    elsewhere = bool(settled.get(run_id)) and any(
+        str(other.get("run_id") or "") == run_id or (other.get("settled") or {}).get(run_id)
+        for card, other in rows if card["id"] != row["id"])
     written = 0
-    if now is not None and str(now[0]["content"] or "") == old and now[1] == step:
+    unchanged = now is not None and str(now[0]["content"] or "") == old and now[1] == step
+    if unchanged and not elsewhere:
         with conn.cursor() as cur:
             cur.execute(_AMEND_SQL, (
                 content, json.dumps({**step, "settled": settled}, ensure_ascii=False, default=str),
@@ -141,7 +152,7 @@ def _amend(conn: Any, row: Mapping[str, Any], step: dict, content: str,
 def _own_line(old: str, line: str) -> str:
     """``old`` saying ``line`` on its own card: it takes the place of the notice written while
     the run was still going (parked: «gửi», fewer reasons), else goes under the headline."""
-    notice = next((x for x in old.split("\n") if x.startswith(NOTICE_LINE.split("{")[0])), None)
+    notice = next((x for x in old.split("\n") if x.startswith(_NOTICE_START)), None)
     return old.replace(notice, line, 1) if notice else _after_headline(old, line)
 
 
@@ -153,7 +164,6 @@ def _settle(conn: Any, run: Mapping[str, Any], reason: str, *, tenant_id: str,
     run_id = str(run.get("run_id") or "")
     for _attempt in range(2):
         rows = _cards(conn, tenant_id, conversation_id)
-        conn.commit()  # the guard below may call a model: no transaction held meanwhile
         if any(run_id in (step.get("settled") or {}) for _row, step in rows):
             return
         own = next((p for p in rows if str(p[1].get("run_id") or "") == run_id), None)
@@ -173,32 +183,38 @@ def _settle(conn: Any, run: Mapping[str, Any], reason: str, *, tenant_id: str,
         content = old
         if line not in old.split("\n"):
             content = _own_line(old, line) if own else _after_headline(old, line)
+            conn.commit()  # the guard may call a model: no transaction held meanwhile
             if guard_answer(conn, question=raw, answer=content, tenant_id=tenant_id,
                             turn_id=run_id) is not None:
                 CHAT_RUN_MESSAGE.labels(kind=row["intent"], outcome="amend_held").inc()
                 return
         settled = {**(step.get("settled") or {}), run_id: line}
-        if _amend(conn, row, step, content, settled, tenant_id=tenant_id,
+        if _amend(conn, row, step, content, settled, run_id=run_id, tenant_id=tenant_id,
                   conversation_id=conversation_id):
             CHAT_RUN_MESSAGE.labels(kind=row["intent"], outcome="amended").inc()
             return
-    CHAT_RUN_MESSAGE.labels(kind=KIND_FOLLOW, outcome="amend_conflict").inc()
+    CHAT_RUN_MESSAGE.labels(kind=row["intent"], outcome="amend_conflict").inc()
 
 
 def _withdraw(conn: Any, message: RunMessage, *, tenant_id: str, conversation_id: str) -> None:
     """The run got a card of its own that says its reason (its hook came late): the sentence
     put on another run's card for it is taken back, so it is still said once."""
     run_id = message.run_id
-    for row, step in _cards(conn, tenant_id, conversation_id):
-        settled = step.get("settled") or {}
-        line = settled.get(run_id)
-        if not line or str(step.get("run_id") or "") == run_id:
-            continue
-        if line.partition(NOTICE_LINE.format("làm"))[2] not in message.text:
-            continue
-        content = "\n".join(x for x in str(row["content"] or "").split("\n") if x != line)
-        _amend(conn, row, step, content, {**settled, run_id: ""}, tenant_id=tenant_id,
-               conversation_id=conversation_id)
+    for _attempt in range(3):
+        lost = False
+        for row, step in _cards(conn, tenant_id, conversation_id):
+            settled = step.get("settled") or {}
+            line = settled.get(run_id)
+            if not line or str(step.get("run_id") or "") == run_id:
+                continue
+            if line.partition(NOTICE_LINE.format("làm"))[2] not in message.text:
+                continue
+            content = "\n".join(x for x in str(row["content"] or "").split("\n") if x != line)
+            lost = not _amend(conn, row, step, content, {**settled, run_id: ""}, run_id=run_id,
+                              tenant_id=tenant_id, conversation_id=conversation_id) or lost
+        if not lost:
+            return
+    CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome="withdraw_conflict").inc()
 
 
 def settle_ancestors(conn: Any, store: Any, *, tenant_id: str, conversation_id: str,

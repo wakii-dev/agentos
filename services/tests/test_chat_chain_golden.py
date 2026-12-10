@@ -487,3 +487,50 @@ def test_the_result_taking_a_card_over_keeps_what_it_said_about_other_runs(conne
     _title, messages = world.transcript()
     cards = [m["content"] for m in messages if m["role"] == "assistant"]
     assert len(cards) == 1 and f"«{INTAKE}»: {NOT_DONE}{NO_MONITOR}" in cards[0], cards
+
+
+@pytest.mark.parametrize("moment", ["while_the_guard_reads", "before_the_late_card_takes_back"])
+def test_a_late_own_card_never_makes_the_reason_said_twice(connect, monkeypatch, moment):
+    """The two overlaps of a late hook with an amend of another card: the run's own card is
+    written while that amend is being guarded, or the taking back loses its first write."""
+    from services.runtime.ai import kb_run_settle, surface_cowork
+
+    world = World(monkeypatch, connect)
+    fired: list[str] = []
+
+    def guard_answer(conn, **kw):
+        if f"»: {NOT_DONE}{NOT_ESCALATED}" in kw["answer"] and not fired:
+            fired.append(moment)
+            world.hook("r4")
+
+    real_amend = kb_run_settle._amend  # noqa: SLF001
+
+    def amend(conn, row, step, content, settled, **kw):
+        if settled.get(kw["run_id"]) == "" and not fired:
+            fired.append(moment)
+            return False  # somebody else wrote the card in between
+        return real_amend(conn, row, step, content, settled, **kw)
+
+    if moment == "while_the_guard_reads":
+        monkeypatch.setattr(surface_cowork, "guard_answer", guard_answer)
+        _start_intake(world)
+        _park_intake(world)
+        world.relay("r1")
+        _to_the_order_check(world)
+        _conclude(world)
+        world.hook("r5")
+        _reply(world)
+    else:
+        monkeypatch.setattr(kb_run_settle, "_amend", amend)
+        child_hooks_run_first(world)
+    assert fired == [moment]
+    _title, messages = world.transcript()
+    assert sum(m["content"].count(NOT_ESCALATED) for m in messages) == 1
+
+
+def test_another_runs_sentence_goes_after_the_cards_own(connect, monkeypatch):
+    world = World(monkeypatch, connect)
+    tab_leaves_then_the_last_run_ends(world)
+    _title, messages = world.transcript()
+    card = next(m["content"] for m in messages if NOT_ESCALATED in m["content"])
+    assert card.index(NOT_ESCALATED) < card.index(NO_MONITOR), card
