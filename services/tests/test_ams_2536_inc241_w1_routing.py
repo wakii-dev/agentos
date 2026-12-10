@@ -28,7 +28,8 @@ KEYWORDS = [
 ]
 ROUTE = {"use_case": UC, "needs_confirmation": 0, "workflow_id": WF, "concludes": True}
 FIELDS = {"project": PROJECT, "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-          "monitor_ams_required": False}  # epic waits for OQ-8
+          "monitor_ams_required": False,  # epic waits for OQ-8
+          "ack_comment": "", "required_in_use_case": False}  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
 
 MINE = [  # the complaint of the use case, in the shapes the sheet names (paid online / pushed COD / completed)
     "Đơn ecom đã thanh toán online nhưng vẫn phân công về sale ecom",

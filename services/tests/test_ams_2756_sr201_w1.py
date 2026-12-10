@@ -177,7 +177,8 @@ def test_red_when_the_fads_rows_are_removed_the_title_leaves_sr201():
 
 def test_sr201_is_monitor_first_and_w1_01_hands_it_over():
     assert [r for r in _rows("ams_use_case_fields") if r["use_case"] == UC] == [
-        {"project": "FADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
+        {"project": "FADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,
+         "ack_comment": "", "required_in_use_case": False}]  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
     act = next(s for s in _wf(W1_01)["definition"]["steps"] if s["id"] == "s07c_action")
     assert WF in act["params"]["allowed_targets"]
 
