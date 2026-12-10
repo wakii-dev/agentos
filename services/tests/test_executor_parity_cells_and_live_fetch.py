@@ -132,5 +132,4 @@ def test_an_ai_generated_step_sees_the_run_inputs_like_on_temporal():
     out = asyncio.run(_bare_executor()._run_ai_generated_step(step, ctx))
     stale = out["stale"]
     assert list(stale["key"]) == ["VADS-11", "VADS-12"]
-    assert stale["comment_body"].iloc[0].startswith(  # #2934: AMS sheet row 7
-        "Đến hiện tại vẫn chưa có thông tin phản hồi mới nhất trên ticket này, nhờ [~nv.mau11]")
+    assert stale["comment_body"].iloc[0].startswith("[~nv.mau11] Ticket VADS-11 đã hơn")

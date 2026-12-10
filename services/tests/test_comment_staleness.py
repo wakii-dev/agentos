@@ -175,9 +175,10 @@ def test_branch1_last_comment_tags_assignee():
     out = _run([_ticket(comments=[_c("rep", 25, "[~an] nhờ anh cập nhật tiến độ xử lý")])])
     assert int(out.iloc[0]["branch"]) == 1
     assert list(out.iloc[0]["mention_usernames"]) == ["an"]
-    # R-6 / #2934: deterministic body = AMS sheet row 7, tagging the right person.
+    # R-6: deterministic body tags the right person + branch-1 wording.
     body = out.iloc[0]["comment_body"]
-    assert body == _SHEET_ROW7.format(m="[~an]")
+    assert body.startswith("[~an] ")
+    assert "cập nhật lại thông tin xử lý" in body
     assert out.iloc[0]["mention_text"] == "[~an]"
 
 
@@ -203,9 +204,10 @@ def test_branch4_no_tag_mentions_monitor_and_assignee():
     out = _run([_ticket(comments=[_c("an", 25, "em vẫn đang chờ thông tin từ user")])])
     assert int(out.iloc[0]["branch"]) == 4
     assert set(out.iloc[0]["mention_usernames"]) == {"mon", "an"}
-    # branch-4 body tags both people (same AMS sheet row 7 sentence for every branch, #2934).
+    # branch-4 body tags both and uses the "báo lỗi + xử lý" wording.
     body = out.iloc[0]["comment_body"]
-    assert body == _SHEET_ROW7.format(m="[~mon] [~an]")
+    assert "[~mon]" in body and "[~an]" in body
+    assert "thông tin báo lỗi" in body
 
 
 def test_branch4_without_monitor_falls_back_to_reporter():
@@ -286,7 +288,7 @@ def test_mentions_and_bot_check_use_the_username_fields():
                         {**_c("Bot Mẫu", 2, "nhắc"), "author_name": "ams.bot"}]}
     out = _run([row])
     assert out.iloc[0]["mention_usernames"] == ["gs.mau", "nv.mau"]
-    assert _SHEET_ROW7.format(m="[~gs.mau] [~nv.mau]") == out.iloc[0]["comment_body"]
+    assert out.iloc[0]["comment_body"].startswith("[~gs.mau] [~nv.mau] ")
     assert out.iloc[0]["last_comment_author"] == "nv.mau"
 
 
@@ -299,7 +301,7 @@ def test_test_stale_hours_applies_only_in_a_test_environment(monkeypatch):
     monkeypatch.setenv("AGENTOS_TICKET_TEST_CADENCE", "fast")
     out = _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[])
     assert list(out["key"]) == ["TADS-1"]
-    assert out.iloc[0]["comment_body"] == _SHEET_ROW7.format(m="[~mon] [~an]")
+    assert "đã hơn 5 phút chưa có trao đổi mới" in out.iloc[0]["comment_body"]
     monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES")  # prod/dev: ignored
     assert _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[]).empty
 
@@ -312,33 +314,12 @@ def test_prod_cadence_in_a_test_environment_keeps_24_hours(monkeypatch):
     assert _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[]).empty
     out = _run([_ticket(comments=[_c("an", 25, "lỗi vẫn còn")])],
                test_stale_hours=5 / 60, summary_prefixes=[])
-    assert list(out["key"]) == ["TADS-1"]
+    assert "đã hơn 24 giờ chưa có trao đổi mới" in out.iloc[0]["comment_body"]
 
 
-# AMS sheet row 7 (Theo dõi ticket), #2934 / Câu mẫu AMS dòng 7.
-_SHEET_ROW7 = ("Đến hiện tại vẫn chưa có thông tin phản hồi mới nhất trên ticket này, "
-               "nhờ {m} check và phản hồi kết quả giúp AMS ạ.")
-
-
-def test_reminder_is_the_ams_sheet_row_7_sentence_without_internal_details():
+def test_default_reminder_still_states_24_hours():
     out = _run([_ticket(comments=[_c("an", 25, "lỗi vẫn còn")])])
-    body = out.iloc[0]["comment_body"]
-    assert body == _SHEET_ROW7.format(m="[~mon] [~an]")
-    assert "TADS-1" not in body and "giờ" not in body and "Em cảm ơn" not in body
-
-
-def test_new_sheet_reminder_is_recognised_as_own_and_not_re_reminded_same_day():
-    # A ticket already reminded with the new text must not count it as a human reply
-    # and must not be reminded again the same day (R-9) / không nhắc trùng.
-    from services.runtime.operations._comment_staleness_text import _is_own_reminder
-    reminder = _SHEET_ROW7.format(m="[~an]")
-    out = _run([_ticket(comments=[_c("an", 30, "lỗi vẫn còn, cần log"),
-                                  _c("mon", 1, reminder)])])
-    assert out.empty or out.iloc[0]["last_comment_author"] == "an"
-    assert _is_own_reminder(reminder)
-    assert _is_own_reminder(
-        "[~an] Ticket TADS-1 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra.")
-    assert not _is_own_reminder("Đã cập nhật hướng xử lý, nhờ anh check")
+    assert "đã hơn 24 giờ chưa có trao đổi mới" in out.iloc[0]["comment_body"]
 
 
 def test_own_reminder_written_as_the_monitor_does_not_reset_the_clock():

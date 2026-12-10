@@ -13,7 +13,6 @@ from pathlib import Path
 from services.tests import _golden_fake_engine as fe
 from services.tests._w4_inc022_doubles import doubles as w4_doubles
 from services.tests.test_s1_w1_pack import _model as w1_model
-from services.tests._ams_lead import strip_ams_lead
 
 ROOT = Path(__file__).resolve().parents[2]
 W4_PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w4-channel-integration-check.json"
@@ -267,7 +266,7 @@ def test_3a_spec_match_first_run_with_unrelated_comment(tmp_path, monkeypatch):
     assert r["check_id"] == "spec_match"
     tn = r["hop1_handoff_w102"]["inputs"]["ticket_note"]
     assert tn.startswith("Requester báo:") and "\nSKU: " in tn and "\nKết luận: Khớp " in tn and len(tn) <= 3900
-    assert strip_ams_lead(_row0(r["hop2_vars"]["s04e_comment_text"])["base_body"]) == tn
+    assert _row0(r["hop2_vars"]["s04e_comment_text"])["base_body"] == tn
     assert _row0(r["hop2_vars"]["s05cz_actor"])["posted_dup"] is False
     assert [(s, t) for s, t, _ in r["hop2_writes"]] == [
         ("jira-files-write", "jira_add_attachment"),
@@ -303,8 +302,7 @@ def test_3b_bare_generic_uc_note_fixed_and_hypothetical_full_copy_locks_behavior
     assert [t for _, t, _ in r_bare["hop2_writes"]] == ["jira_add_attachment", "jira_update_issue"]
     assert [t for _, t, _ in r_bare["hop3_writes"]] == ["jira_add_comment", "jira_transition", "jira_transition", "jira_transition"]
 
-    # #2774: the note is not on Jira any more; #2934: a full copy is the AMS sheet sentence + the note
-    full_copy = _row0(r_bare["hop2_vars"]["s04e_comment_text"])["base_body"]
+    full_copy = r_bare["hop1_handoff_w102"]["inputs"]["ticket_note"]  # #2774: the note is not on Jira any more
     r_full = _run_chain_from_inc022(
         tmp_path, monkeypatch,
         inc_case_id="inc022_ci_00907960_water_purifier_match",
@@ -364,11 +362,11 @@ def test_3d_override_comment_empty_diff_and_hypothetical_dup(tmp_path, monkeypat
     )
     s05cz_diff = _row0(r_diff["hop2_vars"]["s05cz_actor"])
     assert s05cz_diff["drop_assignee"] is True and s05cz_diff["posted_dup"] is False
-    assert strip_ams_lead(s05cz_diff["override_comment"]) == r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"]  # #2774: no post_uc_note; #2934: lead first
+    assert s05cz_diff["override_comment"] == r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"]  # #2774: no post_uc_note
     assert [t for _, t, _ in r_diff["hop2_writes"]] == ["jira_add_attachment", "jira_update_issue"]
     assert "assignee" not in r_diff["hop2_writes"][1][2]["fields"]
 
-    full_override_copy = s05cz_diff["override_comment"]  # #2934: AMS sheet sentence + the note
+    full_override_copy = r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"]
     r_dup = _run_chain_from_inc022(
         tmp_path, monkeypatch, inc_case_id="inc022_ci_00907960_water_purifier_match", tag_prefix="3d_dup",
         jira_comments=[{"id": "c_ov", "body": full_override_copy}],
@@ -395,10 +393,10 @@ def test_3g_reply_ready_false_posts_safe_ticket_note_and_skips_w104(tmp_path, mo
         want_tools = (["jira_add_attachment"] if want_attach else []) + ["jira_add_comment", "jira_update_issue"]
         assert [t for _, t, _ in r["hop2_writes"]] == want_tools
         posted = next(a["comment_body"] for _, t, a in r["hop2_writes"] if t == "jira_add_comment")
-        assert strip_ams_lead(posted).startswith(r["hop1_handoff_w102"]["inputs"]["ticket_note"])
+        assert posted.startswith(r["hop1_handoff_w102"]["inputs"]["ticket_note"])
         assert "Kết luận không cần chuyển đội dự án:" not in posted and len(posted) <= 4200  # #2774
         for bad in ("\r", "|", "[~", "{", "}", "aegis", "3. Testing", "8. Re-Open", "xem ảnh"):
-            assert bad not in strip_ams_lead(posted)  # #2934: the lead tags the assignee on purpose
+            assert bad not in posted
 
 
 def test_3e_spec_mismatch_first_and_repeat_skips_both_attach_and_comment(tmp_path, monkeypatch):
