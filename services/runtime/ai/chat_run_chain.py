@@ -324,10 +324,12 @@ def _stop_note(chain: RunChain) -> str | None:
 
 
 def chain_context(chain: RunChain, *, result_cards: tuple[dict[str, Any], ...] = (),
-                  name_of: Callable[[Mapping[str, Any]], str] | None = None
-                  ) -> ChainContext | None:
+                  name_of: Callable[[Mapping[str, Any]], str] | None = None,
+                  parent: Mapping[str, Any] | None = None) -> ChainContext | None:
     """``None`` when the message has nothing to say about a hand-off. ``name_of(run)`` = how
-    the chat names the run's workflow (``chat_cards.display_title``); default the raw name."""
+    the chat names the run's workflow (``chat_cards.display_title``); default the raw name.
+    ``parent`` = the run that handed the effective run its work: the card of a child composed
+    from the child itself still says where it came from (#2985)."""
     target = chain.effective
     handed = str(target.get("initiator") or "") == HANDOFF_INITIATOR
     note = _stop_note(chain)
@@ -337,10 +339,12 @@ def chain_context(chain: RunChain, *, result_cards: tuple[dict[str, Any], ...] =
     if str(target.get("run_id") or "") in chain.borrowed:
         return ChainContext(handed=True, note=note, run_ids=chain.run_ids, borrowed=True)
     moved = str(target.get("run_id") or "") != str(root.get("run_id") or "")
+    source = root if moved else parent if handed else None
+    from_name = "" if source is None else name_of(source) if name_of else str(
+        source.get("workflow_name") or source.get("workflow_id") or "")
     return ChainContext(
         handed=handed,
-        from_name=(name_of(root) if name_of else str(root.get("workflow_name")
-                                                     or root.get("workflow_id") or "")) if moved else "",
+        from_name=from_name,
         failure_reason=safe_failure_reason(target) if handed and _status(target) == "failed"
         else None,
         note=note,
