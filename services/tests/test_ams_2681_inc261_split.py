@@ -47,7 +47,7 @@ def test_inc_26_1_is_its_own_published_fragment_and_equals_the_generator():
     assert [w["id"] for w in pack["workflows"]].count(INC) == 1
     assert f"workflow:{INC}" in pack["intent_labels"]
     me = _wf(pack, INC)
-    assert (me["version"], me["status"], me["definition"]["workflow_id"]) == ("1.1.0", "published", INC)
+    assert (me["version"], me["status"], me["definition"]["workflow_id"]) == ("1.1.1", "published", INC)
     assert me["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:INC-26.01"
     assert me["golden"] == f"services/tests/fixtures/workflow_golden/{INC}.jsonl"
 

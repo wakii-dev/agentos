@@ -84,6 +84,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2681 (2026-12-10, CI TADS-68659 / kbc_a37e0cfe5c67): pack 0.7.58 — wf_ams_inc_26_1 1.1.1, cùng định nghĩa 1.1.0 của pack 0.7.57. Trên CI, long_chau đã có một bản 1.1.0 khác (publish tay qua factory ngày 09/12), nên pack 0.7.57 bị từ chối cả gói cho long_chau (PackValidationError «already published with a DIFFERENT definition»): ams_w2_conclusions long_chau đứng ở 1.58.0 (chưa có epic TADS-2610) và run dùng bản factory (không tag Assignee). Chỉ nâng version, không đổi hành vi.",
       "#2681 (2026-12-10, tester TADS-68616 / 68619 / 68620): pack 0.7.57 — ams_w2_conclusions 1.59.0: ba dòng TADS · INC-26.01 có PL (notify_sent, notify_not_sent, noti_not_received) thêm epic TADS-2610 «2.3.14.AMS. Lỗi KH không nhận được tin nhắn SMS/ZMS»; need_info không PL nên không gắn epic (như mọi kết luận không PL).",
       "#2807 (2026-12-10, chị Ngân): pack 0.7.56 — INC-06.1 2.10.2 chuyển dự án «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
       "#2762 (2026-12-09, tester ca TADS-68544): pack 0.7.52 — wf_ams_sr_13_1 2.5.2 + wf_ams_inc_26_1 1.0.2: kết luận not_sent bàn giao W1-02 người theo ams_w2_conclusions (VietHQ3, PL2.3) thay vì Assignee hiện tại / Monitor; comment tag đúng người đó; comment nhánh chuyển dự án theo câu mẫu AMS (xem _comment của hai workflow). Dòng bảng không có người ⇒ không rơi về Monitor. ams_w2_conclusions không đổi.",
@@ -252,7 +253,7 @@
       "#2972: pack 0.7.55 — wf_ams_sr_23_2 1.5.2: #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.57",
+    "pack_version": "0.7.58",
     "worker": {
       "owner_sub": "khoipd"
     },
