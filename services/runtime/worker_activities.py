@@ -203,7 +203,7 @@ def all_activities(name_filter=None, *, store=None) -> list:
     """
     from pathlib import Path
     from temporalio import activity
-    from .activities import REGISTRY
+    from .activities import REGISTRY, activity_kwargs
     from .store import Store
     from .store_boot import store_with_retry
     from .workers.registry import worker_registry
@@ -453,7 +453,7 @@ def all_activities(name_filter=None, *, store=None) -> list:
                     except Exception as exc:
                         logger.warning("step_started failed (run=%s activity=%s): %s", run_id, name, exc)
                 try:
-                    result = await fn(ctx_dict, **payload)
+                    result = await fn(ctx_dict, **activity_kwargs(fn, payload))
                     if sid is not None:
                         try:
                             _store_singleton.step_finished(

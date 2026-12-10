@@ -81,7 +81,7 @@ async def execute_trial_activity(
     task_id: str | None = None,
 ) -> dict[str, Any]:
     """Dispatch one activity using production registry and trial-scoped context."""
-    from services.runtime.activities import get as get_activity
+    from services.runtime.activities import activity_kwargs, get as get_activity
 
     fn = get_activity(step.name)
     resolved = _resolve(step.inputs, blackboard)
@@ -97,7 +97,7 @@ async def execute_trial_activity(
         ctx["activity_uow"] = activity_uow
     if activity_now is not None:
         ctx["now"] = activity_now
-    result = await fn(ctx, _step_config=step.config, **resolved)
+    result = await fn(ctx, **activity_kwargs(fn, {"_step_config": step.config, **resolved}))
     if not isinstance(result, dict):
         raise TypeError(f"trial activity {step.name!r} returned non-object output")
     return result

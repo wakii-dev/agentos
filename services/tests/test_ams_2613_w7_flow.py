@@ -271,7 +271,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    assert pack["pack_version"] == "1.2.0" and _wf(wf_id)["version"] == "2.1.0"  # #2830
+    assert pack["pack_version"] == "1.3.0" and _wf(wf_id)["version"] == "2.1.1"  # #2939 / #2936 (2.1.0 = #2830)
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -429,8 +429,8 @@ def test_no_title_at_either_inside_hands_w1_04_the_inside_sentence():
     v = run(reporter="NV-MOCK-2699")
     assert outcome(v) == "title-missing" and v["ib_w104"] == {"handed": True}
     d = v["ib_decide"]["rows_derived"][0]
-    assert "liên hệ đội Inside" in d["reply_text"] and d["reply_text"].startswith(
-        "Dear anh/chị [~NV-MOCK-2699], ")
+    assert d["reply_text"] == ("Nhờ anh/chị [~NV-MOCK-2699] liên hệ đội Inside cập nhật chức danh "
+                               "trước khi thực hiện yêu cầu trên hệ thống.")  # #2936: one short sentence
     assert v["ib_mail_send"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
 
 
@@ -479,8 +479,8 @@ def test_pii_without_bod_confirm_asks_w1_04_even_for_a_truong_phong():
             comments=[comment("NV-MOCK-2602", "Mình đồng ý")])
     assert outcome(v) == "confirm-missing" and v["ib_w104"] == {"handed": True}
     d = v["ib_decide"]["rows_derived"][0]
-    assert "thành viên BOD" in d["reply_text"] and "Họ và tên" in d["reply_text"]
-    assert "NV-MOCK-2602" in d["reply_text"]  # the wrong confirmer is named
+    assert d["reply_text"] == ("Nhờ anh/chị [~NV-MOCK-2601] cung cấp thêm confirm của BOD cho yêu cầu "
+                               "này trước khi thực hiện trên hệ thống.")  # #2936: no reason paragraph
 
 
 def test_pii_with_a_bod_comment_is_a_card_naming_the_confirmer():
@@ -511,7 +511,10 @@ def test_no_pii_staff_needs_a_truong_phong_confirm():
     assert "Trưởng phòng Kế toán" in v["ib_decide"]["rows_derived"][0]["confirm_line"]
     v = run(reporter="NV-MOCK-2603", comments=[comment("NV-MOCK-2605", "Đồng ý")])  # Trưởng nhóm
     assert outcome(v) == "confirm-missing"
-    assert "chức danh chưa từ Phó phòng" in v["ib_decide"]["rows_derived"][0]["reply_text"]
+    # #2936: one short sentence from ams_data_export_asks (confirm_tbp), no reason paragraph
+    assert v["ib_decide"]["rows_derived"][0]["reply_text"] == (
+        "Nhờ anh/chị [~NV-MOCK-2603] cung cấp thêm confirm của Trưởng bộ phận/owner chức năng "
+        "cho yêu cầu này trước khi thực hiện trên hệ thống.")
 
 
 def test_the_reporter_cannot_confirm_their_own_ticket():

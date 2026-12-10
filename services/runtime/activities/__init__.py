@@ -1,6 +1,8 @@
 """Activity registry. Activities are async callables: (ctx, **inputs) -> dict outputs."""
 from __future__ import annotations
 
+import functools
+import inspect
 from typing import Awaitable, Callable
 
 ActivityFn = Callable[..., Awaitable[dict]]
@@ -19,6 +21,43 @@ def get(name: str) -> ActivityFn:
     if name not in REGISTRY:
         raise KeyError(f"Activity '{name}' not registered. Known: {sorted(REGISTRY)}")
     return REGISTRY[name]
+
+
+#: Engine plumbing the dispatchers add to an activity's kwargs (``_step_config``, ids, the
+#: capability). An activity that does not declare one of them must not receive it (#2936).
+#: Keep in step with the underscore keys of ``services.api._runs_step_io._PRIVATE_INPUT_KEYS``
+#: (a test pins that).
+RESERVED_INPUT_KEYS = frozenset({
+    "_step_config", "_inputs", "_trace", "_warnings", "_run_id", "_task_id", "_tenant_id",
+    "_capability", "_session_worker_map", "_run_chain",
+})
+
+
+@functools.lru_cache(maxsize=1024)
+def _accepted_names(fn: Callable) -> frozenset[str] | None:
+    """Keyword names ``fn`` takes; ``None`` = takes any (``**kwargs``) or cannot be inspected."""
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return None
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
+        return None
+    return frozenset(
+        p.name for p in params
+        if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+
+
+def activity_kwargs(fn: Callable, kwargs: dict) -> dict:
+    """``kwargs`` for calling the registered activity ``fn``: the reserved plumbing keys
+    (:data:`RESERVED_INPUT_KEYS`) go only to a function that declares them or takes
+    ``**kwargs``. Every other key passes unchanged, so an unknown input still fails loud."""
+    try:
+        names = _accepted_names(fn)
+    except TypeError:  # an unhashable callable cannot be cached: pass as before
+        return kwargs
+    if names is None:
+        return kwargs
+    return {k: v for k, v in kwargs.items() if k not in RESERVED_INPUT_KEYS or k in names}
 
 
 # Register builtins

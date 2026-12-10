@@ -63,7 +63,7 @@ def test_a_valid_confirm_still_is_one():  # the baseline the cases below differ 
 
 def test_the_monitor_never_confirms_not_even_with_w7s_own_reply_text():
     asked = _decide(run(reporter=STAFF))["reply_text"]
-    assert "confirm" in asked and "xác nhận" in asked  # the reply W1-04 posts as the Monitor
+    assert "confirm" in asked  # the reply W1-04 posts as the Monitor (#2936: one short sentence)
     v = run(reporter=STAFF, monitor=TPM, comments=[comment(TPM, asked)])
     assert outcome(v) == "confirm-missing"
     assert _facts(v)["confirmers"] == [] and TPM not in [p["code"] for p in _facts(v)["lookup"]]
@@ -267,7 +267,9 @@ def test_a_personal_data_image_is_scanned_and_asks_for_bod():
             images={"mau.png": "Họ tên | SĐT | Ngày sinh"})
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["has_pii"] == 1 and tpl["confirm_images"] == [] and tpl["role_unclear"] == []
-    assert outcome(v) == "confirm-missing" and "thành viên BOD" in _decide(v)["reply_text"]
+    assert outcome(v) == "confirm-missing" and _decide(v)["reply_text"] == (
+        "Nhờ anh/chị [~NV-MOCK-2602] cung cấp thêm confirm của BOD cho yêu cầu này trước khi "
+        "thực hiện trên hệ thống.")  # #2936
 
 
 # ── N2: a confirm word AND personal data on one image ⇒ role unclear ────────
@@ -438,8 +440,11 @@ def test_a_confirm_screenshot_alone_asks_the_reporter_for_the_template():
     v = run(reporter=STAFF, sheets={}, images={"confirm.png": "Re: xuất data — Đồng ý, A."})
     assert outcome(v) == "template-missing" and v["ib_w104"] == {"handed": True}
     d = _decide(v)
-    assert "chưa có template" in d["reply_text"] and d["reply_text"].startswith(
-        f"Dear anh/chị [~{STAFF}], ")
+    # #2936: one short «Nhờ anh/chị [~…] …» sentence from ams_data_export_asks (other +
+    # ask_template_missing); the old «Dear … chưa có template» paragraph is gone
+    assert d["reply_text"] == (
+        f"Nhờ anh/chị [~{STAFF}] đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần "
+        "xuất) cho yêu cầu này.")
     assert v["ib_mail_send"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
 
 
@@ -510,7 +515,9 @@ def test_every_review_code_and_outcome_is_labelled():
         assert [c["review"] for c in cases] == [
             "monitor_missing", "ticket_unread", "chain_config_missing", "reporter_missing",
             "comment_too_long", "template_unreadable", "template_read_failed", "image_role_unclear", "title_unknown",
-            "title_read_failed",
+            # #2939: the unit-gate refusal is its own case (own sentence) under the SAME code,
+            # so no new label / outcome is needed
+            "title_read_failed", "title_read_failed",
             "mail_config_missing", "mail_template_invalid"]
         wf = next(w for w in _pack()["workflows"] if w["id"] == wf_id)
         labels = wf["definition"]["result_steps"][0]["value_labels"]["outcome"]

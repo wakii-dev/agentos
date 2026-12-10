@@ -2,7 +2,7 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence. Rev 2.0 for pack 1.1.0 (#2613, spec ams-sr-data-export Phase 1) replaces the 1.0.0 record (export + signed link): the pack no longer exports data.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "worker_id": "wk_ams_w7",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
@@ -10,11 +10,11 @@
     "sub": "dieppnn",
     "email": "DiepPNN@fpt.com",
     "capacity": [
-      "A (Approver) — người phụ trách #2830/#2664, ký bản 1.2.0 (#2900)"
+      "A (Approver) — người phụ trách #2936/#2939, ký bản 1.3.0 bằng việc duyệt MR"
     ]
   },
-  "signed_at": "2026-12-09",
-  "authority": "A (người phụ trách #2830/#2664), chat 2026-12-09 (nguyên văn): \"mở mr ký rai nhé (mình ký)\" — ký pack_version 1.2.0 (#2900) bằng việc merge MR này. Bản 1.1.0 do người phụ trách ký 2026-12-02 theo uỷ quyền của khoipd (\"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"). Chờ khoipd review lại (pending_review_by).",
+  "signed_at": "2026-12-10",
+  "authority": "A (người phụ trách #2936/#2939), chat 2026-12-10 (nguyên văn): \"chuẩn bị bản RAI 1.3.0 đi, t duyệt trong MR\" — ký pack_version 1.3.0 bằng việc merge MR này. Thay đổi 1.2.0 → 1.3.0: câu hỏi bổ sung gửi requester lấy từ bảng ams_data_export_asks (mẫu một câu «Nhờ anh/chị …»), tách câu báo khi cổng làm việc chéo đơn vị từ chối; không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu. Bản 1.2.0 do người phụ trách ký 2026-12-09 (#2900, \"mở mr ký rai nhé (mình ký)\"); bản 1.1.0 do người phụ trách ký 2026-12-02 theo uỷ quyền của khoipd (\"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"). Chờ khoipd review lại (pending_review_by).",
   "pending_review_by": "khoipd",
   "data_classes": {
     "wf_ams_sr_06_1": [
