@@ -12,6 +12,9 @@ entry's own field, ``_<k>`` for an opened one) in any string of the entry are re
 entry is read, so a suggestion or a list argument follows its own shop
 (``${shops.rows_derived.0.list.{i}.sug}``, ``${district{s}}``). Opened fields are never
 ``required``. A card without ``repeat`` is untouched: no list is read, no byte changes.
+Every opened field carries ``group`` = ``"Shop <key>"`` for the card to title its shop; the own
+field carries the group of element 0 only when at least one field is opened (#3034, AD-44), so
+a one-shop card is unchanged.
 
 ``into`` names an optional ``object`` input. When the approver's amendments are applied to the
 run, :func:`fold_repeats` adds ``{into: {"<k>": {"<name>": value}}}`` beside the flat names so a
@@ -96,13 +99,17 @@ def _substitute(entry: dict[str, Any], i: int, k: int, suffix: str) -> dict[str,
     return json.loads(text)
 
 
-def _elements(cfg: Mapping[str, Any], board: Mapping[str, Any]) -> list[tuple[int, Any]]:
-    """``[(position, element)]`` the card opens fields for: from ``start``, at most ``max``."""
+def _items(cfg: Mapping[str, Any], board: Mapping[str, Any]) -> list[Any]:
+    """The list ``over`` points at on the blackboard; ``[]`` when it is missing or not a list."""
     from .refs import walk_path
     ref = _REF.match(cfg["over"]).group(1).strip()  # type: ignore[union-attr]
     items = walk_path(dict(board), ref.split("."))
-    if not isinstance(items, (list, tuple)):
-        return []
+    return list(items) if isinstance(items, (list, tuple)) else []
+
+
+def _elements(cfg: Mapping[str, Any], board: Mapping[str, Any]) -> list[tuple[int, Any]]:
+    """``[(position, element)]`` the card opens fields for: from ``start``, at most ``max``."""
+    items = _items(cfg, board)
     start = cfg["start"]
     return [(i, items[i]) for i in range(start, min(len(items), start + cfg["max"]))]
 
@@ -139,13 +146,17 @@ def expand_definition(definition: Mapping[str, Any], step_id: str,
     base = [_own(raw) for raw in original]
     opened: dict[int, list[dict[str, Any]]] = {}
     new_inputs: list[dict[str, Any]] = []
-    for raw in original:
+    for pos, raw in enumerate(original):
         named = _named(raw)
         cfg = repeat_of(named[1]) if named else None
         if named is None or cfg is None or named[0] not in specs:
             continue
         name, entry = named
-        for i, element in _elements(cfg, board):
+        elements = _elements(cfg, board)
+        if elements:  # #3034 (AD-44): shop 1 is titled too, only when the card has another shop
+            first = _items(cfg, board)[0]  # non-empty: an element was opened from start >= 1
+            base[pos] = {**base[pos], "group": f"Shop {_label_of(first, cfg, 1)}"}
+        for i, element in elements:
             k = i + 1
             shop = _label_of(element, cfg, k)
             item = _substitute({a: b for a, b in entry.items() if a not in (REPEAT_KEY, "required")},

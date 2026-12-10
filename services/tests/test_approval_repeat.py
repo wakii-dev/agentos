@@ -101,7 +101,7 @@ def test_the_own_field_stays_and_one_field_per_element_is_opened_from_start(monk
 def test_an_opened_field_names_its_shop_and_is_never_required(monkeypatch):
     fields, _ = _fields(monkeypatch, _definition())
     by = {f["name"]: f for f in fields}
-    assert by["district"]["required"] is True and "group" not in by["district"]  # shop 1 as before
+    assert by["district"]["required"] is True and by["district"]["label"] == "District"  # shop 1 as before
     assert by["district_3"]["required"] is False
     assert by["district_3"]["group"] == "Shop A3" and "A3" in by["district_3"]["label"]
     assert by["ward_2"]["group"] == "Shop A2"
@@ -124,6 +124,26 @@ def test_max_caps_the_opened_fields_and_start_moves_them(monkeypatch):
 def test_a_short_or_missing_list_opens_nothing(monkeypatch, board):
     fields, _ = _fields(monkeypatch, _definition(), board)
     assert _names(fields) == ["district", "ward", "plain"]
+
+
+def test_shop_1_is_grouped_when_the_card_has_another_shop(monkeypatch):
+    """#3034 (AD-44): every shop gets its title, shop 1 included; a field that does not repeat
+    stays ungrouped and shop 1's name, label and value do not change."""
+    two = {"shops": {"rows_derived": [{"list": SHOPS[:2]}]}}
+    fields, _ = _fields(monkeypatch, _definition(), two)
+    groups = [(f["name"], f.get("group")) for f in fields]
+    assert groups == [("district", "Shop A1"), ("ward", "Shop A1"), ("plain", None),
+                      ("district_2", "Shop A2"), ("ward_2", "Shop A2")]
+
+
+@pytest.mark.parametrize("board", [
+    {"shops": {"rows_derived": [{"list": [SHOPS[0]]}]}},  # one shop
+    {"shops": {"rows_derived": [{"list": []}]}},
+    {},
+])
+def test_a_one_shop_card_has_no_group(monkeypatch, board):
+    fields, _ = _fields(monkeypatch, _definition(), board)
+    assert all("group" not in f for f in fields)
 
 
 def test_a_suggestion_is_read_at_the_position_of_its_shop(monkeypatch):

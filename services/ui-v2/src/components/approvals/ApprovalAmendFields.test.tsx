@@ -162,3 +162,50 @@ describe("approval-picker-dropdown: tên của mã trên ô sửa", () => {
     expect(approvalAmendmentsApi.options).not.toHaveBeenCalledWith("a1", "monitor", expect.anything(), expect.anything());
   });
 });
+
+describe("#3034 (ams-sr-05-1-go-live AD-44): thẻ nhiều shop gom ô theo từng shop", () => {
+  const field = (name: string, label: string, group?: string): ApprovalEditableField => ({
+    name, type: "text", label, required: false, value: "", ...(group ? { group } : {}),
+  });
+  const amendSection = () => screen.getByRole("region", { name: "Sửa trước khi duyệt" });
+  const order = () => Array.from(amendSection().querySelectorAll("[data-amend-field]")).map((el) => el.getAttribute("data-amend-field"));
+
+  it("ô có group ⇒ khối có tiêu đề «Shop 83001», các ô nằm đúng khối", () => {
+    render(<ApprovalAmendFields approvalId="a1" edits={{}} onChange={vi.fn()} fields={[
+      field("skip_shops", "Bỏ qua shop"),
+      field("district", "Quận", "Shop 83001"),
+      field("ward", "Phường", "Shop 83001"),
+    ]} />);
+    const shop = screen.getByRole("region", { name: "Shop 83001" });
+    expect(within(shop).getByRole("heading", { name: "Shop 83001" })).toBeTruthy();
+    expect(Array.from(shop.querySelectorAll("[data-amend-field]")).map((el) => el.getAttribute("data-amend-field")))
+      .toEqual(["district", "ward"]);
+    expect(shop.contains(amendSection().querySelector('[data-amend-field="skip_shops"]'))).toBe(false);
+    expect(order()).toEqual(["skip_shops", "district", "ward"]);
+  });
+
+  it("không có group ⇒ không có tiêu đề nhóm, thứ tự như cũ, ô là con trực tiếp của khối sửa", () => {
+    render(<ApprovalAmendFields approvalId="a1" edits={{}} onChange={vi.fn()} fields={[
+      field("a", "A"), field("b", "B"), field("c", "C"),
+    ]} />);
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Sửa trước khi duyệt"]);
+    expect(screen.getAllByRole("region")).toHaveLength(1);
+    expect(order()).toEqual(["a", "b", "c"]);
+    for (const el of amendSection().querySelectorAll("[data-amend-field]")) expect(el.parentElement).toBe(amendSection());
+  });
+
+  it("hai nhóm ⇒ hai khối, khối sau có đường ngăn, khối đầu không", () => {
+    render(<ApprovalAmendFields approvalId="a1" edits={{}} onChange={vi.fn()} fields={[
+      field("district", "Quận", "Shop 83001"),
+      field("district_2", "Quận — shop 83002", "Shop 83002"),
+      field("ward_2", "Phường — shop 83002", "Shop 83002"),
+    ]} />);
+    const first = screen.getByRole("region", { name: "Shop 83001" });
+    const second = screen.getByRole("region", { name: "Shop 83002" });
+    expect(first.className).not.toContain("border-t");
+    expect(second.className).toContain("border-t");
+    expect(second.className).toContain("border-line");
+    expect(within(second).getByText("Quận — shop 83002")).toBeTruthy();
+    expect(order()).toEqual(["district", "district_2", "ward_2"]);
+  });
+});
