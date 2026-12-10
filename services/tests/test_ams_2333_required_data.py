@@ -415,6 +415,18 @@ def test_inc_09_1_needs_the_order_code_and_the_error_media(lib, text, attachment
     assert _guard("s07c_action", got) is not bool(missing)
 
 
+def test_inc_09_1_counts_an_agentos_evidence_image_as_media_a_known_gap(lib):
+    """KNOWN GAP, pinned as it is (#3039 review P3): W1-01 counts the image AgentOS itself attached
+    (``*-evidence-run_*.png``) so the ticket is complete, while the use case does not count it
+    (``s00b_media_check``) and answers A7. The expectation flips when the tech debt «two definitions of
+    "has an image"» is fixed."""
+    evidence = [{"id": "1", "filename": "boltech-evidence-run_0123456789abcdef.png", "mime_type": "image/png"}]
+    for attachments, complete in (([], 0), (evidence, 1)):  # the evidence image alone flips the verdict
+        got = _run(lib, "INC-09.1", text=f"Đơn {ORDER_SO} trả hàng lỗi", attachments=attachments)
+        req = got["s03r_required"]["rows_derived"][0]
+        assert req["complete"] == complete, req["missing_text"]
+
+
 def test_media_rows_follow_the_use_case_workflows_own_media_check():
     rows = _rows()
     media = {r["use_case"] for r in rows if r["source"] == "media_attachment"}
