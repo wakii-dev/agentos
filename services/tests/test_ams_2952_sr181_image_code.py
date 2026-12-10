@@ -52,8 +52,9 @@ def test_the_image_codes_are_compared_with_the_codes_of_the_ticket(texts, state)
 
 
 def test_several_pairs_on_the_ticket_the_image_has_one_of_them():
+    # #2994: one image for one of the two codes is no longer enough — the other code is asked for (see test_ams_2994_sr181_image_per_code.py)
     got = _gate(f"Khách {OTHER_LCV}, {T2}", lcv=(LCV.lower(), OTHER_LCV.lower()), tcqg=(T1, T2))
-    assert got["image_state"] == "ok"
+    assert got["image_state"] == "missing" and got["missing_codes"] == [LCV]
 
 
 def test_the_gate_names_the_other_codes_for_the_ams_note_and_the_unread_files():

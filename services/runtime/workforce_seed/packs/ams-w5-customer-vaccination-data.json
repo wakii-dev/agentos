@@ -8205,6 +8205,7 @@
             "value_labels": {
               "check_id": {
                 "image_mismatch": "Hình ảnh không khớp mã khách trên ticket",
+                "image_missing": "Thiếu hình ảnh của một số mã khách trên ticket",
                 "matched": "Mã trên ticket khớp hồ sơ khách",
                 "mismatch": "Mã trên ticket không khớp hồ sơ khách",
                 "missing_info": "Ticket thiếu thông tin",
@@ -8825,7 +8826,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1.5",
-            "title": "Cổng ảnh Bước 4: mã LC Vaccine / mã TCQG trên ảnh của reporter có khớp ít nhất một mã trên ticket không (ảnh không đọc được mã thì không chặn)",
+            "title": "Cổng ảnh Bước 4: mã LC Vaccine / mã TCQG trên ảnh của reporter có khớp mã trên ticket không, và MỖI mã LC Vaccine của ticket có trên ít nhất một ảnh không (ảnh không đọc được mã thì không chặn)",
             "depends_on": [
               "s00b_ticket_facts",
               "s00c_image_candidates",
@@ -8843,7 +8844,9 @@
                   "lcv_list": "${s00b_ticket_facts.rows_derived.0.lcv_list}",
                   "tcqg_list": "${s00b_ticket_facts.rows_derived.0.tcqg_list}",
                   "lcv_pattern": "${s00b_ticket_facts.rows_derived.0.lcv_pattern}",
-                  "tcqg_pattern": "${s00b_ticket_facts.rows_derived.0.tcqg_pattern}"
+                  "tcqg_pattern": "${s00b_ticket_facts.rows_derived.0.tcqg_pattern}",
+                  "image_count": "${s00c_image_candidates.rows_derived.0.image_count}",
+                  "pairs": "${s00b_ticket_facts.rows_derived.0.pairs}"
                 }
               ]
             },
@@ -8915,12 +8918,44 @@
                   "expr": "1 if 1 in col['hit'] else 0"
                 },
                 {
+                  "as": "lcv_f",
+                  "expr": "[fold_text(cell_text(c)) for c in (col['lcv_list'] or [])]"
+                },
+                {
+                  "as": "pair_t",
+                  "expr": "[[fold_text(cell_text(p[1])) for p in (map_value('pairs', col, []) or []) if fold_text(cell_text(p[0])) == t and cell_text(p[1])] or ([fold_text(cell_text(q)) for q in (col['tcqg_list'] or [])] if len(col['lcv_f']) == 1 else []) for t in col['lcv_f']]"
+                },
+                {
+                  "as": "lcv_cov",
+                  "expr": "[1 if any([(t in x or t in y or any([q in x or q in y for q in pq]) or any([(c[:1] == 'l' and ((len(d) >= 5 and td != '' and (d in td or td in d)) or (len(d) >= 3 and len(td) >= len(d) and td[-len(d):] == d))) for c in cs for d in [regex_extract(c, '(\\\\d+)', 1) or '']])) for x, y, cs in zip(col['texts'], col['compact'], col['img_codes'])]) else 0 for t, td, pq in zip(col['lcv_f'], col['lcv_digits'], col['pair_t'])]"
+                },
+                {
+                  "as": "blank_n",
+                  "expr": "len([1 for cs, h in zip(col['img_codes'], col['hit']) if len(cs) == 0 and h == 0])"
+                },
+                {
+                  "as": "unseen_n",
+                  "expr": "max(0, num(map_value('image_count', col, 0)) - num(col['readable'])) if num(map_value('image_count', col, 0)) > 0 else 0"
+                },
+                {
+                  "as": "missing_codes",
+                  "expr": "[upper_text(t) for t, c in zip(col['lcv_f'], col['lcv_cov']) if c == 0]"
+                },
+                {
+                  "as": "missing_n",
+                  "expr": "len(col['missing_codes'])"
+                },
+                {
+                  "as": "blank_total",
+                  "expr": "col['blank_n'] + col['unseen_n']"
+                },
+                {
                   "as": "mismatch_n",
                   "expr": "len([1 for h, c in zip(col['hit'], col['has_code']) if h == 0 and c == 1])"
                 },
                 {
                   "as": "image_state",
-                  "expr": "'skipped' if col['go'] != 1 or col['over'] == 1 else 'ok' if col['any_hit'] == 1 else 'mismatch' if col['mismatch_n'] > 0 else 'unread'"
+                  "expr": "'skipped' if col['go'] != 1 or col['over'] == 1 else ('ok' if col['missing_n'] == 0 or col['blank_total'] > 0 else 'missing') if col['any_hit'] == 1 else 'mismatch' if col['mismatch_n'] > 0 else 'unread'"
                 },
                 {
                   "as": "mis_codes",
@@ -8940,7 +8975,7 @@
                 },
                 {
                   "as": "image_check",
-                  "expr": "map_value(col['image_state'], {'ok': 'Ảnh của reporter có mã khớp mã trên ticket', 'mismatch': 'Ảnh của reporter có mã ' + join_text(col['other_codes'], ', ') + ' nhưng không có mã nào của ticket: không chuyển dự án, hỏi lại reporter', 'unread': 'Chưa đọc được mã trên ảnh của reporter (' + (join_text(col['unread_files'], ', ') or 'không có ảnh đọc được') + ') nên chưa đối chiếu với mã trên ticket, đi tiếp như thường; AMS xem lại ảnh' + ((' [' + col['failed_text'] + ']') if col['failed_text'] else '')}, '')"
+                  "expr": "map_value(col['image_state'], {'ok': 'Ảnh của reporter có mã khớp mã trên ticket' + ((' (chưa thấy ảnh của mã ' + join_text(col['missing_codes'], ', ') + ', còn ảnh chưa đọc được mã nên không hỏi lại; AMS xem lại ảnh)') if col['missing_n'] > 0 else ''), 'missing': 'Ảnh của reporter chưa có mã ' + join_text(col['missing_codes'], ', ') + ' của ticket: không chuyển dự án, hỏi lại reporter', 'mismatch': 'Ảnh của reporter có mã ' + join_text(col['other_codes'], ', ') + ' nhưng không có mã nào của ticket: không chuyển dự án, hỏi lại reporter', 'unread': 'Chưa đọc được mã trên ảnh của reporter (' + (join_text(col['unread_files'], ', ') or 'không có ảnh đọc được') + ') nên chưa đối chiếu với mã trên ticket, đi tiếp như thường; AMS xem lại ảnh' + ((' [' + col['failed_text'] + ']') if col['failed_text'] else '')}, '')"
                 }
               ]
             }
@@ -9032,7 +9067,7 @@
                 },
                 {
                   "as": "verdict",
-                  "expr": "col['pre_stop'] or ('image_mismatch' if cell_text(map_value('img_state', col, '')) == 'mismatch' else 'read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if len([c for c in col['checks'] if c[1] and c[2] == '']) > 0 else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
+                  "expr": "col['pre_stop'] or ('image_mismatch' if cell_text(map_value('img_state', col, '')) == 'mismatch' else 'image_missing' if cell_text(map_value('img_state', col, '')) == 'missing' else 'read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if len([c for c in col['checks'] if c[1] and c[2] == '']) > 0 else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
                 },
                 {
                   "as": "overall",
@@ -9131,6 +9166,18 @@
                     {
                       "column": "verdict",
                       "op": "==",
+                      "value": "image_missing"
+                    }
+                  ],
+                  "id": "image_missing",
+                  "reason": "Hình ảnh reporter đính kèm chưa có mã LC Vaccine nào trong số mã của ticket (thiếu ảnh của một số mã).",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
                       "value": "mismatch"
                     }
                   ],
@@ -9139,16 +9186,16 @@
                   "severity": "info"
                 },
                 {
+                  "id": "matched",
+                  "reason": "Mã LCV và mã TCQG trên ticket khớp hồ sơ khách tiêm chủng.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "matched"
                     }
-                  ],
-                  "id": "matched",
-                  "reason": "Mã LCV và mã TCQG trên ticket khớp hồ sơ khách tiêm chủng.",
-                  "severity": "info"
+                  ]
                 }
               ]
             },
@@ -9233,7 +9280,8 @@
               "s02c_evidence",
               "s01b_customer_facts",
               "s00b_ticket_facts",
-              "s00a_jira_get_issue"
+              "s00a_jira_get_issue",
+              "s00g_image_gate"
             ],
             "id": "s02d_ticket_text",
             "inputs": {
@@ -9244,6 +9292,7 @@
                   "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
                   "lcv_checked": "${s01b_customer_facts.rows_derived.0.lcv_checked}",
                   "lcv_pattern": "${s00b_ticket_facts.rows_derived.0.lcv_pattern}",
+                  "missing_codes": "${s00g_image_gate.rows_derived.0.missing_codes?}",
                   "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "request_text": "${s00b_ticket_facts.rows_derived.0.request_text?}",
@@ -9262,7 +9311,7 @@
                 },
                 {
                   "as": "reply_only",
-                  "expr": "True if col['verdict'] in ['mismatch', 'no_customer', 'image_mismatch'] else False"
+                  "expr": "True if col['verdict'] in ['mismatch', 'no_customer', 'image_mismatch', 'image_missing'] else False"
                 },
                 {
                   "as": "pl",
@@ -9290,19 +9339,19 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.', 'image_mismatch': 'Hình ảnh đính kèm không khớp với mã khách trên ticket.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.', 'image_mismatch': 'Hình ảnh đính kèm không khớp với mã khách trên ticket.', 'image_missing': 'Chưa có hình ảnh mã khách trên RSA của ' + join_text(map_value('missing_codes', col, []) or [], ', ') + '.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.', 'image_mismatch': 'Hình ảnh đính kèm không khớp với mã khách trên ticket.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': col['kind_text'] + ' trên ticket không khớp với hệ thống.', 'no_customer': 'Hệ thống check mã này không tồn tại.', 'image_mismatch': 'Hình ảnh đính kèm không khớp với mã khách trên ticket.', 'image_missing': 'Chưa có hình ảnh mã khách trên RSA của ' + join_text(map_value('missing_codes', col, []) or [], ', ') + '.'}, '')"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại giúp.', 'image_mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại giúp.', 'image_mismatch': 'Nhờ anh/chị kiểm tra lại giúp em.', 'image_missing': 'Nhờ anh/chị cung cấp thêm hình ảnh giúp em.'}, '')"
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại ' + col['kind_text'] + ' trên ticket đang không khớp với thông tin check được trên hệ thống' + (' (ảnh kết quả tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'no_customer': col['reply_greeting'] + ' nhờ anh/chị check lại mã khách trên ticket: hệ thống không tìm thấy khách hàng có mã này' + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'image_mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại hình ảnh đính kèm đang không khớp với mã khách trên ticket. Anh/chị vui lòng cập nhật lại mô tả / hình ảnh đính kèm cho chính xác ạ.'}, '')"
+                  "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại ' + col['kind_text'] + ' trên ticket đang không khớp với thông tin check được trên hệ thống' + (' (ảnh kết quả tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'no_customer': col['reply_greeting'] + ' nhờ anh/chị check lại mã khách trên ticket: hệ thống không tìm thấy khách hàng có mã này' + '. Nếu vẫn cần cập nhật, anh/chị vui lòng cập nhật lại mô tả / ảnh đính kèm cho chính xác ạ.', 'image_mismatch': col['reply_greeting'] + ' nhờ anh/chị check lại hình ảnh đính kèm đang không khớp với mã khách trên ticket. Anh/chị vui lòng cập nhật lại mô tả / hình ảnh đính kèm cho chính xác ạ.', 'image_missing': col['reply_greeting'] + ' nhờ anh/chị cung cấp thêm hình ảnh mã khách trên RSA của ' + join_text(map_value('missing_codes', col, []) or [], ', ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống ạ.'}, '')"
                 },
                 {
                   "as": "team_comment",
@@ -9380,7 +9429,7 @@
               "s00v_requester_version",
               "s00a_jira_get_issue"
             ],
-            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer', 'image_mismatch']",
+            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer', 'image_mismatch', 'image_missing']",
             "id": "s02e_handoff",
             "params": {
               "allowed_targets": [
@@ -9460,7 +9509,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.0"
+      "version": "2.9.0"
     },
     {
       "data_classes": [
