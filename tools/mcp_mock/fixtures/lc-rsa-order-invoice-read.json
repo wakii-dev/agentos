@@ -4,7 +4,8 @@
   "_comment": [
     "aegis lc-rsa-order-invoice-read (spec ams-sr-22-3-aegis R-4 / T-1, aegis MR !216): ONE tool, getOrderInvoice(orderCode), upstream lc-rsa-ecom-api GET /api/v1/invoice-integration/{orderCode} (RSA reads the e-invoice from FIS through lc-einvoice-integration-api; read only, AD-5). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml origin/main, 2026-11-14), keys in the select's order (statusCQT = datas.status_CQT); GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the openapi snapshot InvoiceIntegrationResponse200 (written from real CI answers); verified_against stays null until the first real answer through AgentOS on CI.",
     "No buyer field (cut at aegis: custName, custBuy, custCode, bname, taxCode, phone, email, address, idNumber, passportNumber) — the buyer is lc-rsa-order-invoice-buyer-read (its own PII-high server; wf_ams_sr_22_3 1.2.0 reads it for the evidence form only — spec ams-sr-22-3-aegis bản sửa 2, AD-12). No official invoice ⇒ the backend answers 403 EInvoiceIntegrationAPI:008 and the service swallows it into a 200 with a REDUCED object (no numBill / symBill / invoiceDate): absent numBill = 'RSA could not read an official invoice', never 'not issued' (AD-3). The answer may be a preview (invoiceFormType 1). An unknown order is the upstream 403 + message (a TOOL error). datas.orderCode may be 24 digits (path code + one digit) — match by the path code (AD-9).",
-    "SYNTHETIC. Order codes are 23 digits like a real Long Châu order code but start with the non-existent shop 99001 (99001 + zero padding + the case number); invoice numbers 000<case>, symbol C26MLC, search codes MOCK<case>ABC, item codes MOCK-SKU-*. Keyed on orderCode (fixture_by_argument): …2201 official invoice (invoiceFormType 2, status 3, nature 1, numBill 0000123) whose orderCode is the 24-digit path code + '1'; …2202 the reduced answer (orderCode, shopCode, currency, totalBill only — no numBill); …2203 preview only (invoiceFormType 1, status 1, no numBill / invoiceDate); …2204 official but status 4 (đã huỷ), nature 2 (thay thế); …2205 official with the unknown status code 9; …2209 upstream 403 tool error; any other code answers the default …2200 (official, every key present — the contract trial)."
+    "SYNTHETIC. Order codes are 23 digits like a real Long Châu order code but start with the non-existent shop 99001 (99001 + zero padding + the case number); invoice numbers 000<case>, symbol C26MLC, search codes MOCK<case>ABC, item codes MOCK-SKU-*. Keyed on orderCode (fixture_by_argument): …2201 official invoice (invoiceFormType 2, status 3, nature 1, numBill 0000123) whose orderCode is the 24-digit path code + '1'; …2202 the reduced answer (orderCode, shopCode, currency, totalBill only — no numBill); …2203 preview only (invoiceFormType 1, status 1, no numBill / invoiceDate); …2204 official but status 4 (đã huỷ), nature 2 (thay thế); …2205 official with the unknown status code 9; …2209 upstream 403 tool error; any other code answers the default …2200 (official, every key present — the contract trial).",
+    "SYNTHETIC SR-02.3 VAC (#2088, wf_ams_sr_02_3_vac): vaccine order codes 58002999990000000000231–237. …0231 an official invoice shaped like the CI read of vaccine order 58013825771792742275843 on 2026-12-10 (invoiceType 1, status 3, mẫu 01/MTT, ký hiệu C26MLT, số 00531852, ngày 2026-10-23; total synthetic); …0232 draft only (invoiceType 2, status 1, no numBill / symBill — not yet seen on a CI vaccine order); …0233 not issued (invoiceType 4, reduced object); …0234 the upstream 404 RSA_INVOICE:00404 a completed CI vaccine order without invoice answers (body shape assumed, a tool error while this contract declares no absent status); …0235 500; …0236 an answer for another order (…0299); …0237 invoiceType 1 without numBill / symBill. No buyer field."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-rsa-order-invoice-read",
@@ -595,6 +596,79 @@
         },
         "99001000000000000002209": {
           "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc không có quyền (mock)\"}}"
+        },
+        "58002999990000000000231": {
+          "orderCode": "58002999990000000000231",
+          "shopCode": "58002",
+          "typeBill": "01/MTT",
+          "form": "1",
+          "symBill": "C26MLT",
+          "numBill": "00531852",
+          "invoiceDate": "2026-10-23",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 2,
+          "status": 3,
+          "statusCQT": 0,
+          "currency": "VND",
+          "totalBill": 1850000
+        },
+        "58002999990000000000232": {
+          "orderCode": "58002999990000000000232",
+          "shopCode": "58002",
+          "typeBill": "01/MTT",
+          "form": "1",
+          "invoiceDate": "2026-12-10",
+          "invoiceType": 2,
+          "nature": 1,
+          "invoiceFormType": 1,
+          "status": 1,
+          "statusCQT": 0,
+          "currency": "VND",
+          "totalBill": 1850000
+        },
+        "58002999990000000000233": {
+          "orderCode": "58002999990000000000233",
+          "shopCode": "58002",
+          "invoiceType": 4,
+          "currency": "VND",
+          "totalBill": 1850000
+        },
+        "58002999990000000000234": {
+          "$tool_error": "call failed, status: 404, response: {\"status\":404,\"error\":{\"code\":\"RSA_INVOICE:00404\",\"message\":\"Invoice not found\"}}"
+        },
+        "58002999990000000000235": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        },
+        "58002999990000000000236": {
+          "orderCode": "58002999990000000000299",
+          "shopCode": "58002",
+          "typeBill": "01/MTT",
+          "form": "1",
+          "symBill": "C26MLT",
+          "numBill": "00531852",
+          "invoiceDate": "2026-10-23",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 2,
+          "status": 3,
+          "statusCQT": 0,
+          "currency": "VND",
+          "totalBill": 1850000
+        },
+        "58002999990000000000237": {
+          "orderCode": "58002999990000000000237",
+          "shopCode": "58002",
+          "typeBill": "01/MTT",
+          "form": "1",
+          "invoiceDate": "2026-10-23",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 2,
+          "status": 3,
+          "statusCQT": 0,
+          "currency": "VND",
+          "totalBill": 1850000
         }
       },
       "annotations": {

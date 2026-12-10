@@ -75,7 +75,7 @@ def test_every_item_keyed_handoff_passes_the_tickets_updated(source):
             assert params.get("business_keys"), (wf, sid, "single_card without business_keys")
         else:
             assert version, f"{wf}.{sid}: item_key without item_version ⇒ reused forever"
-            if wf in {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac", "wf_ams_sr_20_1"}:
+            if wf in {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac", "wf_ams_sr_02_3_vac", "wf_ams_sr_20_1"}:
                 assert version == "${s00v_requester_version.rows_derived.0.version}"
             else:
                 assert ".updated" in version, (wf, sid, version)

@@ -96,6 +96,7 @@ def test_every_aegis_lookup_runs_as_the_monitor_and_only_in_inc_15_1():
         "wf_ams_sr_23_3": {"ict-order-read", "ict-einvoice-read"},
         "wf_ams_sr_02_1_vac": {"vac-order-check-read"},
         "wf_ams_sr_02_2_vac": {"vac-order-check-read", "vac-promotion-read"},
+        "wf_ams_sr_02_3_vac": {"vac-order-check-read", "lc-rsa-order-invoice-read"},  # #2088
         "wf_ams_inc_24_1": {"lc-rsa-order-read", "lc-rsa-ecom-assignment-read"},  # #2499: + carrier read
         # #2837: SR-03.1 reads the VAC order + reward rules / transactions as the Monitor
         "wf_ams_sr_03_1": {"vac-order-check-read", "vac-reward-rule-read", "vac-reward-transaction-read"},

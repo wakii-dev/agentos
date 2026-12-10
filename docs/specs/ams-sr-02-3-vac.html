@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS SR-02.3 VAC — kiểm tra hoá đơn điện tử đơn tiêm chủng</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS SR-02.3 VAC — kiểm tra hoá đơn điện tử đơn tiêm chủng (VADS)</h1>
+  <div class="sub">Spec slug <code>ams-sr-02-3-vac</code> · Issue <code>#2088</code> · Born 2026-12-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-10</td><td>Nháp 1: workflow <code>wf_ams_sr_02_3_vac</code> 1.0.0, định tuyến W1-01, mock + golden. Chưa chạy thật trên ticket <code>[AI TEST]</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Phiếu VADS (chuỗi Vaccine Long Châu) nhờ AMS kiểm tra một đơn tiêm chủng đã xuất hoá đơn điện tử (HĐĐT) chưa. AMS mở đơn trên RSA Vaccine rồi xem HĐĐT
+    của đơn. Workflow tự đọc hai nguồn (chỉ đọc), kết luận theo dữ liệu và chuyển phiếu như AMS làm tay. Khung bước lấy từ SR-02.1 VAC; bước đọc HĐĐT dùng tool
+    có sẵn <code>lc-rsa-order-invoice-read</code> (dùng chung với SR-22.3, hợp đồng không đổi).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Phiếu VADS hỏi HĐĐT / xuất hoá đơn / xuất VAT của đơn tiêm chủng vào <code>SR-02.3-VAC</code>; Pay_Core, đơn thuốc, báo cáo, phiếu khám không vào.</td><td><code>test_ams_2088_sr023_vac_routing.py</code> xanh; SR-02.1-VAC, SR-02.2-VAC, SR-22.3 (TADS) giữ phiếu của mình.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Đọc đơn (<code>vac-order-check-read</code>) rồi HĐĐT (<code>lc-rsa-order-invoice-read</code>, SSO Monitor), kết luận theo bảng dưới.</td><td>Golden <code>wf_ams_sr_02_3_vac.jsonl</code> 12 ca strict 1.0; bản hỏng rc 1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Đơn chưa có hoá đơn (RSA trả 404 <code>RSA_INVOICE:00404</code>) hoặc đọc lỗi ⇒ dừng trung tính, không đoán.</td><td>Ca …0234 / …0235 trong golden dừng trung tính.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">W1-01</span><span class="d">từ khoá VADS → SR-02.3-VAC</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">wf_ams_sr_02_3_vac</span><span class="d">đọc đơn + HĐĐT</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-02 / W1-04</span><span class="d">chuyển PL Vaccine / trả lời reporter</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div>
+    </div>
+    <h3>Bảng kết luận (ams_w2_conclusions 1.60.0, bốn dòng mới)</h3>
+    <table>
+      <tr><th>Kết luận</th><th>Khi</th><th>Đi tiếp</th></tr>
+      <tr><td><code>invoice_issued</code></td><td>invoiceType 1 và có số hoá đơn</td><td>W1-02 PL Vaccine, comment câu mẫu AMS (6 cho SR, 5 cho Incident) + ảnh</td></tr>
+      <tr><td><code>invoice_draft</code></td><td>invoiceType 2 (nháp)</td><td>như trên</td></tr>
+      <tr><td><code>invoice_none</code></td><td>invoiceType 4 (chưa xuất)</td><td>như trên</td></tr>
+      <tr><td><code>order_not_found</code></td><td>RSA Vaccine không có đơn</td><td>W1-04 trả reporter câu mẫu AMS 4</td></tr>
+      <tr><td>đọc lỗi / 404 / không rõ</td><td>tool lỗi, hoá đơn của đơn khác, thiếu số / ký hiệu</td><td>dừng trung tính: «chưa đọc được HĐĐT, AMS xem trên RSA»</td></tr>
+    </table>
+    <h3>Định tuyến W1 (chủ duyệt sửa trong MR này)</h3>
+    <p>W1-01 1.122.0: routes 1.23.0, keywords 1.45.0 (một dòng VADS trọng số 2), fields 1.55.0 (như SR-02.2-VAC), ams_required_fields 1.36.0 (ba dòng như SR-02.1-VAC);
+    làn VADS <code>s07c_exam_action</code> nhận thêm workflow, <code>s07c_action</code> loại nó. Không đổi dòng của use case khác. W2 pack 0.7.61.</p>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>404 giữ dừng trung tính (chủ chốt): mcp_aegis_result chỉ giữ upstream_code cho 401/403/422/503, sửa sẽ đụng hợp đồng chung của SR-22.3.</li>
+      <li>Hợp đồng tool không có trường <code>found</code>: bỏ đọc trường này (pack_lint loader), «chưa xuất» chỉ theo invoiceType 4.</li>
+      <li>Test SR-02.1 (<code>test_ams_2086</code>): phép đột biến bỏ luôn dòng SR-02.3-VAC để vẫn đo riêng none_of của SR-02.1 (chủ duyệt).</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; chỉ dữ liệu pack/bảng. Không cần tra phiên bản.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Fragment + ghép W2 (pack, overlay, bảng kết luận)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Định tuyến W1 + test routing</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Mock synthetic …0231–…0237 + golden 12 ca</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Cập nhật ghim version trong test AMS</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>E2E trên ticket <code>[AI TEST]</code> VADS (4 mã đơn CI) sau khi deploy</td><td>D/AMS</td><td>merge</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: <code>test_ams_2088_sr023_vac_routing.py</code>, <code>test_ams_2087_*</code>, <code>test_ams_2086_*</code>.</li>
+      <li>R-2, R-3: <code>test_ams_2088_sr023_vac_pack.py</code> + golden strict 1.0; <code>check_pack_versions.py</code> rc 0; <code>pack_lint.py</code> không thêm finding so với ci.</li>
+      <li>Chưa kiểm: chạy thật trên dev EKS với ticket <code>[AI TEST]</code> (T-5).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Hoá đơn nháp (invoiceType 2) chưa thấy trên đơn vaccine CI; hình dạng lấy theo hợp đồng tool.</td><td>Kiểm khi có đơn thật.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Hợp đồng tool ghi invoiceType «chưa có bảng nghĩa» (thấy trên CI: 1, 4); workflow đọc 4 = chưa xuất. Câu «hiện chưa có hoá đơn điện tử» dựa trên suy luận này; kết quả vẫn chờ AMS xác nhận.</td><td>AMS xác nhận nghĩa mã 4 khi chạy T-5.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab #2088 · spec <code>ams-sr-02-1-aegis</code> (khung) · fragment <code>wf_ams_sr_02_3_vac.json</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-10</h3>
+    <p>Senior review (2026-12-10): P3 đã vá, kind xét same_order trước invoiceType 4 (hoá đơn loại 4 của đơn khác không được kết luận «chưa có hoá đơn»). P2 ghi OQ-2 (nghĩa mã 4 chưa có bảng nghĩa).</p>
+    <h3>Pass 2 — 2026-12-10</h3>
+    <p>Rà phần chênh sau khi dựng lại trên ci mới (version mới, đầu vào chuyển giao <code>order_codes</code> như #3018 làm cho SR-02.1/02.2 VAC): APPROVED, không finding. EKS <code>-k "ams or w1 or w2"</code> trên ci 4607a5f16 và nhánh f3ff21178: cùng danh sách 178 test đỏ, không đỏ mới.</p>
+  </section>
+
+</div>
+</body>
+</html>

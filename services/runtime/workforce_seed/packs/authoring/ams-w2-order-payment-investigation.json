@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): pack 0.7.61 — thêm wf_ams_sr_02_3_vac 1.0.0 (fragment wf_ams_sr_02_3_vac.json: đọc đơn vac-order-check-read rồi hoá đơn điện tử lc-rsa-order-invoice-read bằng SSO Monitor; chính thức / nháp / chưa có ⇒ WF-W1-02 PL Vaccine với comment theo câu mẫu AMS + ảnh; không tìm thấy đơn ⇒ WF-W1-04 câu mẫu AMS; đọc hoá đơn lỗi (kể cả 404) hoặc không xác định ⇒ dừng trung tính). ams_w2_conclusions 1.60.0: bốn dòng SR-02.3-VAC; không đổi dòng nào khác.",
     "#3042 (2026-12-10, TADS-68665 run_4b75343d4f1a412b): wf_ams_inc_14_1 2.3.2 — s03e_handoff truyền skip_narrative = true sang WF-W1-02 (khuôn #2488, như INC-12.1 / SR-23.2): W1-02 s04_narrative (mô hình tóm tắt tiêu đề + mô tả) chép lời requester «khách đã thanh toán thành công» thành câu khẳng định đứng trước ghi chú, trái kết luận not_paid. Ghi chú ticket của INC-14.1 đã có dòng nêu vấn đề nên không mất ý. Không đổi W1.",
     "#3028 (2026-12-10, TADS-68624 run_9243eb850c884445: lượt KB Chat trên ticket chưa có Monitor dừng hẳn, không mở phiếu chọn Monitor): wf_ams_inc_14_1 2.3.0 — include_blocks ams_ticket_fields (khuôn INC-12.1, params use_case INC-14.1 / workflow_id wf_ams_inc_14_1, before s00b_ticket_facts): lượt MANUAL (không _handoff.parent_run_id) trên ticket Open chưa có Monitor AMS ⇒ ib_fields_handoff mở phiếu WF-W1-02 fields_only (AMS chọn Monitor; ticket chưa có Monitor ⇒ W1-02 s09 chạy tiếp WF-W1-01). s00b: Monitor ngoài đội AMS trên ticket Open (ib_fields_plan monitor_reassign) ⇒ has_monitor 0 như INC-12.1 (không tra RSA bằng người ngoài đội); fields_card = phiếu đã mở. s01b: câu dừng nêu phiếu đã mở / gắn lại Monitor; không có phiếu (ticket không Open, lượt AUTO) ⇒ câu cũ. Lượt AUTO không đổi (mọi bước ib_* bị guard bỏ qua). Không đổi khối, W1 hay UC khác. Rà lượt 1 (2.3.1): reassign chỉ khi phiếu đã mở (fields_card == 1), để câu «Đã mở phiếu» luôn bám vào việc chuyển giao thật; không có phiếu ⇒ Monitor của ticket vẫn được dùng như 2.2.2.",
     "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 nhận mã đơn requester bổ sung trong comment; câu báo đơn không tồn tại theo lời AMS.",
@@ -82,7 +83,8 @@
     "wf_ams_inc_24_1",
     "wf_ams_sr_20_1",
     "wf_ams_inc_26_1",
-    "wf_ams_sr_03_1"
+    "wf_ams_sr_03_1",
+    "wf_ams_sr_02_3_vac"
   ],
   "pack": {
     "_comment": [
@@ -257,7 +259,7 @@
       "#3025: pack 0.7.60 — wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845)."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.60",
+    "pack_version": "0.7.61",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -360,7 +362,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.59.0",
+        "version": "1.60.0",
         "columns": [
           {
             "name": "team",
@@ -1850,6 +1852,66 @@
             "requester_reply_result": "ticket chưa đủ thông tin bắt buộc để kiểm tra điểm thưởng.",
             "team": "",
             "use_case": "SR-03.1"
+          },
+          {
+            "use_case": "SR-02.3-VAC",
+            "project": "VADS",
+            "conclusion": "invoice_issued",
+            "pl": "Vaccine",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "rsa_vaccine",
+            "priority": 1,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-02.3-VAC",
+            "project": "VADS",
+            "conclusion": "invoice_draft",
+            "pl": "Vaccine",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "rsa_vaccine",
+            "priority": 1,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-02.3-VAC",
+            "project": "VADS",
+            "conclusion": "invoice_none",
+            "pl": "Vaccine",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "rsa_vaccine",
+            "priority": 1,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-02.3-VAC",
+            "project": "VADS",
+            "conclusion": "order_not_found",
+            "pl": "",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "AMS chưa tìm thấy đơn theo mã đã cung cấp.",
+            "requester_reply_cause": "Hệ thống bán hàng báo không có đơn theo mã này.",
+            "pl_classify_only": false
           }
         ]
       },

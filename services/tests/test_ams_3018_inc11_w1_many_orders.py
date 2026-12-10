@@ -135,7 +135,7 @@ def test_every_target_of_the_exam_hand_off_declares_every_key_it_hands_on(lib):
     """`check_declared_inputs` refuses an undeclared key even when None: SR-02.1-VAC / SR-02.2-VAC must declare `order_codes` (handoff_only)."""
     exam = _steps()["s07c_exam_action"]
     inputs = _handoff(_ticket(lib, "Mã đơn hàng: VAc__One-01"))
-    assert "order_codes" in exam["params"]["handoff_inputs"] and len(exam["params"]["allowed_targets"]) == 3
+    assert "order_codes" in exam["params"]["handoff_inputs"] and len(exam["params"]["allowed_targets"]) == 4  # + SR-02.3 VAC (#2088)
     for wid in exam["params"]["allowed_targets"]:
         definition = _target(wid)
         check_declared_inputs(definition, inputs)                                        # raises SpawnRefused on an undeclared key
@@ -149,7 +149,7 @@ def test_every_target_of_the_exam_hand_off_declares_every_key_it_hands_on(lib):
 
 def test_only_inc_11_1_order_code_has_a_cap_every_other_row_is_one_code_as_before():
     table = next(t for t in _load(__import__("services.tests.test_ams_2333_required_data", fromlist=["W1"]).W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.35.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
+    assert table["version"] == "1.36.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
     capped = [(r["use_case"], r["field"], r["max_values"], r["ask_over"]) for r in table["rows"] if r["max_values"] or r["ask_over"]]
     assert len(capped) == 1 and capped[0][:3] == (UC, "order_code", "5") and "tách ticket" in capped[0][3] and "5" in capped[0][3]
     assert all("max_values" in r and "ask_over" in r for r in table["rows"])
