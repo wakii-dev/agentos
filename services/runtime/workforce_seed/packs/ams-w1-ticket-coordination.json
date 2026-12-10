@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3018 (2026-12-10, VADS-35361 run_a58c31a3b8dd4456): wf_ams_w1_01 1.121.0, ams_required_fields 1.34.0 — ticket INC-11.1 có NHIỀU mã đơn (3 dòng «SO: …») bị hỏi lại «thiếu Mã đơn hàng» vì s03r_required_values chỉ nhận đúng một mã (len(matches) <= 1 else ''). Bảng thêm hai cột DỮ LIỆU `max_values` (rỗng = một mã như trước) và `ask_over` (câu hỏi khi vượt); chỉ dòng INC-11.1 · order_code có giá trị (5 + «tách ticket»). s03r_required_values dựng danh sách mã MỘT lần (`found` → `matches` / `order_lists`, thứ tự xuất hiện, bỏ trùng): 2..max_values mã ⇒ values.order_code = mã ĐẦU theo thứ tự ticket và cột `order_codes` (cả danh sách); > max_values ⇒ ''; s03b_ask_reasons hỏi `ask_over` (không nói «thiếu mã đơn»); s07c_exam_action chuyển thêm `order_codes` (không có khoá thì None — đường một mã y hệt trước). Không đụng W1-02 / W1-04 / s03l_line_values / s03g_order_guard.",
     "#2724 (2026-12-10): wf_ams_w1_01 1.120.0 — chỉ nâng version: CI đã có 1.119.0 xuất bản từ Portal (cùng định nghĩa 1.118.0) nên 1.119.0 của pack bị từ chối (bản đã xuất bản bất biến) và cả pack W1 không đồng bộ (bảng ams_use_case_keywords 1.44.0, ams_required_fields 1.33.0 chưa lên). Định nghĩa giữ nguyên 1.119.0 của #2724.",
     "#2724 (2026-12-10, feedback AMS VADS-35362 / VADS-35364): wf_ams_w1_01 1.119.0 — s07a ghim ams_use_case_route@1.4.0 (cột image của dòng từ khoá); ams_use_case_keywords 1.44.0 (+ dòng SR-01.1 VADS «gỡ mã … trên profile» 0,5 khi ticket không có ảnh ⇒ hết hoà SR-01.1 / SR-18.1); ams_required_fields 1.33.0 (họ tên SR-01.1 không bắt buộc khi ticket ghi đủ mã LC Vaccine và mã TCQG).",
     "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538.",
@@ -5503,6 +5504,14 @@
           "type": "string"
         },
         {
+          "name": "max_values",
+          "type": "string"
+        },
+        {
+          "name": "ask_over",
+          "type": "string"
+        },
+        {
           "name": "tier",
           "type": "string"
         }
@@ -5519,6 +5528,8 @@
           "ask": "thiếu mã đơn hàng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5530,6 +5541,8 @@
           "ask": "Mã đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5541,6 +5554,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5552,6 +5567,8 @@
           "ask": "User thao tác, ví dụ User: baobtg",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5563,6 +5580,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5574,6 +5593,8 @@
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5585,6 +5606,8 @@
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5596,6 +5619,8 @@
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5607,6 +5632,8 @@
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5618,6 +5645,8 @@
           "ask": "thiếu mã đơn hàng (20–25 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5629,6 +5658,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5640,6 +5671,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5651,6 +5684,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5662,6 +5697,8 @@
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5673,6 +5710,8 @@
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5684,6 +5723,8 @@
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5695,6 +5736,8 @@
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5706,6 +5749,8 @@
           "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5717,6 +5762,8 @@
           "ask": "CTKM",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5728,6 +5775,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5739,6 +5788,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5750,6 +5801,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5761,6 +5814,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5772,6 +5827,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5783,6 +5840,8 @@
           "ask": "",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5794,6 +5853,8 @@
           "ask": "thiếu mã đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5805,6 +5866,8 @@
           "ask": "thiếu hình thức thanh toán",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5816,6 +5879,8 @@
           "ask": "thiếu mã đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5827,6 +5892,8 @@
           "ask": "thiếu mã đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5838,6 +5905,8 @@
           "ask": "thiếu mã đơn trả hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5849,6 +5918,8 @@
           "ask": "thiếu mục đích xuất dữ liệu",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5860,6 +5931,8 @@
           "ask": "thiếu thời gian cần xuất",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5871,6 +5944,8 @@
           "ask": "thiếu mục đích xuất dữ liệu",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5882,6 +5957,8 @@
           "ask": "thiếu thời gian cần xuất",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5893,6 +5970,8 @@
           "ask": "thiếu mục đích xuất dữ liệu",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5904,6 +5983,8 @@
           "ask": "thiếu thời gian cần xuất",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5915,6 +5996,8 @@
           "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": "any_of"
         },
         {
@@ -5926,6 +6009,8 @@
           "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": "any_of"
         },
         {
@@ -5937,6 +6022,8 @@
           "ask": "Anh/chị bổ sung giúp em mã Inside của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5948,6 +6035,8 @@
           "ask": "Anh/chị bổ sung giúp em mail công ty (đuôi fpt.com) của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5959,6 +6048,8 @@
           "ask": "Anh/chị cho em biết chức danh của người cần phân quyền (mã và tên chức danh) ạ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5970,6 +6061,8 @@
           "ask": "Anh/chị cho em biết xin quyền này cho công việc nào ạ",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5981,6 +6074,8 @@
           "ask": "thiếu tài khoản cần cấp quyền — ghi rõ username Jira (mã nhân viên) của người được cấp, ví dụ «User: 12345»",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -5992,6 +6087,8 @@
           "ask": "thiếu mã đơn hàng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6003,6 +6100,8 @@
           "ask": "thiếu ảnh chụp giao dịch thanh toán (chuyển khoản/QR/ví) của đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6014,6 +6113,8 @@
           "ask": "thiếu mã đơn hàng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6025,6 +6126,8 @@
           "ask": "thiếu ảnh chụp giao dịch thanh toán (chuyển khoản/QR/ví) của đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6036,6 +6139,8 @@
           "ask": "thiếu mã đơn hàng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6047,6 +6152,8 @@
           "ask": "thiếu ảnh lỗi đính kèm",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6058,6 +6165,8 @@
           "ask": "thiếu mã đơn hàng (số đơn 20–25 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6069,6 +6178,8 @@
           "ask": "thiếu ảnh/clip lỗi đính kèm",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6080,6 +6191,8 @@
           "ask": "thiếu Mã đơn hàng (ghi dạng «Mã đơn hàng: …»)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "5",
+          "ask_over": "tách ticket, mỗi ticket tối đa 5 mã đơn hàng (ticket này có hơn 5 mã)",
           "tier": ""
         },
         {
@@ -6091,6 +6204,8 @@
           "ask": "thiếu hình ảnh báo lỗi (ảnh chụp màn hình có thông báo lỗi khi thanh toán, ví dụ Pay_Core.xxxxx)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6102,6 +6217,8 @@
           "ask": "thiếu Mã phiếu khám (ghi dạng «Mã phiếu khám: …»)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": "optional"
         },
         {
@@ -6113,6 +6230,8 @@
           "ask": "thiếu ảnh lỗi đính kèm",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6124,6 +6243,8 @@
           "ask": "thiếu mã đơn hàng (số SO/Chứng từ hoặc mã đơn 23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6135,6 +6256,8 @@
           "ask": "thiếu mã shop",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6146,6 +6269,8 @@
           "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6157,6 +6282,8 @@
           "ask": "thiếu mã đơn hàng ecom (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6168,6 +6295,8 @@
           "ask": "thiếu mã đơn hàng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6179,6 +6308,8 @@
           "ask": "thiếu ảnh — nhờ đính kèm đủ 2 ảnh: trạng thái đơn trên RSA và trạng thái trên portal nhà vận chuyển",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6190,6 +6321,8 @@
           "ask": "thiếu mã đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6201,6 +6334,8 @@
           "ask": "thiếu mã đơn hàng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6212,6 +6347,8 @@
           "ask": "thiếu mã sản phẩm (8 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6223,6 +6360,8 @@
           "ask": "thiếu ảnh/clip lỗi đính kèm",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6234,6 +6373,8 @@
           "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang lỗi",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6245,6 +6386,8 @@
           "ask": "Anh/chị ghi rõ giúp em loại in bom đang lỗi trên ticket",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6256,6 +6399,8 @@
           "ask": "thiếu SĐT khách hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6267,6 +6412,8 @@
           "ask": "thiếu SĐT khách hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6278,6 +6425,8 @@
           "ask": "thiếu mã sản phẩm (MSP) 6–8 chữ số",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6289,6 +6438,8 @@
           "ask": "thiếu mã shop 5 chữ số",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6300,6 +6451,8 @@
           "ask": "thiếu ảnh đính kèm (cần tối thiểu 2 ảnh)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6311,6 +6464,8 @@
           "ask": "thiếu ảnh/clip lỗi đính kèm",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6322,6 +6477,8 @@
           "ask": "thiếu link trang web bị lỗi hoặc mã SKU",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6333,6 +6490,8 @@
           "ask": "nhờ anh/chị bổ sung số điện thoại khách hàng (10 chữ số) cần xoá tài khoản gia đình",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6344,6 +6503,8 @@
           "ask": "nhờ anh/chị ghi rõ trên ticket xác nhận của khách về việc mất toàn bộ quyền lợi khi xoá tài khoản gia đình",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6355,6 +6516,8 @@
           "ask": "nhờ Trưởng bộ phận CSKH xác nhận bằng cách comment trực tiếp trên ticket",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6366,6 +6529,8 @@
           "ask": "Anh/chị bổ sung giúp em mã 5 số của shop cần tạo (8xxxx hoặc 58xxx)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6377,6 +6542,8 @@
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6388,6 +6555,8 @@
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": "fallback"
         },
         {
@@ -6399,6 +6568,8 @@
           "ask": "ghi nội dung cần kiểm tra ở mục Mô tả",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6410,6 +6581,8 @@
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6421,6 +6594,8 @@
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": "fallback"
         },
         {
@@ -6432,6 +6607,8 @@
           "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": "fallback"
         },
         {
@@ -6443,6 +6620,8 @@
           "ask": "ghi nội dung cần kiểm tra ở mục Mô tả",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6454,6 +6633,8 @@
           "ask": "Anh/chị bổ sung giúp em mã shop (5 số) cần kiểm tra khu vực",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6465,6 +6646,8 @@
           "ask": "Anh/chị ghi rõ giúp em tên khu vực mới của shop (đúng tên trong danh mục Vùng miền của DSMS)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6476,6 +6659,8 @@
           "ask": "thiếu rule lấy data",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6487,6 +6672,8 @@
           "ask": "thiếu template file hoặc ảnh",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6498,6 +6685,8 @@
           "ask": "thiếu rule lấy data",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6509,6 +6698,8 @@
           "ask": "thiếu template file hoặc ảnh",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6520,6 +6711,8 @@
           "ask": "thiếu rule lấy data",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6531,6 +6724,8 @@
           "ask": "thiếu template file hoặc ảnh",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6542,6 +6737,8 @@
           "ask": "hình ảnh mã khách trên RSA và mã TCQG",
           "ask_alt": "hình ảnh mã khách trên RSA",
           "ask_alt_when": "^(?![\\s\\S]*\\b(?:gop|xoa|gan|cap nha[tp])\\b)[\\s\\S]*\\bgo\\b",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6553,6 +6750,8 @@
           "ask": "mã LC Vaccine của khách",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6564,6 +6763,8 @@
           "ask": "mã TCQG (15 số) của khách",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6575,6 +6776,8 @@
           "ask": "mã shop (5 số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6586,6 +6789,8 @@
           "ask": "Anh/chị bổ sung giúp em mã LC (LP…) của khách cần kiểm tra lịch hẹn tiêm",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6597,6 +6802,8 @@
           "ask": "Anh/chị bổ sung giúp em mã LC Vaccine (LP… hoặc LCV…) hoặc mã tiêm chủng quốc gia (15 số) của khách cần kiểm tra",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6608,6 +6815,8 @@
           "ask": "Anh/chị bổ sung giúp em tên đầy đủ của khách, ghi trước mã LC Vaccine hoặc sau chữ «Họ tên»",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6619,6 +6828,8 @@
           "ask": "Anh/chị bổ sung giúp em mã khách hàng Long Châu hoặc số điện thoại của khách cần xử lý",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6630,6 +6841,8 @@
           "ask": "Anh/chị bổ sung giúp em nội dung mô tả lỗi hoặc lý do cần hỗ trợ ở mục Mô tả",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6641,6 +6854,8 @@
           "ask": "Mã đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6652,6 +6867,8 @@
           "ask": "Mã sản phẩm (8 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6663,6 +6880,8 @@
           "ask": "Số lượng key của từng mã sản phẩm (mỗi mã sản phẩm một dòng, ghi số lượng key ngay sau mã)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6674,6 +6893,8 @@
           "ask": "lấy giúp em xác nhận của anh NhaNT4 (GĐ ngành hàng Dịch vụ): anh comment trực tiếp trên ticket, hoặc anh/chị đính kèm ảnh mail / ảnh chat xác nhận",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6685,6 +6906,8 @@
           "ask": "thiếu SĐT khách hàng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6696,6 +6919,8 @@
           "ask": "mã đơn hàng tiêm chủng (23 chữ số bắt đầu bằng 58)",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6707,6 +6932,8 @@
           "ask": "mã nhân viên tạo đơn",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         },
         {
@@ -6718,10 +6945,12 @@
           "ask": "link báo cáo để xem điểm thưởng",
           "ask_alt": "",
           "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
           "tier": ""
         }
       ],
-      "version": "1.33.0"
+      "version": "1.34.0"
     },
     {
       "name": "ams_line_evidence",
@@ -8139,8 +8368,24 @@
                   "expr": "[cell_text(map_value('pattern', r, '')) if '(?P<value>' in cell_text(map_value('pattern', r, '')) else '' for r in col['rules']]"
                 },
                 {
+                  "as": "found",
+                  "expr": "[((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p))) if p else [] for p in col['patterns']]"
+                },
+                {
                   "as": "matches",
-                  "expr": "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
+                  "expr": "[sorted(set([regex_extract(m, p, 1) for m in col['found'][i]])) if p else [] for i, p in enumerate(col['patterns'])]"
+                },
+                {
+                  "as": "caps",
+                  "expr": "[int(c) if regex_match(c, '^[0-9]+$') else 0 for r in col['rules'] for c in [cell_text(map_value('max_values', r, ''))]]"
+                },
+                {
+                  "as": "order_lists",
+                  "expr": "[[c for j, c in enumerate(L) if c not in L[:j]] for i, p in enumerate(col['patterns']) for L in [[regex_extract(m, p, 1) for m in col['found'][i]] if p and col['caps'][i] > 0 else []]]"
+                },
+                {
+                  "as": "over_cap",
+                  "expr": "[1 if col['caps'][i] > 0 and len(col['matches'][i]) > col['caps'][i] else 0 for i in range(len(col['rules']))]"
                 },
                 {
                   "as": "summary_order_codes",
@@ -8172,7 +8417,11 @@
                 },
                 {
                   "as": "values",
-                  "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+                  "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else (col['order_lists'][i][0] if col['caps'][i] > 0 and len(col['matches'][i]) <= col['caps'][i] else '')))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+                },
+                {
+                  "as": "order_codes",
+                  "expr": "([col['order_lists'][i] for i, r in enumerate(col['rules']) if r['field'] == 'order_code' and col['caps'][i] > 0 and len(col['matches'][i]) >= 2 and len(col['matches'][i]) <= col['caps'][i]] + [None])[0]"
                 },
                 {
                   "as": "parse_description",
@@ -8244,7 +8493,7 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Lấy mã từ nội dung phiếu và kiểm tra các mục còn thiếu",
+            "title": "Lấy mã từ nội dung phiếu (một mã; ô có max_values: tới n mã theo thứ tự ticket) và kiểm tra các mục còn thiếu",
             "type": "ai_generated"
           },
           {
@@ -8565,7 +8814,8 @@
                   "summary_order_codes": "${s03r_required_values.rows_derived.0.summary_order_codes?}",
                   "desc_order_codes": "${s03r_required_values.rows_derived.0.desc_order_codes?}",
                   "summary": "${s01a_jira_get_issue.summary || ''}",
-                  "description": "${s01a_jira_get_issue.description || ''}"
+                  "description": "${s01a_jira_get_issue.description || ''}",
+                  "over_cap": "${s03r_required_values.rows_derived.0.over_cap?}"
                 }
               ]
             },
@@ -8578,7 +8828,7 @@
                 },
                 {
                   "as": "asks",
-                  "expr": "[(cell_text(map_value('ask_alt', r, '')) if cell_text(map_value('ask_alt_when', r, '')) != '' and regex_match(col['ticket_text'], cell_text(map_value('ask_alt_when', r, ''))) else cell_text(map_value('ask', r, ''))) or cell_text(map_value('label', r, '')) for i, r in enumerate(col['rules'] or []) if (col['present'] or [])[i] == 0]"
+                  "expr": "[(cell_text(map_value('ask_over', r, '')) if ((map_value('over_cap', col, []) or []) + [0] * (i + 1))[i] == 1 and cell_text(map_value('ask_over', r, '')) != '' else (cell_text(map_value('ask_alt', r, '')) if cell_text(map_value('ask_alt_when', r, '')) != '' and regex_match(col['ticket_text'], cell_text(map_value('ask_alt_when', r, ''))) else cell_text(map_value('ask', r, '')))) or cell_text(map_value('label', r, '')) for i, r in enumerate(col['rules'] or []) if (col['present'] or [])[i] == 0]"
                 },
                 {
                   "as": "unique_asks",
@@ -8586,7 +8836,7 @@
                 },
                 {
                   "as": "ask_universe",
-                  "expr": "[cell_text(map_value('ask', r, '')) or cell_text(map_value('label', r, '')) for r in (col['rules'] or []) if r] + [cell_text(map_value('ask_alt', r, '')) for r in (col['rules'] or []) if r and cell_text(map_value('ask_alt', r, '')) != '']"
+                  "expr": "[cell_text(map_value('ask', r, '')) or cell_text(map_value('label', r, '')) for r in (col['rules'] or []) if r] + [cell_text(map_value('ask_alt', r, '')) for r in (col['rules'] or []) if r and cell_text(map_value('ask_alt', r, '')) != ''] + [cell_text(map_value('ask_over', r, '')) for r in (col['rules'] or []) if r and cell_text(map_value('ask_over', r, '')) != '']"
                 },
                 {
                   "as": "other_reasons",
@@ -9273,6 +9523,7 @@
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
                 "order_code": "${s03r_required_values.rows_derived.0.values.order_code}",
+                "order_codes": "${s03r_required_values.rows_derived.0.order_codes?}",
                 "ticket_code": "${s03r_required_values.rows_derived.0.values.ticket_code?}"
               },
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
@@ -9455,7 +9706,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.120.0"
+      "version": "1.121.0"
     },
     {
       "data_classes": [

@@ -91,6 +91,15 @@
           "advanced": true,
           "handoff_only": true,
           "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+        },
+        {
+          "name": "order_codes",
+          "type": "array",
+          "label": "Các mã đơn hàng",
+          "required": false,
+          "advanced": true,
+          "handoff_only": true,
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
         }
       ],
       "mcp_server_strategies": {
@@ -1166,7 +1175,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.2"
+    "version": "1.0.3"
   },
   "external_tables": [
     "ams_required_fields",

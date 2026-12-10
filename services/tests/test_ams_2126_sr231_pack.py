@@ -80,7 +80,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
             if r["use_case"] == "SR-23.1"]
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     version = next(w for w in _pack()["workflows"] if w["id"] == SR231)["version"]
-    assert (digest, version) == ("cb4510c078ee9a0f", "1.1.1")  # #2922: + empty columns ask_alt / ask_alt_when (was f7bc783d1ef1e4f2); #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
+    assert (digest, version) == ("a83008c198ff4d8d", "1.1.1")  # #3018: + empty columns max_values / ask_over (was cb4510c078ee9a0f); #2922: + empty columns ask_alt / ask_alt_when (was f7bc783d1ef1e4f2); #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():

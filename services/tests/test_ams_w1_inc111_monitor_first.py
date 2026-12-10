@@ -211,7 +211,8 @@ def test_exam_handoff_waits_for_the_order_code_and_asks_once_the_ticket_code_is_
         assert payload["item_version"] == "requester-content"
         assert not payload["inputs"].get("ticket_code")  # no code on the ticket ⇒ none handed over (W2 reads by order code)
         assert payload["inputs"] == {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Incident",
-                                     "order_code": "VAc__One-01", **({"ticket_code": ""} if "ticket_code" in payload["inputs"] else {})}
+                                     "order_code": "VAc__One-01", **({"ticket_code": ""} if "ticket_code" in payload["inputs"] else {}),
+                                     **({"order_codes": None} if "order_codes" in payload["inputs"] else {})}  # #3018: one code ⇒ no list
 
         # … and the exam ticket code, when the requester gives one, is still extracted and handed over
         comments.append({"body": "Mã phiếu khám | KhAm_09"})
@@ -222,7 +223,7 @@ def test_exam_handoff_waits_for_the_order_code_and_asks_once_the_ticket_code_is_
         payload = handoff_payload(compiled, _resolve(compiled["inputs"], with_code, fail_loud=True), run_id="offline")
         check_declared_inputs(target, payload["inputs"])
         assert payload["inputs"] == {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Incident",
-                                     "order_code": "VAc__One-01", "ticket_code": "KhAm_09"}
+                                     "order_code": "VAc__One-01", "ticket_code": "KhAm_09", "order_codes": None}  # #3018
 
 
 def test_exam_handoff_serves_any_project_and_reads_jira_bold_labels():

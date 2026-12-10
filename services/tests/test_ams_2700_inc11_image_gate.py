@@ -28,6 +28,7 @@ from services.tests.test_s3_w2_golden import _pack
 _PACKS = Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
 
 INC11, INC03, GATE = "wf_ams_inc_11_1", "wf_ams_inc_03_1", "s00d_image_gate"
+AGG = "s00d2_gate_all"  # #3018: the consumers read the AGGREGATED gate (one order ⇒ the s00d row itself)
 FIX = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_scrubbed.json").read_text("utf-8"))
 SO = "58002025971796269622205"  # the ticket's order code (23 digits)
 OTHER = "58002335501796624868436"  # the order code on the scrubbed M1 screenshot
@@ -487,7 +488,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.7.0" and pack["pack_version"] == "0.7.53"  # 0.7.53: SR-23.2 promo log (#2912)
+    assert _wf(pack, INC11)["version"] == "2.8.0" and pack["pack_version"] == "0.7.59"  # 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
@@ -501,8 +502,9 @@ def test_every_gate_expression_fits_the_engine_limit():
 
 
 def test_gate_has_no_so_regex_and_uses_the_input_order_code():
-    inputs = _steps(_pack())[GATE]["inputs"]["rows"][0]
-    assert inputs["order_code"] == "${s00b_ticket_facts.rows_derived.0.order_code}"
+    steps = _steps(_pack())  # #3018: s00d0 hands the gate one row per order; the codes are s00b's `codes` (one source)
+    assert steps[GATE]["inputs"] == {"rows": "${s00d0_gate_rows.rows_derived.0.orders}"}
+    assert steps["s00d0_gate_rows"]["inputs"]["rows"][0]["codes"] == "${s00b_ticket_facts.rows_derived.0.codes}"
     exprs = " ".join(d["expr"] for d in _derivations())
     assert "\\d{23}" not in exprs and "regex_findall(col['raw']" not in exprs
 
@@ -529,24 +531,24 @@ def test_lexicons_live_only_in_the_gate():
 def test_block_is_a_w1_04_handoff_that_keeps_the_status():
     steps = _steps(_pack())
     s = steps["s00e_image_reply"]
-    assert s["guard"] == f"{GATE}.rows_derived.0.verdict == 'clear'"
+    assert s["guard"] == f"{AGG}.rows_derived.0.verdict == 'clear'"
     assert s["params"]["target_workflow"] == "wf_ams_w1_04" and s["params"]["allowed_targets"] == ["wf_ams_w1_04"]
     hi = s["params"]["handoff_inputs"]
-    assert hi["keep_status"] is True and hi["reply_body"] == "${" + GATE + ".rows_derived.0.reply_body}"
-    assert steps["s01a_get_vaccine_order_by_ticket"]["for_each"]["over"] == "${" + GATE + ".rows_derived.0.lookup}"
-    assert GATE in steps["s01a_get_vaccine_order_by_ticket"]["depends_on"]
+    assert hi["keep_status"] is True and hi["reply_body"] == "${" + AGG + ".rows_derived.0.reply_body}"
+    assert steps["s01a_get_vaccine_order_by_ticket"]["for_each"]["over"] == "${" + AGG + ".rows_derived.0.lookup}"
+    assert AGG in steps["s01a_get_vaccine_order_by_ticket"]["depends_on"]
 
 
 def test_note_goes_only_to_a_result_steps_row_never_to_ticket_note():
     wf = _wf(_pack(), INC11)["definition"]
-    row = next(r for r in wf["result_steps"] if r["step"] == GATE)
+    row = next(r for r in wf["result_steps"] if r["step"] == AGG)
     assert row["columns_only"] is True  # no raw OCR / regex / helper column on the Monitor card
     assert row["columns"] == ["verdict", "image_check", "class_summary", "other_code", "note"]
-    derived = {d["as"] for d in _derivations()}
+    derived = {d["as"] for d in _steps(_pack())[AGG]["params"]["derivations"]}
     assert set(row["columns"]) <= derived and set(row["labels"]) == set(row["columns"])
-    note = f"{GATE}.rows_derived.0.note"
+    note = f"{AGG}.rows_derived.0.note"
     for sid, st in _steps(_pack()).items():
-        if sid != GATE:
+        if sid != AGG:
             assert note not in json.dumps(st, ensure_ascii=False), sid
 
 
@@ -554,10 +556,12 @@ def test_run_summary_table_of_the_gate_has_exactly_the_declared_columns():
     from services.runtime.run_result_tables import _ordered_columns
 
     wf = _wf(_pack(), INC11)["definition"]
-    row = next(r for r in wf["result_steps"] if r["step"] == GATE)
-    out = run_gate([M1])
-    assert _ordered_columns(GATE, list(out), row["columns"], True) == row["columns"]
-    assert "cap" in out and "cap" not in row["columns"]
+    from services.tests._ams_3018_gate import aggregate, gate_rows
+
+    row = next(r for r in wf["result_steps"] if r["step"] == AGG)
+    out = aggregate(gate_rows([M1], [SO]))
+    assert _ordered_columns(AGG, list(out), row["columns"], True) == row["columns"]
+    assert "f0" in out and "f0" not in row["columns"]
 
 
 def test_reader_steps_are_copies_of_inc031():
