@@ -8,6 +8,8 @@ point at WF-W1-04 again, so W1-02 never runs and no ``customfield_10101`` is wri
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from services.tests.test_ams_2321_inc021_monitor import _golden_runs
@@ -48,6 +50,7 @@ def _assert_written(res: dict, inputs: dict) -> None:
     for key in ("reply_result", "reply_cause", "reply_action", "reply_greeting"):
         for line in str(inputs[key] or "").splitlines():
             assert line.strip() in body, (key, line)
+    assert "[~reporter]" not in body
     if not inputs["reply_greeting"]:
         assert "Dear " not in body
 
@@ -70,10 +73,14 @@ def test_every_non_error_hand_off_of_inc_02_1_goes_to_w102_with_an_epic(tmp_path
 def test_inc_02_1_non_error_run_writes_the_epic_and_posts_one_comment(tmp_path, monkeypatch,
                                                                       conclusion):
     handoff = next(h for check, h in _inc021_hand_offs(tmp_path / "uc").values()
-                   if check == conclusion)
+                   if check == conclusion
+                   and (check == "lookup_error" or "[~" in h["inputs"]["reply_greeting"]))
     res = run_w1_hops(handoff, tmp_path, monkeypatch, tag=conclusion, tag_prefix="r1",
                       epic_field=True)
     _assert_written(res, handoff["inputs"])
+    body = res["hop3_writes"][0][2]["comment_body"]
+    if conclusion != "lookup_error":  # #3043: the ticket creator is tagged by username
+        assert re.search(r"^Dear anh/chị \[~nv\.mau\d+\],", body, re.M), body
 
 
 @pytest.mark.parametrize("case_id,conclusion", [

@@ -30,7 +30,7 @@ def _note(check_id: str, *, project: str = "FADS", pl_in: str = "",
         "check_id": check_id, "has_promo": True, "status_label": "Nhãn", "detail": "Chi tiết.",
         "missing_lines": [], "error_lines": [], "evidence_ref": "", "project_key": project,
         "pl_in": pl_in, "conclusions_cfg": rows or _table(PACK_ID, "ams_w4_conclusions"),
-        "summary": "", "description": "",
+        "summary": "", "description": "", "reporter": "", "reporter_name": "",
         "epic_rules": _table(PACK_ID, "ams_w4_inc_02_epic_rules")})
 
 

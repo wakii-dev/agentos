@@ -41,7 +41,7 @@ READS = ("s04a_get_products_by_skus", "s04b_get_product_variant", "s05_get_produ
          "s06a_get_promotion_by_code", "s06b_get_promotion_rules_by_code", "s07a_get_order",
          "s07b_get_payment")
 HARD = tuple(s for s in READS if s != "s04b_get_product_variant")
-GREET = "Dear anh/chị [~reporter],"
+GREET = "Dear anh/chị [~{}],"  # #3043: the ticket creator's username, as INC-02.2 greets
 REQUESTER = ("config_ok", "need_media", "need_input", "input_unresolved")
 
 
@@ -396,12 +396,32 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "error_lines": ["Lỗi hệ thống khi đọc x (HTTP 504)."],
                                        "evidence_ref": "", "project_key": "FADS", "pl_in": "",
                                        "conclusions_cfg": [], "summary": "", "description": "",
-                                       "epic_rules": []})
-    assert got["reply_greeting"] == (GREET if check_id in REQUESTER else "")
+                                       "epic_rules": [], "reporter": "Nhân viên Mẫu 01",
+                                       "reporter_name": "nv.mau01"})
+    assert got["reply_greeting"] == (GREET.format("nv.mau01") if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
     assert "1. Confirm" not in text and "|" not in text
     assert ("Monitor" in got["reply_action"]) == (check_id == "lookup_error")
+
+
+@pytest.mark.parametrize("reporter_name, reporter, greeting", [
+    ("nv.mau01", "Nhân viên Mẫu 01", "Dear anh/chị [~nv.mau01],"),
+    ("", "Nhân viên Mẫu 01", "Dear anh/chị Nhân viên Mẫu 01,"),
+    ("a] [~x", "[~x]\nNV", "Dear anh/chị (x] NV,"),
+    (None, None, "Dear anh/chị,"),
+])
+def test_the_greeting_tags_the_ticket_creator_or_stays_generic(reporter_name, reporter, greeting):
+    """#3043: never the literal «[~reporter]»; only a plain username becomes a mention."""
+    got = _derive("s08d_ticket_note", {"check_id": "config_ok", "reason": "r", "detail": "SKU 1",
+                                       "status_label": "Đúng cấu hình", "sku": "1",
+                                       "has_promo": True, "missing_lines": [], "error_lines": [],
+                                       "evidence_ref": "", "project_key": "FADS", "pl_in": "",
+                                       "conclusions_cfg": [], "summary": "", "description": "",
+                                       "epic_rules": [], "reporter": reporter,
+                                       "reporter_name": reporter_name})
+    assert got["reply_greeting"] == greeting
+    assert got["reporter"] is None and got["reporter_name"] is None
 
 
 def _target_inputs(target: str) -> set[str]:
@@ -443,7 +463,10 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
                 cards[sid] += 1
             else:
                 assert sent["monitor"] == "monitor.mau01", case["id"]
-                assert sent["reply_greeting"] == (GREET if decision in REQUESTER else ""), case["id"]
+                ticket = vars_["s00a_jira_get_issue"]
+                greet = (GREET.format(ticket["reporter_name"]) if ticket["reporter_name"]
+                         else f"Dear anh/chị {ticket['reporter']},")  # #3043: no username
+                assert sent["reply_greeting"] == (greet if decision in REQUESTER else ""), case["id"]
                 cards[sid] += 1
     assert cards["s08e_handoff"] >= 5 and cards["s08f_handoff"] >= 9
 
