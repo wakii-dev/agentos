@@ -74,12 +74,15 @@ class _Store:
 
 @pytest.fixture
 def env(monkeypatch):
-    """Budget + layout doubles, object-store double; ``layout`` is mutable per test."""
+    """Budget + layout doubles, object-store double; ``layout`` is mutable per test.
+    Tiles are read one after another (``kb.ocr.tile_parallel`` = 1): the gateway double
+    answers by CALL order; the parallel read has its own file (``test_ocr_2995_…``)."""
     state = SimpleNamespace(layout="grid_3x2", store=_Store())
     monkeypatch.setattr(image_budget, "load_budget", lambda store=None: BUDGET)
     real_effective = kbs.effective
-    monkeypatch.setattr(kbs, "effective", lambda key, store=None: state.layout
-                        if key == "kb.ocr.tile_layout" else real_effective(key, store))
+    pinned = {"kb.ocr.tile_layout": lambda: state.layout, "kb.ocr.tile_parallel": lambda: 1}
+    monkeypatch.setattr(kbs, "effective", lambda key, store=None: pinned[key]()
+                        if key in pinned else real_effective(key, store))
     monkeypatch.setattr(pdf_ocr, "_s3_client", lambda: state.store)
     return state
 

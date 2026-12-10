@@ -169,8 +169,11 @@ def _image(size: tuple[int, int]) -> bytes:
 
 @pytest.fixture
 def env(monkeypatch):
-    """Settings doubles: ``values`` overrides single keys, the rest is the real seed."""
-    state = SimpleNamespace(values={"kb.ocr.tile_layout": "grid_3x2"})
+    """Settings doubles: ``values`` overrides single keys, the rest is the real seed.
+    Tiles are read one after another (``kb.ocr.tile_parallel`` = 1): the gateway double
+    answers by CALL order; the parallel read has its own file (``test_ocr_2995_…``)."""
+    state = SimpleNamespace(values={"kb.ocr.tile_layout": "grid_3x2",
+                                    "kb.ocr.tile_parallel": 1})
     monkeypatch.setattr(image_budget, "load_budget", lambda store=None: BUDGET)
     real_effective = kbs.effective
     monkeypatch.setattr(

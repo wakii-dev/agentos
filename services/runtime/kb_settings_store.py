@@ -144,6 +144,13 @@ OCR_TILE_MAX_TOKENS_CEILING = 3000
 OCR_REPETITION_STOP_DEFAULT = 60
 OCR_REPETITION_STOP_MIN = 20
 OCR_REPETITION_STOP_MAX = 500
+#: How many tiles of ONE tiled image are read at the same time (R-15, #2995; rule in
+#: ``knowledge/ocr_page.py``). 1 = one after another (the behaviour before R-15). The
+#: ceiling is the tile count of the largest layout (``grid_3x2`` = 6): more workers than
+#: tiles do nothing. Measured on dev EKS: a tiled image reads faster, every single call
+#: on the shared endpoint gets slower — hence a bounded default below the ceiling.
+OCR_TILE_PARALLEL_DEFAULT = 3
+OCR_TILE_PARALLEL_MAX = 6
 
 
 def _embedding_backend() -> object:
@@ -216,6 +223,9 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
          unit="tokens"),
     _def("kb.ocr.repetition_stop_count", "", "int", "ocr",
          _const(OCR_REPETITION_STOP_DEFAULT), minimum=0, maximum=OCR_REPETITION_STOP_MAX),
+    # ocr-core-quality R-15: bounded parallel read of the tiles of one image.
+    _def("kb.ocr.tile_parallel", "", "int", "ocr", _const(OCR_TILE_PARALLEL_DEFAULT),
+         minimum=1, maximum=OCR_TILE_PARALLEL_MAX),
     # ── Rerank (endpoint itself is deploy-time) ────────────────────────────
     _def("kb.rerank.backend", "AGENTOS_RERANK_BACKEND", "enum", "rerank",
          _tun("get_rerank_backend"), choices=RERANK_ADMIN_BACKENDS),
