@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.116.0, ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538.",
     "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
     "#2937 (2026-12-10, FADS-53349, 3 / 14 lượt trích export_period = null): W1-01 1.115.0, ams_required_fields 1.29.0 — ba dòng SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ có mặt chỉ khi s02_detect trích được): «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>»; đọc trên tiêu đề + mô tả + bình luận (ams_ticket_required_check đã gộp cả ba, không đổi kỹ năng); giá trị s02_detect vẫn là nguồn thêm (provided). Không đổi prompt s02_detect. Test: services/tests/test_ams_2937_export_period.py.",
     "#2938 (2026-12-10, FADS-53349, comment 15:42 / 15:45 / 16:12): W1-01 1.115.0 — luật hỏi lại: s05a_ask_text ghim ams_requester_ask_text 1.2.0 (library-ams-intake 1.13.0) và truyền thêm agent_comment_times (s03r_required_agent_comments), ask_universe (cột mới của s03b_ask_reasons), asks_now (unique_asks), updated. Chỉ đăng câu hỏi mới khi requester / người không phải AgentOS đã đổi gì đó sau lần hỏi trước (comment mới, tiêu đề / mô tả sửa, tệp mới ⇒ Jira updated) VÀ danh sách thiếu không bao hàm đủ những gì đã hỏi (bằng hoặc dư mục ⇒ chỉ xáo trộn kết quả trích); ticket không đổi thì không bao giờ hỏi lại. KHÔNG đổi chữ comment W1 (#2934). Test: services/tests/test_ams_2938_reask_rule.py.",
@@ -5869,8 +5870,8 @@
           "use_case": "INC-06.1",
           "field": "image",
           "label": "ảnh trạng thái đơn trên RSA và ảnh trạng thái trên portal nhà vận chuyển (đủ 2 ảnh)",
-          "pattern": "2",
-          "source": "image_attachment",
+          "pattern": "",
+          "source": "",
           "ask": "thiếu ảnh — nhờ đính kèm đủ 2 ảnh: trạng thái đơn trên RSA và trạng thái trên portal nhà vận chuyển",
           "ask_alt": "",
           "ask_alt_when": "",
@@ -6416,7 +6417,7 @@
           "tier": ""
         }
       ],
-      "version": "1.30.0"
+      "version": "1.31.0"
     },
     {
       "name": "ams_line_evidence",
@@ -7555,12 +7556,188 @@
             "type": "ai_generated"
           },
           {
+            "id": "s03i_req_image_source",
+            "depends_on": [
+              "s01a_jira_get_issue",
+              "s07a_project_key"
+            ],
+            "guard": "(s07a_project_key.rows_derived.0.use_case or '') == 'INC-06.1'",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s01a_jira_get_issue.attachments?}",
+                  "summary": "${s01a_jira_get_issue.summary?}",
+                  "description": "${s01a_jira_get_issue.description?}",
+                  "comments": "${s01a_jira_get_issue.comments?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "image_readable",
+                  "expr": "[x for x in (col['attachments'] or []) if x and regex_match(cell_text(map_value('mime_type', x, '')), '(?i)^image/(png|jpe?g)$') and not regex_match(cell_text(map_value('filename', x, '')), '(?i)-run_[0-9a-f]{16}[.]png$') and num(map_value('size', x, 0)) <= 3000000]"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "[{'id': cell_text(map_value('id', x)), 'filename': cell_text(map_value('filename', x))} for x in col['image_readable']][:5]"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len(col['image_items'])"
+                },
+                {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "ticket_raw",
+                  "expr": "join_text([x for x in [cell_text(col['summary']), cell_text(col['description'])] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c] if x != ''], '\\n')[:10000]"
+                },
+                {
+                  "as": "n_inline_images",
+                  "expr": "len(regex_findall(col['ticket_raw'], '(?i)!https?://[^\\s!|]+'))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3.9",
+            "title": "INC-06.1: ảnh của người báo để OCR phân loại (RSA / portal NVC), lọc ảnh AgentOS tự tạo",
+            "type": "ai_generated"
+          },
+          {
+            "id": "s03i_req_image_fetch",
+            "depends_on": [
+              "s03i_req_image_source"
+            ],
+            "guard": "(s07a_project_key.rows_derived.0.use_case or '') == 'INC-06.1' and (s03i_req_image_source.rows_derived.0.image_count or 0) > 0",
+            "for_each": {
+              "as": "image",
+              "over": "${s03i_req_image_source.rows_derived.0.image_items}",
+              "max_items": 5,
+              "on_item_error": "continue"
+            },
+            "params": {
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s03i_req_image_source.rows_derived.0.image_max_bytes}",
+              "max_px": "${s03i_req_image_source.rows_derived.0.image_max_px}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3.10",
+            "title": "INC-06.1: tải từng ảnh đính kèm (PNG/JPEG ≤ 3 MB, tối đa 5)",
+            "type": "ai_generated"
+          },
+          {
+            "id": "s03i_req_image_ocr",
+            "depends_on": [
+              "s03i_req_image_fetch"
+            ],
+            "guard": "(s07a_project_key.rows_derived.0.use_case or '') == 'INC-06.1' and (s03i_req_image_source.rows_derived.0.image_count or 0) > 0 and shot and shot.base64",
+            "for_each": {
+              "as": "shot",
+              "over": "${s03i_req_image_fetch.items}",
+              "max_items": 5,
+              "on_item_error": "continue"
+            },
+            "inputs": {
+              "attachments": [
+                {
+                  "ref": "${shot.base64}",
+                  "mime": "${shot.mime_type}"
+                }
+              ]
+            },
+            "params": {
+              "max_files": 1
+            },
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3.11",
+            "title": "INC-06.1: đọc chữ trong từng ảnh (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "id": "s03i_req_classify",
+            "depends_on": [
+              "s03i_req_image_source",
+              "s03i_req_image_ocr"
+            ],
+            "guard": "(s07a_project_key.rows_derived.0.use_case or '') == 'INC-06.1'",
+            "inputs": {
+              "rows": [
+                {
+                  "images": "${s03i_req_image_source.rows_derived.0.image_items}",
+                  "n_inline": "${s03i_req_image_source.rows_derived.0.n_inline_images}",
+                  "ocr": "${s03i_req_image_ocr.items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "image_texts",
+                  "expr": "[{'file': cell_text(map_value('filename', i)), 'text': fold_text(cell_text(map_value('text', map_value('document', o), '')) if o and map_value('document', o) else '')} for i, o in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []))]"
+                },
+                {
+                  "as": "labels",
+                  "expr": "[('rsa' if rs > nv and rs > 0 else ('nvc' if nv > rs and nv > 0 else 'unknown')) for t in col['image_texts'] for rs in [len([k for k in [\"kenh ban hang\", \"loai don hang\", \"nv tao\", \"nv hoan tat\", \"diem f-sell\", \"tien ban dau\", \"giam gia truc tiep\", \"trang thai don hang\"] if k in (map_value('text', t) or '')])] for nv in [len([k for k in [\"thong tin ma van don\", \"ma van don\", \"nha van chuyen\", \"thoi gian dat hang\", \"thong tin dat hang\", \"nvc da nhan\", \"da tao van don\", \"da huy van don\"] if k in (map_value('text', t) or '')])]]"
+                },
+                {
+                  "as": "rsa_count",
+                  "expr": "len([l for l in col['labels'] if l == 'rsa'])"
+                },
+                {
+                  "as": "nvc_count",
+                  "expr": "len([l for l in col['labels'] if l == 'nvc'])"
+                },
+                {
+                  "as": "n_attach",
+                  "expr": "len(col['images'] or [])"
+                },
+                {
+                  "as": "classified",
+                  "expr": "col['rsa_count'] + col['nvc_count']"
+                },
+                {
+                  "as": "can_enforce",
+                  "expr": "1 if (col['n_inline'] or 0) == 0 and col['classified'] == col['n_attach'] and col['n_attach'] >= 1 else 0"
+                },
+                {
+                  "as": "image_ok_flag",
+                  "expr": "'1' if ((col['can_enforce'] == 1 and col['rsa_count'] >= 1 and col['nvc_count'] >= 1) or (col['can_enforce'] == 0 and (col['n_attach'] + (col['n_inline'] or 0)) >= 2)) else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3.12",
+            "title": "INC-06.1: phân loại ảnh RSA / NVC theo từ khoá; đủ 1 RSA + 1 NVC (fallback đếm khi không đọc được)",
+            "type": "ai_generated"
+          },
+          {
             "depends_on": [
               "s07a_project_key",
               "s03r_required_agent_comments",
               "s08k_confirm_gate",
               "s03l_line_values",
-              "s03g_order_guard"
+              "s03g_order_guard",
+              "s03i_req_classify"
             ],
             "id": "s03r_required",
             "inputs": {
@@ -7588,7 +7765,8 @@
                     "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}",
                     "confirmation_approved": "${s08k_confirm_gate.rows_derived.0.confirmation_approved || ''}",
                     "new_region": "${s02_detect.extraction.data.new_region?}",
-                    "export_rule": "${s02_detect.extraction.data.export_rule?}"
+                    "export_rule": "${s02_detect.extraction.data.export_rule?}",
+                    "image": "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
                   },
                   "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
@@ -8900,7 +9078,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.115.1"
+      "version": "1.116.0"
     },
     {
       "data_classes": [
