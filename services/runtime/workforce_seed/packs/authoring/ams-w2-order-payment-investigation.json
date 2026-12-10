@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3028 (2026-12-10, TADS-68624 run_9243eb850c884445: lượt KB Chat trên ticket chưa có Monitor dừng hẳn, không mở phiếu chọn Monitor): wf_ams_inc_14_1 2.3.0 — include_blocks ams_ticket_fields (khuôn INC-12.1, params use_case INC-14.1 / workflow_id wf_ams_inc_14_1, before s00b_ticket_facts): lượt MANUAL (không _handoff.parent_run_id) trên ticket Open chưa có Monitor AMS ⇒ ib_fields_handoff mở phiếu WF-W1-02 fields_only (AMS chọn Monitor; ticket chưa có Monitor ⇒ W1-02 s09 chạy tiếp WF-W1-01). s00b: Monitor ngoài đội AMS trên ticket Open (ib_fields_plan monitor_reassign) ⇒ has_monitor 0 như INC-12.1 (không tra RSA bằng người ngoài đội); fields_card = phiếu đã mở. s01b: câu dừng nêu phiếu đã mở / gắn lại Monitor; không có phiếu (ticket không Open, lượt AUTO) ⇒ câu cũ. Lượt AUTO không đổi (mọi bước ib_* bị guard bỏ qua). Không đổi khối, W1 hay UC khác. Rà lượt 1 (2.3.1): reassign chỉ khi phiếu đã mở (fields_card == 1), để câu «Đã mở phiếu» luôn bám vào việc chuyển giao thật; không có phiếu ⇒ Monitor của ticket vẫn được dùng như 2.2.2.",
     "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 nhận mã đơn requester bổ sung trong comment; câu báo đơn không tồn tại theo lời AMS.",
     "#2774 (2026-12-07): ams_w2_conclusions 1.51.0 — INC-06.1 carrier_match có PL1.1 team shipment (vẫn chuyển dự án khi khớp, TADS-68356).",
     "#2774 (2026-12-07): pack 0.7.34 — INC-19.1 2.12.0 tên ảnh tóm tắt theo dữ liệu đơn (không gắn trùng), comment chuyển đội chỉ nêu đơn được chuyển.",
@@ -13927,7 +13928,9 @@
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                 "typed": "${order_code?}",
                 "text": "${s00r_required.rows_derived.0.text}",
-                "issue_key": "${issue_key}"
+                "issue_key": "${issue_key}",
+                "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                "fields_card": "${ib_fields_handoff.target_workflow?}"
               }
             ]
           },
@@ -13939,8 +13942,16 @@
                 "expr": "cell_text(col['monitor_email'])"
               },
               {
+                "as": "fields_card",
+                "expr": "1 if cell_text(col['fields_card']) != '' else 0"
+              },
+              {
+                "as": "reassign",
+                "expr": "1 if col['monitor_reassign'] in [True, 'true', 'True', 1] and col['fields_card'] == 1 else 0"
+              },
+              {
                 "as": "has_monitor",
-                "expr": "1 if col['monitor_email'] != '' else 0"
+                "expr": "1 if col['monitor_email'] != '' and col['reassign'] == 0 else 0"
               },
               {
                 "as": "ticket_unread",
@@ -14075,7 +14086,15 @@
                 "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
               },
               {
-                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1",
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign == 1",
+                "reason": "Monitor hiện tại của ticket không thuộc đội AMS — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor AMS, nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS gắn lại Monitor; gắn xong thì chạy lại."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card == 1",
+                "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS chọn Monitor; AMS duyệt phiếu thì WF-W1-01 chạy tiếp ticket với Monitor đã gắn."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card != 1",
                 "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
               },
               {
@@ -14631,7 +14650,17 @@
           "omit": true
         }
       },
-      "version": "2.2.2",
+      "include_blocks": [
+        {
+          "block": "ams_ticket_fields",
+          "params": {
+            "use_case": "INC-14.1",
+            "workflow_id": "wf_ams_inc_14_1"
+          },
+          "before": "s00b_ticket_facts"
+        }
+      ],
+      "version": "2.3.1",
       "result_steps": [
         {
           "step": "s03a_detect",
