@@ -30,7 +30,7 @@ CASES = [
     (W6, "wf_ams_sr_05_1", "1.10.1", {"s08b_handoff": "s07d_ticket_text"}),  # 1.10.1: #2928
     (W6, "wf_ams_sr_09_1", "2.1.0", {"s06_handoff": "s05d_ticket_text",
                                      "s06r_handoff": "s05dr_ticket_text"}),
-    (W5, "wf_ams_sr_18_1", "2.9.0", {"s02e_handoff": "s02d_ticket_text"}),
+    (W5, "wf_ams_sr_18_1", "2.10.0", {"s02e_handoff": "s02d_ticket_text"}),
 ]
 HANDS = [(stem, wf, hand, text) for stem, wf, _, hands in CASES for hand, text in hands.items()]
 _REF = re.compile(r"\$\{([A-Za-z0-9_]+)((?:\.[A-Za-z0-9_]+)*)\??\}")

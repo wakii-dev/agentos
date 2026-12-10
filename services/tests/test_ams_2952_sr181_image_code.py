@@ -44,8 +44,8 @@ def _gate(*texts: str, lcv=(LCV.lower(),), tcqg=(T1,), go=1, over=0) -> dict:
     (("Mã LC Vaccine: LP4831762 Mã TCQG: " + T1,), "ok"),
     (("Mã LC Vaccine: LP4831762 Mã TCQG: " + OTHER_T,), "mismatch"),
     (("Mã LC Vaccine: LP4831762",), "mismatch"),  # a short code that is inside no code of the ticket is another customer  # an abbreviated code of another customer still proves another customer
-    (("", "ảnh mờ không có mã"), "unread"),  # unreadable / not an RSA screen: never a block
-    ((), "unread"),
+    (("", "ảnh mờ không có mã"), "missing"),  # #3005: an image without a readable code covers nothing ⇒ ask for the code
+    ((), "missing"),
 ])
 def test_the_image_codes_are_compared_with_the_codes_of_the_ticket(texts, state):
     assert _gate(*texts)["image_state"] == state
@@ -60,16 +60,16 @@ def test_several_pairs_on_the_ticket_the_image_has_one_of_them():
 def test_the_gate_names_the_other_codes_for_the_ams_note_and_the_unread_files():
     got = _gate(f"Khách {OTHER_LCV} {OTHER_LCV}, mã {OTHER_T}")
     assert got["other_codes"] == [OTHER_LCV, OTHER_T] and OTHER_LCV in got["image_check"]
-    unread = _gate("ảnh mờ")
-    assert unread["image_state"] == "unread" and "anh_0.png" in unread["image_check"] and "AMS xem lại" in unread["image_check"]
+    blurry = _gate("ảnh mờ")  # #3005: no longer «go on»: the code is asked for
+    assert blurry["image_state"] == "missing" and blurry["missing_codes"] == [LCV] and "hỏi lại reporter" in blurry["image_check"]
     assert _gate("x", go=0)["image_state"] == "skipped" and _gate("x", over=1)["image_state"] == "skipped"
 
 
-def test_a_pattern_missing_in_the_gate_row_reads_no_code_and_never_blocks():
+def test_a_pattern_missing_in_the_gate_row_reads_no_code_so_the_code_is_asked_for():
     got = _derive("s00g_image_gate", {
         "go": 1, "readable": 1, "over": 0, "image_texts": [{"file": "a.png", "text": f"khách {OTHER_LCV}"}], "fetch_failed": [],
         "lcv_list": [LCV.lower()], "tcqg_list": [T1], "lcv_pattern": "", "tcqg_pattern": ""})
-    assert got["image_state"] == "unread"
+    assert got["image_state"] == "missing"
 
 
 def _s01b_with(img_state: str, **kw) -> dict:
@@ -82,7 +82,7 @@ def test_s01b_image_mismatch_wins_over_the_rsa_answer_but_not_over_a_stop():
     assert _s01b_with("mismatch")["verdict"] == "image_mismatch"
     assert _s01b_with("mismatch", items=[{}])["verdict"] == "image_mismatch"  # whatever RSA says, the reporter is asked first
     assert _s01b_with("mismatch", pre="missing_info")["verdict"] == "missing_info"
-    for state in ("ok", "unread", "skipped", ""):
+    for state in ("ok", "skipped", ""):
         assert _s01b_with(state)["verdict"] == "matched", state
     assert _s01b()["verdict"] == "matched"  # no image state at all (gate skipped): as 2.7.0
     assert _s01b_with("mismatch")["evidence_job"] == []  # no evidence image for a verdict the lookup did not make
