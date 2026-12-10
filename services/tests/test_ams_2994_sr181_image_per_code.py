@@ -1,0 +1,129 @@
+"""#2994 (spec ams-sr-18-1 R-16, test VADS-35350) — wf_ams_sr_18_1 2.9.0: EVERY LC Vaccine code of the ticket needs an image of the reporter.
+Before (2.8.0) one image with one code of the ticket was enough, so a ticket with two pairs of codes and the image of ONE code still went
+to the project. Now the gate ``s00g_image_gate`` merges the codes read on all the reporter's images and checks each LC Vaccine code of
+the ticket: a code counts as covered when an image carries it (same abbreviation rules as 2.8.0) or the TCQG code paired with it.
+All covered ⇒ ``ok`` (as before); some missing ⇒ ``missing`` ⇒ verdict ``image_missing`` ⇒ ONE ``reply_only`` hand-off naming the missing
+codes; codes on the images but none of the ticket's ⇒ ``mismatch`` (unchanged); no code readable ⇒ ``unread`` (never a block).
+"Do not ask for nothing": a missing code is only asked for when EVERY image was read — an image whose code cannot be read (blurry, not
+an RSA screen, OCR / fetch error, HEIC, > 3 MB) may carry it, so the run goes on and the code is noted for the AMS (AD-18).
+Red when reverted: the 2.8.0 workflow answers ``ok`` / ``matched`` to the one-image case.
+"""
+from __future__ import annotations
+import pytest
+from services.runtime.specs.guard import eval_guard_tristate
+from services.tests.test_ams_2652_sr181_pack import LCV, T1, T2, _derive, _rules, _s02d, _steps
+from services.tests.test_ams_2952_sr181_image_code import LCV_PAT, TCQG_PAT, OTHER_LCV, OTHER_T, _s01b_with
+
+# the ticket: two pairs of codes (LCV1 ↔ T1, LCV2 ↔ T2); LCV1 / LCV2 end in different digits (…0002 / …0009)
+LCV2 = OTHER_LCV  # LP900000000000000009
+PAIRS = [[LCV.lower(), T1], [LCV2.lower(), OTHER_T]]
+THIRD_LCV, STRANGER = "LP900000000000000005", "LP800000000000000001"
+
+
+def _gate(*texts: str, lcv=(LCV.lower(), LCV2.lower()), tcqg=(T1, OTHER_T), pairs=PAIRS, image_count=None, readable=None) -> dict:
+    return _derive("s00g_image_gate", {
+        "go": 1, "readable": len(texts) if readable is None else readable, "over": 0, "pairs": pairs,
+        "image_count": len(texts) if image_count is None else image_count,
+        "image_texts": [{"file": f"anh_{k}.png", "text": t} for k, t in enumerate(texts)], "fetch_failed": [],
+        "lcv_list": list(lcv), "tcqg_list": list(tcqg), "lcv_pattern": LCV_PAT, "tcqg_pattern": TCQG_PAT})
+
+
+@pytest.mark.parametrize("texts, state, missing", [
+    ((f"Hồ sơ {LCV} {LCV2}",), "ok", []),  # one image with both codes
+    ((f"Hồ sơ {LCV}", f"Hồ sơ {LCV2}"), "ok", []),  # two images, one code each
+    ((f"Hồ sơ {LCV}",), "missing", [LCV2]),  # VADS-35350: the image of ONE code only ⇒ ask for the other
+    ((f"Hồ sơ {LCV2}",), "missing", [LCV]),
+    ((f"Hồ sơ {LCV}", f"Khách {STRANGER}"), "missing", [LCV2]),  # another customer's image does not cover the missing code
+    ((f"Hồ sơ {LCV} {LCV}",), "missing", [LCV2]),  # the same code twice is still one code
+    ((f"Khách {STRANGER}",), "mismatch", []),  # codes on the image, none of the ticket's ⇒ unchanged image_mismatch
+    (("", "ảnh mờ không có mã"), "unread", []),  # nothing readable ⇒ never a block
+    ((), "unread", []),
+    ((f"Mã TCQG {T1}", f"Mã LCV {LCV2}"), "ok", []),  # the TCQG paired with LCV1 covers LCV1
+    ((f"Mã TCQG {OTHER_T}",), "missing", [LCV]),  # the TCQG of LCV2 covers LCV2 only
+    ((f"Mã LC Vaccine: LP{LCV[-4:]}", f"Mã LC Vaccine: LP{LCV2[-4:]}"), "ok", []),  # RSA abbreviates to LP + last digits: each tail is one code
+    ((f"Mã LC Vaccine: LP{LCV[-4:]}",), "missing", [LCV2]),
+    ((f"Mã LCV: {LCV[:2]}{LCV[-9:]} {LCV2[:10]}",), "ok", []),  # prefix / tail kept after the prefix (2.8.0 rules) cover per code
+    ((f"{LCV[:6]} {LCV[6:]}", f"{LCV2[:6]} {LCV2[6:]}"), "ok", []),  # OCR put a space inside each code
+])
+def test_every_lcv_code_of_the_ticket_needs_an_image(texts, state, missing):
+    got = _gate(*texts)
+    assert got["image_state"] == state
+    if state in ("ok", "missing"):
+        assert got["missing_codes"] == missing
+
+
+def test_one_code_on_the_ticket_is_unchanged():
+    one = {"lcv": (LCV.lower(),), "tcqg": (T1,), "pairs": [[LCV.lower(), T1]]}
+    for texts, state in (((f"Hồ sơ {LCV}",), "ok"), ((f"Mã TCQG {T1}",), "ok"), ((f"Khách {STRANGER}",), "mismatch"), (("mờ",), "unread")):
+        assert _gate(*texts, **one)["image_state"] == state, texts
+    # a ticket whose pairing is unknown (no pair found) with ONE LC Vaccine code: its TCQG still counts for it
+    assert _gate(f"Mã TCQG {T1}", lcv=(LCV.lower(),), tcqg=(T1,), pairs=[[LCV.lower(), ""]])["image_state"] == "ok"
+
+
+def test_three_codes_name_every_missing_one_in_ticket_order():
+    got = _gate(f"Hồ sơ {LCV}", lcv=(LCV.lower(), LCV2.lower(), THIRD_LCV.lower()), tcqg=(T1, OTHER_T),
+                pairs=[[LCV.lower(), T1], [LCV2.lower(), OTHER_T], [THIRD_LCV.lower(), ""]])
+    assert got["image_state"] == "missing" and got["missing_codes"] == [LCV2, THIRD_LCV]
+    assert LCV2 in got["image_check"] and THIRD_LCV in got["image_check"] and "hỏi lại reporter" in got["image_check"]
+
+
+@pytest.mark.parametrize("kw", [
+    {"image_count": 2},  # a second image the gate could not read (HEIC, > 3 MB): the code may be on it
+    {"readable": 2, "extra_blank": True},  # a second image that gave no code (blurry, not an RSA screen, OCR error)
+])
+def test_an_image_that_cannot_be_read_never_triggers_the_question(kw):
+    extra = kw.pop("extra_blank", False)
+    texts = (f"Hồ sơ {LCV}", "ảnh mờ") if extra else (f"Hồ sơ {LCV}",)
+    got = _gate(*texts, **kw)
+    assert got["image_state"] == "ok"  # ... so the run goes on, the AMS is told which code has no image yet
+    assert LCV2 in got["image_check"] and "AMS xem lại" in got["image_check"]
+
+
+def test_a_reply_from_the_reporter_checks_everything_again():
+    first = _gate(f"Hồ sơ {LCV}")
+    assert first["image_state"] == "missing"
+    second = _gate(f"Hồ sơ {LCV}", f"Hồ sơ {LCV2}")  # the reporter attached the second image; the gate re-reads all images
+    assert second["image_state"] == "ok" and second["missing_codes"] == []
+
+
+def test_the_gate_skips_when_the_ticket_is_not_ready_or_has_too_many_images():
+    row = {"go": 0, "readable": 1, "over": 0, "pairs": PAIRS, "image_count": 1, "image_texts": [{"file": "a.png", "text": LCV}],
+           "fetch_failed": [], "lcv_list": [LCV.lower(), LCV2.lower()], "tcqg_list": [T1], "lcv_pattern": LCV_PAT, "tcqg_pattern": TCQG_PAT}
+    assert _derive("s00g_image_gate", row)["image_state"] == "skipped"
+    assert _derive("s00g_image_gate", {**row, "go": 1, "over": 1})["image_state"] == "skipped"
+
+
+def test_a_gate_row_without_pairs_and_image_count_still_runs_as_before():
+    row = {"go": 1, "readable": 1, "over": 0, "image_texts": [{"file": "a.png", "text": f"Hồ sơ {LCV}"}], "fetch_failed": [],
+           "lcv_list": [LCV.lower()], "tcqg_list": [T1], "lcv_pattern": LCV_PAT, "tcqg_pattern": TCQG_PAT}
+    assert _derive("s00g_image_gate", row)["image_state"] == "ok"
+
+
+def test_s01b_image_missing_wins_over_the_rsa_answer_but_not_over_a_stop_or_a_mismatch():
+    assert _s01b_with("missing")["verdict"] == "image_missing"
+    assert _s01b_with("missing", items=[{}])["verdict"] == "image_missing"  # whatever RSA says, the reporter is asked first
+    assert _s01b_with("missing", pre="missing_info")["verdict"] == "missing_info"
+    assert _s01b_with("mismatch")["verdict"] == "image_mismatch"
+    assert _s01b_with("missing")["evidence_job"] == []  # no evidence image for a verdict the lookup did not make
+    for state in ("ok", "unread", "skipped", ""):
+        assert _s01b_with(state)["verdict"] == "matched", state
+
+
+def test_image_missing_is_one_reply_only_hand_off_that_names_the_missing_codes():
+    assert [d["check_id"] for d in _derive("s02a_detect", {"verdict": "image_missing"})] == ["image_missing"]
+    out = _s02d("image_missing", missing_codes=[LCV, LCV2])
+    assert out["reply_only"] is True and out["pl"] == "" and out["assignee_team"] == "" and out["epic"] == "" and out["ticket_note"] == ""
+    assert out["evidence_files"] == [] and out["skip_narrative"] is False
+    assert out["reply_text"] == (f"Dear anh/chị [~sangpt19], nhờ anh/chị cung cấp thêm hình ảnh mã khách trên RSA của {LCV}, {LCV2} "
+                                 "cho yêu cầu này trước khi thực hiện trên hệ thống ạ.")
+    assert LCV in out["reply_result"] and out["reply_cause"] and out["reply_action"]
+    one = _s02d("image_missing", missing_codes=[LCV2], reporter_name="")
+    assert one["reply_text"].startswith("Dear anh/chị, nhờ anh/chị cung cấp thêm hình ảnh") and LCV2 in one["reply_text"] and LCV not in one["reply_text"]
+
+
+def test_the_hand_off_runs_for_image_missing_and_nothing_else_changed():
+    steps = _steps()
+    state = {"s02d_ticket_text": {"rows_derived": [{"verdict": "image_missing"}]}}
+    assert eval_guard_tristate(steps["s02e_handoff"]["guard"], state) is True
+    assert [r for r in steps["s02a_detect"]["params"]["rules"] if r["id"] == "image_missing"]
+    assert steps["s02c_evidence"]["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'mismatch']"  # no evidence image
