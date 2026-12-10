@@ -74,7 +74,7 @@ def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
     # 2.2.1 (live 26/11): typed code through the W1 row, short reply, need-info back to the reporter;
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
-    assert wf["version"] == "2.3.1" and wf["status"] == "published"  # 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.3.2" and wf["status"] == "published"  # 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
@@ -128,6 +128,9 @@ def test_every_conclusion_goes_through_one_w1_02_hand_off():
     p = steps[HANDOFF]["params"]
     assert steps[HANDOFF]["guard"].startswith("s03b_conclusion.rows_mapped.0.check_id and (")  # every check_id
     assert (p["target_workflow"], p["item_key"], p["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
+    # #3042: no W1-02 model summary before the note (it restated the requester as fact, TADS-68665)
+    # #3042: không để W1-02 viết đoạn tóm tắt trước ghi chú (chép lời requester thành khẳng định)
+    assert p["handoff_inputs"]["skip_narrative"] is True
     assert p["business_keys"] == ["assignee_team", "pl", "monitor", "reply_cause", "reply_result", "assignee",
                                   "confirmed"]
     assert {"assignee_team", "labels", "pl", "evidence_files", "ticket_note", "monitor",
