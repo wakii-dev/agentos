@@ -463,9 +463,10 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
                 cards[sid] += 1
             else:
                 assert sent["monitor"] == "monitor.mau01", case["id"]
-                creator = vars_["s00a_jira_get_issue"]["reporter_name"]
-                assert sent["reply_greeting"] == (GREET.format(creator)
-                                                  if decision in REQUESTER else ""), case["id"]
+                ticket = vars_["s00a_jira_get_issue"]
+                greet = (GREET.format(ticket["reporter_name"]) if ticket["reporter_name"]
+                         else f"Dear anh/chị {ticket['reporter']},")  # #3043: no username
+                assert sent["reply_greeting"] == (greet if decision in REQUESTER else ""), case["id"]
                 cards[sid] += 1
     assert cards["s08e_handoff"] >= 5 and cards["s08f_handoff"] >= 9
 

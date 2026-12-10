@@ -63,7 +63,7 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
     config = _lines(f"{WF}.jsonl")[0]["golden_config"]
     assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
     cases = _cases()
-    assert len(cases) == 26
+    assert len(cases) == 27
     seen = {c["expect"]["decisions"][CID] for c in cases.values()}
     assert seen == W102 | W104 | NO_HANDOFF
     for cid, case in cases.items():
