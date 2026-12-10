@@ -56,6 +56,15 @@ def _entries() -> list[dict]:
     return load_pack(PACK_ID)["skills"]
 
 
+def test_no_definition_binds_a_tool_aegis_no_longer_serves():
+    """aegis#546: aegis dropped confluence_add_user_to_group (groups sync from AD; the API
+    answered 204 and changed nothing), so the library holds no definition that calls it:
+    a workflow built from one would fail on every environment."""
+    gone = {("confluence-admin", "confluence_add_user_to_group")}
+    assert not [e["skill_id"] for e in _entries()
+                if {(e["mcp_server"], t) for t in e["tools"]} & gone]
+
+
 def _tool(server: str, tool: str) -> dict:
     doc = json.loads((ROOT / "tools" / "mcp_mock" / "fixtures" / f"{server}.json").read_text(
         encoding="utf-8"))
@@ -153,7 +162,8 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14), … 1.14.0 the
     # Jira image download with max_bytes/max_px from tenant_params (#2420)
     # … 1.15.0 get_issue 1.2.0 + the optional output self (#2830)
-    assert load_pack(PACK_ID)["pack_version"] == "1.15.0"
+    # … 1.16.0 confluence_add_user_to_group left the pack (aegis#546)
+    assert load_pack(PACK_ID)["pack_version"] == "1.16.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
