@@ -9,15 +9,16 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { adminApi, type TenantMeta } from "@/lib/adminApi";
-import { packTablesApi, type PackTableView } from "@/lib/adminPackTablesApi";
-import { PackTablesPanel } from "@/components/admin/PackTablesPanel";
+import { PACK_TABLE_EDIT_CAPABILITY, packTablesApi, type PackTableView } from "@/lib/adminPackTablesApi";
 import { cellValue } from "@/components/admin/PackTableEditor";
+import { AdminReferenceTablesPage } from "@/pages/admin/AdminReferenceTables";
 
 vi.mock("@/lib/adminApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/adminApi")>();
   return { ...actual, adminApi: { adminListTenants: vi.fn() } };
 });
-vi.mock("@/lib/adminPackTablesApi", () => ({
+vi.mock("@/lib/adminPackTablesApi", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/adminPackTablesApi")>(),
   packTablesApi: { list: vi.fn(), get: vi.fn(), saveVersion: vi.fn(), republish: vi.fn() },
 }));
 
@@ -33,17 +34,18 @@ const VIEW: PackTableView = {
   bound_workflows: [{ workflow_id: "wf_ams_inc_05_1.long_chau", workflow_name: "Không đẩy số phiếu", workflow_status: "published", bound_version: "1.0.0", stale: false }],
 };
 
-function renderPanel() {
+function renderPage(capabilities: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["auth", "me"], { username: "test-editor", capabilities });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><PackTablesPanel /></MemoryRouter>
+      <MemoryRouter initialEntries={["/admin/reference-tables"]}><AdminReferenceTablesPage /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 async function openTable() {
-  renderPanel();
+  renderPage(["admin_flags.manage", PACK_TABLE_EDIT_CAPABILITY]);
   fireEvent.click(await screen.findByRole("button", { name: "Mở bảng ams_conclusions" }));
   return screen.findByRole("region", { name: "Bảng ams_conclusions" });
 }
@@ -57,6 +59,78 @@ beforeEach(() => {
 });
 
 describe("PackTablesPanel", () => {
+  it("opens the capability-gated tab for a delegated editor and loads only their tenant", async () => {
+    const names = ["ams_title_policy_ict", "ams_title_policy_lc"];
+    vi.mocked(packTablesApi.list).mockResolvedValue({
+      tenant_id: "long_chau",
+      tables: names.map((name) => ({
+        name, version: VIEW.version, pack_id: "fixture", description: "", row_count: 1,
+      })),
+    });
+    vi.mocked(packTablesApi.get).mockImplementation(async (_tenantId, name) => ({ ...VIEW, name }));
+    renderPage([PACK_TABLE_EDIT_CAPABILITY]);
+    expect(screen.getByRole("link", { name: "Bảng tra cứu" }).getAttribute("href")).toBe("/admin/reference-tables");
+    for (const name of names) {
+      fireEvent.click(await screen.findByRole("button", { name: `Mở bảng ${name}` }));
+      expect(await screen.findByRole("region", { name: `Bảng ${name}` })).toBeTruthy();
+      expect(packTablesApi.get).toHaveBeenCalledWith("long_chau", name);
+    }
+    expect(screen.getByText("Chuỗi của bạn: long_chau")).toBeTruthy();
+    expect(screen.queryByLabelText("Chuỗi (tenant)")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mở bảng ams_conclusions" })).toBeNull();
+    expect(adminApi.adminListTenants).not.toHaveBeenCalled();
+    expect(packTablesApi.list).toHaveBeenCalledWith(undefined);
+  });
+
+  it("hides the tab and skips the list request for users without access", () => {
+    renderPage(["runs.read"]);
+    expect(screen.queryByRole("link", { name: "Bảng tra cứu" })).toBeNull();
+    expect(packTablesApi.list).not.toHaveBeenCalled();
+  });
+
+  it("searches across text columns, combines boolean filters, and saves the full draft", async () => {
+    const rows = [
+      { conclusion: "Khác", code: "00100", active: false, shop: true },
+      { conclusion: "Điều phối", code: "00656", active: true, shop: false },
+      { conclusion: "Điều phối ca", code: "00901", active: true, shop: true },
+    ];
+    const columns: PackTableView["columns"] = [
+      { name: "conclusion", type: "string" }, { name: "code", type: "string" },
+      { name: "active", type: "boolean" }, { name: "shop", type: "boolean" },
+    ];
+    vi.mocked(packTablesApi.get).mockResolvedValue({ ...VIEW, columns, rows });
+    vi.mocked(packTablesApi.saveVersion).mockResolvedValue({ ...VIEW, columns, rows, version: "1.0.1" });
+    const region = within(await openTable());
+    const search = region.getByRole("searchbox", { name: "Tìm trong bảng" });
+    expect(region.getAllByRole("combobox")).toHaveLength(2);
+    fireEvent.change(search, { target: { value: "00656" } });
+    expect(region.getAllByRole("textbox")).toHaveLength(2);
+    expect(region.getByDisplayValue("Điều phối")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "DIEU PHOI" } });
+    expect(region.getAllByRole("textbox")).toHaveLength(4);
+    fireEvent.change(region.getByLabelText("Lọc theo active"), { target: { value: "off" } });
+    expect(region.getByRole("status").textContent).toBe("Không có dòng phù hợp.");
+    fireEvent.change(region.getByLabelText("Lọc theo active"), { target: { value: "on" } });
+    fireEvent.change(region.getByLabelText("Lọc theo shop"), { target: { value: "off" } });
+    expect(region.queryByDisplayValue("00901")).toBeNull();
+    const editing = region.getByLabelText("Dòng 2 — conclusion");
+    fireEvent.focus(editing);
+    fireEvent.change(editing, { target: { value: "Ca mới" } });
+    expect(editing).toBe(region.getByDisplayValue("Ca mới"));
+    fireEvent.blur(editing);
+    expect(region.queryByDisplayValue("Ca mới")).toBeNull();
+    fireEvent.click(region.getByRole("button", { name: "Thêm dòng" }));
+    fireEvent.change(region.getByLabelText("Dòng 4 — code"), { target: { value: "00700" } });
+    expect((search as HTMLInputElement).value).toBe("DIEU PHOI");
+    fireEvent.click(region.getByRole("button", { name: "Lưu thành phiên bản mới" }));
+    await waitFor(() => expect(packTablesApi.saveVersion).toHaveBeenCalledWith(
+      "long_chau", VIEW.name, "1.0.0", [
+        rows[0], { ...rows[1], conclusion: "Ca mới" }, rows[2],
+        { conclusion: "", code: "00700", active: false, shop: false },
+      ],
+    ));
+  });
+
   it("lists the tenant's tables and opens one with its bound workflows", async () => {
     const region = await openTable();
     expect(packTablesApi.list).toHaveBeenCalledWith("long_chau");

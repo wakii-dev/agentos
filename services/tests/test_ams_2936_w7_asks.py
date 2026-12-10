@@ -38,6 +38,8 @@ SENTENCES = {
     "title_missing": "Nhờ anh/chị {mention} liên hệ đội Inside cập nhật chức danh trước khi thực "
                      "hiện yêu cầu trên hệ thống.",
     "other": "Nhờ anh/chị {mention} {ask} cho yêu cầu này.",
+    "period_start_missing": "Nhờ anh/chị {mention} làm rõ thời gian bắt đầu cần xuất dữ liệu "
+                            "cho yêu cầu này.",
     "ask_template_missing": "đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần xuất)",
 }
 
@@ -114,7 +116,8 @@ def test_both_reasons_keep_the_review_code_of_the_old_case():
 # ── #4 one short sentence, from the table ───────────────────────────────────
 def test_the_sentences_live_in_a_table_of_the_pack_not_in_the_expressions():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_asks")
-    assert table["version"] == "1.0.0" and [c["name"] for c in table["columns"]] == ["key", "sentence"]
+    assert table["version"] == "1.1.0"
+    assert [c["name"] for c in table["columns"]] == ["key", "sentence"]
     assert {r["key"]: r["sentence"] for r in table["rows"]} == SENTENCES
     overlay = json.loads((PACKS / "authoring" / "ams-w7-data-export.json").read_text("utf-8"))
     mine = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_data_export_asks")

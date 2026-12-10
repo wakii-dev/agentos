@@ -4,7 +4,10 @@
     "#2613 (spec ams-sr-data-export T-4, Phase 1): the three generated draft workflows are held back (deploy: false) and replaced by hand-written fragments of the same id (include_workflows) that share the block authoring/blocks/ams_data_export.json; the 1.1.7 authored values (data-warehouse export, signed link, two approvals, jira-confluence comment) are removed.",
     "Review 2026-12-01: ams_title_rank neo cấp cao ở đầu tên + dòng unknown đầu tiên cho trợ lý / thư ký / phụ tá / assistant, bỏ dòng «manager» chung (P1-3); ams_data_export_words thêm kind question (P1-1; từ chối: xem dòng review pass 2). Bảng mới của 1.1.0, chưa có trên ci ⇒ giữ 1.0.0.",
     "Review pass 2 (2026-12-01): ams_data_export_words — từ chối = một danh sách phủ định (negation) × mọi từ confirm + từ vựng từ chối W1-01 (negated, nguyên văn) + refuse (N1); vế câu khẳng định thắng dấu hỏi (N4). ams_title_rank bỏ «\\bdirector$», thêm dòng director tường minh (P3).",
-    "Review pass 3 (2026-12-01): ams_data_export_words + negation-gap, phủ định tiếng Anh (can't / cannot / won't / wouldn't / unable to / not able to), negation-raw (khỏi / hông / đừng khớp chữ gốc), conditional / conditional-after, header-line (R1, R2, R4, R6). Bảng vẫn mới của 1.1.0 ⇒ giữ 1.0.0."
+    "Review pass 3 (2026-12-01): ams_data_export_words + negation-gap, phủ định tiếng Anh (can't / cannot / won't / wouldn't / unable to / not able to), negation-raw (khỏi / hông / đừng khớp chữ gốc), conditional / conditional-after, header-line (R1, R2, R4, R6). Bảng vẫn mới của 1.1.0 ⇒ giữ 1.0.0.",
+    "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
+    "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
+    "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0)."
   ],
   "include_workflows": [
     "wf_ams_sr_06_1",
@@ -15,12 +18,12 @@
   "pack": {
     "_comment": [
       "W7 'Xuất dữ liệu' — FINISHED pack = draft + this overlay + fragments wf_ams_sr_06_1 / 07_1 / 08_1 (scripts/pack_from_template.py --finish). 1.1.0 (#2613, spec ams-sr-data-export Phase 1): điều phối, không tự xuất dữ liệu (bỏ data-warehouse, export_by_template, link có hạn — R-17).",
-      "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (ams_title_rank, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
+      "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (danh sách chức danh theo mã, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
       "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau.",
       "1.2.0 (#2830, spec ams-w7-mail-send): SR-06/07/08.1 2.1.0 — một lần duyệt ở wf_mail_send (Monitor), gửi có chờ phản hồi 3 ngày; bảng ams_data_export_chains 1.1.0 (+ mail_to, mail_cc, mail_subject_template, mail_body_template); + wf_ams_sr_data_export_mail_result 1.0.0 (một luồng nhận kết quả cho cả 3 SR: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý»).",
       "1.3.0 (#2939 / #2936, 2026-12-10, FADS-53349): SR-06/07/08.1 2.1.1 — (a) lý do dừng «Chưa tra được chức danh» tách theo nguyên nhân: cổng đơn vị từ chối tài khoản chạy (lỗi tra có chữ «chưa được làm việc ở đơn vị», cột gate_refused của ib_titles ⇒ gate_blocked của ib_decide) ⇒ «Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.»; lỗi khác giữ câu cũ nhưng bỏ «(lỗi hệ thống: <mã>)» khi mã chỉ là reporter (failed_note chỉ liệt kê mã người khác). (b) câu W7 nhờ requester gửi WF-W1-04 (reply_text của ib_decide) đổi sang MỘT câu ngắn «Nhờ anh/chị [~reporter] …» đọc từ bảng mới ams_data_export_asks 1.0.0 (confirm_tbp, confirm_bod, title_missing, other + ask_template_missing), không còn «Dear», đoạn lý do, chữ chức danh."
     ],
-    "pack_version": "1.3.0",
+    "pack_version": "1.4.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
@@ -149,93 +152,5242 @@
         ]
       },
       {
-        "name": "ams_title_rank",
+        "name": "ams_title_policy_ict",
         "version": "1.0.0",
-        "description": "Cấp chức danh Inside (jobTitleName, chữ tự do) — tài liệu yêu cầu §4.1, dùng tạm (2026-12-01). So biểu thức chính quy trên tên đã fold_text (chữ thường, bỏ dấu); dòng ĐẦU TIÊN khớp quyết định. verdict yes = từ Phó phòng trở lên, no = thấp hơn, unknown = chưa rõ ⇒ «Cần xử lý» title_unknown. Chức danh không khớp dòng nào ⇒ unknown (không đoán). Cấp cao neo ở ĐẦU tên («Trợ lý Giám đốc» không phải Giám đốc); trợ lý / thư ký / phụ tá / assistant luôn unknown (dòng đầu); «manager» / «director» ở cuối tên chỉ yes ở các dòng tường minh (Art / Creative Director không có dòng ⇒ unknown). Sửa = sửa dòng, không sửa logic.",
+        "description": "Chức danh Inside ICT theo mã. AMS lead của tenant bật no_approval_needed cho chức danh được miễn confirm.",
+        "edit_roles": [
+          "ams.lead"
+        ],
         "columns": [
           {
-            "name": "pattern",
+            "name": "code",
             "type": "string"
           },
           {
-            "name": "rank",
-            "type": "integer"
+            "name": "name",
+            "type": "string"
           },
           {
-            "name": "verdict",
-            "type": "string"
+            "name": "is_shop",
+            "type": "boolean"
+          },
+          {
+            "name": "no_approval_needed",
+            "type": "boolean"
           }
         ],
         "rows": [
           {
-            "pattern": "\\b(tro ly|thu ky|phu ta|assistant)\\b",
-            "rank": 12,
-            "verdict": "unknown"
+            "code": "00002",
+            "name": "Giám đốc vùng",
+            "is_shop": false,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(pho )?chu tich|^thanh vien (hdqt|hoi dong quan tri)\\b",
-            "rank": 1,
-            "verdict": "yes"
+            "code": "00004",
+            "name": "Trưởng quản lý cửa hàng",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(pho )?tong giam doc|^ceo\\b",
-            "rank": 2,
-            "verdict": "yes"
+            "code": "00005",
+            "name": "Phó quản lý cửa hàng",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "ke toan truong|chief accountant",
-            "rank": 5,
-            "verdict": "unknown"
+            "code": "00007",
+            "name": "Thủ kho chính",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(pho )?giam doc|^(deputy )?director\\b",
-            "rank": 3,
-            "verdict": "yes"
+            "code": "00009",
+            "name": "Phụ kho",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(sales|finance|financial|marketing|it|hr|operations?|regional|area|managing|executive|commercial|technical|business|retail|purchasing) director\\b",
-            "rank": 3,
-            "verdict": "yes"
+            "code": "00010",
+            "name": "Kế toán cửa hàng",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(truong|pho) ban\\b",
-            "rank": 6,
-            "verdict": "unknown"
+            "code": "00013",
+            "name": "Nv bán hàng",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^truong bo phan",
-            "rank": 9,
-            "verdict": "unknown"
+            "code": "00014",
+            "name": "Chuyên doanh dịch vụ",
+            "is_shop": true,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^truong phong|^head of\\b",
-            "rank": 7,
-            "verdict": "yes"
+            "code": "00021",
+            "name": "Giám đốc ngành hàng laptop",
+            "is_shop": false,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^pho phong|^deputy manager\\b",
-            "rank": 8,
-            "verdict": "yes"
+            "code": "00028",
+            "name": "Phụ trách ngành hàng máy cũ",
+            "is_shop": false,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^truong nhom|team lead",
-            "rank": 10,
-            "verdict": "no"
+            "code": "00030",
+            "name": "Phụ trách ngành hàng apple",
+            "is_shop": false,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^truong ca\\b|^truong cua hang|^quan ly (shop|cua hang)|store manager|shop manager",
-            "rank": 10,
-            "verdict": "no"
+            "code": "00053",
+            "name": "Trưởng phòng hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(department|division|general) manager\\b",
-            "rank": 7,
-            "verdict": "yes"
+            "code": "00058",
+            "name": "Trưởng phòng phát triển địa điểm",
+            "is_shop": false,
+            "no_approval_needed": false
           },
           {
-            "pattern": "^(chuyen vien|nhan vien|duoc si|bac si|ky thuat vien|thuc tap)",
-            "rank": 11,
-            "verdict": "no"
+            "code": "00059",
+            "name": "Nhân viên phát triển địa điểm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00060",
+            "name": "Trưởng phòng đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00061",
+            "name": "Nhân viên quản lý cán bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00069",
+            "name": "Nhân viên đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00073",
+            "name": "Nhân viên hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00085",
+            "name": "Nhân viên pt & ks tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00086",
+            "name": "Nhân viên taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00101",
+            "name": "Nv hỗ trợ kỹ thuật - lv2",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00118",
+            "name": "Nv giao nhận hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00119",
+            "name": "Phó tổng giám đốc frt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00129",
+            "name": "Nhân viên thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00130",
+            "name": "Chuyên viên marketing chiến lược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00138",
+            "name": "Kế toán tổng hợp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00161",
+            "name": "Trưởng phòng kế toán",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00162",
+            "name": "Kế toán trưởng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00164",
+            "name": "Nhân viên kế toán công nợ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00173",
+            "name": "Trưởng nhóm nhân sự tiền lương và thưởng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00180",
+            "name": "Phụ trách ngành hàng apple",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00183",
+            "name": "Phụ trách ngành hàng dịch vụ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00184",
+            "name": "Giám đốc ngành hàng dịch vụ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00186",
+            "name": "Phụ trách ngành hàng điện thoại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00189",
+            "name": "Phụ trách ngành hàng laptop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00193",
+            "name": "Giám đốc ngành hàng máy cũ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00194",
+            "name": "Giám đốc ngành hàng phụ kiện",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00197",
+            "name": "Phụ trách ngành hàng phụ kiện",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00199",
+            "name": "Giảng viên",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00204",
+            "name": "Nhân viên điều phối bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00213",
+            "name": "Nhân viên truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00232",
+            "name": "Nhân viên it tổng hợp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00237",
+            "name": "Tổng giám đốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00238",
+            "name": "Phó tổng giám đốc phát triển kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00239",
+            "name": "Trưởng phòng kho và giao nhận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00240",
+            "name": "Nhân viên phụ kho",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00241",
+            "name": "Giám sát kinh doanh khu vực",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00243",
+            "name": "Trưởng nhóm thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00244",
+            "name": "Giám sát xây dựng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00250",
+            "name": "Nv giao nhận hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00253",
+            "name": "Nhân viên thủ kho",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00262",
+            "name": "Nhân viên hỗ trợ hệ thống - admin support",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00263",
+            "name": "Nv hỗ trợ hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00269",
+            "name": "Nhân viên tư vấn giải pháp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00270",
+            "name": "Lập trình viên web",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00274",
+            "name": "Nhân viên kỹ thuật bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00275",
+            "name": "Nhân viên lập trình ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00278",
+            "name": "Trưởng phòng phân tích tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00279",
+            "name": "Trưởng nhóm hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00289",
+            "name": "Phó giám đốc ngành hàng apple",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00292",
+            "name": "Nhân viên kiểm soát nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00299",
+            "name": "Nhân viên xử lý hàng lỗi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00312",
+            "name": "Phó giám đốc nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00327",
+            "name": "Trưởng nhóm digital marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00329",
+            "name": "Trưởng nhóm kinh doanh ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00336",
+            "name": "Admin trung tâm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00342",
+            "name": "Giám đốc tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00344",
+            "name": "Nhân viên kế toán chi nhánh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00347",
+            "name": "Nhân viên kế toán nguồn vốn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00349",
+            "name": "Nhân viên call center",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00355",
+            "name": "Nhân viên điều phối hãng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00358",
+            "name": "Trưởng nhóm kiểm soát nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00360",
+            "name": "Giám đốc tt hệ thống thông tin (isc)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00373",
+            "name": "Nhân viên nhân sự tiền lương và thưởng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00375",
+            "name": "Phó phòng kiểm soát nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00379",
+            "name": "Nhân viên hỗ trợ kinh doanh online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00380",
+            "name": "Trưởng nhóm hỗ trợ kinh doanh online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00383",
+            "name": "Nhân viên cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00385",
+            "name": "Phó phòng hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00387",
+            "name": "Nhân viên location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00388",
+            "name": "Cán bộ tổng hội",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00389",
+            "name": "Giám đốc điều hành (coo)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00390",
+            "name": "Phó giám đốc ngành hàng điện thoại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00393",
+            "name": "Trưởng phòng kinh doanh dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00425",
+            "name": "Nhân viên hỗ trợ xem báo cáo bi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00426",
+            "name": "Cộng tác viên",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00439",
+            "name": "Admin trung tâm dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00440",
+            "name": "Admin dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00445",
+            "name": "Nv hỗ trợ kỹ thuật_apr",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00446",
+            "name": "Nv bán hàng_apr",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00447",
+            "name": "Trưởng quản lý cửa hàng_apr",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00448",
+            "name": "Phó quản lý cửa hàng_apr",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00452",
+            "name": "Trưởng phòng lập trình ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00457",
+            "name": "Phó giám đốc kinh doanh vùng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00458",
+            "name": "Tiếp đón khách hàng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00464",
+            "name": "Phó giám đốc phụ trách kinh doanh ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00473",
+            "name": "Nhân viên quản lý chiết khấu ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00474",
+            "name": "Trưởng phòng quản lý chiết khấu ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00475",
+            "name": "Trưởng nhóm quản lý chiết khấu ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00477",
+            "name": "Trưởng nhóm hỗ trợ kỹ thuật ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00489",
+            "name": "Nhân viên phân tích số liệu ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00495",
+            "name": "Nhân viên media",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00500",
+            "name": "Nhân viên kho",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00502",
+            "name": "Trưởng nhóm call center",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00508",
+            "name": "Nhân viên happy call",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00510",
+            "name": "Quản lý giải quyết khiếu nại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00511",
+            "name": "Nhân viên giải quyết khiếu nại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00515",
+            "name": "Trưởng phòng giải pháp bán lẻ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00516",
+            "name": "Phó phòng giải pháp bán lẻ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00523",
+            "name": "Trưởng nhóm phần mềm inside",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00524",
+            "name": "Trưởng phòng tích hợp hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00525",
+            "name": "Phó phòng tích hợp hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00540",
+            "name": "Nhân viên kiểm soát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00551",
+            "name": "Phó giám đốc trung tâm khách hàng doanh nghiệp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00558",
+            "name": "Nhân viên dự án f.f",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00596",
+            "name": "Trưởng ca bán hàng apr",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00609",
+            "name": "Nhân viên hỗ trợ kỹ thuật online apr",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00610",
+            "name": "Nhân viên tư vấn trực tuyến",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00625",
+            "name": "Trưởng phòng thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00638",
+            "name": "Nhân viên chương trình khuyến mãi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00653",
+            "name": "Nhân viên import giá bán",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00656",
+            "name": "Trưởng nhóm đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00661",
+            "name": "Trưởng phòng tiền lương và chế độ chính sách",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00663",
+            "name": "Phó phòng kế toán",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00671",
+            "name": "Trưởng ca bán hàng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00675",
+            "name": "Nv bán hàng đa nhiệm",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00676",
+            "name": "Trưởng nhóm hỗ trợ hệ thống- admin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00681",
+            "name": "Nvbh đa nhiệm dự bị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00687",
+            "name": "Trưởng nhóm tư vấn trực tuyến",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00693",
+            "name": "Trưởng nhóm phân tích kiểm soát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00699",
+            "name": "Trưởng nhóm location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00702",
+            "name": "Trưởng phòng triển khai ngành hàng máy",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00717",
+            "name": "Lập trình ứng dụng mobile",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00731",
+            "name": "Trưởng nhóm tối ưu vận hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00732",
+            "name": "Nhân viên tối ưu vận hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00734",
+            "name": "Chuyên viên ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00736",
+            "name": "Trưởng nhóm giám sát chất lượng cskh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00743",
+            "name": "Chuyên viên hình ảnh và trưng bày",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00748",
+            "name": "Trưởng phòng mua sắm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00751",
+            "name": "Nhân viên lái xe kho tổng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00762",
+            "name": "Trưởng phòng hình ảnh và trưng bày",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00784",
+            "name": "Nhân viên vận hành hạ tầng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00796",
+            "name": "Trưởng nhóm xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00808",
+            "name": "Cán bộ pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00814",
+            "name": "Chủ tịch hội đồng quản trị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00819",
+            "name": "Phó phòng nghiên cứu phát triển công nghệ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00820",
+            "name": "Trưởng phòng phân tích nghiệp vụ và đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00822",
+            "name": "Chánh văn phòng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00825",
+            "name": "Trưởng phòng kế toán nguồn vốn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00826",
+            "name": "Trưởng phòng giám sát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00827",
+            "name": "Trưởng phòng văn hóa đoàn thể",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00828",
+            "name": "Nhân viên mua sắm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00829",
+            "name": "Giám đốc trung tâm xây dựng và csvc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00830",
+            "name": "Giám đốc location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00831",
+            "name": "Trưởng ban mua hàng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00839",
+            "name": "Phó giám đốc trung tâm đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00840",
+            "name": "Giám đốc hậu cần",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00841",
+            "name": "Phó phòng phân tích nghiệp vụ và đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00843",
+            "name": "Phó phòng đảm bảo quy trình",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00845",
+            "name": "Trưởng phòng tổng đài 87333",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00851",
+            "name": "P.tgđ phát triển kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00858",
+            "name": "Giám đốc nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00859",
+            "name": "Phó phòng kinh doanh dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00870",
+            "name": "Nhân viên kỹ thuật sc level 1",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00874",
+            "name": "Nhân viên kiểm soát và phân tích ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00876",
+            "name": "Nhân viên vận hành ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00879",
+            "name": "Phó phòng happy call",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00880",
+            "name": "Trưởng phòng phát triển kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00881",
+            "name": "Trưởng phòng xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00882",
+            "name": "Phó giám đốc location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00883",
+            "name": "Nhân viên admin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00887",
+            "name": "Phó phòng đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00888",
+            "name": "Nhân viên hỗ trợ vận hành dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00890",
+            "name": "Phó giám đốc trung tâm hệ thống thông tin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00892",
+            "name": "Trưởng nhóm giám sát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00893",
+            "name": "Phó giám đốc ngành hàng gia dụng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00894",
+            "name": "Trưởng phòng hậu cần",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00904",
+            "name": "Trưởng nhóm phân tích",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00911",
+            "name": "Giám đốc tt truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00912",
+            "name": "Phó giám đốc tt truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00917",
+            "name": "Nhân viên giám sát chất lượng cskh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00919",
+            "name": "Chuyên viên admin logistic",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00920",
+            "name": "Phụ trách ngành hàng gia dụng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00926",
+            "name": "Giám đốc trung tâm dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00938",
+            "name": "Giám đốc trung tâm dịch vụ hỗ trợ shop (ssc)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00939",
+            "name": "Giám đốc kỹ thuật dự án mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00953",
+            "name": "Giám sát kho",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00957",
+            "name": "Trưởng phòng quản lý cán bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00958",
+            "name": "Trưởng phòng dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00959",
+            "name": "Phó phòng dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00964",
+            "name": "Nv callcenter bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00965",
+            "name": "Trưởng nhóm giải quyết khiếu nại flc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00966",
+            "name": "Trưởng nhóm callcenter flc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00967",
+            "name": "Giám đốc đối ngoại frt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00977",
+            "name": "Trưởng nhóm giải pháp bán lẻ pos ict",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00979",
+            "name": "Nhân viên điều hành dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00984",
+            "name": "Trưởng nhóm giao nhận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00985",
+            "name": "Nhân viên nhập liệu tổng hợp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00989",
+            "name": "Trưởng nhóm công nợ mua hàng và thanh toán ncc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00991",
+            "name": "Trưởng nhóm công nợ phải thu và quỹ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00992",
+            "name": "Trưởng nhóm thuế và quy trình hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00993",
+            "name": "Trưởng nhóm mua hàng và chi phí",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01006",
+            "name": "Pgđ khối vận hành phụ trách dịch vụ shop và okr_cot",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01007",
+            "name": "Pgđ khối vận hành phụ trách kiểm soát và đảm bảo hậu cần",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01009",
+            "name": "Trưởng nhóm tối ưu quy trình",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01010",
+            "name": "Trưởng nhóm đảm bảo quy trình",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01016",
+            "name": "Nhân viên kỹ thuật dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01020",
+            "name": "Trưởng phòng triển khai ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01022",
+            "name": "Chuyên viên quản lý dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01025",
+            "name": "Trưởng phòng phân tích và chính sách nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01029",
+            "name": "Trưởng nhóm admin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01032",
+            "name": "Phó giám đốc trung tâm quản lý branded store",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01037",
+            "name": "Trợ lý chuỗi thương hiệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01039",
+            "name": "Trưởng phòng dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01040",
+            "name": "Phó phòng dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01041",
+            "name": "Nhân viên dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01042",
+            "name": "Trưởng phòng vận hành hạ tầng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01043",
+            "name": "Phó giám đốc trung tâm xây dựng và csvc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01044",
+            "name": "Giám đốc công nghệ (cto)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01046",
+            "name": "Chuyên viên qlda & kiểm soát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01047",
+            "name": "Gđ tt trải nghiệm khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01049",
+            "name": "Trưởng phòng đầu tư và quan hệ cổ đông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01050",
+            "name": "Trưởng phòng đối tác chiến lược nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01051",
+            "name": "Chuyên viên đối tác chiến lược nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01052",
+            "name": "Trưởng nhóm đối tác chiến lược nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01053",
+            "name": "Trưởng phòng thu hút nhân tài",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01054",
+            "name": "Chuyên viên thu hút nhân tài",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01055",
+            "name": "Trưởng nhóm thu hút nhân tài",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01060",
+            "name": "Trưởng phòng chương trình khuyến mãi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01061",
+            "name": "Phó phòng tổng đài 87333",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01065",
+            "name": "Phụ trách ngành hàng điện máy",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01069",
+            "name": "Nv đa nhiệm_apr",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01070",
+            "name": "Trưởng phòng quản lý kho và cơ sở hạ tầng hà nội",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01071",
+            "name": "Trưởng nhóm qlda & kiểm soát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01074",
+            "name": "Chuyên viên đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01083",
+            "name": "Trưởng nhóm vận hành & phát triển đa nền tảng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01084",
+            "name": "Trưởng nhóm sản xuất video & hình ảnh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01085",
+            "name": "Trưởng nhóm sản xuất nội dung",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01088",
+            "name": "Trưởng nhóm dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01089",
+            "name": "Nhân viên kỹ thuật pc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01091",
+            "name": "Phó thủ kho",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01094",
+            "name": "Trưởng nhóm đảm bảo chất lượng tttc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01098",
+            "name": "Trưởng phòng phát triển kinh doanh mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01100",
+            "name": "Trưởng phòng triển khai ngành hàng gd & đm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01101",
+            "name": "Trưởng phòng triển khai ngành hàng pk & dv",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01105",
+            "name": "Quản lý cửa hàng-alpha",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01110",
+            "name": "Nhân viên kỹ thuật",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01111",
+            "name": "Trưởng nhóm kỹ thuật",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01115",
+            "name": "Phó giám đốc đối ngoại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01120",
+            "name": "Giám đốc ngành hàng điện máy",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01123",
+            "name": "Trưởng phòng quản lý dự án - pmo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01130",
+            "name": "Trưởng nhóm thiết kế ui/ux",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01132",
+            "name": "Trưởng nhóm thiết kế ctkm online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01134",
+            "name": "Giám đốc trung tâm vận hành chuỗi fptshop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01135",
+            "name": "Phó giám đốc trung tâm vận hành chuỗi fptshop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01140",
+            "name": "Giám sát kinh doanh chuyên trách",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01142",
+            "name": "Nhân viên quản trị web/app",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01143",
+            "name": "Trưởng nhóm quản trị web/app",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01144",
+            "name": "Nhân viên kiếm soát và hỗ trợ ict",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01146",
+            "name": "Phó phòng kiểm soát bảo hành và hỗ trợ ict",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01148",
+            "name": "Trưởng phòng kiểm soát bảo hành và hỗ trợ ict",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01149",
+            "name": "Trưởng nhóm bảo hành ủy quyền và dịch vụ gia tăng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01151",
+            "name": "Chuyên viên vận hành chuỗi fpt shop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01152",
+            "name": "Trưởng phòng quản lý khai thác mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01153",
+            "name": "Chuyên viên khai thác vận hành mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01154",
+            "name": "Giám đốc trung tâm khách hàng doanh nghiệp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01156",
+            "name": "Trưởng phòng phát triển sản phẩm mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01157",
+            "name": "Chuyên viên kinh doanh mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01165",
+            "name": "Giám đốc chuyển đổi số frt (cdo)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01166",
+            "name": "Chuyên viên cao cấp quản lý vận hành khai thác và phân tích nghiệp vụ (ba)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01167",
+            "name": "Nhân viên kinh doanh ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01169",
+            "name": "Trưởng phòng kinh doanh ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01171",
+            "name": "Trưởng trạm dịch vụ sửa chữa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01173",
+            "name": "Phó giám đốc tt trải nghiệm khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01175",
+            "name": "Trưởng phòng giải quyết khiếu nại_fptshop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01182",
+            "name": "Kỹ sư trí tuệ nhân tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01184",
+            "name": "Kỹ sư dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01188",
+            "name": "Ctv giao hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01189",
+            "name": "Ctv lắp đặt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01190",
+            "name": "Admin ngành hàng điện máy",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01192",
+            "name": "Nhân viên phát triển ngành hàng ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01193",
+            "name": "Giám đốc trung tâm đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01195",
+            "name": "Pgđ ngành hàng tablet và smartwatch",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01197",
+            "name": "Cố vấn marketing cấp cao",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01198",
+            "name": "Trưởng phòng thiết kế và truyền thông nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01201",
+            "name": "Phó giám đốc ecom phụ trách kinh doanh d2c",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01205",
+            "name": "Nhân viên phân tích dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01207",
+            "name": "Phó phòng kho và giao nhận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01209",
+            "name": "Phó ban chuyển đổi số",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01210",
+            "name": "Phụ trách ngành hàng smart watch",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01211",
+            "name": "Trưởng phòng quản lý dự án và kiểm soát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01212",
+            "name": "Chuyên gia hạ tầng và hỗ trợ cntt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01213",
+            "name": "Trưởng phòng bảo hành ủy quyền và dịch vụ gia tăng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01214",
+            "name": "Trưởng phòng hậu cần kho vận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01217",
+            "name": "Nhân viên vận hành kho & giao nhận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01221",
+            "name": "Trưởng nhóm taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01222",
+            "name": "Điều phối viên",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01223",
+            "name": "Chuyên gia giải pháp khách hàng doanh nghiệp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01226",
+            "name": "Trưởng ban xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01227",
+            "name": "Phó ban xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01228",
+            "name": "Giám đốc trung tâm dịch vụ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01229",
+            "name": "Giám đốc khối gia dụng và điện máy",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01230",
+            "name": "Giám đốc khối viễn thông di động và phụ kiện",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01231",
+            "name": "Giám đốc phát triển kinh doanh (cbdo)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01232",
+            "name": "Trưởng phòng triển khai lắp đặt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01233",
+            "name": "Phó phòng triển khai lắp đặt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01234",
+            "name": "Trưởng phòng taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01238",
+            "name": "Trưởng nhóm vận hành chuỗi fpt shop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01240",
+            "name": "Giám đốc ngành hàng mvno",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01241",
+            "name": "Trưởng phòng phát triển dịch vụ mở rộng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01242",
+            "name": "Phó phòng vận hành ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01243",
+            "name": "Giám đốc trung tâm vận hành ngành hàng fpt shop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01244",
+            "name": "Trưởng nhóm phát triển kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01249",
+            "name": "Nhân viên đầu tư và quan hệ cổ đông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01250",
+            "name": "Đối tác",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01251",
+            "name": "Giám đốc tt phát triển kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01252",
+            "name": "Phó giám đốc phụ trách phát triển chiến lược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01254",
+            "name": "Phó giám đốc phụ trách phát triển nội dung",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01255",
+            "name": "Nhân viên dự án f.media",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01256",
+            "name": "Phó phòng media",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01257",
+            "name": "Trưởng nhóm thiết kế offline",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01258",
+            "name": "Nhân viên kế hoạch bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01261",
+            "name": "Nhân viên trade & loyalty bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01262",
+            "name": "Trưởng phòng vận hành bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01263",
+            "name": "Nhân viên vận hành bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01264",
+            "name": "Nhân viên phân tích số liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01265",
+            "name": "Trưởng phòng media",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01266",
+            "name": "Nhân viên digital bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01267",
+            "name": "Phó phòng digital bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01268",
+            "name": "Nhân viên nội dung",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01269",
+            "name": "Phó phòng nội dung",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01270",
+            "name": "Trưởng phòng nội dung",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01271",
+            "name": "Nhân viên giám sát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01272",
+            "name": "Trưởng nhóm giám sát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01275",
+            "name": "Trưởng phòng trade & loyalty bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01276",
+            "name": "Phó giám đốc taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01277",
+            "name": "Trưởng nhóm kế hoạch bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01278",
+            "name": "Chuyên viên vận hành branded store",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01281",
+            "name": "Phó tổng giám đốc phụ trách chuyển đổi số, công nghệ và ứng dụng ai long châu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01282",
+            "name": "Trưởng nhóm cdp & loyalty",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01283",
+            "name": "Trưởng nhóm nội dung mạng xã hội",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01284",
+            "name": "Trưởng phòng phát triển sản phẩm web/app",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01285",
+            "name": "Phó phòng triển khai vận hành khối shop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01286",
+            "name": "Nhân viên phát triển kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01287",
+            "name": "Phó phòng kế hoạch bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01288",
+            "name": "Chuyên viên xuất nhập khẩu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01289",
+            "name": "Nhân viên quản lý đối tác",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01291",
+            "name": "Phó phòng pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01293",
+            "name": "Nhân viên vận hành nền tảng số",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01294",
+            "name": "Nhân viên kế hoạch nền tảng số",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01295",
+            "name": "Trưởng nhóm dự án f.media",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01296",
+            "name": "Nhân viên hỗ trợ hậu cần",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01297",
+            "name": "Admin ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01300",
+            "name": "Phó giám đốc pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01302",
+            "name": "Phó chánh văn phòng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01303",
+            "name": "Nhân viên kho và giao nhận kinh doanh dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01304",
+            "name": "Trưởng phòng kho và giao nhận phục vụ kd dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01305",
+            "name": "Phó phòng kho và giao nhận phục vụ kd dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01306",
+            "name": "Trưởng phòng phát triển sản phẩm dịch vụ tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01307",
+            "name": "Nhân viên quản lý rủi ro",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01309",
+            "name": "Phó phòng vận hành bdd",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01311",
+            "name": "Giám đốc ngành hàng b2b",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01312",
+            "name": "Phụ trách ngành hàng b2b",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01313",
+            "name": "Trưởng phòng quản lý công nợ và tín dụng khách hàng doanh nghiệp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01314",
+            "name": "Nhân viên quản lý công nợ và tín dụng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01317",
+            "name": "Nhân viên phát triển thương hiệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          }
+        ]
+      },
+      {
+        "name": "ams_title_policy_lc",
+        "version": "1.0.0",
+        "description": "Chức danh Inside LC theo mã. AMS lead của tenant bật no_approval_needed cho chức danh được miễn confirm.",
+        "edit_roles": [
+          "ams.lead"
+        ],
+        "columns": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "is_shop",
+            "type": "boolean"
+          },
+          {
+            "name": "no_approval_needed",
+            "type": "boolean"
+          }
+        ],
+        "rows": [
+          {
+            "code": "00051",
+            "name": "Trưởng phòng nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00073",
+            "name": "Nhân viên hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00162",
+            "name": "Kế toán trưởng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00167",
+            "name": "Trưởng phòng kiểm soát nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00170",
+            "name": "Giám đốc nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00173",
+            "name": "Trưởng nhóm nhân sự tiền lương",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00232",
+            "name": "Nhân viên it tổng hợp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00244",
+            "name": "Giám sát xây dựng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00262",
+            "name": "Nhân viên hỗ trợ hệ thống - admin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00269",
+            "name": "Nhân viên tư vấn giải pháp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00270",
+            "name": "Lập trình viên web",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00279",
+            "name": "Trưởng nhóm hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00312",
+            "name": "Phó giám đốc nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00358",
+            "name": "Trưởng nhóm kiểm soát nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00373",
+            "name": "Nhân viên nhân sự tiền lương",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00375",
+            "name": "Phó phòng kiểm soát nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00383",
+            "name": "Nhân viên cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00395",
+            "name": "Trưởng phòng vận hành hạ tầng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00515",
+            "name": "Trưởng phòng giải pháp bán lẻ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00516",
+            "name": "Phó phòng giải pháp bán lẻ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00523",
+            "name": "Trưởng nhóm phần mềm inside",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00614",
+            "name": "Nv bảo vệ",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00615",
+            "name": "Quản lý kho",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00620",
+            "name": "Phó quản lý nhà thuốc",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00621",
+            "name": "Trưởng quản lý nhà thuốc",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00623",
+            "name": "Pm ngành hàng thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00635",
+            "name": "Trưởng nhóm taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00636",
+            "name": "Nv taskforce bán thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00637",
+            "name": "Kế toán nhập hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00641",
+            "name": "Giám đốc kinh doanh khu vực",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00642",
+            "name": "Trưởng nhóm thủ tục mở nhà thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00644",
+            "name": "Giảng viên nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00648",
+            "name": "Trưởng phòng taskfore",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00649",
+            "name": "Nv taskfore bán thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00656",
+            "name": "Tổng giám đốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00657",
+            "name": "Kế toán tổng hợp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00658",
+            "name": "Nhân viên ksnb",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00662",
+            "name": "Nhân viên phụ kho",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00666",
+            "name": "Nhân viên tư vấn dp online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00669",
+            "name": "Nhân viên đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00670",
+            "name": "Nv giao hàng kho tổng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00673",
+            "name": "Quản lý kho dự bị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00680",
+            "name": "Giám đốc ngành hàng thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00681",
+            "name": "Nv giải quyết khiếu nại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00683",
+            "name": "Giám đốc điều hành (coo) long châu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00684",
+            "name": "Phó tổng giám đốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00688",
+            "name": "Giám đốc kinh doanh vùng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00689",
+            "name": "Trưởng nhóm tư vấn dp online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00690",
+            "name": "Trưởng nhóm đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00694",
+            "name": "Nhân viên nhận hàng & kiểm đếm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00697",
+            "name": "Giám đốc đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00699",
+            "name": "Nhân viên thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00700",
+            "name": "Nhân viên nội dung seo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00701",
+            "name": "Nhân viên lập trình ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00702",
+            "name": "Nv content",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00707",
+            "name": "Trưởng phòng trade marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00708",
+            "name": "Dược sĩ chuyên môn",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00709",
+            "name": "Dược sĩ chuyên môn - kho tổng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00712",
+            "name": "Trưởng phòng mua hàng đặc thù",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00713",
+            "name": "Nhân viên mua hàng đặc thù",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00714",
+            "name": "Chuyên viên quan hệ lao động",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00716",
+            "name": "Trưởng phòng kho tổng và điều vận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00719",
+            "name": "Chuyên viên kiểm soát ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00724",
+            "name": "Phó phòng performance marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00725",
+            "name": "Giám đốc ngành hàng tbyt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00726",
+            "name": "Gđ ngành hàng thực phẩm chức năng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00727",
+            "name": "Pm ngành hàng tpcn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00728",
+            "name": "Pm ngành hàng tbyt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00730",
+            "name": "Nhân viên pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00731",
+            "name": "Nhân viên phân tích tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00732",
+            "name": "Nhân viên thủ tục mở nhà thuốc và cơ sở y tế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00735",
+            "name": "Nv in tem kho tổng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00737",
+            "name": "Trưởng ca",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00739",
+            "name": "Phó phòng kho tổng và điều vận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00742",
+            "name": "Nhân viên hỗ trợ xem báo cáo bi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00745",
+            "name": "Nhân viên kiểm kê hàng hóa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00748",
+            "name": "Kiểm soát và luân chuyển nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00749",
+            "name": "Chuyên viên location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00750",
+            "name": "Trưởng phòng location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00751",
+            "name": "Nv soạn hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00752",
+            "name": "Nv rút thừa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00754",
+            "name": "Trưởng nhóm giao hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00756",
+            "name": "Nv dán tem",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00757",
+            "name": "Trưởng nhóm soạn hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00759",
+            "name": "Thủ kho xuất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00760",
+            "name": "Thủ kho nhập",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00761",
+            "name": "Giám đốc chi nhánh hà nội",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00766",
+            "name": "Trưởng nhóm location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00768",
+            "name": "Trưởng nhóm giải quyết khiếu nại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00772",
+            "name": "Nhân viên bán thuốc",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00773",
+            "name": "Nhân viên bán thuốc_bk",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00774",
+            "name": "Nhân viên bán thuốc dự bị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00776",
+            "name": "Chuyên viên phân tích và báo cáo tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00777",
+            "name": "Nhân viên giao hàng đặc thù",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00780",
+            "name": "Nhân viên mua hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00781",
+            "name": "Trưởng nhóm xử lý hàng hóa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00782",
+            "name": "Nhân viên xử lý hàng hoá",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00784",
+            "name": "Giám đốc marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00785",
+            "name": "Chuyên viên trade marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00790",
+            "name": "Trưởng nhóm báo hồng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00791",
+            "name": "Nhân viên bán thuốc báo hồng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00792",
+            "name": "Trưởng phòng thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00794",
+            "name": "Chuyên viên triển khai vận hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00795",
+            "name": "Trưởng nhóm điều phối giao hàng và luân chuyển nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00799",
+            "name": "Thủ kho chức năng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00800",
+            "name": "Admin marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00801",
+            "name": "Trưởng phòng quản lý chiết khấu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00802",
+            "name": "Dược sĩ chuyên môn friend sell",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00804",
+            "name": "Trưởng phòng đào tạo dược miền bắc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00805",
+            "name": "Trưởng nhóm triển khai vận hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00806",
+            "name": "Trưởng phòng ngành hàng tpcn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00807",
+            "name": "Nhân viên truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00808",
+            "name": "Nhân viên quản lý chiết khấu ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00809",
+            "name": "Trưởng nhóm kế hoạch ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00810",
+            "name": "Trưởng nhóm vận hành ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00811",
+            "name": "Phó phòng trải nghiệm khách hàng friend sell",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00812",
+            "name": "Trưởng nhóm thu hút nhân tài",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00813",
+            "name": "Chuyên viên thu hút nhân tài",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00814",
+            "name": "Trưởng nhóm đối tác chiến lược nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00815",
+            "name": "Chuyên viên đối tác chiến lược nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00816",
+            "name": "Trưởng nhóm quan hệ lao động",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00817",
+            "name": "Trưởng phòng trải nghiệm khách hàng friend sell",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00818",
+            "name": "Trưởng phòng đào tạo dược miền nam",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00819",
+            "name": "Phó giám đốc kinh doanh vùng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00825",
+            "name": "Giám đốc công nghệ (cto) long châu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00826",
+            "name": "Cố vấn hội đồng chuyên môn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00833",
+            "name": "Trưởng nhóm nhập hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00836",
+            "name": "Phó phòng nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00837",
+            "name": "Trưởng phòng ngành hàng thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00838",
+            "name": "Trưởng nhóm quỹ và công nợ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00839",
+            "name": "Nhân viên lái xe nâng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00840",
+            "name": "Dx rollout",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00842",
+            "name": "Giám đốc hậu cần",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00843",
+            "name": "Trưởng phòng kế toán",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00844",
+            "name": "Pgđ ngành hàng thực phẩm chức năng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00845",
+            "name": "Nhân viên xử lý đơn hàng ecom",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00846",
+            "name": "Kế toán hàng hóa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00847",
+            "name": "Kế toán thanh toán",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00848",
+            "name": "Kế toán công nợ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00849",
+            "name": "Phó phòng taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00850",
+            "name": "Nhân viên chất hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00851",
+            "name": "Trưởng nhóm xử lý đơn hàng ecom",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00852",
+            "name": "Nhân viên tư vấn dịch vụ khách hàng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00853",
+            "name": "Giám đốc trung tâm triển khai vận hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00854",
+            "name": "Phó giám đốc trung tâm triển khai vận hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00859",
+            "name": "Phó giám đốc ngành hàng dược mỹ phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00861",
+            "name": "Chuyên viên truyền thông thương hiệu tuyển dụng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00862",
+            "name": "Bot frt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00864",
+            "name": "Quản lý điều vận",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00867",
+            "name": "Nhân viên happycall_call",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00868",
+            "name": "Nhân viên happycall_chat",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00872",
+            "name": "Nhân viên bán thuốc - bp",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00876",
+            "name": "Phó giám đốc location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00880",
+            "name": "Điều phối viên dx",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00881",
+            "name": "Trưởng nhóm dược sĩ ql ctv tư vấn dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00882",
+            "name": "Trưởng phòng pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00883",
+            "name": "Nhân viên đối tác chiến lược nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00884",
+            "name": "Nhân viên quản trị website",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00885",
+            "name": "Nhân viên bán thuốc - bp_bk",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00886",
+            "name": "Trưởng phòng triển khai và quản lý chất lượng đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00889",
+            "name": "Trưởng nhóm trade marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00891",
+            "name": "Nhân viên triển khai và quản lý chất lượng đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00892",
+            "name": "Trưởng nhóm điều phối kho tổng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00893",
+            "name": "Nhân viên điều phối kho tổng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00894",
+            "name": "Giám đốc văn phòng m&a",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00897",
+            "name": "Trưởng nhóm chức năng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00899",
+            "name": "Giám đốc ngành hàng dược mỹ phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00900",
+            "name": "Giám đốc ngành hàng fmcg",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00901",
+            "name": "Phó giám đốc trung tâm kiểm soát và vận hành ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00903",
+            "name": "Giám đốc đối ngoại frt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00904",
+            "name": "Ctv dược sĩ ecom",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00905",
+            "name": "Nhân viên kiểm soát chương trình khuyến mại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00908",
+            "name": "Giám đốc trung tâm kinh doanh trực tuyến",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00909",
+            "name": "Dược sĩ tiếp nhận đơn hàng dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00910",
+            "name": "Dược sĩ tiếp nhận tư vấn dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00911",
+            "name": "Trưởng nhóm dược sĩ tiếp nhận tư vấn dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00912",
+            "name": "Trưởng nhóm dược sĩ tiếp nhận đơn hàng dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00913",
+            "name": "Phó phòng tiếp nhận cuộc gọi dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00914",
+            "name": "Phó phòng xử lý đơn hàng dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00915",
+            "name": "Vận hành ecom dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00918",
+            "name": "Nv hỗ trợ nghiệp vụ inside",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00919",
+            "name": "Kế toán ngân hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00920",
+            "name": "Trưởng nhóm kế toán hàng hóa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00922",
+            "name": "Trưởng nhóm kế toán công nợ phải trả",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00923",
+            "name": "Kế toán chi phí",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00924",
+            "name": "Trưởng nhóm kế toán chi phí",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00925",
+            "name": "Trưởng phòng tổng đài 87333",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00926",
+            "name": "Pgđ khối vận hành phụ trách dịch vụ shop và okr-cot",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00927",
+            "name": "Pgđ khối vận hành phụ trách kiểm soát và đảm bảo hậu cần",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00928",
+            "name": "Phó giám đốc phụ trách nội dung ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00929",
+            "name": "Trưởng nhóm phân tích và báo cáo tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00931",
+            "name": "Trưởng nhóm dược sĩ hỗ trợ online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00936",
+            "name": "Trưởng nhóm kiểm kê",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00937",
+            "name": "Trưởng phòng thủ tục mở nhà thuốc và cơ sở y tế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00938",
+            "name": "Trưởng nhóm thủ tục mở nhà thuốc và cơ sở y tế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00939",
+            "name": "Chuyên viên văn hóa đoàn thể",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00940",
+            "name": "Thu ngân bv hoàn mỹ",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00941",
+            "name": "Kế toán bv hoàn mỹ",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00942",
+            "name": "Pm ngành hàng thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00943",
+            "name": "Nhân viên bán thuốc hoàn mỹ",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00944",
+            "name": "Trưởng phòng quản lý hình ảnh nhà thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00949",
+            "name": "Phó giám đốc trung tâm marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00950",
+            "name": "Nhân viên marketing phát triển đối tác",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00951",
+            "name": "Nhân viên marketing thương hiệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00954",
+            "name": "Trưởng phòng content và social marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00956",
+            "name": "Chuyên viên social",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00957",
+            "name": "Chuyên viên truyền thông nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00958",
+            "name": "Trưởng phòng quảng cáo digital",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00959",
+            "name": "Chuyên viên digital marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00961",
+            "name": "Chuyên viên quản lý hình ảnh nhà thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00962",
+            "name": "Nhân viên thiết kế nhà thuốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00964",
+            "name": "Trưởng nhóm taskforce bán thuốc vùng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00965",
+            "name": "Nhân viên taskforce bán thuốc vùng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00982",
+            "name": "Trưởng phòng tiếp nhận cuộc gọi dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00983",
+            "name": "Nhân viên kho hub",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00986",
+            "name": "Trưởng phòng xử lý đơn hàng dược phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00989",
+            "name": "Nhân viên phân quyền báo cáo bi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00990",
+            "name": "Chuyên viên kế hoạch ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00991",
+            "name": "Điều dưỡng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00992",
+            "name": "Bác sĩ",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00993",
+            "name": "Nhân viên tư vấn bán hàng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00995",
+            "name": "Giám đốc tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "00999",
+            "name": "Bác sĩ dự bị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01000",
+            "name": "Nhân viên tư vấn bán hàng dự bị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01001",
+            "name": "Điều dưỡng dự bị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01002",
+            "name": "Nv số liệu ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01003",
+            "name": "Phó phòng dự án vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01005",
+            "name": "Trưởng phòng thu hút nhân tài",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01006",
+            "name": "Trưởng nhóm giám sát chất lượng sale ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01007",
+            "name": "Nhân viên giám sát chất lượng sale ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01009",
+            "name": "Giám đốc kinh doanh phía bắc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01010",
+            "name": "Pm ngành hàng fmcg",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01012",
+            "name": "Thư ký ban giám đốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01013",
+            "name": "Lái xe",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01015",
+            "name": "Phó phòng vận hành ngành hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01016",
+            "name": "Bác sĩ trưởng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01017",
+            "name": "Phó quản lý vx",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01019",
+            "name": "Trưởng phòng quản trị đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01020",
+            "name": "Phó phòng quản trị đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01021",
+            "name": "Phó phòng triển khai và quản lý chất lượng đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01023",
+            "name": "Phó phòng quản lý ctv ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01024",
+            "name": "Giảng viên bác sỹ y khoa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01025",
+            "name": "Bác sĩ chuyên môn",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01027",
+            "name": "Phó phòng marketing chiến lược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01029",
+            "name": "Bác sĩ partime",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01030",
+            "name": "Điều dưỡng partime",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01031",
+            "name": "Điều dưỡng dự bị - partime",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01032",
+            "name": "Bác sĩ dự bị - partime",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01035",
+            "name": "Bác sĩ taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01036",
+            "name": "Điều dưỡng taskforce",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01039",
+            "name": "Phó phòng hỗ trợ tư vấn vaccine ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01040",
+            "name": "Nhân viên tư vấn vaccine ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01042",
+            "name": "Giám đốc thương mại điện tử",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01043",
+            "name": "Trưởng nhóm hỗ trợ tư vấn vaccine ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01044",
+            "name": "Taskforce sale",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01045",
+            "name": "Trưởng nhóm báo hồng vaccine",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01046",
+            "name": "Bác sĩ báo hồng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01047",
+            "name": "Điều dưỡng báo hồng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01048",
+            "name": "Trưởng phòng đảm bảo nguồn lực vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01049",
+            "name": "Nhân viên kiểm soát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01050",
+            "name": "Bác sĩ hỗ trợ tư vấn vaccine ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01051",
+            "name": "Giám đốc vận hành vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01053",
+            "name": "Dược sĩ phụ trách kho vaccine",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01054",
+            "name": "Trưởng ca kho hub vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01055",
+            "name": "Nhân viên kho hub vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01056",
+            "name": "Nhân viên quản lý dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01057",
+            "name": "Trưởng nhóm trải nghiệm khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01061",
+            "name": "Chuyên viên tối ưu seo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01062",
+            "name": "Chuyên viên sáng tạo nội dung",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01063",
+            "name": "Chuyên viên marketing ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01065",
+            "name": "Nhân viên đảm bảo chất lượng vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01066",
+            "name": "Phó giám đốc đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01067",
+            "name": "Trưởng nhóm taskfore sale",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01068",
+            "name": "Bác sĩ bk",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01069",
+            "name": "Điều dưỡng bk",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01070",
+            "name": "Nhân viên tư vấn bán hàng bk",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01071",
+            "name": "Sale báo hồng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01073",
+            "name": "Trưởng phòng phát triển đối tác vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01075",
+            "name": "Giám đốc ngành hàng dịch vụ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01076",
+            "name": "Ctv tư vấn vaccine ecom",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01078",
+            "name": "Nhân viên trải nghiệm khách hàng ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01079",
+            "name": "Phó phòng kế toán",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01080",
+            "name": "Trưởng phòng vận hành và hỗ trợ online",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01081",
+            "name": "Giám đốc kinh doanh thương mại điện tử toàn quốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01083",
+            "name": "Trưởng nhóm nội dung ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01084",
+            "name": "Trưởng nhóm taskforce bác sĩ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01085",
+            "name": "Trưởng nhóm taskforce điều dưỡng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01087",
+            "name": "Phó giám đốc phụ trách sản phẩm ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01089",
+            "name": "Phó phòng nội dung ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01090",
+            "name": "Trưởng nhóm seo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01091",
+            "name": "Giảng viên điều dưỡng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01092",
+            "name": "Trưởng nhóm điều dưỡng",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01093",
+            "name": "Phó phòng kinh doanh tư vấn trực tuyến",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01094",
+            "name": "Pm ngành hàng vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01096",
+            "name": "Nv taskforce vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01097",
+            "name": "Trưởng nhóm taskforce vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01100",
+            "name": "Phó giám đốc phụ trách trải nghiệm khách hàng ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01101",
+            "name": "Phó phòng media",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01102",
+            "name": "Nhân viên vận hành và phát triển đa nền tảng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01105",
+            "name": "Nhân viên sáng tạo nội dung số",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01107",
+            "name": "Nhân viên sản xuất video và hình ảnh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01108",
+            "name": "Nhân viên phát triển sản phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01109",
+            "name": "Phó phòng phát triển sản phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01110",
+            "name": "Trưởng nhóm thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01111",
+            "name": "Phó phòng thiết kế ui/ux",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01112",
+            "name": "Nhân viên thiết kế ui/ux",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01113",
+            "name": "Nhân viên vận hành ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01120",
+            "name": "Trợ lý hội đồng y khoa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01123",
+            "name": "Phó phòng tối ưu quy trình tttc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01124",
+            "name": "Phó giám đốc nội dung - media - marketing ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01125",
+            "name": "Phó phòng hành chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01126",
+            "name": "Trưởng nhóm giảng viên điều dưỡng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01130",
+            "name": "Bác sĩ trưởng ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01133",
+            "name": "Bác sĩ hội đồng y khoa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01134",
+            "name": "Điều dưỡng hội đồng y khoa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01135",
+            "name": "Phó phòng chuyên môn vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01136",
+            "name": "Chuyên viên phát triển đối tác vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01137",
+            "name": "Giám đốc đối ngoại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01138",
+            "name": "Phó giám đốc đối ngoại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01140",
+            "name": "Nhân viên dự án mới",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01141",
+            "name": "Chuyên viên phân tích kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01143",
+            "name": "Pm ngành hàng dược mỹ phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01144",
+            "name": "Phó ban chuyển đổi số",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01145",
+            "name": "Trưởng nhóm phân tích dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01146",
+            "name": "Trưởng nhóm dược sĩ bán hàng b2b ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01147",
+            "name": "Phó phòng chuyên môn y dược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01148",
+            "name": "Dược sĩ bán hàng b2b ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01149",
+            "name": "Trưởng phòng kinh doanh vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01150",
+            "name": "Trưởng phòng vận hành ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01151",
+            "name": "Trưởng nhóm vận hành ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01153",
+            "name": "Trưởng nhóm media ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01154",
+            "name": "Trưởng phòng văn hóa đoàn thể",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01155",
+            "name": "Trưởng nhóm giám sát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01156",
+            "name": "Trưởng phòng giám sát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01157",
+            "name": "Trưởng phòng chương trình khuyến mãi",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01158",
+            "name": "Trưởng nhóm devops",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01159",
+            "name": "Nhân viên vận hành hạ tầng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01160",
+            "name": "Nhân viên điều hành dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01161",
+            "name": "Lập trình ứng dụng mobile",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01162",
+            "name": "Trưởng nhóm lập trình ứng dụng mobile",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01164",
+            "name": "Nhân viên dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01165",
+            "name": "Phó phòng dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01166",
+            "name": "Trưởng phòng dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01167",
+            "name": "Trưởng nhóm dịch vụ quản trị và vận hành hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01168",
+            "name": "Nhân viên phân tích dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01169",
+            "name": "Kỹ sư dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01171",
+            "name": "Trưởng phòng lập trình ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01172",
+            "name": "Kỹ sư trí tuệ nhân tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01174",
+            "name": "Phó phòng nghiên cứu phát triển công nghệ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01176",
+            "name": "Phó phòng phân tích nghiệp vụ và đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01177",
+            "name": "Trưởng phòng phân tích nghiệp vụ và đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01178",
+            "name": "Chuyên viên quản trị dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01179",
+            "name": "Phó phòng tích hợp hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01180",
+            "name": "Trưởng phòng tích hợp hệ thống",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01181",
+            "name": "Phó phòng tư vấn sản phẩm - po",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01182",
+            "name": "Phó giám đốc trung tâm hệ thống thông tin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01183",
+            "name": "Chuyên gia vận hành và đảm bảo hạ tầng cntt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01184",
+            "name": "Giám đốc tt hệ thống thông tin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01185",
+            "name": "Giám đốc location",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01187",
+            "name": "Phó giám đốc trung tâm đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01188",
+            "name": "Trưởng nhóm hỗ trợ hệ thống- admin",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01189",
+            "name": "Nhân viên callcenter",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01190",
+            "name": "Trưởng nhóm callcenter",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01192",
+            "name": "Phó giám đốc tt trải nghiệm khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01193",
+            "name": "Nhân viên hỗ trợ vận hành dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01196",
+            "name": "Nhân viên giám sát cskh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01200",
+            "name": "Trưởng phòng thiết kế và truyền thông nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01202",
+            "name": "Phó giám đốc tt truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01203",
+            "name": "Giám đốc tt truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01205",
+            "name": "Trưởng nhóm giảng viên bác sĩ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01206",
+            "name": "Trưởng nhóm admin csvc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01207",
+            "name": "Nhân viên admin csvc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01208",
+            "name": "Chuyên viên qlda và kiểm soát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01209",
+            "name": "Trưởng nhóm qlda và kiểm soát",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01210",
+            "name": "Chuyên viên ngành hàng dịch vụ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01211",
+            "name": "Trưởng ban xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01214",
+            "name": "Trưởng phòng quản lý dự án - pmo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01218",
+            "name": "Giám đốc trung tâm xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01219",
+            "name": "Phó ban xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01220",
+            "name": "Phó giám đốc trung tâm xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01221",
+            "name": "Trưởng nhóm xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01222",
+            "name": "Trưởng phòng xây dựng và cơ sở vật chất",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01223",
+            "name": "Phó phòng tiền lương và chế độ chính sách",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01225",
+            "name": "Chuyên viên vận hành cdp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01226",
+            "name": "Giám đốc cấp cao truyền thông và trải nghiệm khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01227",
+            "name": "Chuyên viên phân tích nghiệp vụ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01230",
+            "name": "Trưởng phòng truyền thông",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01231",
+            "name": "Đối tác mpt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01232",
+            "name": "Ncc vận chuyển",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01233",
+            "name": "Bác sĩ phòng khám",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01234",
+            "name": "Điều dưỡng phòng khám",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01237",
+            "name": "Điều phối viên esg",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01238",
+            "name": "Trưởng nhóm trợ lý ban tổng giám đốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01239",
+            "name": "Trưởng nhóm dự án xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01241",
+            "name": "Chuyên gia hạ tầng và hỗ trợ cntt",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01242",
+            "name": "Giám đốc trung tâm dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01243",
+            "name": "Phó phòng dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01244",
+            "name": "Trưởng phòng dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01245",
+            "name": "Admin trung tâm dịch vụ kỹ thuật và bảo hành",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01247",
+            "name": "Cố vấn dịch vụ chăm sóc sức khỏe",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01248",
+            "name": "Nhân viên tập sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01252",
+            "name": "Giám đốc cấp cao kinh doanh vắc xin và xét nghiệm toàn quốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01253",
+            "name": "Phó giám đốc ngành hàng fmcg",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01255",
+            "name": "Nhân viên dự án xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01256",
+            "name": "Chuyên viên phân tích dữ liệu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01257",
+            "name": "Trưởng phòng marketing vaccine và xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01258",
+            "name": "Chuyên viên phân tích dữ liệu ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01264",
+            "name": "Chuyên viên phát triển sản phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01265",
+            "name": "Phó phòng đảm bảo quy trình",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01267",
+            "name": "Trưởng phòng phát triển dự án công",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01276",
+            "name": "Phó phòng giám sát camera",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01277",
+            "name": "Chuyên viên vận hành vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01280",
+            "name": "Bác sĩ đánh giá kqxn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01281",
+            "name": "Bác sĩ phê duyệt kqxn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01282",
+            "name": "Giám đốc phát triển hiệu suất khối shop",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01284",
+            "name": "Phó giám đốc trung tâm khoa học dữ liệu và ứng dụng ai",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01285",
+            "name": "Trưởng phòng tăng trưởng (growth)",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01288",
+            "name": "Giám đốc trung tâm phát triển kinh doanh mới",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01289",
+            "name": "Trưởng phòng quan hệ lao động",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01290",
+            "name": "Trưởng phòng giải pháp nền tảng tương tác và hành trình khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01291",
+            "name": "Trưởng phòng giải pháp tối ưu vận hành nội chính và chuỗi bán lẻ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01292",
+            "name": "Phó phòng thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01293",
+            "name": "Trưởng phòng quản trị nội dung đào tạo và kiểm duyệt chuyên môn y khoa ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01294",
+            "name": "Phó phòng cải tiến",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01295",
+            "name": "Phó giám đốc y khoa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01296",
+            "name": "Phó phòng chuyên môn điều dưỡng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01297",
+            "name": "Trưởng phòng chuyên môn xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01298",
+            "name": "Phó phòng giải quyết khiếu nại",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01299",
+            "name": "Trưởng phòng happy call",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01300",
+            "name": "Trưởng phòng truyền thông nội bộ",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01301",
+            "name": "Trưởng phòng đào tạo kinh doanh ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01302",
+            "name": "Phó phòng pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01307",
+            "name": "Trưởng phòng đào tạo tư vấn và kỹ năng nâng cao",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01308",
+            "name": "Trưởng phòng đào tạo bác sĩ - điều dưỡng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01311",
+            "name": "Trưởng nhóm giảng viên chủ nhiệm y dược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01312",
+            "name": "Trưởng nhóm triển khai công nghệ đào tạo",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01315",
+            "name": "Giám đốc cấp cao phụ trách y khoa",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01318",
+            "name": "Trưởng nhóm kế toán nguồn vốn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01320",
+            "name": "Chuyên viên thiết kế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01323",
+            "name": "Trưởng phòng khoa học dữ liệu và ứng dụng ai",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01326",
+            "name": "Trưởng phòng dự án bác sĩ 247",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01329",
+            "name": "Phó phòng quản trị và phát triển dữ liệu khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01330",
+            "name": "Phó giám đốc trung tâm pháp chế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01331",
+            "name": "Trưởng phòng phân tích và kiểm soát tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01332",
+            "name": "Phó phòng phân tích và kiểm soát tài chính",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01333",
+            "name": "Phó chánh văn phòng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01334",
+            "name": "Điều dưỡng chuyên môn",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01335",
+            "name": "Phó giám đốc ngành hàng xét nghiệm – phụ trách chuyên môn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01336",
+            "name": "Pm ngành hàng xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01337",
+            "name": "Phó phòng kinh doanh xét nghiệm ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01338",
+            "name": "Nhân viên hỗ trợ tư vấn xét nghiệm ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01339",
+            "name": "Bác sĩ tư vấn chuyên môn y tế",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01341",
+            "name": "Nhân viên giao nhận mẫu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01342",
+            "name": "Phụ trách vận hành marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01343",
+            "name": "Chuyên viên ksnb",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01344",
+            "name": "Trưởng phòng data science for growth",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01345",
+            "name": "Phó phòng bi nội chính, tối ưu và quản trị",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01346",
+            "name": "Phó phòng data & service delivery",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01347",
+            "name": "Phó phòng ứng dụng ai/ml",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01348",
+            "name": "Bác sĩ lưu động xn",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01350",
+            "name": "Phó phòng quản lý tin tức và mạng xã hội",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01351",
+            "name": "Phó phòng tăng trưởng và quan hệ đối tác",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01352",
+            "name": "Trưởng nhóm hỗ trợ tư vấn xét nghiệm ecom",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01354",
+            "name": "Trưởng phòng platform engineering",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01355",
+            "name": "Chuyên viên tăng trưởng và quan hệ đối tác",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01356",
+            "name": "Phó phòng content và social marketing",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01357",
+            "name": "Chuyên viên đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01358",
+            "name": "Tư vấn viên lưu động xn",
+            "is_shop": true,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01359",
+            "name": "Trưởng ban cảnh giác dược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01360",
+            "name": "Thành viên ban cảnh giác dược",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01361",
+            "name": "Chuyên viên vận hành sản phẩm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01362",
+            "name": "Thủ kho vaccine",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01364",
+            "name": "Giám đốc ngành hàng xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01365",
+            "name": "Trưởng phòng quản trị và phát triển dữ liệu khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01367",
+            "name": "Giám đốc",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01368",
+            "name": "Trưởng phòng xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01369",
+            "name": "Phó nhóm xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01370",
+            "name": "Kỹ thuật viên xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01371",
+            "name": "Bác sĩ xét nghiệm",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01374",
+            "name": "Trưởng nhóm kỹ thuật viên lấy mẫu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01375",
+            "name": "Phó nhóm kỹ thuật viên lấy mẫu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01376",
+            "name": "Kỹ thuật viên lấy mẫu",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01377",
+            "name": "Trưởng phòng kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01378",
+            "name": "Nhân viên kinh doanh",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01379",
+            "name": "Phó nhóm dịch vụ khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01380",
+            "name": "Chuyên viên dịch vụ khách hàng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01381",
+            "name": "Phụ trách phòng quản lý chất lượng và phát triển dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01382",
+            "name": "Chuyên viên quản lý chất lượng và phát triển dự án",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01383",
+            "name": "Trưởng phòng hành chính và nhân sự",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01384",
+            "name": "Nhân viên nhân sự tổng hợp",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01385",
+            "name": "Nhân viên hành chính lễ tân",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01386",
+            "name": "Giám đốc chuyên môn",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01387",
+            "name": "Kế toán thu ngân",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01388",
+            "name": "Phó phòng đảm bảo chất lượng",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01389",
+            "name": "Giám đốc ban phát triển long châu one",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01390",
+            "name": "Trưởng phòng quản trị dự án và trải nghiệm nhân viên",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01391",
+            "name": "Phó phòng quản trị dự án và trải nghiệm nhân viên",
+            "is_shop": false,
+            "no_approval_needed": false
+          },
+          {
+            "code": "01392",
+            "name": "Chuyên viên quản trị dự án và trải nghiệm nhân viên",
+            "is_shop": false,
+            "no_approval_needed": false
           }
         ]
       },
@@ -294,8 +5446,8 @@
       },
       {
         "name": "ams_data_export_words",
-        "version": "1.0.1",
-        "description": "Từ khoá trên chữ đã fold_text (trừ kind negation-raw / conditional-after / header-line: khớp chữ gốc, (?i)). kind confirm = bình luận / ảnh xác nhận đồng ý cho yêu cầu (Phase 1). kind question = câu hỏi; kind conditional (nếu / if) và conditional-after (thì đứng SAU một từ confirm, khớp chữ gốc để «Thị» không thành «thì») = câu điều kiện — một vế câu (tách ở . , ; ! ?) khớp question hoặc điều kiện không phải xác nhận; bình luận có một vế khẳng định khớp confirm là xác nhận, chỉ có vế hỏi / vế điều kiện có từ confirm là «hỏi». Từ chối = MỘT danh sách phủ định (kind negation, chữ đã fold; kind negation-raw: từ phủ định trùng chữ thường sau khi bỏ dấu — khỏi/khối, hông/Hồng, đừng/đúng — khớp chữ gốc, dạng không dấu vẫn tính) + tối đa 2 từ chèn (kind negation-gap: thể, được, có, cần, phải, muốn, hoàn toàn) ghép với MỌI từ confirm và kind negated (từ vựng từ chối của WF-W1-01 s08c_confirm_facts, nguyên văn) + kind refuse (từ chối đứng một mình). Từ chối thắng xác nhận, xét trên cả bình luận và từng vế. Dấu ’ đổi thành ' trước khi khớp. kind header-line = dòng tiêu đề bảng trên chữ OCR của ảnh (có |, tab, hoặc ≥ 3 ô cách nhau ≥ 2 dấu cách): từ confirm chỉ tính trên dòng văn xuôi. Mỗi mẫu ghép ≤ 200 ký tự (giới hạn của regex_match, test chốt). Sửa = sửa dòng.",
+        "version": "1.2.0",
+        "description": "Từ khoá trên chữ đã fold_text (trừ kind negation-raw / conditional-after / header-line: khớp chữ gốc, (?i)). kind confirm = bình luận / ảnh xác nhận đồng ý cho yêu cầu (Phase 1). kind question = câu hỏi; kind conditional (nếu / if) và conditional-after (thì đứng SAU một từ confirm, khớp chữ gốc để «Thị» không thành «thì») = câu điều kiện — một vế câu (tách ở . , ; ! ?) khớp question hoặc điều kiện không phải xác nhận; bình luận có một vế khẳng định khớp confirm là xác nhận, chỉ có vế hỏi / vế điều kiện có từ confirm là «hỏi». Từ chối = MỘT danh sách phủ định (kind negation, chữ đã fold; kind negation-raw: từ phủ định trùng chữ thường sau khi bỏ dấu — khỏi/khối, hông/Hồng, đừng/đúng — khớp chữ gốc, dạng không dấu vẫn tính) + tối đa 2 từ chèn (kind negation-gap: thể, được, có, cần, phải, muốn, hoàn toàn) ghép với MỌI từ confirm và kind negated (từ vựng từ chối của WF-W1-01 s08c_confirm_facts, nguyên văn) + kind refuse (từ chối đứng một mình). Từ chối thắng xác nhận, xét trên cả bình luận và từng vế. Dấu ’ đổi thành ' trước khi khớp. kind header-line = dòng tiêu đề bảng trên chữ OCR của ảnh (có |, tab, hoặc ≥ 3 ô cách nhau ≥ 2 dấu cách): từ confirm chỉ tính trên dòng văn xuôi. Mỗi mẫu ghép ≤ 200 ký tự (giới hạn của regex_match, test chốt). Sửa = sửa dòng. Từ khoá mẫu cột trong mô tả nằm ở bảng dùng chung của W1.",
         "columns": [
           {
             "name": "kind",
@@ -527,8 +5679,8 @@
       },
       {
         "name": "ams_data_export_asks",
-        "version": "1.0.0",
-        "description": "Câu W7 nhờ requester (WF-W1-04 đăng lên ticket) — MỘT câu ngắn, bắt đầu «Nhờ anh/chị», chỉ nói việc cần làm (#2936, chủ dự án chốt 2026-12-10: không «Dear», không đoạn lý do, không chữ chức danh). {mention} = tag reporter ([~tài khoản], biến who của ib_facts; reporter không có tài khoản ⇒ bỏ). key confirm_tbp = thiếu / sai confirm của Trưởng bộ phận / owner chức năng; confirm_bod = template có cột dữ liệu cá nhân, cần confirm BOD; title_missing = chưa có chức danh trên Inside; other = câu chung «Nhờ anh/chị {mention} <việc> cho yêu cầu này.» với {ask} là các việc nối bằng «, » và việc cuối nối bằng « và »; ask_template_missing = việc «đính kèm template» (ghép vào other). Sửa câu = sửa dòng, không sửa quy trình.",
+        "version": "1.1.0",
+        "description": "Câu W7 nhờ requester (WF-W1-04 đăng lên ticket) — MỘT câu ngắn, bắt đầu «Nhờ anh/chị», chỉ nói việc cần làm (#2936, chủ dự án chốt 2026-12-10: không «Dear», không đoạn lý do, không chữ chức danh). {mention} = tag reporter ([~tài khoản], biến who của ib_facts; reporter không có tài khoản ⇒ bỏ). key confirm_tbp = thiếu / sai confirm của Trưởng bộ phận / owner chức năng; confirm_bod = template có cột dữ liệu cá nhân, cần confirm BOD; title_missing = chưa có chức danh trên Inside; other = câu chung «Nhờ anh/chị {mention} <việc> cho yêu cầu này.» với {ask} là các việc nối bằng «, » và việc cuối nối bằng « và »; ask_template_missing = việc «đính kèm template» (ghép vào other). Sửa câu = sửa dòng, không sửa quy trình. Key period_start_missing hỏi ngày bắt đầu khi đã có ngày kết thúc.",
         "columns": [
           {
             "name": "key",
@@ -559,6 +5711,10 @@
           {
             "key": "ask_template_missing",
             "sentence": "đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần xuất)"
+          },
+          {
+            "key": "period_start_missing",
+            "sentence": "Nhờ anh/chị {mention} làm rõ thời gian bắt đầu cần xuất dữ liệu cho yêu cầu này."
           }
         ]
       }

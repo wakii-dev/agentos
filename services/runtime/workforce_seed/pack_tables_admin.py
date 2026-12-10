@@ -48,6 +48,10 @@ class PackTableNotFound(LookupError):
     """No active table of that name in the tenant."""
 
 
+class PackTableAccessDenied(PermissionError):
+    """The principal has no edit role on the current table."""
+
+
 class PackTableConflict(RuntimeError):
     """The edit is based on a version that is no longer the newest (or changes nothing)."""
 
@@ -59,7 +63,7 @@ def _json(value: Any) -> Any:
 def _versions(store, conn, tenant_id: str, name: str) -> list[dict]:
     rows = store._fetchall(
         conn, "SELECT name, version, pack_id, description, columns_json, rows_json, "
-              "content_hash, installed_at FROM pack_tables WHERE tenant_id = %s "
+              "content_hash, installed_at, edit_roles_json FROM pack_tables WHERE tenant_id = %s "
               "AND name = %s AND status = 'active'", (tenant_id, name))
     return sorted((dict(r) for r in rows), key=lambda r: _semver_key(str(r["version"])))
 
@@ -73,29 +77,55 @@ def bound_workflows(store, conn, tenant_id: str, name: str) -> list[dict]:
     return [dict(r) for r in store._fetchall(conn, _BOUND_SQL, (tenant_id, name))]
 
 
-def list_tables(store, tenant_id: str) -> list[dict]:
-    """Every active table of the tenant: newest version, owning pack, row count."""
+def _can_edit(table: dict, roles: frozenset[str] | None) -> bool:
+    return roles is None or not roles.isdisjoint(_json(table["edit_roles_json"]))
+
+
+def _latest_table_versions(store, tenant_id: str, *, count_rows: bool) -> dict[str, dict]:
     with store._conn() as conn:
         rows = store._fetchall(
-            conn, "SELECT name, version, pack_id, description, rows_json FROM pack_tables "
-                  "WHERE tenant_id = %s AND status = 'active'", (tenant_id,))
+            conn, "SELECT name, version, pack_id, description, edit_roles_json, "
+                  "CASE WHEN %s THEN jsonb_array_length(rows_json) END AS row_count "
+                  "FROM pack_tables WHERE tenant_id = %s AND status = 'active'",
+            (count_rows, tenant_id))
     newest: dict[str, dict] = {}
     for r in (dict(x) for x in rows):
         cur = newest.get(r["name"])
         if cur is None or _semver_key(str(r["version"])) > _semver_key(str(cur["version"])):
             newest[r["name"]] = r
+    return newest
+
+
+def has_editable_tables(store, tenant_id: str, roles: frozenset[str]) -> bool:
+    return any(_can_edit(table, roles)
+               for table in _latest_table_versions(store, tenant_id, count_rows=False).values())
+
+
+def list_tables(store, tenant_id: str, *, roles: frozenset[str] | None = None) -> list[dict]:
+    """List the newest active versions visible to the caller (None means platform access)."""
+    newest = _latest_table_versions(store, tenant_id, count_rows=True)
     return [{"name": n, "version": str(r["version"]), "pack_id": r["pack_id"],
-             "description": r["description"], "row_count": len(_json(r["rows_json"]) or [])}
-            for n, r in sorted(newest.items())]
+             "description": r["description"], "row_count": r["row_count"]}
+            for n, r in sorted(newest.items()) if _can_edit(r, roles)]
 
 
-def table_view(store, tenant_id: str, name: str) -> dict:
+def _check_access(versions: list[dict], roles: frozenset[str] | None, name: str) -> None:
+    if roles is not None and (not versions or not _can_edit(versions[-1], roles)):
+        raise PackTableAccessDenied
+    if not versions:
+        raise PackTableNotFound(f"no active reference table named {name!r}")
+
+
+def table_view(store, tenant_id: str, name: str, *, roles: frozenset[str] | None = None) -> dict:
     """The newest version (columns + rows), its history and the workflows bound to it."""
     with store._conn() as conn:
         versions = _versions(store, conn, tenant_id, name)
-        if not versions:
-            raise PackTableNotFound(f"table {name!r} is not installed in tenant {tenant_id}")
+        _check_access(versions, roles, name)
         bound = bound_workflows(store, conn, tenant_id, name)
+    return _view(tenant_id, name, versions, bound)
+
+
+def _view(tenant_id: str, name: str, versions: list[dict], bound: list[dict]) -> dict:
     top = versions[-1]
     return {"tenant_id": tenant_id, "name": name, "version": str(top["version"]),
             "pack_id": top["pack_id"], "description": top["description"],
@@ -114,7 +144,7 @@ def _next_version(version: str) -> str:
 
 
 def save_version(store, tenant_id: str, name: str, *, base_version: str, rows: Any,
-                 actor_sub: str) -> dict:
+                 actor_sub: str, roles: frozenset[str] | None = None) -> dict:
     """Create the next version of ``name`` with ``rows`` (same columns). Returns the new
     view + ``flagged`` (the re-publish proposals). Fail loud, nothing written, on: an
     unknown table, a stale ``base_version``, no change, or rows the table rule refuses
@@ -123,8 +153,7 @@ def save_version(store, tenant_id: str, name: str, *, base_version: str, rows: A
 
     with store._conn() as conn:
         versions = _versions(store, conn, tenant_id, name)
-        if not versions:
-            raise PackTableNotFound(f"table {name!r} is not installed in tenant {tenant_id}")
+        _check_access(versions, roles, name)
         top = versions[-1]
         if str(base_version) != str(top["version"]):
             raise PackTableConflict(f"table {name!r} is at {top['version']}, the edit was "
@@ -138,12 +167,17 @@ def save_version(store, tenant_id: str, name: str, *, base_version: str, rows: A
         digest = content_hash(candidate)
         if digest == top["content_hash"]:
             raise PackTableConflict(f"table {name!r}: the rows are unchanged — nothing saved")
-        store._exec(
+        inserted = store._fetchone(
             conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, description, "
-                  "columns_json, rows_json, content_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                  "columns_json, rows_json, content_hash, edit_roles_json) "
+                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                  "RETURNING version, pack_id, description, columns_json, rows_json, "
+                  "content_hash, installed_at",
             (tenant_id, name, candidate["version"], top["pack_id"], top["description"],
-             store._json(candidate["columns"]), store._json(rows), digest))
+             store._json(candidate["columns"]), store._json(rows), digest,
+             store._json(_json(top["edit_roles_json"]))))
         bound = bound_workflows(store, conn, tenant_id, name)
+        view = _view(tenant_id, name, [*versions, inserted], bound)
     store.audit(event_type=AUDIT_EVENT, actor=actor_sub, tenant_id=tenant_id,
                 payload={"name": name, "pack_id": top["pack_id"],
                          "from_version": str(top["version"]),
@@ -159,7 +193,7 @@ def save_version(store, tenant_id: str, name: str, *, base_version: str, rows: A
                                     from_version=pinned, to_version=candidate["version"],
                                     targets=[("workflow", w) for w in sorted(workflows)],
                                     actor_sub=actor_sub)
-    return {**table_view(store, tenant_id, name), "flagged": flagged}
+    return {**view, "flagged": flagged}
 
 
 __all__ = ["AUDIT_EVENT", "DEP_KIND", "PackTableConflict", "PackTableNotFound",

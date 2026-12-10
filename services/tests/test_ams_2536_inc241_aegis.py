@@ -59,7 +59,7 @@ def compiled() -> dict:
 
 def test_w1_ships_the_image_and_the_23_digit_order_code_rows():
     table = next(t for t in _json(W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.30.0"  # #2977 resync: 1.28.0 after f81e50761 (#2025 INC-06.1 two images); #2922 ask_alt columns
+    assert table["version"] == "1.31.0"  # #2977 resync: 1.28.0 after f81e50761 (#2025 INC-06.1 two images); #2922 ask_alt columns
     assert [r for r in table["rows"] if r["use_case"] == UC] == W1_ROWS
 
 

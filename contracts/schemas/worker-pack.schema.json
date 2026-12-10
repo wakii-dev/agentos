@@ -837,6 +837,16 @@
             "type": "object"
           }
         },
+        "edit_roles": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$"
+          },
+          "description": "Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage."
+        },
         "provenance": {
           "type": "string",
           "enum": [

@@ -22,6 +22,7 @@ import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { ErrorNote, PageHeader } from "@/components/ui";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
+import { PACK_TABLE_EDIT_CAPABILITY } from "@/lib/adminPackTablesApi";
 
 export interface AdminSection {
   to: string;
@@ -80,7 +81,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   // capability-registry T-4b / R-3: duyệt thẻ năng lực + câu ví dụ (cùng khu quản trị).
   adminSection({ to: "/admin/capabilities", message: S.capabilities, capability: "capabilities.admin" }),
   // factory S1e TD-1976: masterdata của gói nhân viên số (pack tables), sửa theo phiên bản.
-  adminSection({ to: "/admin/reference-tables", message: S.referenceTables, capability: "admin_flags.manage" }),
+  adminSection({ to: "/admin/reference-tables", message: S.referenceTables, capability: PACK_TABLE_EDIT_CAPABILITY }),
 ];
 
 function AdminSectionNav() {

@@ -46,6 +46,8 @@ def _missing(use_case: str, *, summary: str = "", description: str = "", comment
 
 #: every spelling the owner listed + the two lines of the evidence ticket FADS-53349
 PERIODS = [
+    "đến hết 25/10",  # #3008: W7 asks for the start date
+    "26/10 (data đến hết 25/10)",
     "từ 01/10 đến 31/10",
     "Từ 01/10/2026 đến 31/10/2026",
     "01/10/2026 - 31/10/2026",

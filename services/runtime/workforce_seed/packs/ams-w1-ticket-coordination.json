@@ -1,6 +1,7 @@
 {
   "_comment": [
     "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538.",
+    "#3008: W1-01 1.118.0, ams_required_fields 1.32.0 — các yêu cầu xuất dữ liệu chấp nhận «đến hết dd/mm»; W7 hỏi ngày bắt đầu. Mẫu cột trong mô tả dùng cùng từ khoá và biểu thức với W7.",
     "#3013 (2026-12-10): W1-01 1.116.0 — bỏ hành vi của #2951 (!1327): KHÔNG được hỏi lại reporter khi chưa nhận diện được use case (route rỗng, không target_cause, kể cả hoà điểm). s04_approval / s05_jira_add_comment lại chỉ chạy khi có workflow_id; s03b_ask_reasons bỏ input route_unknown và câu «Nhờ … làm rõ thêm nội dung yêu cầu …». Run vẫn degraded «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay».",
     "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
     "#2937 (2026-12-10, FADS-53349, 3 / 14 lượt trích export_period = null): W1-01 1.115.0, ams_required_fields 1.29.0 — ba dòng SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ có mặt chỉ khi s02_detect trích được): «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>»; đọc trên tiêu đề + mô tả + bình luận (ams_ticket_required_check đã gộp cả ba, không đổi kỹ năng); giá trị s02_detect vẫn là nguồn thêm (provided). Không đổi prompt s02_detect. Test: services/tests/test_ams_2937_export_period.py.",
@@ -5552,7 +5553,7 @@
           "use_case": "SR-06.1",
           "field": "export_period",
           "label": "thời gian cần xuất",
-          "pattern": "\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\s*(?:-|den|toi)?\\s*\\d{1,2}/\\d{1,2}|\\b(?:thang|tuan)\\s*\\d{1,2}\\b|\\bt\\d{1,2}/\\d{4}|\\b(?:quy\\s*|q)[1-4]\\b|\\bnam\\s*20\\d\\d\\b|thoi\\s*gian\\s*can\\s*xuat[ \\t]*:[ \\t]*[^\\s:]",
+          "pattern": "\\d\\d?/\\d\\d?(/\\d{2,4})?\\s*(-|den|toi)?\\s*\\d\\d?/\\d\\d?|\\b(thang|tuan)\\s*\\d\\d?\\b|\\bt\\d\\d?/\\d{4}|\\b(quy\\s*|q)[1-4]\\b|\\bnam\\s*20\\d\\d\\b|thoi\\s*gian\\s*can\\s*xuat[ \\t]*:[ \\t]*[^\\s:]|\\bden +het +\\d\\d?/\\d\\d?\\b",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
           "ask_alt": "",
@@ -5574,7 +5575,7 @@
           "use_case": "SR-07.1",
           "field": "export_period",
           "label": "thời gian cần xuất",
-          "pattern": "\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\s*(?:-|den|toi)?\\s*\\d{1,2}/\\d{1,2}|\\b(?:thang|tuan)\\s*\\d{1,2}\\b|\\bt\\d{1,2}/\\d{4}|\\b(?:quy\\s*|q)[1-4]\\b|\\bnam\\s*20\\d\\d\\b|thoi\\s*gian\\s*can\\s*xuat[ \\t]*:[ \\t]*[^\\s:]",
+          "pattern": "\\d\\d?/\\d\\d?(/\\d{2,4})?\\s*(-|den|toi)?\\s*\\d\\d?/\\d\\d?|\\b(thang|tuan)\\s*\\d\\d?\\b|\\bt\\d\\d?/\\d{4}|\\b(quy\\s*|q)[1-4]\\b|\\bnam\\s*20\\d\\d\\b|thoi\\s*gian\\s*can\\s*xuat[ \\t]*:[ \\t]*[^\\s:]|\\bden +het +\\d\\d?/\\d\\d?\\b",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
           "ask_alt": "",
@@ -5596,7 +5597,7 @@
           "use_case": "SR-08.1",
           "field": "export_period",
           "label": "thời gian cần xuất",
-          "pattern": "\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\s*(?:-|den|toi)?\\s*\\d{1,2}/\\d{1,2}|\\b(?:thang|tuan)\\s*\\d{1,2}\\b|\\bt\\d{1,2}/\\d{4}|\\b(?:quy\\s*|q)[1-4]\\b|\\bnam\\s*20\\d\\d\\b|thoi\\s*gian\\s*can\\s*xuat[ \\t]*:[ \\t]*[^\\s:]",
+          "pattern": "\\d\\d?/\\d\\d?(/\\d{2,4})?\\s*(-|den|toi)?\\s*\\d\\d?/\\d\\d?|\\b(thang|tuan)\\s*\\d\\d?\\b|\\bt\\d\\d?/\\d{4}|\\b(quy\\s*|q)[1-4]\\b|\\bnam\\s*20\\d\\d\\b|thoi\\s*gian\\s*can\\s*xuat[ \\t]*:[ \\t]*[^\\s:]|\\bden +het +\\d\\d?/\\d\\d?\\b",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
           "ask_alt": "",
@@ -6418,7 +6419,7 @@
           "tier": ""
         }
       ],
-      "version": "1.31.0"
+      "version": "1.32.0"
     },
     {
       "name": "ams_line_evidence",
@@ -6519,6 +6520,31 @@
           "issue_type": "Incident",
           "use_case": "SR-13.1",
           "variant_use_case": "INC-26.1"
+        }
+      ]
+    },
+    {
+      "name": "ams_data_export_template_words",
+      "version": "1.0.0",
+      "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker.",
+      "columns": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "pattern",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "kind": "template-lead-keyword",
+          "pattern": "\\b(?:chi so|cot|truong|thong tin|field)\\b"
+        },
+        {
+          "kind": "template-lead-marker",
+          "pattern": "\\b(?:nhu sau|gom)\\b"
         }
       ]
     }
@@ -7798,7 +7824,8 @@
                   "description": "${s01a_jira_get_issue.description?}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "excluded_indexes": "${s03r_required.rows_derived.0._excluded_indexes?}",
-                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}"
+                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                  "template_words": "${table.ams_data_export_template_words}"
                 }
               ]
             },
@@ -7846,8 +7873,56 @@
                   "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
                 },
                 {
+                  "as": "parse_description",
+                  "expr": "any([r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0 for i, r in enumerate(col['rules'])])"
+                },
+                {
+                  "as": "description_lines",
+                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+                },
+                {
+                  "as": "description_heads",
+                  "expr": "[split_text(h, '||') for ln in col['description_lines'] for h in [regex_extract(ln, '^\\\\s*\\\\|\\\\|(.+?)\\\\|\\\\|\\\\s*$', 1)] if h != '']"
+                },
+                {
+                  "as": "lead_keywords",
+                  "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-keyword']"
+                },
+                {
+                  "as": "lead_markers",
+                  "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-marker']"
+                },
+                {
+                  "as": "description_bullets",
+                  "expr": "[regex_extract(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+(\\\\S.*)$', 1) for ln in col['description_lines']]"
+                },
+                {
+                  "as": "description_breaks",
+                  "expr": "[i for i, text in enumerate(col['description_bullets']) if text == ''] + [len(col['description_bullets'])]"
+                },
+                {
+                  "as": "description_lists",
+                  "expr": "[col['description_bullets'][i+1:([j for j in col['description_breaks'] if j > i])[0]] for i in col['description_breaks'][:-1] for ln in [fold_text(col['description_lines'][i])] if any([regex_match(ln, p) for p in col['lead_keywords']]) and any([regex_match(ln, p) for p in col['lead_markers']])]"
+                },
+                {
+                  "as": "description_candidates",
+                  "expr": "[[{'column': name, 'note': regex_extract(x, ':\\\\s*(\\\\S.*?)\\\\s*$', 1)} for x in group for name in [regex_extract(x, '^\\\\s*([^\\\\s:](?:[^:]*?[^\\\\s:])?)\\\\s*(?::|$)', 1)] if name != ''] for group in col['description_heads'] + col['description_lists']]"
+                },
+                {
+                  "as": "description_unique",
+                  "expr": "[[d for i, d in enumerate(group) if fold_text(d['column']) not in [fold_text(p['column']) for p in group[:i]]] for group in col['description_candidates']]"
+                },
+                {
+                  "as": "description_fields",
+                  "expr": "([group for group in col['description_unique'] if len(group) >= 2] + [[]])[0]"
+                },
+                {
+                  "as": "description_columns",
+                  "expr": "[d['column'] for d in col['description_fields']]"
+                },
+                {
                   "as": "row_present",
-                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i] for i, r in enumerate(col['rules'])]"
+                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else (1 if r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
                 },
                 {
                   "as": "any_of_group",
@@ -9078,7 +9153,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.117.0"
+      "version": "1.118.0"
     },
     {
       "data_classes": [

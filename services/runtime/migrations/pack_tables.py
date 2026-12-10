@@ -43,6 +43,8 @@ def statements() -> tuple[str, ...]:
             PRIMARY KEY (tenant_id, name, version)
         )
         """,
+        f"ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS edit_roles_json "
+        "JSONB NOT NULL DEFAULT '[]'::jsonb",
         f"CREATE INDEX IF NOT EXISTS idx_pack_tables_pack ON {TABLE} (tenant_id, pack_id)",
         *tenant_rls_statements(TABLE),
     )
