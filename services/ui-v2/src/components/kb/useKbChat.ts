@@ -374,9 +374,9 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       const question = request.kind === "recheck"
         ? request.option.label
         : before?.question || request.card.title;
-      // Lượt tạm cũ còn trên màn ⇒ giữ mốc của nó để câu đã lưu vẫn bị ẩn (#2982).
+      // Cùng câu với lượt tạm cũ ⇒ giữ mốc của nó để câu đã lưu vẫn bị ẩn (#2982).
       setLive({
-        question, sentAfter: before ? before.sentAfter : lastMessageId, text: "",
+        question, sentAfter: before?.question === question ? before.sentAfter : lastMessageId, text: "",
         toolNote: RUN_FOLLOW.following, progress: null,
         standaloneQuestion: "", done: null, streaming: true, runCard: null,
       });

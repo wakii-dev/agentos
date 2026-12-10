@@ -130,8 +130,10 @@ def test_an_unretrieved_id_inside_a_repeated_prefix_marker_still_fails():
 
 
 def test_a_forming_repeated_prefix_marker_is_held_mid_stream():
-    assert stable_boundary("Anh chị kiểm tra trên Inside [c:1481, c:", final=False) == 0
-    assert stable_boundary("Anh chị kiểm tra trên Inside [c:1481, c:14", final=False) == 0
+    """A closed sentence before the forming marker: the cut must NOT land between the
+    sentence and its marker (red when ``_FORMING_MARKER_RE`` lacks the prefix)."""
+    assert stable_boundary("Câu một. [c:1481, c:", final=False) == 0
+    assert stable_boundary("Câu một. [c:1481, c:14", final=False) == 0
 
 
 # ── G-b: a lead-in may state a figure proven in its own block's chunks ───────
