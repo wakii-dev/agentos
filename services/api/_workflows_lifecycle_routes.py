@@ -349,7 +349,7 @@ async def clone_workflow(
     store = _store()
     from . import routes_workflows
     source = routes_workflows._load_owned_workflow(
-        store, wf_id, tenant_id, json_cols=["definition_json"], is_admin=is_admin)
+        store, wf_id, tenant_id, json_cols=["definition_json"], is_admin=is_admin, principal=p)
     if not source:
         from .errors import workflow_problem
         raise workflow_problem(
@@ -415,7 +415,7 @@ async def delete_workflow(
     with _errors():
         row = load_for_write(store, tenant_id, wf_id, actor_sub=actor_sub,
                              is_admin=is_admin)
-    await archive_workflow(wf_id, tenant_id=row["tenant_id"])
+    await archive_workflow(wf_id, tenant_id=row["tenant_id"], principal=p)
     store.audit(event_type="workflow.deleted", actor=actor_sub,
                 tenant_id=row["tenant_id"],
                 payload={"workflow_id": wf_id, "owner_sub": owner_of(row)})

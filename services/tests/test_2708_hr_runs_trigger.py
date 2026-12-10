@@ -63,5 +63,14 @@ def test_hr_operator_passes_the_run_gate_on_the_portal_route():
 
 
 def test_hr_auditor_alone_is_still_denied_by_the_run_gate():
-    status, body = _run_status("hr.auditor")
-    assert status == 403 and body.get("permission") == "runs.trigger", (status, body)
+    # kb-chat-intent-access R-9: the run gate is decided on the ROW
+    # (``membership_access.may_trigger``), so an unknown workflow is 404 for everyone and
+    # never a started run; without ``runs.trigger`` every implicit branch stays closed.
+    from services.runtime.workers.membership_access import may_trigger
+
+    status, _body = _run_status("hr.auditor")
+    assert status in (403, 404), status
+    for row in ({"worker_id": "", "tenant_id": "long_chau"},
+                {"worker_id": "wk_x", "tenant_id": "long_chau", "ephemeral": True}):
+        decision = may_trigger(None, _principal("hr.auditor"), row)
+        assert not decision.allowed and decision.via == "no_permission", decision

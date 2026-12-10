@@ -44,6 +44,8 @@ INITIATOR_REF = "${initiator}"
 #: Stable refusal codes (message prefixes).
 ERR_TOOL_NOT_ALLOWED = "ERR_MCP_TOOL_NOT_ALLOWED"
 ERR_TOOL_SIDE = "ERR_MCP_TOOL_SIDE"
+#: The tool's server is limited to roles the principal does not hold (R-11).
+ERR_TOOL_ROLE = "ERR_MCP_TOOL_ROLE"
 
 _NAME_RE = re.compile(r"^mcp:([a-z][a-z0-9-]{0,62})\.([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$")
 #: Template markers the engine substitutes. A model-supplied argument value carrying
@@ -77,6 +79,9 @@ class McpToolView:
     destructive: bool = True
     #: The catalog's output schema — its ``title``s label the chat reply.
     output_schema: dict[str, Any] = field(default_factory=dict)
+    #: The server's ``mcp_servers.allowed_roles`` (``None`` = open), judged by
+    #: ``tools/mcp_access.tool_allowed`` (kb-chat-intent-access R-11).
+    allowed_roles: tuple[str, ...] | None = None
 
     @property
     def needs_approval(self) -> bool:
@@ -161,12 +166,17 @@ def tenant_mcp_tools(
 
         catalog = tool_catalog()
     resolve = resolve or _policy_resolver(conn, tenant_id)
+    from ..tools.mcp_access import server_roles
+
+    roles = server_roles(conn, tenant_id)   # None conn (pure callers) ⇒ {} ⇒ open
     allowed: dict[str, McpToolView] = {}
     for entry in catalog:
         name = str(entry.get("name") or "")
         split = split_catalog_name(name)
         if split is None:
             continue
+        if conn is not None and split[0] not in roles:
+            continue   # no server row for this tenant ⇒ mcp_policy refuses it anyway (no query)
         try:
             policy = resolve(*split)
         except McpPolicyDenied:
@@ -179,7 +189,8 @@ def tenant_mcp_tools(
             delegation_level=str(getattr(policy, "delegation_level", "L3")),
             input_schema=dict(schema) if isinstance(schema, Mapping) else {},
             destructive=getattr(policy, "destructive", True) is not False,
-            output_schema=dict(out_schema) if isinstance(out_schema, Mapping) else {})
+            output_schema=dict(out_schema) if isinstance(out_schema, Mapping) else {},
+            allowed_roles=roles.get(split[0]))
     return allowed
 
 
@@ -210,14 +221,26 @@ def load_tenant_mcp_tools(tenant_id: str) -> dict[str, McpToolView]:
 
 def check_tool_choice(
     name: Any, allowed: Mapping[str, McpToolView], *, side: str | None = None,
+    principal: Any = None,
 ) -> McpToolView:
     """The deterministic gate on a proposed tool. ``side`` is ``read`` (a data source),
-    ``write`` (a step that changes a company system) or ``None`` (either)."""
+    ``write`` (a step that changes a company system) or ``None`` (either).
+
+    ``principal`` (the person the tool would run for) is judged against the server's
+    ``allowed_roles`` by THE rule ``mcp_access.principal_may_use`` (R-11). ``None`` =
+    a tenant-level check with no person yet (Dạy việc composing a team)."""
+    from ..tools.mcp_access import principal_may_use
+
     view = allowed.get(str(name or "").strip())
     if view is None:
         raise ToolChoiceError(
             ERR_TOOL_NOT_ALLOWED,
             f"công cụ {str(name or '')!r} không có trong danh mục được phép của đơn vị")
+    if principal is not None and not principal_may_use(principal, view.allowed_roles):
+        raise ToolChoiceError(
+            ERR_TOOL_ROLE,
+            f"{view.name} chỉ dành cho người giữ một trong các vai trò "
+            f"{', '.join(view.allowed_roles or ())}")
     if side == "read" and view.effects != "read":
         raise ToolChoiceError(
             ERR_TOOL_SIDE, f"{view.name} là công cụ GHI — không dùng làm nguồn đọc dữ liệu")
@@ -278,7 +301,7 @@ def tool_catalog_for_tenant(tenant_id: str) -> list[dict[str, Any]]:
 
 __all__ = [
     "BIND_INITIATOR", "BIND_KEYWORD", "CATALOG_PREFIX", "ERR_TOOL_NOT_ALLOWED",
-    "ERR_TOOL_SIDE", "INITIATOR_REF", "McpToolView", "ToolChoiceError", "bind_arguments",
+    "ERR_TOOL_ROLE", "ERR_TOOL_SIDE", "INITIATOR_REF", "McpToolView", "ToolChoiceError", "bind_arguments",
     "catalog_prompt_lines", "check_tool_choice", "load_tenant_mcp_tools", "principal_bound",
     "split_catalog_name", "tenant_mcp_tools", "tool_catalog_for_tenant", "views_tool_lookup",
 ]

@@ -173,6 +173,34 @@ def _preview(plan: JobPlan, principal: Any, conn: Any) -> DispatchResult:
     })
 
 
+#: The workflow row a run door authorises (``ephemeral`` feeds ``may_trigger``, R-9).
+_RUN_ROW_SQL = ("SELECT id, tenant_id, worker_id, visibility, ephemeral, definition_json "
+                "FROM workflows WHERE id = %(id)s AND tenant_id = %(tenant)s")
+
+
+def may_start_plan(target: Any, principal: Any, *, kind: str, plan_target: str,
+                   tenant_id: str) -> Any:
+    """R-9 at the chat confirm doors, BEFORE the confirmation is consumed (a refusal must
+    not burn it). A ``runs.trigger`` holder passes as before (no DB read; the assignment
+    half is applied at the effect by :func:`_assert_assigned`). Without it,
+    ``membership_access.may_trigger`` decides: a ``run_workflow`` plan on its workflow
+    row (an explicit runner row opens it); every other startable kind (``run_skill``,
+    ``sheet_page_read``, an MCP tool plan) runs a NEW / ephemeral row ⇒ refused."""
+    from services.runtime.workers import membership as mb
+    from services.runtime.workers.membership_access import may_trigger
+
+    from .labels import is_valid_label
+
+    if mb.has_permission(principal, mb.PERMISSION_RUN_TRIGGER):
+        return mb.Decision(True, "runs_trigger")
+    row: dict = {"tenant_id": tenant_id, "ephemeral": True}
+    if kind == "run_workflow" and is_valid_label(plan_target):
+        row = mb.fetch_one(target, _RUN_ROW_SQL,
+                           {"id": ref_of(plan_target), "tenant": tenant_id}) or {
+                            "tenant_id": tenant_id}   # vanished ⇒ start_run refuses later
+    return may_trigger(target, principal, row)
+
+
 def _assert_assigned(store: Any, principal: Any, workflow_id: str,
                      tenant_id: str, conn: Any = None) -> dict:
     """Chat-confirm door for the worker-assignment rule (spec O-3).
@@ -180,7 +208,8 @@ def _assert_assigned(store: Any, principal: Any, workflow_id: str,
     Chat is a SECOND door onto the same effect as ``POST /runs``, so it must apply
     the same authorisation or it becomes the weak one (the reason the route already
     re-checks ``runs.trigger`` on a confirm — plan AD-9). The rule is not duplicated
-    here: ``workers/membership.may_run`` is the one implementation, and this reads
+    here: ``workers/membership.may_run`` (= ``membership_access.may_trigger``, R-9: an
+    explicit runner row runs without ``runs.trigger``) is the one implementation, and this reads
     the workflow row it is about to start so the decision is about that exact row.
 
     Reads through ``conn`` when the caller already holds one (``dispatch()`` does),
@@ -204,10 +233,7 @@ def _assert_assigned(store: Any, principal: Any, workflow_id: str,
     from services.runtime.workers.membership import fetch_one, may_run
 
     target = conn if conn is not None else store
-    row = fetch_one(
-        target, "SELECT id, tenant_id, worker_id, visibility, definition_json FROM workflows "
-                "WHERE id = %(id)s AND tenant_id = %(tenant)s",
-        {"id": workflow_id, "tenant": tenant_id})
+    row = fetch_one(target, _RUN_ROW_SQL, {"id": workflow_id, "tenant": tenant_id})
     if not row:
         raise DispatchError(
             f"workflow {workflow_id} not found in tenant {tenant_id!r}; refusing "
@@ -451,5 +477,5 @@ def _as_json(value: Any) -> str:
 __all__ = [
     "EPHEMERAL_TTL_DAYS", "TASK_QUEUE", "WORKFLOW_ENTRYPOINT", "DispatchError",
     "DispatchResult", "compile_ephemeral", "dispatch", "insert_ephemeral_workflow",
-    "start_run",
+    "may_start_plan", "start_run",
 ]

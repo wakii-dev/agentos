@@ -2,7 +2,8 @@
 
   - ``GET  /admin/mcp/servers?tenant_id=``                        list servers + tools
   - ``POST /admin/mcp/servers``                                   add a server (R-12)
-  - ``PATCH /admin/mcp/servers/{server_key}``                     edit / enable / disable (R-12)
+  - ``PATCH /admin/mcp/servers/{server_key}``                     edit / enable / disable (R-12);
+                                                                  ``allowed_roles`` (kb-chat-intent-access R-11)
   - ``POST /admin/mcp/refresh``                                   pull gateway tools/list
   - ``PUT  /admin/mcp/servers/{server_key}/tools/{tool_name}/label`` override read/write + level
   - ``PUT  /admin/mcp/servers/{server_key}/allow-tools``          per-tenant allow-list
@@ -56,6 +57,15 @@ def _catalog_problem(exc) -> Exception:
         field=exc.code, **_PHASE)
 
 
+def _with_roles(conn, tenant_id: str, servers: list[dict]) -> list[dict]:
+    """Add each server's ``allowed_roles`` (``mcp_access``) to the admin view."""
+    from ..runtime.tools.mcp_access import server_roles
+
+    roles = server_roles(conn, tenant_id)
+    return [{**s, "allowed_roles": list(roles.get(s["server_key"]) or []) or None}
+            for s in servers]
+
+
 def _gateway_problem(exc) -> Exception:
     """A refresh that could not reach / was refused by the gateway."""
     code = {"policy": "CONFIGURATION_REQUIRED", "auth": "PERMISSION_DENIED"}.get(
@@ -102,6 +112,9 @@ class ServerUpdateBody(BaseModel):
     timeout_s: int | None = Field(default=None, ge=1, le=300)
     enabled: bool | None = None
     credential_headers: list[str] | None = Field(default=None, max_length=8)
+    #: Who may be offered / run this server's tools (R-11). Absent = unchanged; an
+    #: explicit ``null`` (or ``[]``) = open to everyone; roles ⊆ ``auth.VALID_ROLES``.
+    allowed_roles: list[str] | None = Field(default=None, max_length=32)
     reason: str = Field(min_length=5, max_length=500)
 
 
@@ -125,7 +138,7 @@ async def list_mcp_servers(
 
     norm = normalize_tenant_slug_or_problem(tenant_id)
     with _get_store()._conn() as conn:
-        servers = list_servers(conn, tenant_id=norm)
+        servers = _with_roles(conn, norm, list_servers(conn, tenant_id=norm))
     return {"tenant_id": norm,
             "gateway": {"configured": bool(get_mcp_gateway_url()),
                         "transport": get_mcp_transport()},
@@ -151,6 +164,7 @@ async def create_mcp_server(
             credential_headers=body.credential_headers))
     except CatalogError as exc:
         raise _catalog_problem(exc) from exc
+    server = {**server, "allowed_roles": None}   # a new row: the column is NULL
     store.audit(event_type="admin.mcp.server_create", actor=p.username,
                 payload={"tenant_id": norm, "server_key": body.server_key,
                          "base_url": server["base_url"], "token_strategy": body.token_strategy,
@@ -165,21 +179,51 @@ async def update_mcp_server(
     server_key: str, body: ServerUpdateBody,
     p: Principal = Depends(require_permission("mcp.admin")),
 ) -> dict:
+    from ..runtime.tools.mcp_access import RoleValidationError, validate_roles
     from ..runtime.tools.mcp_catalog_sync import CatalogError
-    from ..runtime.tools.mcp_server_admin import EDITABLE, admin_write, update_server
+    from ..runtime.tools.mcp_server_admin import EDITABLE, admin_write
 
     norm = normalize_tenant_slug_or_problem(body.tenant_id)
     changes = {f: getattr(body, f) for f in EDITABLE if getattr(body, f) is not None}
+    set_roles = "allowed_roles" in body.model_fields_set   # explicit null clears
+    try:
+        roles = validate_roles(body.allowed_roles)
+    except RoleValidationError as exc:
+        raise _catalog_problem(exc) from exc
+    if set_roles:
+        changes["allowed_roles"] = roles
     store = _get_store()
     try:
-        server = await admin_write(store._conn, tenant_id=norm, write=lambda conn: update_server(
-            conn, tenant_id=norm, server_key=server_key, changes=changes, actor=p.username))
+        server = await admin_write(store._conn, tenant_id=norm, write=lambda conn: _update(
+            conn, norm, server_key, changes, p.username))
     except CatalogError as exc:
         raise _catalog_problem(exc) from exc
     store.audit(event_type="admin.mcp.server_update", actor=p.username,
                 payload={"tenant_id": norm, "server_key": server_key, "changes": changes,
                          "reason": body.reason})
     return server
+
+
+def _update(conn, tenant_id: str, server_key: str, changes: dict, actor: str) -> dict:
+    """ONE transaction: ``allowed_roles`` is written first (uncommitted), then the
+    ``update_server`` edit commits both — or rolls both back on a refusal."""
+    from ..runtime.tools.mcp_access import set_allowed_roles
+    from ..runtime.tools.mcp_catalog_sync import CatalogError, list_servers
+    from ..runtime.tools.mcp_server_admin import update_server
+
+    edits = {k: v for k, v in changes.items() if k != "allowed_roles"}
+    if "allowed_roles" in changes:
+        if not set_allowed_roles(conn, tenant_id=tenant_id, server_key=server_key,
+                                 roles=changes["allowed_roles"], actor=actor):
+            conn.rollback()
+            raise CatalogError("unknown_server", f"Không có máy chủ {server_key!r}.")
+        if not edits:
+            conn.commit()
+    if edits or "allowed_roles" not in changes:
+        update_server(conn, tenant_id=tenant_id, server_key=server_key, changes=edits,
+                      actor=actor)
+    view = [s for s in list_servers(conn, tenant_id=tenant_id) if s["server_key"] == server_key]
+    return _with_roles(conn, tenant_id, view)[0]
 
 
 @router.post("/admin/mcp/refresh")

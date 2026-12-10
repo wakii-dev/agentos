@@ -50,8 +50,11 @@ def _workflow_in_acting_tenant(store, p: Principal, wf_id: str,
 
     home = tenant_of(p)
     if not tenant or tenant == home:
-        return _load_owned_workflow(store, wf_id, home, json_cols=_JSON_COLS), None
+        return _load_owned_workflow(store, wf_id, home, json_cols=_JSON_COLS,
+                                    principal=p), None
     target = normalize_tenant_slug_or_problem(tenant)
+    # HO-shared instance (X1): no R-7 principal here — the roster lives in the HOME
+    # tenant; ``resolve_acting_tenant`` below is this branch's access gate.
     wf = _load_owned_workflow(store, wf_id, target, json_cols=_JSON_COLS)
     if not wf:
         return None, None

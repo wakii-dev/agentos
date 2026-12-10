@@ -35,9 +35,11 @@ class ArchiveWorkflowResult:
     session_deactivated: bool       # True if a session existed AND was moved to deactivated
 
 
-async def archive_workflow(workflow_id: str, *, tenant_id: str) -> ArchiveWorkflowResult:
+async def archive_workflow(workflow_id: str, *, tenant_id: str,
+                           principal=None) -> ArchiveWorkflowResult:
     """Archive ``workflow_id`` (tenant-scoped), cancel its schedules and deactivate
-    the originating team session. Idempotent — safe to call twice.
+    the originating team session. Idempotent — safe to call twice. ``principal``
+    (R-7) ⇒ 404 also when the workflow is hidden from that caller.
 
     Ordering matters: the workflow is archived (and its back-link nulled) BEFORE
     schedules/session are touched, so a partial failure leaves a stopped workflow
@@ -47,7 +49,7 @@ async def archive_workflow(workflow_id: str, *, tenant_id: str) -> ArchiveWorkfl
     from .routes_workflows import _assert_owned, _get_store, _get_temporal_client
 
     store = _get_store()
-    _assert_owned(store, workflow_id, tenant_id)
+    _assert_owned(store, workflow_id, tenant_id, principal=principal)
     now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
 
     # 1-2. Read current status + back-link in one SELECT.

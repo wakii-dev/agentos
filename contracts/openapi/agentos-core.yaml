@@ -12446,6 +12446,13 @@ components:
           type: [string, 'null']
           enum: [aegis, null]
           description: Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
+        allowed_roles:
+          type: [array, 'null']
+          items: { type: string }
+          description: |
+            Roles that may be offered / run this server's tools (kb-chat-intent-access
+            R-11, `mcp_access.tool_allowed`). null = open to everyone who may chat; an admin
+            always may.
       additionalProperties: false
     McpServerCreateRequest:
       type: object
@@ -12479,6 +12486,11 @@ components:
           type: [array, 'null']
           maxItems: 8
           items: { type: string }
+        allowed_roles:
+          type: [array, 'null']
+          maxItems: 32
+          items: { type: string }
+          description: Absent = unchanged; null or [] = open; each role ∈ auth.VALID_ROLES (else 422).
         reason: { type: string, minLength: 5, maxLength: 500 }
       additionalProperties: false
     McpServerList:

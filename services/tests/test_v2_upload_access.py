@@ -76,6 +76,8 @@ def test_v2_run_rejects_foreign_key_before_engine_dispatch(monkeypatch):
     from services.api import _v2_upload_access as access
     from services.api import routes_runs, routes_workflows, routes_v2_workflows
 
+    monkeypatch.setattr("services.runtime.workers.membership.has_permission",
+                        lambda *_a, **_k: True)  # a runs.trigger holder (R-9 gate: non-holders)
     monkeypatch.setattr(access, "_get_store", lambda: _Store(set()))
 
     async def workflow(_id, _principal):
