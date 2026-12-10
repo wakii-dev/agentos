@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 
 import pytest
 
@@ -162,10 +163,15 @@ def test_taking_over_keeps_the_tables_and_runs_only_the_follow_row_held(table):
     assert row["next_step"]["chain_run_ids"] == ["p", "c"]
 
 
-def test_a_held_result_carries_no_card_over(table):
-    _write(table, _message("c", "run_follow", {"card": "run_result", "run_id": "p"}))
+def test_a_held_result_keeps_the_earlier_runs_tables_and_drops_its_own(table):
+    """The guard refused THIS run's message, not the tables already shown of the run before.
+    RED when a held result drops every card."""
+    earlier = {"card": "run_result", "run_id": "p", "results": []}
+    approval = {"card": "approval", "approval_id": "appr_1", "run_id": "c"}
+    own = {"card": "run_result", "run_id": "c", "results": []}
+    _write(table, _message("c", "run_follow", earlier, approval, own))
     _write(table, _message("c", "run_result", held=True))
-    assert [c["card"] for c in table[0]["next_step"]["cards"]] == ["run_status"]
+    assert table[0]["next_step"]["cards"][1:] == [earlier, approval]
     assert table[0]["verdict"] == "abstained"
 
 
@@ -177,3 +183,25 @@ def test_different_runs_of_one_workflow_keep_their_own_cards(table):
     _write(table, _message("r1", "run_recap"))
     _write(table, _message("r1", "run_recap"))
     assert [r["content"] for r in table] == ["r1 run_result", "r2 run_result", "r1 run_recap"]
+
+
+def test_on_postgres_a_handoff_chain_ends_with_one_row_per_run(pg_conn, seams):  # noqa: F811
+    """The real statements (advisory lock, ``ANY``, JSONB, the take-over UPDATE): the parent's
+    end then the child's end leave one row for the child, moved to the end."""
+    conversation = kb_answer_store.create_conversation(pg_conn, TENANT, USER, title="t")
+    kb_run_message.write(pg_conn, tenant_id=TENANT, conversation_id=conversation,
+                         message=_message("root", "run_follow"))
+    parent = _run("p", to={"h": "c"}, parent="root")
+    child = _run("c", "awaiting_approval", parent="p")
+    store = _Store(_run("root", initiator=USER), parent, child, approvals=(_approval("c"),))
+    store._conn = lambda: nullcontext(pg_conn)  # noqa: SLF001
+    first = kb_run_message.post_result("p", store=store)
+    child["status"] = "succeeded"
+    assert kb_run_message.post_result("c", store=store) == first
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT id, intent, next_step FROM kb_message WHERE conversation_id = %s "
+                    "ORDER BY created_at", (conversation,))
+        rows = cur.fetchall()
+    assert [(r["intent"], r["next_step"]["run_id"]) for r in rows] == [
+        ("run_follow", "root"), ("run_result", "c")]
+    assert rows[-1]["id"] == first and rows[-1]["next_step"]["chain_run_ids"] == ["p", "c"]

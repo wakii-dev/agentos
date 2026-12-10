@@ -1,4 +1,4 @@
-"""The run's message in its Portal conversation — written once per (run, kind).
+"""The run's message in its Portal conversation — one card per run.
 
 Spec ``docs/specs/access-request-chat-self-service.html`` R-12, OQ-3 (B 2026-10-28:
 the Portal notification IS a message in the same conversation; no bell). Harness
@@ -71,7 +71,7 @@ _CARD_SQL = (
     "ORDER BY (intent = %s) DESC, created_at LIMIT 1")
 _TAKE_OVER_SQL = (
     "UPDATE kb_message SET content = %s, verdict = %s, intent = %s, next_step = %s, "
-    "created_at = NOW() WHERE id = %s AND tenant_id = %s")
+    "created_at = clock_timestamp() WHERE id = %s AND tenant_id = %s")
 #: The kinds that are one card of a run.
 _CARD_KINDS = (KIND_FOLLOW, KIND_RESULT)
 #: Unindexed JSONB probe (ledgered): bounded to the run's lifetime by created_at.
@@ -132,7 +132,7 @@ def find(conn: Any, *, tenant_id: str, conversation_id: str, run_id: str,
 def _carried(old: Any, message: RunMessage) -> dict[str, Any]:
     """The result's envelope plus what only the follow row held: the tables of the runs that
     led here, its approval card (the viewer overlay re-reads its state) and the runs it spoke
-    for. A held result carries no card over."""
+    for. A held result drops only this run's own tables: the guard refused THIS message."""
     new = envelope(message)
     old = old if isinstance(old, Mapping) else json.loads(old or "{}")
 
@@ -141,9 +141,10 @@ def _carried(old: Any, message: RunMessage) -> dict[str, Any]:
         return str(card.get("card")), str(card.get(field))
 
     have = {key(c) for c in new["cards"]}
-    kept = [] if message.held else [
-        dict(c) for c in old.get("cards") or ()
-        if c.get("card") in ("run_result", "approval") and key(c) not in have]
+    if message.held:
+        have.add(("run_result", message.run_id))
+    kept = [dict(c) for c in old.get("cards") or ()
+            if c.get("card") in ("run_result", "approval") and key(c) not in have]
     new["cards"] = new["cards"][:1] + kept + new["cards"][1:]
     spoken = dict.fromkeys([*(old.get("chain_run_ids") or ()), *message.chain_run_ids])
     if spoken:
@@ -183,8 +184,8 @@ def write(conn: Any, *, tenant_id: str, conversation_id: str,
         conn, tenant_id, conversation_id, role="assistant", content=message.text,
         verdict=verdict, tier=TIER, intent=message.kind, next_step=envelope(message))
     store.touch_conversation(conn, tenant_id, conversation_id)
-    CHAT_RUN_MESSAGE.labels(kind=message.kind,
-                            outcome="held" if message.held else "written").inc()
+    outcome = "held" if message.held else "replaced" if take_over else "written"
+    CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome=outcome).inc()
     return message_id, True
 
 
