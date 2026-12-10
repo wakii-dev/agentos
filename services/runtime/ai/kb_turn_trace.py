@@ -63,7 +63,9 @@ section key is always present, ``null`` when that stage did not run)::
                  "narrowed": bool} | null,
      "conflicts": [int],                          # blocking kb_conflict ids
      "conflict_documents": [int],                 # T-2: their kb_document ids
-     "compose": {"outcome": str, "reason": str|null} | null,
+     "compose": {"outcome": str, "reason": str|null,
+                 "cut_chunks": [{"chunk_id": int, "kept": int, "total": int}]  # only if any
+                 } | null,
      "backends": {"embedding": str|null, "rerank": "applied"|"not_applied"|"skipped"},
      "redaction": {"placeholders": int, "kinds": [str]} | null,
      "stop": {"stage": str, "reason": str|null, "tier": str|null,
@@ -214,6 +216,9 @@ class TurnTrace:
     conflicts: list[int] = field(default_factory=list)
     conflict_documents: list[int] = field(default_factory=list)
     compose: dict[str, Any] | None = None
+    #: Filled IN PLACE by ``kb_answer_prompt.build_context_block`` (``kb_chunk_fit``): the
+    #: passages the prompt had to reduce, ``{chunk_id, kept, total}`` — never silent (R-7).
+    cut_chunks: list[dict[str, Any]] = field(default_factory=list)
     backends: dict[str, Any] = field(default_factory=dict)
     redaction: dict[str, Any] | None = None
     stopped: dict[str, Any] | None = None
@@ -351,6 +356,8 @@ class TurnTrace:
     def note_compose(self, outcome: Any) -> None:
         self.compose = {"outcome": getattr(outcome, "kind", None),
                         "reason": getattr(outcome, "reason", None) or None}
+        if self.cut_chunks:  # R-7: only when something was reduced, shape unchanged otherwise
+            self.compose["cut_chunks"] = self.cut_chunks
 
     def note_redaction(self, redacted_question: str) -> None:
         kinds = _SENTINEL_RE.findall(redacted_question or "")

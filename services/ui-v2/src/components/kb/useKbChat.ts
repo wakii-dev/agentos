@@ -283,7 +283,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       try {
         await kbApi.chat(
           {
-            conversation_id: conversationId ?? null,
+            conversation_id: conversationId ?? liveRef.current?.done?.conversation_id ?? null, // URL chưa đổi ⇒ vẫn hội thoại của `done`
             message: question,
             // Chỉ gửi khi người dùng vừa chọn ở lượt này; các lượt sau server tự giữ (R-30).
             scope_id: extra.scopeId ?? (scopeTouched ? pinnedScope?.id ?? null : null),

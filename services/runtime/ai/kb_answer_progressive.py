@@ -131,7 +131,7 @@ def stream_compose(turn, hits, *, resolution, mock):
     the authoritative ``done`` frame (and the R-1 cache write) through the one
     :func:`kb_answer_frames.emit_done` door — so persistence/metrics are unchanged.
     """
-    from . import kb_answer_stages as stages  # lazy: avoid an import cycle
+    from . import kb_answer_stages as stages, kb_turn_trace as trace_mod  # lazy: avoid an import cycle
 
     yield _progress(STAGE_FOUND, count=len(hits))
 
@@ -139,7 +139,7 @@ def stream_compose(turn, hits, *, resolution, mock):
                    else ", ".join(s.label for s in resolution.options))
     user_prompt = copy.build_user_prompt(
         turn.redacted_search_question, hits, scope_label=scope_label,
-        calc_note=calc_mod.has_proven_calc(turn))  # #2835 Q1 (b)
+        calc_note=calc_mod.has_proven_calc(turn), cuts=trace_mod.trace_of(turn).cut_chunks)  # #2835 Q1 (b); R-7
     final_system, wrapped_user, events = defended_prompt(copy.SYSTEM_PROMPT, user_prompt)
     turn.security_events.extend(events)
     # Prior turns give the model the thread (R-09 bounded window), redacted.
