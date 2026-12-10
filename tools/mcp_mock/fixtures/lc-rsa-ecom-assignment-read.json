@@ -2824,6 +2824,49 @@
               "assignedAt": "2026-11-20T03:59:00.000Z"
             }
           ]
+        },
+        "99001000000000000002431": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002431",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-31",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T03:15:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": "EMP-MOCK-11",
+              "processedAt": "2026-11-20T03:20:00.000Z",
+              "finishedByCode": "EMP-MOCK-11",
+              "finishedAt": "2026-11-20T03:40:00.000Z",
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T03:15:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-11",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T03:15:00.000Z"
+                }
+              ]
+            }
+          ]
         }
       },
       "annotations": {

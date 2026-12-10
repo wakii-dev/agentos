@@ -48,7 +48,9 @@ def _lines(path: Path) -> tuple[str, dict[str, dict]]:
 def test_inc241_is_republished_and_binds_both_required_rows():
     """1.0.1 exists only to bind the newest ``ams_required_fields`` (#2536, CI run_2fa4650676344c86); the compiled
     step carries the shipped rows, so s00b finds exactly one order-code row for INC-24.1."""
-    assert inc._wf()["version"] == "1.0.1"
+    # 1.1.0: + intake block ams_ticket_fields (Monitor card on a MANUAL run) / + khối tiếp nhận (phiếu gắn Monitor lượt tay)
+    # 1.2.0: times keep the system offset, isCOD Y/N, assignment_not_found (TADS-68666) / giờ giữ offset, isCOD Y/N, luật không thấy phiếu
+    assert inc._wf()["version"] == "1.2.0"
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
     step = next(s for s in inc.compiled()[f"{inc.WF}.{TENANT}"].definition["steps"] if s["id"] == "s00r_required")
     required = step["inputs"]["rows"][0]["required"]
@@ -136,7 +138,7 @@ def test_case_d_w1_01_asks_the_requester_once_then_hands_over(tmp_path):
 def handoffs(tmp_path_factory):
     _, _, got = inc._run(tmp_path_factory.mktemp("g241flow"))
     return {cid: got[cid][inc.HANDOFF]["inputs"] for cid in ("a_assigned_after_push", "b_assigned_before_push",
-                                                            "i_rsa_403")}
+                                                            "i_rsa_403", "f_no_ticket")}
 
 
 def _w1_02(sent: dict) -> tuple[dict, GoldenMocks]:
@@ -211,6 +213,24 @@ def test_case_c_order_not_found_goes_back_to_the_requester(handoffs):
     assert fields["assignee"] == {"name": "nv.mau24"}  # the ticket's creator (INC-14.1 AD-21)
     assert "customfield_10530" not in fields and "issuetype" not in fields
     _replies_to_w1_04(run, sent)
+
+
+def test_case_e_no_ticket_of_the_order_keeps_the_monitor_and_tells_the_requester(handoffs):
+    """1.2.0 (owner, TADS-68666): 0 ticket of the order ⇒ no conclusion; W1-02 keeps the Monitor, no PL, no type
+    change; the Requester hears «đang chuyển team kiểm tra» (reply_text), never a request for an image.
+    / Không thấy phiếu của đơn ⇒ chưa kết luận, giữ Monitor, không đổi loại, báo Requester đang chuyển team."""
+    sent = handoffs["f_no_ticket"]
+    assert "không thấy phiếu phân công nào của đơn" in sent["ticket_note"]
+    run, mocks = _w1_02(sent)
+    assert run["status"] == "degraded"  # no PL / team ⇒ status kept
+    calls = _calls(mocks)
+    assert calls.get("jira-write.jira_add_comment") == 1 and "jira-write.jira_transition" not in calls
+    fields = _fields(run)
+    assert "issuetype" not in fields and "customfield_10530" not in fields
+    assert fields.get("assignee") in (None, {"name": sent["monitor"]})  # the Monitor, never another team
+    reply = run["outputs"]["s08_reply_handoff"]
+    assert reply["inputs"]["reply_body"] == sent["reply_text"]
+    assert "ảnh" not in sent["reply_text"]
 
 
 def _replies_to_w1_04(run: dict, sent: dict) -> None:
