@@ -17,7 +17,8 @@
     "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt.",
     "#2646 (AMS test sheet 17/11, FADS-52184): wf_ams_sr_23_2 1.3.11 + W1 ams_required_fields 1.6.1 / W1-01 1.88.1 — FB-0022: bỏ hàng SR-23.2 «mã user thao tác» khỏi ams_required_fields (requester không phải nêu user; người thao tác theo bước đọc từ RSA ICT, như SR-22.2 #2488), tiêu đề s00b + mô tả workflow bỏ «mã user»; FB-0025.3: bỏ «giờ chốt đơn» khỏi câu đơn hàng (s01b order_sentence) và khỏi phần đầu ảnh bằng chứng (s03c info). FB-0023 (Assignee trống + chuyển Confirm khi thiếu thông tin) không đổi: đã đúng từ W1-02 1.47.1 (FADS-52681 run_1b12ca66770140ca: uc_unassigned, Assignee = Monitor, giữ trạng thái).",
     "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL.",
-    "#2912 (AMS test sheet 17/11, FADS-52162 FB-0025; ICT 09/12: RSA keeps no history of the promotions of an order; spec ams-sr-23-ict-order-checks R-11, AD-17…AD-21): wf_ams_sr_23_2 1.5.0 — one read of the RSA ICT HTTP log by order code (ict-log-read.searchRsaOrderLogs through the one-tool definition mcp_ict_log_read_search_rsa_order_logs@1.0.0 (library-log-center 1.2.0; the compile gate refuses a literal server / tool on the role definition mcp_log_search), Log Center key skill_owner_secret, scope=actions, window = order creation − 5 min … retention, capped at the end of the run day) only when the order was read and the log is still within sr021_log_retention_days (s01d … s01g); the lines whose METHOD + path match the W2 table ams_promotion_log_actions and carry an employee code become ONE sentence «Thao tác khuyến mãi của NV (theo log): …» in the ticket note, the evidence image and the chat (≤ 10 lines; no line / expired / not searched / tool error / truncated all said, never a silent blank); the log never changes the conclusion. A requester code not on the order adds «hệ thống không lưu lịch sử CTKM trên đơn …» (R-11c). New advanced input as_of (default D, like SR-23.1). Order status stays verbatim (PartialReturn; R-11d, no change)."
+    "#2912 (AMS test sheet 17/11, FADS-52162 FB-0025; ICT 09/12: RSA keeps no history of the promotions of an order; spec ams-sr-23-ict-order-checks R-11, AD-17…AD-21): wf_ams_sr_23_2 1.5.0 — one read of the RSA ICT HTTP log by order code (ict-log-read.searchRsaOrderLogs through the one-tool definition mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0 (library-log-center 1.2.1; the compile gate refuses a literal server / tool on the role definition mcp_log_search), Log Center key skill_owner_secret, scope=actions, window = order creation − 5 min … retention, capped at the end of the run day) only when the order was read and the log is still within sr021_log_retention_days (s01d … s01g); the lines whose METHOD + path match the W2 table ams_promotion_log_actions and carry an employee code become ONE sentence «Thao tác khuyến mãi của NV (theo log): …» in the ticket note, the evidence image and the chat (≤ 10 lines; no line / expired / not searched / tool error / truncated all said, never a silent blank); the log never changes the conclusion. A requester code not on the order adds «hệ thống không lưu lịch sử CTKM trên đơn …» (R-11c). New advanced input as_of (default D, like SR-23.1). Order status stays verbatim (PartialReturn; R-11d, no change).",
+    "wf_ams_sr_23_2 1.5.1 #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0."
   ],
   "workflow": {
     "data_classes": [
@@ -1112,11 +1113,11 @@
           ],
           "id": "s01e_search_promotion_log",
           "skill_ref": {
-            "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+            "skill_id": "mcp_ict_log_read_search_rsa_order_logs_scoped",
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#1.4",
-          "title": "Tra log HTTP của RSA ICT theo mã đơn (Log Center, chỉ dòng ghi / lỗi) một lần trong khoảng đã tính — nguồn của «NV nào chọn / đổi KM, lúc nào»; lỗi, thiếu khoá Log Center ⇒ ghi chú nêu lý do, không đổi kết luận (skill một tool mcp_ict_log_read_search_rsa_order_logs; #2912 R-11, AD-17)",
+          "title": "Tra log HTTP của RSA ICT theo mã đơn (Log Center, chỉ dòng ghi / lỗi) một lần trong khoảng đã tính — nguồn của «NV nào chọn / đổi KM, lúc nào»; lỗi, thiếu khoá Log Center ⇒ ghi chú nêu lý do, không đổi kết luận (skill một tool mcp_ict_log_read_search_rsa_order_logs_scoped; #2912 R-11, AD-17)",
           "type": "ai_generated",
           "for_each": {
             "over": "${s01d_log_scope.rows_derived.0.log_items}",
@@ -2287,7 +2288,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.5.0"
+    "version": "1.5.1"
   },
   "external_tables": [
     "ams_required_fields"

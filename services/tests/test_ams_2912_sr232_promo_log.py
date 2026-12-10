@@ -75,7 +75,7 @@ def _derive(step: str, rows: list[dict]) -> list[dict]:
 # ------------------------------------------------------------------ AD-17 / AD-18: data + source
 def test_the_log_read_is_one_fixed_aegis_read_with_the_log_center_key():
     s = _steps()["s01e_search_promotion_log"]
-    assert s["skill_ref"] == {"skill_id": "mcp_ict_log_read_search_rsa_order_logs", "version": "1.0.0"}
+    assert s["skill_ref"] == {"skill_id": "mcp_ict_log_read_search_rsa_order_logs_scoped", "version": "1.0.0"}
     assert (s["for_each"]["max_items"], s["for_each"]["on_item_error"]) == (1, "continue")
     assert "actor_from" not in s["for_each"]  # not the Monitor: the Log Center key (AD-17)
     assert (s["params"]["scope"], s["params"]["size"]) == ("actions", 500)

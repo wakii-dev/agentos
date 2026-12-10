@@ -96,7 +96,7 @@ def test_reads_are_the_aegis_tools_and_nothing_is_written():
     assert tools == {"mcp_jira_jira_get_issue", "mcp_ict_order_read_get_order_check_snapshot",
                      "mcp_ict_promotion_read_get_promotion_by_code",
                      "mcp_ict_promotion_read_get_promotion_rules_by_code",
-                     "mcp_ict_log_read_search_rsa_order_logs"}  # #2912 R-11: NV chọn / đổi KM
+                     "mcp_ict_log_read_search_rsa_order_logs_scoped"}  # #2912 R-11: NV chọn / đổi KM
     for sid in ("s01a_get_order_check_snapshot", "s02a_get_promotion_by_code",
                 "s02b_get_promotion_rules_by_code", "s01e_search_promotion_log"):
         assert steps[sid]["for_each"]["on_item_error"] == "continue"  # degrade-to-resolvable
