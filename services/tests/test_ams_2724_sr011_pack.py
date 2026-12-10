@@ -33,10 +33,10 @@ WF, STEM, PACK_FILE = "wf_ams_sr_01_1", "ams-w5-customer-vaccination-data", "ams
 SERVER, TOOL = "vac-person-search", "searchVaccinePersonByCode"
 SKILL = "mcp_vac_person_search_search_vaccine_person_by_code"
 TABLE = "ams_w5_tcqg_conclusions"
-CONCLUSIONS = ("matched", "mismatch", "not_found", "need_info")
+CONCLUSIONS = ("matched", "mismatch", "title_desc_mismatch", "not_found", "need_info")
 STOPS = ("ambiguous", "read_failed", "no_monitor", "out_of_scope")
 VERDICTS = (*CONCLUSIONS, *STOPS)
-HANDED_OFF = ("matched", "mismatch", "not_found", "need_info")
+HANDED_OFF = ("matched", "mismatch", "title_desc_mismatch", "not_found", "need_info")
 # synthetic codes and invented names (the same ones as tools/mcp_mock/fixtures/vac-person-search.json)
 LP, TQ = "LP900000000000000011", "790000000000011"
 NAME = "Nguyễn Văn Thử"
@@ -46,6 +46,11 @@ MONITOR = "monitor.mau@mock.example"
 RSA_NAMES = ("Nguyễn Văn Thử", "Trần Thị Mẫu", "Lê Văn Chủ", "Lê Thị Con", "Võ Văn Trùng", "Phạm Văn Mẫu", "Đặng Thị Lan")
 LCV, LCV_TQ, LCV_NAME = "LCV900031", "790000000000031", "Đặng Thị Lan"
 ASSIGNEE = "anhblv1"
+#: the AMS comment templates (feedback VADS-35362 / VADS-35364, 2026-12-10)
+AMS_STEP6 = "Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ."
+AMS_MISMATCH = ("check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, "
+                "Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.")
+AMS_TITLE_DESC = "Title/Description thông tin Khách hàng không khớp nhau, nhờ {tag} kiểm tra lại."
 #: what a person reading the ticket must never see (AMS, a system or protocol word, a code)
 TECHNICAL = re.compile(r"\bAMS\b|aegis|mcp|RSA|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{7,18}|\b\d{15}\b", re.I)
 #: words the product does not show to a user (R-1 copy rule)
@@ -112,7 +117,8 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
         assert shipped[key] == frag[key], key
     # CI has 2.1.0 published (Portal bump) and ci #2860 took 2.2.0 for the old definition: 2.3.0 is the read-only check, 2.3.1 (#2724, CI VADS-35267) takes the Monitor
     # from the ticket, 2.4.0 follows the AMS table verified 2026-12-09 (evidence image only on a match, PL Vaccine + Assignee anhblv1, LP… / LCV… codes)
-    assert shipped["version"] == "2.4.0" and shipped["status"] == "published"
+    # 2.5.0 (AMS feedback VADS-35362 / 35364): no name needed with both codes, Title/Description mismatch, AMS comment templates, Start Date
+    assert shipped["version"] == "2.5.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi" in shipped["data_purpose"].lower()
@@ -217,14 +223,14 @@ def test_the_mock_covers_one_person_a_member_not_found_two_and_an_error():
 
 def test_the_conclusion_table_has_the_four_conclusions_of_the_spec():
     table = _table()
-    assert table["version"] == "2.1.0"  # 2.0.0 = the four conclusions; 2.1.0 (AMS 2026-12-09) matched ⇒ Assignee anhblv1, no team
+    assert table["version"] == "2.2.0"  # 2.0.0 = the four conclusions; 2.1.0 (AMS 2026-12-09) matched ⇒ Assignee anhblv1, no team; 2.2.0 + title_desc_mismatch
     rows = {r["conclusion"]: r for r in table["rows"]}
-    assert list(rows) == list(CONCLUSIONS) and len(table["rows"]) == 4
+    assert list(rows) == list(CONCLUSIONS) and len(table["rows"]) == 5
     assert all(r["use_case"] == "SR-01.1" and r["project"] == "VADS" for r in table["rows"])
     m = rows["matched"]
     # AMS Bước 5: PL Vaccine, Assignee anhblv1 (an explicit assignee, W1-02 writes exactly this person: no team ⇒ no ams_team_pic lookup); Epic VADS-998 stays
     assert (m["pl"], m["team"], m["epic"], m["assignee"], m["pl_classify_only"]) == ("Vaccine", "", "VADS-998", ASSIGNEE, False)
-    for c in ("mismatch", "not_found", "need_info"):  # ask the requester again: no PL, no team, no Epic
+    for c in ("mismatch", "title_desc_mismatch", "not_found", "need_info"):  # ask the requester again: no PL, no team, no Epic
         assert (rows[c]["pl"], rows[c]["team"], rows[c]["epic"], rows[c]["assignee"]) == ("", "", "", ""), c
         assert rows[c]["requester_reply_result"] and rows[c]["requester_reply_cause"], c
     for r in table["rows"]:
@@ -270,12 +276,12 @@ def test_w1_has_exactly_the_customer_code_and_full_name_rows_and_the_versions_ar
         assert not re.search(row["pattern"], _fold(row["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["customer_code"]["pattern"]).groups == 0  # one match = the code (LP or 15 digits)
     assert re.compile(rows["full_name"]["pattern"]).groups == 2  # (name before LP) | (name after a «họ tên» label)
-    assert table["version"] == "1.31.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits)
-    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.118.0"
+    assert table["version"] == "1.33.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits); 1.33.0 a TCQG code passes the name row
+    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.119.0"
     assert rows["customer_code"]["pattern"] == r"(?<![a-z0-9])(?:lp|lcv)\d+|(?<!\d)\d{15}(?!\d)"  # the same LC form as SR-18.1 (#2824)
     assert "lcv" in rows["full_name"]["pattern"]  # the name written before an LCV… code is read like the one before an LP… code
     auth = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.118.0"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.119.0"
 
 
 @pytest.mark.parametrize("description, summary", [(SHAPE_A, "[58064] Kiểm tra thông tin KH"), (SHAPE_B, SUMMARY_B),
@@ -288,8 +294,10 @@ def test_the_gate_accepts_the_three_real_shapes(description, summary):
 def test_the_gate_asks_for_a_name_when_there_is_only_a_code_and_for_a_code_when_there_is_only_a_name():
     no_name = _check(_table_text(f"Khách {LP} nhờ kiểm tra"))
     assert no_name["complete"] == 0 and len(no_name["missing_list"]) == 1 and "họ tên" in no_name["missing_list"][0]
+    # 1.33.0 (#2724, VADS-35362): a TCQG code passes the name row at intake; SR-01.1 itself decides (both codes ⇒ no name needed,
+    # a TCQG code alone ⇒ SR-01.1 asks for the name with the AMS template, Start Date and label written)
     only_tcqg = _check(_table_text(f"Mã TCQG: {TQ} nhờ kiểm tra"))
-    assert only_tcqg["complete"] == 0 and "họ tên" in only_tcqg["missing_list"][0]
+    assert only_tcqg["complete"] == 1 and only_tcqg["missing_list"] == []
     no_code = _check(_table_text("Họ tên: Trần Thị Mẫu\nNhờ kiểm tra giúp"))
     assert no_code["complete"] == 0 and len(no_code["missing_list"]) == 1 and "mã" in no_code["missing_list"][0]
     nothing = _check(_table_text("nhờ kiểm tra giúp khách"))
@@ -534,7 +542,7 @@ def _s02d(verdict: str, **kw) -> dict:
 def test_requester_and_team_texts_have_no_ams_no_code_no_name_and_no_technical_word(verdict):
     out = _s02d(verdict)
     for key in ("reply_result", "reply_cause", "reply_text", "reply_greeting", "ticket_note", "team_comment", "stop_reason"):
-        text = out[key]
+        text = out[key].replace(AMS_STEP6, "")  # the AMS Bước 6 template names AMS on purpose (feedback VADS-35362)
         assert not TECHNICAL.search(text) and not JARGON.search(text), (verdict, key, text)
         assert not [n for n in RSA_NAMES if n in text], (verdict, key, text)
         if text:
@@ -549,8 +557,7 @@ def test_matched_goes_to_anhblv1_with_pl_vaccine_the_image_and_a_comment_without
     assert (out["handoff_assignee"], out["handoff_confirmed"]) == (ASSIGNEE, None)
     assert out["evidence_files"] == [{"ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png",
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
-    assert out["team_comment"] == ("Dear anh/chị [~sangpt19],\nThông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống.\n"
-                                   "Nhờ anh/chị {assignee} hỗ trợ giúp.")
+    assert out["team_comment"] == AMS_STEP6  # AMS Bước 6, word for word; W1-02 puts the assignee tag in place of {assignee}
     assert out["ticket_note"] == "Thông tin khách hàng (mã và họ tên) trên ticket khớp với dữ liệu trên hệ thống."
     assert "Mã TCQG trên ticket trùng" in _s02d("matched", tcqg_rel="same")["ticket_note"]
     assert "Mã TCQG trên ticket khác" in _s02d("matched", tcqg_rel="diff")["team_comment"]
@@ -558,14 +565,19 @@ def test_matched_goes_to_anhblv1_with_pl_vaccine_the_image_and_a_comment_without
     assert "SR-01" not in out["team_comment"] and "SR-01" not in out["ticket_note"]
 
 
-@pytest.mark.parametrize("verdict", ("mismatch", "not_found", "need_info"))
+@pytest.mark.parametrize("verdict", ("mismatch", "title_desc_mismatch", "not_found", "need_info"))
 def test_a_conclusion_without_a_match_asks_the_requester_with_one_card_and_no_pl(verdict):
     out = _s02d(verdict)
     assert (out["pl"], out["assignee_team"], out["epic"], out["pl_classify_only"], out["team_comment"]) == ("", "", "", False, "")
     assert (out["handoff_assignee"], out["handoff_confirmed"]) == ("sangpt19", False)  # assignee = the requester, not confirmed
     assert out["reply_result"] and out["reply_cause"] and out["ticket_note"]
     assert out["evidence_files"] == []  # no image for anything but a match, even if a stale ref were given
-    assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_result"] in out["reply_text"]
+    # the AMS Bước 8 templates, word for word, with the reporter tagged
+    assert out["reply_text"] == {"mismatch": "Nhờ [~sangpt19] " + AMS_MISMATCH, "not_found": "Nhờ [~sangpt19] " + AMS_MISMATCH,
+                                 "title_desc_mismatch": AMS_TITLE_DESC.format(tag="[~sangpt19]"),
+                                 "need_info": "Nhờ [~sangpt19] cung cấp thêm thông tin họ tên khách hàng cho yêu cầu này trước khi thực hiện trên hệ thống."}[verdict]
+    assert "[~" not in _s02d(verdict, reporter_name="")["reply_text"] and "anh/chị" in _s02d(verdict, reporter_name="")["reply_text"]
+    assert out["start_on_conclusion"] == "today"  # Start Date is written on every handed-off conclusion (AMS feedback)
     assert _s02d(verdict, reporter_name="")["handoff_assignee"] is None
     if verdict == "need_info":
         assert "họ tên khách hàng" in out["ticket_note"] and out["reply_cause"].startswith("Còn thiếu: họ tên khách hàng")
@@ -594,12 +606,13 @@ def test_the_only_hand_off_is_the_w1_02_card():
     assert p["business_keys"] == ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]
     assert p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
-    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'not_found', 'need_info']"
+    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'not_found', 'need_info', 'title_desc_mismatch']"
     sent = p["handoff_inputs"]
     assert not {"proof_note", "reply_only", "labels"} & set(sent) and sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert sent["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
     assert sent["assignee"] == "${s02d_ticket_text.rows_derived.0.handoff_assignee?}"
     assert sent["confirmed"] == "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}"
+    assert sent["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"  # W1-02 writes Start Date (#2704)
 
 
 def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():

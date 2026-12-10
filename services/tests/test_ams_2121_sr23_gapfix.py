@@ -439,7 +439,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.32.0"  # #2848: 1.21.0 = INC-11.1 ticket_code tier optional; #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.33.0"  # #2848: 1.21.0 = INC-11.1 ticket_code tier optional; #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»

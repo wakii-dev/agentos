@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2724 (2026-12-10, feedback AMS VADS-35362 / VADS-35364): wf_ams_w1_01 1.119.0 — s07a ghim ams_use_case_route@1.4.0 (cột image của dòng từ khoá); ams_use_case_keywords 1.44.0 (+ dòng SR-01.1 VADS «gỡ mã … trên profile» 0,5 khi ticket không có ảnh ⇒ hết hoà SR-01.1 / SR-18.1); ams_required_fields 1.33.0 (họ tên SR-01.1 không bắt buộc khi ticket ghi đủ mã LC Vaccine và mã TCQG).",
     "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538.",
     "#3008: W1-01 1.118.0, ams_required_fields 1.32.0 — các yêu cầu xuất dữ liệu chấp nhận «đến hết dd/mm»; W7 hỏi ngày bắt đầu. Mẫu cột trong mô tả dùng cùng từ khoá và biểu thức với W7.",
     "#3013 (2026-12-10): W1-01 1.116.0 — bỏ hành vi của #2951 (!1327): KHÔNG được hỏi lại reporter khi chưa nhận diện được use case (route rỗng, không target_cause, kể cả hoà điểm). s04_approval / s05_jira_add_comment lại chỉ chạy khi có workflow_id; s03b_ask_reasons bỏ input route_unknown và câu «Nhờ … làm rõ thêm nội dung yêu cầu …». Run vẫn degraded «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay».",
@@ -1508,9 +1509,13 @@
         {
           "name": "project",
           "type": "string"
+        },
+        {
+          "name": "image",
+          "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2. #2302 (spec ams-inc-12-1-aegis AD-2, R-10; G8 pass 1 F-8): INC-12.3 (đơn online shop 30298) cùng workflow wf_ams_inc_12_1 với INC-12.1 — mỗi từ khoá của INC-12.1 có một dòng INC-12.3 CÙNG trọng số 1 = từ khoá đó và DẤU HIỆU shop 30298 (mã shop 30298 sau chữ shop / cửa hàng, tiền tố tiêu đề [30298], hoặc SO 22–32 ký tự bắt đầu 30298; một dãy số bất kỳ chứa 30298 không phải dấu hiệu), còn dòng INC-12.1 thêm điều kiện KHÔNG có dấu hiệu ⇒ ticket có dấu hiệu chuyển nguyên điểm INC-12.1 sang INC-12.3, so điểm với mọi use case khác giữ như trước #2302; workflow tự rẽ nhánh lại theo mã shop / SO đọc từ ticket. #2413 (spec ams-w1-monitor-label-uc-classify R-3 / R-6): cột none_of (mảng regex, [] = không loại trừ) — dòng không tính khi chữ ticket khớp BẤT KỲ mẫu none_of nào (skill ams_use_case_route 1.1.0; bản 1.0.0 của khối W2 bỏ qua cột này). INC-03.2 thắng ticket nhắc (TTOL | thanh toán online | chuyển khoản | CK) + voucher (dòng 3 điểm); INC-03.1 có dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm, và các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) mang none_of voucher — dòng chung với 03.2 (TTOL, không đẩy đơn, isPayment) giữ nguyên nên ticket có voucher luôn về 03.2 khi có từ thanh toán. INC-05.1: «không đẩy» trần thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1: chưa có xác nhận của B, chọn phương án an toàn). #2652 (SR-18.1, VADS): hai dòng trọng số 3 đúng hai từ khoá của sheet «Use case» dòng 63 — «Gỡ mã TCQG trên profile KH» (chấp nhận «gỡ mã <mã> trên profile») và «Cập nhật thông tin khách tiêm» (chấp nhận «người tiêm»); trọng số 3 để cụm đầy đủ thắng SR-01.1 («mã TCQG» + «gỡ mã» = 2). Ba dòng ngoài sheet (thông tin giám hộ; đẩy … LSTC lên; active lại mã KH, none_of inactive khách hàng | vô hiệu hoá | ngừng hoạt động | khoá profile) cũng trọng số 3 để thắng SR-01.1 / SR-14.1 / SR-11.1 (≤ 2) ở đúng ticket mẫu của chúng. #2756 (1.34.0, SR-20.1, FADS): hai dòng theo tên use case của sheet «Cung cấp file KEY phần mềm» — (cung cấp | xuất | cấp) (giúp | lại)? (file)? key trọng số 3, «key phần mềm» / «file key» trọng số 2; cả hai none_of các cụm giao dịch key đang chờ (pending, đang xử lý, chưa / không gửi / nhận / hoàn tất) của INC-12.1, và INC-12.1 đã loại «xuất / cấp key» bằng none_of của nó.",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2. #2302 (spec ams-inc-12-1-aegis AD-2, R-10; G8 pass 1 F-8): INC-12.3 (đơn online shop 30298) cùng workflow wf_ams_inc_12_1 với INC-12.1 — mỗi từ khoá của INC-12.1 có một dòng INC-12.3 CÙNG trọng số 1 = từ khoá đó và DẤU HIỆU shop 30298 (mã shop 30298 sau chữ shop / cửa hàng, tiền tố tiêu đề [30298], hoặc SO 22–32 ký tự bắt đầu 30298; một dãy số bất kỳ chứa 30298 không phải dấu hiệu), còn dòng INC-12.1 thêm điều kiện KHÔNG có dấu hiệu ⇒ ticket có dấu hiệu chuyển nguyên điểm INC-12.1 sang INC-12.3, so điểm với mọi use case khác giữ như trước #2302; workflow tự rẽ nhánh lại theo mã shop / SO đọc từ ticket. #2413 (spec ams-w1-monitor-label-uc-classify R-3 / R-6): cột none_of (mảng regex, [] = không loại trừ) — dòng không tính khi chữ ticket khớp BẤT KỲ mẫu none_of nào (skill ams_use_case_route 1.1.0; bản 1.0.0 của khối W2 bỏ qua cột này). INC-03.2 thắng ticket nhắc (TTOL | thanh toán online | chuyển khoản | CK) + voucher (dòng 3 điểm); INC-03.1 có dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm, và các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) mang none_of voucher — dòng chung với 03.2 (TTOL, không đẩy đơn, isPayment) giữ nguyên nên ticket có voucher luôn về 03.2 khi có từ thanh toán. INC-05.1: «không đẩy» trần thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1: chưa có xác nhận của B, chọn phương án an toàn). #2652 (SR-18.1, VADS): hai dòng trọng số 3 đúng hai từ khoá của sheet «Use case» dòng 63 — «Gỡ mã TCQG trên profile KH» (chấp nhận «gỡ mã <mã> trên profile») và «Cập nhật thông tin khách tiêm» (chấp nhận «người tiêm»); trọng số 3 để cụm đầy đủ thắng SR-01.1 («mã TCQG» + «gỡ mã» = 2). Ba dòng ngoài sheet (thông tin giám hộ; đẩy … LSTC lên; active lại mã KH, none_of inactive khách hàng | vô hiệu hoá | ngừng hoạt động | khoá profile) cũng trọng số 3 để thắng SR-01.1 / SR-14.1 / SR-11.1 (≤ 2) ở đúng ticket mẫu của chúng. #2756 (1.34.0, SR-20.1, FADS): hai dòng theo tên use case của sheet «Cung cấp file KEY phần mềm» — (cung cấp | xuất | cấp) (giúp | lại)? (file)? key trọng số 3, «key phần mềm» / «file key» trọng số 2; cả hai none_of các cụm giao dịch key đang chờ (pending, đang xử lý, chưa / không gửi / nhận / hoàn tất) của INC-12.1, và INC-12.1 đã loại «xuất / cấp key» bằng none_of của nó. #2724 (1.44.0, SR-01.1, VADS; feedback AMS VADS-35362): cột image (skill ams_use_case_route 1.4.0) — rỗng = mọi ticket; 'none' = dòng chỉ tính khi ticket không có ảnh đính kèm; 'some' = chỉ khi có ảnh. Một dòng SR-01.1 VADS 0,5 «gỡ mã <mã> trên profile» image none: ticket «Gỡ mã TCQG (tiêm chủng quốc gia) … trên profile» KHÔNG ảnh hoà 3 / 3 giữa SR-01.1 («mã TCQG», «tiêm chủng quốc gia», «gỡ mã») và SR-18.1 (dòng 3 điểm) ⇒ SR-01.1 thắng 3,5 / 3 (SR-18.1 bắt buộc ảnh của user; SR-01.1 không cần ảnh, quy trình tự chụp kết quả RSA). Ticket có ảnh giữ như 1.43.0; ticket «gỡ … ra khỏi profile» của SR-18.1 không khớp dòng này.",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -1520,7 +1525,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1531,7 +1537,8 @@
             "(?i)voucher"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1542,7 +1549,8 @@
             "(?i)voucher"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1551,7 +1559,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1562,7 +1571,8 @@
             "(?i)voucher"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1571,7 +1581,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1583,7 +1594,8 @@
             "(?i)voucher"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1592,7 +1604,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1604,7 +1617,8 @@
             "(?i)voucher"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.2",
@@ -1613,7 +1627,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.2",
@@ -1622,7 +1637,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.2",
@@ -1631,7 +1647,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.2",
@@ -1640,7 +1657,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.2",
@@ -1649,7 +1667,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-03.2",
@@ -1659,7 +1678,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-07.1",
@@ -1668,7 +1688,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-07.1",
@@ -1677,7 +1698,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-08.1",
@@ -1686,7 +1708,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-10.1",
@@ -1695,7 +1718,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-10.1",
@@ -1704,7 +1728,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-10.1",
@@ -1713,7 +1738,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-10.1",
@@ -1722,7 +1748,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-10.1",
@@ -1731,7 +1758,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-11.1",
@@ -1740,7 +1768,8 @@
           ],
           "none_of": [],
           "weight": 4,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "INC-11.1",
@@ -1750,7 +1779,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "INC-11.1",
@@ -1760,7 +1790,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "INC-24.1",
@@ -1773,7 +1804,8 @@
             "(?i)(?<![^\\W_])(không|chưa|ko|k)\\s+((tự\\s+(động\\s+)?)|(được\\s+))*phân\\s+công"
           ],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "INC-24.1",
@@ -1786,7 +1818,8 @@
             "(?i)(?<![^\\W_])(không|chưa|ko|k)\\s+((tự\\s+(động\\s+)?)|(được\\s+))*phân\\s+công"
           ],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "INC-15.1",
@@ -1795,7 +1828,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.1",
@@ -1804,7 +1838,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.1",
@@ -1813,7 +1848,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.1",
@@ -1822,7 +1858,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.1",
@@ -1831,7 +1868,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.2",
@@ -1840,7 +1878,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.2",
@@ -1849,7 +1888,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.2",
@@ -1858,7 +1898,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-15.2",
@@ -1867,7 +1908,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-21.1",
@@ -1878,7 +1920,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-21.1",
@@ -1888,7 +1931,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-23.1",
@@ -1901,7 +1945,8 @@
             "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công|(?:chưa|không)\\s+đẩy\\s+(?:đơn|shop)"
           ],
           "weight": 1.81,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.1",
@@ -1916,7 +1961,8 @@
             "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công|(?:chưa|không)\\s+đẩy\\s+(?:đơn|shop)"
           ],
           "weight": 1.71,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.1",
@@ -1931,7 +1977,8 @@
             "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công|(?:chưa|không)\\s+đẩy\\s+(?:đơn|shop)"
           ],
           "weight": 1.61,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.1",
@@ -1940,7 +1987,8 @@
           ],
           "none_of": [],
           "weight": 0.11,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -1949,7 +1997,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -1958,7 +2007,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -1967,7 +2017,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -1976,7 +2027,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -1985,7 +2037,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -1994,7 +2047,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.1",
@@ -2003,7 +2057,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.1",
@@ -2012,7 +2067,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.1",
@@ -2021,7 +2077,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -2030,7 +2087,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.3",
@@ -2039,7 +2097,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.2",
@@ -2048,7 +2107,8 @@
           ],
           "none_of": [],
           "weight": 0.2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.2",
@@ -2057,7 +2117,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.2",
@@ -2066,7 +2127,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.2",
@@ -2075,7 +2137,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.2",
@@ -2084,7 +2147,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2093,7 +2157,8 @@
           ],
           "none_of": [],
           "weight": 0.2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2102,7 +2167,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2111,7 +2177,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2120,7 +2187,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2129,7 +2197,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2138,7 +2207,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2147,7 +2217,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2156,7 +2227,8 @@
           ],
           "none_of": [],
           "weight": 0.5,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-22.2",
@@ -2166,7 +2238,8 @@
           ],
           "none_of": [],
           "weight": 0.5,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2175,7 +2248,8 @@
           ],
           "none_of": [],
           "weight": 0.2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2184,7 +2258,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2193,7 +2268,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2202,7 +2278,8 @@
           ],
           "none_of": [],
           "weight": 0.05,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2211,7 +2288,8 @@
           ],
           "none_of": [],
           "weight": 0.05,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2222,7 +2300,8 @@
             "(?i)(ki[ểe]m\\ tra|check|xem|tra\\ c[ứu]u|x[áa]c\\ nh[ậa]n)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ |log\\ (c[ấa]p\\ ph[áa]t\\ )?)?(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
           ],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-23.3",
@@ -2231,7 +2310,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2240,7 +2320,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2249,7 +2330,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2258,7 +2340,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2267,7 +2350,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2276,7 +2360,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2286,7 +2371,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-13.1",
@@ -2295,7 +2381,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -2304,7 +2391,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -2313,7 +2401,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -2322,7 +2411,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -2331,7 +2421,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -2340,7 +2431,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -2349,7 +2441,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-05.1",
@@ -2358,7 +2451,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-05.1",
@@ -2367,7 +2461,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-05.1",
@@ -2376,7 +2471,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-05.1",
@@ -2386,7 +2482,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-05.1",
@@ -2395,7 +2492,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-05.1",
@@ -2404,7 +2502,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -2417,7 +2516,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -2432,7 +2532,8 @@
             "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -2445,7 +2546,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -2460,7 +2562,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.4",
@@ -2476,7 +2579,8 @@
             "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
           ],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-12.4",
@@ -2494,7 +2598,8 @@
             "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
           ],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-16.1",
@@ -2503,7 +2608,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-16.1",
@@ -2512,7 +2618,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-16.1",
@@ -2521,7 +2628,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-16.2",
@@ -2530,7 +2638,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-16.2",
@@ -2539,7 +2648,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-16.2",
@@ -2548,7 +2658,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-16.2",
@@ -2557,7 +2668,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-19.1",
@@ -2566,7 +2678,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-19.1",
@@ -2575,7 +2688,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-19.1",
@@ -2584,7 +2698,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-13.1",
@@ -2593,7 +2708,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "INC-09.1",
@@ -2602,7 +2718,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-09.1",
@@ -2611,7 +2728,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-09.1",
@@ -2620,7 +2738,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-09.1",
@@ -2629,7 +2748,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-01.1",
@@ -2638,7 +2758,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-01.1",
@@ -2647,7 +2768,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-01.1",
@@ -2656,7 +2778,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-01.1",
@@ -2665,7 +2788,18 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
+        },
+        {
+          "use_case": "SR-01.1",
+          "all_of": [
+            "(?i)gỡ\\ mã\\ (?:\\S+\\ ){0,3}trên\\ profile"
+          ],
+          "none_of": [],
+          "weight": 0.5,
+          "project": "VADS",
+          "image": "none"
         },
         {
           "use_case": "SR-01.2",
@@ -2674,7 +2808,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-01.2",
@@ -2683,7 +2818,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-01.2",
@@ -2696,7 +2832,8 @@
             "(?i)\\bactive\\ lại\\ (?:mã\\ )?(?:KH|khách)"
           ],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-01.2",
@@ -2706,7 +2843,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-01.2",
@@ -2716,7 +2854,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-01.2",
@@ -2725,7 +2864,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-04.1",
@@ -2734,7 +2874,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-04.1",
@@ -2743,7 +2884,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-04.2",
@@ -2752,7 +2894,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-04.2",
@@ -2761,7 +2904,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-04.2",
@@ -2770,7 +2914,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-11.1",
@@ -2779,7 +2924,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-11.1",
@@ -2788,7 +2934,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-11.1",
@@ -2797,7 +2944,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2806,7 +2954,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2815,7 +2964,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2824,7 +2974,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2833,7 +2984,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2842,7 +2994,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2851,7 +3004,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2863,7 +3017,8 @@
             "(?i)đẩy\\ tiêm\\ TCQG"
           ],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2874,7 +3029,8 @@
             "(?i)lịch\\ sử\\ (?:mũi\\ )?tiêm"
           ],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-14.1",
@@ -2883,7 +3039,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-15.1",
@@ -2892,7 +3049,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-15.1",
@@ -2901,7 +3059,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-15.1",
@@ -2910,7 +3069,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-15.1",
@@ -2919,7 +3079,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-16.1",
@@ -2928,7 +3089,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-16.1",
@@ -2937,7 +3099,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-16.1",
@@ -2946,7 +3109,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-18.1",
@@ -2955,7 +3119,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-18.1",
@@ -2964,7 +3129,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-18.1",
@@ -2973,7 +3139,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-18.1",
@@ -2982,7 +3149,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-18.1",
@@ -2996,7 +3164,8 @@
             "(?i)khóa\\ profile|khoá\\ profile"
           ],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-18.2",
@@ -3005,7 +3174,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-19.1",
@@ -3014,7 +3184,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-19.1",
@@ -3023,7 +3194,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-19.1",
@@ -3032,7 +3204,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-17.1",
@@ -3041,7 +3214,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-17.1",
@@ -3050,7 +3224,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-17.1",
@@ -3059,7 +3234,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-17.2",
@@ -3068,7 +3244,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-17.2",
@@ -3077,7 +3254,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-17.2",
@@ -3086,7 +3264,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -3095,7 +3274,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -3104,7 +3284,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -3113,7 +3294,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -3122,7 +3304,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -3131,7 +3314,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -3140,7 +3324,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-09.1",
@@ -3151,7 +3336,8 @@
             "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
           ],
           "weight": 3,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-09.1",
@@ -3162,7 +3348,8 @@
             "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
           ],
           "weight": 3,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-09.1",
@@ -3174,7 +3361,8 @@
             "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
           ],
           "weight": 3,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-09.1",
@@ -3185,7 +3373,8 @@
             "(?i)quy[eề]n\\s+(?:ng[aà]nh|nh[aã]n)|\\bNCC\\b|nh[aà]\\s+cung\\s+c[aấ]p|\\bPO\\b|\\boutside\\b|conflu|\\bjira\\b|t[aà]i\\s*li[eệ]u|tailieu|\\bspace\\b|e-?payment|e-?purchase|fpt\\s*chat"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3194,7 +3383,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3203,7 +3393,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3212,7 +3403,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3221,7 +3413,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3230,7 +3423,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3239,7 +3433,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-12.1",
@@ -3250,7 +3445,8 @@
             "(?i)nộp\\s+tiền"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-12.1",
@@ -3261,7 +3457,8 @@
             "(?i)nộp\\s+tiền"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-12.1",
@@ -3272,7 +3469,8 @@
             "(?i)nộp\\s+tiền"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-12.1",
@@ -3283,7 +3481,8 @@
             "(?i)nộp\\s+tiền"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-12.1",
@@ -3294,7 +3493,8 @@
             "(?i)nộp\\s+tiền"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-17.1",
@@ -3303,7 +3503,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-17.1",
@@ -3312,7 +3513,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-17.1",
@@ -3321,7 +3523,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3331,7 +3534,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-10.1",
@@ -3340,7 +3544,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-24.01",
@@ -3349,7 +3554,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-24.01",
@@ -3359,7 +3565,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-24.01",
@@ -3368,7 +3575,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-24.01",
@@ -3377,7 +3585,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-24.01",
@@ -3386,7 +3595,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-24.01",
@@ -3395,7 +3605,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3406,7 +3617,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3417,7 +3629,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3429,7 +3642,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3441,7 +3655,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 0.25,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3453,7 +3668,8 @@
             "(?i)th[ôo]ng\\ tin\\ s[ảa]n\\ ph[ẩa]m"
           ],
           "weight": 0.5,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3464,7 +3680,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3475,7 +3692,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3486,7 +3704,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3497,7 +3716,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3508,7 +3728,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3519,7 +3740,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3530,7 +3752,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3541,7 +3764,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.3",
@@ -3552,7 +3776,8 @@
             "(?i)th[ôo]ng\\ s[ốo]"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.2",
@@ -3561,7 +3786,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.2",
@@ -3571,7 +3797,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.2",
@@ -3581,7 +3808,8 @@
           ],
           "none_of": [],
           "weight": 0.5,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-04.2",
@@ -3590,7 +3818,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-04.2",
@@ -3599,7 +3828,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-02.1-VAC",
@@ -3612,7 +3842,8 @@
             "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|m[aã] phi[eế]u kh[aá]m"
           ],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-02.1-VAC",
@@ -3625,7 +3856,8 @@
             "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|m[aã] phi[eế]u kh[aá]m"
           ],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-02.2-VAC",
@@ -3637,7 +3869,8 @@
             "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|phi[eế]u kh[aá]m|b[aá]o c[aá]o|t[oồ]n kho|c[aấ]u h[iì]nh|\\bthu[oôốồổỗộ]c\\b"
           ],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-02.2-VAC",
@@ -3649,7 +3882,8 @@
             "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|phi[eế]u kh[aá]m|b[aá]o c[aá]o|t[oồ]n kho|c[aấ]u h[iì]nh|\\bthu[oôốồổỗộ]c\\b"
           ],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-02.2-VAC",
@@ -3661,7 +3895,8 @@
             "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|phi[eế]u kh[aá]m|b[aá]o c[aá]o|t[oồ]n kho|c[aấ]u h[iì]nh|\\bthu[oôốồổỗộ]c\\b"
           ],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.1",
@@ -3670,7 +3905,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.1",
@@ -3679,7 +3915,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.1",
@@ -3688,7 +3925,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-02.1",
@@ -3697,7 +3935,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-06.1",
@@ -3706,7 +3945,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-06.1",
@@ -3715,7 +3955,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-06.1",
@@ -3724,7 +3965,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-06.1",
@@ -3733,7 +3975,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-07.1",
@@ -3742,7 +3985,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-07.1",
@@ -3751,7 +3995,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-07.1",
@@ -3760,7 +4005,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-07.1",
@@ -3769,7 +4015,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-08.1",
@@ -3778,7 +4025,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-08.1",
@@ -3787,7 +4035,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-08.1",
@@ -3796,7 +4045,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-08.1",
@@ -3805,7 +4055,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-20.1",
@@ -3816,7 +4067,8 @@
             "(?i)\\bpending\\b|đang\\s+xử\\s+lý|(?:chưa|không|\\bk)\\s+(?:tự\\s+động\\s+)?(?:gửi|nhận|hoàn\\s+tất)"
           ],
           "weight": 3,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-20.1",
@@ -3827,7 +4079,8 @@
             "(?i)\\bpending\\b|đang\\s+xử\\s+lý|(?:chưa|không|\\bk)\\s+(?:tự\\s+động\\s+)?(?:gửi|nhận|hoàn\\s+tất)"
           ],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-07.1",
@@ -3836,7 +4089,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-08.1",
@@ -3845,7 +4099,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-08.1",
@@ -3854,7 +4109,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-03.1",
@@ -3865,7 +4121,8 @@
             "(?i)inc\\s*(giao|lắp|hàng|đơn)"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -3876,7 +4133,8 @@
             "(?i)thẻ\\s+(VIP|thành\\s+viên|member|tích\\s+điểm|quà\\s+tặng)|(?:thiếu|gửi|nhận|mua|bán|hỏng|sai\\s+mã|lỗi\\s+mã|chưa\\s+(?:có|nhận))[^\\n.]{0,15}thẻ"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-01.1",
@@ -3887,7 +4145,8 @@
             "(?i)voucher\\s+gốc|voucher[^\\n.]{0,20}đã\\s+(?:sử\\s+)?dụng|(?:kiểm\\s+tra|tra\\s+cứu|cấp\\s+thông\\s+tin|truy\\s+vấn)[^\\n.]{0,20}(mã\\s+)?voucher\\s+gốc"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.1",
@@ -3900,7 +4159,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.1",
@@ -3913,7 +4173,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.1",
@@ -3928,7 +4189,8 @@
             "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.1",
@@ -3943,7 +4205,8 @@
             "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.1",
@@ -3957,7 +4220,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.1",
@@ -3973,7 +4237,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -3986,7 +4251,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -4001,7 +4267,8 @@
             "(?i)(?:xuất\\s+(?:file\\s+|giúp[^\\n.]{0,20})?\\b|cấp\\s+(?:mã\\s+)?)key(?:onl{0,2}ine)?\\b|\\bkey(?:onl{0,2}ine)?\\b[^\\n.]{0,20}nội\\s+bộ"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -4014,7 +4281,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.3",
@@ -4029,7 +4297,8 @@
             "(?i)tiền\\s+(?:chưa|không|\\bk)\\s+vào\\s+đơn"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-12.2",
@@ -4045,7 +4314,8 @@
             "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-12.2",
@@ -4061,7 +4331,8 @@
             "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-12.2",
@@ -4079,7 +4350,8 @@
             "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-12.2",
@@ -4097,7 +4369,8 @@
             "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-12.4",
@@ -4113,7 +4386,8 @@
             "(?i)(?:momo[^\\n.]{0,20}thu\\s+hộ|thu\\s+hộ\\s+sim\\s+fpt|chi\\s+hộ|(?:hủy|huỷ)[^\\n.]{0,40}phiếu\\s+thu\\s+hộ)"
           ],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-12.4",
@@ -4131,7 +4405,8 @@
             "(?i)(?:\\bcod\\b|giao +(?:hàng|đơn)|vận +(?:chuyển|đơn)|shipper +giao)[^\\n.,;]{0,35}thu\\s+hộ"
           ],
           "weight": 2,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-18.1",
@@ -4140,7 +4415,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-18.1",
@@ -4153,7 +4429,8 @@
             "(?i)trả\\s+hàng"
           ],
           "weight": 1,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "SR-04.1",
@@ -4165,7 +4442,8 @@
             "(?i)(hỗ\\s+trợ|nhờ)[^\\n.]{0,15}(xem|kiểm\\s+tra|tra\\s+cứu|check\\b|giúp)[^\\n.]{0,30}(đơn|voucher|mã|SO\\b|vận\\s+đơn|giao\\s+hàng|sản\\s+phẩm|thanh\\s+toán)"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-04.1",
@@ -4176,7 +4454,8 @@
             "(?i)(kiểm\\s+tra|tra\\s+cứu|check\\b|xem|hỗ\\s+trợ|nhờ)[^\\n.]{0,40}(đơn|quà|voucher|mã|KM\\b|khuyến)"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-11.1",
@@ -4185,7 +4464,8 @@
           ],
           "none_of": [],
           "weight": 3,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-05.1",
@@ -4195,7 +4475,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-09.1",
@@ -4207,7 +4488,8 @@
             "(?i)\\(\\s*role\\b"
           ],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-17.1",
@@ -4217,7 +4499,8 @@
           ],
           "none_of": [],
           "weight": 0.5,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "SR-17.1",
@@ -4226,7 +4509,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-02.1",
@@ -4235,7 +4519,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": "FADS"
+          "project": "FADS",
+          "image": ""
         },
         {
           "use_case": "INC-14.1",
@@ -4244,7 +4529,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-14.1",
@@ -4253,7 +4539,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-14.1",
@@ -4262,7 +4549,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-14.1",
@@ -4271,7 +4559,8 @@
           ],
           "none_of": [],
           "weight": 0.25,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-04.1",
@@ -4282,7 +4571,8 @@
             "(?i)(comment|bình\\s+luận|tin\\s+nhắn)[^\\n.]{0,30}(trễ|delay|realtime|chậm)|(trễ|delay|realtime|chậm)[^\\n.]{0,30}(comment|bình\\s+luận|tin\\s+nhắn)"
           ],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-04.1",
@@ -4293,7 +4583,8 @@
             "(?i)(trễ|delay|realtime|chậm)"
           ],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-04.2",
@@ -4303,7 +4594,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-04.2",
@@ -4312,7 +4604,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "",
+          "image": ""
         },
         {
           "use_case": "INC-06.1",
@@ -4323,7 +4616,8 @@
             "(?i)claim\\s+NVC"
           ],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "INC-06.1",
@@ -4332,7 +4626,8 @@
           ],
           "none_of": [],
           "weight": 1,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "INC-06.1",
@@ -4341,7 +4636,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "TADS"
+          "project": "TADS",
+          "image": ""
         },
         {
           "use_case": "SR-03.1",
@@ -4350,7 +4646,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-03.1",
@@ -4359,7 +4656,8 @@
           ],
           "none_of": [],
           "weight": 1.5,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-03.1",
@@ -4368,7 +4666,8 @@
           ],
           "none_of": [],
           "weight": 2,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-03.1",
@@ -4379,7 +4678,8 @@
             "(?i)incident"
           ],
           "weight": 0.5,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         },
         {
           "use_case": "SR-03.1",
@@ -4388,10 +4688,11 @@
           ],
           "none_of": [],
           "weight": 0.5,
-          "project": "VADS"
+          "project": "VADS",
+          "image": ""
         }
       ],
-      "version": "1.43.0"
+      "version": "1.44.0"
     },
     {
       "columns": [
@@ -5205,7 +5506,7 @@
           "type": "string"
         }
       ],
-      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488). Bản 1.8.2 (#2683, trên 1.7.3 của #2688; 1.8.0 / 1.8.1 chưa từng lên ci, AMS chị Ngân 03/12/2026, sheet AMS-Top20-v02 INC-06.1 Bước 2.1 «Check ticket phải có đủ thông tin: Mã đơn hàng, Hình ảnh trạng thái giao hàng trên portal của NVC»): thêm bộ INC-06.1 — mã đơn hàng 23 chữ số (cùng mẫu INC-19.1 / INC-24.1) và ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment; W1-01 chỉ kiểm có tệp ảnh, kết luận của INC-06.1 vẫn đọc API lúc chạy). Trước bản này INC-06.1 không có dòng nào nên ticket thiếu mã đơn / ảnh vẫn chuyển thẳng sang WF. #2652 (SR-18.1, VADS, sheet Bước 4): bốn dòng RIÊNG, đòi đủ cả bốn — image (ảnh đính kèm), lcv_code (LP + đúng 18 số), tcqg_code (đúng 15 số, không nằm trong dãy số dài hơn), shop_code (58xxx); không còn «ít nhất một mã». «Lý do ticket» là từ khoá của bảng ams_use_case_keywords, không phải một dòng ở đây. Câu hỏi lại không chứa từ khoá của mẫu (#2394). #2724 (1.10.0, SR-01.1, VADS): bốn dòng riêng — image (ảnh đính kèm), customer_code (mã khách hàng ĐÚNG: LP + 18 số sau nhãn đúng / cần gắn / nhận mã cùng dòng), customer_code_other (mã CÒN LẠI: sau nhãn còn lại / sai / cần gỡ / xoá cùng dòng; hai dòng này giữ mã trong nhóm bắt (1) để bước đọc ticket của use case lấy giá trị; không dùng nhóm có tên line_value vì W1-01 chỉ chuyển ô order_code của nhóm đó sang kiểm bắt buộc), tcqg_code (đúng 15 số, như SR-18.1). #2756 (1.13.0, SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key R-1 / AD-4): bốn dòng — order_code (mã đơn ICT 20–25 chữ số, cùng mẫu SR-23.2), sku (8 chữ số, cùng mẫu INC-21.1), quantity (nhãn «số lượng» / «SL» (+ key / bản quyền) rồi số, nhóm bắt (1) = số lượng; wf_ams_sr_20_1 ghép số lượng với mã sản phẩm trên CÙNG dòng bằng chính mẫu này), confirmation_approved (pattern rỗng ⇒ có khi W1-01 s08k_confirm_gate xác nhận hợp lệ qua ams_confirmers SR-20.1 hoặc ảnh, như SR-04.2). Thiếu bất kỳ dòng nào ⇒ W1-01 hỏi lại requester MỘT comment gộp (cmt 0). #2848 (1.20.0, INC-11.1 không có mã phiếu khám): `tier` có thêm giá trị `optional` — luật CÓ nhãn và vẫn được đọc để trích giá trị (`values`), nhưng không bao giờ tính là thiếu (W1-01 s03r_required_values: present = 1), nên không hỏi lại requester; dùng cho INC-11.1 · ticket_code (W2 tra đơn theo mã phiếu khám khi có, theo mã đơn một mình khi không có). #2919 (1.25.0, SR-09.1 bước 2.1 «link HOẶC ảnh», spec ams-sr-09-1 R-1): `tier` có thêm giá trị `any_of` — các dòng CÙNG use_case + field cùng khai `any_of` là MỘT nhóm «một là đủ»: nhóm có khi ít nhất một dòng có (mỗi dòng chấm theo source của nó như trước); thiếu cả nhóm ⇒ chỉ dòng ĐẦU của nhóm được tính là thiếu (label / ask của dòng đầu), nên hỏi lại requester đúng một lần. Dòng không khai `any_of` chấm riêng như cũ. W1-01 s03r_required_values gộp nhóm (present). SR-09.1 · system: dòng text (link / chữ nhắc ảnh) + dòng image_attachment (ticket có tệp ảnh). #2937 (1.29.0, FADS-53349): SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ chỉ tính là có khi s02_detect trích được, nên cùng một ticket có lần bị hỏi «thiếu thời gian cần xuất»): đọc tiêu đề + mô tả + bình luận đã fold_text, nhận «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>». Giá trị bộ trích (provided) vẫn là nguồn thêm: có một trong hai là đủ. Pattern 192 ký tự (≤ 200, giới hạn regex_match). 1.30.0 (#3006, AMS 08/12 FADS-53248): INC-02.3 product_ref chấp nhận MỌI link *.fptshop.com.vn (trang chủ, landing, category, giỏ hàng, sản phẩm) hoặc «sku <số>»; không còn đòi đường dẫn sản phẩm.",
+      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488). Bản 1.8.2 (#2683, trên 1.7.3 của #2688; 1.8.0 / 1.8.1 chưa từng lên ci, AMS chị Ngân 03/12/2026, sheet AMS-Top20-v02 INC-06.1 Bước 2.1 «Check ticket phải có đủ thông tin: Mã đơn hàng, Hình ảnh trạng thái giao hàng trên portal của NVC»): thêm bộ INC-06.1 — mã đơn hàng 23 chữ số (cùng mẫu INC-19.1 / INC-24.1) và ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment; W1-01 chỉ kiểm có tệp ảnh, kết luận của INC-06.1 vẫn đọc API lúc chạy). Trước bản này INC-06.1 không có dòng nào nên ticket thiếu mã đơn / ảnh vẫn chuyển thẳng sang WF. #2652 (SR-18.1, VADS, sheet Bước 4): bốn dòng RIÊNG, đòi đủ cả bốn — image (ảnh đính kèm), lcv_code (LP + đúng 18 số), tcqg_code (đúng 15 số, không nằm trong dãy số dài hơn), shop_code (58xxx); không còn «ít nhất một mã». «Lý do ticket» là từ khoá của bảng ams_use_case_keywords, không phải một dòng ở đây. Câu hỏi lại không chứa từ khoá của mẫu (#2394). #2724 (1.10.0, SR-01.1, VADS): bốn dòng riêng — image (ảnh đính kèm), customer_code (mã khách hàng ĐÚNG: LP + 18 số sau nhãn đúng / cần gắn / nhận mã cùng dòng), customer_code_other (mã CÒN LẠI: sau nhãn còn lại / sai / cần gỡ / xoá cùng dòng; hai dòng này giữ mã trong nhóm bắt (1) để bước đọc ticket của use case lấy giá trị; không dùng nhóm có tên line_value vì W1-01 chỉ chuyển ô order_code của nhóm đó sang kiểm bắt buộc), tcqg_code (đúng 15 số, như SR-18.1). #2756 (1.13.0, SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key R-1 / AD-4): bốn dòng — order_code (mã đơn ICT 20–25 chữ số, cùng mẫu SR-23.2), sku (8 chữ số, cùng mẫu INC-21.1), quantity (nhãn «số lượng» / «SL» (+ key / bản quyền) rồi số, nhóm bắt (1) = số lượng; wf_ams_sr_20_1 ghép số lượng với mã sản phẩm trên CÙNG dòng bằng chính mẫu này), confirmation_approved (pattern rỗng ⇒ có khi W1-01 s08k_confirm_gate xác nhận hợp lệ qua ams_confirmers SR-20.1 hoặc ảnh, như SR-04.2). Thiếu bất kỳ dòng nào ⇒ W1-01 hỏi lại requester MỘT comment gộp (cmt 0). #2848 (1.20.0, INC-11.1 không có mã phiếu khám): `tier` có thêm giá trị `optional` — luật CÓ nhãn và vẫn được đọc để trích giá trị (`values`), nhưng không bao giờ tính là thiếu (W1-01 s03r_required_values: present = 1), nên không hỏi lại requester; dùng cho INC-11.1 · ticket_code (W2 tra đơn theo mã phiếu khám khi có, theo mã đơn một mình khi không có). #2919 (1.25.0, SR-09.1 bước 2.1 «link HOẶC ảnh», spec ams-sr-09-1 R-1): `tier` có thêm giá trị `any_of` — các dòng CÙNG use_case + field cùng khai `any_of` là MỘT nhóm «một là đủ»: nhóm có khi ít nhất một dòng có (mỗi dòng chấm theo source của nó như trước); thiếu cả nhóm ⇒ chỉ dòng ĐẦU của nhóm được tính là thiếu (label / ask của dòng đầu), nên hỏi lại requester đúng một lần. Dòng không khai `any_of` chấm riêng như cũ. W1-01 s03r_required_values gộp nhóm (present). SR-09.1 · system: dòng text (link / chữ nhắc ảnh) + dòng image_attachment (ticket có tệp ảnh). #2937 (1.29.0, FADS-53349): SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ chỉ tính là có khi s02_detect trích được, nên cùng một ticket có lần bị hỏi «thiếu thời gian cần xuất»): đọc tiêu đề + mô tả + bình luận đã fold_text, nhận «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>». Giá trị bộ trích (provided) vẫn là nguồn thêm: có một trong hai là đủ. Pattern 192 ký tự (≤ 200, giới hạn regex_match). 1.30.0 (#3006, AMS 08/12 FADS-53248): INC-02.3 product_ref chấp nhận MỌI link *.fptshop.com.vn (trang chủ, landing, category, giỏ hàng, sản phẩm) hoặc «sku <số>»; không còn đòi đường dẫn sản phẩm. 1.33.0 (#2724, feedback AMS VADS-35362): dòng full_name của SR-01.1 cũng khớp khi ticket có mã TCQG (15 số) — ticket ghi mã TCQG không bị W1-01 hỏi họ tên; SR-01.1 tự quyết: đủ cả mã LC Vaccine và mã TCQG thì không cần họ tên (so cả hai mã với hệ thống), chỉ có mã TCQG thì SR-01.1 nhờ requester bổ sung họ tên (có Start Date + label như mọi kết luận). Nhánh thêm không có nhóm bắt nên SR-01.1 vẫn đọc họ tên từ nhánh tên; mẫu ≤ 200 ký tự (giới hạn regex của engine).",
       "name": "ams_required_fields",
       "rows": [
         {
@@ -6300,8 +6601,8 @@
         {
           "use_case": "SR-01.1",
           "field": "full_name",
-          "label": "họ tên khách hàng",
-          "pattern": "(?m)(?:^|\\\\\\\\| {2}) *(?!(?:ma|shop|khach|kh|lp|mo ta)\\b)([a-z]+(?: [a-z]+){1,5}) *-? *(?:lp|lcv)\\d+|(?:ho ten|ten kh|ten khach hang)[ :=-]+([a-z]+(?: [a-z]+){1,5})(?![a-z])",
+          "label": "họ tên khách hàng (không bắt buộc ở bước tiếp nhận khi ticket có mã TCQG)",
+          "pattern": "(?m)(?:^|\\\\\\\\| {2}) *(?!(?:ma|shop|khach|kh|lp|mo ta)\\b)([a-z]+(?: [a-z]+){1,5}) *-? *(?:lp|lcv)\\d+|(?:ho ten|ten kh|ten khach hang)[ :=-]+([a-z]+(?: [a-z]+){1,5})(?![a-z])|(?<!\\d)\\d{15}(?!\\d)",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em tên đầy đủ của khách, ghi trước mã LC Vaccine hoặc sau chữ «Họ tên»",
           "ask_alt": "",
@@ -6419,7 +6720,7 @@
           "tier": ""
         }
       ],
-      "version": "1.32.0"
+      "version": "1.33.0"
     },
     {
       "name": "ams_line_evidence",
@@ -6818,7 +7119,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_route",
-              "version": "1.3.0"
+              "version": "1.4.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
             "title": "Chuyển sang workflow use case tương ứng (7.1)",
@@ -9153,7 +9454,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.118.0"
+      "version": "1.119.0"
     },
     {
       "data_classes": [

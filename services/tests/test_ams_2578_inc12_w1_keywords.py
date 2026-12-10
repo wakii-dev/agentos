@@ -25,7 +25,7 @@ GOLDEN = ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl"
 INC12_UCS = ("INC-12.1", "INC-12.2", "INC-12.3", "INC-12.4")
 
 
-def _score_row(text: str, rules: list, *, project: str = "FADS") -> tuple[str, dict[str, float]]:
+def _score_row(text: str, rules: list, *, project: str = "FADS", attachments: list | None = None) -> tuple[str, dict[str, float]]:
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     step = effective_step(next(st for st in wf["steps"] if st["id"] == "s07a_project_key"))
     row = {
@@ -34,7 +34,7 @@ def _score_row(text: str, rules: list, *, project: str = "FADS") -> tuple[str, d
         "use_case_code": "",
         "target_user": "",
         "comments": None,
-        "attachments": None,
+        "attachments": attachments,
         "kw_rules": rules,
     }
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]), OpContext(expr=ExprEngine())))
@@ -48,9 +48,9 @@ def test_2578_pack_structure_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
 
-    assert kw_table["version"] == "1.43.0"
-    assert wf["version"] == "1.118.0" and wf["status"] == "published"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.118.0"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert kw_table["version"] == "1.44.0"
+    assert wf["version"] == "1.119.0" and wf["status"] == "published"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.119.0"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert auth["workflows"]["wf_ams_w1_01"]["status"] == "published"
 
     rows = kw_table["rows"]

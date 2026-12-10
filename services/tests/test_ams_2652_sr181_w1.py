@@ -79,8 +79,8 @@ def _missing(out):
     return [r["field"] for r, p in zip(out["rules"], out["present"], strict=True) if p == 0]
 
 
-def _route(text, rows=None):
-    return _score_row(text, _rows("ams_use_case_keywords") if rows is None else rows, project="VADS")
+def _route(text, rows=None, attachments=None):
+    return _score_row(text, _rows("ams_use_case_keywords") if rows is None else rows, project="VADS", attachments=attachments)
 
 
 # ── required data (sheet Bước 4: ảnh, lý do = từ khoá, mã LCV, mã TCQG, mã shop — đủ cả) ─────────────────────────────────
@@ -217,7 +217,7 @@ def test_small_variations_of_the_sheet_phrases_route_to_sr181(text):
 @pytest.mark.parametrize("name", sorted(set(SAMPLES) - {"34855"}))
 def test_all_five_samples_route_to_sr181_with_a_margin(name):
     title, desc = SAMPLES[name]
-    use_case, scores = _route(f"{title}\n{desc}")
+    use_case, scores = _route(f"{title}\n{desc}", attachments=IMG)  # #2724: an SR-18.1 ticket carries the user's image
     assert use_case == UC, (name, scores)
     assert scores[UC] - max((v for k, v in scores.items() if k != UC), default=0) >= 2, scores
 
@@ -276,8 +276,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.32.0", "1.43.0", "1.53.1")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.118.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.33.0", "1.44.0", "1.53.1")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.119.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2724 (2026-12-10, feedback AMS VADS-35362 / VADS-35364): wf_ams_w1_01 1.119.0 — s07a ghim ams_use_case_route@1.4.0 (cột image của dòng từ khoá); ams_use_case_keywords 1.44.0 (+ dòng SR-01.1 VADS «gỡ mã … trên profile» 0,5 khi ticket không có ảnh ⇒ hết hoà SR-01.1 / SR-18.1); ams_required_fields 1.33.0 (họ tên SR-01.1 không bắt buộc khi ticket ghi đủ mã LC Vaccine và mã TCQG).",
     "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538. (overlay chỉ nâng version; sửa ở finished pack.)",
     "#3008: W1-01 1.118.0, ams_required_fields 1.32.0 — các yêu cầu xuất dữ liệu chấp nhận «đến hết dd/mm»; W7 hỏi ngày bắt đầu. Mẫu cột trong mô tả dùng cùng từ khoá và biểu thức với W7.",
     "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
@@ -1778,7 +1779,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.118.0",
+      "version": "1.119.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
