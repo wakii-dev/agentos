@@ -71,6 +71,12 @@ def test_every_item_keyed_handoff_passes_the_tickets_updated(source):
         # no ticket has no version; its finished hand is reused only while the
         # business_keys agree, so a changed proposal is handed again (not "forever").
         params = step["params"]
+        if params.get("target_workflow") == "wf_mail_send":
+            # #3045 ⇄ #2830 (B 2026-12-08): ONE approval mail per ticket — the hand to
+            # wf_mail_send is keyed by the ticket only and reused by later runs (resent only
+            # when the earlier send failed), exactly like W7 ib_mail_send; never a version.
+            assert params["item_key"] == "${issue_key}" and not version, (wf, sid)
+            continue
         if not version and params.get("single_card") is True:
             assert params.get("business_keys"), (wf, sid, "single_card without business_keys")
         else:
