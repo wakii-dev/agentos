@@ -27860,13 +27860,18 @@
             "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
           },
           {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
+            "label": "Monitor (AMS)",
             "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01.",
-            "required": false,
-            "type": "string"
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
           },
           {
             "advanced": true,
@@ -28284,6 +28289,22 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00m_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên tra cứu trên aegis)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
             "id": "s00r_required_agent_comments",
             "inputs": {
               "issue_key": "${issue_key}"
@@ -28329,6 +28350,7 @@
           {
             "depends_on": [
               "s00a_jira_get_issue",
+              "s00m_monitor_email",
               "s00r_required"
             ],
             "id": "s00b_ticket_facts",
@@ -28336,8 +28358,8 @@
               "rows": [
                 {
                   "issue_key": "${issue_key}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
+                  "monitor_email": "${s00m_monitor_email.email?}",
+                  "monitor_name": "${monitor}",
                   "order_code_in": "${order_code?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "ticket_complete": "${s00r_required.rows_derived.0.complete?}",
@@ -28986,7 +29008,7 @@
                   "issue_key": "${issue_key}",
                   "line_summary_text": "${s02c_evaluate.rows_derived.0.line_summary_text?}",
                   "missing_list": "${s00b_ticket_facts.rows_derived.0.missing_list?}",
-                  "monitor": "${s00a_jira_get_issue.monitor_name || monitor || ''}",
+                  "monitor": "${monitor}",
                   "not_completed_summary": "${s02c_evaluate.rows_derived.0.not_completed_summary?}",
                   "not_found_summary": "${s02c_evaluate.rows_derived.0.not_found_summary?}",
                   "order_codes_text": "${s00b_ticket_facts.rows_derived.0.order_codes_text}",
@@ -29092,7 +29114,7 @@
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "monitor": "${s03d_ticket_text.rows_derived.0.monitor?}",
+                "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "reply_only": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
@@ -29116,7 +29138,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.1.1"
+        "version": "2.2.0"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -29147,7 +29169,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.1"
+      "version": "2.2.0"
     },
     {
       "data_classes": [
