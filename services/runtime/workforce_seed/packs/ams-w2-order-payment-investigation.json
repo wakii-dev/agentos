@@ -162,7 +162,8 @@
     "#2823 (2026-12-08, spec ocr-core-quality R-5): INC-03.1 2.17.0 + INC-03.2 2.16.0 (pack_version giữ 0.7.40) — mã đọc trên ảnh (kiểu code) không còn được chữ OCR của cùng model xác nhận; lõi extract đọc lại theo dải (nguồn b), lệch ⇒ evidence unverified, reason code_crosscheck, offered_value = giá trị đọc toàn ảnh, read_value = giá trị nguồn kia. s02e: (1) pending nhận reason code_crosscheck như cross_check (xác nhận bằng dữ liệu hệ thống #2360); (2) giá trị đọc trên ảnh lấy offered_value trước read_value (s02d3 shots, s02e reread / detail_reread / unconfirmed / pending) — với cross_check hai khoá bằng nhau, với code_crosscheck read_value là giá trị đọc lại theo dải. Chưa truyền mã ticket làm code_candidates (nguồn c): skill document_image_extract 1.1.0 chưa khai đầu vào đó.",
     "#2823 T-5c (2026-12-08, spec ocr-core-quality R-5, nguồn c): INC-03.1 2.18.0 + INC-03.2 2.17.0 (pack_version giữ 0.7.40) — s02d_image_fields / s02d2_code_reread / s02d4_detail_reread dùng document_image_extract@1.2.0 và nối inputs.code_candidates = ${s00b_ticket_facts.rows_derived.0.run_codes} (mã đơn của ticket, danh sách chuỗi): một mã đọc trên ảnh trùng một mã đơn của ticket là nguồn (c), cùng nguồn (a) đọc toàn ảnh ⇒ verified, không cần lần đọc lại theo dải. Các expr s02e / s04i không đổi.",
     "#2912 (spec ams-sr-23-ict-order-checks R-11, AD-17 / AD-18): pack 0.7.53 — wf_ams_sr_23_2 1.5.0 reads the RSA ICT HTTP log by order code (server ict-log-read, Log Center key skill_owner_secret / log-center-ict, declared by the fragment) to say which employee chose / changed a promotion and when; new table ams_promotion_log_actions 1.0.0 (one row: POST /api/v1/cart/selected-promotion); library-log-center 1.2.0 adds the one-tool read mcp_ict_log_read_search_rsa_order_logs@1.0.0 the step uses.",
-    "#2987: pack 0.7.54 — wf_ams_sr_23_2 1.5.1 uses mcp_ict_log_read_search_rsa_order_logs_scoped (library-log-center 1.2.1); #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0."
+    "#2987: pack 0.7.54 — wf_ams_sr_23_2 1.5.1 uses mcp_ict_log_read_search_rsa_order_logs_scoped (library-log-center 1.2.1); #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0.",
+    "#2972: pack 0.7.55 — wf_ams_sr_23_2 1.5.2: #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -721,7 +722,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.54",
+  "pack_version": "0.7.55",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -34193,6 +34194,7 @@
                   "promo_log": "${s01g_promotion_log.rows_derived.0.log_text?}",
                   "promo_more": "${s01b_order_facts.rows_derived.0.promo_more?}",
                   "promo_summary": "${s02e_promo_conditions.rows_derived.0.promo_summary?}",
+                  "read_reason": "${s01b_order_facts.rows_derived.0.read_reason?}",
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                   "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
@@ -34213,7 +34215,7 @@
                 },
                 {
                   "as": "order_line",
-                  "expr": "('Đơn hàng: trạng thái ' + (regex_extract(cell_text(col['status_text']), '^(.*?) *[(]mã [^)]*[)] *$', 1) or cell_text(col['status_text'])) + '; tạo lúc ' + cell_text(col['created_vn']) + ' bởi NV ' + cell_text(col['created_by_text']) + '. KM trên đơn: ' + (join_text(col['order_codes'] or [], ', ') if len(col['order_codes'] or []) > 0 else 'không có') + '.' + ((' Mã CTKM requester nêu ' + cell_text(col['asked_text']) + '.') if cell_text(col['asked_text']) != '' else '')) if num(col['order_found']) == 1 else (('Đơn ' + cell_text(col['order_code']) + ': chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi.') if col['code_valid'] == 1 else '')"
+                  "expr": "('Đơn hàng: trạng thái ' + (regex_extract(cell_text(col['status_text']), '^(.*?) *[(]mã [^)]*[)] *$', 1) or cell_text(col['status_text'])) + '; tạo lúc ' + cell_text(col['created_vn']) + ' bởi NV ' + cell_text(col['created_by_text']) + '. KM trên đơn: ' + (join_text(col['order_codes'] or [], ', ') if len(col['order_codes'] or []) > 0 else 'không có') + '.' + ((' Mã CTKM requester nêu ' + cell_text(col['asked_text']) + '.') if cell_text(col['asked_text']) != '' else '')) if num(col['order_found']) == 1 else (('Đơn ' + cell_text(col['order_code']) + ': chưa đọc được thông tin đơn' + ((' (' + cell_text(map_value('read_reason', col, '')) + ')') if cell_text(map_value('read_reason', col, '')) != '' else '') + ' nên chưa kiểm được khuyến mãi.') if col['code_valid'] == 1 else '')"
                 },
                 {
                   "as": "people_sentence",
@@ -34352,7 +34354,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.5.2"
     },
     {
       "data_classes": [
