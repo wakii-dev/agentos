@@ -50,3 +50,17 @@ server / tool là hằng ⇒ định nghĩa một tool mới, khuôn INC-12.1.
   (`test_s1_w3_pack::test_installs_tested_refuses_publish_until_bound_then_publishes`) chưa chạy.
 - E2E CI (cần deploy): chat bằng tài khoản tenant fptshop trên một đơn ICT tạo trong 7 ngày có chọn KM.
 - Khoá Log Center `log-center-ict` của chủ nhân viên số W2 trên CI (OQ-24).
+## Nghiệm thu E2E CI — 2026-12-10 (SR-23.2 1.5.2 · W1-01 1.115.0 · W1-02 1.65.0)
+Mục «Chưa chạy» ở trên: E2E CI và OQ-24 đã xong; `scripts/test-eks.sh` vẫn chưa chạy.
+
+| Feedback AMS | Ticket | Run | Kết quả |
+|---|---|---|---|
+| FB-0022 không bắt buộc mã user thao tác | FADS-53458 | `run_7c01e549935145c3` | ✅ |
+| FB-0023 kết luận Bước 8: Assignee = Monitor, giữ Open | FADS-53489 | `run_7955f336a5b84ecb` → `run_c3391ba5a3a34bff` | ✅ Assignee 39668, «0. OPEN» |
+| FB-0025.1 log NV chọn / đổi KM | FADS-53472 | `run_5ad96fd1ba844b01` | ✅ đọc Log Center (OQ-24 xong) |
+| FB-0025.2 trạng thái đơn nguyên văn | FADS-53458 | `run_7c01e549935145c3` | ✅ |
+| FB-0025.3 bỏ giờ chốt đơn | FADS-53458 | `run_7c01e549935145c3` | ✅ |
+
+Ticket test FADS-53458 / 53459 / 53460 / 53472 / 53489 đã chuyển «10. Cancelled».
+Ngoài phạm vi SR-23.2 (khung comment dùng chung W1, chủ use case quyết định không sửa): câu mở đầu
+comment Bước 8 của W1-02, câu hỏi lại thiếu thông tin của W1-01, Assignee ở nhánh hỏi lại W1-01 (#2993).
