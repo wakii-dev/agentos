@@ -150,7 +150,7 @@ def test_versions():
     assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.53"  # 0.7.53: SR-23.2 promo log (#2912)
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1") == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.66.0"  # #2934: W1-02 1.65.0
+    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.66.1"  # #2934: W1-02 1.65.0
     assert NOTE not in json.dumps({d["as"]: d["expr"] for d in _w1_02_steps()["s04e_comment_text"]["params"]["derivations"]},
                                   ensure_ascii=False)
 
