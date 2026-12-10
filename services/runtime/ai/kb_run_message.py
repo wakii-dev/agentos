@@ -1,4 +1,4 @@
-"""The run's message in its Portal conversation — written once per (run, kind).
+"""The run's message in its Portal conversation — one card per run.
 
 Spec ``docs/specs/access-request-chat-self-service.html`` R-12, OQ-3 (B 2026-10-28:
 the Portal notification IS a message in the same conversation; no bell). Harness
@@ -21,10 +21,12 @@ This module is the second door onto ``kb_message`` for run-linked rows only, the
 way ``kb_conversation_page`` holds the transcript SELECTs: ``kb_answer_store`` sits at
 its 500-LOC budget.
 
-**Idempotent per (run, kind)** — "the signal repeats" (a Temporal activity retry, the
-relay and the run-end hook racing): a transaction-scoped advisory lock on
-``kb_run_message:<run>:<kind>`` serialises writers, and the existence check runs under
-it, so a second caller gets the first row back instead of a duplicate.
+**One card per run** (#2985): ``run_follow`` and ``run_result`` are two states of ONE row.
+A transaction-scoped advisory lock on ``kb_run_message:<run>`` serialises their writers and
+the existence check runs under it: the result takes the follow row over (:func:`_carried`
+keeps what only that row held; ``created_at`` moves, the result is the news), a follow that
+loses the race to its result writes nothing, and a repeated signal gets the first row back.
+``run_recap`` is a message of its own, once per run.
 
 **The link run → conversation** is the run's own ``run_follow`` / ``run_result`` row:
 the relay writes one when its window closes, so the run-end hook (``worker.py``) finds
@@ -41,11 +43,13 @@ stops waiting on the parent. A run with no hand-off gets the same row as before.
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 from typing import Any, Callable, Mapping
 
 from .chat_card_schema import TERMINAL_RUN_PHASES
-from .chat_run_followup import CHAT_RUN_MESSAGE, KIND_RECAP, KIND_RESULT, KINDS, RunMessage
+from .chat_run_followup import (CHAT_RUN_MESSAGE, KIND_FOLLOW, KIND_RECAP, KIND_RESULT, KINDS,
+                                RunMessage)
 
 logger = logging.getLogger("agentos.runtime.ai.kb_run_message")
 
@@ -60,6 +64,16 @@ _FIND_SQL = (
     "SELECT id FROM kb_message WHERE tenant_id = %s AND conversation_id = %s "
     "AND role = 'assistant' AND intent = %s AND next_step ->> 'run_id' = %s "
     "ORDER BY created_at LIMIT 1")
+#: The run's card, whichever state it is in (:func:`write`); a result row wins over a follow.
+_CARD_SQL = (
+    "SELECT id, intent, next_step FROM kb_message WHERE tenant_id = %s AND conversation_id = %s "
+    "AND role = 'assistant' AND intent = ANY(%s) AND next_step ->> 'run_id' = %s "
+    "ORDER BY (intent = %s) DESC, created_at LIMIT 1")
+_TAKE_OVER_SQL = (
+    "UPDATE kb_message SET content = %s, verdict = %s, intent = %s, next_step = %s, "
+    "created_at = clock_timestamp() WHERE id = %s AND tenant_id = %s")
+#: The kinds that are one card of a run.
+_CARD_KINDS = (KIND_FOLLOW, KIND_RESULT)
 #: Unindexed JSONB probe (ledgered): bounded to the run's lifetime by created_at.
 _LINK_SQL = (
     "SELECT conversation_id FROM kb_message WHERE tenant_id = %s AND role = 'assistant' "
@@ -115,31 +129,77 @@ def find(conn: Any, *, tenant_id: str, conversation_id: str, run_id: str,
     return str(row["id"]) if row else None
 
 
+def _carried(old: Any, message: RunMessage) -> dict[str, Any]:
+    """The result's envelope plus what only the follow row held: the tables of the runs that
+    led here, its approval card (the viewer overlay re-reads its state) and the runs it spoke
+    for. A held result drops only this run's own tables: the guard refused THIS message."""
+    new = envelope(message)
+    old = old if isinstance(old, Mapping) else json.loads(old or "{}")
+
+    def key(card: Mapping[str, Any]) -> tuple[str, str]:
+        field = "approval_id" if card.get("card") == "approval" else "run_id"
+        return str(card.get("card")), str(card.get(field))
+
+    have = {key(c) for c in new["cards"]}
+    if message.held:
+        have.add(("run_result", message.run_id))
+    kept = [dict(c) for c in old.get("cards") or ()
+            if c.get("card") in ("run_result", "approval") and key(c) not in have]
+    new["cards"] = new["cards"][:1] + kept + new["cards"][1:]
+    spoken = dict.fromkeys([*(old.get("chain_run_ids") or ()), *message.chain_run_ids])
+    if spoken:
+        new["chain_run_ids"] = list(spoken)
+    return new
+
+
 def write(conn: Any, *, tenant_id: str, conversation_id: str,
           message: RunMessage) -> tuple[str, bool]:
-    """``(message_id, created)`` — the row for (run, kind), written at most once.
+    """``(message_id, created)`` — one card per run (module docstring); ``created`` is true
+    for the one caller that wrote this kind first.
 
-    Commits (``insert_message`` commits; the lock is released with it)."""
+    Commits (the lock is released with it)."""
     from . import kb_answer_store as store
 
     if message.kind not in KINDS:
         raise ValueError(f"unknown run message kind {message.kind!r}")
+    card = message.kind in _CARD_KINDS
+    kinds = list(_CARD_KINDS) if card else [message.kind]
+    lock = f"kb_run_message:{message.run_id}" + ("" if card else f":{message.kind}")
+    verdict = "abstained" if message.held else "answered"
     with conn.cursor() as cur:
-        cur.execute(_LOCK_SQL, (f"kb_run_message:{message.run_id}:{message.kind}",))
-        cur.execute(_FIND_SQL, (tenant_id, conversation_id, message.kind, message.run_id))
+        cur.execute(_LOCK_SQL, (lock,))
+        cur.execute(_CARD_SQL, (tenant_id, conversation_id, kinds, message.run_id, KIND_RESULT))
         row = cur.fetchone()
-    if row is not None:
+        take_over = bool(row and message.kind == KIND_RESULT and row["intent"] == KIND_FOLLOW)
+        if take_over:
+            cur.execute(_TAKE_OVER_SQL, (
+                message.text, verdict, message.kind,
+                json.dumps(_carried(row["next_step"], message), ensure_ascii=False, default=str),
+                row["id"], tenant_id))
+    if row is not None and not take_over:
         conn.commit()  # release the lock; nothing to write
         CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome="duplicate").inc()
         return str(row["id"]), False
-    message_id = store.insert_message(
+    message_id = str(row["id"]) if row else store.insert_message(
         conn, tenant_id, conversation_id, role="assistant", content=message.text,
-        verdict="abstained" if message.held else "answered", tier=TIER,
-        intent=message.kind, next_step=envelope(message))
+        verdict=verdict, tier=TIER, intent=message.kind, next_step=envelope(message))
     store.touch_conversation(conn, tenant_id, conversation_id)
-    CHAT_RUN_MESSAGE.labels(kind=message.kind,
-                            outcome="held" if message.held else "written").inc()
+    outcome = "held" if message.held else "replaced" if take_over else "written"
+    CHAT_RUN_MESSAGE.labels(kind=message.kind, outcome=outcome).inc()
     return message_id, True
+
+
+def _parent_of(store: Any, run: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The run that handed ``run`` its work (same tenant), else ``None``."""
+    from .chat_run_chain import HANDOFF_INITIATOR
+
+    parent_id = str(run.get("parent_run_id") or "")
+    if str(run.get("initiator") or "") != HANDOFF_INITIATOR or not parent_id:
+        return None
+    parent = store.get_run(parent_id)
+    if not parent or str(parent.get("tenant_id") or "") != str(run.get("tenant_id") or ""):
+        return None
+    return parent
 
 
 def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str | None,
@@ -196,7 +256,8 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
                       approval_card=approval_card, guard=guard,
                       result_card=None if run_id in chain.borrowed
                       else _result_card(store, run, definition=definition, steps=steps),
-                      chain=chain_context(chain, result_cards=earlier, name_of=name_of))
+                      chain=chain_context(chain, result_cards=earlier, name_of=name_of,
+                                          parent=_parent_of(store, run)))
     root = chain.runs[0]
     if root is not run:  # a conversation opened for the request is named after the request
         message = dataclasses.replace(message, title=name_of(root) or message.title)

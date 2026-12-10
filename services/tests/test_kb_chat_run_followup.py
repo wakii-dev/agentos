@@ -215,8 +215,9 @@ def test_follow_into_an_existing_conversation_is_checked_for_ownership(
 def test_the_run_end_writes_one_result_message_even_when_signalled_twice(
         client, workflow, decision_tier, monkeypatch):
     """Follow (parked) ⇒ the run ends ``degraded`` ⇒ the run-end hook fires twice ⇒
-    exactly ONE ``run_result`` row, in the same conversation, with the recheck chip.
-    RED when ``kb_run_message.write`` stops checking for the existing row."""
+    exactly ONE row of the run, now ``run_result``, in the same conversation, with the recheck
+    chip. RED when ``kb_run_message.write`` stops checking for the existing row (#2985: the
+    follow row is taken over, not joined by a second card)."""
     run_id = _run("awaiting_approval", found=False)
     _starts(monkeypatch, run_id)
     card = _confirm_card(client)
@@ -231,7 +232,7 @@ def test_the_run_end_writes_one_result_message_even_when_signalled_twice(
     assert first is not None and first == second
     rows = _messages(done["conversation_id"])
     results = [r for r in rows if r["intent"] == "run_result"]
-    assert len(results) == 1 and len(rows) == 2
+    assert len(results) == 1 and len(rows) == 1
     cards = results[0]["next_step"]["cards"]
     assert cards[0]["phase"] == "degraded" and cards[0]["degraded_reason"] == SKIP_REASON
     chip = cards[-1]
