@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3039 (2026-12-10, sheet AMS INC-09.1): wf_ams_w1_01 1.123.0, ams_required_fields 1.37.0 — INC-09.1 bắt buộc mã đơn 20–25 chữ số và ảnh/clip lỗi (hai dòng như INC-08.1), không đổi bước nào.",
     "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): W1-01 1.122.0 — khoá use case `SR-02.3-VAC` → wf_ams_sr_02_3_vac: routes 1.23.0 (một dòng), keywords 1.45.0 (một dòng VADS, trọng số 2: hoá đơn điện tử / HĐĐT / xuất hoá đơn / xuất HĐ / xuất VAT, loại trừ Pay_Core / thuốc / nhà thuốc / báo cáo / phiếu khám), fields 1.55.0 (một dòng như SR-02.1-VAC), ams_required_fields 1.36.0 (ba dòng BẰNG hàng SR-02.1-VAC, chỉ khác use_case); làn VADS s07c_exam_action nhận thêm wf_ams_sr_02_3_vac, s07c_action loại nó. Không đổi dòng của use case khác.",
     "#3025 (2026-12-10, FADS-53514): W1-01 1.121.2 — ams_use_case_fields 1.54.0 (FADS · SR-23.2 required_in_use_case = true) và ams_required_fields 1.35.0 (bỏ SR-23.2 time) ở finished pack. Overlay chỉ nâng version.",
     "#2536 (2026-12-10, retest TADS-68621: W1-01 hoà INC-03.1 / INC-03.2 vì chỉ khớp «TTOL»): W1-01 1.121.1 (trên ci 1.121.0), ams_use_case_keywords 1.44.1 ở finished pack — THÊM một dòng TADS · INC-24.1 trọng số 2: «phân công (cho / về) sale» + «TTOL thành công / thanh toán (online) thành công / đã đẩy đơn|shop», none_of của cả ba dòng INC-24.1 thêm «không thấy / chưa có / chưa được hệ thống phân công» (INC-24.02, review !1387). Không đổi dòng UC khác, không đổi bước. Overlay chỉ nâng version.",
@@ -1785,7 +1786,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.122.0",
+      "version": "1.123.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

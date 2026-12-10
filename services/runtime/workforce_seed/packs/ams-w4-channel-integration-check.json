@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3039 (2026-12-10, sheet AMS INC-09.1; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.10.0, ams_w4_inc_09_1_guidance 1.1.0 — ảnh/clip lỗi bắt buộc (A7/A4m/A5m hỏi một lần); mã đơn đọc cả bình luận mới nhất của requester; PL ICT1 ở cột `pl` bảng guidance; C6/C16/C17 phản hồi requester thao tác lại (3. Testing); C5/C7/C9 chuyển Monitor. ams_w4_conclusions không đổi.",
     "#3043 (2026-12-10, E2E #3037 FADS-53550; spec ams-inc-02-1-aegis AD-29): wf_ams_inc_02_1 1.5.3 — s08d_ticket_note.reply_greeting không còn viết cứng «[~reporter]»: tag username người tạo ticket cùng biểu thức với INC-02.2 (s03d); không có username ⇒ tên hiển thị, không có cả hai ⇒ «Dear anh/chị,»; lỗi đọc dữ liệu vẫn không chào.",
     "#3037 (2026-12-10, chủ dự án «có use case là có Epic»; spec ams-inc-02-1-aegis AD-28): wf_ams_inc_02_1 1.5.2, wf_ams_inc_02_2 1.5.2 — s08f_handoff / s03e_reply_handoff (không lỗi, hỏi bổ sung, lỗi tra) chuyển sang wf_ams_w1_02 làn «không lỗi» (pl_classify_only + reply_only, gửi epic và pl), W1-02 chuyển tiếp WF-W1-04; ams_w4_conclusions 1.5.1 thêm dòng PL ICT2.1 (chỉ phân loại) cho các kết luận này và INC-02.2 spec_unchecked (PL AMS gõ tay vẫn giao đội).",
     "#3024 (2026-12-10, AMS review «Không truyền Epic»; spec ams-inc-02-1-aegis AD-27): wf_ams_inc_02_1 1.4.2, wf_ams_inc_02_2 1.4.2, bảng mới ams_w4_inc_02_epic_rules 1.0.2 — Epic chọn theo từ khoá tiêu đề + mô tả ticket (rồi theo kết luận, rồi Epic mặc định) và gửi WF-W1-02. ams_w4_conclusions không đổi.",
@@ -824,6 +825,10 @@
           "type": "string"
         },
         {
+          "name": "pl",
+          "type": "string"
+        },
+        {
           "name": "label",
           "type": "string"
         },
@@ -852,7 +857,7 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-09.1: mỗi kết luận một dòng — mã (A/B/C của spec), độ ưu tiên (số nhỏ thắng trên đơn nhiều gói), đường chuyển (ict5 = WF-W1-02 giao ICT5; q2 = WF-W1-02 chỉ phân loại → WF-W1-04 3. Testing; monitor / requester = WF-W1-04 giữ trạng thái; none = không chuyển giao), đội, câu chữ (11.D). Không phải bảng *_conclusions (giữ tập bảng của test W2 / #2393).",
+      "description": "INC-09.1: mỗi kết luận một dòng — mã (A/B/C của spec), độ ưu tiên (số nhỏ thắng trên đơn nhiều gói), đường chuyển (q2 = WF-W1-02 chỉ phân loại → WF-W1-04 3. Testing; monitor / requester = WF-W1-04 giữ trạng thái; none = không chuyển giao), đội, PL, câu chữ (11.D). PL của INC-09.1 nằm ở cột `pl` của bảng này (project FADS), không ở ams_w4_conclusions (13 dòng INC-09.1 ở đó không còn ai đọc). Không phải bảng *_conclusions (giữ tập bảng của test W2 / #2393).",
       "name": "ams_w4_inc_09_1_guidance",
       "rows": [
         {
@@ -867,7 +872,8 @@
           "reply_cause": "",
           "reply_result": "",
           "route": "none",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "A2",
@@ -881,7 +887,8 @@
           "reply_cause": "",
           "reply_result": "",
           "route": "none",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "A3b",
@@ -895,7 +902,8 @@
           "reply_cause": "Mã đơn truyền vào không đúng định dạng 20–25 chữ số (hoặc trùng mã ticket), quy trình dừng và không tự lấy mã khác trong ticket.",
           "reply_result": "Chưa kiểm tra được đơn hàng vì mã đơn chuyển từ bước tiếp nhận không đúng định dạng.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "A6",
@@ -909,7 +917,8 @@
           "reply_cause": "Nội dung tiêu đề và mô tả ticket vượt giới hạn 10.000 ký tự của bước trích mã tự động.",
           "reply_result": "Chưa tự trích được mã đơn hàng để kiểm tra hủy hợp đồng bảo hành Boltech.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "A4",
@@ -920,10 +929,11 @@
           "priority": 1,
           "reason": "Ticket chưa có mã đơn hàng hợp lệ (20–25 chữ số) — chưa tra, đã hỏi requester bổ sung",
           "reply_action": "Anh/chị vui lòng bổ sung đúng mã đơn hàng (20–25 chữ số) vào ticket để hệ thống kiểm tra lại.",
-          "reply_cause": "Không tìm thấy mã đơn hàng ICT (20–25 chữ số) trong tiêu đề hoặc mô tả ticket.",
+          "reply_cause": "Không tìm thấy mã đơn hàng ICT (20–25 chữ số) trong tiêu đề, mô tả hoặc bình luận của người yêu cầu trên ticket.",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có mã đơn hàng hợp lệ.",
           "route": "requester",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "A5",
@@ -937,7 +947,53 @@
           "reply_cause": "Ticket đang chứa nhiều mã đơn hàng khác nhau ({codes}) nên chưa xác định được đơn cần kiểm tra.",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket đang ghi nhiều mã đơn hàng.",
           "route": "requester",
-          "team": ""
+          "team": "",
+          "pl": ""
+        },
+        {
+          "code": "A7",
+          "conclusion": "no_error_media",
+          "greeting": true,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Ticket chưa có ảnh/clip màn hình lỗi — chưa tra, đã hỏi requester bổ sung",
+          "reply_action": "Anh/chị vui lòng bổ sung ảnh/clip màn hình lỗi vào ticket để hệ thống kiểm tra lại.",
+          "reply_cause": "Ticket chưa đính kèm ảnh/clip màn hình lỗi.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có ảnh/clip màn hình lỗi.",
+          "route": "requester",
+          "team": "",
+          "pl": ""
+        },
+        {
+          "code": "A4m",
+          "conclusion": "no_order_code_media",
+          "greeting": true,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Ticket chưa có mã đơn hàng hợp lệ (20–25 chữ số) và chưa có ảnh/clip màn hình lỗi — chưa tra, đã hỏi requester bổ sung",
+          "reply_action": "Anh/chị vui lòng bổ sung đúng mã đơn hàng (20–25 chữ số) và ảnh/clip màn hình lỗi vào ticket để hệ thống kiểm tra lại.",
+          "reply_cause": "Không tìm thấy mã đơn hàng ICT (20–25 chữ số) và ảnh/clip màn hình lỗi trên ticket.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có mã đơn hàng hợp lệ và chưa có ảnh/clip màn hình lỗi.",
+          "route": "requester",
+          "team": "",
+          "pl": ""
+        },
+        {
+          "code": "A5m",
+          "conclusion": "multi_order_codes_media",
+          "greeting": true,
+          "guidance": "",
+          "label": "Dừng ở cổng dữ liệu",
+          "priority": 1,
+          "reason": "Ticket có nhiều mã đơn khác nhau ({codes}) và chưa có ảnh/clip màn hình lỗi — chưa tra, đã hỏi requester bổ sung",
+          "reply_action": "Anh/chị vui lòng xác nhận đúng một mã đơn hàng cần kiểm tra (hoặc tách mỗi đơn thành một ticket riêng) và bổ sung ảnh/clip màn hình lỗi vào ticket để hệ thống xử lý tiếp.",
+          "reply_cause": "Ticket đang chứa nhiều mã đơn hàng khác nhau ({codes}) nên chưa xác định được đơn cần kiểm tra, và chưa đính kèm ảnh/clip màn hình lỗi.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket đang ghi nhiều mã đơn hàng và chưa có ảnh/clip màn hình lỗi.",
+          "route": "requester",
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B2",
@@ -951,7 +1007,8 @@
           "reply_cause": "Hệ thống gặp lỗi khi tra cứu đơn hàng hoặc hợp đồng bảo hành ({error}).",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} do lỗi đọc dữ liệu hệ thống.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B3a",
@@ -965,7 +1022,8 @@
           "reply_cause": "Mã đơn hàng {order} trong ticket không tồn tại trên hệ thống tra cứu đơn bán.",
           "reply_result": "Không tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT.",
           "route": "requester",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B3b",
@@ -979,7 +1037,8 @@
           "reply_cause": "",
           "reply_result": "",
           "route": "none",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B3b",
@@ -993,7 +1052,8 @@
           "reply_cause": "Mã đơn hàng do bước tiếp nhận chuyển vào không tồn tại trên hệ thống và không khớp mã ghi trên ticket.",
           "reply_result": "Không tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B4a",
@@ -1007,7 +1067,8 @@
           "reply_cause": "API tra cứu hợp đồng bảo hành trả về bản ghi có mã đơn khác với mã đang kiểm tra (đã lọc bỏ {foreign} dòng lệch mã — nghi bất thường dữ liệu từ hệ thống nguồn).",
           "reply_result": "Chưa đủ độ tin cậy dữ liệu bảo hành để kết luận đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B5",
@@ -1021,7 +1082,8 @@
           "reply_cause": "API tra cứu hợp đồng bảo hành trả về từ 100 bản ghi trở lên (tính trước khi lọc theo mã đơn), chạm giới hạn 100 dòng nên có thể bị cắt thiếu gói bảo hành.",
           "reply_result": "Chưa đủ dữ liệu bảo hành để kết luận đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B6",
@@ -1035,7 +1097,8 @@
           "reply_cause": "API tra cứu hợp đồng bảo hành trả danh sách rỗng (không loại trừ lỗi Elasticsearch hoặc dữ liệu chưa đồng bộ nên chưa khẳng định đơn không có gói). Chưa tra log hủy hợp đồng để đối chiếu thêm.",
           "reply_result": "Chưa đủ dữ liệu bảo hành để kết luận đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B4b",
@@ -1049,7 +1112,8 @@
           "reply_cause": "API tra cứu đơn trả trả về bản ghi có mã đơn khác với mã đang kiểm tra (đã lọc bỏ {foreign} dòng lệch mã — nghi bất thường dữ liệu từ hệ thống nguồn).",
           "reply_result": "Chưa đủ độ tin cậy dữ liệu đơn trả để kết luận đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B7",
@@ -1063,7 +1127,8 @@
           "reply_cause": "Chưa xác định được cặp đơn gốc / đơn tách nợ khuyến mãi từ dữ liệu đơn hàng; chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B8",
@@ -1077,7 +1142,8 @@
           "reply_cause": "Dữ liệu dòng hàng, gói bảo hành trên đơn hoặc loại hợp đồng chưa đủ hoặc sai cấu trúc; chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "B9",
@@ -1091,77 +1157,83 @@
           "reply_cause": "Chưa xác định được gói bảo hành Boltech: mã gói trên dòng hàng, gói bảo hành của đơn và hợp đồng không khớp, hoặc có hợp đồng không thuộc loại Boltech; chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C5",
           "conclusion": "returned_contract_active",
           "greeting": false,
-          "guidance": "Chuyển ICT5 hủy hợp đồng với Bolttech / ICT-Warranty.",
+          "guidance": "",
           "label": "Đã trả hàng, hợp đồng còn hiệu lực",
           "priority": 5,
           "reason": "Đơn trả của gói đã hoàn thành nhưng hợp đồng bảo hành Boltech vẫn còn hiệu lực.",
-          "reply_action": "",
-          "reply_cause": "",
-          "reply_result": "",
-          "route": "ict5",
-          "team": "ict"
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành trên ICT-Warranty rồi xử lý.",
+          "reply_cause": "Đơn trả của gói đã hoàn thành nhưng hợp đồng bảo hành Boltech vẫn còn hiệu lực; chưa tra log hủy hợp đồng.",
+          "reply_result": "Đơn {order}: đơn trả đã hoàn thành nhưng hợp đồng bảo hành Boltech vẫn còn hiệu lực.",
+          "route": "monitor",
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C6",
           "conclusion": "contract_cancelled_return_pending",
-          "greeting": false,
-          "guidance": "Shop thao tác hoàn tất trả hàng lại; ICT5 hỗ trợ nếu vẫn lỗi.",
+          "greeting": true,
+          "guidance": "Phản hồi requester thao tác trả hàng lại; PL ICT1 chỉ để phân loại.",
           "label": "Hợp đồng ghi đã hủy, đơn trả chưa hoàn tất",
-          "priority": 6,
+          "priority": 11,
           "reason": "Hệ thống bảo hành FRT ghi hợp đồng đã hủy nhưng đơn trả chứa gói chưa hoàn tất; chưa tra log nên chưa xác nhận được Boltech đã nhận yêu cầu hủy.",
-          "reply_action": "",
-          "reply_cause": "",
-          "reply_result": "",
-          "route": "ict5",
-          "team": "ict"
+          "reply_action": "Anh/chị vui lòng thao tác trả hàng lại; nếu vẫn lỗi, phản hồi trên ticket này kèm ảnh màn hình lỗi mới nhất.",
+          "reply_cause": "Theo dữ liệu hệ thống tại thời điểm kiểm tra, đơn trả chứa gói bảo hành chưa hoàn tất; chưa tra log hủy hợp đồng nên chưa xác nhận được Boltech đã nhận yêu cầu hủy.",
+          "reply_result": "Đơn {order}: hệ thống bảo hành FRT ghi hợp đồng đã hủy nhưng đơn trả chứa gói bảo hành chưa hoàn tất.",
+          "route": "q2",
+          "team": "",
+          "pl": "ICT1"
         },
         {
           "code": "C7",
           "conclusion": "contract_cancelled_no_return",
           "greeting": false,
-          "guidance": "ICT5 kiểm tra vì sao hợp đồng bị hủy khi chưa có đơn trả còn hiệu lực.",
+          "guidance": "",
           "label": "Hợp đồng ghi đã hủy, đơn trả đều đã hủy",
-          "priority": 7,
+          "priority": 6,
           "reason": "Hệ thống bảo hành FRT ghi hợp đồng đã hủy trong khi các đơn trả ghi nhận của đơn đều ở trạng thái đã hủy (13).",
-          "reply_action": "",
-          "reply_cause": "",
-          "reply_result": "",
-          "route": "ict5",
-          "team": "ict"
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành trên ICT-Warranty rồi xử lý.",
+          "reply_cause": "Hệ thống bảo hành FRT ghi hợp đồng đã hủy trong khi các đơn trả ghi nhận của đơn đều ở trạng thái đã hủy (13); chưa tra log hủy hợp đồng.",
+          "reply_result": "Đơn {order}: hợp đồng bảo hành đã ghi hủy trong khi các đơn trả đều đã hủy.",
+          "route": "monitor",
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C16",
           "conclusion": "contract_active_cause_unknown",
-          "greeting": false,
-          "guidance": "Chuyển ICT5 kiểm tra trực tiếp với Bolttech / ICT-Warranty vì sao hợp đồng chưa hủy được, và kiểm cả khả năng trả hàng bị chặn vì lý do khác.",
+          "greeting": true,
+          "guidance": "Phản hồi requester thao tác trả hàng lại; PL ICT1 chỉ để phân loại.",
           "label": "Hợp đồng còn hiệu lực, chưa rõ lý do",
-          "priority": 8,
+          "priority": 12,
           "reason": "Hợp đồng bảo hành Boltech vẫn còn hiệu lực trong khi đơn trả chứa gói chưa hoàn tất (hoặc chưa xác định được đơn trả chứa gói); chưa xác định được lý do vì chưa tra log hủy hợp đồng.",
-          "reply_action": "",
-          "reply_cause": "",
-          "reply_result": "",
-          "route": "ict5",
-          "team": "ict"
+          "reply_action": "Anh/chị vui lòng thao tác trả hàng lại; nếu vẫn lỗi, phản hồi trên ticket này kèm ảnh màn hình lỗi mới nhất.",
+          "reply_cause": "Theo dữ liệu hệ thống tại thời điểm kiểm tra, hợp đồng bảo hành còn hiệu lực trong khi đơn trả chứa gói chưa hoàn tất (hoặc chưa xác định được đơn trả chứa gói); chưa tra log hủy hợp đồng nên chưa rõ lý do.",
+          "reply_result": "Đơn {order}: hợp đồng bảo hành Boltech vẫn còn hiệu lực và đơn trả chứa gói bảo hành chưa hoàn tất.",
+          "route": "q2",
+          "team": "",
+          "pl": "ICT1"
         },
         {
           "code": "C9",
           "conclusion": "unclassified",
           "greeting": false,
-          "guidance": "Chuyển ICT5 kiểm tra trực tiếp tình trạng đơn trả và hợp đồng bảo hành trên hệ thống ICT.",
+          "guidance": "",
           "label": "Chưa xếp loại được",
-          "priority": 9,
+          "priority": 7,
           "reason": "Chưa xếp loại được từ dữ liệu đơn trả và hợp đồng bảo hành (hệ thống bảo hành FRT ghi hợp đồng đã hủy hoặc ở trạng thái ngoài các trường hợp đã biết; đơn trả rỗng, trạng thái lạ hoặc không chứa gói).",
-          "reply_action": "",
-          "reply_cause": "",
-          "reply_result": "",
-          "route": "ict5",
-          "team": "ict"
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành trên ICT-Warranty rồi xử lý.",
+          "reply_cause": "Chưa xếp loại được từ dữ liệu đơn trả và hợp đồng bảo hành (hệ thống bảo hành FRT ghi hợp đồng đã hủy hoặc ở trạng thái ngoài các trường hợp đã biết; đơn trả rỗng, trạng thái lạ hoặc không chứa gói); chưa tra log hủy hợp đồng.",
+          "reply_result": "Đơn {order}: chưa xếp loại được từ dữ liệu đơn trả và hợp đồng bảo hành.",
+          "route": "monitor",
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C14",
@@ -1169,27 +1241,29 @@
           "greeting": false,
           "guidance": "",
           "label": "Chưa đủ dữ liệu đơn trả",
-          "priority": 10,
+          "priority": 8,
           "reason": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order} — chưa kết luận",
           "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành trên hệ thống ICT trước khi phân loại hoặc chuyển xử lý.",
           "reply_cause": "Không đọc được hoặc dữ liệu đơn trả bị thiếu/cắt ({error}); chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C17",
           "conclusion": "contract_active_returns_cancelled",
-          "greeting": false,
-          "guidance": "",
+          "greeting": true,
+          "guidance": "Phản hồi requester thao tác trả hàng lại; PL ICT1 chỉ để phân loại.",
           "label": "Đơn trả đều đã hủy, hợp đồng còn hiệu lực",
-          "priority": 12,
-          "reason": "Các đơn trả của đơn {order} đều đã hủy, hợp đồng bảo hành vẫn còn hiệu lực — chưa kết luận",
-          "reply_action": "Monitor/AMS kiểm tra trực tiếp các đơn trả và hợp đồng bảo hành của đơn trước khi phản hồi requester hoặc chuyển xử lý.",
-          "reply_cause": "Các đơn trả ghi nhận của đơn đều đã hủy, hợp đồng bảo hành vẫn còn hiệu lực; chưa tra log hủy hợp đồng nên chưa biết đơn trả đã từng bị chặn vì lỗi hủy Boltech hay chưa.",
-          "reply_result": "Chưa kết luận được cho đơn {order}.",
-          "route": "monitor",
-          "team": ""
+          "priority": 13,
+          "reason": "Các đơn trả của đơn {order} đều đã hủy, hợp đồng bảo hành vẫn còn hiệu lực — requester thao tác trả hàng lại.",
+          "reply_action": "Anh/chị vui lòng thao tác trả hàng lại; nếu vẫn lỗi, phản hồi trên ticket này kèm ảnh màn hình lỗi mới nhất.",
+          "reply_cause": "Các đơn trả ghi nhận của đơn đều đã hủy, hợp đồng bảo hành vẫn còn hiệu lực; chưa tra log hủy hợp đồng.",
+          "reply_result": "Đơn {order}: các đơn trả đã hủy và hợp đồng bảo hành vẫn còn hiệu lực.",
+          "route": "q2",
+          "team": "",
+          "pl": "ICT1"
         },
         {
           "code": "C19",
@@ -1197,13 +1271,14 @@
           "greeting": false,
           "guidance": "",
           "label": "Đã trả xong, chưa đủ dữ liệu số hợp đồng nhà cung cấp",
-          "priority": 13,
+          "priority": 9,
           "reason": "Đơn {order} đã trả xong nhưng chưa đủ dữ liệu xác nhận hợp đồng có số hợp đồng nhà cung cấp — chưa kết luận",
           "reply_action": "Monitor/AMS kiểm tra trực tiếp hợp đồng bảo hành trên ICT-Warranty trước khi phản hồi requester.",
           "reply_cause": "Đơn trả đã hoàn thành và hệ thống bảo hành FRT ghi hợp đồng đã hủy, nhưng chưa đủ dữ liệu xác nhận hợp đồng có số hợp đồng nhà cung cấp; chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa kết luận được cho đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C18",
@@ -1211,19 +1286,20 @@
           "greeting": false,
           "guidance": "",
           "label": "Trùng mã gói, kết quả khác nhau",
-          "priority": 14,
+          "priority": 10,
           "reason": "Các hợp đồng cùng mã gói của đơn {order} cho kết quả khác nhau — chưa kết luận",
           "reply_action": "Monitor/AMS kiểm tra trực tiếp từng hợp đồng cùng mã gói và đơn trả trên hệ thống ICT trước khi phân loại.",
           "reply_cause": "Các hợp đồng cùng mã gói cho kết quả khác nhau nên chưa ghép được với từng máy; chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa kết luận được cho đơn {order}.",
           "route": "monitor",
-          "team": ""
+          "team": "",
+          "pl": ""
         },
         {
           "code": "C12",
           "conclusion": "resolved",
           "greeting": true,
-          "guidance": "Phản hồi requester; PL ICT5 chỉ để phân loại.",
+          "guidance": "Phản hồi requester; PL ICT1 chỉ để phân loại.",
           "label": "Đã trả xong, hệ thống bảo hành FRT ghi hợp đồng đã hủy",
           "priority": 15,
           "reason": "Đơn trả của mọi gói đã hoàn thành và hệ thống bảo hành FRT ghi hợp đồng đã hủy (có số hợp đồng nhà cung cấp).",
@@ -1231,10 +1307,11 @@
           "reply_cause": "Theo dữ liệu hệ thống tại thời điểm kiểm tra, mọi gói bảo hành trên đơn đều có đơn trả hoàn thành và hợp đồng có số hợp đồng nhà cung cấp.",
           "reply_result": "Đơn hàng {order} đã hoàn tất trả hàng và hệ thống bảo hành FRT ghi hợp đồng đã hủy cho mọi gói bảo hành của đơn.",
           "route": "q2",
-          "team": ""
+          "team": "",
+          "pl": "ICT1"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -8884,7 +8961,7 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "note": "Một mã đơn bán 20–25 chữ số (W1-01 chuyển hoặc AMS nhập). Bỏ trống thì đọc mã đơn từ tiêu đề + mô tả ticket; ticket phải có đúng một mã. Mã nhập sai định dạng ⇒ dừng, không tự lấy mã trong ticket.",
+            "note": "Một mã đơn bán 20–25 chữ số (W1-01 chuyển hoặc AMS nhập). Bỏ trống thì đọc mã đơn từ tiêu đề + mô tả ticket; không có đúng một mã ở đó thì đọc bình luận mới nhất có mã của người yêu cầu. Mã nhập sai định dạng ⇒ dừng, không tự lấy mã trong ticket.",
             "required": false,
             "type": "string"
           },
@@ -8892,7 +8969,7 @@
             "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
-            "note": "Chỉ nhập khi AMS cần ghi đè PL mặc định (bảng ams_w4_conclusions) cho kết luận giao ICT5; kết luận C12 luôn dùng PL của bảng (chỉ phân loại).",
+            "note": "Không còn tác dụng với INC-09.1: PL lấy từ cột `pl` bảng guidance.",
             "required": false,
             "type": "string"
           },
@@ -9358,7 +9435,10 @@
                   "description": "${s00a_jira_get_issue.description?}",
                   "issue_key": "${issue_key}",
                   "single": "${order_code?}",
-                  "summary": "${s00a_jira_get_issue.summary?}"
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}"
                 }
               ]
             },
@@ -9394,8 +9474,20 @@
                   "expr": "[] if col['text_too_long'] else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['code_pattern'])"
                 },
                 {
-                  "as": "ticket_codes",
+                  "as": "head_codes",
                   "expr": "[c for i, c in enumerate(col['found']) if c not in col['found'][:i]]"
+                },
+                {
+                  "as": "comment_groups",
+                  "expr": "[g for g in [regex_findall(cell_text(map_value('body', c, ''))[:col['max_text_chars']], col['code_pattern']) for c in (col['comments'] or []) if c and (cell_text(map_value('author_name', c, '')) or cell_text(map_value('author', c, ''))) == (cell_text(col['reporter_name']) or cell_text(col['reporter']) or None)] if len(g) > 0]"
+                },
+                {
+                  "as": "comment_codes",
+                  "expr": "([c for i, c in enumerate(col['comment_groups'][-1]) if c not in col['comment_groups'][-1][:i]]) if len(col['comment_groups']) > 0 else []"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "col['head_codes'] if len(col['head_codes']) == 1 else (col['comment_codes'] if len(col['comment_codes']) == 1 else (col['head_codes'] or col['comment_codes']))"
                 },
                 {
                   "as": "codes",
@@ -9440,6 +9532,18 @@
                 {
                   "as": "single",
                   "expr": "None"
+                },
+                {
+                  "as": "comments",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter_name",
+                  "expr": "None"
                 }
               ]
             },
@@ -9448,7 +9552,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.3",
-            "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, không có thì đúng 1 mã trong tiêu đề + mô tả",
+            "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, rồi đúng 1 mã trong tiêu đề + mô tả, rồi bình luận mới nhất có mã của người yêu cầu",
             "type": "ai_generated"
           },
           {
@@ -9568,7 +9672,8 @@
                   "has_monitor": "${s00b_media_check.rows_derived.0.has_monitor}",
                   "monitor": "${s00b_media_check.rows_derived.0.monitor}",
                   "text_too_long": "${s00c_order_code.rows_derived.0.text_too_long}",
-                  "typed_invalid": "${s00c_order_code.rows_derived.0.typed_invalid}"
+                  "typed_invalid": "${s00c_order_code.rows_derived.0.typed_invalid}",
+                  "has_media": "${s00b_media_check.rows_derived.0.has_media}"
                 }
               ]
             },
@@ -9577,7 +9682,7 @@
               "derivations": [
                 {
                   "as": "gate",
-                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else ('A4' if col['count'] == 0 else ('A5' if col['count'] > 1 else '')))))"
+                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('' if col['has_media'] else 'A7'))))))"
                 },
                 {
                   "as": "go",
@@ -10323,6 +10428,48 @@
                       "column": "verdict",
                       "op": "in",
                       "value": [
+                        "A7"
+                      ]
+                    }
+                  ],
+                  "id": "no_error_media",
+                  "reason": "no_error_media",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A4m"
+                      ]
+                    }
+                  ],
+                  "id": "no_order_code_media",
+                  "reason": "no_order_code_media",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A5m"
+                      ]
+                    }
+                  ],
+                  "id": "multi_order_codes_media",
+                  "reason": "multi_order_codes_media",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
                         "B2"
                       ]
                     }
@@ -10617,7 +10764,6 @@
               "rows": [
                 {
                   "codes_text": "${s00c_order_code.rows_derived.0.codes_text}",
-                  "concl_cfg": "${table.ams_w4_conclusions}",
                   "decisions": "${s06a_detect.decisions}",
                   "err1": "${s01d_origin.rows_derived.0.err}",
                   "err2": "${s03b_contracts.rows_derived.0.w_err}",
@@ -10718,7 +10864,7 @@
                 },
                 {
                   "as": "conclusion_pl",
-                  "expr": "([cell_text(map_value('pl', r, '')) for r in (col['concl_cfg'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-09.1' and cell_text(map_value('conclusion', r, '')) == col['final'] and cell_text(col['project_key']) in [regex_extract(p, '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) for p in split_text(cell_text(map_value('project', r, '')), ',')]] + [''])[0]"
+                  "expr": "cell_text(map_value('pl', col['g'], ''))"
                 },
                 {
                   "as": "handoff_pl",
@@ -10746,10 +10892,6 @@
                 },
                 {
                   "as": "guide",
-                  "expr": "None"
-                },
-                {
-                  "as": "concl_cfg",
                   "expr": "None"
                 },
                 {
@@ -10914,7 +11056,6 @@
                   "evidence_ref": "${s06d_evidence.report.ref?}",
                   "greeting": "${s06b_pick.rows_derived.0.greeting}",
                   "guidance": "${s06b_pick.rows_derived.0.guidance}",
-                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
                   "order_code": "${s00c_order_code.rows_derived.0.code}",
                   "order_status": "${s01d_origin.rows_derived.0.order_status}",
                   "orig_code": "${s01d_origin.rows_derived.0.orig_code}",
@@ -10947,10 +11088,6 @@
                   "expr": "'INC-09.1 — đơn ' + cell_text(col['order_code']) + ((' (đơn gốc ' + cell_text(col['orig_code']) + ', đơn tách ' + cell_text(col['split_code']) + ')') if cell_text(col['split_code']) != '' else '') + '. Trạng thái đơn: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['order_status']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:60] + '; thanh toán: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['pay']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:200] + '. '"
                 },
                 {
-                  "as": "media_line",
-                  "expr": "'' if col['has_media'] else ' Ticket chưa có ảnh/clip lỗi đính kèm (không chặn chẩn đoán: bằng chứng là dữ liệu hệ thống).'"
-                },
-                {
                   "as": "evidence_files",
                   "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
                 },
@@ -10960,7 +11097,7 @@
                 },
                 {
                   "as": "tail",
-                  "expr": "' Kết luận: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reason']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + ' ' + col['log_line'] + ' Hướng xử lý: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['guidance']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + cell_text(col['typed_note']) + col['media_line'] + col['evidence_line']"
+                  "expr": "' Kết luận: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reason']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + ' ' + col['log_line'] + ' Hướng xử lý: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['guidance']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + cell_text(col['typed_note']) + col['evidence_line']"
                 },
                 {
                   "as": "body_full",
@@ -11164,7 +11301,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.1"
+      "version": "1.10.0"
     },
     {
       "data_classes": [

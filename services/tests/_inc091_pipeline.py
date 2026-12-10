@@ -144,7 +144,7 @@ class Pipeline:
 
     def pick(self, decisions: list[dict], **extra) -> dict:
         row = {"decisions": decisions, "guide": copy.deepcopy(table(self.pack, "ams_w4_inc_09_1_guidance")),
-               "concl_cfg": copy.deepcopy(table(self.pack, "ams_w4_conclusions")), "project_key": "FADS",
+               "project_key": "FADS",
                "pl_in": None, "order_code": "000000000000000000000011", "codes_text": "", "orig_code": "",
                "split_code": "", "err1": "", "err2": "", "err3": "", "foreign_w": 0, "foreign_r": 0, **extra}
         return derive(self.st["s06b_pick"], [row])[0]
