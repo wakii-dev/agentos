@@ -10,7 +10,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_06_1",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi ICT",
@@ -642,8 +642,13 @@
                 "review": "title_unknown"
               },
               {
-                "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed'",
-                "reason": "Chưa tra được chức danh trên Inside (lỗi hệ thống: ${ib_decide.rows_derived.0.failed_line}) — chạy lại sau.",
+                "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed' and ib_decide.rows_derived.0.gate_blocked == 1",
+                "reason": "Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.",
+                "review": "title_read_failed"
+              },
+              {
+                "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed' and ib_decide.rows_derived.0.gate_blocked != 1",
+                "reason": "Chưa tra được chức danh trên Inside${ib_decide.rows_derived.0.failed_note} — chạy lại sau.",
                 "review": "title_read_failed"
               },
               {

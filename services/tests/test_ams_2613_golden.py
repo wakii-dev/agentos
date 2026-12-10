@@ -263,12 +263,13 @@ def test_a_reporter_comment_is_one_hand_off_to_w1_04_with_its_existing_inputs(ru
         assert hand["inputs"]["issue_key"] == trigger["issue_key"]
         assert hand["inputs"]["keep_status"] is True
         assert hand["inputs"]["greeting"] == f"[~{reporter}]"
-        assert hand["inputs"]["reply_body"].startswith(f"Dear anh/chị [~{reporter}], ")
+        assert hand["inputs"]["reply_body"].startswith(f"Nhờ anh/chị [~{reporter}] "), cid  # #2936
+        assert "Dear" not in hand["inputs"]["reply_body"], cid
         assert _value(view, "approvals.ib_card") is None, cid  # 0 card
         assert view["run"]["status"] == "succeeded" and not view["run"]["error"], cid
     assert "liên hệ đội Inside" in _value(views["d_no_title_both_inside"],
                                           "outputs.ib_w104.inputs.reply_body")
-    assert "thành viên BOD" in _value(views["h_pii_reporter_truong_phong_no_bod_confirm"],
+    assert "confirm của BOD" in _value(views["h_pii_reporter_truong_phong_no_bod_confirm"],
                                       "outputs.ib_w104.inputs.reply_body")
 
 

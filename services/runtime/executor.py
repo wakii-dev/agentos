@@ -16,7 +16,7 @@ from typing import Any
 from .dsl import WorkflowDefinition, WorkflowStep
 from .store import Store
 from .bus import bus  # noqa: F401 — referenced as patch target in test_ma4_governance
-from .activities import get as get_activity
+from .activities import activity_kwargs, get as get_activity
 from .workers.runtime import _compute_invocation_id
 from .observability import get_tracer, span
 from .worker_observability import enrich_step_span
@@ -353,7 +353,7 @@ class Executor:
                 block = self._apply_risk_gate(step, ctx, resolved_inputs)
                 if block is not None:
                     raise PermissionError(block.error or "Policy gate blocked step")
-                outputs = await fn(ctx.as_activity_ctx(), **resolved_inputs)
+                outputs = await fn(ctx.as_activity_ctx(), **activity_kwargs(fn, resolved_inputs))
 
             # Cohesive per-step record: pull the per-op trace (Log) + the
             # ai_generated branch's resolved inputs (stashed under `_inputs`) OUT of

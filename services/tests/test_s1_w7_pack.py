@@ -57,9 +57,9 @@ def test_the_drafts_are_held_back_and_the_fragments_replace_them():
     assert overlay["workflows"] == {wf: {"deploy": False} for wf in ALL}
     assert overlay["include_workflows"] == [*ALL, RESULT]
     assert [w["id"] for w in _pack()["workflows"]] == [*ALL, RESULT]
-    assert {(w["version"], w["status"]) for w in _sr()} == {("2.1.0", "published")}  # #2830
+    assert {(w["version"], w["status"]) for w in _sr()} == {("2.1.1", "published")}  # #2936 (2.1.0 = #2830)
     assert (_result()["version"], _result()["status"]) == ("1.0.0", "published")
-    assert _pack()["pack_version"] == "1.2.0"
+    assert _pack()["pack_version"] == "1.3.0"  # #2939 / #2936 (1.2.0 = #2830)
 
 def test_the_result_flow_takes_exactly_the_mail_hand_off_inputs():
     # #2830 R-6: the 7 inputs of wf_mail_track_replies' hand-off, as the platform test target

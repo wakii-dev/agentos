@@ -17,9 +17,10 @@
       "W7 'Xuất dữ liệu' — FINISHED pack = draft + this overlay + fragments wf_ams_sr_06_1 / 07_1 / 08_1 (scripts/pack_from_template.py --finish). 1.1.0 (#2613, spec ams-sr-data-export Phase 1): điều phối, không tự xuất dữ liệu (bỏ data-warehouse, export_by_template, link có hạn — R-17).",
       "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (ams_title_rank, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
       "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau.",
-      "1.2.0 (#2830, spec ams-w7-mail-send): SR-06/07/08.1 2.1.0 — một lần duyệt ở wf_mail_send (Monitor), gửi có chờ phản hồi 3 ngày; bảng ams_data_export_chains 1.1.0 (+ mail_to, mail_cc, mail_subject_template, mail_body_template); + wf_ams_sr_data_export_mail_result 1.0.0 (một luồng nhận kết quả cho cả 3 SR: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý»)."
+      "1.2.0 (#2830, spec ams-w7-mail-send): SR-06/07/08.1 2.1.0 — một lần duyệt ở wf_mail_send (Monitor), gửi có chờ phản hồi 3 ngày; bảng ams_data_export_chains 1.1.0 (+ mail_to, mail_cc, mail_subject_template, mail_body_template); + wf_ams_sr_data_export_mail_result 1.0.0 (một luồng nhận kết quả cho cả 3 SR: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý»).",
+      "1.3.0 (#2939 / #2936, 2026-12-10, FADS-53349): SR-06/07/08.1 2.1.1 — (a) lý do dừng «Chưa tra được chức danh» tách theo nguyên nhân: cổng đơn vị từ chối tài khoản chạy (lỗi tra có chữ «chưa được làm việc ở đơn vị», cột gate_refused của ib_titles ⇒ gate_blocked của ib_decide) ⇒ «Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.»; lỗi khác giữ câu cũ nhưng bỏ «(lỗi hệ thống: <mã>)» khi mã chỉ là reporter (failed_note chỉ liệt kê mã người khác). (b) câu W7 nhờ requester gửi WF-W1-04 (reply_text của ib_decide) đổi sang MỘT câu ngắn «Nhờ anh/chị [~reporter] …» đọc từ bảng mới ams_data_export_asks 1.0.0 (confirm_tbp, confirm_bod, title_missing, other + ask_template_missing), không còn «Dear», đoạn lý do, chữ chức danh."
     ],
-    "pack_version": "1.2.0",
+    "pack_version": "1.3.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
@@ -521,6 +522,43 @@
           {
             "kind": "header-line",
             "pattern": "\\S {2,}\\S.*\\S {2,}\\S"
+          }
+        ]
+      },
+      {
+        "name": "ams_data_export_asks",
+        "version": "1.0.0",
+        "description": "Câu W7 nhờ requester (WF-W1-04 đăng lên ticket) — MỘT câu ngắn, bắt đầu «Nhờ anh/chị», chỉ nói việc cần làm (#2936, chủ dự án chốt 2026-12-10: không «Dear», không đoạn lý do, không chữ chức danh). {mention} = tag reporter ([~tài khoản], biến who của ib_facts; reporter không có tài khoản ⇒ bỏ). key confirm_tbp = thiếu / sai confirm của Trưởng bộ phận / owner chức năng; confirm_bod = template có cột dữ liệu cá nhân, cần confirm BOD; title_missing = chưa có chức danh trên Inside; other = câu chung «Nhờ anh/chị {mention} <việc> cho yêu cầu này.» với {ask} là các việc nối bằng «, » và việc cuối nối bằng « và »; ask_template_missing = việc «đính kèm template» (ghép vào other). Sửa câu = sửa dòng, không sửa quy trình.",
+        "columns": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "sentence",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "key": "confirm_tbp",
+            "sentence": "Nhờ anh/chị {mention} cung cấp thêm confirm của Trưởng bộ phận/owner chức năng cho yêu cầu này trước khi thực hiện trên hệ thống."
+          },
+          {
+            "key": "confirm_bod",
+            "sentence": "Nhờ anh/chị {mention} cung cấp thêm confirm của BOD cho yêu cầu này trước khi thực hiện trên hệ thống."
+          },
+          {
+            "key": "title_missing",
+            "sentence": "Nhờ anh/chị {mention} liên hệ đội Inside cập nhật chức danh trước khi thực hiện yêu cầu trên hệ thống."
+          },
+          {
+            "key": "other",
+            "sentence": "Nhờ anh/chị {mention} {ask} cho yêu cầu này."
+          },
+          {
+            "key": "ask_template_missing",
+            "sentence": "đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần xuất)"
           }
         ]
       }

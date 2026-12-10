@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.12.0",
+  "pack_version": "1.13.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -19,7 +19,8 @@
     "1.9.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.2 (1.2.0 / 1.2.1 chỉ có trên nhánh, không giữ) — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1. Bản 1.2.0 chỉ tồn tại trên nhánh (chưa lên ci), review MR !1137 thay bằng 1.2.1: (a) cột mới route_note_requester — chữ gửi requester chỉ nối câu 'Chưa chọn được quy trình …' như 1.1.0, ghi chú về mã (route_note) chỉ còn cho AMS / Monitor; (b) nhóm và mã dự phòng lấy từ cùng một token ('INC-12 / INC-13.1' không còn ra tuyến INC-13.1); (c) chặn chữ số thứ ba ('INC-123.1', 'sr021' không còn ra nhóm INC-12 / SR-21); (d) hậu tố chỉ giữ khi khớp khoá bảng ('INC-12.1-the' ⇒ INC-12.1 + phần dư, 'SR-02.1-VAC' giữ nguyên); (e) mã chỉ có khoảng trắng / NBSP / ký tự zero-width = không ghi mã, chỉ đọc 200 ký tự đầu của mã; (f) dấu nối hậu tố '_' coi như '-' ('SR-02.1_VAC' ⇒ SR-02.1-VAC, không rơi về SR-02.1). pack_version 1.9.0 vì 1.8.0 đã dùng ở #2688. Quyết định owner 07/12 sau review (1.2.1 đã đẩy lên nhánh ⇒ 1.2.2, thay 1.2.1): VẪN nhận số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1 khớp khoá SR-24.01), VẪN chặn chữ số thứ ba khác 0 ('INC-123.1'); dãy 3 chữ số có số 0 đầu mà không có phần con ('sr021', 'INC-012') không đọc ra nhóm. Hậu tố lạ và token hỏng đứng trước: owner xác nhận giữ.",
     "1.10.0 (#2681, 2026-12-08, P3 senior review): route_note — khi đã có ghi chú cho AMS / Monitor (mã lệch nội dung, mã dự phòng, mã kèm phần dư, mã không đọc được) mà bảng ams_use_case_variants đổi use case, ghi chú nêu thêm «Loại ticket <issue_type> ⇒ quy trình <use_case> (thay cho <use_case_base>).» để AMS không chỉ thấy mã gốc (vd SR-13.1). Không có biến thể ⇒ ghi chú như cũ; điều kiện hiện ghi chú không đổi. Skill vẫn 1.3.0, library 1.10.0 (cả hai chưa lên ci).",
     "1.11.0 (#2841, 2026-12-08, AMS anh Khải, TADS-68458): ams_ticket_fields_plan@1.4.0 — one new derived column `ack_comment` = the use case row's `ack_comment` of ams_use_case_fields (`''` when the row has none or the table has no such column). Every other column is the 1.3.0 output; W1-01 s07d_fields moves to 1.4.0 and hands the text to W1-02 (fields_only), which posts it after the approval card is approved. 1.3.0 is KEPT for the #2357 / #2412 comparison tests (no workflow pins it any more).",
-    "1.12.0 (#2830, 2026-12-08, spec ams-w7-mail-send R-7): + ams_reply_opinion@1.0.0 — the W7 confirm / refuse classifier moved out of the block ams_data_export (ib_facts) unchanged in meaning, so the SR-06/07/08.1 workflows (ib_opinion) and the mail result flow wf_ams_sr_data_export_mail_result classify with ONE definition over ams_data_export_words; + verdicts (agree / refuse / question / unclear per author)."
+    "1.12.0 (#2830, 2026-12-08, spec ams-w7-mail-send R-7): + ams_reply_opinion@1.0.0 — the W7 confirm / refuse classifier moved out of the block ams_data_export (ib_facts) unchanged in meaning, so the SR-06/07/08.1 workflows (ib_opinion) and the mail result flow wf_ams_sr_data_export_mail_result classify with ONE definition over ams_data_export_words; + verdicts (agree / refuse / question / unclear per author).",
+    "1.13.0 (#2938, 2026-12-10, FADS-53349: W1-01 hỏi lại requester 3 lần trong 30 phút với danh sách đổi liên tục): ams_requester_ask_text@1.2.0 — posted_before thêm luật «không hỏi lại khi không có gì mới» (chỉ khi bên gọi truyền agent_comment_times + ask_universe, nếu không thì đúng 1.1.0): lần hỏi trước = comment AgentOS (id trong sổ ticket_agent_comments) chứa một mục của ask_universe; chưa có comment người khác sau nó và Jira updated chưa muộn hơn thời điểm comment (so đến phút) ⇒ không đăng; danh sách còn thiếu vẫn chứa đủ mọi mục đã hỏi ⇒ không đăng (reask_after_reply=1 bỏ vế này). Cột mới posted_exact, own_comment_ids, ordered, known_asks, ask_pos, prev_hits, prev_items, now_asks, reshuffle, human_after, edited, changed, reask_blocked. 1.1.0 / 1.0.0 giữ (kiểm tương đương trong test)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1799,6 +1800,120 @@
                 {
                   "as": "posted_before",
                   "expr": "(1 if cell_text(col['body']) != '' and len(col['comments'] or []) > 0 and cell_text(col['body']) in sorted([(cell_text(map_value('created', c, '')), i, cell_text(map_value('body', c, ''))) for i, c in enumerate(col['comments'] or [])])[-1][2] else 0) if num(map_value('reask_after_reply', col, 0)) == 1 else (1 if cell_text(col['body']) != '' and len([c for c in (col['comments'] or []) if cell_text(col['body']) in cell_text(c['body'])]) > 0 else 0)"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['ticket_monitor_email'])"
+                },
+                {
+                  "as": "body",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + '] ' + cell_text(col['body'])) if cell_text(col['reporter_name']) != '' and not regex_match(cell_text(col['body']), '^\\[~') else cell_text(col['body'])"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_requester_ask_text",
+      "version": "1.2.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_requester_ask_text",
+        "name": "Soạn câu hỏi lại requester trên ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ nội dung hỏi lại đã soạn và các comment hiện có của ticket: gắn tag requester vào đầu câu (nếu chưa có), lấy email Monitor để comment đứng tên Monitor, và đánh dấu posted_before (= không đăng). Luật 1.1.0 giữ nguyên: mặc định bất kỳ comment nào đã có đúng nội dung đó; reask_after_reply=1 chỉ khi comment mới nhất chứa nội dung đó. #2938 (thêm, chỉ khi bên gọi truyền agent_comment_times + ask_universe): lần hỏi trước = comment của AgentOS (id có trong sổ agent_comment_times) chứa một mục của ask_universe. Có lần hỏi trước thì KHÔNG hỏi lại khi (a) ticket chưa đổi kể từ lần hỏi đó — không có comment của người khác ngoài AgentOS đứng sau nó và Jira updated không muộn hơn thời điểm comment (so đến phút; sửa tiêu đề / mô tả / thêm tệp làm updated đổi) — hoặc (b) danh sách mục còn thiếu vẫn chứa đủ mọi mục đã hỏi (bằng hoặc thêm mục: chỉ là xáo trộn kết quả trích, không có gì mới để hỏi); riêng reask_after_reply=1 bỏ điều kiện (b) để hỏi lại được khi người dùng đã trả lời mà vẫn sai. Thiếu hai đầu vào mới ⇒ đúng như 1.1.0.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, body (nội dung hỏi lại), comments ({id, body, created}), ticket_monitor_email, reporter_name, reask_after_reply (tùy chọn 0|1); #2938 tùy chọn: agent_comment_times ([{created, id}] — sổ bình luận AgentOS đã ghi, ticket_agent_comments), ask_universe (mọi câu hỏi có thể có của use case), asks_now (các mục còn thiếu lượt này), updated (Jira updated của ticket)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính posted_exact, các cột #2938 (ask_pos, prev_items, reshuffle, human_after, edited, changed, reask_blocked), posted_before, monitor_email, body theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "posted_exact",
+                  "expr": "(1 if cell_text(col['body']) != '' and len(col['comments'] or []) > 0 and cell_text(col['body']) in sorted([(cell_text(map_value('created', c, '')), i, cell_text(map_value('body', c, ''))) for i, c in enumerate(col['comments'] or [])])[-1][2] else 0) if num(map_value('reask_after_reply', col, 0)) == 1 else (1 if cell_text(col['body']) != '' and len([c for c in (col['comments'] or []) if cell_text(col['body']) in cell_text(c['body'])]) > 0 else 0)"
+                },
+                {
+                  "as": "own_comment_ids",
+                  "expr": "[cell_text(map_value('id', t, '')) for t in (map_value('agent_comment_times', col, []) or []) if t and cell_text(map_value('id', t, '')) != '']"
+                },
+                {
+                  "as": "ordered",
+                  "expr": "sorted([(cell_text(map_value('created', c, '')), i, cell_text(map_value('id', c, '')), cell_text(map_value('body', c, ''))) for i, c in enumerate(col['comments'] or []) if c])"
+                },
+                {
+                  "as": "known_asks",
+                  "expr": "[fold_text(cell_text(u)) for u in (map_value('ask_universe', col, []) or []) if cell_text(u) != '']"
+                },
+                {
+                  "as": "ask_pos",
+                  "expr": "max([k for k, o in enumerate(col['ordered']) if o[2] != '' and o[2] in col['own_comment_ids'] and any([u in fold_text(o[3]) for u in col['known_asks']])] + [-1])"
+                },
+                {
+                  "as": "prev_hits",
+                  "expr": "[u for u in col['known_asks'] if col['ask_pos'] >= 0 and u in fold_text(col['ordered'][col['ask_pos']][3])]"
+                },
+                {
+                  "as": "prev_items",
+                  "expr": "[u for i, u in enumerate(col['prev_hits']) if u not in col['prev_hits'][:i] and not any([u != v and u in v for v in col['prev_hits']])]"
+                },
+                {
+                  "as": "now_asks",
+                  "expr": "[fold_text(cell_text(a)) for a in (map_value('asks_now', col, []) or [])]"
+                },
+                {
+                  "as": "reshuffle",
+                  "expr": "1 if len(col['prev_items']) > 0 and all([p in col['now_asks'] for p in col['prev_items']]) else 0"
+                },
+                {
+                  "as": "human_after",
+                  "expr": "1 if col['ask_pos'] >= 0 and any([o[2] == '' or o[2] not in col['own_comment_ids'] for o in col['ordered'][col['ask_pos'] + 1:]]) else 0"
+                },
+                {
+                  "as": "edited",
+                  "expr": "1 if col['ask_pos'] >= 0 and cell_text(map_value('updated', col, ''))[:16] > col['ordered'][col['ask_pos']][0][:16] else 0"
+                },
+                {
+                  "as": "changed",
+                  "expr": "1 if col['human_after'] == 1 or col['edited'] == 1 else 0"
+                },
+                {
+                  "as": "reask_blocked",
+                  "expr": "1 if len(col['prev_items']) > 0 and (col['changed'] == 0 or (col['reshuffle'] == 1 and num(map_value('reask_after_reply', col, 0)) != 1)) else 0"
+                },
+                {
+                  "as": "posted_before",
+                  "expr": "1 if col['posted_exact'] == 1 or col['reask_blocked'] == 1 else 0"
                 },
                 {
                   "as": "monitor_email",

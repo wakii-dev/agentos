@@ -1635,6 +1635,129 @@
       }
     },
     {
+      "skill_id": "ams_requester_ask_text",
+      "version": "1.2.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-201",
+            "body": "Nhờ cung cấp thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "reask_after_reply": 0,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:42:00.000+0700"
+          },
+          {
+            "key": "MOCK-202",
+            "body": "Nhờ cung cấp thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "id": "102",
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "reask_after_reply": 0,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-203",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "Nhờ cung cấp thiếu SĐT, thiếu mã đơn hàng",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "id": "102",
+                "body": "ok",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "",
+            "reporter_name": "",
+            "reask_after_reply": 0,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:50:00.000+0700"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu SĐT"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_ticket_required_check",
       "version": "1.2.0",
       "params": {},

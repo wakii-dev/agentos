@@ -702,6 +702,10 @@
           {
             "as": "ranked",
             "expr": "[{'code': t['code'], 'name': t['name'], 'title': t['title'], 'source': t['source'], 'verdict': (([cell_text(map_value('verdict', r, '')) for r in (col['ranks'] or []) if r and regex_match(fold_text(t['title']), cell_text(map_value('pattern', r, '')))] + ['unknown'])[0] if t['title'] != '' else ('read-failed' if t['failed'] else 'missing'))} for t in col['titled']]"
+          },
+          {
+            "as": "gate_refused",
+            "expr": "1 if any([regex_match(cell_text(map_value('error', r, '')) + ' ' + cell_text(map_value('tool_error', r, '')), 'chưa được làm việc ở đơn vị') for r in (col['ict_report'] or []) + (col['lc_report'] or []) if r]) else 0"
           }
         ]
       }
@@ -739,7 +743,9 @@
             "read_failed": "${ib_template.rows_derived.0.read_failed}",
             "template_missing": "${ib_template.rows_derived.0.template_missing}",
             "role_unclear": "${ib_template.rows_derived.0.role_unclear}",
-            "long_comments": "${ib_facts.rows_derived.0.long_comments}"
+            "long_comments": "${ib_facts.rows_derived.0.long_comments}",
+            "gate_refused": "${ib_titles.rows_derived.0.gate_refused}",
+            "asks_tbl": "${table.ams_data_export_asks}"
           }
         ]
       },
@@ -831,8 +837,24 @@
             "expr": "map_value(col['outcome'], {'title-missing': 'Nhờ anh/chị liên hệ đội Inside cập nhật chức danh, rồi phản hồi trên ticket.', 'confirm-missing': 'Nhờ anh/chị bổ sung confirm trên ticket: bình luận xác nhận của người có thẩm quyền, hoặc ảnh chụp email/chat xác nhận.', 'template-missing': 'Nhờ anh/chị đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần xuất) lên ticket.'}, '')"
           },
           {
+            "as": "reply_sentences",
+            "expr": "dict([[cell_text(map_value('key', r, '')), cell_text(map_value('sentence', r, ''))] for r in (col['asks_tbl'] or []) if r])"
+          },
+          {
+            "as": "reply_key",
+            "expr": "'title_missing' if col['outcome'] == 'title-missing' else (('confirm_bod' if col['need'] == 'bod' else 'confirm_tbp') if col['outcome'] == 'confirm-missing' else ('other' if col['outcome'] == 'template-missing' else ''))"
+          },
+          {
+            "as": "ask_list",
+            "expr": "[map_value('ask_template_missing', col['reply_sentences'], '')] if col['outcome'] == 'template-missing' else []"
+          },
+          {
+            "as": "ask_phrase",
+            "expr": "(join_text(col['ask_list'][:-1], ', ') + ' và ' + col['ask_list'][-1]) if len(col['ask_list']) > 1 else join_text(col['ask_list'], ', ')"
+          },
+          {
             "as": "reply_text",
-            "expr": "(col['dear'] + 'AMS không lấy được chức danh của anh/chị trên Inside (FPT Shop và Long Châu) nên chưa gửi yêu cầu xuất dữ liệu đi duyệt. Nhờ anh/chị liên hệ đội Inside cập nhật chức danh, rồi phản hồi trên ticket giúp em.') if col['outcome'] == 'title-missing' else ((col['dear'] + join_text([x for x in [col['why_need'], col['wrong_line']] if x != ''], ' ') + ' Nhờ anh/chị bổ sung confirm trên ticket (bình luận xác nhận của người có thẩm quyền, hoặc ảnh chụp email/chat xác nhận) giúp em.') if col['outcome'] == 'confirm-missing' else ((col['dear'] + 'ảnh đính kèm trên ticket chỉ là ảnh xác nhận, chưa có template nên AMS chưa gửi yêu cầu xuất dữ liệu đi duyệt. Nhờ anh/chị đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần xuất) lên ticket giúp em.') if col['outcome'] == 'template-missing' else ''))"
+            "expr": "text_replace(text_replace(map_value(col['reply_key'], col['reply_sentences'], ''), ' {mention}', (' ' + cell_text(col['who'])) if cell_text(col['who']) != '' else ''), '{ask}', col['ask_phrase']) if col['reply_key'] != '' else ''"
           },
           {
             "as": "unknown_line",
@@ -841,6 +863,18 @@
           {
             "as": "failed_line",
             "expr": "join_text([p['code'] for p in (col['people'] or []) if p['verdict'] == 'read-failed'], ', ')"
+          },
+          {
+            "as": "failed_other",
+            "expr": "join_text([p['code'] for p in (col['people'] or []) if p['verdict'] == 'read-failed' and p['code'] != cell_text(col['reporter_name'])], ', ')"
+          },
+          {
+            "as": "failed_note",
+            "expr": "(' (lỗi hệ thống: ' + col['failed_other'] + ')') if col['failed_other'] != '' else ''"
+          },
+          {
+            "as": "gate_blocked",
+            "expr": "1 if col['outcome'] == 'title-read-failed' and num(col['gate_refused']) == 1 else 0"
           },
           {
             "as": "read_failed_line",
