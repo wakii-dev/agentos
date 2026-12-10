@@ -57,7 +57,8 @@ def test_the_drafts_are_held_back_and_the_fragments_replace_them():
     assert overlay["workflows"] == {wf: {"deploy": False} for wf in ALL}
     assert overlay["include_workflows"] == [*ALL, RESULT]
     assert [w["id"] for w in _pack()["workflows"]] == [*ALL, RESULT]
-    assert {(w["version"], w["status"]) for w in _sr()} == {("2.2.0", "published")}
+    assert [w["version"] for w in _sr()] == ["2.4.0", "2.2.0", "2.2.0"]  # #3040: SR-06.1 only
+    assert {w["status"] for w in _sr()} == {"published"}
     assert (_result()["version"], _result()["status"]) == ("1.0.0", "published")
     assert _pack()["pack_version"] == "1.4.0"
 
