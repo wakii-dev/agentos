@@ -176,6 +176,32 @@ async def take_png(page: Any) -> tuple[bytes, bool]:
     return body, False
 
 
+def fit_png(body: bytes, max_bytes: int) -> bytes:
+    """``body`` re-encoded as a PNG of at most ``max_bytes``: 256-colour palette first, then the
+    width halved step by step (aspect kept). Already small ⇒ unchanged. Cannot fit ⇒ ``too_large``
+    (never a silently truncated image)."""
+    if len(body) <= max_bytes:
+        return body
+    import io
+
+    from PIL import Image
+
+    def encode(img: Any) -> bytes:
+        buf = io.BytesIO()
+        img.save(buf, format="PNG", optimize=True)
+        return buf.getvalue()
+
+    with Image.open(io.BytesIO(body)) as src:
+        img = src.convert("RGB").quantize(colors=256)
+    out = encode(img)
+    while len(out) > max_bytes and img.width > 400:
+        img = img.resize((img.width * 3 // 4, max(1, img.height * 3 // 4)))
+        out = encode(img)
+    if len(out) > max_bytes:
+        raise PageShotError("too_large", f"Ảnh trang vượt {max_bytes // 1000} KB kể cả khi đã thu nhỏ.")
+    return out
+
+
 # ── seams (real defaults; tests inject fakes) ────────────────────────────────
 
 
@@ -269,7 +295,8 @@ async def web_page_screenshot(
 ) -> dict:
     """``{"shots": [row]}`` — one stored full-page PNG of the page (see module docstring)."""
     from services.api.config_infra import (
-        get_page_shot_allowed_hosts, get_page_shot_settle_ms, get_page_shot_timeout_ms,
+        get_page_shot_allowed_hosts, get_page_shot_max_bytes, get_page_shot_settle_ms,
+        get_page_shot_timeout_ms,
     )
     from ..specs.live_capabilities import validate_live_config
 
@@ -288,6 +315,11 @@ async def web_page_screenshot(
         async with (_open or _open_browser)() as browser:
             shot = await _capture(browser, url, host, allowed, get_page_shot_timeout_ms(),
                                   get_page_shot_settle_ms())
+        taken = len(shot["png"])
+        shot["png"] = await asyncio.to_thread(fit_png, shot["png"], get_page_shot_max_bytes())
+        if len(shot["png"]) != taken:
+            logger.info("%s: %s shrunk %d → %d bytes (Jira attachment cap)", ACCESS_METHOD, host,
+                        taken, len(shot["png"]))
         writer = _writer or _default_writer(ctx.get("store"), run_id, tenant_id)
         try:
             ref = await asyncio.to_thread(writer.upload_ref, name=filename, body=shot["png"],
@@ -316,7 +348,7 @@ async def web_page_screenshot(
 
 
 __all__ = [
-    "ACCESS_METHOD", "FILENAME_PATTERN", "PageShotError", "check_filename", "host_allowed",
+    "ACCESS_METHOD", "FILENAME_PATTERN", "PageShotError", "check_filename", "fit_png", "host_allowed",
     "internal_host", "resolve_run_input", "route_decision", "take_png", "validate_page_url",
     "web_page_screenshot",
 ]
