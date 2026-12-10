@@ -277,8 +277,8 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
         # .get, never [] : a missing key must FAIL the assertion (a KeyError would read as a skip)
         if sid == "s03f_handoff":
             cmp0 = _records(vars_["s02e_spec_compare"]["rows_derived"])[0]
-            want_pl = ("ICT2.1" if decision == "spec_match"
-                       else (case["trigger"]["inputs"].get("pl") or ("ICT2.1" if decision == "spec_mismatch" else "")))
+            typed = case["trigger"]["inputs"].get("pl")
+            want_pl = "ICT2.1" if decision == "spec_match" else (typed or "ICT2.1")  # #3037
             assert sent.get("pl") == want_pl, case["id"]
             assert sent.get("pl") != decision and sent.get("monitor") == "monitor.mau01", case["id"]
             assert sent.get("assignee_team") == "", case["id"]
@@ -311,7 +311,9 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
                         assert "không xác định được thông số requester nêu" in cause.lower(), case["id"]
             else:
                 assert sent.get("evidence_ref"), case["id"]
-                assert sent.get("pl_classify_only") is False and sent.get("reply_only") is False, case["id"]
+                # #3037: unchecked is classified only, unless AMS typed a PL (team hand-over)
+                assert sent.get("pl_classify_only") is (decision == "spec_unchecked" and not typed), case["id"]
+                assert sent.get("reply_only") is False, case["id"]
                 assert sent.get("reply_to_testing") is False and sent.get("reply_text") == "", case["id"]
                 if decision == "spec_mismatch":
                     assert want_hdr in note, case["id"]
