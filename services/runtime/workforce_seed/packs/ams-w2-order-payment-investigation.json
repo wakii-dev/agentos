@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2807 (2026-12-10, chị Ngân): INC-06.1 2.10.2 — chuyển dự án: «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
     "#2762 (2026-12-09, tester ca TADS-68544): pack 0.7.52 — wf_ams_sr_13_1 2.5.2 + wf_ams_inc_26_1 1.0.2: kết luận not_sent bàn giao W1-02 người theo ams_w2_conclusions (VietHQ3, PL2.3) thay vì Assignee hiện tại / Monitor; comment tag đúng người đó; comment nhánh chuyển dự án theo câu mẫu AMS (xem _comment của hai workflow). Dòng bảng không có người ⇒ không rơi về Monitor. ams_w2_conclusions không đổi.",
     "TADS-68545 (2026-12-09): pack 0.7.51 — SR-22.2 1.4.0 sửa ảnh bằng chứng theo góp ý AMS.",
     "#2927 (2026-12-09, VADS-35295/35296/35298, owner 2026-12-09): pack 0.7.50 — INC-11.1 2.7.0. (B) s00d: cổng ảnh chỉ cho qua khi có ≥1 ảnh class err không phải other_order; ảnh không đọc được / từ chối / chữ giống lỗi / mã gần giống / chưa nhận ra màn hình / clip / HEIC / quá nhiều ảnh KHÔNG bao giờ đủ ⇒ clear, không tra RSA, W1-04 hỏi lại theo mẫu Bước 8 (comment-templates.csv); bỏ has_unsure / read_count / other_media (chỉ verdict đọc). (A) s03e `issue_type_to` = 'Incident' (một nguồn quyết loại ticket của INC-11.1; guard s03e = có kết luận) → s03c handoff + business_keys `issue_type_to` → W1-02 (có sẵn từ INC-21.1) ghi fields.issuetype sau phiếu duyệt; cùng loại ⇒ không ghi. (C) s03e `team_comment` («Dear anh/chị {assignee}, / Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ. / Vấn đề: <Jira summary ≤200> / Đơn…, mã thanh toán…, trạng thái đơn… / Kết quả / Nguyên nhân», một lần @) thay `ticket_note`; s03c truyền team_comment + skip_narrative, bỏ reply_result / reply_cause / ticket_note (business_keys: bỏ reply_*) ⇒ một comment, không còn W1-04 reply; bỏ khỏi s03e các đầu vào reason / money_text / pay_real_text (chỉ ticket_note đọc). (D) ams_w2_conclusions 1.57.0: INC-11.1 VADS payment_recorded requester_reply_cause «…vì sao đơn vẫn báo lỗi dù khoản này đã được ghi nhận.» (RSA trả Completed ở cả 3 ticket ⇒ câu «đơn chưa hoàn tất» sai); payment_not_recorded không giả định trạng thái đơn.",
@@ -722,7 +723,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.55",
+  "pack_version": "0.7.56",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -47165,7 +47166,7 @@
                 },
                 {
                   "as": "conclusion_sentence",
-                  "expr": "'Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\\nHiện tại team check ở thời điểm này như sau:' if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
+                  "expr": "'Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\\nHiện tại team check ở thời điểm này như sau:' if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
                 },
                 {
                   "as": "match_rows",
@@ -47288,7 +47289,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.10.1"
+      "version": "2.10.2"
     },
     {
       "data_classes": [
