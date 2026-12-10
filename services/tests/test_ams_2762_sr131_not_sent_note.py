@@ -8,7 +8,6 @@ from __future__ import annotations
 import pytest
 
 from services.tests.test_ams_2172_sr131_pack import _derivation, _s05, _steps
-from services.tests._ams_lead import strip_ams_lead
 
 #: The AMS template sentence (row 6, Support Request) with the person tagged.
 def _ask(who: str) -> str:
@@ -138,7 +137,7 @@ def _w1_02_comment(team_comment, written) -> str:
            "nc_text": None, "no_conclusion": None, "existing_comments": []}
     for d in step["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
-    return strip_ams_lead(col["comment_body"])  # #2934: the AMS sheet sentence opens it
+    return col["comment_body"]
 
 
 def test_the_jira_comment_is_exactly_the_ams_sentence_tagging_the_person_w1_02_assigns():

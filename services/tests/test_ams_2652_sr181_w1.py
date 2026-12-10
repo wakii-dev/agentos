@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from services.tests._ams_lead import strip_ams_lead
 from services.tests._ams_required_check import required_check
 from services.tests.test_ams_2578_inc12_w1_keywords import _score_row
 from services.tests.test_ams_2077_sr223_routing import _table as _pack_table
@@ -349,4 +348,4 @@ def test_the_handoff_comment_tags_the_sm_w1_02_assigns(assignee, greeting):
     out = _derive(W1.name, "wf_ams_w1_02", "s04e_comment_text", {
         "team_comment": team, "assignee_placeholder": "{assignee}", "assignee": assignee, "old_body": "", "uc_note": "",
         "nc_text": "", "no_conclusion": "", "existing_comments": []})
-    assert strip_ams_lead(out["comment_body"]) == greeting + " nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ."  # #2934: the sheet sentence opens it
+    assert out["comment_body"] == greeting + " nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ."

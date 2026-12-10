@@ -141,7 +141,7 @@ def test_w1_04_evidence_files_attach_after_approval_before_comment_as_w1_02():
     pack = _pack()
     w4 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_04")
     d = w4["definition"]
-    assert w4["version"] == "1.15.0"  # #2415: 1.12.0 (blank line before requester_action); #2302: 1.11.0
+    assert w4["version"] == "1.16.0"  # #2415: 1.12.0 (blank line before requester_action); #2302: 1.11.0
     (inp,) = [i for i in d["inputs"] if i["name"] == "evidence_files"]
     assert (inp["type"], inp["required"], inp["advanced"], inp["handoff_only"]) == (
         "array", False, True, True)

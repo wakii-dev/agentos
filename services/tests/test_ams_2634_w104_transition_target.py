@@ -316,7 +316,7 @@ def test_the_name_and_read_steps_are_unchanged_and_the_follow_up_stays():
         assert move["params"]["transition_id"] == f"${{{r}t_target.rows_derived.0.transition_id}}"
         assert steps[f"{r}t_target"]["skill_ref"] == {"skill_id": "column_derive",
                                                       "version": "1.0.1"}
-    assert _w104()["version"] == "1.15.0"
+    assert _w104()["version"] == "1.16.0"
 
 
 def test_the_pack_lints_the_follow_up_of_every_transition_read():

@@ -224,14 +224,17 @@ def _route(tagged: list[str], *, assignee: str | None, monitor: str | None,
     return 2, tags  # branch 2 — monitor/reporter (and no outsider, not the lone assignee)
 
 
-#: Câu nhắc = đúng câu mẫu AMS dòng 7 (Theo dõi ticket, #2934); {m} = chuỗi mention.
-#: Mọi nhánh dùng cùng một câu, nhánh chỉ quyết định ai được tag. Không có nhánh quá hạn
-#: (dòng 8) vì W1-03 chọn theo "im lặng quá 24 giờ", không theo hạn xử lý.
-#: AMS sheet row 7; the branch only decides who is tagged / nhánh chỉ chọn người được tag.
-_REMINDER_TEXT = ("Đến hiện tại vẫn chưa có thông tin phản hồi mới nhất trên ticket này, "
-                  "nhờ {m} check và phản hồi kết quả giúp AMS ạ.")
-_BRANCH_TEMPLATE: dict[int, str] = {1: _REMINDER_TEXT, 2: _REMINDER_TEXT,
-                                    3: _REMINDER_TEXT, 4: _REMINDER_TEXT}
+#: Câu nhắc theo nhánh (R-6, template tất định). {m} = chuỗi mention, {key} = mã ticket.
+_BRANCH_TEMPLATE: dict[int, str] = {
+    1: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+        "cập nhật lại thông tin xử lý lên ticket giúp em ạ. Em cảm ơn anh/chị."),
+    2: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+        "phản hồi tiếp để dự án có đủ thông tin xử lý ticket ạ. Em cảm ơn anh/chị."),
+    3: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+        "phản hồi tiếp để dự án có đủ thông tin xử lý ticket ạ. Em cảm ơn anh/chị."),
+    4: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra lại "
+        "thông tin báo lỗi và cập nhật thông tin xử lý lên ticket giúp em ạ. Em cảm ơn anh/chị."),
+}
 
 
 def _mention_text(mentions: list[str]) -> str:

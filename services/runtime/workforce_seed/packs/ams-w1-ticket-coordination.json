@@ -188,9 +188,7 @@
     "#2681 (2026-12-07, spec ams-inc-26-1-aegis, chủ chọn (b); AMS inc-26.1-Q-4/Q-5: phân biệt theo IssueType, không theo tiêu đề): W1-01 1.98.0 (trên ci 1.97.0) — (1) bảng MỚI ams_use_case_variants 1.0.0 (project, issue_type, use_case, variant_use_case): một dòng TADS · Incident · SR-13.1 ⇒ INC-26.1. (2) s07a_project_key dùng ams_use_case_route@1.2.0 (library-ams-intake 1.9.0) với hai ô mới issue_type = ${s01a_jira_get_issue.issuetype} và variants = ${table.ams_use_case_variants}: use case chọn y như 1.1.0 (từ khoá / mã trên ticket), rồi đổi sang variant_use_case khi đúng dự án + loại ticket; không dòng khớp ⇒ như cũ, nên UC khác không đổi (điểm, hoà, mã ghi trên ticket giữ nguyên). Từ khoá SR-13.1 dùng lại, KHÔNG thêm dòng từ khoá INC-26.1. (3) ams_use_case_routes 1.21.0: INC-26.1 → wf_ams_inc_26_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_26_1. (4) ams_use_case_fields 1.43.0: TADS · INC-26.1 monitor_only true (không gắn PL lúc quét, lưu ý DiepPNN), monitor_ams_required false, PL / Epic / Assignee trống (W2 gắn PL2.3 khi có kết luận). (5) ams_required_fields 1.15.0: INC-26.1 customer_phone giống hệt dòng SR-13.1 (ticket Incident OTP vẫn được hỏi SĐT như trước). TADS Support Request và VADS mọi loại giữ SR-13.1.",
     "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480).",
     "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
-    "#2934 (2026-12-09, câu mẫu AMS dòng 10/11, Xác nhận kết quả · Bước 8): W1-04 1.15.0 — comment báo kết quả (s01b_reply_check.reply_text, nhánh Kết quả/Nguyên nhân) kết bằng đúng câu mẫu AMS: Incident «Trường hợp <tiêu đề ticket> đã được xử lý. Nhờ [~reporter] kiểm tra lại và theo dõi giúp em nhé.», Support Request «Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.» (reporter không có tên đăng nhập hợp lệ ⇒ «anh/chị»). Giữ Kết quả / Nguyên nhân và việc requester cần làm. Không thêm câu kết khi keep_status (câu hỏi requester / ghi chú Monitor, chưa xử lý xong), khi có reply_body soạn sẵn và khi chưa có loại ticket (người gọi cũ). Thêm 3 ô vào hàng s01b: summary, issuetype, reporter_name đọc từ s01_jira_get_issue.",
-    "#2934 (2026-12-09, câu mẫu AMS dòng 5/6, Chuyển dự án · Bước 6): W1-02 1.65.0 — comment chuyển team dự án (s04e_comment_text.base_body, dùng cho s06b / s06hb và s05cz.override_comment, và comment_body của lượt không kết luận) mở đầu bằng đúng câu mẫu AMS: Incident «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.», Support Request «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.» (không có người phụ trách hợp lệ ⇒ «team dự án»). Tóm tắt của mô hình / team_comment của use case giữ nguyên, đặt sau câu mẫu một dòng trống; không có nội dung nào để ghi ⇒ base_body vẫn rỗng, không đăng comment chỉ có câu mẫu (#2774). Thêm ô issue_type vào hàng s04e (đọc s02a_jira_get_issue.issuetype).",
-    "#2934 review (2026-12-09): W1-02 1.65.0 — câu mở đầu dòng 5/6 KHÔNG đặt khi phần thân (team_comment của use case, tóm tắt, nc_text) đã có chính câu mẫu đó (khớp sau khi bỏ dấu, tag, khoảng trắng: «kiểm tra và xử lý giúp AMS case này» / «hỗ trợ yêu cầu này giúp AMS»; INC-11.1 #2927, SR-13.1 / INC-26.1 #1323 tự đặt câu này trong team_comment). Thân đã tag người phụ trách ({assignee} đã thay) ⇒ câu mở đầu không tag lần hai (lead_tag)."
+    "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -10071,8 +10069,7 @@
                   "uc_note": "${s02e_transform.rows_derived.0.uc_unassigned_note || ''}",
                   "nc_text": "${s00_run_inputs.rows_derived.0.nc_text?}",
                   "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
-                  "existing_comments": "${s02a_jira_get_issue.comments?}",
-                  "issue_type": "${s02a_jira_get_issue.issuetype || ''}"
+                  "existing_comments": "${s02a_jira_get_issue.comments?}"
                 }
               ]
             },
@@ -10100,52 +10097,12 @@
                   "expr": "cell_text(col['team_comment']) if not (bool(col['ph']) and col['ph'] in cell_text(col['team_comment'])) else (text_replace(cell_text(col['team_comment']), col['ph'], col['assignee_tag']) if col['assignee_tag'] else text_replace(text_replace(text_replace(text_replace(cell_text(col['team_comment']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), col['ph'], ''))"
                 },
                 {
-                  "as": "type_sr",
-                  "expr": "cell_text(map_value('issue_type', col, '')) in ['Support Request', 'Service Request']"
-                },
-                {
-                  "as": "base_core",
+                  "as": "base_body",
                   "expr": "col['team_text'] if col['has_team'] else regex_extract(col['old_body'], '^\\\\s*([\\\\s\\\\S]*)$', 1)"
                 },
                 {
-                  "as": "core_key",
-                  "expr": "join_text(split_text(split_text(fold_text(cell_text(col['base_core'])), '\\n'), ' '), ' ')"
-                },
-                {
-                  "as": "core_has_lead",
-                  "expr": "regex_match(col['core_key'], 'nho\\\\s.{0,60}?kiem\\\\s+tra\\\\s+va\\\\s+xu\\\\s+ly\\\\s+giup\\\\s+ams\\\\s+case\\\\s+nay|nho\\\\s.{0,40}?ho\\\\s+tro\\\\s+yeu\\\\s+cau\\\\s+nay\\\\s+giup\\\\s+ams')"
-                },
-                {
-                  "as": "nc_key",
-                  "expr": "join_text(split_text(split_text(fold_text(cell_text(map_value('nc_text', col, ''))), '\\n'), ' '), ' ')"
-                },
-                {
-                  "as": "nc_has_lead",
-                  "expr": "regex_match(col['nc_key'], 'nho\\\\s.{0,60}?kiem\\\\s+tra\\\\s+va\\\\s+xu\\\\s+ly\\\\s+giup\\\\s+ams\\\\s+case\\\\s+nay|nho\\\\s.{0,40}?ho\\\\s+tro\\\\s+yeu\\\\s+cau\\\\s+nay\\\\s+giup\\\\s+ams')"
-                },
-                {
-                  "as": "lead_tag",
-                  "expr": "'' if (col['assignee_tag'] == '' or col['assignee_tag'] in cell_text(col['base_core'])) else col['assignee_tag']"
-                },
-                {
-                  "as": "lead_tag_nc",
-                  "expr": "'' if (col['assignee_tag'] == '' or col['assignee_tag'] in cell_text(map_value('nc_text', col, ''))) else col['assignee_tag']"
-                },
-                {
-                  "as": "lead",
-                  "expr": "((('Nhờ ' + col['lead_tag'] + ' hỗ trợ yêu cầu này giúp AMS ạ.') if col['lead_tag'] != '' else 'Nhờ team dự án hỗ trợ yêu cầu này giúp AMS ạ.') if col['type_sr'] else ((('Nhờ team dự án của ' + col['lead_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['lead_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.')))"
-                },
-                {
-                  "as": "lead_nc",
-                  "expr": "((('Nhờ ' + col['lead_tag_nc'] + ' hỗ trợ yêu cầu này giúp AMS ạ.') if col['lead_tag_nc'] != '' else 'Nhờ team dự án hỗ trợ yêu cầu này giúp AMS ạ.') if col['type_sr'] else ((('Nhờ team dự án của ' + col['lead_tag_nc'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['lead_tag_nc'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.')))"
-                },
-                {
-                  "as": "base_body",
-                  "expr": "(col['base_core'] if col['core_has_lead'] else (col['lead'] + '\\n\\n' + cell_text(col['base_core']))) if cell_text(col['base_core']) != '' else ''"
-                },
-                {
                   "as": "comment_body",
-                  "expr": "(cell_text(map_value('nc_text', col, '')) if col['nc_has_lead'] else (col['lead_nc'] + '\\n\\n' + cell_text(map_value('nc_text', col, '')))) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + (cell_text(map_value('uc_note', col, '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ''))"
+                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + (cell_text(map_value('uc_note', col, '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ''))"
                 },
                 {
                   "as": "body_key",
@@ -12502,7 +12459,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.65.0"
+      "version": "1.66.0"
     },
     {
       "data_classes": [
@@ -12768,10 +12725,7 @@
                   "requester_action": "${requester_action?}",
                   "keep_status": "${keep_status?}",
                   "greeting": "${greeting?}",
-                  "reply_body": "${reply_body?}",
-                  "summary": "${s01_jira_get_issue.summary || ''}",
-                  "issuetype": "${s01_jira_get_issue.issuetype || ''}",
-                  "reporter_name": "${s01_jira_get_issue.reporter_name || ''}"
+                  "reply_body": "${reply_body?}"
                 }
               ]
             },
@@ -12819,24 +12773,8 @@
                   "expr": "1 if len(col['missing']) == 0 and len(col['leaks']) == 0 else 0"
                 },
                 {
-                  "as": "summary_text",
-                  "expr": "regex_extract(cell_text(map_value('summary', col, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
-                },
-                {
-                  "as": "mention",
-                  "expr": "('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
-                },
-                {
-                  "as": "is_sr",
-                  "expr": "cell_text(map_value('issuetype', col, '')) in ['Support Request', 'Service Request']"
-                },
-                {
-                  "as": "closing",
-                  "expr": "'' if (col['keep_status_run'] or cell_text(map_value('issuetype', col, '')) == '') else (('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['mention'] + ' kiểm tra lại giúp em nhé.') if col['is_sr'] else ('Trường hợp ' + ((col['summary_text'] + ' ') if col['summary_text'] != '' else 'này ') + 'đã được xử lý. Nhờ ' + col['mention'] + ' kiểm tra lại và theo dõi giúp em nhé.'))"
-                },
-                {
                   "as": "reply_text",
-                  "expr": "(col['body_text'] if col['ready'] == 1 else '') if col['body_text'] != '' else (((col['greeting_text'] + '\\n') if col['greeting_text'] != '' else '') + ('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n\\n' + col['action_text']) if col['action_text'] != '' else '') + (('\\n\\n' + col['closing']) if col['closing'] != '' else '')) if col['ready'] == 1 else '')"
+                  "expr": "(col['body_text'] if col['ready'] == 1 else '') if col['body_text'] != '' else (((col['greeting_text'] + '\\n') if col['greeting_text'] != '' else '') + ('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n\\n' + col['action_text']) if col['action_text'] != '' else '')) if col['ready'] == 1 else '')"
                 },
                 {
                   "as": "stop_reason",
@@ -13490,7 +13428,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.15.0"
+      "version": "1.16.0"
     }
   ]
 }

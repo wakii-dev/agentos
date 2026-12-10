@@ -30,7 +30,6 @@ import pandas as pd
 import pytest
 
 from services.tests.test_ams_2171_inc141_aegis import inc141_notes
-from services.tests._ams_lead import strip_ams_lead
 from services.tests.test_ams_2498_inc211_sku_tokens import notes as inc211_notes
 from services.tests.test_ams_w1_02_conclusion_approval import _guard, _steps, _wf
 
@@ -192,7 +191,7 @@ def test_the_note_is_derived_before_either_draft_runs():
 
 def test_w1_02_and_its_overlay_carry_1_46_0():
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.65.0"  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0)
+    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.66.0"  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0)
 
 
 def _golden_run(tmp_path, monkeypatch) -> tuple[dict, dict]:
@@ -237,7 +236,7 @@ def test_golden_reply_with_a_note_comments_the_problem_draft_and_the_note(tmp_pa
     assert ran == {"s04_narrative": True}
     body = comments[inputs["issue_key"]]
     draft = case["expect"]["decisions"]["outputs.s04_narrative.text"]
-    assert strip_ams_lead(body) == draft + "\n\n" + inputs["ticket_note"]
+    assert body == draft + "\n\n" + inputs["ticket_note"]
 
 
 # ── the notes, rendered on every branch that hands W1-02 a reply ──────────────
