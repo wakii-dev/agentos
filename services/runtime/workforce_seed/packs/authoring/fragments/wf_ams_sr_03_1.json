@@ -426,7 +426,7 @@
               },
               {
                 "as": "raw_skus",
-                "expr": "[(cell_text(map_value('productItemCode', ln, '')) or cell_text(map_value('itemCode', ln, ''))) for o in col['completed_orders'] for ln in (o['lines'] or []) if (cell_text(map_value('productItemCode', ln, '')) or cell_text(map_value('itemCode', ln, ''))) != '']"
+                "expr": "[cell_text(map_value('itemCode', it, '')) for o in col['completed_orders'] for ln in (o['lines'] or []) for it in (map_value('attachments', ln, []) or [ln]) if cell_text(map_value('itemCode', it, '')) != '']"
               },
               {
                 "as": "unique_skus",
@@ -561,7 +561,7 @@
               },
               {
                 "as": "line_checks",
-                "expr": "[{'order_code': o['order_code'], 'sku': sku, 'sku_name': cell_text(map_value('itemName', ln, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == sku]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) for sku in [cell_text(map_value('productItemCode', ln, '')) or cell_text(map_value('itemCode', ln, ''))] if sku != '']"
+                "expr": "[{'order_code': o['order_code'], 'sku': sku, 'sku_name': cell_text(map_value('itemName', it, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == sku]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) for it in (map_value('attachments', ln, []) or [ln]) for sku in [cell_text(map_value('itemCode', it, ''))] if sku != '']"
               },
               {
                 "as": "grid_rows",
@@ -1005,7 +1005,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_03_1",
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
     "domain": "ams",
@@ -1036,7 +1036,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.5.0"
+    "version": "2.6.0"
   },
   "external_tables": [
     "ams_required_fields",
