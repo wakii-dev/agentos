@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2681 (2026-12-10, CI TADS-68659 / kbc_a37e0cfe5c67): pack 0.7.58 — wf_ams_inc_26_1 1.1.1, cùng định nghĩa 1.1.0 của pack 0.7.57. Trên CI, long_chau đã có một bản 1.1.0 khác (publish tay qua factory ngày 09/12), nên pack 0.7.57 bị từ chối cả gói cho long_chau (PackValidationError «already published with a DIFFERENT definition»): ams_w2_conclusions long_chau đứng ở 1.58.0 (chưa có epic TADS-2610) và run dùng bản factory (không tag Assignee). Chỉ nâng version, không đổi hành vi.",
     "#2681 (2026-12-10, tester TADS-68616 / 68619 / 68620): pack 0.7.57 — ams_w2_conclusions 1.59.0: ba dòng TADS · INC-26.01 có PL (notify_sent, notify_not_sent, noti_not_received) thêm epic TADS-2610 «2.3.14.AMS. Lỗi KH không nhận được tin nhắn SMS/ZMS»; need_info không PL nên không gắn epic (như mọi kết luận không PL).",
     "#2807 (2026-12-10, chị Ngân): pack 0.7.56 — INC-06.1 2.10.2 chuyển dự án «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
     "#2807 (2026-12-10, chị Ngân): INC-06.1 2.10.2 — chuyển dự án: «Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» (thêm chữ «anh»).",
@@ -725,7 +726,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.57",
+  "pack_version": "0.7.58",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -55253,7 +55254,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.1"
     }
   ]
 }
