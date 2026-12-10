@@ -125,10 +125,10 @@ def test_without_the_variant_row_or_the_type_a_tads_incident_is_sr131():
 
 def test_w1_01_reads_the_issue_type_and_may_hand_over_to_inc_26_1():
     w101 = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.115.1"
+    assert w101["version"] == "1.116.0"
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.115.1"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.116.0"
     steps = {s["id"]: s for s in w101["definition"]["steps"]}
     s07a = steps["s07a_project_key"]
     assert s07a["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.3.0"}

@@ -236,5 +236,5 @@ def test_versions_follow_the_changed_tables_and_workflows_in_both_pack_files():
         "ams_use_case_keywords": "1.43.0", "ams_use_case_fields": "1.53.0", "ams_reject_replies": "1.0.0"}
     # #2977 resync: routes 1.22.0 (ci pack), keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841)
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.115.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.116.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "1.66.0"  # #2934: W1-02 1.65.0
