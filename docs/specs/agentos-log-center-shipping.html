@@ -85,6 +85,7 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-06</td><td>Initial draft. B duyệt phương án A qua chat 06/11 (api + worker tự gửi log có cấu trúc về Log Center, giống sink Serilog Elasticsearch của ICT; tắt mặc định, bật bằng config). <span class="lock">Approved (chat 06/11)</span></td></tr>
       <tr><td>2026-11-06</td><td>Stage 1 xong: module dùng chung, config, test đơn vị, bản vá env.ci soạn sẵn cho DevOps. E2E trên CI chờ DevOps thêm khoá Secret.</td></tr>
+      <tr><td>2026-12-10</td><td>#3002: index dev EKS đổi sang <code>logs-ci-ict-agentos-&lt;service&gt;-{yyyy.MM.dd}</code> theo quy ước <code>logs-&lt;env&gt;-ict-*</code> của Log Center: log đã ghi được vào <code>logs-ci-agentos-*</code> (cụm nonprod), nhưng tài khoản Kibana chung <code>dev</code> (role_logs_dev_viewer) chỉ xem được <code>logs-*-ict-*</code> nên không ai thấy log.</td></tr>
     </table>
   </section>
 
@@ -145,7 +146,7 @@
       <tr><th>Env</th><th>Mặc định</th><th>Nguồn trên CI</th></tr>
       <tr><td><code>AGENTOS_LOG_CENTER_ENABLED</code></td><td><code>false</code></td><td>env.ci</td></tr>
       <tr><td><code>AGENTOS_LOG_CENTER_URL</code></td><td>rỗng (bắt buộc khi bật; http/https, base URL, shipper gọi <code>&lt;url&gt;/_bulk</code>)</td><td>env.ci (host nội bộ — không vào repo, P7)</td></tr>
-      <tr><td><code>AGENTOS_LOG_CENTER_INDEX</code></td><td><code>logs-agentos-&lt;service&gt;-{yyyy.MM.dd}</code></td><td>env.ci: <code>logs-ci-agentos-api-{yyyy.MM.dd}</code> / <code>logs-ci-agentos-worker-{yyyy.MM.dd}</code></td></tr>
+      <tr><td><code>AGENTOS_LOG_CENTER_INDEX</code></td><td><code>logs-agentos-&lt;service&gt;-{yyyy.MM.dd}</code></td><td>dev EKS (CI): <code>logs-ci-ict-agentos-api-{yyyy.MM.dd}</code> / <code>logs-ci-ict-agentos-worker-{yyyy.MM.dd}</code></td></tr>
       <tr><td><code>AGENTOS_LOG_CENTER_AUTH</code></td><td>rỗng (bắt buộc khi bật) — nguyên giá trị header <code>Authorization</code> (vd <code>ApiKey …</code> / <code>Basic …</code>)</td><td>Secret <code>agentos-api-secret</code> / <code>agentos-worker-secret</code> (DevOps)</td></tr>
       <tr><td><code>AGENTOS_LOG_CENTER_BATCH_SIZE</code></td><td><code>200</code> (1–5000)</td><td>tùy chọn</td></tr>
       <tr><td><code>AGENTOS_LOG_CENTER_FLUSH_SECONDS</code></td><td><code>2.0</code> (0.1–60)</td><td>tùy chọn</td></tr>
@@ -185,7 +186,7 @@
       <tr><td>T-3</td><td>Nối vào api + worker qua <code>configure_logging</code> (R-7)</td><td>M</td><td>T-2</td><td>✅</td></tr>
       <tr><td>T-4</td><td>Test đơn vị (transport giả): lô, op create, header từ settings, tràn hàng đợi, cấu hình thiếu, không lộ secret, endpoint treo</td><td>M</td><td>T-2</td><td>✅</td></tr>
       <tr><td>T-5</td><td>Bản vá env.ci (api + worker) + yêu cầu DevOps thêm khoá Secret</td><td>M → D</td><td>T-3</td><td>🔄 (soạn xong, chờ DevOps)</td></tr>
-      <tr><td>T-6</td><td>E2E trên CI: bật, kiểm index <code>logs-ci-agentos-*</code> có bản ghi, metric shipped tăng</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>E2E trên CI: bật, kiểm index <code>logs-ci-ict-agentos-*</code> có bản ghi, metric shipped tăng</td><td>M</td><td>T-5</td><td>⬜</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -196,7 +197,7 @@
       <li>R-1…R-8: <code>services/tests/test_log_center.py</code> — 14 test, chạy local <code>--noconftest</code>, không mạng: 14 passed (2026-11-06).</li>
       <li>Chưa kiểm: pytest PG-only trên EKS (<code>scripts/test-eks.sh</code>) và E2E trên CI — máy này không có EKS (local-overrides); chạy ở chốt chặn trước merge.</li>
       <li>R-5: <code>scripts/lint-guardrails.sh --staged</code> + <code>ruff check</code>.</li>
-      <li>T-6 (sau khi DevOps thêm Secret + env.ci, merge vào <code>ci</code>): pod log có dòng "log center shipping on"; <code>/metrics</code> có <code>agentos_log_center_records_total{outcome="shipped"}</code> tăng; Log Center có index <code>logs-ci-agentos-api-*</code>/<code>worker-*</code>.</li>
+      <li>T-6 (sau khi DevOps thêm Secret + env.ci, merge vào <code>ci</code>): pod log có dòng "log center shipping on"; <code>/metrics</code> có <code>agentos_log_center_records_total{outcome="shipped"}</code> tăng; Log Center có index <code>logs-ci-ict-agentos-api-*</code>/<code>logs-ci-ict-agentos-worker-*</code>.</li>
     </ul>
   </section>
 
