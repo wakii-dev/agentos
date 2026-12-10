@@ -39,7 +39,7 @@ def _derivation(step: dict, name: str) -> str:
 def test_fb_0022_sr232_asks_no_user_code():
     table = next(t for t in load_pack(W1)["tables"] if t["name"] == "ams_required_fields")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.2"]
-    assert [r["field"] for r in mine] == ["order_code", "promo_code", "time", "goal"]
+    assert [r["field"] for r in mine] == ["order_code", "promo_code", "goal"]  # #3025: «thời gian áp dụng» optional
     assert "#2646" in table["description"]  # the W1 table version moves with every W1 MR
     for line in GOLDEN.read_text("utf-8").splitlines()[1:]:
         if line.strip():

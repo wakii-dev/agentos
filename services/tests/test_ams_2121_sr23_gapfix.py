@@ -196,7 +196,7 @@ CASES_232 = [
     ("goal_without_colon", f"{USER_OK} {PROMO_OK} {TIME_OK} Mong muốn kiểm tra lại điều kiện KM.", []),
     ("goal_label_without_text", f"{USER_OK} {PROMO_OK} {TIME_OK}\nMong muốn:\nXin cảm ơn.", [M_GOAL]),
     ("goal_asked_with_de_nghi", f"{USER_OK} {PROMO_OK} {TIME_OK} Đề nghị kiểm tra điều kiện áp dụng.", []),
-    ("bare_date_is_not_a_time", f"Mã đơn {ORDER} 31/12. {USER_OK} {PROMO_OK} {GOAL_OK}", [M_TIME]),
+    ("bare_date_is_not_a_time", f"Mã đơn {ORDER} 31/12. {USER_OK} {PROMO_OK} {GOAL_OK}", []),  # #3025: SR-23.2 time optional
     ("time_next_to_keyword", f"{USER_OK} {PROMO_OK} Thời gian áp dụng 10/11/2026. {GOAL_OK}", []),
     ("promotion_name_without_a_code", f"{USER_OK} Chương trình KM: Giảm giá hè. {TIME_OK} {GOAL_OK}", []),
     ("promotion_label_without_a_name", f"{USER_OK} CTKM: . {TIME_OK} {GOAL_OK}", [M_PROMO + M_PROMO_SEEN]),
@@ -238,14 +238,14 @@ def test_b1_complete_is_exactly_no_missing_item(wf_id):
     done = _facts(wf_id, text)
     assert (done["complete"], list(done["missing"])) == (1, [])
     empty = _facts(wf_id, "Kiểm tra giúp đơn này")
-    assert empty["complete"] == 0 and len(empty["missing"]) >= 3
+    assert empty["complete"] == 0 and len(empty["missing"]) >= (2 if wf_id == SR232 else 3)  # #3025: SR-23.2 time optional
 
 
 def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression_cap():
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.34.0"  # #2848: 1.21.0 = INC-11.1 ticket_code tier optional (on top of ci 1.20.0, #2681); #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert table["version"] == "1.35.0"  # #2848: 1.21.0 = INC-11.1 ticket_code tier optional (on top of ci 1.20.0, #2681); #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
     assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1", "SR-02.1-VAC", "SR-02.2-VAC"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275), SR-02.1 VAC (#2086), SR-02.2 VAC (#2087)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
@@ -358,7 +358,7 @@ NEXT_LINE = [
     ("empty_user_then_another_label", _ticket("Mã user thao tác:", *P232, G232), []),  # #2646: SR-23.2 asks no user
     ("empty_goal_then_another_label", _ticket(U232, *P232, "Mong muốn:", "Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
     ("empty_goal_then_a_bullet_label", _ticket(U232, *P232, "Mong muốn:", "- Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
-    ("empty_time_then_another_label", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:", "Mong muốn: kiểm tra"), [M_TIME]),
+    ("empty_time_then_another_label", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:", "Mong muốn: kiểm tra"), []),  # #3025: SR-23.2 time optional
     # a closing courtesy is not the value of a label (the golden q_goal_label_without_text)
     ("empty_goal_then_a_thank_you", _ticket(U232, *P232, "Mong muốn:", "Xin cảm ơn."), [M_GOAL]),
     ("empty_goal_then_regards", _ticket(U232, *P232, "Mong muốn:", "Trân trọng,"), [M_GOAL]),
@@ -418,7 +418,7 @@ def test_b1_f1_f2_a_ticket_of_thousands_of_lines_still_gets_an_answer():
     # the text is cut at 10 000 characters, so at most 5 000 non-blank lines reach the line comprehension (cap 5 000)
     text = _ticket(U232, *P232, G232, *["a"] * 4000)
     assert len(text) < 10_000 and _missing(SR232, text) == []
-    assert _missing(SR232, "a\n" * 6000) == [M_PROMO, M_TIME, M_GOAL]  # #2646: − user
+    assert _missing(SR232, "a\n" * 6000) == [M_PROMO, M_GOAL]  # #2646: − user; #3025: − time
     assert _missing(SR233, "a\n" * 6000) == [
         ORDER_MISSING, M_TIME3, "thông tin hóa đơn điện tử", M_USER3, M_GOAL,
     ]
@@ -439,7 +439,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.34.0"  # #2848: 1.21.0 = INC-11.1 ticket_code tier optional; #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.35.0"  # #2848: 1.21.0 = INC-11.1 ticket_code tier optional; #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»

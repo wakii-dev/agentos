@@ -58,7 +58,7 @@ def test_w1_marks_sr_17_1_monitor_only_and_the_handoff_carries_no_assignee():
     assert rows == [{"project": "TADS", "use_case": "SR-17.1", "pl": "", "epic": "", "assignee": "",
                      "monitor_only": True, "monitor_ams_required": False, "ack_comment": "",
                      "required_in_use_case": False}]  # #2841 ack_comment
-    assert table["version"] == "1.53.1" and "#2641" in table["description"]  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841)
+    assert table["version"] == "1.54.0" and "#2641" in table["description"]  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841)
     hand = _steps()["s02b_handoff"]["params"]["handoff_inputs"]
     assert not {"assignee", "assignee_from_monitor", "confirmed"} & set(hand)  # one path: the W1 monitor_only row
     assert hand["monitor"] == "${s00a_jira_get_issue.monitor_name?}" and hand["reply_only"] is True

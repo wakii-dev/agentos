@@ -17,6 +17,7 @@
     "SR-02.1 review pass 2 (#2061 N1, 2026-11-13): getOrderCheckSnapshot mode __offsetless_created__ = ICT-MOCK-0201 with createdDate WITHOUT an offset (2026-11-04T03:00:00, UTC by the declared ISO-8601 convention) — the golden case that puts an offset-less order time, a +07:00 invoice date and Z promotion dates in ONE parsed column (no skew between them). Fixture data only; the schema, select and every earlier case are unchanged.",
     "SR-02.1 review pass 3 (#2061 F1 / P3): getOrderCheckSnapshot modes __offsetless_created_1000__ (ICT-MOCK-0201 with createdDate 2026-11-04T10:00:00, no offset — UTC, i.e. 17:00 VN), __plus7_created__ (2026-11-04T10:00:00+07:00, exact) and __null_line_quantity__ (MOCK-SKU-001 quantity null — the minimum-quantity row cannot be checked). Fixture data only.",
     "SR-02.1 review pass 4 (#2061 N4): getOrderCheckSnapshot mode __offsetless_created_2000__ (ICT-MOCK-0201 created 2026-11-04T20:00:00 without an offset — UTC, i.e. 05/11 03:00 VN: the conversion changes the order's VN day). Fixture data only.",
+    "SR-23.2 (#3025, ADD-only): getOrderCheckSnapshot ICT-MOCK-0602 = 403 + OMSAPI:00602 «không tồn tại» (the run concludes order_not_found, order_absent = 1).",
     "SR-23.2 (#2084, ADD-only): getOrderCheckSnapshot ICT-MOCK-2302 = ICT-MOCK-0201 + an order-level KM-MOCK-23 (which excludes KM-MOCK-01 ⇒ the exclusion row fails); ICT-MOCK-2309 = a 403 refusal (the run concludes order_not_found and quotes the error).",
     "SR-23.2 (#2084, ADD-only): ICT-MOCK-2302 also has a step-8 (Xem chi tiết) and an unknown step-9 employee; ICT-MOCK-2303 = 0201 with KM-MOCK-98 applied (its configuration read is refused); ICT-MOCK-2304 = 0201 with KM-MOCK-24 applied (its rules read is a 404).",
     "SR-23.2 review (#2084, ADD-only): ICT-MOCK-2305 = 0201 whose KM-MOCK-01 line carries discountCode VC-MOCK-0201 (a requester naming VC-MOCK-0201 matches only the voucher code ⇒ 'không đối chiếu', G-ICT-9); ICT-MOCK-2311 / 2312 / 2313 = 0201 with KM-MOCK-02 (ended) / 04 (other SKU) / 05 (minimum bill) APPLIED ⇒ conditions_not_met for a code that is on the order.",
@@ -3248,6 +3249,9 @@
               "createdDate": "2026-11-04T04:10:00.000Z"
             }
           ]
+        },
+        "ICT-MOCK-0602": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode ICT-MOCK-0602 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null}}"
         },
         "ICT-MOCK-2309": {
           "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Order.View\",\"message\":\"Mock: not allowed to view this order\"}}"

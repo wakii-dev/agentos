@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3025 (2026-12-10, FADS-53514): W1-01 1.121.2 — ams_use_case_fields 1.54.0 (FADS · SR-23.2 required_in_use_case = true) và ams_required_fields 1.35.0 (bỏ SR-23.2 time) ở finished pack. Overlay chỉ nâng version.",
     "#2536 (2026-12-10, retest TADS-68621: W1-01 hoà INC-03.1 / INC-03.2 vì chỉ khớp «TTOL»): W1-01 1.121.1 (trên ci 1.121.0), ams_use_case_keywords 1.44.1 ở finished pack — THÊM một dòng TADS · INC-24.1 trọng số 2: «phân công (cho / về) sale» + «TTOL thành công / thanh toán (online) thành công / đã đẩy đơn|shop», none_of của cả ba dòng INC-24.1 thêm «không thấy / chưa có / chưa được hệ thống phân công» (INC-24.02, review !1387). Không đổi dòng UC khác, không đổi bước. Overlay chỉ nâng version.",
     "#3018 (2026-12-10, VADS-35361 run_a58c31a3b8dd4456): wf_ams_w1_01 1.121.0, ams_required_fields 1.34.0 — ticket INC-11.1 có NHIỀU mã đơn (3 dòng «SO: …») bị hỏi lại «thiếu Mã đơn hàng» vì s03r_required_values chỉ nhận đúng một mã (len(matches) <= 1 else ''). Bảng thêm hai cột DỮ LIỆU `max_values` (rỗng = một mã như trước) và `ask_over` (câu hỏi khi vượt); chỉ dòng INC-11.1 · order_code có giá trị (5 + «tách ticket»). s03r_required_values dựng danh sách mã MỘT lần (`found` → `matches` / `order_lists`, thứ tự xuất hiện, bỏ trùng): 2..max_values mã ⇒ values.order_code = mã ĐẦU theo thứ tự ticket và cột `order_codes` (cả danh sách); > max_values ⇒ ''; s03b_ask_reasons hỏi `ask_over` (không nói «thiếu mã đơn»); s07c_exam_action chuyển thêm `order_codes` (không có khoá thì None — đường một mã y hệt trước). Không đụng W1-02 / W1-04 / s03l_line_values / s03g_order_guard.",
     "#2724 (2026-12-10): wf_ams_w1_01 1.120.0 — chỉ nâng version: CI đã có 1.119.0 xuất bản từ Portal (cùng định nghĩa 1.118.0) nên 1.119.0 của pack bị từ chối (bản đã xuất bản bất biến) và cả pack W1 không đồng bộ (bảng ams_use_case_keywords 1.44.0, ams_required_fields 1.33.0 chưa lên). Định nghĩa giữ nguyên 1.119.0 của #2724.",
@@ -1782,7 +1783,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.121.1",
+      "version": "1.121.2",
       "status": "published"
     },
     "wf_ams_w1_02": {
