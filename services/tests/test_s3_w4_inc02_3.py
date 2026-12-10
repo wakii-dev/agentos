@@ -37,7 +37,8 @@ TENANT = "fptshop"
 HAS_MEDIA = "s00b_media_check.rows_derived.0.has_media"
 NO_MEDIA = ("inc023_no_attachments_asks_for_media", "inc023_only_pdf_and_xlsx_asks_for_media",
             "inc023_lookalike_names_ask_for_media")
-CONCLUSIONS = {"product_unresolved", "web_image_missing", "cms_not_published", "data_ok", "ui_not_seen"}
+CONCLUSIONS = {"product_unresolved", "web_image_missing", "cms_not_published", "data_ok", "ui_not_seen",
+               "ui_page_error"}
 
 
 def _lines(name: str) -> list[dict]:
@@ -99,7 +100,7 @@ def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusi
         assert set(config["mock_servers"]) == {"ict-product-read", "ict-product-search", "jira-files",
                                                "jira-requester-read", "web-page-shot"}
     cases = _cases()
-    assert len(cases) == 21 and len(_lines(f"{WF}_broken.jsonl")) == 2
+    assert len(cases) == 25 and len(_lines(f"{WF}_broken.jsonl")) == 2
     seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
             for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
     assert seen == CONCLUSIONS
@@ -255,8 +256,8 @@ def test_the_guard_chain():
     assert s["s02b_facts"]["guard"] == HAS_MEDIA
     # s03a also waits for a readable page: a refused company sign-in must not read as "product not found"
     assert s["s03a_detect"]["guard"] == (f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.has_monitor "
-                                         "and not s02b_facts.rows_derived.0.lookup_blocked "
-                                         "and s02f_ui_check.verdict.found != 'unclear'")
+                                         "and (s02f_ui_check.verdict.found == 'no' or (not s02b_facts.rows_derived.0.lookup_blocked "
+                                         "and s02f_ui_check.verdict.found != 'unclear'))")
     # a skipped s03a has no check_id: nothing after it may run without a real conclusion
     assert s["s03b_conclusion"]["guard"] == "s03a_detect.decisions.0.check_id"
     # ...and a conclusion with no row in the table (other project, deleted row) must not hand over a blank reply
@@ -377,10 +378,12 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
             text = row[key]
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
-    ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
+    ok = next(r for r in table["rows"] if r["conclusion"] == "ui_not_seen")
     # #2866 (AMS 08/12, Bước 8 «không thấy lỗi»): the AMS sentence, word for word
     assert ok["requester_reply_result"] == "Em check theo thông tin mình cung cấp thì không thấy bị lỗi."
     assert ok["requester_reply_cause"] == "Nhờ anh/chị kiểm tra lại giúp em." and "AMS" not in ok["requester_reply_cause"]
+    seen = next(r for r in table["rows"] if r["conclusion"] == "data_ok")  # #2992: the AI DID see the error
+    assert "không thấy bị lỗi" not in seen["requester_reply_result"] + seen["requester_reply_cause"]
 
 
 def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_root_cause():
@@ -392,7 +395,7 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
     want = next(t for t in draft["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert got == want
-    cause = next(r for r in got["rows"] if r["conclusion"] == "data_ok")["requester_reply_cause"]
+    cause = next(r for r in got["rows"] if r["conclusion"] == "ui_not_seen")["requester_reply_cause"]
     assert cause == "Nhờ anh/chị kiểm tra lại giúp em." and "không phải dữ liệu sản phẩm" not in cause  # #2866
 
 
@@ -718,7 +721,7 @@ def test_the_ticket_stays_open_for_data_ok_and_product_unresolved_and_moves_on_f
     pack = load_pack(PACK_ID)
     table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert {r["conclusion"]: r["confirmed"] for r in table["rows"]} == {
-        "data_ok": False, "ui_not_seen": False, "product_unresolved": False, "cms_not_published": True,
+        "data_ok": False, "ui_not_seen": False, "ui_page_error": True, "product_unresolved": False, "cms_not_published": True,
         "web_image_missing": True}
     sent = _steps(pack)["s03e_handoff"]["params"]["handoff_inputs"]
     assert sent["confirmed"] == "${s03b_conclusion.rows_mapped.0.confirmed}"
