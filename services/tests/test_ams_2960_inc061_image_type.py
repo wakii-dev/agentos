@@ -113,7 +113,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.31.0"
+    assert _table(_pack())["version"] == "1.32.0"
 
 
 def test_ocr_steps_present_and_wired():
