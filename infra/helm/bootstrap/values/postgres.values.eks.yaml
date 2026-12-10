@@ -14,6 +14,11 @@ global:
 image:
   tag: 17.6-pgvector0.8.7
 primary:
+  # B15 (#2982): Karpenter consolidated the node ("Underutilized") and evicted the only
+  # PG pod, so every service lost its DB for 1–2 minutes. A single-replica stateful pod
+  # must not be a consolidation candidate.
+  podAnnotations:
+    karpenter.sh/do-not-disrupt: "true"
   nodeSelector:
     karpenter.sh/nodepool: eks-agentos
   tolerations:
