@@ -13,7 +13,8 @@
     "#2830 (B 2026-12-08): MỘT mail mỗi ticket — ib_mail_send chuyển với item_key = mã ticket, KHÔNG item_version: lượt W7 sau của cùng ticket dùng lại bản giao đầu (activities.handoff.live_handoff), không mở lượt wf_mail_send thứ hai; chỉ khi lượt mail trước failed / degraded mới gửi lại.",
     "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
     "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
-    "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0)."
+    "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0).",
+    "#3046 (B 2026-12-10): mail xin duyệt bố cục mới — biến {requester} {confirm_block} {ams_owner} {export_purpose} {export_period} {template_table}; ảnh confirm đính kèm; Monitor được tra chức danh (ib_people). Chức danh tra không được ⇒ để trống."
   ],
   "params": {
     "use_case": {
@@ -276,7 +277,8 @@
             "reporter_name": "${ib_ticket.reporter_name?}",
             "monitor_email": "${ib_ticket.monitor_email?}",
             "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
-            "confirmers": "${ib_opinion.rows_derived.0.confirmers}"
+            "confirmers": "${ib_opinion.rows_derived.0.confirmers}",
+            "monitor_name": "${ib_ticket.monitor_name?}"
           }
         ]
       },
@@ -289,7 +291,7 @@
           },
           {
             "as": "lookup",
-            "expr": "col['lookup_all'][:10]"
+            "expr": "col['lookup_all'][:10] + ([{'code': cell_text(col['monitor_name']), 'actor': cell_text(col['monitor_email']), 'monitor': 1}] if col['ready'] == 1 and cell_text(col['monitor_name']) != '' and cell_text(col['monitor_name']) not in [x['code'] for x in col['lookup_all']][:10] else [])"
           },
           {
             "as": "lookup_count",
@@ -773,15 +775,15 @@
           },
           {
             "as": "people",
-            "expr": "[{'code': cell_text(p['code']), 'ict': (col['ict_rows'] or [])[i] if i < len(col['ict_rows'] or []) else None, 'lc': (col['lc_rows'] or [])[i] if i < len(col['lc_rows'] or []) else None, 'failed': num((col['ict_failed'] or [])[i] if i < len(col['ict_failed'] or []) else None) + num((col['lc_failed'] or [])[i] if i < len(col['lc_failed'] or []) else None) > 0} for i, p in enumerate(col['lookup'] or [])]"
+            "expr": "[{'code': cell_text(p['code']), 'ict': (col['ict_rows'] or [])[i] if i < len(col['ict_rows'] or []) else None, 'lc': (col['lc_rows'] or [])[i] if i < len(col['lc_rows'] or []) else None, 'monitor': num(map_value('monitor', p, 0)), 'failed': num((col['ict_failed'] or [])[i] if i < len(col['ict_failed'] or []) else None) + num((col['lc_failed'] or [])[i] if i < len(col['lc_failed'] or []) else None) > 0} for i, p in enumerate(col['lookup'] or [])]"
           },
           {
             "as": "picked",
-            "expr": "[{'code': p['code'], 'failed': p['failed'], 'row': ((p['ict'] or p['lc']) if '{{title_first}}' == 'ict' else (p['lc'] or p['ict'])), 'source': (('ICT' if not is_null(p['ict']) else ('LC' if not is_null(p['lc']) else '')) if '{{title_first}}' == 'ict' else ('LC' if not is_null(p['lc']) else ('ICT' if not is_null(p['ict']) else '')))} for p in col['people']]"
+            "expr": "[{'code': p['code'], 'monitor': p['monitor'], 'failed': p['failed'], 'row': ((p['ict'] or p['lc']) if '{{title_first}}' == 'ict' else (p['lc'] or p['ict'])), 'source': (('ICT' if not is_null(p['ict']) else ('LC' if not is_null(p['lc']) else '')) if '{{title_first}}' == 'ict' else ('LC' if not is_null(p['lc']) else ('ICT' if not is_null(p['ict']) else '')))} for p in col['people']]"
           },
           {
             "as": "titled",
-            "expr": "[{'code': p['code'], 'failed': p['failed'], 'source': p['source'], 'name': cell_text(map_value('employeeName', p['row'], '')), 'title': cell_text(map_value('jobTitleName', p['row'], '')), 'title_code': cell_text(map_value('jobTitleCode', p['row'], ''))} for p in col['picked']]"
+            "expr": "[{'code': p['code'], 'monitor': p['monitor'], 'failed': p['failed'], 'source': p['source'], 'name': cell_text(map_value('employeeName', p['row'], '')), 'title': cell_text(map_value('jobTitleName', p['row'], '')), 'title_code': cell_text(map_value('jobTitleCode', p['row'], ''))} for p in col['picked']]"
           },
           {
             "as": "policy_by_company",
@@ -789,11 +791,15 @@
           },
           {
             "as": "ranked",
-            "expr": "[{'code': t['code'], 'name': t['name'], 'title': t['title'], 'source': t['source'], 'title_code': t['title_code'], 'code_not_in_table': t['title'] != '' and t['title_code'] not in policy, 'verdict': (('yes' if map_value(t['title_code'], policy, False) == True else 'no') if t['title'] != '' else ('read-failed' if t['failed'] else 'missing'))} for t in col['titled'] for policy in [map_value(t['source'], col['policy_by_company'], {})]]"
+            "expr": "[{'code': t['code'], 'name': t['name'], 'title': t['title'], 'source': t['source'], 'title_code': t['title_code'], 'code_not_in_table': t['title'] != '' and t['title_code'] not in policy, 'verdict': (('yes' if map_value(t['title_code'], policy, False) == True else 'no') if t['title'] != '' else ('read-failed' if t['failed'] else 'missing'))} for t in col['titled'] if t['monitor'] == 0 for policy in [map_value(t['source'], col['policy_by_company'], {})]]"
           },
           {
             "as": "gate_refused",
-            "expr": "1 if any([regex_match(cell_text(map_value('error', r, '')) + ' ' + cell_text(map_value('tool_error', r, '')), 'chưa được làm việc ở đơn vị') for r in (col['ict_report'] or []) + (col['lc_report'] or []) if r]) else 0"
+            "expr": "1 if any([regex_match(cell_text(map_value('error', r, '')) + ' ' + cell_text(map_value('tool_error', r, '')), 'chưa được làm việc ở đơn vị') for rep in [col['ict_report'] or [], col['lc_report'] or []] for i, r in enumerate(rep) if r and num(map_value('monitor', (col['lookup'] or [])[i] if i < len(col['lookup'] or []) else None, 0)) == 0]) else 0"
+          },
+          {
+            "as": "monitor_titles",
+            "expr": "[{'code': t['code'], 'name': t['name'], 'title': t['title']} for t in col['titled'] if t['monitor'] == 1]"
           }
         ]
       }
@@ -1023,7 +1029,7 @@
     {
       "id": "ib_mail",
       "type": "ai_generated",
-      "title": "Soạn mail xin approve từ mẫu chữ của chuỗi (bảng ams_data_export_chains, tất định): toàn bộ chữ đã ghép được escape rồi mới thành HTML (giữ xuống dòng), link ticket {issue_link} dựng từ địa chỉ Jira của ticket (self) sau khi escape; To/CC = account + @fpt.com; thiếu người nhận ⇒ mail-config-missing, mẫu có biến lạ ⇒ mail-template-invalid (không gửi)",
+      "title": "Soạn mail xin approve từ mẫu chữ của chuỗi (bảng ams_data_export_chains, tất định): toàn bộ chữ đã ghép được escape rồi mới thành HTML (giữ xuống dòng), link ticket {issue_link} dựng từ địa chỉ Jira của ticket (self) sau khi escape; To/CC = account + @fpt.com; thiếu người nhận ⇒ mail-config-missing, mẫu có biến lạ ⇒ mail-template-invalid (không gửi) #3046: bố cục mới (người yêu cầu / confirm / AMS phụ trách: mã - tên - chức danh, mục đích, thời gian, bảng tên cột template); ảnh confirm cũng được đính kèm.",
       "skill_ref": {
         "skill_id": "column_derive",
         "version": "1.0.1"
@@ -1035,7 +1041,8 @@
         "ib_image_fetch",
         "ib_rule_extract",
         "ib_sheet_fetch",
-        "ib_template"
+        "ib_template",
+        "ib_titles"
       ],
       "inputs": {
         "rows": [
@@ -1052,7 +1059,22 @@
             "sheet_fetch": "${ib_sheet_fetch.items?}",
             "image_fetch": "${ib_image_fetch.items?}",
             "self": "${ib_ticket.self?}",
-            "description_line": "${ib_template.rows_derived.0.description_line}"
+            "description_line": "${ib_template.rows_derived.0.description_line}",
+            "reporter_code": "${ib_ticket.reporter_name?}",
+            "monitor_code": "${ib_ticket.monitor_name?}",
+            "monitor_label": "${monitor?}",
+            "people": "${ib_titles.rows_derived.0.ranked?}",
+            "bod_accounts": "${ib_facts.rows_derived.0.bod_accounts}",
+            "confirmer": "${ib_decide.rows_derived.0.confirmer?}",
+            "confirm_image": "${ib_decide.rows_derived.0.confirm_image?}",
+            "purpose": "${export_purpose?}",
+            "purpose_found": "${ib_rule_extract.extraction.data.export_purpose?}",
+            "period": "${period?}",
+            "period_found": "${ib_rule_extract.extraction.data.export_period?}",
+            "template_source": "${ib_template.rows_derived.0.template_source}",
+            "sheet_columns": "${ib_template.rows_derived.0.sheet_columns}",
+            "description_columns": "${ib_template.rows_derived.0.description_columns}",
+            "monitor_people": "${ib_titles.rows_derived.0.monitor_titles?}"
           }
         ]
       },
@@ -1065,7 +1087,7 @@
           },
           {
             "as": "mail_attachments",
-            "expr": "col['attachments'] or []"
+            "expr": "(col['attachments'] or []) + ([{'ref': cell_text(map_value('ref', col['confirm_image'], '')), 'filename': cell_text(map_value('file', col['confirm_image'], ''))}] if not is_null(col['confirm_image']) and cell_text(map_value('file', col['confirm_image'], '')) != '' and cell_text(map_value('file', col['confirm_image'], '')) not in [a['filename'] for a in (col['attachments'] or [])] else [])"
           },
           {
             "as": "attachment_names",
@@ -1093,11 +1115,59 @@
           },
           {
             "as": "bad_vars",
-            "expr": "[v for v in regex_findall(col['subject_tpl'] + '\\n' + col['body_tpl'], '\\\\{[^{}\\\\s]{1,40}\\\\}') if v not in ['{issue_key}', '{summary}', '{reporter}', '{confirm_line}', '{attachment_names}', '{export_rule}', '{issue_link}']]"
+            "expr": "[v for v in regex_findall(col['subject_tpl'] + '\\n' + col['body_tpl'], '\\\\{[^{}\\\\s]{1,40}\\\\}') if v not in ['{issue_key}', '{summary}', '{reporter}', '{confirm_line}', '{attachment_names}', '{export_rule}', '{requester}', '{confirm_block}', '{ams_owner}', '{export_purpose}', '{export_period}', '{issue_link}', '{template_table}']]"
+          },
+          {
+            "as": "p_by",
+            "expr": "dict([[cell_text(map_value('code', p, '')), p] for p in (col['people'] or []) + (col['monitor_people'] or []) if p])"
+          },
+          {
+            "as": "requester_p",
+            "expr": "map_value(cell_text(col['reporter_code']), col['p_by'], None)"
+          },
+          {
+            "as": "requester_line",
+            "expr": "join_text([x for x in [cell_text(col['reporter_code']), cell_text(map_value('name', col['requester_p'], '')) or cell_text(col['reporter']), ('BOD' if cell_text(col['reporter_code']) in (col['bod_accounts'] or []) else cell_text(map_value('title', col['requester_p'], '')))] if x != ''], ' - ')"
+          },
+          {
+            "as": "monitor_p",
+            "expr": "map_value(cell_text(col['monitor_code']), col['p_by'], None)"
+          },
+          {
+            "as": "ams_line",
+            "expr": "join_text([x for x in [cell_text(col['monitor_code']), cell_text(map_value('name', col['monitor_p'], '')) or ('' if regex_match(cell_text(col['monitor_label']), '@') else cell_text(col['monitor_label'])), cell_text(map_value('title', col['monitor_p'], ''))] if x != ''], ' - ')"
+          },
+          {
+            "as": "confirmer_code",
+            "expr": "cell_text(map_value('account', col['confirmer'], ''))"
+          },
+          {
+            "as": "confirmer_p",
+            "expr": "map_value(col['confirmer_code'], col['p_by'], None)"
+          },
+          {
+            "as": "confirm_block",
+            "expr": "('+ ' + join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ')) if col['confirmer_code'] != '' else (('+ Ảnh xác nhận (đính kèm): ' + cell_text(map_value('file', col['confirm_image'], ''))) if not is_null(col['confirm_image']) else ('+ ' + cell_text(col['confirm_line'])))"
+          },
+          {
+            "as": "purpose_text",
+            "expr": "cell_text(col['purpose']) or cell_text(col['purpose_found']) or '(xem ticket)'"
+          },
+          {
+            "as": "period_text",
+            "expr": "cell_text(col['period']) or cell_text(col['period_found']) or '(xem ticket)'"
+          },
+          {
+            "as": "table_columns",
+            "expr": "[cell_text(c) for c in ((col['sheet_columns'] if cell_text(col['template_source']) == 'sheet' else (col['description_columns'] if cell_text(col['template_source']) == 'description' else [])) or []) if cell_text(c) != '']"
+          },
+          {
+            "as": "table_html",
+            "expr": "('<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\" style=\"border-collapse:collapse\"><tr>' + join_text(['<th>' + text_replace(text_replace(text_replace(text_replace(text_replace(c, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</th>' for c in col['table_columns']], '') + '</tr></table>') if len(col['table_columns']) > 0 else ('(xem ảnh template đính kèm)' if cell_text(col['template_source']) == 'image' else '(xem tệp đính kèm)')"
           },
           {
             "as": "values",
-            "expr": "[[k, text_replace(text_replace(cell_text(v), '\\x02', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)']]]"
+            "expr": "[[k, text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']]]]"
           },
           {
             "as": "plain_values",
@@ -1117,15 +1187,15 @@
           },
           {
             "as": "body_text",
-            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
+            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
           },
           {
             "as": "mail_subject",
-            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['subject_tpl'], '{issue_link}', cell_text(col['issue_key'])), '{issue_key}', col['plain_values'][0][1]), '{summary}', col['plain_values'][1][1]), '{reporter}', col['plain_values'][2][1]), '{confirm_line}', col['plain_values'][3][1]), '{attachment_names}', col['plain_values'][4][1]), '{export_rule}', col['plain_values'][5][1]), '\\x01', '{'), '\\r', ' '), '\\n', ' ')"
+            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['subject_tpl'], '{issue_link}', cell_text(col['issue_key'])), '{template_table}', ''), '{issue_key}', col['plain_values'][0][1]), '{summary}', col['plain_values'][1][1]), '{reporter}', col['plain_values'][2][1]), '{confirm_line}', col['plain_values'][3][1]), '{attachment_names}', col['plain_values'][4][1]), '{export_rule}', col['plain_values'][5][1]), '{requester}', col['plain_values'][6][1]), '{confirm_block}', col['plain_values'][7][1]), '{ams_owner}', col['plain_values'][8][1]), '{export_purpose}', col['plain_values'][9][1]), '{export_period}', col['plain_values'][10][1]), '\\x01', '{'), '\\r', ' '), '\\n', ' ')"
           },
           {
             "as": "mail_body_html",
-            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_text'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;'), '\\n', '<br>\\n'), '\\x02', col['link_html'])"
+            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_text'], '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;'), '\\n', '<br>\\n'), '\\x02', col['link_html']), '\\x03', col['table_html'])"
           },
           {
             "as": "mail_state",

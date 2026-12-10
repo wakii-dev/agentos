@@ -288,8 +288,8 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    version = "2.4.0" if wf_id == "wf_ams_sr_06_1" else "2.2.0"  # #3040
-    assert pack["pack_version"] == "1.4.0" and _wf(wf_id)["version"] == version
+    version = "2.5.0" if wf_id == "wf_ams_sr_06_1" else "2.3.0"  # #3046
+    assert pack["pack_version"] == "1.5.0" and _wf(wf_id)["version"] == version
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -450,7 +450,9 @@ BOD = "NV-MOCK-2691"
 
 def test_reporter_bod_needs_no_confirm_and_no_title():
     v = run(reporter=BOD, sheets=PII_SHEET)
-    assert outcome(v) == "card" and v["ib_people"]["rows_derived"][0]["lookup"] == []
+    # #3046: only the Monitor is looked up (the mail's AMS owner line), never the BOD reporter
+    assert outcome(v) == "card" and [p["code"] for p in v["ib_people"]["rows_derived"][0]["lookup"]
+                                      if p.get("monitor") != 1] == []
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == "Không cần confirm: Reporter là BOD."
 
 
@@ -507,8 +509,12 @@ def test_a_confirm_image_is_valid_without_a_person_check():
     assert outcome(v) == "card"
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == (
         "Confirm bằng ảnh đính kèm trên ticket (confirm.png).")
+    # #3046: the Monitor is looked up too (tagged ``monitor``) for the mail's AMS line only
     assert v["ib_people"]["rows_derived"][0]["lookup"] == [
-        {"code": "NV-MOCK-2603", "actor": "giamsatmau@example.com"}]
+        {"code": "NV-MOCK-2603", "actor": "giamsatmau@example.com"},
+        {"code": "giamsatmau", "actor": "giamsatmau@example.com", "monitor": 1}]
+    assert [a["filename"] for a in v["ib_mail"]["rows_derived"][0]["mail_attachments"]][-1] == (
+        "confirm.png")  # #3046: the confirm image is attached
 
 
 def test_the_tenant_image_limits_reach_the_download_as_integers():
@@ -526,16 +532,17 @@ def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():
     v = run("wf_ams_sr_08_1", reporter="NV-MOCK-2612")
     mail = v["ib_mail"]["rows_derived"][0]
     assert mail["mail_state"] == "ready"
-    assert mail["mail_subject"] == "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket TADS-9001"
+    assert mail["mail_subject"] == "[Request - Data - Thuốc] Hỗ trợ xuất data Xin xuất dữ liệu doanh thu (mẫu)"
     assert mail["attachment_names"] == "mau-xuat.xlsx"
     assert (mail["mail_to"], mail["mail_cc"]) == (["nv.duyet.mau@fpt.com"], ["nv.cc.mau@fpt.com"])
     body = mail["mail_body_html"]
-    for part in ("TADS-9001", "Theo cửa hàng, theo tháng", "mau-xuat.xlsx", "Không cần confirm"):
+    for part in ("TADS-9001", "Theo cửa hàng, theo tháng", "Không cần confirm"):
         assert part in body
+    assert "<th>" in body  # #3046: the template is a table of column names; the file is attached
     assert mail["ref_files"] == ["minio://agentos/t/mau-xuat.xlsx"]  # already a platform ref
     sent = v["ib_mail_send"]["inputs"]["mail"]
     assert sent["to"] == mail["mail_to"] and sent["subject"] == mail["mail_subject"]
-    assert sent["approval_summary"].startswith("TADS-9001 · [AMS] Xin duyệt")
+    assert sent["approval_summary"].startswith("TADS-9001 · [Request - Data - Thuốc]")
     assert "mau-xuat.xlsx" in sent["approval_summary"]
     assert v["ib_w104"] == {"skipped": True} and reviews("wf_ams_sr_08_1", v) == []
 
@@ -576,7 +583,7 @@ def test_the_issue_link_is_built_from_jira_self_after_escaping():
 def test_a_missing_or_non_http_self_falls_back_to_the_key_without_error(self_):
     mail = _mail_of(self=self_)
     assert mail["ticket_href"] == "" and "<a " not in mail["mail_body_html"]
-    assert "theo ticket FADS-9001:" in mail["mail_body_html"]
+    assert "Ticket: FADS-9001<br>" in mail["mail_body_html"]
     assert "Link ticket" not in mail["approval_summary"] and mail["mail_state"] == "ready"
 
 def test_a_self_with_markup_never_reaches_the_link():
@@ -613,7 +620,7 @@ def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
 def test_a_handed_rule_wins_and_no_model_is_asked():
     v = run(reporter="NV-MOCK-2602", rule_found="Theo kho")
     assert v["ib_rule_extract"] == {"skipped": True}
-    assert "Rule lấy data: Theo cửa hàng, theo tháng." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "Rule lấy data: Theo cửa hàng, theo tháng<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_without_a_handed_rule_the_ticket_text_is_extracted():
@@ -621,13 +628,13 @@ def test_without_a_handed_rule_the_ticket_text_is_extracted():
             description="Rule lấy data: theo kho, theo quý.")
     assert v["ib_rule_extract"]["document"] == ("Xin xuất dữ liệu doanh thu (mẫu)\n"
                                                 "Rule lấy data: theo kho, theo quý.")
-    assert "Rule lấy data: Theo kho, theo quý." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "Rule lấy data: Theo kho, theo quý<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_an_empty_extraction_says_see_the_ticket():
     v = run(reporter="NV-MOCK-2602", export_rule="", rule_found="")
     assert v["ib_rule_extract"] != {"skipped": True}
-    assert "Rule lấy data: (xem ticket)." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "Rule lấy data: (xem ticket)<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_a_run_that_is_not_ready_extracts_nothing():
