@@ -163,3 +163,33 @@ class TestFlagAccessors:
         monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         assert redaction_enabled() is False
         assert redaction_strict() is True
+
+
+class TestStrictLeakCheckUsesTenantGazetteer:
+    """#3030 — assert_no_leak must use the SAME tenant gazetteer as redact().
+
+    A value the tenant allowlist keeps (not masked) must not be re-flagged as a
+    leak by a check that ran without the tenant (FADS-53528, 'Anh Kiên').
+    """
+
+    class _AllowAll:
+        def allows(self, value: str) -> bool:  # tenant keeps every NAME candidate
+            return True
+
+    def test_allowlisted_value_is_not_a_false_leak(self, monkeypatch):
+        from services.runtime.ai import job_analyzer, redactor
+
+        def _gaz(tenant_id):
+            return self._AllowAll() if tenant_id == "t-3030" else None
+
+        monkeypatch.setattr(redactor, "_gazetteer_for", _gaz)
+        text = "Anh Kiên báo lỗi đơn hàng không đồng bộ."
+        _out, report, _tm = job_analyzer.apply_redaction(text, "t-3030", force_strict=True)
+        assert report["skipped"] is False
+
+    def test_without_tenant_name_is_still_masked(self):
+        from services.runtime.ai import job_analyzer
+
+        text = "Anh Kiên báo lỗi đơn hàng không đồng bộ."
+        out, report, _tm = job_analyzer.apply_redaction(text, "", force_strict=True)
+        assert "Kiên" not in out

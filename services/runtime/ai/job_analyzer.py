@@ -209,7 +209,7 @@ def apply_redaction(text: str, tenant_id: str, *,
         # AssertionError on any masked-identity value still present in the output;
         # in strict mode that is a hard refusal, not a degraded send.
         try:
-            redactor.assert_no_leak(redacted, text, policy)
+            redactor.assert_no_leak(redacted, text, policy, tenant_id=tenant_id)
         except AssertionError as exc:
             raise RedactionStrictError(
                 f"strict redaction left identity in output: {exc}"
