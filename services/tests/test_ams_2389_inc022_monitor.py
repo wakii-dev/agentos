@@ -232,7 +232,7 @@ def test_the_hand_off_cards_follow_the_standard():
     w102, w104 = steps["s03f_handoff"]["params"], steps["s03e_reply_handoff"]["params"]
     assert w102["business_keys"] == [
         "assignee_team", "pl", "pl_classify_only", "monitor", "ticket_note",
-        "reply_only", "reply_to_testing", "reply_text",
+        "reply_only", "reply_to_testing", "reply_text", "epic",
     ]
     assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)

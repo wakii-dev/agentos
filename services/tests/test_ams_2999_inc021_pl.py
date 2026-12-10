@@ -2,7 +2,8 @@
 from ``ams_w4_conclusions`` to WF-W1-02, which looks the assignee up in ``ams_assignee_by_pl``.
 
 Offline, no DB: the pack's own derivations, the resolved hand-offs of the golden and W1-02's own
-``s00_run_inputs``. Red when reverted: the four rows, ``handoff_pl`` / ``handoff_epic``.
+``s00_run_inputs``. Red when reverted: the four rows, ``handoff_pl``. The Epic of the same hand-off
+(#3024, its own table) is pinned in test_ams_3024_inc02_epic.py.
 """
 from __future__ import annotations
 
@@ -28,7 +29,9 @@ def _note(check_id: str, *, project: str = "FADS", pl_in: str = "",
     return _derive("s08d_ticket_note", {
         "check_id": check_id, "has_promo": True, "status_label": "Nhãn", "detail": "Chi tiết.",
         "missing_lines": [], "error_lines": [], "evidence_ref": "", "project_key": project,
-        "pl_in": pl_in, "conclusions_cfg": rows or _table(PACK_ID, "ams_w4_conclusions")})
+        "pl_in": pl_in, "conclusions_cfg": rows or _table(PACK_ID, "ams_w4_conclusions"),
+        "summary": "", "description": "",
+        "epic_rules": _table(PACK_ID, "ams_w4_inc_02_epic_rules")})
 
 
 def test_the_step_reads_the_conclusion_table_and_the_runs_own_pl():
@@ -39,8 +42,7 @@ def test_the_step_reads_the_conclusion_table_and_the_runs_own_pl():
 
 @pytest.mark.parametrize("check_id", ERRORS)
 def test_an_error_conclusion_takes_the_pl_of_the_table(check_id):
-    got = _note(check_id)
-    assert (got["handoff_pl"], got["handoff_epic"]) == ("ICT2.1", "")
+    assert _note(check_id)["handoff_pl"] == "ICT2.1"
     assert _note(check_id, pl_in="ICT5")["handoff_pl"] == "ICT5"  # a PL AMS typed still wins
 
 
@@ -54,15 +56,6 @@ def test_the_row_is_for_fads_only():
         assert _note("promo_not_found", project=project)["handoff_pl"] == "", project
 
 
-def test_an_epic_filled_in_the_table_reaches_the_hand_off():
-    rows = [{**r, "epic": "FADS-1"} if r["use_case"] == "INC-02.1" else r
-            for r in _table(PACK_ID, "ams_w4_conclusions")]
-    assert _note("promo_not_found", rows=rows)["handoff_epic"] == "FADS-1"
-    card = _steps()["s08e_handoff"]["params"]
-    assert card["handoff_inputs"]["epic"] == "${s08d_ticket_note.rows_derived.0.handoff_epic}"
-    assert "epic" in card["business_keys"]
-
-
 def test_the_golden_cards_name_a_pl_that_w1_02_can_assign(tmp_path):
     """Across the boundary: resolved payload → W1-02 treats it as a conclusion run and its assignee
     table knows the (project, PL)."""
@@ -74,7 +67,7 @@ def test_the_golden_cards_name_a_pl_that_w1_02_can_assign(tmp_path):
             continue
         sent = _resolve_value(steps["s08e_handoff"]["inputs"], vars_)["inputs"]
         typed = case["trigger"]["inputs"].get("pl")
-        assert sent["pl"] == (typed or "ICT2.1") and sent["epic"] == "", case["id"]
+        assert sent["pl"] == (typed or "ICT2.1") and sent["epic"].startswith("FADS-"), case["id"]
         assert (sent["project_key"], sent["pl"]) in assignees or typed, case["id"]
         run = _s00({"pl": sent["pl"], "assignee_team": sent["assignee_team"],
                     "monitor": sent["monitor"], "handoff_parent": "run-1"})
