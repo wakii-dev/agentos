@@ -273,11 +273,55 @@ async def test_pending_dispatch_is_never_resent_even_past_the_claim_ttl(pg_store
     with pytest.raises(TimeoutError):
         await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
     _age_claim(pg_store, 30)
+    monkeypatch.setattr(mail_flows, "CONFIRM_DELAYS_S", (0, 0, 0))
     tool, calls = _fake_tool(get_mail_dispatch={"status": "pending"})
     monkeypatch.setattr(mail_flows, "_tool", tool)
     with pytest.raises(mail_flows.ApplicationError, match="đối soát"):
         await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
-    assert calls == ["get_mail_dispatch"]
+    assert calls == ["get_mail_dispatch"] * 4  # first read + 3 bounded re-reads, no send
+
+
+def _sequence_tool(**by_tool):
+    """Like ``_fake_tool`` but each tool answers its list in order (last one repeats)."""
+    calls = []
+
+    async def tool(ctx, tenant, name, args, *, write=False):
+        calls.append(name)
+        answers = by_tool[name]
+        return answers[min(calls.count(name), len(answers)) - 1]
+    return tool, calls
+
+
+@pytest.mark.asyncio
+async def test_pending_after_send_is_confirmed_then_tracked(pg_store, monkeypatch):
+    # #3035 (FADS-53496): the server answers «pending» right after a send. The step must
+    # re-read the dispatch until «sent», then record it and start waiting for the reply.
+    ctx = _seed_run(pg_store)
+    monkeypatch.setattr(mail_flows, "CONFIRM_DELAYS_S", (0, 0, 0))
+    pending = {"status": "pending", "message_id": "m", "mailbox": "mb", "conversation_id": "c"}
+    tool, calls = _sequence_tool(send_tracked_mail=[pending],
+                                 get_mail_dispatch=[pending, SENT_META])
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    result = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert result["status"] == "sent" and result["message_id"] == "m"
+    assert calls == ["send_tracked_mail", "get_mail_dispatch", "get_mail_dispatch"]
+    assert calls.count("send_tracked_mail") == 1  # the confirm loop never sends
+    with pg_store._conn() as c:
+        row = pg_store._fetchone(c, "SELECT status FROM mail_sends WHERE request_id = ?",
+                                 ("req-1",))
+    assert row["status"] == "sent"
+
+
+@pytest.mark.asyncio
+async def test_pending_that_turns_failed_is_send_failed(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    monkeypatch.setattr(mail_flows, "CONFIRM_DELAYS_S", (0,))
+    tool, calls = _sequence_tool(send_tracked_mail=[{"status": "pending"}],
+                                 get_mail_dispatch=[{"status": "failed"}])
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    with pytest.raises(mail_flows.ApplicationError, match="chưa được gửi"):
+        await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert calls == ["send_tracked_mail", "get_mail_dispatch"]
 
 
 @pytest.mark.asyncio
