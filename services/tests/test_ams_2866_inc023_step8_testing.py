@@ -50,11 +50,12 @@ def _s03c(conclusion: str, monitor: str = "monitor.mau023") -> dict:
 def test_only_data_ok_is_the_step_8_no_error_branch():
     rows = _rows()
     assert {k: (r["to_testing"], r["assignee_monitor"]) for k, r in rows.items()} == {
-        "data_ok": (True, True), "cms_not_published": (False, False),
+        "data_ok": (True, True), "ui_not_seen": (True, True), "cms_not_published": (False, False),
         "web_image_missing": (False, False), "product_unresolved": (False, False)}
     # 4.2 thấy lỗi → Bước 5: the two data faults still move to «1. Confirm» (AD-31)
     assert {k: r["confirmed"] for k, r in rows.items()} == {
-        "data_ok": False, "cms_not_published": True, "web_image_missing": True, "product_unresolved": False}
+        "data_ok": False, "ui_not_seen": False, "cms_not_published": True, "web_image_missing": True,
+        "product_unresolved": False}
 
 
 def test_data_ok_replies_the_ams_sentence_and_hands_the_monitor_as_assignee():

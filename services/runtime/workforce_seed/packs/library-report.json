@@ -1,8 +1,9 @@
 {
   "pack_id": "library-report",
-  "pack_version": "1.10.0",
+  "pack_version": "1.11.0",
   "schema": 2,
   "_comment": [
+    "1.11.0 (GitLab #2895, AMS INC-02.3): web_page_screenshot@1.0.0 — open ONE public web page (https, host on the AGENTOS_PAGE_SHOT_ALLOWED_HOSTS allowlist, default fptshop.com.vn) in the server browser pool and keep a full-page PNG under the run's tenant; a later step takes ${<step>.shots.0.ref}. Live fetch capability `web_page_screenshot` (activities/web_page_screenshot.py): SSRF + request guard, a shot over 5 MB is retaken as the first screen with clipped=true, a page that does not open / answers >= 400 / leaves the allowlist stops the step. Read-only (L0), no login session, no library key (a workflow references it by skill_ref). NEW skill_id: 1.0.0..1.10.0 definitions unchanged. Contract case: packs/trials/library-report.json (fetch_data snapshot).",
     "1.10.0 (spec hr-12c-bhxh-increase-new-contract v10, GitLab #2633): template_report_fill@1.4.0 = 1.3.0 + the OPTIONAL usage parameter `optional_columns` (deliverables[0].template.optional_columns, xlsx mode marker only): a listed table column the template has no {{cell}} for leaves the table when every value is empty and stops the fill when one is not (template_marker._drop_optional) — one definition, two tenants, two templates (12c: the Long Châu form has {{ma_shop}}, the FPT Shop form does not). Same library key (minor bump: only an optional input added); unset ⇒ 1.3.0 behaviour; 1.0.0–1.3.0 unchanged byte-for-byte. Contract case: packs/trials/library-report.json.",
     "1.9.0: table_evidence_image@1.3.0 — 1.2.0 + the OPTIONAL usage parameter `show_source_line` (deliverables[0].show_source_line, boolean, default true; false omits the 'Nguồn: … · Lấy lúc …' line under the header). Same library key (minor bump: only optional input added); unset ⇒ 1.2.0 behaviour; 1.0.0 / 1.1.0 / 1.2.0 unchanged. Contract case: packs/trials/library-report.json.",
     "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
@@ -1841,6 +1842,80 @@
             "id": "image_size_capped",
             "kind": "invariant",
             "expect": "Ảnh quá 5 MB hoặc không thấy vùng cần chụp ⇒ dừng, không cắt bớt, không thay bằng ảnh khác."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "web_page_screenshot",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "web_page_screenshot",
+        "name": "Chụp ảnh toàn trang của một trang web công khai",
+        "skill_type": "fetch",
+        "mission": "Mở một trang web công khai (https, thuộc danh sách trang được phép) trên trình duyệt của máy chủ, chụp ảnh toàn trang và lưu ảnh PNG vào kho tệp của lượt chạy; trả về bảng một dòng (tên, tham chiếu tệp, tên tệp, kích thước, sha256, địa chỉ, mã trả về, tiêu đề, có bị cắt không) để bước sau dùng — chỉ đọc, không đăng nhập, không gửi tệp đi. Trang không mở được, trả mã lỗi, chuyển sang trang ngoài danh sách cho phép hoặc ảnh quá 5 MB kể cả khi chỉ chụp phần đầu ⇒ dừng; ảnh toàn trang quá 5 MB ⇒ chụp phần đầu trang và đánh dấu bị cắt.",
+        "inputs": [
+          {
+            "name": "url",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Địa chỉ trang cần chụp, https (do lượt dùng khai)"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Tên tệp ảnh .png (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "shots",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "shoot",
+            "kind": "fetch",
+            "description": "Mở trang trên trình duyệt máy chủ (fetch web_page_screenshot), chụp toàn trang, lưu PNG vào kho tệp của lượt chạy.",
+            "params": {
+              "source": "live",
+              "access_method": "web_page_screenshot",
+              "params": {
+                "url": "${url}",
+                "filename": "${filename}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row_one_png",
+            "kind": "invariant",
+            "expect": "Đúng một dòng {name, ref, filename, size_bytes, sha256, url, status, title, clipped}; ref là minio://… dưới vùng dữ liệu của lượt chạy."
+          },
+          {
+            "id": "only_allowed_public_pages",
+            "kind": "invariant",
+            "expect": "Chỉ trang https thuộc danh sách trang được phép; địa chỉ nội bộ hoặc chuyển hướng sang trang ngoài danh sách ⇒ dừng."
+          },
+          {
+            "id": "failure_stops",
+            "kind": "invariant",
+            "expect": "Trang không mở được, mã trả về từ 400 hoặc không chụp được ảnh ⇒ dừng, không trả bảng rỗng."
+          },
+          {
+            "id": "clipped_is_marked",
+            "kind": "invariant",
+            "expect": "Ảnh toàn trang quá 5 MB ⇒ chụp phần đầu trang với clipped = true, không cắt âm thầm."
           }
         ],
         "version": 1

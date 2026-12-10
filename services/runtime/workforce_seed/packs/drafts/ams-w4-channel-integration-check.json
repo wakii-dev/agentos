@@ -323,12 +323,29 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
           "assignee": "",
           "conclusion": "data_ok",
+          "confirmed": false,
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT2.1",
+          "priority": 4,
+          "project": "FADS",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại giúp em.",
+          "requester_reply_result": "Em check theo thông tin mình cung cấp thì không thấy bị lỗi.",
+          "team": "",
+          "use_case": "INC-02.3",
+          "to_testing": true,
+          "assignee_monitor": true
+        },
+        {
+          "assignee": "",
+          "conclusion": "ui_not_seen",
           "confirmed": false,
           "epic": "",
           "in_masterdata": true,
@@ -395,7 +412,7 @@
           "assignee_monitor": false
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     }
   ],
   "worker": {
@@ -1369,6 +1386,7 @@
         "mcp_server_strategies": {
           "ict-product-read": "item_actor_sso",
           "ict-product-search": "item_actor_sso",
+          "jira-files": "runner_pat",
           "jira-requester-read": "runner_pat"
         },
         "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
@@ -1505,6 +1523,62 @@
           {
             "depends_on": [
               "s02b_facts"
+            ],
+            "id": "s02c_get_attachment",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.3",
+            "title": "Sheet 4.2: tải ảnh lỗi requester đính kèm (PNG/JPEG ≤ 3 MB, tối đa 3 ảnh) để AI so với trang chụp",
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
+          },
+          {
+            "depends_on": [
+              "s02c_get_attachment"
+            ],
+            "id": "s02d_page_shot",
+            "skill_ref": {
+              "skill_id": "web_page_screenshot",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.4",
+            "title": "Sheet 4.2: chụp lại trang sản phẩm FPTShop như requester thấy (trình duyệt server)",
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
+          },
+          {
+            "depends_on": [
+              "s02d_page_shot"
+            ],
+            "id": "s02e_ui_inputs",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.5",
+            "title": "Sheet 4.2: gói ảnh trang đã chụp, ảnh requester gửi và mô tả lỗi cho AI so sánh",
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
+          },
+          {
+            "depends_on": [
+              "s02e_ui_inputs"
+            ],
+            "id": "s02f_ui_check",
+            "skill_ref": {
+              "skill_id": "ui_issue_check",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.6",
+            "title": "Sheet 4.2: AI so ảnh chụp trang với mô tả lỗi của requester (đúng như mô tả / không / chưa rõ)",
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
+          },
+          {
+            "depends_on": [
+              "s02f_ui_check"
             ],
             "id": "s03a_detect",
             "params": {

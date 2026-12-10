@@ -56,6 +56,8 @@ from . import notify_send as _notify_send  # noqa: F401,E402
 from . import prior_run_table as _prior_run_table  # noqa: F401,E402
 # A portal's JSON API read with the runner's saved login session (HR-07b G-1).
 from . import portal_session_api as _portal_session_api  # noqa: F401,E402
+# Full-page screenshot of one allowlisted public web page (GitLab #2895).
+from . import web_page_screenshot as _web_page_screenshot  # noqa: F401,E402
 
 from . import ticket_agent_comments as _ticket_agent_comments  # noqa: F401,E402
 from . import mail_flows as _mail_flows  # noqa: F401,E402

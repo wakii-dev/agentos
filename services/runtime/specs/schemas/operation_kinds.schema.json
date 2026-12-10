@@ -892,6 +892,22 @@
       },
       "additionalProperties": false
     },
+    "params_ui_issue_check": {
+      "type": "object",
+      "description": "AMS INC-02.3: ảnh trang chụp lại (đầu vào của op) so với mô tả lỗi giao diện + tối đa 3 ảnh người yêu cầu; tier vision tự host trả found ∈ yes|no|unclear + reason; câu trả lời hỏng ⇒ unclear (operations/ui_issue_check.py).",
+      "required": ["description"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1, "description": "Mô tả lỗi của người yêu cầu (chữ, hoặc ${tên} đầu vào user); được che PII trước khi tới model." },
+        "references": {
+          "description": "Ảnh người yêu cầu gửi kèm {ref, mime}, tối đa 3 (hoặc ${tên} đầu vào user kiểu array).",
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "maxItems": 3, "items": { "type": "object", "required": ["ref", "mime"], "properties": { "ref": { "type": "string", "minLength": 1 }, "mime": { "type": "string" } } } }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "params_extract": {
       "type": "object",
       "required": ["fields"],
@@ -942,7 +958,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection", "write_ref"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection", "write_ref", "ui_issue_check"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -992,7 +1008,8 @@
         { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } },
         { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } },
         { "if": { "properties": { "kind": { "const": "file_protection" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_file_protection" } } } },
-        { "if": { "properties": { "kind": { "const": "write_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_write_ref" } } } }
+        { "if": { "properties": { "kind": { "const": "write_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_write_ref" } } } },
+        { "if": { "properties": { "kind": { "const": "ui_issue_check" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_ui_issue_check" } } } }
       ],
       "additionalProperties": false
     }
