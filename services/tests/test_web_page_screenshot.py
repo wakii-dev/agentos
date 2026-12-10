@@ -236,6 +236,48 @@ def test_oversize_even_clipped_fails():
     assert err.value.outcome == "too_large"
 
 
+def _noisy_png(w: int, h: int) -> bytes:
+    import io
+    import random
+
+    from PIL import Image
+
+    rnd = random.Random(7)
+    img = Image.frombytes("RGB", (w, h), bytes(rnd.randrange(256) for _ in range(w * h * 3)))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_fit_png_shrinks_a_shot_over_the_attachment_cap_and_keeps_it_a_png():
+    """FADS-53464: an 840 KB full-page PNG was refused by the MCP gateway (413) when W1-02
+    attached it to Jira. The stored shot must fit the cap; a small one is left as it is."""
+    from PIL import Image
+    import io
+
+    body = _noisy_png(900, 700)
+    assert len(body) > 300_000
+    out = wps.fit_png(body, 300_000)
+    assert len(out) <= 300_000 and out[:8] == b"\x89PNG\r\n\x1a\n"
+    with Image.open(io.BytesIO(out)) as img:
+        assert img.width <= 900 and abs(img.width / img.height - 900 / 700) < 0.02
+    assert wps.fit_png(b"small", 300_000) == b"small"
+
+
+def test_fit_png_that_cannot_fit_is_too_large_not_truncated():
+    with pytest.raises(wps.PageShotError) as err:
+        wps.fit_png(_noisy_png(500, 500), 1_000)
+    assert err.value.outcome == "too_large"
+
+
+def test_the_stored_shot_is_fitted_to_the_configured_cap(monkeypatch):
+    monkeypatch.setenv("AGENTOS_PAGE_SHOT_MAX_BYTES", "300000")
+    body = _noisy_png(900, 700)
+    writer = FakeWriter()
+    _, _, result = call(FakePage(shots=(body,)), writer=writer)
+    assert result["shots"][0]["size_bytes"] <= 300_000 and writer.calls[0][1] <= 300_000
+
+
 @pytest.mark.parametrize("status", [400, 404, 500])
 def test_http_status_from_400_raises_and_closes_browser(status):
     browser = FakeBrowser(FakePage(status=status))
