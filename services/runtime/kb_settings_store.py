@@ -125,6 +125,25 @@ OCR_DENSE_MIN_MEGAPIXELS_DEFAULT = 1.5
 #: silent change of every tenant's cost on deploy.
 OCR_TILE_LAYOUTS = ("off", "grid_3x2")
 OCR_TILE_LAYOUT_DEFAULT = "off"
+#: Output ceiling of ONE tile call of an image attachment (R-14, #2986; rule in
+#: ``knowledge/ocr_page.py``). Measured on 4,550 pool tiles: a legitimate tile never
+#: wrote more than ~1,500 tokens, so a tile that reaches the cap is a loop or a cut read
+#: and takes the one retry (500 would cut real text). A whole-image read and every PDF
+#: page read (tiles included) keep ``ocr_page.OCR_MAX_TOKENS_PER_PAGE`` = the ceiling
+#: here (kept literal to avoid importing the knowledge package; pinned equal by
+#: ``test_ocr_2986_loop_stop``).
+OCR_TILE_MAX_TOKENS_DEFAULT = 1500
+OCR_TILE_MAX_TOKENS_MIN = 200
+OCR_TILE_MAX_TOKENS_CEILING = 3000
+#: Server-side loop stop of an image-attachment OCR call (R-14; vLLM
+#: ``repetition_detection.min_count``): the endpoint ends a generation that repeated one
+#: pattern this many times. 0 = off (nothing is sent). A value of
+#: 1..``OCR_REPETITION_STOP_MIN - 1`` is refused on save: vLLM itself rejects
+#: ``min_count`` < 2 (every read would fail), and a low count ends reads that repeat
+#: legitimately (measured: legitimate repeats <= ~38, real loops >= 115).
+OCR_REPETITION_STOP_DEFAULT = 60
+OCR_REPETITION_STOP_MIN = 20
+OCR_REPETITION_STOP_MAX = 500
 
 
 def _embedding_backend() -> object:
@@ -191,6 +210,12 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
     # ocr-core-quality R-10: tiled read of dense landscape images (admin/DB-only).
     _def("kb.ocr.tile_layout", "", "enum", "ocr", _const(OCR_TILE_LAYOUT_DEFAULT),
          choices=OCR_TILE_LAYOUTS),
+    # ocr-core-quality R-14: loop stop — tile output cap + server-side repetition stop.
+    _def("kb.ocr.tile_max_tokens", "", "int", "ocr", _const(OCR_TILE_MAX_TOKENS_DEFAULT),
+         minimum=OCR_TILE_MAX_TOKENS_MIN, maximum=OCR_TILE_MAX_TOKENS_CEILING,
+         unit="tokens"),
+    _def("kb.ocr.repetition_stop_count", "", "int", "ocr",
+         _const(OCR_REPETITION_STOP_DEFAULT), minimum=0, maximum=OCR_REPETITION_STOP_MAX),
     # ── Rerank (endpoint itself is deploy-time) ────────────────────────────
     _def("kb.rerank.backend", "AGENTOS_RERANK_BACKEND", "enum", "rerank",
          _tun("get_rerank_backend"), choices=RERANK_ADMIN_BACKENDS),
@@ -301,13 +326,19 @@ def _check_cross_field(store: Any, defn: SettingDef, value: object) -> None:
     """Refuse a value that cannot work with the deploy-time config it depends on.
 
     Turning rerank ON without an endpoint would make every retrieval turn hit a
-    loud adapter error, so the save is refused while the base URL is unset."""
+    loud adapter error, so the save is refused while the base URL is unset. The OCR
+    repetition stop is 0 (off) or a count the endpoint accepts and that is at or above
+    the measured floor — a gap the plain ``minimum`` / ``maximum`` bounds cannot say."""
     if defn.key == "kb.faq.faq_tier_tenants" and tenant_list(value):
         from services.api.config_llm import LLMTierNotConfiguredError, get_llm_tier_config
         try:
             get_llm_tier_config("faq")
         except LLMTierNotConfiguredError as exc:
             raise SettingValueError(f"the faq LLM tier is not configured on this deploy: {exc}")
+    if defn.key == "kb.ocr.repetition_stop_count" and 0 < int(value) < OCR_REPETITION_STOP_MIN:
+        raise SettingValueError(
+            f"must be 0 (off) or >= {OCR_REPETITION_STOP_MIN}: a lower count stops "
+            "legitimate repeated rows")
     if defn.key == "kb.rerank.backend" and value != "off":
         base_url = effective("kb.rerank.base_url", store)
         if not str(base_url or "").strip():
