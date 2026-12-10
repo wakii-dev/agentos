@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2895 (2026-12-09, sheet INC-02.3 4.2 «chụp lại ảnh đã check ở 4.1, nếu hình đúng như user mô tả thì đi tiếp, sai thì phản hồi user» + AMS 08/12; spec ams-inc-02-3-aegis AD-36): wf_ams_inc_02_3 1.13.0 (trên ci 1.12.0), ams_w4_inc_02_3_conclusions 1.5.0 — 4.2 chụp ảnh THẬT trang sản phẩm trên trình duyệt server (web_page_screenshot, s02d; host chỉ trong danh sách cho phép AGENTOS_PAGE_SHOT_ALLOWED_HOSTS), AI so ảnh chụp + ảnh requester đính kèm (≤ 3, s02c) với mô tả lỗi (ui_issue_check, s02f): không thấy lỗi như mô tả → kết luận ui_not_seen (Bước 8 như data_ok: comment AMS, Assignee = Monitor, Testing; đứng trước mọi kết luận dữ liệu); thấy lỗi → 4.3/4.4 như cũ; AI chưa kết luận được (unclear) → s03a dừng degraded, AMS xử tay, không trả lời requester. Ảnh trang đã chụp được đính kèm làm bằng chứng (product-page-run_*.png, không tính là ảnh lỗi của requester). Chụp lỗi (trang không mở, mã ≥ 400, host ngoài danh sách) → run failed, không bịa kết luận. W1 giữ nguyên.",
     "#2866 (2026-12-08, sheet INC-02.3 4.1–4.4 + AMS 08/12; spec ams-inc-02-3-aegis AD-35): wf_ams_inc_02_3 1.12.0 (trên ci 1.11.1), ams_w4_inc_02_3_conclusions 1.4.0 — 4.1 đúng/sai đều qua 4.2; 4.2 «không thấy lỗi như mô tả» (data_ok: sản phẩm, ảnh trên web, cấu hình ảnh CMS đều có) → Bước 8: comment «Dear anh/chị [requester], em check theo thông tin mình cung cấp thì không thấy bị lỗi. Nhờ anh/chị kiểm tra lại giúp em.», Assignee = Monitor của ticket (W1-02 input assignee), Open → Testing (W1-02 reply_to_testing → W1-04). 4.2 thấy lỗi → 4.3/4.4 CMS → Bước 5 PL ICT2.1 như cũ. Ảnh 4.2 = ảnh thông tin sản phẩm đã kiểm qua API như mọi UC AMS (không chụp màn hình thật: server bị web FPTShop chặn, đo 08/12).",
     "#2814 (2026-12-08, FADS-53270; spec ams-inc-02-3-aegis AD-34): wf_ams_inc_02_3 1.11.1 (trên ci 1.10.0) — s00c_product_ref.ref_text: dòng «Tên/mã sản phẩm» trước, rồi link fptshop có ?sku=<6-12 số> ở bất kỳ đâu trong mô tả (link_slug / link_sku đọc như cũ), rồi số sau «sku». Ticket dán link sản phẩm ở đầu mô tả (không nhãn) trước ra product_unresolved. Link không kèm SKU giữ như cũ (chờ AMS chốt).",
     "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -461,12 +462,29 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
           "assignee": "",
           "conclusion": "data_ok",
+          "confirmed": false,
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT2.1",
+          "priority": 4,
+          "project": "FADS",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại giúp em.",
+          "requester_reply_result": "Em check theo thông tin mình cung cấp thì không thấy bị lỗi.",
+          "team": "",
+          "use_case": "INC-02.3",
+          "to_testing": true,
+          "assignee_monitor": true
+        },
+        {
+          "assignee": "",
+          "conclusion": "ui_not_seen",
           "confirmed": false,
           "epic": "",
           "in_masterdata": true,
@@ -533,7 +551,7 @@
           "assignee_monitor": false
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "columns": [
@@ -6734,6 +6752,7 @@
         "mcp_server_strategies": {
           "ict-product-read": "item_actor_sso",
           "ict-product-search": "item_actor_sso",
+          "jira-files": "runner_pat",
           "jira-requester-read": "runner_pat"
         },
         "name": "INC-02.3 - Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
@@ -6769,7 +6788,23 @@
               "derivations": [
                 {
                   "as": "has_media",
-                  "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), '^product-(web|cms)-run_') for a in (col['ticket_attachments'] or []) if a])"
+                  "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), '^product-(web|cms|page)-run_') for a in (col['ticket_attachments'] or []) if a])"
+                },
+                {
+                  "as": "ref_images",
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'size': num(map_value('size', a, 0) or 0)} for a in (col['ticket_attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](png|jpe?g)$') and not regex_match(cell_text(map_value('filename', a, '')), '^product-(web|cms|page)-run_') and num(map_value('size', a, 0) or 0) <= 3000000]"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "col['ref_images'][:3]"
+                },
+                {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
                 }
               ]
             },
@@ -6972,7 +7007,8 @@
                   "published": "${s02a_get_product_description.items.0.isPublished?}",
                   "variant_code": "${s01b_get_product_variant.items.0.code?}",
                   "variant_error": "${s01b_get_product_variant.items.0.tool_error?}",
-                  "variant_slug": "${s01b_get_product_variant.items.0.slug?}"
+                  "variant_slug": "${s01b_get_product_variant.items.0.slug?}",
+                  "run": "${run_id}"
                 }
               ]
             },
@@ -7006,6 +7042,14 @@
                 {
                   "as": "lookup_blocked",
                   "expr": "cell_text(col['variant_error']) != ''"
+                },
+                {
+                  "as": "shot_name",
+                  "expr": "'product-page-' + cell_text(col['run']) + '.png'"
+                },
+                {
+                  "as": "page_url",
+                  "expr": "('https://fptshop.com.vn/' + cell_text(col['variant_slug'])) if col['found'] == 'yes' and cell_text(col['variant_slug']) != '' else ''"
                 }
               ]
             },
@@ -7018,6 +7062,127 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s02b_facts"
+            ],
+            "id": "s02c_get_attachment",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.3",
+            "title": "Sheet 4.2: tải ảnh lỗi requester đính kèm (PNG/JPEG ≤ 3 MB, tối đa 3 ảnh) để AI so với trang chụp",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "image",
+              "max_items": 3,
+              "on_item_error": "continue",
+              "over": "${s00b_media_check.rows_derived.0.image_items}"
+            },
+            "guard": "s02b_facts.rows_derived.0.page_url and s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor",
+            "params": {
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s00b_media_check.rows_derived.0.image_max_bytes}",
+              "max_px": "${s00b_media_check.rows_derived.0.image_max_px}"
+            }
+          },
+          {
+            "depends_on": [
+              "s02c_get_attachment"
+            ],
+            "id": "s02d_page_shot",
+            "skill_ref": {
+              "skill_id": "web_page_screenshot",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.4",
+            "title": "Sheet 4.2: chụp lại trang sản phẩm FPTShop như requester thấy (trình duyệt server)",
+            "type": "ai_generated",
+            "guard": "s02b_facts.rows_derived.0.page_url and s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor",
+            "inputs": {
+              "url": "${s02b_facts.rows_derived.0.page_url}",
+              "filename": "${s02b_facts.rows_derived.0.shot_name}"
+            },
+            "params": {}
+          },
+          {
+            "depends_on": [
+              "s02d_page_shot"
+            ],
+            "id": "s02e_ui_inputs",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.5",
+            "title": "Sheet 4.2: gói ảnh trang đã chụp, ảnh requester gửi và mô tả lỗi cho AI so sánh",
+            "type": "ai_generated",
+            "guard": "s02b_facts.rows_derived.0.page_url and s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and s02d_page_shot.shots.0.ref",
+            "inputs": {
+              "rows": [
+                {
+                  "desc": "${s00a_jira_get_issue.description || s00a_jira_get_issue.output.description || ''}",
+                  "items": "${s02c_get_attachment.items?}",
+                  "shot": "${s02d_page_shot.shots.0.ref?}",
+                  "summary": "${s00a_jira_get_issue.summary || s00a_jira_get_issue.output.summary || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "page",
+                  "expr": "{'ref': cell_text(col['shot']), 'mime': 'image/png'}"
+                },
+                {
+                  "as": "references",
+                  "expr": "[{'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, ''))} for s in (col['items'] or []) if s and cell_text(map_value('base64', s, '')) != '' and not map_value('truncated', s, False)]"
+                },
+                {
+                  "as": "description",
+                  "expr": "join_text([x for x in [cell_text(col['summary']), cell_text(col['desc'])] if x != ''], '. ')"
+                },
+                {
+                  "as": "shot",
+                  "expr": "None"
+                },
+                {
+                  "as": "items",
+                  "expr": "None"
+                },
+                {
+                  "as": "desc",
+                  "expr": "None"
+                },
+                {
+                  "as": "summary",
+                  "expr": "None"
+                }
+              ]
+            }
+          },
+          {
+            "depends_on": [
+              "s02e_ui_inputs"
+            ],
+            "id": "s02f_ui_check",
+            "skill_ref": {
+              "skill_id": "ui_issue_check",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.6",
+            "title": "Sheet 4.2: AI so ảnh chụp trang với mô tả lỗi của requester (đúng như mô tả / không / chưa rõ)",
+            "type": "ai_generated",
+            "guard": "s02e_ui_inputs.rows_derived.0.page.ref",
+            "inputs": {
+              "description": "${s02e_ui_inputs.rows_derived.0.description}",
+              "page": "${s02e_ui_inputs.rows_derived.0.page}",
+              "references": "${s02e_ui_inputs.rows_derived.0.references}"
+            },
+            "params": {}
+          },
+          {
             "degrade_when_skipped": {
               "cases": [
                 {
@@ -7028,6 +7193,11 @@
                   "reason": "Chưa đọc được trang sản phẩm ${product_ref} bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, chưa đăng nhập, hệ thống đọc báo lỗi, hoặc link không đúng với sản phẩm nào), nên chưa kết luận — không phải chắc chắn sản phẩm không có trên web. Monitor kiểm tra link, đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
                   "recheck": true,
                   "when": "s02b_facts.rows_derived.0.lookup_blocked"
+                },
+                {
+                  "reason": "AI chưa kết luận được trang sản phẩm có lỗi như requester mô tả hay không (ảnh chụp hoặc mô tả chưa đủ rõ), nên chưa trả lời requester. AMS xem ảnh trang đã chụp và ảnh ticket rồi xử lý tay.",
+                  "recheck": true,
+                  "when": "s02f_ui_check.verdict.found == 'unclear'"
                 }
               ],
               "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, hệ thống đọc báo lỗi, hoặc link không đúng) nên chưa kết luận. Monitor kiểm tra link, đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) rồi chạy lại.",
@@ -7035,9 +7205,9 @@
               "unless": "not s00b_media_check.rows_derived.0.has_media"
             },
             "depends_on": [
-              "s02b_facts"
+              "s02f_ui_check"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and not s02b_facts.rows_derived.0.lookup_blocked",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and not s02b_facts.rows_derived.0.lookup_blocked and s02f_ui_check.verdict.found != 'unclear'",
             "id": "s03a_detect",
             "inputs": {
               "facts": [
@@ -7046,7 +7216,8 @@
                   "found": "${s02b_facts.rows_derived.0.found}",
                   "project": "${project_key}",
                   "use_case": "INC-02.3",
-                  "web_image": "${s02b_facts.rows_derived.0.web_image}"
+                  "web_image": "${s02b_facts.rows_derived.0.web_image}",
+                  "ui_found": "${s02f_ui_check.verdict.found?}"
                 }
               ]
             },
@@ -7072,8 +7243,30 @@
                       "value": "yes"
                     },
                     {
+                      "column": "ui_found",
+                      "op": "==",
+                      "value": "no"
+                    }
+                  ],
+                  "id": "ui_not_seen",
+                  "reason": "Ảnh trang sản phẩm chụp lại không thấy lỗi như requester mô tả → phản hồi requester, Assignee = Monitor, chuyển Testing",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "found",
+                      "op": "==",
+                      "value": "yes"
+                    },
+                    {
                       "column": "web_image",
                       "op": "==",
+                      "value": "no"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
                       "value": "no"
                     }
                   ],
@@ -7097,6 +7290,11 @@
                       "column": "cms",
                       "op": "==",
                       "value": "no"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
+                      "value": "no"
                     }
                   ],
                   "id": "cms_not_published",
@@ -7119,6 +7317,11 @@
                       "column": "cms",
                       "op": "==",
                       "value": "yes"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
+                      "value": "no"
                     }
                   ],
                   "id": "data_ok",
@@ -7335,7 +7538,8 @@
                 {
                   "cms_ref": "${s03d_evidence_cms.report.ref?}",
                   "run": "${run_id}",
-                  "web_ref": "${s03d_evidence_web.report.ref?}"
+                  "web_ref": "${s03d_evidence_web.report.ref?}",
+                  "shot_ref": "${s02d_page_shot.shots.0.ref?}"
                 }
               ]
             },
@@ -7351,8 +7555,12 @@
                   "expr": "cell_text(col['cms_ref'])"
                 },
                 {
+                  "as": "shot_ref_text",
+                  "expr": "cell_text(col['shot_ref'])"
+                },
+                {
                   "as": "files",
-                  "expr": "([{'ref': col['web_ref_text'], 'filename': 'product-web-' + cell_text(col['run']) + '.png'}] if col['web_ref_text'] != '' else []) + ([{'ref': col['cms_ref_text'], 'filename': 'product-cms-' + cell_text(col['run']) + '.png'}] if col['cms_ref_text'] != '' else [])"
+                  "expr": "([{'ref': col['web_ref_text'], 'filename': 'product-web-' + cell_text(col['run']) + '.png'}] if col['web_ref_text'] != '' else []) + ([{'ref': col['shot_ref_text'], 'filename': 'product-page-' + cell_text(col['run']) + '.png'}] if col['shot_ref_text'] != '' else []) + ([{'ref': col['cms_ref_text'], 'filename': 'product-cms-' + cell_text(col['run']) + '.png'}] if col['cms_ref_text'] != '' else [])"
                 }
               ]
             },
@@ -7457,7 +7665,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     {
       "data_classes": [

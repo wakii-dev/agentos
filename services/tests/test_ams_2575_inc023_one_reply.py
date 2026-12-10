@@ -29,7 +29,7 @@ def test_inc023_hands_reply_only_with_its_reply():
 def test_the_authoring_overlay_says_the_same():
     ov = json.loads((PACKS / "authoring" / "ams-w4-channel-integration-check.json").read_text("utf-8"))
     body = ov["workflows"]["wf_ams_inc_02_3"]
-    assert body["version"] == "1.12.0"  # #2812; #2814; #2866
+    assert body["version"] == "1.13.0"  # #2812; #2814; #2866; #2895
     assert body["steps"]["s03e_handoff"]["params"]["handoff_inputs"]["reply_only"] is True
 
 

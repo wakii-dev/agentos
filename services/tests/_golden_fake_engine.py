@@ -63,6 +63,7 @@ from services.tests._golden_fake_portal import PORTAL_STORE, PortalStore, live_p
 from services.tests._golden_fake_tenants import (  # noqa: F401 - the one door for a case's tenant
     assert_all_strict, assert_cases_run_in, golden_case_tenant, golden_tenant_groups,
     run_golden_by_tenant)
+from services.tests._golden_fake_web_shot import WEB_SHOT_STORE, WebShotStore, live_shot_ops
 from services.tests._golden_fake_workflows import WORKFLOWS_STORE, WorkflowStore
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,7 +71,7 @@ PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 
 Source = Callable[[dict], Any]
 #: Operation kinds that need a model — the worker test's ``model`` double answers them.
-MODEL_KINDS = frozenset({"extract", "llm_generate"})
+MODEL_KINDS = frozenset({"extract", "llm_generate", "ui_issue_check"})
 Bindings = dict[str, dict[str, dict[str, Source]]]
 def _bind(vars_: dict, sid: str, outputs: Any) -> None:
     """A step's outputs as the durable engines bind them (``workflow.py`` / ``Executor``):
@@ -191,10 +192,9 @@ class GoldenMocks:
 
         if server == LEDGER_STORE:
             return self.states.setdefault(server, Ledger())
-        # the platform dataset store, machine steps (edge_dispatch replays) and a portal API
-        # read with a session (hr-07b) are no MCP mocks
+        # platform dataset store, machine steps, a portal API read (hr-07b), a page shot: no MCP mocks
         store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore,
-                 WORKFLOWS_STORE: WorkflowStore}
+                 WEB_SHOT_STORE: WebShotStore, WORKFLOWS_STORE: WorkflowStore}
         if server in store:
             return self.states.setdefault(server, store[server](server))
         return self.states.setdefault(server, self._cls(server))
@@ -671,8 +671,9 @@ class GoldenEngine:
             return _interpret(spec, {n: src(vars_) for n, src in wiring.items()},
                               run["run_id"], step["id"], state["extra"])
         kinds = {op.get("kind") for op in spec.get("operations") or []}
-        if live_portal_ops(spec):  # the REAL portal_session_api over the golden's pages
-            return self.mocks.state(PORTAL_STORE).run_step(self, run, step, spec, vars_)
+        for store, ops in ((PORTAL_STORE, live_portal_ops), (WEB_SHOT_STORE, live_shot_ops)):
+            if ops(spec):  # the REAL portal_session_api / a seeded web_page_screenshot (#2895)
+                return self.mocks.state(store).run_step(self, run, step, spec, vars_)
         if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
             # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
             from services.tests._golden_fake_prior_runs import fetch_data

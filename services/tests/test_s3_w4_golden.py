@@ -91,6 +91,10 @@ ALL = (("wf_ams_inc_02_1", "fptshop"), ("wf_ams_inc_02_2", "fptshop"),
 def test_every_w4_golden_passes_and_its_broken_case_exits_non_zero(tmp_path, monkeypatch, wf, tenant):
     # #2389: INC-02.2 reads the requester's App pictures — its OCR / image-read doubles (others: none)
     kw = _w4_doubles(monkeypatch, wf)
+    if wf == "wf_ams_inc_02_3":  # #2895: the vision double for the page-shot comparison
+        from services.tests.test_s3_w4_inc02_3 import _ui_model
+
+        kw = {**kw, "model": _ui_model}
     workflows = compile_workflows(load_pack(PACK_ID), tenant)
     code, scores, _ = run_golden(GOLDEN / f"{wf}.jsonl", tmp_path / "ok", workflows,
                                  tenant=tenant, **kw)

@@ -651,6 +651,34 @@
           "match": "operations/0/params/fields/0/type"
         }
       ]
+    },
+    {
+      "skill_id": "ui_issue_check",
+      "version": "1.0.0",
+      "params": {},
+      "objects": {
+        "minio://mock/tenants/trial/mcp/jira-files/TADS-MOCK-0001/page-shot.png": {
+          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        }
+      },
+      "inputs": {
+        "page": {
+          "ref": "minio://mock/tenants/trial/mcp/jira-files/TADS-MOCK-0001/page-shot.png",
+          "mime": "image/png"
+        },
+        "description": "Trang mẫu: khối banner bị lệch padding, chữ đè lên ảnh (mô tả giả lập)."
+      },
+      "expect": {
+        "verdict": {
+          "found": "unclear",
+          "reason": "[MÔ PHỎNG]",
+          "evidence": "",
+          "images": 1
+        }
+      },
+      "simulated": [
+        "check_ui_issue"
+      ]
     }
   ]
 }

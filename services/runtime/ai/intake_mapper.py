@@ -101,7 +101,7 @@ _OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "fetch": "fetch", "detect": "detect", "read_ref": "fetch", "write_ref": "fetch",  # read_ref, interval_*: S2b · write_ref: ams-w7-mail-send T-2
     "report": "report",
     "llm_generate": "narrative",
-    "extract": "extractor",
+    "extract": "extractor", "ui_issue_check": "extractor",  # ui_issue_check: vision verdict on a page screenshot (AMS INC-02.3)
     "tool_call": "action",        # MCP write tool → action skill_type (ADR-0073)
     "workflow_call": "action",    # hand off to another workflow → handoff step (ADR-0093)
 }
