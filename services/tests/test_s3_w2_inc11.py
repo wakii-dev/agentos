@@ -64,7 +64,7 @@ def _check_every_monitor_read_names_its_actor(definition: dict, items: dict[str,
         each = step.get("for_each") or {}
         if strategies.get(step["inputs"]["server"]) == "item_actor_sso":
             assert each.get("actor_from") == "${%s.monitor_email}" % each.get("as"), sid
-            assert each.get("max_items") == 1, sid
+            assert 1 <= each.get("max_items") <= 5, sid  # #3018: one item per order (≤ 5), each read as its Monitor
             assert actor_sub_of(step, items[sid]) == MONITOR, sid
         else:
             assert "actor_from" not in each and sid in ("s00a_jira_get_issue", "s02a_jira_get_attachment"), sid
@@ -288,6 +288,8 @@ def _compare_amount(pack, amount, gateway_remaining, rsa_remaining):
         "remaining_rsa": rsa_remaining,
         "remaining_rsa_text": "chưa có" if rsa_remaining is None else f"{rsa_remaining} đ",
         "pay_total": 1500000, "pay_real": 200000,
+        # #3018: s02b reads one row per order from s02b0_pay_rows, which carries the order keys
+        "use_case": "INC-11.1", "project": "VADS", "order_code": "VAC-MOCK-1101", "ticket_code": "",
     }
     facts, = _interpret(steps[FACTS]["config"]["skill_spec"], {"rows": [row]}, "rule-test", FACTS)[
         "rows_derived"]["records"]
@@ -323,9 +325,8 @@ def test_equal_amount_turns_red_when_comparison_is_inclusive(amount):
 
 
 def _payment_status_used_as_amount(steps: dict) -> None:
-    step = steps[FOLD]
-    step["inputs"]["rows"][0]["payment"] = "${s01a_get_vaccine_order_by_ticket.items.0.payment?}"
-    next(d for d in step["params"]["derivations"] if d["as"] == "amount_rsa")["expr"] = "col['payment']"
+    step = steps[FOLD]  # #3018: the fold reads one order row (``ord``) per order
+    next(d for d in step["params"]["derivations"] if d["as"] == "amount_rsa")["expr"] = "map_value('payment', col['ord'])"
 
 
 def _typed_code_unchecked(steps: dict) -> None:
@@ -409,7 +410,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     }
     overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
     authored = overlay["workflows"][INC11]
-    assert authored["version"] == _workflow()["version"] == "2.7.0"
+    assert authored["version"] == _workflow()["version"] == "2.8.0"
     assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
     steps = _steps()
     assert all(value == steps[sid][key] for sid, step in authored["steps"].items()
@@ -426,12 +427,16 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
         FACTS: {"rows_derived": [{"check_id": "payment_not_recorded", "over": "unknown"}]},
         "s03b_conclusion": {"rows_mapped": [{"pl": "Vaccine", "team": "rsa_vaccine"}]},
         "s03f_evidence": {"report": {"ref": "minio://evidence", "deliverables": [{"filename": "evidence.png"}]}},
+        "s02c_payment_all": {"rows_derived": [{"all_ready": 1, "all_decided": 1}]},  # #3018: all orders decided
+        "s03e2_ticket_comment": {"rows_derived": [{"all_concluded": 1}]},
     }
     assert eval_guard_tristate(handoff["guard"], state) is True
     del state["s03f_evidence"]["report"]["ref"]
     assert eval_guard_tristate(handoff["guard"], state) is False
     state[FACTS] = {"skipped": True}
-    for sid in ("s03b_conclusion", "s03e_ticket_text", "s03f_evidence", "s03c_handoff"):
+    state["s02c_payment_all"] = {"skipped": True}
+    state["s03e2_ticket_comment"] = {"skipped": True}
+    for sid in ("s03b_conclusion", "s03e_ticket_text", "s03e2_ticket_comment", "s03f_evidence", "s03c_handoff"):
         assert eval_guard_tristate(steps[sid]["guard"], state) is False
 
 

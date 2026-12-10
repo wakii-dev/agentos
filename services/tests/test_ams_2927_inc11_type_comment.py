@@ -10,6 +10,7 @@ Everything runs through the REAL expression engine on the derivations of the shi
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -56,7 +57,7 @@ def _s03e_row(**kw) -> dict:
     row = {"order_code": SO_35243, "ticket_code": "", "status_text": "Completed", "payment_methods_text": "Chưa có thông tin",
            "deposited_text": "chưa có", "total_bill_text": "200.100 đ", "total_matches_paid": "Chưa đủ số để so sánh",
            "is_payment_text": "Đã ghi nhận thanh toán", "payment_code": PAYMENT_CODE, "summary": SUMMARY,
-           "reply_result": RESULT, "reply_cause": CAUSE}
+           "requester_reply_result": RESULT, "requester_reply_cause": CAUSE, "check_id": "payment_recorded"}  # #3018: a s03b row
     row.update(kw)
     return row
 
@@ -141,14 +142,14 @@ def test_s03e_is_the_one_source_of_the_incident_type_and_s03c_hands_it_to_w1_02(
         steps = _OVERLAY["workflows"][INC11]["steps"]
         text, hand = steps[TEXT], steps[HANDOFF]
     assert {d["as"]: d["expr"] for d in text["params"]["derivations"]}["issue_type_to"] == "'Incident'"
-    assert hand["params"]["handoff_inputs"]["issue_type_to"] == "${s03e_ticket_text.rows_derived.0.issue_type_to}"
+    assert hand["params"]["handoff_inputs"]["issue_type_to"] == "${s03e2_ticket_comment.rows_derived.0.issue_type_to}"
     assert "issue_type_to" in hand["params"]["business_keys"]
-    assert text["guard"] == "(s02b_payment_facts.rows_derived.0.check_id or '') != ''"  # «có kết luận»: every pushed run has an error image (B)
+    assert text["guard"] == "s02c_payment_all.rows_derived.0.all_decided == 1"  # #3018: every order concluded (one row per order)
 
 
 def test_no_other_step_of_inc11_names_a_ticket_type():
     steps = _steps(_pack())
-    assert {sid for sid, s in steps.items() if "issue_type_to" in json.dumps(s)} == {TEXT, HANDOFF}  # one decision, one hand-off
+    assert {sid for sid, s in steps.items() if "issue_type_to" in json.dumps(s)} == {TEXT, "s03e2_ticket_comment", HANDOFF}  # one decision (s03e), one gather (s03e2, #3018), one hand-off
     assert not [sid for sid, s in steps.items() if "Support Request" in json.dumps(s, ensure_ascii=False)]
 
 
@@ -200,7 +201,7 @@ def test_w1_02_comment_survives_a_team_without_a_person():
 def test_handoff_carries_the_comment_and_no_longer_the_reply_or_the_note():
     for hand in (_steps(_pack())[HANDOFF], _OVERLAY["workflows"][INC11]["steps"][HANDOFF]):
         hi, keys = hand["params"]["handoff_inputs"], hand["params"]["business_keys"]
-        assert hi["team_comment"] == "${s03e_ticket_text.rows_derived.0.team_comment}" and hi["skip_narrative"] is True
+        assert hi["team_comment"] == "${s03e2_ticket_comment.rows_derived.0.team_comment}" and hi["skip_narrative"] is True
         assert not {"reply_result", "reply_cause", "ticket_note"} & set(hi) and not {"reply_result", "reply_cause"} & set(keys)
         assert keys == ["assignee_team", "pl", "monitor", "issue_type_to"]
 
@@ -218,9 +219,10 @@ def test_without_reply_inputs_w1_02_hands_nothing_to_w1_04_so_there_is_no_second
 def test_s03e_drops_the_long_note_and_its_inputs():
     text = _steps(_pack())[TEXT]
     assert "ticket_note" not in {d["as"] for d in text["params"]["derivations"]}
-    assert not {"reason", "money_text", "pay_real_text"} & set(text["inputs"]["rows"][0])
-    assert text["inputs"]["rows"][0]["summary"] == "${s00a_jira_get_issue.summary?}"
-    assert text["inputs"]["rows"][0]["reply_cause"] == "${s03b_conclusion.rows_mapped.0.requester_reply_cause?}"
+    # #3018: one row per order, straight from the conclusion lookup (no long-note inputs on the row)
+    assert text["inputs"]["rows"] == "${s03b_conclusion.rows_mapped}"
+    exprs = json.dumps(text["params"]["derivations"], ensure_ascii=False)
+    assert "requester_reply_cause" in exprs and not {"money_text", "pay_real_text"} & set(re.findall(r"col\['(\w+)'\]", exprs))
 
 
 # ── D: the requester reply cause of payment_recorded ──────────────────────────────────────────────
@@ -229,7 +231,7 @@ def test_s03e_drops_the_long_note_and_its_inputs():
 @pytest.mark.parametrize("tables", [_pack()["tables"], _OVERLAY["pack"]["tables"]], ids=["finished", "overlay"])
 def test_payment_recorded_cause_is_true_for_every_order_status(tables):
     table = next(t for t in tables if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.57.0"
+    assert table["version"] in ("1.57.0", "1.58.0")  # 1.58.0 came from ci after #2927
     rows = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "INC-11.1"}
     assert set(rows) == {"payment_recorded", "payment_not_recorded"}
     assert rows["payment_recorded"]["requester_reply_cause"] == CAUSE and rows["payment_recorded"]["requester_reply_result"] == RESULT

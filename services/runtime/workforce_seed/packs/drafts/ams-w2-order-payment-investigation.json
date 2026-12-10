@@ -2827,7 +2827,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#0.2",
-            "title": "Dữ kiện ticket: đã có ảnh/clip lỗi chưa, Monitor, mã phiếu khám; đủ để tra RSA VAC chưa (một lý do dừng)",
+            "title": "Dữ kiện ticket: đã có ảnh/clip lỗi chưa, Monitor, mã phiếu khám (chỉ khi một đơn), danh sách mã đơn (tối đa 5); đủ để tra RSA VAC chưa (một lý do dừng)",
             "type": "ai_generated"
           },
           {
@@ -2912,7 +2912,25 @@
           },
           {
             "depends_on": [
+              "s00b_ticket_facts",
+              "s00c_image_candidates",
               "s02d_image_fields"
+            ],
+            "id": "s00d0_gate_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Cổng ảnh: một hàng mỗi đơn của ticket (cùng một lần đọc ảnh, mã đơn và kết quả tra khác nhau)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d0_gate_rows"
             ],
             "id": "s00d_image_gate",
             "params": {
@@ -2930,6 +2948,39 @@
           {
             "depends_on": [
               "s00d_image_gate"
+            ],
+            "id": "s00d1_gate_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Cổng ảnh: kết quả của từng đơn gói thành một dict (để gộp cả phiếu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d1_gate_facts",
+              "s00b_ticket_facts"
+            ],
+            "id": "s00d2_gate_all",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Cổng ảnh cả phiếu: đủ khi MỘT ảnh lỗi thuộc một trong các đơn; ảnh là đơn khác với MỌI đơn hoặc không ảnh lỗi nào ⇒ nhờ Requester; 1 đơn ⇒ y hệt s00d",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d2_gate_all"
             ],
             "id": "s00e_image_reply",
             "params": {
@@ -2950,7 +3001,7 @@
           {
             "depends_on": [
               "s00b_ticket_facts",
-              "s00d_image_gate"
+              "s00d2_gate_all"
             ],
             "id": "s01a_get_vaccine_order_by_ticket",
             "params": {
@@ -2968,7 +3019,7 @@
           {
             "depends_on": [
               "s00b_ticket_facts",
-              "s00d_image_gate"
+              "s00d2_gate_all"
             ],
             "id": "s01a2_get_vaccine_order_by_code",
             "params": {
@@ -2984,8 +3035,25 @@
           },
           {
             "depends_on": [
+              "s00b_ticket_facts",
               "s01a_get_vaccine_order_by_ticket",
               "s01a2_get_vaccine_order_by_code"
+            ],
+            "id": "s01a3_order_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Kết quả tra RSA VAC của từng đơn gắn với mã đơn (đơn tìm thấy hay không; mã thanh toán nhập tay chỉ áp cho đơn có mã đó)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a3_order_rows"
             ],
             "id": "s01b_order_facts",
             "params": {
@@ -2997,12 +3065,28 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#1.2",
-            "title": "Dữ kiện đơn và mã thanh toán của đợt: trạng thái, số tiền, mã thanh toán duy nhất chưa trả xong hoặc mã AMS chọn",
+            "title": "Đọc trạng thái đơn, phương thức, số tiền và chọn mã thanh toán của đợt (mỗi đơn một dòng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s01b_order_facts"
+            ],
+            "id": "s02a0_pay_plan",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Kế hoạch tra cổng thanh toán: mọi đơn đã chọn được mã thanh toán thì tra từng mã (tối đa 5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a0_pay_plan"
             ],
             "id": "s02a_get_payment_history",
             "params": {
@@ -3018,7 +3102,25 @@
           },
           {
             "depends_on": [
+              "s01b_order_facts",
+              "s02a0_pay_plan",
               "s02a_get_payment_history"
+            ],
+            "id": "s02b0_pay_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Ghép kết quả cổng thanh toán với từng đơn (mỗi đơn một dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b0_pay_rows"
             ],
             "id": "s02b_payment_facts",
             "params": {
@@ -3030,12 +3132,28 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#2.2",
-            "title": "Số tiền đợt, số còn lại phía Payment và phía RSA, chênh lệch và cờ vượt / khớp ba trạng thái",
+            "title": "Số tiền đợt, số còn lại phía Payment và phía RSA, chênh lệch và cờ vượt / khớp ba trạng thái (mỗi đơn một dòng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s02b_payment_facts"
+            ],
+            "id": "s02c_payment_all",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Cờ cả phiếu: mọi đơn đã có dữ liệu cổng thanh toán đúng mã / đã xác định ghi nhận hay chưa; lý do dừng của từng đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_payment_all"
             ],
             "id": "s03a_detect",
             "params": {
@@ -3051,7 +3169,7 @@
           },
           {
             "depends_on": [
-              "s02b_payment_facts"
+              "s02c_payment_all"
             ],
             "id": "s03b_conclusion",
             "params": {
@@ -3080,12 +3198,28 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Soạn ghi chú từ dữ kiện thanh toán đã kiểm tra",
+            "title": "Soạn ghi chú từ dữ kiện thanh toán đã kiểm tra (mỗi đơn một dòng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03e_ticket_text"
+            ],
+            "id": "s03e2_ticket_comment",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Một team_comment cho cả phiếu (nhóm theo kết luận) và hàng ưu tiên đầu (PL, đội, nhãn, epic)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e2_ticket_comment"
             ],
             "id": "s03f_evidence",
             "params": {
