@@ -1438,7 +1438,7 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\\nHiện tại team check ở thời điểm này như sau:' if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
+                "expr": "'Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\\nHiện tại team check ở thời điểm này như sau:' if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
               },
               {
                 "as": "match_rows",
@@ -1561,7 +1561,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.10.1"
+    "version": "2.10.2"
   },
   "include_blocks": [
     {
