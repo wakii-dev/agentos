@@ -26,7 +26,8 @@
     "1.4.10 (edit tieu de / description van lech ma don thi bao lai + gom chung thong tin thieu khi lech ma don): kem ma don lech o Tieu de (...) va Description (...) trong cau bao lech => moi lan user sua ma don van lech se ra noi dung moi (posted_before=0) va khong spam khi khong sua; neu dong thoi thieu User/thong tin khac thi gom chung trong 1 comment duy nhat (TADS-68316, TADS-68319).",
     "1.4.11 (TADS-68404): (1) khi vua lech ma don vua thieu thong tin khac thi bo cum ', nhờ anh/ chị kiểm tra lại', noi thang 'và bổ sung thêm thông tin: ...' (chi lech ma don van giu ', nhờ anh/ chị kiểm tra lại'); (2) nhanh order_not_found chuyen sang reply_only=true voi cau 'Dear [~reporter] check thấy đơn hàng <mã đơn> không tồn tại, nhờ anh/ chị check lại giúp em'.",
     "1.4.12 (TADS-68474): truyen issue_type_to='Support Request' sang WF-W1-02 o ca Buoc 5 (order_read) va Buoc 8 (missing_info / order_not_found / info_incomplete) => ticket Type Incident tu dong chuyen ve Type Support Request.",
-    "1.4.13 (TADS-68479): s00b_ticket_facts uu tien ma don 23 so da khop o Tieu de & Description (hoac 1 ben duy nhat), bo qua ma don cu trong comment; neu ca Tieu de & Description khong co ma don thi lay ma don duy nhat trong comment nguoi dung moi nhat (phuong an 4b)."
+    "1.4.13 (TADS-68479): s00b_ticket_facts uu tien ma don 23 so da khop o Tieu de & Description (hoac 1 ben duy nhat), bo qua ma don cu trong comment; neu ca Tieu de & Description khong co ma don thi lay ma don duy nhat trong comment nguoi dung moi nhat (phuong an 4b).",
+    "1.4.14 (intent.examples): bo sung 2 cau mau ngan chua cum 'hỗ trợ kiểm tra thông tin đơn hàng' de khi user go 'Hỗ trợ kiểm tra thông tin đơn hàng' tren chat thi SR-22.1 lot top-3 goi y."
   ],
   "workflow": {
     "data_classes": [
@@ -1608,7 +1609,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.13"
+      "version": "1.4.14"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1616,6 +1617,8 @@
     "id": "wf_ams_sr_22_1",
     "intent": {
       "examples": [
+        "hỗ trợ kiểm tra thông tin đơn hàng - check log thao tác của user",
+        "hỗ trợ kiểm tra thông tin đơn hàng Long Châu",
         "kiểm tra ticket nhờ check log thao tác của user trên đơn hàng Long Châu",
         "ticket TADS nhờ xem user thao tác trên đơn nhà thuốc, đã đủ thông tin chưa",
         "xử lý ticket check user tạo, thu tiền, hoàn tất đơn Long Châu",
@@ -1642,7 +1645,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.13"
+    "version": "1.4.14"
   },
   "external_tables": [
     "ams_required_fields",
