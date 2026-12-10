@@ -208,12 +208,22 @@ async def test_same_request_id_with_other_input_is_refused(pg_store, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_refused_send_records_send_failed(pg_store, monkeypatch):
+@pytest.mark.parametrize("reason", ["not_permitted", "auth"])
+async def test_refused_send_records_send_failed_and_fails_the_step(pg_store, monkeypatch, reason):
+    # #3019 (FADS-53496): a refused send must fail the step, never end the run «succeeded».
     ctx = _seed_run(pg_store)
-    refused = mail_flows.McpCallActivityError("no", reason="not_permitted", non_retryable=True)
+    refused = mail_flows.McpCallActivityError("no", reason=reason, non_retryable=True)
     tool, calls = _fake_tool(send_tracked_mail=refused)
     monkeypatch.setattr(mail_flows, "_tool", tool)
-    assert (await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[]))["status"] == "send_failed"
+    with pytest.raises(mail_flows.ApplicationError) as err:
+        await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert err.value.type == "MailNotSent" and err.value.non_retryable
+    assert calls == ["send_tracked_mail"]
+    with pg_store._conn() as c:
+        row = pg_store._fetchone(c, "SELECT status FROM mail_sends WHERE request_id = ?", ("req-1",))
+    assert row["status"] == "send_failed"
+    with pytest.raises(mail_flows.ApplicationError, match="chưa được gửi"):  # rerun stays loud
+        await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
     assert calls == ["send_tracked_mail"]
 
 
@@ -233,8 +243,9 @@ async def test_abandoned_claim_is_sent_by_a_rerun_once_the_server_never_saw_it(p
                            MAIL, sort_keys=True).encode()).hexdigest(), "run_other"))
     tool, calls = _fake_tool(get_mail_dispatch={"status": "not_found"}, send_tracked_mail=SENT_META)
     monkeypatch.setattr(mail_flows, "_tool", tool)
-    fresh = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
-    assert fresh["status"] == "send_unknown" and calls == ["get_mail_dispatch"]  # claim still live
+    with pytest.raises(mail_flows.ApplicationError, match="đối soát"):  # claim still live
+        await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert calls == ["get_mail_dispatch"]
     _age_claim(pg_store, 11)
     taken = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
     assert taken["status"] == "sent" and calls[-1] == "send_tracked_mail"
@@ -264,7 +275,8 @@ async def test_pending_dispatch_is_never_resent_even_past_the_claim_ttl(pg_store
     _age_claim(pg_store, 30)
     tool, calls = _fake_tool(get_mail_dispatch={"status": "pending"})
     monkeypatch.setattr(mail_flows, "_tool", tool)
-    assert (await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[]))["status"] == "send_unknown"
+    with pytest.raises(mail_flows.ApplicationError, match="đối soát"):
+        await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
     assert calls == ["get_mail_dispatch"]
 
 
