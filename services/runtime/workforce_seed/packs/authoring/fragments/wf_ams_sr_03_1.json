@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "SR-03.1 «Hỗ trợ kiểm tra INC của user», chuỗi Vaccine (project VADS), v2.0.0: hand-written fragment replacing the mock Stage-3 draft (authoring overlay sets deploy: false on the draft).",
-    "Confirmed workflow (AMS chị Thanh, 2026-12-08; PL GORIC, Assignee AnhLND4 via ams_team_pic VADS/goric): (1) Requester must provide 3 fields in ams_required_fields[SR-03.1]: Mã đơn hàng (supports a list of orders, cap 5), Mã nhân viên tạo đơn, Link báo cáo; (2) Read each order via aegis vac-order-check-read.getVaccineOrderCheck (Monitor SSO, item_actor_sso), converting UTC createdDate to Vietnam day (run_zone); (3) Uncompleted / cancelled orders → Bước 8 reply current status; (4) Completed orders: read reward rules per distinct SKU via vac-reward-rule-read.getVaccineRewardRulesBySku + recorded reward transactions via vac-reward-transaction-read.getVaccineRewardTransactionsByOrderCodes; (5) Per product, check if any FVAC rule is effective on the order creation day VN (validToDate empty/null = open-ended): if ANY product has an effective rule (even mixed with products without rules) → Bước 5 (PL GORIC, team goric / AnhLND4, evidence PNG + step 4.1 findings + any uncompleted/not-found orders note via WF-W1-02); if NO product has an effective rule → Bước 8 (reply per-product points & reason + any uncompleted/not-found orders note via WF-W1-02 reply_only → WF-W1-04)."
+    "SR-03.1 «Hỗ trợ kiểm tra INC của user», chuỗi Vaccine (project VADS), v2.1.0: hand-written fragment replacing the mock Stage-3 draft (authoring overlay sets deploy: false on the draft).",
+    "Confirmed workflow (AMS chị Thanh, 2026-12-08; updated 2026-12-10 per sheet & comment template: PL Data, Assignee AnhLND4 via ams_team_pic VADS/goric): (1) Requester must provide 3 fields in ams_required_fields[SR-03.1]: Mã đơn hàng (supports a list of orders, cap 5), Mã nhân viên tạo đơn, Link báo cáo (image optional); (2) Read each order via aegis vac-order-check-read.getVaccineOrderCheck (Monitor SSO, item_actor_sso), converting UTC createdDate to Vietnam day (run_zone); (3) Uncompleted / cancelled orders → Bước 8 reply per sheet template; (4) Completed orders: read reward rules per distinct SKU via vac-reward-rule-read.getVaccineRewardRulesBySku + recorded reward transactions via vac-reward-transaction-read.getVaccineRewardTransactionsByOrderCodes; (5) Per product, check if any FVAC rule is effective on the order creation day VN (validToDate empty/null = open-ended): if ANY product has an effective rule (even mixed with products without rules) → Bước 5 (PL Data, team goric / AnhLND4, evidence PNG + step 4.1 findings + any uncompleted/not-found orders note via WF-W1-02); if NO product has an effective rule → Bước 8 (reply per sheet template + per-product points & reason via WF-W1-02 reply_only → WF-W1-04)."
   ],
   "workflow": {
     "data_classes": [
@@ -647,7 +647,7 @@
                   }
                 ],
                 "id": "has_reward_rule",
-                "reason": "Có sản phẩm có định nghĩa điểm thưởng còn hiệu lực trong thời gian nhân viên tạo đơn — chuyển GORIC kiểm tra",
+                "reason": "Có sản phẩm có định nghĩa điểm thưởng còn hiệu lực trong thời gian nhân viên tạo đơn — chuyển PL Data (AnhLND4) kiểm tra",
                 "severity": "info"
               },
               {
@@ -877,7 +877,7 @@
               },
               {
                 "as": "step5_note",
-                "expr": "join_text([x for x in ['Dear ' + col['assignee_tag'] + ', nhờ anh/chị kiểm tra điểm thưởng (INC) các đơn tiêm chủng sau (có sản phẩm có định nghĩa điểm thưởng còn hiệu lực tại thời điểm tạo đơn):', 'Mã đơn: ' + cell_text(col['order_codes_text']), cell_text(col['line_summary_text']), cell_text(col['extra_orders_note']), 'Ảnh chi tiết đính kèm trên ticket.'] if cell_text(x) != ''], '\\n') if col['check_id'] == 'has_reward_rule' else ''"
+                "expr": "join_text([x for x in ['Nhờ ' + col['assignee_tag'] + ' hỗ trợ yêu cầu này giúp AMS ạ.', 'Kết quả kiểm tra điểm thưởng (INC) trên đơn ' + cell_text(col['order_codes_text']) + ' (có sản phẩm có định nghĩa điểm thưởng còn hiệu lực tại thời điểm tạo đơn):', cell_text(col['line_summary_text']), cell_text(col['extra_orders_note']), 'Ảnh chi tiết đính kèm trên ticket.'] if cell_text(x) != ''], '\\n') if col['check_id'] == 'has_reward_rule' else ''"
               },
               {
                 "as": "handoff_reply_only",
@@ -885,7 +885,7 @@
               },
               {
                 "as": "handoff_reply_text",
-                "expr": "('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu để AMS kiểm tra điểm thưởng: ' + join_text(col['missing_list'] or ['Mã đơn hàng'], ', ') + '.') if col['check_id'] == 'missing_info' else (('Dear ' + col['reporter_tag'] + ', AMS không tìm thấy đơn tiêm chủng ' + cell_text(col['order_codes_text']) + ' trên hệ thống. Nhờ anh/chị kiểm tra lại mã đơn giúp AMS.') if col['check_id'] == 'order_not_found' else ((join_text([x for x in ['Dear ' + col['reporter_tag'] + ', đơn hàng hiện chưa hoàn tất hoặc đã hủy nên chưa được tính điểm thưởng (' + cell_text(col['not_completed_summary']) + '). Nhờ anh/chị kiểm tra lại giúp AMS.', cell_text(col['not_found_summary'])] if cell_text(x) != ''], '\\n')) if col['check_id'] == 'order_not_completed' else ((join_text([x for x in ['Dear ' + col['reporter_tag'] + ', AMS đã kiểm tra điểm thưởng (INC) trên đơn ' + cell_text(col['order_codes_text']) + '. Các sản phẩm trên đơn hiện không có định nghĩa điểm thưởng hoặc định nghĩa điểm thưởng đã hết hiệu lực tại thời điểm tạo đơn:', cell_text(col['line_summary_text']), cell_text(col['extra_orders_note'])] if cell_text(x) != ''], '\\n')) if col['check_id'] == 'no_reward_rule' else '')))"
+                "expr": "('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin (' + join_text(col['missing_list'] or ['Mã đơn hàng'], ', ') + ') cho yêu cầu này trước khi thực hiện trên hệ thống.') if col['check_id'] == 'missing_info' else (('Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống (không tìm thấy đơn tiêm chủng ' + cell_text(col['order_codes_text']) + ' trên hệ thống). Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.') if col['check_id'] == 'order_not_found' else ((join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống (đơn hàng hiện chưa hoàn tất hoặc đã hủy nên chưa được tính điểm thưởng: ' + cell_text(col['not_completed_summary']) + '). Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['not_found_summary'])] if cell_text(x) != ''], '\\n')) if col['check_id'] == 'order_not_completed' else ((join_text([x for x in ['Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.', 'Kết quả kiểm tra điểm thưởng (INC) trên đơn ' + cell_text(col['order_codes_text']) + ' (các sản phẩm trên đơn hiện không có định nghĩa điểm thưởng hoặc định nghĩa điểm thưởng đã hết hiệu lực tại thời điểm tạo đơn):', cell_text(col['line_summary_text']), cell_text(col['extra_orders_note'])] if cell_text(x) != ''], '\\n')) if col['check_id'] == 'no_reward_rule' else '')))"
               },
               {
                 "as": "ticket_note",
@@ -902,7 +902,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
-          "title": "Soạn ghi chú Bước 5 (tag Assignee GORIC) hoặc câu phản hồi Bước 8 (tag Reporter)",
+          "title": "Soạn ghi chú Bước 5 (PL Data, tag Assignee) hoặc câu phản hồi Bước 8 (tag Reporter)",
           "type": "ai_generated"
         },
         {
@@ -961,15 +961,15 @@
             "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
-          "title": "Chuyển kết luận + ảnh bằng chứng sang WF-W1-02 (Bước 5 GORIC / Bước 8 phản hồi Requester)",
+          "title": "Chuyển kết luận + ảnh bằng chứng sang WF-W1-02 (Bước 5 PL Data / Bước 8 phản hồi Requester)",
           "type": "ai_generated"
         }
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_03_1",
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
-    "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL GORIC (AnhLND4) kèm ảnh bằng chứng.",
+    "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
     "domain": "ams",
     "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_03_1.jsonl",
     "id": "wf_ams_sr_03_1",
@@ -998,7 +998,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.1"
+    "version": "2.1.0"
   },
   "external_tables": [
     "ams_required_fields",
