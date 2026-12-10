@@ -136,6 +136,37 @@ def test_title_labels_keep_a_shared_word_inside_the_case_phrase():
     assert branch.option_labels(sections) == [r for _k, r, _a, _d in ROLES_REF]
 
 
+# ── #2982: one document's section labels keep compound words whole ──────────
+
+
+def _one_doc(*headings: str) -> list:
+    return [branch.Section(i, i, 1.0, h, "Chính sách hỗ trợ sinh con", "x", i, "")
+            for i, h in enumerate(headings)]
+
+
+@pytest.mark.parametrize("headings, labels", [
+    # was "đích" / "Tổ chức thực hiện": "mục" dropped as a structure word
+    (("Điều 1. Mục đích", "Điều 5. Tổ chức thực hiện"),
+     ["Mục đích", "Tổ chức thực hiện"]),
+    # was "nghĩa" / "cấp …": "định" and "phụ" dropped from inside the compounds
+    (("Điều 2. Định nghĩa", "Điều 3. Phụ cấp sinh con"), ["Định nghĩa", "Phụ cấp sinh con"]),
+    # the shared phrase still goes, so the case words are what is offered (R-3)
+    (("Điều 4. Phụ cấp trực cuối tuần cho nhân sự chính thức",
+      "Điều 8. Phụ cấp trực cuối tuần cho cộng tác viên thời vụ"),
+     ["nhân sự chính thức", "cộng tác viên thời vụ"]),
+    (("III. Nội dung", "a) Đối tượng áp dụng"), ["Nội dung", "Đối tượng áp dụng"]),
+])
+def test_one_document_labels_are_whole_phrases(headings, labels):
+    assert branch.option_labels(_one_doc(*headings)) == labels
+
+
+def test_headings_nothing_tells_apart_keep_the_word_wise_rule():
+    sections = _one_doc("1. Mức", "2. Mức")
+    shared = set.intersection(*(set(branch.tokens(s.heading)) for s in sections))
+    assert branch.option_labels(sections) == [
+        branch.distinguishing_label(s.heading, shared) or s.heading for s in sections]
+
+
 # ── G6 (N6): the named document keeps all of its sections ───────────────────
 
 
