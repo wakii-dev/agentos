@@ -155,6 +155,25 @@ def tab_follows_into_the_children(w: World) -> None:
     w.hook("r2")
 
 
+def tab_leaves_then_the_last_run_ends(w: World) -> None:
+    """The card that carries the earlier reason has one of its own, then becomes the result."""
+    _start_intake(w)
+    w.rows("r1", *intake_rows())
+
+    def move(n: int, card: dict) -> bool:
+        if card["run_id"] == "r1" and w.store.runs["r1"]["status"] == "running":
+            w.hand_off("r1", "s07e_fields_handoff", "r2", W1_02, rows=conclusion_rows())
+            skipped(w, "r2", "s07kc_jira_transition")
+            degrade(w, "r1", NO_MONITOR, "s07c_action")
+        return card["run_id"] != "r2"
+
+    w.relay("r1", on_card=move)
+    w.hook("r1")
+    degrade(w, "r2", NOT_ESCALATED, "s07kc_jira_transition")
+    w.hook("r2")
+    w.hook("r2")  # the activity retries
+
+
 def run_ends_while_the_relay_writes(w: World) -> None:
     """The run ends (and its hook finds no conversation row) between compose and write."""
     w.ask()
@@ -203,6 +222,9 @@ SCENARIOS: dict[str, tuple[Callable[[World], None], Expect]] = {
         FULL_TITLE, (INTAKE_TABLE, ORDER_TABLE))),
     "tab_follows_into_the_children": (tab_follows_into_the_children, Expect(
         {"r3": ATTACH}, ((NO_MONITOR, "r3", f"«{INTAKE}»: {NOT_DONE}"),), FULL_TITLE)),
+    "tab_leaves_then_the_last_run_ends": (tab_leaves_then_the_last_run_ends, Expect(
+        {"r2": INTAKE}, ((NO_MONITOR, "r2", f"«{INTAKE}»: {NOT_DONE}"), (NOT_ESCALATED, "r2", "")),
+        FULL_TITLE)),
     "run_ends_while_the_relay_writes": (run_ends_while_the_relay_writes, Expect(
         {"s1": None}, ((REMINDED, "s1", ""),), REMIND_TITLE)),
     "one_run_without_a_ticket": (one_run_without_a_ticket, Expect(
@@ -329,3 +351,49 @@ def test_no_card_reads_stale_or_machine_made(seen):
 def test_the_conversation_is_named_after_the_work_not_the_pasted_link(seen):
     assert not LINK.startswith(seen.title), seen.title
     assert seen.title == seen.expect.title
+
+
+# ── what an amend must never do ──────────────────────────────────────────────
+
+def test_a_card_the_guard_refuses_to_amend_stays_as_it_was(connect, monkeypatch):
+    from services.runtime.ai import surface_cowork
+
+    world = World(monkeypatch, connect)
+    monkeypatch.setattr(surface_cowork, "guard_answer", lambda conn, **kw:
+                        "Em chưa nói được." if f"»: {NOT_DONE}" in kw["answer"] else None)
+    tab_follows_into_the_children(world)
+    _title, messages = world.transcript()
+    assert not [m for m in messages if NO_MONITOR in m["content"]]
+    assert [m for m in messages if m["content"].startswith(f"«{INTAKE}»")]
+
+
+def test_a_borrowed_run_is_never_read_for_its_reason(connect, monkeypatch):
+    """#2372: a reused child of another person's chain stays theirs, ended or not."""
+    from services.runtime.ai import kb_run_settle
+    from services.runtime.ai.chat_run_followup import KIND_FOLLOW, RunMessage
+
+    world = World(monkeypatch, connect)
+    _start_intake(world)
+    world.start("x1", REMIND, parent="somebody_elses_run")
+    world.store.runs["x1"].update(status="degraded", error=REMINDED)
+    message = RunMessage(kind=KIND_FOLLOW, run_id="r1", phase="running", text="",
+                         chain_run_ids=("r1", "x1"))
+    assert kb_run_settle._chain_of(world.store, message, TENANT) == []  # noqa: SLF001
+
+
+def test_the_result_taking_a_card_over_keeps_what_it_said_about_other_runs(connect,
+                                                                           monkeypatch):
+    """The take-over ITSELF keeps the line: no later amend is relied on."""
+    from services.runtime.ai import kb_run_message
+
+    world = World(monkeypatch, connect)
+    tab_follows_into_the_children(world)
+    r3 = world.store.runs["r3"]
+    with world.connect() as conn:
+        message = kb_run_message.message_for(conn, world.store, {**r3, "status": "succeeded"},
+                                             turn_id=None)
+        kb_run_message.write(conn, tenant_id=TENANT, conversation_id=world.conversation,
+                             message=message)
+    _title, messages = world.transcript()
+    cards = [m["content"] for m in messages if m["role"] == "assistant"]
+    assert len(cards) == 1 and f"«{INTAKE}»: {NOT_DONE}{NO_MONITOR}" in cards[0], cards

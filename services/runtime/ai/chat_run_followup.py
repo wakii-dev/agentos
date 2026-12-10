@@ -308,6 +308,8 @@ def _clip(text: str) -> str:
 #: (``api/_kb_chat_viewer``) finds them again through :func:`restate_follow`, never by a copy.
 APPROVAL_SENT = "Em đã gửi yêu cầu đi duyệt."
 FOLLOW_PROMISE = "Có kết quả em sẽ báo ngay trong hội thoại này."
+#: Opens the line of a part not done (``{}`` = «gửi» while parked, else «làm»).
+NOTICE_LINE = "Phần chưa {} được: "
 _HEAD_LINE = re.compile(r"^(«[^»\n]*»: )(.*)$")
 
 
@@ -349,7 +351,7 @@ def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
         lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
         return lead + (f" {reason}" if reason else "")
     unable = "gửi" if phase == "awaiting_approval" else "làm"
-    return follow_headline(phase) + (f"\nPhần chưa {unable} được: {notice}" if notice else "")
+    return follow_headline(phase) + (f"\n{NOTICE_LINE.format(unable)}{notice}" if notice else "")
 
 
 def compose(
@@ -428,7 +430,8 @@ def compose(
 
 __all__ = [
     "APPROVAL_SENT", "CHAT_RUN_MESSAGE", "FOLLOW_PROMISE", "HANDOFF_STAMP_KEYS", "KINDS",
-    "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT", "RECHECK_LABEL", "RECHECK_PREFIX", "RunMessage",
+    "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT", "NOTICE_LINE", "RECHECK_LABEL",
+    "RECHECK_PREFIX", "RunMessage",
     "SERVER_INPUT_KEYS", "blackboard", "compose", "follow_headline", "recheck_chip_id",
     "recheck_offered", "recheck_run_of", "request_params", "request_rows", "restate_follow",
     "skip_notice",

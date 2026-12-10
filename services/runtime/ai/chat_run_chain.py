@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 from ..activities.handoff import MAX_CHAIN_DEPTH as _ENGINE_MAX_DEPTH
@@ -95,6 +95,12 @@ class RunChain:
     #: Run ids reached only as a REUSED child of another person's chain (#2372): the chat may
     #: show their pending approval card, nothing else of them.
     borrowed: frozenset[str] = frozenset()
+    #: Child run id → the run in ``runs`` that handed it the work.
+    parents: Mapping[str, str] = field(default_factory=dict)
+
+    def parent_of(self, run_id: str) -> Mapping[str, Any] | None:
+        wanted = self.parents.get(run_id)
+        return next((r for r in self.runs if str(r.get("run_id") or "") == wanted), None)
 
     @property
     def effective(self) -> Mapping[str, Any]:
@@ -213,6 +219,7 @@ def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any]
     :func:`_borrowable`."""
     runs: list[Mapping[str, Any]] = [root]
     borrowed: set[str] = set()
+    parents: dict[str, str] = {}
     seen = {str(root.get("run_id") or "")}
     stopped: list[str] = []
 
@@ -246,11 +253,12 @@ def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any]
                 continue
             seen.add(child_id)
             runs.append(child)  # type: ignore[arg-type]  # _genuine: not None
+            parents[child_id] = str(run.get("run_id") or "")
             visit(child, depth + 1)  # type: ignore[arg-type]
 
     visit(root, 0)
     return RunChain(runs=tuple(runs), stopped=stopped[0] if stopped else None,
-                    borrowed=frozenset(borrowed))
+                    borrowed=frozenset(borrowed), parents=parents)
 
 
 def effective_run(runs: tuple[Mapping[str, Any], ...]) -> Mapping[str, Any]:
@@ -329,17 +337,16 @@ def chain_context(chain: RunChain, *, result_cards: tuple[dict[str, Any], ...] =
     """``None`` when the message has nothing to say about a hand-off. ``name_of(run)`` = how
     the chat names the run's workflow (``chat_cards.display_title``); default the raw name.
     ``parent`` = the run that handed the effective run its work: the card of a child composed
-    from the child itself still says where it came from (#2985)."""
+    from the child itself still says where it came from (#2985). The card always names the
+    step just before the effective run, however far up the walk started (#2997)."""
     target = chain.effective
     handed = str(target.get("initiator") or "") == HANDOFF_INITIATOR
     note = _stop_note(chain)
     if not chain.handed_off and not handed and note is None:
         return None
-    root = chain.runs[0]
     if str(target.get("run_id") or "") in chain.borrowed:
         return ChainContext(handed=True, note=note, run_ids=chain.run_ids, borrowed=True)
-    moved = str(target.get("run_id") or "") != str(root.get("run_id") or "")
-    source = root if moved else parent if handed else None
+    source = chain.parent_of(str(target.get("run_id") or "")) or (parent if handed else None)
     from_name = "" if source is None else name_of(source) if name_of else str(
         source.get("workflow_name") or source.get("workflow_id") or "")
     return ChainContext(
