@@ -6395,7 +6395,7 @@
           "use_case": "SR-03.1",
           "field": "employee_code",
           "label": "mã nhân viên tạo đơn",
-          "pattern": "\\b(?:ma\\s*nv|nv\\s*tao|nhan\\s*vien|user|sale)[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
+          "pattern": "\\b(?:ma\\s*nv|nv|nhan\\s*vien|user|sale)(?:\\s+(?:tao|ban|hang|don|tren)){0,4}[ \\t\\xa0*_+|:#=-]{1,12}(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
           "source": "text",
           "ask": "mã nhân viên tạo đơn",
           "ask_alt": "",
@@ -6414,7 +6414,7 @@
           "tier": ""
         }
       ],
-      "version": "1.28.0"
+      "version": "1.28.1"
     },
     {
       "name": "ams_line_evidence",
@@ -8889,7 +8889,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.114.0"
+      "version": "1.114.1"
     },
     {
       "data_classes": [

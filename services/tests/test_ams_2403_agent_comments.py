@@ -346,7 +346,7 @@ def _card_cases():
 # Pinned inventory of every ams_ticket_required_check caller the walker visits (trials excluded):
 # a dropped or added caller is a diff here AND fails the table / orphan-reader cross-checks.
 # + the callers of the workflows added since (#2681 INC-26.1, SR-20.1, SR-01.2 #2746, SR-14.1, SR-18.1
-# #2922, SR-17.1); SR-03.1 (#2837) is NOT pinned: its caller breaks the contract below
+# #2922, SR-17.1, SR-03.1 #2837/#2983)
 CALLER_INVENTORY = [
     'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03l_comment_history',
     'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03r_required',
@@ -359,6 +359,7 @@ CALLER_INVENTORY = [
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_03_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_13_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_20_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_22_1::s00r_required',
@@ -387,6 +388,7 @@ CALLER_INVENTORY = [
     'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00r_required',
     'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00l_comment_history',
     'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00r_required',
+    'authoring/fragments/wf_ams_sr_03_1.json::wf_ams_sr_03_1::s00r_required',
     'authoring/fragments/wf_ams_sr_04_2.json::wf_ams_sr_04_2::s00d_comment_history',
     'authoring/fragments/wf_ams_sr_13_1.json::wf_ams_sr_13_1::s00r_required',
     'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00l_comment_history',
