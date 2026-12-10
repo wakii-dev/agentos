@@ -61,7 +61,7 @@ ONE_TOOL = {PPC}
 #: #2912 (spec ams-sr-23-ict-order-checks AD-17): a FIXED read of the RSA ICT log (one server, one
 #: tool) — the role definition binds server / tool from data, so a fixed one takes its own
 #: one-tool definition; the tool stays in mcp_log_search's list too (both read it).
-ROD_DEF = "mcp_ict_log_read_search_rsa_order_logs"
+ROD_DEF = "mcp_ict_log_read_search_rsa_order_logs_scoped"
 
 
 @pytest.fixture(scope="module")
@@ -95,7 +95,7 @@ def test_the_pack_ships_one_bound_read_per_role_and_is_auto_loaded():
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
         (sid, "1.0.0") for sid in ROLES] + [(PPC_DEF, "1.0.0"), (ROD_DEF, "1.0.0")]
-    assert pack["pack_version"] == "1.2.0"
+    assert pack["pack_version"] == "1.2.1"
     for sid, (kind, picks, args) in ROLES.items():
         e = _entries()[sid]
         (op,) = e["spec"]["operations"]
@@ -201,6 +201,22 @@ def test_no_canned_answer_carries_a_forbidden_key():
 def test_definition_contract_on_the_mock(mock, role):
     """The trial runs the bound definition on EVERY listed pair (stage 2a contract_trial)."""
     assert trial(mock, _entries()[role])
+
+
+#: #2987: skill_ids the RETIRED library ``library-ict-log`` 1.0.0 installed on CI on 05/11 (read
+#: from ``skill_versions`` 10/12) — still installed there with their old definitions, so a pack that
+#: ships one of them again is refused by the pack sync («already installed with a DIFFERENT
+#: definition») and holds every pack that needs this library (W2 / W3 / ams-log-trace).
+RETIRED_IDS = frozenset({
+    "mcp_ict_log_read_search_einvoice_error_logs", "mcp_ict_log_read_search_einvoice_logs",
+    "mcp_ict_log_read_search_payment_gateway_error_logs",
+    "mcp_ict_log_read_search_payment_gateway_logs", "mcp_ict_log_read_search_rsa_ecom_error_logs",
+    "mcp_ict_log_read_search_rsa_ecom_logs", "mcp_ict_log_read_search_rsa_order_error_logs",
+    "mcp_ict_log_read_search_rsa_order_logs"})
+
+
+def test_no_definition_reuses_an_id_of_the_retired_library():
+    assert not RETIRED_IDS & set(_entries())
 
 
 def test_the_fixed_rsa_order_log_read_is_the_role_read_with_server_and_tool_fixed(mock):

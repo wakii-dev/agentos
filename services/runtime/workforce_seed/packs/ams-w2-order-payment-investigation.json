@@ -161,7 +161,8 @@
     "#2823 T-13 (2026-12-08, spec ocr-core-quality R-11/R-5b/R-6b): INC-03.1 2.19.0 + INC-03.2 2.18.0 (pack_version giữ 0.7.40) — s02d_image_fields khai hợp đồng trường: order_code pattern \\d{23} (mã đơn 23 chữ số như regex của pack), transaction_ref kiểu code + pattern \\d{8,20}|(?=[0-9]*[A-Za-z])[0-9A-Za-z]{8,32} (hình dạng nhãn golden đã review: chỉ số 10–18 chữ số, có chữ cái 16–32 ký tự; chặn chuỗi hai mã dính liền ≥ 38 ký tự và không nhận một mã đơn 23 chữ số — mã ticket (nguồn c) không gắn theo trường), paid_at kiểu datetime (ISO ngày+giờ, hoặc chỉ giờ HH:MM khi màn chỉ đọc được giờ). Sai shape ⇒ unverified, reason shape; mã giao dịch đọc trên ảnh được xác nhận như mọi code (đọc lại theo dải / mã ticket), không còn bằng chữ OCR. s02e đọc paid_at ISO bằng pat_c sẵn có; giờ không kèm ngày vẫn không ghép cửa sổ thời gian như trước.",
     "#2823 (2026-12-08, spec ocr-core-quality R-5): INC-03.1 2.17.0 + INC-03.2 2.16.0 (pack_version giữ 0.7.40) — mã đọc trên ảnh (kiểu code) không còn được chữ OCR của cùng model xác nhận; lõi extract đọc lại theo dải (nguồn b), lệch ⇒ evidence unverified, reason code_crosscheck, offered_value = giá trị đọc toàn ảnh, read_value = giá trị nguồn kia. s02e: (1) pending nhận reason code_crosscheck như cross_check (xác nhận bằng dữ liệu hệ thống #2360); (2) giá trị đọc trên ảnh lấy offered_value trước read_value (s02d3 shots, s02e reread / detail_reread / unconfirmed / pending) — với cross_check hai khoá bằng nhau, với code_crosscheck read_value là giá trị đọc lại theo dải. Chưa truyền mã ticket làm code_candidates (nguồn c): skill document_image_extract 1.1.0 chưa khai đầu vào đó.",
     "#2823 T-5c (2026-12-08, spec ocr-core-quality R-5, nguồn c): INC-03.1 2.18.0 + INC-03.2 2.17.0 (pack_version giữ 0.7.40) — s02d_image_fields / s02d2_code_reread / s02d4_detail_reread dùng document_image_extract@1.2.0 và nối inputs.code_candidates = ${s00b_ticket_facts.rows_derived.0.run_codes} (mã đơn của ticket, danh sách chuỗi): một mã đọc trên ảnh trùng một mã đơn của ticket là nguồn (c), cùng nguồn (a) đọc toàn ảnh ⇒ verified, không cần lần đọc lại theo dải. Các expr s02e / s04i không đổi.",
-    "#2912 (spec ams-sr-23-ict-order-checks R-11, AD-17 / AD-18): pack 0.7.53 — wf_ams_sr_23_2 1.5.0 reads the RSA ICT HTTP log by order code (server ict-log-read, Log Center key skill_owner_secret / log-center-ict, declared by the fragment) to say which employee chose / changed a promotion and when; new table ams_promotion_log_actions 1.0.0 (one row: POST /api/v1/cart/selected-promotion); library-log-center 1.2.0 adds the one-tool read mcp_ict_log_read_search_rsa_order_logs@1.0.0 the step uses."
+    "#2912 (spec ams-sr-23-ict-order-checks R-11, AD-17 / AD-18): pack 0.7.53 — wf_ams_sr_23_2 1.5.0 reads the RSA ICT HTTP log by order code (server ict-log-read, Log Center key skill_owner_secret / log-center-ict, declared by the fragment) to say which employee chose / changed a promotion and when; new table ams_promotion_log_actions 1.0.0 (one row: POST /api/v1/cart/selected-promotion); library-log-center 1.2.0 adds the one-tool read mcp_ict_log_read_search_rsa_order_logs@1.0.0 the step uses.",
+    "#2987: pack 0.7.54 — wf_ams_sr_23_2 1.5.1 uses mcp_ict_log_read_search_rsa_order_logs_scoped (library-log-center 1.2.1); #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -720,7 +721,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.53",
+  "pack_version": "0.7.54",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -33181,11 +33182,11 @@
               "to": "${q.to}"
             },
             "skill_ref": {
-              "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+              "skill_id": "mcp_ict_log_read_search_rsa_order_logs_scoped",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#1.4",
-            "title": "Tra log HTTP của RSA ICT theo mã đơn (Log Center, chỉ dòng ghi / lỗi) một lần trong khoảng đã tính — nguồn của «NV nào chọn / đổi KM, lúc nào»; lỗi, thiếu khoá Log Center ⇒ ghi chú nêu lý do, không đổi kết luận (skill một tool mcp_ict_log_read_search_rsa_order_logs; #2912 R-11, AD-17)",
+            "title": "Tra log HTTP của RSA ICT theo mã đơn (Log Center, chỉ dòng ghi / lỗi) một lần trong khoảng đã tính — nguồn của «NV nào chọn / đổi KM, lúc nào»; lỗi, thiếu khoá Log Center ⇒ ghi chú nêu lý do, không đổi kết luận (skill một tool mcp_ict_log_read_search_rsa_order_logs_scoped; #2912 R-11, AD-17)",
             "type": "ai_generated"
           },
           {
@@ -34343,7 +34344,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.5.1"
     },
     {
       "data_classes": [
