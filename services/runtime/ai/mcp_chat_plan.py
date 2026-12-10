@@ -118,7 +118,9 @@ def compile_tool_plan(conn: Any, *, plan: Any, principal: Any, tenant_id: str,
         raise ToolPlanError(f"plan {getattr(plan, 'target', '')!r} does not call an MCP tool")
     if allowed is None:
         allowed = tenant_mcp_tools(conn, tenant_id)
-    view = check_tool_choice(ref, allowed)   # ToolChoiceError ⇒ not this tenant's tool
+    # ToolChoiceError ⇒ not this tenant's tool, or its server is limited to roles the
+    # person does not hold (kb-chat-intent-access R-11, ``mcp_access.tool_allowed``).
+    view = check_tool_choice(ref, allowed, principal=principal)
     graph, specs = tool_graph(view, dict(getattr(plan, "params", {}) or {}))
     workflow_id = "wf_eph_" + secrets.token_hex(5)
     name = (view.description or f"{view.server} · {view.tool}")[:80]

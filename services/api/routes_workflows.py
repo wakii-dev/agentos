@@ -33,6 +33,7 @@ from ._dataset_read_access import stamp_raw_dataset_grant
 from ._lifecycle_permissions import require_lifecycle_permission
 from ._workflow_owner import assign_workflow_owner  # noqa: F401 — O-3 shared-verb identity (test_workflow_owner_assign)
 from .auth import Principal, tenant_of
+from services.runtime.workers.membership_access import visible_workflow_ids, workflow_visible
 logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 def _get_store():
@@ -63,29 +64,25 @@ async def list_workflows(
     sort: str | None = Query(None, description="name_asc | name_desc (else recency)"),
     p: Principal = Depends(require_lifecycle_permission("workflow.read")),
 ) -> dict:
-    """List the CALLER'S tenant's non-archived workflows (paginated + filtered).
+    """List the CALLER'S tenant's non-archived, VISIBLE workflows (paginated + filtered).
 
-    Hard multi-tenant isolation: the filter is STRICT (``tenant_id = tenant_of(p)``)
-    so another tenant's workflows — and legacy NULL-tenant rows — never appear on
-    /templates. ``tenant_of`` is fail-closed (no chain claim → 403).
-
-    Phase-2 SERVER-SIDE filtering: every filter (search ``q``, ``domains`` = the
-    department→domain substrings, ``created_after`` range cutoff, ``trigger`` =
-    manual/scheduled) is pushed into the SAME ``from_where`` the COUNT(*) and the page
-    SELECT share (via ``paginate_query``), so ``total`` AND the returned slice both
-    reflect the filters — the pager is accurate across the WHOLE filtered set (no more
-    client-side "filters only narrow the current page"). Envelope:
-    {items, page, page_size, total}."""
+    Hard multi-tenant isolation: STRICT ``tenant_id = tenant_of(p)`` (fail-closed, no
+    NULL-tenant rows). Every filter (``q``, ``domains``, ``created_after``, ``trigger``,
+    R-7 visibility) is pushed into the SAME ``from_where`` the COUNT(*) and the page
+    SELECT share (``paginate_query``), so ``total`` and the slice both reflect them.
+    Envelope: {items, page, page_size, total}."""
     from services.runtime._store_base import paginate_query
-    # Workflows are TENANT-SHARED (an operator runs the workflow a tax_lead activated),
-    # so a non-admin sees their whole tenant's workflows. Admin (platform.admin) sees
-    # ALL tenants' workflows (test/debug) — drop the tenant filter for admin.
+    # R-7 (kb-chat-intent-access): a non-admin sees only VISIBLE workflows of their tenant
+    # (owner / assigned — membership_access); admin sees ALL tenants (no filter).
     store = _get_store()
     where = ["status != 'archived'"]
     params: list = []
     if not p.is_admin:
         where.append("tenant_id = ?")
         params.append(tenant_of(p))
+        if (vis := visible_workflow_ids(store, p, tenant_id=tenant_of(p))) is not None:
+            where.append("id = ANY(?)")
+            params.append(vis)
     if q and q.strip():
         where.append("(name ILIKE ? OR description ILIKE ? OR domain ILIKE ?)")
         like = f"%{q.strip()}%"
@@ -205,23 +202,24 @@ def _recording_bindings_for_session(session_id, tenant_id: str) -> dict[str, str
 
 
 def _load_owned_workflow(store, wf_id: str, tenant_id: str, *, json_cols=None,
-                         is_admin: bool = False) -> dict | None:
-    """Fetch a workflow by id ONLY when it belongs to ``tenant_id``.
-
-    Returns None for a non-existent row, a cross-tenant row, AND a legacy
-    NULL-tenant row — callers turn None into a 404 so there is no cross-tenant
-    read and no existence leak. ``tenant_id`` is bound as TEXT.
+                         is_admin: bool = False, principal=None) -> dict | None:
+    """Fetch a workflow by id ONLY when it belongs to ``tenant_id`` (TEXT). None for a
+    missing, cross-tenant or NULL-tenant row — callers 404 (no existence leak).
 
     ``is_admin`` (platform.admin) drops the tenant predicate so a platform admin
     can READ any workflow cross-tenant for oversight — parity with the workflows
     list (``p.is_admin`` branch). Callers pass it ONLY on read endpoints;
-    mutations (clone, publish) stay tenant-scoped."""
+    mutations (clone, publish) stay tenant-scoped. ``principal`` (R-7) ⇒ also None
+    when the row is not VISIBLE to it (``membership_access.workflow_visible``, AD-7)."""
     with store._conn() as c:
         if is_admin:
             row = store._fetchone(c, "SELECT * FROM workflows WHERE id=%s", (wf_id,))
         else:
             row = store._fetchone(
                 c, "SELECT * FROM workflows WHERE id=%s AND tenant_id=%s", (wf_id, tenant_id))
+    if row and principal is not None and not is_admin and not workflow_visible(
+            store, principal, wf_id, tenant_id=tenant_id):
+        return None
     return store._row(row, json_cols=json_cols or [])
 
 
@@ -231,7 +229,8 @@ async def get_workflow(
     p: Principal = Depends(require_lifecycle_permission("workflow.read")),
 ) -> dict:
     store = _get_store()
-    result = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"], is_admin=p.is_admin)
+    result = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"],
+                                  is_admin=p.is_admin, principal=p)
     if not result:
         from .errors import workflow_problem
         raise workflow_problem(
@@ -389,13 +388,12 @@ async def create_workflow(
     return {"id": wf_id, "name": body.name, "status": "draft"}
 
 
-def _assert_owned(store, wf_id: str, tenant_id: str, *, is_admin: bool = False) -> None:
-    """404 unless the workflow is visible under the ONE ownership policy of
-    ``_load_owned_workflow`` (tenant match; ``is_admin`` = platform.admin cross-tenant READ).
-
-    Used by sub-resource endpoints (versions, schedule, delete). Only READ endpoints pass
-    ``is_admin`` (#1643: list/detail/schedule must agree); mutations stay tenant-scoped."""
-    if not _load_owned_workflow(store, wf_id, tenant_id, is_admin=is_admin):
+def _assert_owned(store, wf_id: str, tenant_id: str, *, is_admin: bool = False,
+                  principal=None) -> None:
+    """404 unless the workflow is visible under the ONE policy of ``_load_owned_workflow``
+    (tenant; ``is_admin`` = platform.admin cross-tenant READ; ``principal`` = R-7 visibility).
+    Used by sub-resource endpoints (versions, schedule, delete); #1643: they must agree."""
+    if not _load_owned_workflow(store, wf_id, tenant_id, is_admin=is_admin, principal=principal):
         from .errors import workflow_problem
         raise workflow_problem(
             "WORKFLOW_NOT_FOUND",

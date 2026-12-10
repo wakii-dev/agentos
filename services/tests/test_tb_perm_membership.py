@@ -228,15 +228,37 @@ def test_a_personal_workflow_of_a_shared_worker_stays_assigned_only(db):
 
 # ── the permission half + admin ──────────────────────────────────────────────
 
-def test_without_runs_trigger_nothing_runs_even_when_assigned(db):
-    """RED when the ``runs.trigger`` conjunct is dropped: membership would become
-    a way AROUND RBAC instead of an extra gate on top of it."""
-    worker = _worker(db, "wk_perm")
-    row = _workflow(db, "wf_perm", worker_id=worker)
-    _grant(db, worker, "user", ME)
+@pytest.mark.parametrize("member_role", ["owner", "user"])
+def test_without_runs_trigger_an_explicit_runner_row_runs(db, member_role):
+    """R-9 (spec kb-chat-intent-access, B 2026-12-10): an explicit roster row
+    (role owner|user) carries the right to start that worker's workflows by itself.
+    RED when ``may_run`` stops delegating to ``membership_access.may_trigger``."""
+    worker = _worker(db, f"wk_perm_{member_role}")
+    row = _workflow(db, f"wf_perm_{member_role}", worker_id=worker)
+    _grant(db, worker, "user", ME, role=member_role)
     decision = mb.may_run(db, P(ME, roles=("finance.auditor",)), row)
-    assert not decision.allowed
-    assert decision.via == "no_permission"
+    assert decision.allowed and decision.via == "explicit_user"
+
+
+def test_without_runs_trigger_only_an_explicit_runner_row_opens_the_door(db):
+    """RED when membership becomes a way AROUND RBAC beyond R-9: approver-only
+    (AD-8), a worker with no roster, a workflow with no worker and an ephemeral plan
+    all stay closed without ``runs.trigger``."""
+    me = P(ME, roles=("finance.auditor",))
+    approver_worker = _worker(db, "wk_perm_appr")
+    approver_row = _workflow(db, "wf_perm_appr", worker_id=approver_worker)
+    _grant(db, approver_worker, "user", ME, role="approver")
+    bare_worker = _worker(db, "wk_perm_bare")
+    bare_row = _workflow(db, "wf_perm_bare", worker_id=bare_worker)
+    no_worker_row = _workflow(db, "wf_perm_none")
+    runner_worker = _worker(db, "wk_perm_eph")   # ME IS a runner here: only ephemeral denies
+    _grant(db, runner_worker, "user", ME)
+    ephemeral_row = {**_workflow(db, "wf_perm_eph", worker_id=runner_worker),
+                     "ephemeral": True}
+    for row in (approver_row, bare_row, no_worker_row, ephemeral_row):
+        decision = mb.may_run(db, me, row)
+        assert not decision.allowed, row
+        assert decision.via == "no_permission", row
 
 
 def test_platform_admin_bypasses_the_roster(db):

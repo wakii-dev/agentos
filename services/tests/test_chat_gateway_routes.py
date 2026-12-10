@@ -125,8 +125,10 @@ def test_the_permission_keys_are_real_registered_permissions():
     from services.api.permissions import PERMISSIONS
 
     assert routes._PERMISSION == "intent.route" and routes._PERMISSION in PERMISSIONS
-    assert routes._RUN_PERMISSION == "runs.trigger"
-    assert routes._RUN_PERMISSION in PERMISSIONS
+    # R-9 (kb-chat-intent-access Rev 2): the confirm door no longer checks a raw
+    # permission; it asks dispatch.may_start_plan (runs.trigger ∧ assignment, or an
+    # explicit roster member) and refuses with this reason.
+    assert routes.RUN_DENIED_REASON == "runs_trigger_required"
 
 
 # ── bodies ───────────────────────────────────────────────────────────────────
@@ -401,9 +403,7 @@ def test_a_confirm_that_starts_a_run_also_needs_runs_trigger(client, monkeypatch
     monkeypatch.setattr(chat_confirm, "consume_confirmation", _consume)
     monkeypatch.setattr(chat_confirm, "peek_confirmation",
                         lambda conn, **kw: _STORED)
-    monkeypatch.setattr("services.api.authz_evaluator.authorize",
-                        lambda p, key: type("D", (), {"allow": False,
-                                                      "allowed_roles": ()})())
+    monkeypatch.setattr(routes, "may_start_plan", lambda *a, **kw: False)
     response = _post(client, {"kind": "confirm", "of_turn": "turn_a91c3f",
                               "plan_hash": _plan().plan_hash,
                               "decision": "approve"},

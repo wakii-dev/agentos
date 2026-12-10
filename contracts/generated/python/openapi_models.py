@@ -2801,6 +2801,13 @@ class McpServer(BaseModel):
     """
     Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
     """
+    allowed_roles: list[str] | None = None
+    """
+    Roles that may be offered / run this server's tools (kb-chat-intent-access
+    R-11, `mcp_access.tool_allowed`). null = open to everyone who may chat; an admin
+    always may.
+
+    """
 
 
 class TokenStrategy1(StrEnum):
@@ -2837,6 +2844,10 @@ class McpServerUpdateRequest(BaseModel):
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
     enabled: bool | None = None
     credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
+    allowed_roles: Annotated[list[str] | None, Field(max_length=32)] = None
+    """
+    Absent = unchanged; null or [] = open; each role ∈ auth.VALID_ROLES (else 422).
+    """
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 

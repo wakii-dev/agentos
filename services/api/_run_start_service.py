@@ -129,8 +129,9 @@ def assert_may_run(store, wf_data: dict, principal) -> None:
         step_task="Xác minh bạn được giao việc của nhân viên số chủ.",
         step_task_en="Verify you are assigned to the owning digital worker.",
         resource_id=str(wf_data.get("id") or ""),
-        extensions={"reason": decision.via,
-                    "worker_id": decision.worker_id},
+        # R-9: name the missing permission so the portal shows its "no permission" copy.
+        extensions={"reason": decision.via, "worker_id": decision.worker_id,
+                    **({"permission": "runs.trigger"} if decision.via == "no_permission" else {})},
     )
 
 

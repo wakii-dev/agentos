@@ -11936,6 +11936,12 @@ export interface components {
         };
         McpServer: {
             allow_tools: string[] | null;
+            /**
+             * @description Roles that may be offered / run this server's tools (kb-chat-intent-access
+             *     R-11, `mcp_access.tool_allowed`). null = open to everyone who may chat; an admin
+             *     always may.
+             */
+            allowed_roles?: string[] | null;
             base_url: string;
             /** @description Header names an owner credential is sent in (`skill_owner_secret`). */
             credential_headers: string[];
@@ -11988,6 +11994,8 @@ export interface components {
             tenant_id: string;
         };
         McpServerUpdateRequest: {
+            /** @description Absent = unchanged; null or [] = open; each role ∈ auth.VALID_ROLES (else 422). */
+            allowed_roles?: string[] | null;
             base_url?: string | null;
             credential_headers?: string[] | null;
             display_name?: string | null;

@@ -149,6 +149,8 @@ class _Store:
 async def test_run_start_derives_then_starts_the_run_with_the_values(calls, monkeypatch):
     from services.api import _v2_upload_access, routes_runs, routes_v2_workflows, routes_workflows
 
+    monkeypatch.setattr("services.runtime.workers.membership.has_permission",
+                        lambda *_a, **_k: True)  # a runs.trigger holder (R-9 gate: non-holders)
     started: list = []
 
     async def get_workflow(wf_id, p):

@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from .auth import Principal, bearer, current_principal, require_permission, tenant_of
+from .auth import Principal, bearer, current_principal, tenant_of
 from . import _v2_shapes as shapes
 
 router = APIRouter(prefix="/v2", tags=["portal-v2"])
@@ -127,10 +127,14 @@ async def v2_workflow_input_options(
 async def v2_run_workflow(
     wf_id: str,
     body: V2RunBody,
-    p: Principal = Depends(require_permission("runs.trigger")),
+    p: Principal = Depends(current_principal),
     creds: Any = Depends(bearer),
 ) -> dict:
     """Trigger a run — composes ``POST /runs`` with the workflow id from the path.
+
+    Who may run is decided on the row by the SAME gate ``POST /runs`` uses (the composed
+    ``start_run`` → ``resolve_workflow_for_run`` → ``membership_access.may_trigger``, spec
+    kb-chat-intent-access R-9); a workflow the caller may not SEE is already 404 (R-7).
 
     The requester's bearer is forwarded as ``POST /runs`` receives it: a direct call
     does not resolve ``start_run``'s own ``Depends(bearer)``, so without it a Portal run
@@ -156,6 +160,14 @@ async def v2_run_workflow(
     from ._run_form_derive import derive_run_inputs
 
     workflow = await get_workflow(wf_id, p)
+    from ..runtime.workers import membership as mb
+
+    if not mb.has_permission(p, mb.PERMISSION_RUN_TRIGGER):
+        # R-9: a non-holder is judged on the row BEFORE the caller-side reads below
+        # (derive calls MCP read tools as the caller) — the old decorator's order.
+        from ._run_start_service import resolve_workflow_for_run
+
+        resolve_workflow_for_run(_get_store(), wf_id, tenant_of(p), principal=p)
     owned = body.inputs or {}
     if body.rerun_of:  # the source run's own files were authorized when it started (D-2)
         from . import _run_rerun_service as rerun

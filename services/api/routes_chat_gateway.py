@@ -1,6 +1,6 @@
 """``POST /chat`` — the ONE door for every RAI Cowork turn (G-21).
 
-    POST /chat    intent.route (+ runs.trigger when a confirm starts a run)
+    POST /chat    intent.route (+ the run rule, R-9, when a confirm starts a run)
                   → Server-Sent Events, AI SDK UI message stream
 
 No ``/api/`` prefix on the decorator: the ingress rewrites ``/api(/|$)(.*)`` →
@@ -26,10 +26,10 @@ Two rules from the plan that are enforced HERE because they are HTTP-shaped:
   handoff carries the request and until then the reason rides in the RFC 9457
   extension member ``reason`` (``confirmation_consumed`` /
   ``plan_hash_mismatch`` / ``confirmation_expired`` / ``confirmation_not_found``).
-* **A confirm that starts a run needs ``runs.trigger`` too** (plan AD-9).
-  Without it, chat would be a second door that starts runs with weaker RBAC than
-  ``POST /runs`` — the permission is checked BEFORE the confirmation is consumed,
-  so a 403 never burns the user's confirmation.
+* **A confirm that starts a run passes the run rule too** (plan AD-9; since
+  kb-chat-intent-access R-9 that is ``membership_access.may_trigger`` via
+  ``dispatch.may_start_plan``: ``runs.trigger`` ∧ assignment, or an explicit roster
+  row). Checked BEFORE the confirmation is consumed, so a 403 never burns it.
 """
 from __future__ import annotations
 
@@ -46,6 +46,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.runtime.ai.chat_attachment_turn import AttachmentMessage, open_turn
+from services.runtime.intent.dispatch import may_start_plan
 
 from ._chat_dispatch import remember_run, run_context, start_confirmed_plan, tool_reply_now
 from ._cowork_transcript import record_turn
@@ -62,8 +63,8 @@ router = APIRouter(tags=["chat"])
 #: "May ask a digital employee to do your job in chat" (registered in
 #: ``permissions.py`` by the T-15 slice).
 _PERMISSION = "intent.route"
-#: The SAME key ``POST /runs`` uses — see the module docstring (plan AD-9).
-_RUN_PERMISSION = "runs.trigger"
+#: ``reason`` of the confirm refusal (``dispatch.may_start_plan`` said no — R-9).
+RUN_DENIED_REASON = "runs_trigger_required"
 
 #: An id the client minted (a thread id, a chip id). Bounded because it reaches
 #: SQL as a bound parameter and a log line.
@@ -174,7 +175,7 @@ def _prepare_confirm(
 
     A retry carrying the SAME ``Idempotency-Key`` (TD-0466) is answered with the
     run the first attempt started (``replayed_run_id``) — still behind the
-    ``runs.trigger`` gate — instead of a 409, and never with a second run.
+    run rule — instead of a 409, and never with a second run.
     """
     from services.runtime.ai import chat_confirm
 
@@ -198,13 +199,11 @@ def _prepare_confirm(
             raise _problem("VALIDATION_ERROR",
                            "Việc này chưa chạy được từ kênh chat.",
                            reason="unsupported_kind")
-        if kind and message.decision != "cancel":
-            from .authz_evaluator import authorize
-
-            if not authorize(principal, _RUN_PERMISSION).allow:
-                raise _problem("PERMISSION_DENIED",
-                               "Anh chị chưa có quyền khởi chạy việc này.",
-                               reason="runs_trigger_required")
+        if kind and message.decision != "cancel" and not may_start_plan(  # R-9 rule
+                conn, principal, kind=kind, plan_target=str(stored.get("target") or ""),
+                tenant_id=tenant_id):
+            raise _problem("PERMISSION_DENIED", "Anh chị chưa có quyền khởi chạy việc này.",
+                           reason=RUN_DENIED_REASON)
         if replay is not None:
             return {**run_context(conn, chat_confirm.rebuild_plan(
                         replay, turn_id=message.of_turn), message.of_turn, tenant_id,
@@ -344,7 +343,7 @@ async def chat(
     client never has to unwind a half-rendered turn: unknown surface, malformed
     body, a chip that is not a label, a missing ``Idempotency-Key`` on a confirm,
     a confirmation that is not the caller's, already consumed, expired or bound
-    to a different plan, and the ``runs.trigger`` gate. The run itself is started
+    to a different plan, and the run rule (R-9). The run itself is started
     here too — a Temporal fault is then an honest 503 instead of an error frame
     on a turn that looked like it had begun.
     """

@@ -85,6 +85,8 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-12-09</td><td>B duyệt kế hoạch qua chat (#2965). <span class="lock">Đã duyệt</span></td></tr>
       <tr><td>2026-12-09</td><td>M: code + test cho R-1..R-6 (B01, B04, B05, B06); chờ chạy pytest trên EKS và triển khai.</td></tr>
+      <tr><td>2026-12-10</td><td>Rev 2 (#3031 #3032 #3033), từ E2E nhiều tài khoản 10/12: thêm B07–B09, R-7..R-13, T-9..T-17; OQ-2 đã quyết (B 10/12).</td></tr>
+      <tr><td>2026-12-10</td><td>B duyệt Rev 2 (<code>approve spec</code>); OQ-4 chốt 13 server HR; được tự commit/push/merge khi xanh và nạp dữ liệu qua API. <span class="lock">Đã duyệt</span></td></tr>
     </table>
   </section>
 
@@ -98,6 +100,13 @@
       <tr><td>B05</td><td>"chính sách nghỉ không lương" → clarify (HR-12f 0.9034 &gt; kb 0.9020), "Chính sách …" → kb.</td><td>Context · <code>intent/router.py::embed</code> nhúng chuỗi thô; e5 nhạy hoa/thường.</td><td>Không có chuẩn hoá trước embed; không test hai cách viết.</td></tr>
       <tr><td>B06</td><td>Nút clarify hiện "lc-leave · getLeaveTypes".</td><td>Tool · <code>tools/mcp_catalog_sync.py</code> đặt <code>display_name="&lt;server&gt; · &lt;tool&gt;"</code>; <code>context._tool_labels</code> dùng nó làm tiêu đề.</td><td><code>_clarify_options</code> không phân biệt tiêu đề người đọc với định danh.</td></tr>
     </table>
+    <h3>Rev 2 — E2E nhiều tài khoản trên ci-agentos.frt.vn (10/12, <code>dev-8a72e988fa99</code>)</h3>
+    <table>
+      <tr><th>Bug</th><th>Hiện tượng (đo được)</th><th>Gốc (lớp · file)</th><th>Vì sao chưa bắt được</th></tr>
+      <tr><td>B07 · #3031</td><td>Tài khoản AMS không có <code>hr.*</code> (khoipd, ngannn10) thấy đủ 17 <code>wf_hr_*.long_chau</code> ở <code>/workflows</code> và mở được chi tiết (200). 7 worker HR FPT Shop (<code>wk_hr_h1,h2,h4..h8.fptshop</code>) có 0 dòng roster ⇒ ai có <code>runs.trigger</code> cũng chạy được, dù <code>data_classes</code> có <code>employee_personal_data</code>/<code>health_data</code>.</td><td>Governance · <code>routes_workflows.py::list_workflows</code>/<code>_load_owned_workflow</code> chỉ lọc tenant ("Workflows are TENANT-SHARED"); luật được-giao (<code>membership.assignment_predicate</code>) chỉ dùng ở gợi ý (R-1..R-3) và cổng chạy. Roster Long Châu ghi tay theo runbook (Verification §Sau deploy 1), FPT Shop chưa làm.</td><td>R-1..R-3 chỉ phủ bề mặt chat; test tenant scope (<code>test_workflows_tenant_scope</code>) không có trục "được giao".</td></tr>
+      <tr><td>B08 · #3032</td><td><code>longlh75</code> (chỉ <code>tenant.member</code>) hỏi "xin nghỉ phép" ⇒ không ra quy trình, nhận câu từ chối KB (<code>kbc_f4be100afddb</code>); <code>khaidd3</code> (AMS) ra <code>wf_leave_request</code>.</td><td>Governance · mọi cửa chạy yêu cầu <code>runs.trigger</code> (<code>permissions._RUNS_TRIGGER</code>) trước khi xét roster; R-3 ẩn mọi quy trình khi thiếu quyền đó. Không có cách nói "nhân viên số này mở cho mọi nhân viên".</td><td>OQ-2 để ngỏ.</td></tr>
+      <tr><td>B09 · #3033</td><td><code>longlh75</code> hỏi "kiểm tra ticket chế độ BHXH" ⇒ được gợi ý <code>action:mcp:inside.list_employee_changes</code> "Biến động nhân sự … kèm dữ liệu BHXH" (<code>kbc_9d4836c65458</code>).</td><td>Tool/Governance · <code>context._tool_labels</code> lấy TOÀN BỘ <code>ToolRegistry.list_tools()</code> (OQ-I1: chưa có ánh xạ tool → quyền), và registry gộp <code>mcp_server_tools</code> của mọi tenant (<code>mcp_catalog_sync.registry_descriptors</code>). <code>mcp_servers</code> không có cột vai trò.</td><td>Chạy tool vẫn cần <code>runs.trigger</code> + allow-list tenant (<code>mcp_tool_choice.check_tool_choice</code>), nên lỗ chỉ thấy ở tầng gợi ý.</td></tr>
+    </table>
   </section>
 
   <h2>Requirements</h2>
@@ -110,6 +119,14 @@
       <tr><td>R-4</td><td>Lượt hỏi CHÍNH SÁCH (danh từ quy định / chính sách / chế độ / quy chế / nội quy, không phải yêu cầu làm việc) mà nhãn đầu là việc và có nhãn kb ⇒ KB, không clarify, không t1.</td><td>B04, B05 ⇒ <code>route kb:default</code> lý do <code>policy_question</code> (tier bật hay tắt); "tạo đơn nghỉ phép giúp em", "xin nghỉ phép" vẫn ra việc.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Chuẩn hoá MỘT chỗ trước embed (NFC + casefold + gộp khoảng trắng), cả lượt hỏi lẫn corpus.</td><td>Hai cách viết ⇒ cùng chuỗi đưa vào embedder; có lệnh re-embed corpus.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-6</td><td>Lựa chọn clarify chỉ hiện tiêu đề tiếng Việt; tool không có tiêu đề người đọc ⇒ bỏ khỏi lựa chọn.</td><td>Không còn "server · tool" trên nút; nhãn vẫn định tuyến được.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td colspan="4"><b>Rev 2</b></td></tr>
+      <tr><td>R-7 · #3031</td><td>Danh sách và chi tiết workflow dùng CÙNG luật "được thấy" với gợi ý chat: admin, chủ sở hữu (<code>owner_sub</code>, hoặc <code>created_by</code> khi không có owner), hoặc luật được-giao <code>assignment_predicate</code> (không worker / worker chưa có roster / là thành viên). Không viết điều kiện thứ hai.</td><td><code>GET /workflows</code>, <code>/v2/workflows</code> không trả workflow không được thấy (<code>total</code> đúng); <code>GET /workflows/{id}</code>, <code>/v2/workflows/{id}</code> và mọi cửa đi qua <code>_load_owned_workflow</code>/<code>_assert_owned</code> trả <b>404</b> (không lộ tồn tại). Admin thấy như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8 · #3031</td><td>Roster cho 7 worker HR FPT Shop giống Long Châu: <code>role: hr.operator</code>, <code>role: hr.lead</code>, ghi qua <code>POST /workers/{id}/members</code> (dữ liệu, không code).</td><td>14 dòng <code>worker_members</code> còn hiệu lực; <code>may_run</code> của người ngoài vai trò HR với <code>wf_hr_*.fptshop</code> = <code>not_assigned</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9 · #3032</td><td>Được giao TƯỜNG MINH là đủ quyền chạy: người khớp một dòng roster (<code>user</code> / <code>org_unit</code> / <code>role</code>, cột <code>role</code> ∈ <code>owner</code>, <code>user</code>) chạy được quy trình của worker đó kể cả khi không có <code>runs.trigger</code>. Worker chưa có roster (<code>legacy_no_roster</code>) vẫn đòi <code>runs.trigger</code> như cũ. Một hàm quyết định dùng chung cho MỌI cửa chạy và cho tầng gợi ý (R-3).</td><td><code>tenant.member</code> + roster <code>role: tenant.member</code> ⇒ chạy và được gợi ý; cùng người đó với worker chưa roster hoặc roster HR ⇒ bị chặn / không gợi ý. Cửa: <code>POST /runs</code>, <code>POST /v2/workflows/{id}/run</code>, <code>/kb/chat/confirm</code>, <code>/kb/chat/recheck</code>, Cowork <code>/chat</code> confirm, <code>intent.dispatch</code>, <code>context.allowed_labels</code>/<code>admits</code>. Tool thô (kế hoạch tạm, <code>worker_id</code> NULL) vẫn đòi <code>runs.trigger</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10 · #3032</td><td>Dữ liệu: roster <code>role: tenant.member</code> (cột <code>role=user</code>) cho <code>wk_hr_leave_v1</code> — quyết định (b) "nghỉ phép mở cho mọi người".</td><td>1 dòng; E2E longlh75 hỏi "xin nghỉ phép" ⇒ ra <code>wf_leave_request</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11 · #3033</td><td>Quyền dùng tool là DỮ LIỆU: <code>mcp_servers.allowed_roles text[]</code> (NULL = như hiện nay, mở cho người có quyền chat). Có giá trị ⇒ chỉ người giữ ít nhất một vai trò trong danh sách (hoặc admin) được gợi ý và chạy tool của server đó. Một hàm luật dùng chung cho gợi ý (<code>context._tool_labels</code>) và chạy (<code>mcp_tool_choice.check_tool_choice</code>).</td><td>Migration idempotent; <code>PATCH /admin/mcp/servers/{id}</code> nhận <code>allowed_roles</code>, vai trò ngoài <code>VALID_ROLES</code> ⇒ 422; tool của server bị giới hạn không có trong nhãn và bị từ chối khi chạy với người không đủ vai trò.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12 · #3033</td><td>Nhãn tool chỉ gồm tool của TENANT người hỏi (cùng nguồn <code>tenant_mcp_tools</code> mà bước chạy đã dùng).</td><td>Người Long Châu không được gợi ý tool chỉ có ở server của FPT Shop và ngược lại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13 · #3033</td><td>Dữ liệu: đặt <code>allowed_roles</code> cho các server dữ liệu nhân sự theo danh sách B duyệt (OQ-4).</td><td>E2E longlh75 hỏi lại "kiểm tra ticket chế độ BHXH" ⇒ không còn <code>inside.list_employee_changes</code>; hongvtx vẫn có.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -169,6 +186,66 @@
       <li>AD-4: Không sửa FE (<code>WorkerMembers.tsx</code>): dữ liệu vai trò ghi qua API sau triển khai; thêm lựa chọn "Vai trò" vào form là OQ-1.</li>
       <li>AD-5: <code>import_kb_examples</code> chép vector từ <code>kb_intent_example</code> (chưa chuẩn hoá). Re-embed sau triển khai phủ các dòng hiện có; dòng nhập mới sau đó vẫn mang vector KB — ghi OQ-3.</li>
     </ul>
+
+    <h3>Rev 2 — một luật "thấy · chạy · dùng tool" cho mọi cửa</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">membership_access</span><span class="d">visible (R-7) · may_trigger (R-9)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">/workflows · /v2 · chi tiết</span><span class="d">id = ANY(visible) · 404</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Cửa chạy (6) + allowed_labels</span><span class="d">may_trigger thay runs.trigger thô</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">mcp_servers.allowed_roles</span><span class="d">dữ liệu (R-11)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">tools/mcp_access.tool_allowed</span><span class="d">một luật</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">_tool_labels</span><span class="d">tenant (R-12) + vai trò</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">check_tool_choice</span><span class="d">chạy: cùng luật</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span></div>
+    </div>
+
+    <h3>Vị trí, file, mẫu, đường chuẩn (Rev 2)</h3>
+    <table>
+      <tr><th>R</th><th>Component (G0)</th><th>File</th><th>Mẫu / đường chuẩn</th></tr>
+      <tr><td>R-7</td><td>Governance</td><td><b>mới</b> <code>workers/membership_access.py</code> (<code>visible_workflow_ids</code>, <code>owner_predicate</code>); <code>api/routes_workflows.py</code> (<code>list_workflows</code>, <code>_load_owned_workflow</code>, <code>_assert_owned</code>); <code>intent/context.py</code> (dùng <code>owner_predicate</code> thay chuỗi chép)</td><td><code>assignment_predicate</code> + <code>assignment_params</code> (named <code>%(…)s</code>) chạy trong MỘT truy vấn id; trang danh sách gắn <code>id = ANY(?)</code> vào <code>from_where</code> có sẵn ⇒ không đổi <code>paginate_query</code>, không trộn kiểu placeholder.</td></tr>
+      <tr><td>R-9</td><td>Governance</td><td><code>workers/membership_access.py</code> (<code>may_trigger</code>, <code>explicit_member_predicate</code>); <code>workers/membership.py</code> (<code>may_run</code> gọi <code>may_trigger</code>; không thêm dòng ròng — tệp đang 499); cửa: <code>api/routes_runs.py</code>, <code>api/routes_v2_workflows.py</code>, <code>api/routes_kb_chat_intent.py</code>, <code>api/routes_chat_gateway.py</code>, <code>intent/dispatch.py</code>, <code>intent/context.py</code> (<code>_may_trigger</code>, <code>admits</code>)</td><td>Atom <code>user_member</code>/<code>unit_member</code>/<code>role_member</code> có sẵn trong <code>_fragments</code>, thêm điều kiện cột <code>role</code>; <code>has_permission</code> (một RBAC resolver, fail-DENY).</td></tr>
+      <tr><td>R-11, R-12</td><td>Tool · Governance</td><td><code>tools/mcp_schema_ddl.py</code> (cột, idempotent); <b>mới</b> <code>tools/mcp_access.py</code> (<code>tool_allowed</code>, <code>allowed_servers</code>); <code>api/routes_mcp_servers.py</code> (PATCH nhận + validate); <code>ai/mcp_tool_choice.py</code> (<code>check_tool_choice</code>); <code>intent/context.py</code> (<code>_tool_labels(conn, principal, tenant)</code>)</td><td>Vocabulary vai trò một nguồn <code>auth.VALID_ROLES</code> như <code>membership_store.validate_member</code>; nguồn tool theo tenant = <code>tenant_mcp_tools</code> của bước chạy.</td></tr>
+      <tr><td>R-8, R-10, R-13</td><td>Governance (dữ liệu)</td><td>Không file code; runbook ở §Verification "Sau deploy Rev 2".</td><td>Runbook roster Long Châu (Sau deploy 1).</td></tr>
+    </table>
+
+    <h3>Data model / API (Rev 2)</h3>
+    <ul>
+      <li><code>mcp_servers.allowed_roles text[] NULL</code> — <code>ALTER TABLE … ADD COLUMN IF NOT EXISTS</code> trong khối DDL hiện có; NULL giữ hành vi cũ.</li>
+      <li><code>PATCH /admin/mcp/servers/{id}</code> thêm trường tuỳ chọn <code>allowed_roles: list[str] | null</code>; GET trả trường này. Chỉ API (màn quản trị chưa có ô — OQ-5).</li>
+      <li>Không đổi <code>worker_members</code> (đã có <code>member_kind role</code> từ R-1).</li>
+    </ul>
+
+    <h3>Boundary contracts (Rev 2)</h3>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Kiểm</th></tr>
+      <tr><td>Thấy ↔ chạy ↔ gợi ý</td><td><code>visible_workflow_ids</code> ↔ <code>may_trigger</code> ↔ <code>allowed_labels</code></td><td>Ma trận {admin, chủ, thành viên tường minh, có runs.trigger không thành viên, tenant.member} × {worker không roster, roster HR, roster tenant.member} × {list, get, run, gợi ý}; mỗi ô đỏ khi gỡ chốt.</td></tr>
+      <tr><td>DB ↔ API admin MCP</td><td><code>mcp_servers.allowed_roles</code> ↔ <code>routes_mcp_servers</code> body/view</td><td>Round-trip PATCH → GET; vai trò lạ 422.</td></tr>
+      <tr><td>Gợi ý tool ↔ chạy tool</td><td><code>_tool_labels</code> ↔ <code>check_tool_choice</code></td><td>Cùng <code>tool_allowed</code>; test đổi một phía phải đỏ phía kia.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions (Rev 2)</h3>
+    <ul>
+      <li>AD-6: Không mở <code>runs.trigger</code> cho <code>tenant.member</code>: dev EKS có 59/99 worker Long Châu và 48/83 FPT Shop chưa roster (SQL 10/12) — mở quyền chung sẽ mở hết những worker đó. Thay bằng R-9 (được giao tường minh).</li>
+      <li>AD-7: Workflow bị ẩn trả 404, không 403, để không lộ việc nó tồn tại (giống tách tenant).</li>
+      <li>AD-8: Người chỉ duyệt (cột <code>role=approver</code>) không có quyền chạy theo R-9.</li>
+      <li>AD-9: <code>routes_workflows.py</code> đang 443 dòng (trần 400, ratchet): logic mới ở <code>membership_access.py</code>, route chỉ gọi; tổng dòng route không tăng.</li>
+      <li>AD-B1: không đọc được tool của tenant ⇒ bỏ mọi nhãn <code>mcp:</code> (fail-closed), log cảnh báo; đọc trong SAVEPOINT.</li>
+      <li>AD-B2: cửa confirm: người có <code>runs.trigger</code> qua ngay (kiểm giao việc ở bước chạy như cũ); không có quyền ⇒ đúng <code>may_trigger</code>.</li>
+      <li>AD-B3: 403 ở <code>POST /runs</code> là <code>PERMISSION_DENIED</code> của tầng nghiệp vụ (<code>reason</code>, <code>worker_id</code>, và <code>permission: runs.trigger</code> khi lý do là <code>no_permission</code> — giữ câu "không có quyền" của Portal); workflow không tồn tại ⇒ 404 cho mọi người.</li>
+      <li>AD-B4 (sửa ở review): cửa chạy v2 xét luật chạy TRƯỚC khi đọc đầu vào phía người gọi đối với người không có <code>runs.trigger</code>.</li>
+      <li>AD-B5: recheck bị từ chối có thể để lại một dòng xác nhận chưa dùng, tự hết hạn sau 15 phút.</li>
+      <li>AD-D1: nhánh publish chéo tenant (HO-shared, <code>?tenant=</code>) không xét hiển thị ở tenant đích — đã có <code>resolve_acting_tenant</code> chặn bằng grant tường minh.</li>
+      <li>AD-10: Các cửa đọc khác chỉ lọc tenant (phiên bản <code>_workflows_lifecycle_routes.py</code>, <code>routes_workflow_templates.py</code>, <code>routes_workflow_param_sets.py</code>) ngoài phạm vi Rev 2 — OQ-6.</li>
+    </ul>
   </section>
 
   <h2>Tasks</h2>
@@ -182,7 +259,17 @@
       <tr><td>T-5</td><td><code>normalize_text</code> trong <code>embed</code>/<code>embed_many</code>; <code>backfill --reembed</code>.</td><td>R-5</td><td>✅ pure: đỏ trước / xanh sau</td></tr>
       <tr><td>T-6</td><td><code>_tool_title</code>, <code>display_title</code>, lọc ở <code>_clarify_options</code>.</td><td>R-6</td><td>✅ pure: đỏ trước / xanh sau</td></tr>
       <tr><td>T-7</td><td>Dữ liệu sau deploy: vai trò HR cho 8 worker HR Long Châu; re-embed corpus.</td><td>R-1, R-5</td><td>⬜ sau deploy (orchestrator)</td></tr>
-      <tr><td>T-8</td><td>E2E thật qua ingress (tài khoản có / không có vai trò HR).</td><td>R-1..R-6</td><td>⬜ orchestrator</td></tr>
+      <tr><td>T-8</td><td>E2E thật qua ingress (tài khoản có / không có vai trò HR).</td><td>R-1..R-6</td><td>✅ 10/12 (<code>dev-8a72e988fa99</code>): longlh75/khaidd3 không có gợi ý HR, hongvtx có HR-12a/b/f, HR-08, HR-14; hoa/thường cùng kết quả; không còn "server · tool". Lộ thêm B07–B09 ⇒ Rev 2.</td></tr>
+      <tr><td colspan="4"><b>Rev 2</b> — DAG: Stage 1 song song {T-9+T-10, T-12+T-13} (không chung file) → Stage 2 {T-11 + T-14} (cùng <code>intent/context.py</code>) → Stage 3 deploy + T-15..T-17</td></tr>
+      <tr><td>T-9</td><td><code>membership_access.py</code>: <code>owner_predicate</code>, <code>visible_workflow_ids</code>, <code>workflow_visible</code>, <code>explicit_member_predicate</code>, <code>may_trigger</code> + test ma trận (PG).</td><td>R-7, R-9</td><td>✅ <code>test_workflow_visibility_rev2.py</code> 13 pure + 83 PG xanh trên EKS</td></tr>
+      <tr><td>T-10</td><td><code>routes_workflows.py</code>: list/get/<code>_assert_owned</code> dùng <code>visible_workflow_ids</code>; 404 khi ẩn; v2 kế thừa. Cửa lịch chạy, publish (tenant nhà), clone, archive/delete truyền principal.</td><td>R-7</td><td>✅ <code>test_workflow_visibility_doors.py</code> 17 pure + 13 PG xanh</td></tr>
+      <tr><td>T-11</td><td>Cửa chạy dùng <code>may_trigger</code>: <code>routes_runs</code>, <code>routes_v2_workflows</code> run, <code>routes_kb_chat_intent</code> confirm/recheck, <code>routes_chat_gateway</code> confirm, <code>dispatch.may_start_plan</code>; <code>context</code> nhãn quy trình + <code>owner_predicate</code>. Test mỗi cửa (đỏ khi gỡ).</td><td>R-9, R-7</td><td>✅ <code>test_access_rev2_doors.py</code> 23 pure + 25 PG xanh; <code>test_tb_perm_membership</code> viết lại theo R-9</td></tr>
+      <tr><td>T-12</td><td>Cột <code>mcp_servers.allowed_roles</code> (migration 2 lần không lỗi) + <code>routes_mcp_servers</code> PATCH/GET + 422; hợp đồng OpenAPI + client sinh lại.</td><td>R-11</td><td>✅ <code>test_mcp_allowed_roles.py</code> 12 pure + 4 PG; <code>test_routes_mcp_servers</code> xanh; <code>contracts-check</code> OK</td></tr>
+      <tr><td>T-13</td><td><code>tools/mcp_access.py::tool_allowed</code> + <code>check_tool_choice</code> từ chối (<code>ERR_MCP_TOOL_ROLE</code>).</td><td>R-11</td><td>✅ pure + PG xanh</td></tr>
+      <tr><td>T-14</td><td><code>context._tool_labels(conn, principal, tenant)</code>: lọc tenant + <code>tool_allowed</code>; test gợi ý ↔ chạy cùng luật.</td><td>R-11, R-12</td><td>✅ <code>test_access_rev2_doors.py</code></td></tr>
+      <tr><td>T-15</td><td>Sau deploy: roster HR FPT Shop (R-8), roster nghỉ phép (R-10), <code>allowed_roles</code> theo OQ-4 (R-13).</td><td>R-8, R-10, R-13</td><td>⬜ orchestrator</td></tr>
+      <tr><td>T-16</td><td>pytest trên EKS (Job hoặc pod tạm khi ECR bị chặn) + danh sách đỏ so baseline <code>origin/ci</code>.</td><td>R-7..R-12</td><td>🔄 lượt 1: 318 file liên quan, 7622 xanh; đỏ mới chỉ 2 test cũ mã hoá luật cũ (đã sửa sau review), 14 đỏ có sẵn ở baseline. Lượt 2 sau review: xem §Verification</td></tr>
+      <tr><td>T-17</td><td>E2E qua ci-agentos.frt.vn bằng tài khoản thật: khoipd/ngannn10 (AMS), longlh75 (tenant.member), khaidd3, hongvtx (HR LC), laipt2 (HR FPT Shop), factory.admin(.fpt).</td><td>R-7..R-13</td><td>⬜</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -223,6 +310,28 @@ python -m services.runtime.intent.backfill --tenant long_chau --tenant fptshop -
     <pre>python -m services.runtime.ai.eval.intent_golden_run --set golden --out tmp/intent-golden/kb-chat-intent-access
 python -m services.runtime.ai.eval.intent_golden_score --run tmp/intent-golden/kb-chat-intent-access</pre>
     <p>4. E2E qua <code>/kb-chat</code>: tài khoản không có hr.* không thấy gợi ý HR; "tôi muốn hỏi quy định chế độ nghỉ phép" và "chính sách nghỉ không lương" / "Chính sách nghỉ không lương" ⇒ câu trả lời KB; "xin nghỉ phép" ⇒ quy trình nghỉ phép; không nút clarify nào hiện "server · tool".</p>
+
+    <h3>Sau deploy Rev 2 (T-15) — dữ liệu, qua API bằng tài khoản quản trị</h3>
+    <pre># R-8: roster HR FPT Shop (14 dòng) — tài khoản factory.admin.fpt
+for w in h1 h2 h4 h5 h6 h7 h8; do for r in hr.operator hr.lead; do
+  POST /bff/api/workers/wk_hr_${w}.fptshop/members  {"member_kind":"role","member_ref":"${r}","role":"user"}
+done; done
+# R-10: nghỉ phép mở cho mọi nhân viên Long Châu — tài khoản factory.admin
+POST /bff/api/workers/wk_hr_leave_v1/members  {"member_kind":"role","member_ref":"tenant.member","role":"user"}
+# R-13: theo danh sách OQ-4 (mỗi tenant)
+PATCH /bff/api/admin/mcp/servers/&lt;id&gt;  {"allowed_roles":["hr.operator","hr.lead","hr.approver","hr.auditor"]}</pre>
+    <h3>E2E Rev 2 (T-17) — kỳ vọng</h3>
+    <table>
+      <tr><th>Tài khoản</th><th>Kiểm</th><th>Kỳ vọng</th></tr>
+      <tr><td>khoipd, ngannn10 (AMS LC)</td><td><code>/workflows?q=HR</code>, <code>/workflows/wf_hr_12f.long_chau</code></td><td>0 <code>wf_hr_*</code>; 404</td></tr>
+      <tr><td>hongvtx (HR LC)</td><td>như trên</td><td>17 <code>wf_hr_*.long_chau</code>; 200</td></tr>
+      <tr><td>laipt2 (HR FPT Shop)</td><td>như trên, tenant fptshop</td><td>16 <code>wf_hr_*.fptshop</code>; 200</td></tr>
+      <tr><td>factory.admin(.fpt)</td><td>danh sách</td><td>không đổi so với 10/12 (42 / 33 HR)</td></tr>
+      <tr><td>longlh75 (tenant.member)</td><td>chat "xin nghỉ phép"; "kiểm tra ticket chế độ BHXH"</td><td>ra <code>wf_leave_request</code> (không bấm Đồng ý); không có <code>inside.*</code></td></tr>
+      <tr><td>longlh75</td><td>chat "giảm BHXH do nghỉ việc"</td><td>không có gợi ý HR (R-3 giữ nguyên)</td></tr>
+      <tr><td>hongvtx</td><td>"kiểm tra ticket chế độ BHXH"</td><td>vẫn có HR-08 / tool HR</td></tr>
+    </table>
+    <p class="muted">Không bấm chạy quy trình HR thật; cửa chạy kiểm bằng test PG (ma trận T-9/T-11).</p>
   </section>
 
   <h2>Open Questions</h2>
@@ -230,7 +339,11 @@ python -m services.runtime.ai.eval.intent_golden_score --run tmp/intent-golden/k
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
       <tr><td>OQ-1</td><td>Thêm lựa chọn "Vai trò" vào form giao việc (<code>WorkerMembers.tsx</code>, cần chữ i18n + cập nhật hướng dẫn)? Hiện ghi qua API; danh sách hiện loại "role" thô.</td><td>—</td><td>—</td></tr>
-      <tr><td>OQ-2</td><td>Quyết định (b) "nghỉ phép mở cho mọi người" vẫn cần <code>runs.trigger</code> (hiện chỉ <code>ams.*</code>, <code>finance.operator/tax_lead</code>, <code>hr.operator/lead</code>, <code>platform.admin</code>). Nhân viên thường không có vai trò này thì trước và sau thay đổi đều không chạy được — có mở <code>runs.trigger</code> cho <code>tenant.member</code> không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Quyết định (b) "nghỉ phép mở cho mọi người" vẫn cần <code>runs.trigger</code> (hiện chỉ <code>ams.*</code>, <code>finance.operator/tax_lead</code>, <code>hr.operator/lead</code>, <code>platform.admin</code>). Nhân viên thường không có vai trò này thì trước và sau thay đổi đều không chạy được — có mở <code>runs.trigger</code> cho <code>tenant.member</code> không?</td><td>B: mở quy trình nghỉ phép cho <code>tenant.member</code> (#3032). Cách làm: R-9 + R-10 (được giao tường minh), không mở <code>runs.trigger</code> chung (AD-6).</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-4</td><td>Danh sách server MCP giới hạn vai trò HR (R-13). Đề xuất: <code>inside</code>, <code>lc-inside-hr</code>, <code>ict-inside-hr</code>, <code>lc-hr-profile</code>, <code>ict-hr-profile</code>, <code>lc-hr-long-leave</code>, <code>ict-hr-long-leave</code>, <code>ict-hr-maternity</code>, <code>lc-employee-title</code>, <code>ict-employee-title</code>, <code>payroll</code>, <code>lc-family-read</code>, <code>lc-family-write</code>; vai trò <code>hr.operator</code>, <code>hr.lead</code>, <code>hr.approver</code>, <code>hr.auditor</code>. <code>lc-leave</code>, <code>lc-leave-request</code> giữ mở (quy trình nghỉ phép). Server dữ liệu khách hàng (<code>vac-person-*</code>, <code>lc-rsa-order-customer-read</code>…) — giới hạn cho ai?</td><td>B: áp đúng 13 server HR đề xuất cho cả hai tenant (nơi server tồn tại); server khác giữ NULL.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-5</td><td>Thêm ô "Vai trò được dùng" vào màn quản trị MCP server (FE, i18n, hướng dẫn)? Rev 2 chỉ làm API.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Các cửa đọc workflow khác (phiên bản, mẫu, bộ tham số, <code>v2_workflow_input_options</code>) cũng lọc theo R-7?</td><td>— (Rev 2: chưa)</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Thành viên tường minh (R-9) có được "Chạy lại" (<code>can_rerun</code>) và đọc đầu vào run v2 (<code>routes_v2_runs_inputs</code>) không? Hai chỗ này vẫn chỉ xét <code>runs.trigger</code>.</td><td>—</td><td>—</td></tr>
       <tr><td>OQ-3</td><td>Nhập ví dụ KB (<code>events.import_kb_examples</code>) chép vector chưa chuẩn hoá; có nên chuẩn hoá cả <code>kb_intent_example</code> hay re-embed định kỳ?</td><td>—</td><td>—</td></tr>
     </table>
   </section>
@@ -249,6 +362,8 @@ python -m services.runtime.ai.eval.intent_golden_score --run tmp/intent-golden/k
   <section class="card">
     <h3>Pass 1 — 2026-12-09</h3>
     <p>Tự kiểm của M: red-before/green-after cho phần pure; phần PG chờ chạy trên EKS. Chưa có senior review.</p>
+    <h3>Pass 2 — 2026-12-10 (Rev 2, senior review)</h3>
+    <p>Scope R-7, R-9, R-11, R-12 ✅ (R-8/R-10/R-13 là dữ liệu sau deploy). Không P0. Đã vá: P1 cửa chạy v2 đọc đầu vào (gọi tool MCP đọc) trước khi xét luật chạy với người không có <code>runs.trigger</code>; P2 <code>tenant_mcp_tools</code> chạy truy vấn policy cho server của tenant khác; P2 403 thiếu <code>permission</code> làm Portal hiện sai câu; 2 test cũ mã hoá luật cũ. Còn mở: P2 <code>can_rerun</code>/input v2 (OQ-7); P3 vai trò tool chỉ xét lúc đặt xác nhận (TTL 900 s), câu thẻ giữ "chưa mở cho đơn vị" khi lý do là vai trò.</p>
   </section>
 
 </div>

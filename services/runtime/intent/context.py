@@ -17,11 +17,14 @@ authorisation for an effect happens at the S5 gate (:mod:`.gate`).
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from .labels import BARE_LABELS, FALLBACK_LABEL
+
+logger = logging.getLogger("agentos.runtime.intent.context")
 
 #: Visibility values that make a row readable beyond its owner. ``department`` is
 #: deliberately NOT here: the token carries SSO department CODES while the row
@@ -36,46 +39,44 @@ _SHARED_VISIBILITY: tuple[str, ...] = ("tenant", "ho")
 #: word; ``published`` is its v3 equivalent (SDD 2.5 maps active → published).
 _RUNNABLE_STATUS = "published"
 
-#: Ownership = ``owner_sub``, else the legacy ``created_by`` (the ONE rule,
-#: ``_workflows_lifecycle_state.owner_of``): teach activation writes ``created_by`` and a
-#: ``personal`` row, so without the fallback a person could not route to a workflow they
-#: just taught (intent golden over the ingress, 2026-10-20: every workflow turn → kb).
+#: Ownership = ``membership_access.owner_predicate`` (``owner_sub``, else the legacy
+#: ``created_by`` — ``_workflows_lifecycle_state.owner_of``): teach activation writes
+#: ``created_by`` and a ``personal`` row, so without the fallback a person could not route
+#: to a workflow they just taught (intent golden over the ingress, 2026-10-20).
 _WORKFLOW_SQL_TEMPLATE = """
     SELECT id, name, description
     FROM workflows w
     WHERE tenant_id = %(tenant)s
       AND status = %(status)s
       AND NOT ephemeral
-      AND (visibility = ANY(%(shared)s::text[]) OR owner_sub = %(sub)s
-           OR (coalesce(owner_sub, '') = '' AND created_by = %(sub)s))
-      AND {assignment}{only}
+      AND (visibility = ANY(%(shared)s::text[]) OR {owner})
+      AND ((%(run_trigger)s AND {assignment}) OR {explicit}){only}
     ORDER BY id
     LIMIT %(cap)s
 """
 
 
 def _workflow_sql(only: bool = False) -> str:
-    """The workflow label query, with the worker-assignment predicate composed in.
+    """The workflow label query = the R-9 run rule as ONE bounded statement.
 
-    Spec O-3: a workflow whose owning digital worker is not assigned to this
-    principal must not even be OFFERED as a candidate label — "Cowork không gợi ý
-    nhãn đó". The predicate text comes from
-    ``workers/membership.assignment_predicate`` (the ONE rule; see that module's
-    "one rule, two shapes" note), so this stays a single bounded statement instead
-    of an authorisation loop per workflow.
-
-    The ``runs.trigger`` half is applied by the CALLER (:func:`allowed_labels` /
-    :func:`admits`, :func:`_may_trigger`), not in this SQL: B decided on 2026-12-09
-    (spec ``kb-chat-intent-access`` R-3, "Ẩn") that a person who cannot run a workflow
-    must not even SEE it as a suggestion — the earlier reading ("gated at the effect
-    door anyway, so offer it") let every employee be offered HR processes they could
-    never start. One RBAC read per turn is the accepted cost. The effect door still
-    re-checks both halves (``dispatch.start_run`` → ``may_run``).
+    ``(runs.trigger ∧ assignment_predicate) ∨ explicit_member_predicate`` — the set
+    twin of ``membership_access.may_trigger`` (spec ``kb-chat-intent-access`` R-3 "Ẩn"
+    + R-9): a person who cannot run a workflow is not even OFFERED it; one who holds no
+    ``runs.trigger`` but is an explicit runner (owner|user row) of its worker is. The
+    predicate texts come from ``workers/membership`` + ``membership_access`` (the ONE
+    rule, "one rule, two shapes"); ``run_trigger`` is bound from the ONE RBAC resolver
+    (:func:`_may_trigger`). ``NOT ephemeral`` mirrors ``may_trigger``'s ephemeral deny.
+    The effect door re-checks (``dispatch.start_run`` → ``may_run`` = ``may_trigger``).
     """
     from services.runtime.workers.membership import assignment_predicate
+    from services.runtime.workers.membership_access import (
+        explicit_member_predicate, owner_predicate,
+    )
 
-    return _WORKFLOW_SQL_TEMPLATE.format(assignment=assignment_predicate("w"),
-                                         only="\n      AND id = %(wid)s" if only else "")
+    return _WORKFLOW_SQL_TEMPLATE.format(
+        owner=owner_predicate("w"), assignment=assignment_predicate("w"),
+        explicit=explicit_member_predicate("w"),
+        only="\n      AND id = %(wid)s" if only else "")
 
 _SKILL_SQL = """
     SELECT DISTINCT skill_type
@@ -158,23 +159,49 @@ def _tool_title(tool: dict) -> str:
     return ""
 
 
-def _tool_labels() -> tuple[tuple[str, str], ...]:
-    """``action:<tool>`` for every registered tool, with its human title (:func:`_tool_title`).
+def _tenant_mcp_views(conn: Any, tenant_id: str, catalog: list[dict]) -> dict[str, Any]:
+    """The tenant's MCP tools (``mcp_tool_choice.tenant_mcp_tools`` — the SAME source the
+    run step uses, R-12), read under a SAVEPOINT so a fault cannot poison the caller's
+    transaction. Any failure ⇒ ``{}`` = no ``mcp:`` label (fail-CLOSED, logged): a
+    suggestion we cannot authorise is not offered; the KB fallback keeps the turn alive."""
+    from contextlib import nullcontext
 
-    NOTE (open question OQ-I1 in the handoff): SDD 3.5 writes
-    "``ToolRegistry.list_tools()`` ∩ permission của role", but there is no
-    tool→permission map in the code today. Including the whole registry here is
-    the honest version: a tool label may be CONSIDERED, and :mod:`.gate` still
-    refuses or escalates it by ``risk_level``/``delegation_level``. Narrowing
-    later only removes labels, so it cannot widen access retroactively.
+    from services.runtime.ai.mcp_tool_choice import tenant_mcp_tools
+
+    try:
+        with (conn.transaction() if hasattr(conn, "transaction") else nullcontext()):
+            return tenant_mcp_tools(conn, tenant_id, catalog=catalog)
+    except Exception as exc:  # noqa: BLE001 — fail-closed for MCP labels only, logged
+        logger.warning("intent: tenant MCP tools unreadable for %r, no mcp labels: %s",
+                       tenant_id, exc)
+        return {}
+
+
+def _tool_labels(conn: Any, principal: Any, tenant_id: str) -> tuple[tuple[str, str], ...]:
+    """``action:<tool>`` for the tools this principal may use, with a human title.
+
+    Built-in (non-``mcp:``) registry tools are listed as before (:mod:`.gate` still
+    refuses / escalates them by ``risk_level`` / ``delegation_level``). An ``mcp:`` tool
+    is listed only when it is one of THIS tenant's tools (R-12) and the principal may use
+    its server (``mcp_access.principal_may_use`` on ``mcp_servers.allowed_roles``, R-11 —
+    the same rule ``mcp_tool_choice.check_tool_choice`` applies at the run step).
     """
+    from services.runtime.tools.mcp_access import principal_may_use
     from services.runtime.tools.registry import ToolRegistry
 
+    catalog = list(ToolRegistry.get_instance().list_tools())
+    views: dict[str, Any] | None = None
     out: list[tuple[str, str]] = []
-    for tool in ToolRegistry.get_instance().list_tools():
+    for tool in catalog:
         name = str(tool.get("name") or "").strip()
         if not name:
             continue
+        if name.startswith("mcp:"):   # every MCP name, parsable or not (fail-closed)
+            if views is None:
+                views = _tenant_mcp_views(conn, tenant_id, catalog)
+            view = views.get(name)
+            if view is None or not principal_may_use(principal, view.allowed_roles):
+                continue
         out.append((f"action:{name}", _tool_title(tool)))
     return tuple(sorted(out)[:MAX_PER_FAMILY])
 
@@ -213,8 +240,8 @@ def allowed_labels(
     workflow_params = _workflow_params(conn, principal, tenant_id=tenant_id, params=params)
 
     names: dict[str, str] = {}
-    # R-3 ("Ẩn", B 2026-12-09): without runs.trigger no workflow is even suggested.
-    workflows = _rows(conn, _workflow_sql(), workflow_params) if _may_trigger(principal) else []
+    # R-3 + R-9: only workflows this person may START are suggested (one statement).
+    workflows = _rows(conn, _workflow_sql(), workflow_params)
     if len(workflows) > MAX_PER_FAMILY:
         capped.append("workflow")
         workflows = workflows[:MAX_PER_FAMILY]
@@ -240,7 +267,7 @@ def allowed_labels(
         pairs.append((f"skill:{skill_type}", _skill_title(skill_type)))
 
     if include_tools:
-        pairs.extend(_tool_labels())
+        pairs.extend(_tool_labels(conn, principal, tenant_id))
 
     # Always available: teaching a worker, the personal brain, and the two
     # end-turn labels (a greeting / an off-topic question are always possible).
@@ -267,11 +294,12 @@ def _may_trigger(principal: Any) -> bool:
 
 def _workflow_params(conn: Any, principal: Any, *, tenant_id: str,
                      params: dict[str, Any]) -> dict[str, Any]:
-    """Spec O-3: the worker-assignment half of the run rule, resolved ONCE per query and
-    bound into the workflow query (``_workflow_sql``) — one org-unit read, not one per row."""
+    """The run rule's binds, resolved ONCE per query (one org-unit read, not one per row):
+    the roster atoms + owner (``wm_*``, spec O-3 / R-9) and ``run_trigger`` (R-3)."""
     from services.runtime.workers.membership import assignment_params
 
-    return {**params, **assignment_params(conn, principal, tenant_id=tenant_id)}
+    return {**params, **assignment_params(conn, principal, tenant_id=tenant_id),
+            "run_trigger": _may_trigger(principal)}
 
 
 def admits(conn: Any, principal: Any, allowed: AllowedLabels, label: str, *,
@@ -282,8 +310,6 @@ def admits(conn: Any, principal: Any, allowed: AllowedLabels, label: str, *,
     if label in allowed:
         return True
     if not (label.startswith("workflow:") and "workflow" in allowed.capped) or conn is None:
-        return False
-    if not _may_trigger(principal):
         return False
     params = _workflow_params(conn, principal, tenant_id=tenant_id,
                               params=_base_params(principal, tenant_id))

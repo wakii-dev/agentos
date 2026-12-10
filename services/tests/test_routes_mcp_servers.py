@@ -241,7 +241,7 @@ def test_server_responses_match_the_openapi_contract(client):
         assert set(schema["required"]) <= set(body)
     req = spec["components"]["schemas"]["McpServerUpdateRequest"]["properties"]
     from services.runtime.tools.mcp_server_admin import EDITABLE
-    assert set(EDITABLE) | {"tenant_id", "reason"} == set(req)
+    assert set(EDITABLE) | {"tenant_id", "reason", "allowed_roles"} == set(req)
 
 
 def test_a_server_endpoint_cannot_be_written_on_the_legacy_transport(client, monkeypatch):

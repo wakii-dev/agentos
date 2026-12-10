@@ -24,6 +24,7 @@ The rule
     may_run = runs.trigger ∧ ( assigned member of the owning worker
                              ∨ member of an assigned org unit (or a child of it)
                              ∨ holder of an assigned app role )
+            ∨ explicit runner row (owner|user) of the worker   (R-9, membership_access)
 
 There is deliberately **no visibility carve-out** (spec ``v3-teach-byot`` AD-1): once
 a worker has a roster, ONLY its members run its workflows. Workers default to a
@@ -298,14 +299,13 @@ def may_run(target: Any, principal: Any, workflow_row: Any) -> Decision:
 
     ``workflow_row`` is the ``workflows`` row (or any mapping carrying ``worker_id``,
     ``visibility`` and ``tenant_id``) — passed IN rather than re-read, so the door
-    authorises exactly the row it is about to run.
+    authorises exactly the row it is about to run. The decision is
+    ``membership_access.may_trigger`` (R-9, the ONE run rule; it calls
+    :func:`_assignment_decision`, never back here, so no recursion).
     """
-    row = dict(workflow_row or {})
-    worker_id = str(row.get("worker_id") or "")
-    if not has_permission(principal, PERMISSION_RUN_TRIGGER):
-        return Decision(False, "no_permission",
-                        "thiếu quyền khởi chạy (runs.trigger)", worker_id)
-    return _assignment_decision(target, principal, row)
+    from .membership_access import may_trigger
+
+    return may_trigger(target, principal, workflow_row)
 
 
 def _assignment_decision(target: Any, principal: Any, row: dict) -> Decision:
