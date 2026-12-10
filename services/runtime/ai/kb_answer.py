@@ -65,6 +65,7 @@ from . import kb_answer_cache as cache_mod
 from . import kb_answer_stages as stages
 from . import kb_answer_store as store
 from . import kb_clarify as clarify
+from . import kb_clarify_pick as pick_mod
 from . import kb_evidence_admit as admit
 from . import kb_followup_topic as followup
 from . import kb_persona
@@ -234,8 +235,14 @@ def _turn_body(
     # R-9: replay this thread's own resolution of this question instead of asking
     # the model again — the growing history is what made a repeat drift (E-16).
     with trace.stage(trace_mod.STAGE_REWRITE):
-        pinned = followup.pinned(turn)
-        rewritten = pinned or stages.rewrite_phase(turn, visible=visible, mock=mock)
+        if section_id is not None:
+            # #3003: a button press answers the ask-back; the thread's memory (pin,
+            # model rewrite) must not retarget it to an EARLIER press.
+            pinned = None
+            rewritten = pick_mod.picked(turn, section_id)
+        else:
+            pinned = followup.pinned(turn)
+            rewritten = pinned or stages.rewrite_phase(turn, visible=visible, mock=mock)
         trace.note_query(turn, rewritten, pinned=pinned is not None)
     if rewritten.needs_clarify:
         trace.stop(trace_mod.STAGE_REWRITE, f"rewrite_{rewritten.outcome}")
@@ -342,12 +349,13 @@ def _picked_option(
     quản lý") while ``content`` keeps the question the cascade and rewrite read."""
     if section_id is None:
         return None
-    rows = store.list_messages(conn, tenant_id, conversation_id, limit=4, newest=True)
-    for row in reversed(rows):
-        if row.get("role") == "assistant":
-            return next((o.as_option() for o in clarify.options_from_rows(
-                row.get("clarify_options")) if o.section_id == int(section_id)), None)
-    return None
+    rows = store.list_messages(
+        conn, tenant_id, conversation_id, limit=store.FRAME_LOOKBACK, newest=True)
+    asked = pick_mod.ask_back_row(rows, section_id)  # #3003: not only the newest reply
+    if asked is None:
+        return None
+    return next((o.as_option() for o in clarify.options_from_rows(
+        asked.get("clarify_options")) if o.section_id == int(section_id)), None)
 
 
 def run_kb_turn(

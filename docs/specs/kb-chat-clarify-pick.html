@@ -58,7 +58,7 @@
 <body>
 <div class="wrap">
   <h1>KB chat: bảng dài không bị cắt mất đáp án; bấm gợi ý ngay sau câu trả lời đầu không mất hội thoại</h1>
-  <div class="sub">Spec slug <code>kb-chat-clarify-pick</code> · Owner Trần Thành Long · Born 2026-12-09 · Issue #2913 (HR góp ý mục 1)</div>
+  <div class="sub">Spec slug <code>kb-chat-clarify-pick</code> · Owner Trần Thành Long · Born 2026-12-09 · Issue #2913 (HR góp ý mục 1), #3003 (bấm nút thứ hai)</div>
 
   <h2>Changelog</h2>
   <section class="card">
@@ -66,6 +66,7 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-12-09</td><td>Bản đầu: nhóm A (bấm gợi ý là một lượt thật) + nhóm B (bảng dài bị cắt). Owner duyệt (<code>approve spec kb-chat-clarify-pick</code>).</td></tr>
       <tr><td>2026-12-10</td><td><b>Thu hẹp phạm vi (owner đồng ý).</b> Sau khi rebase, <code>ci</code> đã có MR #2966 (hungnt49, spec <code>kb-clarify-on-topic</code>) xử lý bong bóng hiện nhãn đã chọn, lưu mục đã chọn vào dòng người dùng và bỏ gợi ý lạc đề. Bỏ khỏi spec này: R-1 (bong bóng), R-2 (từ chối lựa chọn lạ: id lạ đã bị ACL của <code>kb_clarify.restrict</code> chặn), R-3 (câu hỏi mang nhãn: bước 1 đã chứng minh nó không phải nguyên nhân từ chối). Còn lại: R-4, R-5 (giao diện) và nhóm B (R-6..R-9). Cần duyệt lại: <span class="muted"><code>approve spec kb-chat-clarify-pick</code></span>.</td></tr>
+      <tr><td>2026-12-10</td><td><b>Bổ sung #3003</b> (lỗi tách ra từ E2E của R-9: bấm nút thứ hai trong cùng bong bóng bị từ chối). Thêm Context "Lỗi #3003", R-10..R-13, D-4..D-6, T-9..T-13, OQ-5, OQ-6. R-4..R-9 và T-1..T-8 giữ nguyên (đã merge ở !1356). Cần duyệt lại: <code>approve spec kb-chat-clarify-pick</code>.</td></tr>
     </table>
   </section>
 
@@ -82,6 +83,16 @@
       <li>Phạm vi: 156/2685 đoạn trên dev dài hơn 1600 ký tự (45 văn bản); p50 của nhóm này là 2835, p95 là 15317, dài nhất 80219 ký tự.</li>
       <li>Chưa sửa trên <code>ci</code> sau #2966: <code>useKbChat.send</code> vẫn gửi <code>conversation_id: conversationId ?? null</code> (bấm ngay sau câu đầu, khi URL chưa đổi, mở hội thoại mới và mất câu trả lời; #2913 ghi 6/9 lần), và <code>ClarifyOptions</code> dùng <code>Button</code> có <code>whitespace-nowrap</code> nên nhãn dài bị cắt chữ trên điện thoại.</li>
     </ul>
+    <h3>Lỗi #3003: bấm nút thứ hai trong cùng bong bóng (đo trên dev, 2026-12-10)</h3>
+    <p><b>Failure.</b> Hỏi "chi phí khám sức khoẻ định kì là bao nhiêu?", bot hỏi lại cấp nhân viên / cấp quản lý. Bấm nút thứ nhất: trả lời đúng. Bấm nút còn lại: "Không đủ căn cứ" (<code>composer_no_answer</code>). Đo 2/2 lần, cả hai chiều (<code>kbc_588e88530b2f</code>: quản lý rồi nhân viên; <code>kbc_0b275c3c7bd3</code>: nhân viên rồi quản lý). Lần bấm thứ ba trong <code>kbc_588e88530b2f</code> (04:27) cũng hỏng.</p>
+    <p><b>Root, đo từ <code>kb_message</code> và <code>kb_unanswered.diagnosis</code>.</b> Lượt chọn là lời giải đáp cho câu hỏi lại, nhưng cascade xử lý nó như một câu nối tiếp và ba cơ chế "trí nhớ hội thoại" đều kéo nó về lựa chọn đầu:</p>
+    <ol>
+      <li><b>Viết lại (R-29).</b> Lượt hỏng 04:23:20 có <code>rewrite_outcome=applied</code>, <code>pinned_rewrite=false</code>; dòng trợ lý lưu <code>standalone_question</code> = "…cho cấp quản lý?" dù người dùng bấm "cấp nhân viên". Ở hội thoại kia chiều ngược lại: "…cho cấp nhân viên?" khi bấm quản lý. Lượt trước đã trả lời "quản lý", bộ viết lại coi câu lặp là câu nối tiếp của nó.</li>
+      <li><b>Phát lại cách hiểu cũ (R-9, <code>kb_followup_topic.pinned_question</code>).</b> Lần bấm 04:27:08 có <code>pinned_rewrite=true</code>, <code>rewrite_outcome=cache_hit</code>: hàm đi từ dòng cũ nhất, bỏ qua tin trả lời có <code>standalone_question</code> rỗng (hai tin đầu) và lấy dòng "…cho cấp quản lý?" do lượt hỏng 04:23 để lại. Mỗi lần bấm hỏng làm lần sau hỏng theo.</li>
+      <li><b>Neo chủ đề (R-4, <code>kb_followup_topic.anchor</code> qua <code>kb_evidence_admit.candidates</code>).</b> <code>admission.admitted_chunk_ids</code> chỉ còn một đoạn của văn bản đã trả lời trước đó ([4213] ở <code>kbc_588e88530b2f</code>, [4212] ở <code>kbc_0b275c3c7bd3</code>), <code>documents=1</code>. Neo chỉ giữ văn bản của lượt đã trả lời gần nhất, trong khi người dùng vừa bấm sang văn bản kia.</li>
+    </ol>
+    <p>Lần bấm thứ nhất không dính vì chưa có lượt nào được trả lời để làm trí nhớ (ba cơ chế đều rỗng). Triệu chứng phụ cùng gốc: dòng người dùng của lần bấm thứ hai không có <code>clarify_options</code> (cả hai hội thoại), vì <code>kb_answer._picked_option</code> chỉ đọc tin trợ lý mới nhất, lúc đó là câu trả lời chứ không phải tin hỏi lại (= #3000 F5).</p>
+    <p><b>Why not caught.</b> E2E và test của #2913/#2966 chỉ bấm một nút mỗi hội thoại; không test nào có lịch sử "hỏi lại → trả lời → bấm lại". Giả thuyết ban đầu của #3003 (chỉ <code>pinned</code>) chưa đủ: lượt đầu hỏng không đi qua <code>pinned</code> (<code>pinned_rewrite=false</code>). Chưa tách được cơ chế nào một mình đủ gây từ chối (không tái hiện cục bộ được vì cần Postgres và mô hình); cả ba cùng một điều kiện (lượt chọn bị coi là câu nối tiếp) nên sửa cùng một chỗ, mỗi cơ chế có test riêng đỏ khi hoàn tác.</p>
     <h3>Ngoài phạm vi</h3>
     <ul>
       <li>Bong bóng hiện nhãn đã chọn, gợi ý lạc đề: đã có trên <code>ci</code> (#2966, #2914).</li>
@@ -102,6 +113,11 @@
       <tr><td>R-7</td><td>Mọi lần một đoạn bị cắt hoặc bỏ dòng đều ghi vào trace lượt (<code>compose.cut_chunks[{chunk_id, kept, total}]</code>); không còn cắt im lặng.</td><td><code>test_kb_answer_prompt_table</code>: trace có mục khi cắt, không có mục khi không cắt.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td>Khi chuyển bảng Word sang văn bản (<code>onboarding/doc_parser._table_rows</code>), ô gộp chỉ xuất hiện một lần: nhận diện theo danh tính ô (<code>_tc</code>), không so sánh chữ, nên hai ô liền kề cùng chữ nhưng không gộp vẫn giữ. Độ rộng các dòng giữ đồng đều: cột lưới không bao giờ mang ô riêng (mọi dòng nó là nửa trái của ô gộp hoặc rỗng) bị bỏ khỏi MỌI dòng; ô gộp còn lặp qua các cột giữ lại (dòng gộp toàn chiều ngang) ghi một lần, phần sau để trống. Chỉ áp dụng cho văn bản nạp mới; văn bản đã nạp không bị nạp lại tự động (nạp lại đổi id đoạn, ảnh hưởng trích dẫn và FAQ đã gắn). Trường hợp HR vẫn được R-6 cứu mà không cần nạp lại.</td><td><code>test_kb_docx_merged_cells</code>: docx có ô gộp ra một ô và độ rộng đồng đều; hai ô liền kề cùng chữ nhưng không gộp ra hai ô; dòng gộp toàn chiều ngang; bảng không gộp không đổi.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-9</td><td>E2E trên dev (sau khi MR được merge, reviewer deploy): kịch bản của HR cho ra 700.000 đồng/người (cấp nhân viên) và 2.500.000 đồng/người (cấp quản lý).</td><td>Playwright: hỏi "chi phí cho từng người", bấm từng nút, câu trả lời có số tiền đúng và trích văn bản đúng; trace lượt không có <code>cut_chunks</code> cho đoạn 4212.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td colspan="4"><b>Bấm nút thứ hai trong cùng bong bóng (#3003)</b></td></tr>
+      <tr><td>R-10</td><td>Lượt có <code>section_id</code> (bấm gợi ý) không dùng trí nhớ hội thoại để hiểu câu: không phát lại <code>pinned</code>, không gọi mô hình viết lại. Cách hiểu của lượt = <code>standalone_question</code> của chính tin hỏi lại đã đưa nút đó (nếu có), nếu không thì câu gốc. Lượt không bấm nút giữ nguyên hành vi.</td><td><code>test_kb_clarify_second_pick</code>: với lịch sử "hỏi, hỏi lại, bấm A, trả lời A (<code>standalone_question</code> rỗng), bấm B (bị viết lại thành "…A"), bấm lại" thì <code>followup.picked</code> trả câu gốc, không có <code>standalone_question</code>; cùng lịch sử mà gọi <code>pinned_question</code> (đường cũ) ra "…A" (chứng minh test đỏ khi hoàn tác). Tin hỏi lại có <code>standalone_question</code> thì dùng nó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Lượt có <code>section_id</code> không bị neo chủ đề (R-4 của <code>kb-quality-wave-2</code>) vào văn bản đã trả lời ở lượt trước. Việc thu hẹp theo mục đã bấm vẫn do <code>pick_evidence</code> làm như hiện nay (đã lọc ACL ở SQL).</td><td><code>test_kb_clarify_second_pick</code>: luồng đã neo vào văn bản 325, pool có hit của 324 và 325: <code>candidates(turn, hits)</code> thu về chỉ 325 (đường cũ), <code>candidates(turn, hits, picked=True)</code> giữ cả hai; <code>test_kb_followup_topic</code> hiện có vẫn xanh (lượt không bấm nút không đổi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Dòng người dùng của MỌI lần bấm lưu mục đã chọn (<code>clarify_options</code>), kể cả khi tin trợ lý mới nhất không phải tin hỏi lại: tìm tin hỏi lại gần nhất có mục đó. Đây cũng là #3000 F5.</td><td><code>test_kb_clarify_second_pick</code>: <code>clarify.ask_back_row</code> trả tin hỏi lại khi sau nó còn một tin trả lời; không có tin nào chứa mục thì trả <code>None</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td>E2E trên dev (sau merge và deploy): hỏi "chi phí khám sức khoẻ định kì là bao nhiêu?", bấm lần lượt cả hai nút trong cùng bong bóng rồi bấm lại nút thứ nhất: cả ba lượt trả lời đúng mục vừa bấm (700.000 / 2.500.000 đồng/người).</td><td>Playwright qua <code>ci-agentos.frt.vn</code>, tenant Long Châu; mỗi lượt có số tiền và trích đúng văn bản (324 hoặc 325); dòng người dùng của mỗi lần bấm hiện nhãn đã bấm; <code>kb_unanswered</code> không có dòng mới.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -128,6 +144,11 @@
       <tr><td>Trace</td><td><code>kb_turn_trace.py</code></td><td>Trường <code>cut_chunks</code> (điền tại chỗ), vào <code>compose</code> khi có.</td></tr>
       <tr><td>Ingest</td><td><code>services/runtime/onboarding/doc_parser.py</code></td><td><code>_table_rows</code> dùng ở cả <code>tables</code> và <code>blocks</code>.</td></tr>
       <tr><td>FE</td><td><code>components/kb/useKbChat.ts</code> (498/500 dòng), <code>ClarifyOptions.tsx</code></td><td>Một dòng đổi tại chỗ (R-4); lớp <code>whitespace-normal</code> (R-5).</td></tr>
+      <tr><td colspan="3"><b>#3003 (R-10..R-12), không đụng FE</b></td></tr>
+      <tr><td>Runtime AI</td><td><code>kb_clarify_pick.py</code> (mới; <code>kb_clarify.py</code> và <code>kb_followup_topic.py</code> đã chạm trần 500 dòng nên không thêm vào đó)</td><td>Hàm thuần <code>ask_back_row(rows, section_id)</code> (tin trợ lý gần nhất có <code>clarify_options</code> chứa mục đó, dùng <code>options_from_rows</code> sẵn có), <code>picked_question</code>, và <code>picked(turn, section_id)</code> trả <code>kb_rewrite.Rewrite</code> như <code>pinned</code>; gọi <code>adopt</code> khi tin hỏi lại có <code>standalone_question</code>.</td></tr>
+      <tr><td>Runtime AI</td><td><code>kb_answer.py</code></td><td><code>_turn_body</code>: nhánh <code>section_id is not None</code> dùng <code>pick_mod.picked</code> thay cho <code>pinned</code> + <code>rewrite_phase</code>. <code>_picked_option</code> đọc nhiều tin hơn (4 → <code>store.FRAME_LOOKBACK</code>) và dùng <code>ask_back_row</code>.</td></tr>
+      <tr><td>Runtime AI</td><td><code>kb_evidence_admit.py</code>, <code>kb_answer_evidence.py</code></td><td><code>candidates(turn, hits, *, picked=False)</code>; <code>picked=True</code> trả pool đã admit, bỏ bước neo. Chỗ gọi duy nhất ở <code>evidence_stages</code> truyền <code>section_id is not None</code>.</td></tr>
+      <tr><td>Test</td><td><code>services/tests/test_kb_clarify_second_pick.py</code> (mới, thuần)</td><td>Test của R-10, R-11, R-12 (gồm <code>_picked_option</code> với <code>store.list_messages</code> giả). Nhánh <code>section_id</code> trong <code>_turn_body</code> cần Postgres và mô hình nên được kiểm bằng nhóm hồi quy <code>test-eks</code> và E2E R-13, không có test thuần.</td></tr>
     </table>
 
     <h3>Quyết định thiết kế</h3>
@@ -135,6 +156,9 @@
       <li><b>D-1 Sửa bảng ở hai lớp.</b> Gốc: ingest ghi lặp ô gộp (R-8). Lớp chặn: prompt không được cắt đáp án im lặng (R-6, R-7). Chỉ sửa ingest thì 45 văn bản cũ vẫn hỏng; chỉ sửa prompt thì embedding vẫn nhiễu bởi chữ lặp.</li>
       <li><b>D-2 Số 4000.</b> Đoạn 4212 sau khi gộp ô lặp còn 1904 ký tự, p50 của nhóm &gt; 1600 là 2835 trước khi gộp. 4000 chứa phần lớn bảng nguyên vẹn mà không đổi trần số đoạn (14). Xấu nhất tăng thêm tối đa (4000 − 1600) ký tự cho mỗi đoạn bảng (chi phí, P5.4); đo ở T-7.</li>
       <li><b>D-3 Không đổi contract</b> (không route, không trường, không mã lỗi mới).</li>
+      <li><b>D-4 Một điều kiện, sửa ở tầng chung (G0 #3).</b> Điều kiện "lượt này là lời giải đáp cho câu hỏi lại" đã có sẵn: <code>section_id is not None</code> (nó đang chọn T1 FAQ, kích thước pool, <code>pick_evidence</code>). Ba cơ chế trí nhớ đều nhận điều kiện đó ở chỗ đã dùng nó; không thêm danh sách trường hợp, không đổi mô hình hay ngưỡng. Hướng ngược lại (cho trí nhớ nhận biết lượt bấm bằng cách so chữ) bị loại: không có chữ nào để so, người dùng bấm nút.</li>
+      <li><b>D-5 Không thay <code>pinned_question</code>.</b> Nó vẫn đúng cho lượt gõ tay lặp lại một câu (R-9). Chỉ lượt bấm nút không đi qua nó. Hệ quả đã kiểm: lượt bấm đầu tiên hiện nay cũng đi qua <code>pinned</code> rồi cổng "độc lập" của bộ viết lại (<code>gated</code>), kết quả là câu gốc (dòng trả lời của lượt bấm đầu ở cả hai hội thoại đều có <code>standalone_question</code> rỗng), giống <code>picked</code>. Khác biệt: lượt bấm không còn gọi mô hình viết lại, kể cả khi lịch sử đã có lượt trả lời (đúng chỗ gây lỗi).</li>
+      <li><b>D-6 R-12 đi cùng vì cùng một chỗ đọc "tin hỏi lại".</b> <code>picked</code> và <code>_picked_option</code> cần cùng một hàm tìm tin hỏi lại; sửa một nơi để nơi kia lệch thì tạo đường thứ hai. Nếu owner muốn tách R-12 ra #3000 thì <code>picked</code> vẫn cần <code>ask_back_row</code> (OQ-6).</li>
     </ul>
     <h3>Rủi ro</h3>
     <ul>
@@ -156,6 +180,12 @@
       <tr><td>T-5</td><td>FE: <code>conversation_id</code> từ <code>done</code>, nhãn xuống dòng, test (R-4, R-5)</td><td>M</td><td>—</td><td>✅</td></tr>
       <tr><td>T-7</td><td>Đo độ dài prompt trước/sau (D-2). Đo trên số đoạn đang phục vụ ở dev (không chạy bộ golden): xem Reviewer Log.</td><td>M</td><td>T-2</td><td>✅</td></tr>
       <tr><td>T-8</td><td>MR vào <code>ci</code> (!1356, đã merge); E2E trên dev sau deploy: R-4, R-5, R-9 đạt (2026-12-10). Hai lỗi còn lại tách ra #3003, #3004.</td><td>M</td><td>T-1…T-5</td><td>✅</td></tr>
+      <tr><td colspan="5"><b>#3003</b></td></tr>
+      <tr><td>T-9</td><td><code>test_kb_clarify_second_pick</code> viết trước, đỏ trên <code>ci</code> hiện tại (R-10, R-11, R-12)</td><td>M</td><td>—</td><td>✅ (9 test; hoàn tác sửa runtime: 6 đỏ, 3 test mô tả đường cũ vẫn xanh)</td></tr>
+      <tr><td>T-10</td><td><code>kb_clarify.ask_back_row</code> + <code>_picked_option</code> (R-12)</td><td>M</td><td>T-9</td><td>✅</td></tr>
+      <tr><td>T-11</td><td><code>followup.picked</code> + nhánh <code>section_id</code> trong <code>_turn_body</code> (R-10)</td><td>M</td><td>T-10</td><td>✅</td></tr>
+      <tr><td>T-12</td><td><code>candidates(..., picked=)</code> + chỗ gọi (R-11); chạy lại <code>test_kb_followup_topic</code>, <code>test_kb_evidence_admit</code>, <code>test_kb_clarify_on_topic</code>, <code>test_kb_branch_family</code> và nhóm hồi quy PG bằng <code>test-eks</code></td><td>M</td><td>T-9</td><td>🔄 (code xong; 76 test thuần xanh gồm <code>test_kb_followup_topic</code>, <code>test_kb_evidence_admit</code>, <code>test_kb_clarify_on_topic</code>; nhóm cần Postgres chưa chạy được trên máy này, xem Reviewer Log)</td></tr>
+      <tr><td>T-13</td><td>MR vào <code>ci</code> (<code>Refs #3003</code>, không <code>Closes</code>); sau merge và deploy: E2E R-13 trên dev; hỏi owner trước khi đóng #3003</td><td>M</td><td>T-10…T-12</td><td>⬜</td></tr>
     </table>
     <p class="muted">Đã bỏ T-4 và T-6 của bản đầu (nhóm A, đã có trên <code>ci</code> qua #2966). Không nạp lại 324/325 (owner chốt 2026-12-09): đoạn 4212 (3759 ký tự) dưới trần 4000 nên bộ soạn đã thấy dòng "Hạn mức khám". Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -167,6 +197,7 @@
       <li>R-4: <code>useKbChat.firstTurn.test.tsx</code>. R-5: <code>ClarifyOptions.test.tsx</code>.</li>
       <li>Hồi quy chạm vào chỗ sửa (cần Postgres, chạy bằng <code>test-eks</code>): <code>test_kb_turn_trace</code>, <code>test_kb_answer_cascade</code>, <code>test_kb_conversation</code>, <code>test_kb_routes</code>, <code>test_kb_followup_topic</code>, <code>test_kb_followup_cache</code>.</li>
       <li>R-9 (sau khi merge và deploy, qua cổng thật): kịch bản HR trên <code>ci-agentos.frt.vn</code> tenant Long Châu, bấm lần lượt cấp nhân viên, cấp quản lý; ảnh chụp 390px; <code>kb_unanswered</code> không có dòng mới.</li>
+      <li>#3003: <code>services/tests/test_kb_clarify_second_pick.py</code> (thuần, chạy bằng <code>python -m pytest --noconftest -n 0</code>); mỗi test nêu rõ hoàn tác dòng nào thì đỏ. Hồi quy cần Postgres: <code>test_kb_followup_topic</code>, <code>test_kb_evidence_admit</code>, <code>test_kb_answer_cascade</code>, <code>test_kb_clarify_on_topic</code>, <code>test_kb_branch_family</code> (<code>test-eks</code>). R-13: Playwright như R-9, trong cùng một hội thoại: nút A, nút B, nút A.</li>
       <li>Lệnh: pytest PG-only theo P2.2, <code>npx vitest run</code>, <code>npx tsc --noEmit</code>, <code>npm run check:i18n</code>.</li>
     </ul>
   </section>
@@ -180,12 +211,16 @@
       <tr><td>OQ-2</td><td>Có nạp lại các văn bản cũ khác bị ảnh hưởng (45 văn bản có đoạn &gt; 1600) để hưởng R-8 không?</td><td>Không nạp lại. R-6 đã cứu các đoạn bảng ≤ 4000 ký tự mà không cần nạp lại. Danh sách đã đo: văn bản 324, 325, 341, 345, 356, 358, 359, 360, 361, 370, 382 (đang phục vụ, có đoạn bảng &gt; 1600). Nếu cần R-8 cho các văn bản này, HR nạp lại từng văn bản (đổi id đoạn, ảnh hưởng trích dẫn và FAQ đã gắn).</td><td>2026-12-10</td></tr>
       <tr><td>OQ-3</td><td>Tệp Q&amp;A 20260930 (document 118) nói hạn mức "sẽ gửi qua Email", mâu thuẫn với 324/325. HR sửa hoặc lưu trữ các dòng đó.</td><td>Việc của HR, không thuộc code.</td><td>—</td></tr>
       <tr><td>OQ-4</td><td>Nút chọn phạm vi và thẻ ý định cũng gửi lại câu cũ. Sửa cùng cách?</td><td>Chưa. Ngoài phạm vi.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>#3003: bỏ neo chủ đề cho lượt bấm (R-11) có làm lượt bấm đầu tiên của một luồng nối tiếp trả lời lạc không? Lượt bấm đầu của hội thoại mới hiện chưa có neo nên không đổi; lượt bấm sau một câu trả lời thì neo hiện kéo về văn bản cũ.</td><td>Không: <code>pick_evidence</code> vẫn chỉ giữ mục/văn bản vừa bấm (<code>restrict</code> theo <code>section_id</code>, lọc ACL ở SQL). Kiểm bằng R-13.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-6</td><td>#3003: có giữ R-12 (nhãn đã bấm lưu đúng ở lần bấm thứ hai, cũng là #3000 F5) trong cùng MR không?</td><td>Giữ R-12 trong cùng MR (<code>picked</code> cần cùng hàm <code>ask_back_row</code>, D-6). MR ghi <code>Refs #3000</code>; không comment trực tiếp lên #3000.</td><td>2026-12-10</td></tr>
     </table>
   </section>
 
   <h2>References</h2>
   <section class="card">
     <ul>
+      <li>Issue #3003 (bấm nút thứ hai), #3000 F5 (<code>_picked_option</code>), #3004 (đã đóng).</li>
+      <li>Số đo #3003: hội thoại <code>kbc_588e88530b2f</code>, <code>kbc_0b275c3c7bd3</code> (dev, 2026-12-10, <code>kb_message</code>, <code>kb_unanswered.diagnosis</code>, <code>kb_chunk</code> 4212/4213); mã: <code>kb_answer._turn_body</code>, <code>kb_followup_topic.pinned_question</code>/<code>anchor</code>, <code>kb_evidence_admit.candidates</code>, <code>kb_branch_family.pick_evidence</code>.</li>
       <li>Issue #2913 (HR mục 1), #2914, #2966 (MR đã merge: <code>docs/specs/kb-clarify-on-topic.html</code>), #2846.</li>
       <li><code>docs/specs/kb-policy-chatbot.html</code> R-31; <code>.kiro/steering/rules.md</code> G1, G4.1, G4.3, P2.3, P5.4, P8.1.</li>
       <li>Số đo: hội thoại <code>kbc_b27a74927459</code> (HR), <code>kbc_436221f9564e</code> (kiểm chứng), đoạn <code>kb_chunk</code> 4212/4213, phân bố độ dài đoạn trên dev 2026-12-09.</li>
@@ -196,6 +231,8 @@
   <section class="card">
     <p><b>2026-12-10, T-7 (dev, văn bản đang phục vụ, 881 đoạn):</b> 19 đoạn dài hơn 1600 ký tự; trong đó 17 đoạn bảng (15 đoạn 1601–4000, trung bình 2769 ký tự, thêm trung bình 1169 ký tự so với cắt cũ; 2 đoạn &gt; 4000, trung bình 7362, thêm đúng 2400 ký tự vì chỉ giữ dòng khớp) và 2 đoạn không phải bảng (vẫn cắt 1600). Trần trên lý thuyết 14 đoạn × 4000 = 56000 ký tự (cũ 22400) chỉ xảy ra nếu cả 14 đoạn đều là bảng lớn; thực tế một lượt chỉ có vài đoạn bảng nên thêm khoảng 1–3 nghìn ký tự.</p>
     <p><b>2026-12-10, E2E sau deploy (<code>dev-ae9ec261d94f</code>, tài khoản <code>hr.manager.lc</code>, tenant Long Châu):</b> R-9 đạt (cấp nhân viên 700.000, cấp quản lý 2.500.000 đồng/người, đúng văn bản). R-4 đạt (bấm gợi ý trong hội thoại mới giữ nguyên hội thoại, bong bóng hiện đúng nhãn). R-5 đạt ở 390px (<code>whitespace-normal</code>, không cắt chữ). Không đạt, tách việc: câu "chi phí cho từng người" không lấy được văn bản 324/325 (#3004); bấm nút thứ hai trong cùng bong bóng bị từ chối (#3003). Trace <code>compose.cut_chunks</code> không kiểm được trên lượt trả lời được vì <code>kb_unanswered</code> chỉ ghi lượt không trả lời được.</p>
+    <p><b>Pass 2 — 2026-12-10, phân tích #3003 (trước khi code).</b> Đọc <code>origin/ci</code> <code>d003fa1c6</code>. Không có commit nào chạm file KB sau merge #2913 (<code>666cb5325</code>); không có MR mở nào sửa vùng này: !1268 (#2892, giữ văn bản phạm vi con) cùng sửa <code>kb_answer_evidence.py</code>; chưa đọc diff của nó (GitLab không trả nội dung diff dòng cho tệp lớn), có thể phải rebase khi chỗ gọi <code>admit.candidates</code> bị chạm. #2982 (hungnt49) không trùng (nhãn cắt chữ, không phải lượt bấm lần hai). #3000 F5 trùng R-12. Giả thuyết ban đầu của #3003 (chỉ <code>pinned</code>) bị sửa lại: ba cơ chế (xem Context). Mỗi test của T-9 phải đỏ khi hoàn tác từng sửa riêng (G4.3 bước 4).</p>
+    <p><b>Pass 3 — 2026-12-10, sau khi code.</b> Owner duyệt spec và chốt OQ-6: giữ R-12, MR ghi <code>Refs #3000</code>, không comment lên #3000. Đo lại: <code>test_kb_clarify_second_pick</code> 9 test xanh; hoàn tác toàn bộ sửa trong <code>services/runtime</code> thì 6 đỏ (ba test còn xanh chỉ mô tả đường cũ). Cùng lượt: 76 test thuần (kèm <code>test_kb_followup_topic</code>, <code>test_kb_evidence_admit</code>, <code>test_kb_clarify_on_topic</code>) xanh, <code>ruff</code> sạch. Chưa kiểm: nhóm test cần Postgres (<code>test_kb_answer_cascade</code> v.v.) và nhánh <code>section_id</code> của <code>_turn_body</code> qua cascade thật; phần sau do E2E R-13 trả lời.</p>
   </section>
 
 </div>
