@@ -82,6 +82,7 @@
   <h2>Changelog</h2>
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-12-10</td><td>#3044 (FADS-53554, B chọn): lượt nhận kết quả mail là mốc <code>event_root</code> nên chuyển được sang W1-02 / W1-04 dù chuỗi trước đó đã dùng hết độ sâu hoặc lần quay lại. Xem §Design.</td></tr>
     <tr><td>2026-12-08</td><td>Làm xong T-1…T-5 trên mock (B duyệt). Quyết định trong lúc làm ghi ở §Design Autonomous Decisions. T-6 (E2E thật) chưa chạy: chờ cấp quyền tool mail trên Aegis, hộp thư và ticket thử.</td></tr>
     <tr><td>2026-12-08</td><td>Bản nháp đầu, theo các quyết định của B trong phiên 2026-12-08. Căn theo <code>ci</code> 810b32ab2 (gồm #2827: <code>request_id</code> tự sinh từ handoff). <span class="gate">CHỜ APPROVE</span></td></tr>
   </table></section>
@@ -143,6 +144,7 @@
       <li>Đọc thư trả lời: loại tệp đoán theo đuôi của <code>reply_ref</code> (<code>.txt</code>, <code>.html</code>); không có đuôi hay đuôi lạ ⇒ đọc như <code>text/plain</code>. Đọc lỗi ⇒ «Cần xử lý», không làm hỏng lượt chạy.</li>
       <li>Hợp đồng mcp-mail không nói kiểu nội dung của <code>reply_ref</code>; document mode của <code>read_ref</code> nhận thêm <code>text/plain</code> để đọc được thư trả lời dù lưu dạng chữ hay HTML.</li>
       <li>Link ticket (B 2026-12-08, cách 2): tự động từ Jira. Aegis MR !514 cho <code>jira_get_issue</code> trả thêm <code>self</code> (URL REST của issue). AgentOS khai <code>self</code> trong output schema của tool; <code>ib_mail</code> lấy host bằng <code>regex_extract</code> rồi ghép <code>&lt;host&gt;/browse/&lt;key&gt;</code> thành biến <code>{issue_link}</code>. Chưa có <code>self</code> (trước khi !514 merge) ⇒ <code>{issue_link}</code> = mã ticket, không lỗi. User không cấu hình gì; host không vào repo. Mẫu mail vẫn là chữ, giá trị được escape.</li>
+      <li>Chuỗi chuyển giao (#3044, B 2026-12-10): reply là sự kiện đến sau, không phải bước nối tiếp của lượt gửi. <code>mail_flows._deliver</code> mở lượt nhận kết quả bằng <code>start_handoff(..., event_root=True)</code>: lượt con mang <code>_handoff.event_root</code>, độ sâu (<code>MAX_DEPTH</code>) và số lần quay lại (<code>MAX_REENTRY</code>) tính lại từ lượt này, kiểm vòng lặp vẫn chạy trong đoạn mới. <code>parent_run_id</code> giữ nguyên nên danh tính, quyền, phiên và màn xem chuỗi không đổi. Mốc chỉ đặt được bằng tham số của code nền tảng; khoá cùng tên trong payload của bước bị bỏ qua. <code>run_lineage</code> lần ngược theo từng đoạn sự kiện (<code>MAX_CHAIN_DEPTH</code> + 1 mỗi đoạn) để phiếu của W1-02 sau reply vẫn tìm được ticket gốc.</li>
       <li>Biến trong mẫu: <code>{issue_key}</code>, <code>{summary}</code>, <code>{reporter}</code>, <code>{confirm_line}</code>, <code>{attachment_names}</code>, <code>{export_rule}</code>. Biến lạ ⇒ lỗi khi lưu bảng.</li>
     </ul>
 
@@ -159,6 +161,7 @@
     <tr><td>T-3</td><td><code>mail-worker.json</code>: <code>approver_from</code> + tóm tắt phiếu, <code>allowed_targets</code></td><td>M</td><td>—</td><td>✅ mail-worker 1.1.0, +9 test (run 20261208-080323)</td></tr>
     <tr><td>T-4</td><td>W7: bảng 4 cột, <code>ib_mail</code> theo mẫu, bỏ <code>ib_card</code>, thêm ghi ref + handoff, flow nhận kết quả</td><td>M</td><td>T-1, T-2, T-3</td><td>✅ pack 1.2.0 (SR 2.1.0 + <code>wf_ams_sr_data_export_mail_result</code> 1.0.0), sinh bằng <code>_finished()</code> (byte-identical); EKS <code>tmp/test-eks/20261208-134827-2759752</code> 2238 passed / 19 failed (18 red cho phép: #2785, #2833 ×2, #2836 ×8, #2631 ×5, 2 test chờ A ký RAI 1.2.0) + test sửa sau đó xanh ở <code>tmp/test-eks/20261208-135519-2769124</code> 47/47</td></tr>
     <tr><td>T-5</td><td>Golden mock 3 SR + flow nhận kết quả, chạy <code>scripts/test-eks.sh</code></td><td>M</td><td>T-4</td><td>✅ golden mock 3 SR × 21 ca + flow kết quả 7 ca (đồng ý, từ chối, chưa rõ, hết hạn, tracking_failed, reply không đuôi, reply không đọc được), strict 1.0; <code>test_ams_2613_golden.py</code> 47/47 trên EKS <code>tmp/test-eks/20261208-135519-2769124</code></td></tr>
+    <tr><td>T-7</td><td>#3044: lượt nhận kết quả mail là mốc <code>event_root</code> (độ sâu + quay lại tính lại), <code>run_lineage</code> lần theo từng đoạn</td><td>M</td><td>T-4</td><td>✅ <code>test_3044_event_root_handoff.py</code> + test chuyển giao, lineage, mail: 228 passed trên EKS <code>tmp/test-eks/20261210-155351-1228429</code>; E2E sau deploy</td></tr>
     <tr><td>T-6</td><td>E2E live trên dev EKS với ticket thử và hộp thư thử</td><td>M + B</td><td>Aegis !492, cấp tool</td><td>❌ Blocked</td></tr>
   </table>
   <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>

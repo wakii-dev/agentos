@@ -6,8 +6,9 @@ through ``runs.parent_run_id``. So "this approval / this failed run belongs to t
 is one walk upward until a run with such a spawn row (spec approvals-rejected-block-failed-runs
 D-1 / D-3: the ONE lookup shared by the scan block and the failed-run rows).
 
-Same walk as ``activities.handoff.ancestor_workflows`` — bounded by ``handoff.MAX_DEPTH``
-(+1 for the run itself) and cycle-safe through the set of runs already seen. A run with no
+Bounded by ``handoff.MAX_CHAIN_DEPTH`` (+1 for the run itself) per event segment — the
+budget starts again at a run stamped ``_handoff.event_root`` (#3044, a mail reply) — and
+cycle-safe through the set of runs already seen. A run with no
 ticket at its root (started by a person, a schedule, a chat) has no root ⇒ ``None``.
 
 DB reads only, on the connection the caller passes (so the answer is the caller's
@@ -38,28 +39,34 @@ class TicketRoot:
 def _chain(store: Any, conn: Any, run_id: str | None, tenant_id: str | None = None):
     """The ONE upward walk: yields the ``runs`` row of ``run_id``, then of its parent, … while
     the chain is readable. Stops (without yielding the row) at an unknown run, a run of another
-    tenant (``tenant_id`` given; an empty tenant never matches), a cycle, or the
-    ``handoff.MAX_DEPTH`` bound (+1 for the run itself). The caller tells "reached the root"
+    tenant (``tenant_id`` given; an empty tenant never matches), a cycle, or the per-segment
+    bound (module doc). The caller tells "reached the root"
     (the last row has no parent) from "cut short" (it has one)."""
-    # the ONE chain-depth bound (lazy: imports temporalio)
-    from .activities.handoff import MAX_DEPTH
+    # the ONE chain-depth bound (lazy: imports temporalio). #3044: the bound is per event
+    # segment — a run stamped ``_handoff.event_root`` (a mail reply) starts a fresh budget, so
+    # the reply's chain still reaches the ticket run at the top.
+    from .activities.handoff import EVENT_ROOT_KEY, MAX_CHAIN_DEPTH, _stamped
 
     seen: set[str] = set()
-    cursor = run_id
-    while cursor and cursor not in seen and len(seen) <= MAX_DEPTH + 1:
+    cursor, budget = run_id, MAX_CHAIN_DEPTH + 1
+    while cursor and cursor not in seen and budget > 0:
         seen.add(cursor)
+        budget -= 1
         if tenant_id is None:
             run = store._fetchone(
-                conn, "SELECT run_id, parent_run_id, initiator, tenant_id FROM runs "
+                conn, "SELECT run_id, parent_run_id, initiator, tenant_id, inputs_json FROM runs "
                       "WHERE run_id = %s", (cursor,))
         else:
             run = store._fetchone(
-                conn, "SELECT run_id, parent_run_id, initiator, tenant_id FROM runs "
+                conn, "SELECT run_id, parent_run_id, initiator, tenant_id, inputs_json FROM runs "
                       "WHERE run_id = %s AND COALESCE(tenant_id, '') = %s", (cursor, tenant_id))
         if not run:
             return
-        yield dict(run)
-        cursor = run["parent_run_id"]
+        row = dict(run)
+        if _stamped(row, EVENT_ROOT_KEY):
+            budget = MAX_CHAIN_DEPTH + 1
+        yield {k: v for k, v in row.items() if k != "inputs_json"}
+        cursor = row["parent_run_id"]
 
 
 def root_run(store: Any, conn: Any, run_id: str | None, tenant_id: str) -> dict[str, Any] | None:
