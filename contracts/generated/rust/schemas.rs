@@ -22232,6 +22232,9 @@ pub struct WorkerPackTable {
     pub columns: ::std::vec::Vec<WorkerPackTableColumnsItem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
+    #[doc = "Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub edit_roles: ::std::vec::Vec<WorkerPackTableEditRolesItem>,
     pub name: WorkerPackTableName,
     #[doc = "Team or role that owns the rows (e.g. `hr.c-and-b`) — never a person."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -22368,6 +22371,65 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableColumnsIt
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+#[doc = "`WorkerPackTableEditRolesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTableEditRolesItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTableEditRolesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTableEditRolesItem> for ::std::string::String {
+    fn from(value: WorkerPackTableEditRolesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTableEditRolesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTableEditRolesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableEditRolesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTableEditRolesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "`WorkerPackTableName`"]

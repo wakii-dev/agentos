@@ -4186,6 +4186,21 @@ export interface WorkerPackTable {
    */
   rows: [{}, ...{}[]];
   /**
+   * Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage.
+   *
+   * @maxItems 8
+   */
+  edit_roles?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+  /**
    * Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.
    */
   provenance?: "synthetic" | "real";

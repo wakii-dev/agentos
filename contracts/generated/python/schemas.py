@@ -3170,6 +3170,10 @@ class Column2(BaseModel):
     """
 
 
+class EditRole(RootModel[str]):
+    root: Annotated[str, Field(max_length=64, pattern='^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$')]
+
+
 class Provenance(StrEnum):
     """
     Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.
@@ -3192,6 +3196,10 @@ class WorkerPackTable(BaseModel):
     description: str | None = None
     columns: Annotated[list[Column2], Field(max_length=30, min_length=1)]
     rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
+    edit_roles: Annotated[list[EditRole] | None, Field(max_length=8)] = None
+    """
+    Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage.
+    """
     provenance: Provenance | None = None
     """
     Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.

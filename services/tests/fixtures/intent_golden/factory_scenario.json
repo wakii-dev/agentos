@@ -43,19 +43,19 @@
     {
       "id": "wf_ams_sr_06_1",
       "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
-      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính, ảnh hoặc mô tả ticket), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / chức danh được miễn confirm), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_07_1",
       "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
-      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính, ảnh hoặc mô tả ticket), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / chức danh được miễn confirm), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_08_1",
       "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
-      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính, ảnh hoặc mô tả ticket), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / chức danh được miễn confirm), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {

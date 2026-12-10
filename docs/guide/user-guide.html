@@ -3019,15 +3019,16 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <h3>Danh mục năng lực</h3>
 <p>Phần <b>Danh mục năng lực</b> liệt kê những gì router có thể giao việc tới trong chuỗi của bạn — quy trình, nhân viên số, kỹ năng, công cụ — với phiên bản và thông tin cần, lọc theo loại. Chỉ đọc.</p>
 </section><section id="admin-reference-tables" class="feature"><h2>Quản trị · Bảng tra cứu</h2>
-<p class="meta">Vị trí: <b>Quản trị hệ thống → Bảng tra cứu</b> · Đường dẫn <code>/admin/reference-tables</code> · Vai trò: <b>Quản trị viên nền tảng</b> (cần quyền <code>admin_flags.manage</code>)</p>
+<p class="meta">Vị trí: <b>Cài đặt → Quản trị hệ thống → Bảng tra cứu</b> · Đường dẫn <code>/admin/reference-tables</code> · Quyền mở: <code>pack_tables.edit</code></p>
 <p class="lead">Nhân viên số tra một số <b>bảng tham chiếu</b> (masterdata) khi làm việc — ví dụ <b>PL → nhóm phụ trách</b>, <b>use case → quy trình xử lý</b>, <b>kết luận → mã PL và danh sách Label</b>. Gói nhân viên số gieo giá trị ban đầu khi cài; từ đó bạn xem và sửa ở đây cho từng chuỗi. Mỗi lần lưu là một <b>phiên bản mới</b> — không ghi đè — và được ghi nhật ký.</p>
 <h3>Xem và sửa một bảng</h3>
 <ol class="steps">
-<li>Vào <b>Quản trị hệ thống</b> → thanh trên cùng chọn <b>Bảng tra cứu</b>, chọn <b>Chuỗi (tenant)</b>.</li>
-<li>Danh sách hiện mọi bảng của chuỗi: tên, mô tả, phiên bản mới nhất, số dòng và gói đã gieo bảng. Nhấp <b>Mở</b> ở bảng cần xem.</li>
+<li>Mở <b>Bảng tra cứu</b> từ thẻ <b>Quản trị hệ thống</b> trong <b>Cài đặt</b> hoặc từ thanh tab quản trị. Quản trị viên nền tảng chọn <b>Chuỗi (tenant)</b>.</li>
+<li>Danh sách hiện các bảng bạn được sửa cùng tên, mô tả, phiên bản mới nhất, số dòng và gói đã gieo bảng. Nhấp <b>Mở</b> ở bảng cần xem.</li>
 <li>Sửa trực tiếp trong lưới. Mỗi cột ghi kiểu của nó: <b>chữ</b>, <b>số</b>, <b>số nguyên</b>, <b>đúng/sai</b> (ô chọn), hoặc <b>danh sách</b> — nhập các giá trị cách nhau bằng dấu phẩy (ví dụ Label <code>Data_Bravo, Data_Platform</code>), hoặc <b>account</b> — danh sách tài khoản mail (người nhận To/CC), cách nhau dấu phẩy, <b>chỉ nhập account, không nhập <code>@fpt.com</code></b> (ví dụ <code>nguyenvana, tran.b</code>; tối đa 20, chỉ chữ thường, số, <code>. _ -</code>); quy trình tự thêm <code>@fpt.com</code> khi gửi. <b>Thêm dòng</b> / <b>Xoá</b> để đổi số dòng.</li>
 <li>Nhấp <b>Lưu thành phiên bản mới</b>. Thành công: thông báo <b>Đã lưu bảng … thành phiên bản x.y.z</b> và bảng mở lại ở phiên bản đó. Số sai kiểu được báo ngay trên màn, chưa gửi đi.</li>
 </ol>
+<p>Dùng <b>Tìm trong bảng</b> để tìm trên mọi cột chữ, có thể bỏ dấu và viết hoa hoặc thường. Mỗi cột đúng/sai có bộ lọc <b>Tất cả</b>, <b>Đã bật</b>, <b>Đã tắt</b>. <b>Thêm dòng</b> hiện dòng mới ngay cả khi đang lọc. Khi lưu, hệ thống lưu toàn bộ bản nháp. AMS lead (<code>ams.lead</code>) sửa các bảng <b>Chức danh không cần duyệt</b> của chuỗi mình. Chọn <code>ams_title_policy_ict</code> cho chức danh ICT hoặc <code>ams_title_policy_lc</code> cho chức danh Long Châu. Quản trị viên nền tảng có quyền <code>admin_flags.manage</code> có thể sửa bảng của các chuỗi.</p>
 <h3>Quy trình đang dùng bảng</h3>
 <p>Dưới lưới là danh sách quy trình mà phiên bản đang chạy có dùng bảng, kèm phiên bản bảng nó dùng. Quy trình đã phát hành <b>giữ dữ liệu nó được cài</b> (để lần chạy cũ và mới giải thích được); sau khi bạn lưu, quy trình đang dùng bản cũ hiện <b>Cần phát hành lại</b> và chủ quy trình nhận một đề nghị nâng cấp.</p>
 <ol class="steps">

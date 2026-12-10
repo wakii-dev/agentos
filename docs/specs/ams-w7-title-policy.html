@@ -83,7 +83,8 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
-      <tr><td>2026-12-10</td><td>Bản nháp đầu, theo quyết định của owner trong chat cùng ngày. <span class="gate">CHỜ approve spec ams-w7-title-policy</span></td></tr>
+      <tr><td>2026-12-10</td><td>Bản nháp đầu, theo quyết định của owner trong chat cùng ngày.</td></tr>
+      <tr><td>2026-12-10</td><td>Owner trả lời OQ-1..3 và approve («approve, điều phối codex cho nó làm»). Thêm R-11 (quyền sửa bảng). <span class="lock">APPROVED 2026-12-10</span></td></tr>
     </table>
   </section>
 
@@ -117,6 +118,7 @@
       <tr><td>R-7</td><td>Template viết trong mô tả: đọc tất định (a) bảng Jira <code>||A||B||</code> và (b) danh sách gạch đầu dòng / đánh số đứng ngay sau câu dẫn có từ «chỉ số / cột / trường / thông tin / field … (như sau | gồm)». Phần trước «:» là tên cột, phần sau là ghi chú. Từ 2 cột trở lên mới tính.</td><td>Ticket mẫu «Suất mua đặc quyền» ra đúng 5 cột. Gạch đầu dòng kể bối cảnh (không có câu dẫn) ⇒ 0 cột.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td>Thứ tự nguồn template: file → ảnh → mô tả. Template lấy từ mô tả được ghi rõ trên phiếu duyệt gửi mail («Template lấy từ mô tả ticket» + danh sách cột).</td><td>Test card; golden SR-06.1 có ca mô tả.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-9</td><td>Thời gian «đến hết dd/mm», không có ngày bắt đầu: nhận ngày kết thúc. Ngày bắt đầu hỏi lại bằng một câu theo mẫu: «Nhờ anh/chị [~reporter] làm rõ thời gian bắt đầu cần xuất dữ liệu cho yêu cầu này.»</td><td>Test pattern + câu hỏi.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td>Chỉ <code>ams.lead</code> (của tenant) và platform admin (<code>admin_flags.manage</code>) được sửa <code>ams_title_policy</code>. Cơ chế chung: bảng pack khai <code>edit_roles</code>; route ghi bảng cho phép <code>admin_flags.manage</code> HOẶC principal có một role trong <code>edit_roles</code> của chính bảng đó; người có role đó thấy được màn sửa bảng nhưng chỉ các bảng khai role của họ.</td><td>Test API: ams.lead ghi được <code>ams_title_policy</code> (200), không ghi được bảng khác (403); người không có role ⇒ 403. Test UI: ams.lead chỉ thấy bảng của mình.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-10</td><td>RAI W7 cho pack 1.4.0 (owner ký bằng việc merge MR).</td><td><code>test_gov_rai_records</code> xanh.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
@@ -162,6 +164,15 @@
     <h3>Version</h3>
     <p><code>ams-w7-data-export</code> 1.3.0 → 1.4.0; SR-06.1/07.1/08.1 2.1.1 → 2.2.0; bảng mới 1.0.0; bỏ <code>ams_title_rank</code>. UI: <code>PackTableEditor.tsx</code> (145 dòng, còn trong ngân sách 300) và <code>PackTablesPanel.tsx</code>. Có cập nhật user-guide VN và EN.</p>
 
+    <h3>Điều chỉnh khi làm (2026-12-10, theo ràng buộc của loader)</h3>
+    <ul>
+      <li><b>Hai bảng thay một:</b> loader bảng pack cài cùng dòng vào mọi tenant của pack và giới hạn 500 dòng/bảng (<code>pack_tables.MAX_ROWS</code>); 366 + 498 = 864 dòng không vừa một bảng. Vì vậy dùng <code>ams_title_policy_ict</code> (366 dòng) và <code>ams_title_policy_lc</code> (498 dòng), cả hai cài vào <b>mỗi</b> tenant; mỗi tenant có bản riêng và bật/tắt độc lập (overlay theo tenant) — R-1/R-2 giữ nguyên ý: flow chỉ đọc bản của tenant đang chạy; reporter ICT tra bảng <code>_ict</code>, reporter LC tra bảng <code>_lc</code>. Cột <code>company</code> bỏ (tên bảng đã nói công ty).</li>
+      <li><b>Tên chức danh viết hoa chữ đầu câu</b> (vd «Trưởng phòng kế toán»): bộ nhận diện tên người của loader bắt 55 chức danh Viết Hoa Từng Chữ; viết hoa đầu câu thì 0 lần bắt, không cần nới kiểm tra bảo mật. Tên chỉ để đọc/tìm; tra theo mã.</li>
+      <li><b>W1-01 cũng đổi (cần để R-7/R-9 tới được W7):</b> kiểm đủ thông tin của W1-01 đang bắt có file/ảnh template và coi «đến hết dd/mm» là thiếu thời gian, nên hỏi lại trước khi W7 chạy. Sửa cùng quy tắc ở W1-01 (template trong mô tả được tính; «đến hết dd/mm» được tính là có thời gian, ngày bắt đầu do W7 hỏi).</li>
+      <li><b><code>edit_roles</code> vào hợp đồng pack:</b> thêm khoá tuỳ chọn vào schema worker-pack trong <code>contracts/</code> rồi <code>make contracts-gen</code>.</li>
+      <li><b>R-5:</b> lọc theo cột đúng/sai + ô tìm trên mọi cột chữ; bỏ ý «lọc cột chữ ngắn» (không có tiêu chí rõ, ô tìm đã phủ).</li>
+    </ul>
+
     <h3>Technology verification</h3>
     <table>
       <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
@@ -178,7 +189,7 @@
       <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
       <tr><td>T-1</td><td>Sinh dữ liệu 2 tenant từ xlsx; thêm bảng <code>ams_title_policy</code> vào pack W7 (finished + authoring) theo tenant</td><td>M</td><td>—</td><td>⬜</td></tr>
       <tr><td>T-2</td><td><code>ib_titles</code> tra (company, code) thay cho regex; bỏ <code>ams_title_rank</code>; ghi chú R-6; cập nhật golden SR-06/07/08.1</td><td>M</td><td>T-1</td><td>⬜</td></tr>
-      <tr><td>T-3</td><td>Portal: tìm + lọc trong <code>PackTableEditor</code>; i18n; user-guide VN/EN</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Portal: tìm + lọc trong <code>PackTableEditor</code>; R-11 (<code>edit_roles</code>, route + màn cho ams.lead); i18n; user-guide VN/EN</td><td>M</td><td>—</td><td>⬜</td></tr>
       <tr><td>T-4</td><td>Template từ mô tả (R-7, R-8) + từ khoá trong <code>ams_data_export_words</code>; card ghi nguồn</td><td>M</td><td>—</td><td>⬜</td></tr>
       <tr><td>T-5</td><td>«đến hết dd/mm» + câu hỏi ngày bắt đầu (R-9)</td><td>M</td><td>T-4</td><td>⬜</td></tr>
       <tr><td>T-6</td><td>Bump version, RAI 1.4.0, test EKS so với baseline, MR</td><td>M</td><td>T-1..T-5</td><td>⬜</td></tr>
@@ -202,9 +213,9 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
-      <tr><td>OQ-1</td><td>File chưa đủ chức danh (thiếu mã thật <code>01161</code>). Mã không có trong bảng thì xử lý thế nào: (a) cần confirm + ghi chú (đề xuất), hay (b) «Cần xử lý»?</td><td>—</td><td>—</td></tr>
-      <tr><td>OQ-2</td><td>Ai được sửa bảng: chỉ <code>ams.lead</code> của tenant, hay mọi người có quyền sửa bảng pack (quyền hiện tại)?</td><td>—</td><td>—</td></tr>
-      <tr><td>OQ-3</td><td>Yêu cầu xuất định kỳ («1 lần/tuần») ngoài phạm vi spec này; có mở issue riêng không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-1</td><td>File chưa đủ chức danh (thiếu mã thật <code>01161</code>). Mã không có trong bảng thì xử lý thế nào: (a) cần confirm + ghi chú (đề xuất), hay (b) «Cần xử lý»?</td><td>(a) — «đúng, mình đồng ý»</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-2</td><td>Ai được sửa bảng: chỉ <code>ams.lead</code> của tenant, hay mọi người có quyền sửa bảng pack (quyền hiện tại)?</td><td>«chỉ ams.lead, platform.admin được quyền sửa» ⇒ R-11</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-3</td><td>Yêu cầu xuất định kỳ («1 lần/tuần») ngoài phạm vi spec này; có mở issue riêng không?</td><td>Không giải quyết, bỏ qua</td><td>2026-12-10</td></tr>
     </table>
   </section>
 

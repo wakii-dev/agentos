@@ -9,7 +9,7 @@ difference is a block param or a table row. Pinned here, red when the property b
 * R-16 — no Monitor ⇒ nothing is read, «Cần xử lý» monitor_missing, 0 card, 0 hand-off.
 * R-4 — a template is read only through ref_table_header (csv_io) and document_text_extract
   (self-hosted vision); nothing readable ⇒ template_unreadable.
-* R-5 / R-7 / R-8 — PII aliases, title ranks and confirm words are TABLE data, decided by
+* R-5 / R-7 / R-8 — PII aliases, title policies and confirm words are TABLE data, decided by
   derive_column (no model); one case per leaf of the «ai phải confirm» diagram.
 * R-6 — ICT ∥ LC title reads (same parent, either wins, AD-11 order per chain).
 * R-21 / R-22 — the card shows the prepared mail, approver = the Monitor (ams.approver); approved ⇒
@@ -93,6 +93,20 @@ def _titles(fixture: str) -> dict[str, dict]:
 ICT, LC = _titles("ict-employee-title.json"), _titles("lc-employee-title.json")
 
 
+def mock_title_policy() -> dict:
+    """Synthetic Portal settings for the historical scripted and golden decisions."""
+    enabled = {"TP-KT", "PP-TC", "PP-KD", "TP-VH", "PP-KT"}
+    return {
+        f"ams_title_policy_{company}": [
+            {"code": item["jobTitleCode"], "name": item["jobTitleName"], "is_shop": False,
+             "no_approval_needed": item["jobTitleCode"] in enabled}
+            for response in answers.values() for item in response["items"]
+            if item["jobTitleCode"] and item["jobTitleCode"] != "KTT"
+        ]
+        for company, answers in (("ict", ICT), ("lc", LC))
+    }
+
+
 def _answer(side: dict, code: str) -> dict:
     return copy.deepcopy(side.get(code) or {"items": []})
 
@@ -104,7 +118,8 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
         export_rule: str | None = "Theo cửa hàng, theo tháng", rule_found: str = "",
         description: str = "Mục đích: báo cáo (mẫu).", fetch_fail: tuple = (),
         header_error: dict | None = None, attachments: list | None = None,
-        mail_to: list | None = None, body_template: str | None = None) -> dict:
+        mail_to: list | None = None, body_template: str | None = None,
+        title_policy: dict | None = None, title_answers: tuple | None = None) -> dict:
     """The blackboard of one run: tool answers from the mock fixtures' shapes, every
     column_derive step run by derive_column with its guard, the card decided ``card``."""
     from services.runtime.executor import _guard_verdict, _resolve_value
@@ -124,8 +139,10 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
                    "export_rule": export_rule,
                    "image_max_bytes": "300000", "image_max_px": "1600",
                    "table": {**{t["name"]: t["rows"] for t in _w1()["tables"]
-                                if t["name"] == "ams_monitors"},
+                                if t["name"] in {"ams_monitors", "ams_data_export_template_words"}},
                              **{t["name"]: t["rows"] for t in _pack()["tables"]}}}
+    vars_["table"].update(mock_title_policy() if title_policy is None else title_policy)
+    ict, lc = (ICT, LC) if title_answers is None else title_answers
     chains = copy.deepcopy(vars_["table"]["ams_data_export_chains"])
     for row in chains:  # #2830: SYNTHETIC accounts (the seed ships mail_to = [])
         row["mail_to"] = MOCK_TO if mail_to is None else mail_to
@@ -181,10 +198,10 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
         go("ib_image_ocr", {"items": [None if n in fetch_fail else
                                       {"document": {"text": images.get(n, "")}} for n in inames]})
         lookup = vars_["ib_people"]["rows_derived"][0]["lookup"]
-        go("ib_title_ict", {"items": [None if ict_fail else _answer(ICT, p["code"]) for p in lookup],
+        go("ib_title_ict", {"items": [None if ict_fail else _answer(ict, p["code"]) for p in lookup],
                             "report": [{"index": n, "status": "failed" if ict_fail else
                                         "succeeded"} for n in range(len(lookup))]})
-        go("ib_title_lc", {"items": [_answer(LC, p["code"]) for p in lookup],
+        go("ib_title_lc", {"items": [_answer(lc, p["code"]) for p in lookup],
                            "report": [{"index": n, "status": "succeeded"}
                                       for n in range(len(lookup))]})
 
@@ -271,7 +288,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    assert pack["pack_version"] == "1.3.0" and _wf(wf_id)["version"] == "2.1.1"  # #2939 / #2936 (2.1.0 = #2830)
+    assert pack["pack_version"] == "1.4.0" and _wf(wf_id)["version"] == "2.2.0"
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -356,37 +373,6 @@ def test_business_columns_are_not_pii(column):
     assert _pii(column) == []
 
 
-def _rank(title: str) -> str:
-    from services.runtime.specs.expr_text import _fold_text
-
-    return ([r["verdict"] for r in _table("ams_title_rank")
-             if re.search(r["pattern"], _fold_text(title))] + ["unknown"])[0]
-
-
-@pytest.mark.parametrize("title,verdict", [
-    ("Chủ tịch HĐQT", "yes"), ("Thành viên HĐQT", "yes"), ("Tổng giám đốc", "yes"),
-    ("Phó tổng giám đốc", "yes"), ("Giám đốc khối Vận hành", "yes"), ("Phó giám đốc miền", "yes"),
-    ("Kế toán trưởng", "unknown"), ("Trưởng ban Tài chính", "unknown"), ("Phó ban Kiểm soát",
-                                                                          "unknown"),
-    ("Trưởng phòng Kế toán", "yes"), ("Phó phòng Tài chính", "yes"), ("Deputy Manager", "yes"),
-    ("Trưởng bộ phận Vận hành", "unknown"), ("Trưởng nhóm Dữ liệu", "no"), ("Trưởng ca", "no"),
-    ("Trưởng cửa hàng", "no"), ("Quản lý shop", "no"), ("Store Manager", "no"),
-    ("Chuyên viên Phân tích", "no"), ("Nhân viên Kế toán", "no"), ("Dược sĩ", "no"),
-    ("Chức danh lạ", "unknown"),
-    # review P1-3: an assistant / secretary of a high rank is not that rank; «manager» alone is
-    # not a rank either (only the explicit rows)
-    ("Trợ lý Giám đốc", "unknown"), ("Trợ lý Tổng giám đốc", "unknown"),
-    ("Thư ký Hội đồng quản trị", "unknown"), ("Phụ tá Chủ tịch", "unknown"),
-    ("Assistant Manager", "unknown"), ("Assistant Director", "unknown"),
-    ("Product Manager", "unknown"), ("Manager", "unknown"), ("Department Manager", "yes"),
-    ("Head of Finance", "yes"), ("Sales Director", "yes"), ("Phó tổng giám đốc khối", "yes"),
-    # review pass 2 (P3): a «… director» is yes only on an explicit row
-    ("Finance Director", "yes"), ("Managing Director", "yes"), ("Director", "yes"),
-    ("Art Director", "unknown"), ("Creative Director", "unknown")])
-def test_title_rank_table(title, verdict):
-    assert _rank(title) == verdict
-
-
 def test_the_new_tables_are_valid_and_hold_no_person_data():
     from services.runtime.workforce_seed.pack_tables import person_like, table_problems
 
@@ -457,13 +443,6 @@ def test_both_inside_answer_the_chain_order_wins(wf_id, source):
     assert ranked["source"] == source  # ICT Phó phòng / LC Nhân viên (AD-11)
 
 
-def test_title_unknown_goes_to_needs_review():
-    v = run(reporter="NV-MOCK-2604")  # Kế toán trưởng
-    assert outcome(v) == "title-unknown"
-    assert reviews("wf_ams_sr_06_1", v) == ["title_unknown"]
-    assert "Kế toán trưởng" in v["ib_decide"]["rows_derived"][0]["unknown_line"]
-
-
 PII_SHEET = {"mau-kh.xlsx": ["Mã KH", "Họ và tên", "SĐT", "Doanh thu"]}
 BOD = "NV-MOCK-2691"
 
@@ -500,7 +479,7 @@ def test_no_pii_reporter_pho_phong_needs_no_confirm():
     v = run(reporter="NV-MOCK-2602")
     assert outcome(v) == "card"
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == (
-        "Không cần confirm: Reporter có chức danh Phó phòng Tài chính (từ Phó phòng trở lên), "
+        "Không cần confirm: Reporter có chức danh Phó phòng Tài chính được miễn confirm theo danh sách, "
         "template không có dữ liệu cá nhân.")
 
 

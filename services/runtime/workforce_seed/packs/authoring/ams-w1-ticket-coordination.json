@@ -1,6 +1,7 @@
 {
   "_comment": [
     "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538. (overlay chỉ nâng version; sửa ở finished pack.)",
+    "#3008: W1-01 1.118.0, ams_required_fields 1.32.0 — các yêu cầu xuất dữ liệu chấp nhận «đến hết dd/mm»; W7 hỏi ngày bắt đầu. Mẫu cột trong mô tả dùng cùng từ khoá và biểu thức với W7.",
     "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
     "#2937 / #2938 / #2939 (2026-12-10, FADS-53349): W1-01 1.115.0 (overlay chỉ nâng version; sửa ở finished pack như #2599 / #2951): ams_required_fields 1.29.0 (pattern export_period SR-06.1 / 07.1 / 08.1), s05a_ask_text ghim ams_requester_ask_text 1.2.0 (luật không hỏi lại khi ticket không đổi) + s03b_ask_reasons.ask_universe, s07c_action ca «chưa được phát hành». Chi tiết ở _comment của finished pack.",
     "#2947 (2026-12-09, retest INC-18.1 chat, FADS-53383): W1-01 1.113.1, W1-02 1.64.2, W1-04 1.14.2 — chữ người dùng thấy trong lý do dừng (degrade_when_skipped) bỏ mã quy trình: «… đã chuyển AMS gắn Monitor (W1-02)» → «… đã chuyển AMS gắn Monitor» (s07c_action, s07c_exam_action, s07c_order_action); W1-02 s08_reply_handoff, s08k_reply_handoff, s09_continue_w1_01 bỏ «WF-W1-04» / «WF-W1-01»; W1-04 s07t_target.stop_reason bỏ «W1-04». Lint user_text quét thêm lý do dừng + payload.why và mẫu mã quy trình. Phiếu chat KHÔNG có ô PL (theo #2569).",
@@ -815,6 +816,31 @@
             "team": "ptt_bapp"
           }
         ]
+      },
+      {
+        "name": "ams_data_export_template_words",
+        "version": "1.0.0",
+        "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker.",
+        "columns": [
+          {
+            "name": "kind",
+            "type": "string"
+          },
+          {
+            "name": "pattern",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "kind": "template-lead-keyword",
+            "pattern": "\\b(?:chi so|cot|truong|thong tin|field)\\b"
+          },
+          {
+            "kind": "template-lead-marker",
+            "pattern": "\\b(?:nhu sau|gom)\\b"
+          }
+        ]
       }
     ],
     "mcp_servers": {
@@ -1588,6 +1614,134 @@
             "allowed_targets": "published_routes",
             "handoff_inputs": "${s02_detect.extraction.data.{name}?}"
           }
+        },
+        "s03r_required_values": {
+          "inputs": {
+            "rows": [
+              {
+                "rules": "${s03r_required.rows_derived.0.rules}",
+                "initial_present": "${s03r_required.rows_derived.0.present}",
+                "provided": "${s03r_required.rows_derived.0.provided}",
+                "text": "${s03r_required.rows_derived.0.text}",
+                "ticket_raw": "${s03r_required.rows_derived.0.ticket_raw}",
+                "summary": "${s01a_jira_get_issue.summary?}",
+                "description": "${s01a_jira_get_issue.description?}",
+                "comments": "${s01a_jira_get_issue.comments?}",
+                "excluded_indexes": "${s03r_required.rows_derived.0._excluded_indexes?}",
+                "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                "template_words": "${table.ams_data_export_template_words}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "patterns",
+                "expr": "[cell_text(map_value('pattern', r, '')) if '(?P<value>' in cell_text(map_value('pattern', r, '')) else '' for r in col['rules']]"
+              },
+              {
+                "as": "matches",
+                "expr": "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
+              },
+              {
+                "as": "summary_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(map_value('summary', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+              },
+              {
+                "as": "desc_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(map_value('description', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+              },
+              {
+                "as": "order_mismatch",
+                "expr": "1 if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and len(col['rules'] or []) > 0 and len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+              },
+              {
+                "as": "human_comment_code_groups",
+                "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+              },
+              {
+                "as": "latest_comment_code",
+                "expr": "(col['human_comment_code_groups'][-1][0] if len(col['human_comment_code_groups'][-1]) == 1 else '') if len(col['human_comment_code_groups']) > 0 else ''"
+              },
+              {
+                "as": "header_order_code",
+                "expr": "'' if col['order_mismatch'] == 1 else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 1 and col['summary_order_codes'] == col['desc_order_codes'] else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 0 else (col['desc_order_codes'][0] if len(col['desc_order_codes']) == 1 and len(col['summary_order_codes']) == 0 else '')))"
+              },
+              {
+                "as": "sr221_order_code",
+                "expr": "'' if cell_text(map_value('use_case', col, '')) != 'SR-22.1' or col['order_mismatch'] == 1 else (col['header_order_code'] if col['header_order_code'] != '' else (col['latest_comment_code'] if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 else ''))"
+              },
+              {
+                "as": "values",
+                "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+              },
+              {
+                "as": "parse_description",
+                "expr": "any([r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0 for i, r in enumerate(col['rules'])])"
+              },
+              {
+                "as": "description_lines",
+                "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+              },
+              {
+                "as": "description_heads",
+                "expr": "[split_text(h, '||') for ln in col['description_lines'] for h in [regex_extract(ln, '^\\\\s*\\\\|\\\\|(.+?)\\\\|\\\\|\\\\s*$', 1)] if h != '']"
+              },
+              {
+                "as": "lead_keywords",
+                "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-keyword']"
+              },
+              {
+                "as": "lead_markers",
+                "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-marker']"
+              },
+              {
+                "as": "description_bullets",
+                "expr": "[regex_extract(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+(\\\\S.*)$', 1) for ln in col['description_lines']]"
+              },
+              {
+                "as": "description_breaks",
+                "expr": "[i for i, text in enumerate(col['description_bullets']) if text == ''] + [len(col['description_bullets'])]"
+              },
+              {
+                "as": "description_lists",
+                "expr": "[col['description_bullets'][i+1:([j for j in col['description_breaks'] if j > i])[0]] for i in col['description_breaks'][:-1] for ln in [fold_text(col['description_lines'][i])] if any([regex_match(ln, p) for p in col['lead_keywords']]) and any([regex_match(ln, p) for p in col['lead_markers']])]"
+              },
+              {
+                "as": "description_candidates",
+                "expr": "[[{'column': name, 'note': regex_extract(x, ':\\\\s*(\\\\S.*?)\\\\s*$', 1)} for x in group for name in [regex_extract(x, '^\\\\s*([^\\\\s:](?:[^:]*?[^\\\\s:])?)\\\\s*(?::|$)', 1)] if name != ''] for group in col['description_heads'] + col['description_lists']]"
+              },
+              {
+                "as": "description_unique",
+                "expr": "[[d for i, d in enumerate(group) if fold_text(d['column']) not in [fold_text(p['column']) for p in group[:i]]] for group in col['description_candidates']]"
+              },
+              {
+                "as": "description_fields",
+                "expr": "([group for group in col['description_unique'] if len(group) >= 2] + [[]])[0]"
+              },
+              {
+                "as": "description_columns",
+                "expr": "[d['column'] for d in col['description_fields']]"
+              },
+              {
+                "as": "row_present",
+                "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else (1 if r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
+              },
+              {
+                "as": "any_of_group",
+                "expr": "[[j for j, q in enumerate(col['rules']) if cell_text(map_value('tier', q, '')) == 'any_of' and cell_text(map_value('field', q, '')) == cell_text(map_value('field', r, ''))] if cell_text(map_value('tier', r, '')) == 'any_of' else [] for r in col['rules']]"
+              },
+              {
+                "as": "present",
+                "expr": "[1 if cell_text(map_value('tier', r, '')) == 'optional' else ((1 if 1 in [col['row_present'][j] for j in col['any_of_group'][i]] else 0) if col['any_of_group'][i][:1] == [i] else 1) if col['any_of_group'][i] else col['row_present'][i] for i, r in enumerate(col['rules'])]"
+              },
+              {
+                "as": "missing_text",
+                "expr": "'mã đơn hàng chưa khớp giữa Tiêu đề và Description' if col['order_mismatch'] == 1 else ('' if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and cell_text(map_value('order_code', col['values'], '')) != '' else join_text([cell_text(r['label']) for i, r in enumerate(col['rules']) if col['present'][i] == 0], ', '))"
+              }
+            ]
+          }
         }
       },
       "triggers": [
@@ -1602,7 +1756,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.117.0",
+      "version": "1.118.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

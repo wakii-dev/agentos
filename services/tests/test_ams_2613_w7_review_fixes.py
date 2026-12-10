@@ -79,7 +79,7 @@ def test_an_ams_account_never_confirms():
 
 def test_ams_monitors_is_read_from_w1_not_copied():
     block = json.loads(BLOCK.read_text("utf-8"))
-    assert block["external_tables"] == ["ams_monitors"]
+    assert set(block["external_tables"]) == {"ams_monitors", "ams_data_export_template_words"}
     assert "ams_monitors" not in {t["name"] for t in _pack()["tables"]}
     assert _steps("wf_ams_sr_06_1")["ib_facts"]["inputs"]["rows"][0]["ams"] == (
         "${table.ams_monitors}")
@@ -289,7 +289,8 @@ def test_an_image_with_a_confirm_word_and_personal_data_goes_to_review(text):
 
 # ── R2 (pass 3): a confirm word in a table header is no confirm ────────────
 def test_a_header_with_a_confirm_word_is_a_template_not_a_confirm():
-    v = run(reporter=STAFF, images={"cot-them.png": "Mã cửa hàng | Doanh thu | Ngày duyệt"})
+    v = run(reporter=STAFF, sheets={},
+            images={"cot-them.png": "Mã cửa hàng | Doanh thu | Ngày duyệt"})
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["confirm_images"] == [] and [t["file"] for t in tpl["template_images"]] == [
         "cot-them.png"]
@@ -514,7 +515,7 @@ def test_every_review_code_and_outcome_is_labelled():
         cases = steps["s09_needs_review"]["degrade_when_skipped"]["cases"]
         assert [c["review"] for c in cases] == [
             "monitor_missing", "ticket_unread", "chain_config_missing", "reporter_missing",
-            "comment_too_long", "template_unreadable", "template_read_failed", "image_role_unclear", "title_unknown",
+            "comment_too_long", "template_unreadable", "template_read_failed", "image_role_unclear",
             # #2939: the unit-gate refusal is its own case (own sentence) under the SAME code,
             # so no new label / outcome is needed
             "title_read_failed", "title_read_failed",

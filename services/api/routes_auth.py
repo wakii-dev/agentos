@@ -219,6 +219,13 @@ async def auth_me(p: Principal = Depends(current_principal),
     except Exception:  # noqa: BLE001 - /me must keep working during partial outages
         logger.exception("capabilities_for failed (non-fatal, returning [])")
         capabilities = []
+    from .routes_admin_pack_tables import PACK_TABLE_EDIT_CAPABILITY, can_edit_pack_tables
+
+    try:
+        if "admin_flags.manage" in capabilities or can_edit_pack_tables(p):
+            capabilities = sorted([*capabilities, PACK_TABLE_EDIT_CAPABILITY])
+    except Exception:  # noqa: BLE001 - keep the RBAC capabilities during a table lookup outage
+        logger.exception("pack table capability lookup failed")
     # spec v3-sso-login R-5: ``tenant_id`` = the server-derived tenant (None when the
     # identity has none — the BFF maps that to "chưa được gán đơn vị"); ``identity_provider``
     # = brokered IdP alias of this session (None for password sign-in).

@@ -41,25 +41,27 @@ TENANT = {"wf_ams_sr_06_1": "fptshop", "wf_ams_sr_07_1": "long_chau", "wf_ams_sr
 WFS = tuple(TENANT)
 #: spec §Verification «Golden Phase 1» rows owned by W7 (a / a2 are W1's, T-5)
 PHASE_1 = {"b_no_monitor", "c_template_image_unreadable", "d_no_title_both_inside",
-           "e_title_ict_only", "e2_title_lc_only", "f_title_unknown_ke_toan_truong",
+           "e_title_ict_only", "e2_title_lc_only", "f_title_code_not_in_policy",
            "g_reporter_bod_pii", "h_pii_reporter_truong_phong_no_bod_confirm",
            "i_pii_bod_comment", "j_no_pii_reporter_pho_phong", "k_no_pii_staff_needs_tbp",
            "k2_tbp_comment_ok", "k3_confirmer_wrong_title", "l_confirm_by_image",
            "m_card_approved", "n_card_rejected", "o_chain_config_missing", "r_no_export_call",
-           "s_mail_config_missing", "t_issue_link_self", "u_issue_link_absent"}  # #2830
+           "s_mail_config_missing", "t_issue_link_self", "u_issue_link_absent",
+           "v_template_from_description", "w_end_date_without_start"}
 #: the cases whose 'card' outcome hands the mail to wf_mail_send (#2830)
 HANDOFF_CASES = ("e_title_ict_only", "e2_title_lc_only", "g_reporter_bod_pii", "i_pii_bod_comment",
                  "j_no_pii_reporter_pho_phong", "k2_tbp_comment_ok", "l_confirm_by_image",
                  "m_card_approved", "n_card_rejected", "r_no_export_call", "t_issue_link_self",
-                 "u_issue_link_absent")
+                 "u_issue_link_absent", "v_template_from_description")
 RESULT_CASES = {"a_replied_agree": "agree", "b_replied_refuse": "refuse",
                 "c_replied_unclear": "unclear", "d_timeout": "timeout",
                 "e_tracking_failed": "tracking-failed", "f_replied_no_extension": "agree",
                 "g_replied_unreadable": "reply-unreadable"}
-W104_CASES = ("d_no_title_both_inside", "h_pii_reporter_truong_phong_no_bod_confirm",
-              "k_no_pii_staff_needs_tbp", "k3_confirmer_wrong_title")
+W104_CASES = ("d_no_title_both_inside", "f_title_code_not_in_policy",
+              "h_pii_reporter_truong_phong_no_bod_confirm", "k_no_pii_staff_needs_tbp",
+              "k3_confirmer_wrong_title", "w_end_date_without_start")
 REVIEW_CASES = {"b_no_monitor": "monitor_missing", "c_template_image_unreadable":
-                "template_unreadable", "f_title_unknown_ke_toan_truong": "title_unknown",
+                "template_unreadable",
                 "o_chain_config_missing": "chain_config_missing"}
 NEVER = ("calls.jira-write.jira_add_comment", "calls.jira-write.jira_update_issue",
          "calls.jira-write.jira_transition_issue", "calls.jira-files-write.add_attachment",
@@ -116,11 +118,16 @@ def fake_read_document(data, params, ctx) -> dict:
     return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
 
 def _pack_with(seed: bool) -> dict:
-    """The pack as shipped (``seed``) or with :data:`MOCK_ACCOUNTS` on every
+    """The pack with synthetic title policies. Use shipped mail recipients (``seed``) or with :data:`MOCK_ACCOUNTS` on every
     ams_data_export_chains row (the handoff compile; templates stay the seed's)."""
     from services.tests._golden_fake_engine import load_pack_file
+    from services.tests.test_ams_2613_w7_flow import mock_title_policy
 
     pack = copy.deepcopy(load_pack_file(PACK_FILE))
+    policies = mock_title_policy()
+    for table in pack["tables"]:
+        if table["name"] in policies:
+            table["rows"] = policies[table["name"]]
     if not seed:
         for row in next(t for t in pack["tables"] if t["name"] == "ams_data_export_chains")["rows"]:
             row.update(copy.deepcopy(MOCK_ACCOUNTS))
@@ -310,11 +317,16 @@ def test_a_card_outcome_is_one_hand_off_to_wf_mail_send_and_no_w7_approval(runs,
         assert mail["correlation_id"] == trigger["issue_key"] and mail["approver"] == trigger["monitor"]
         assert mail["body_ref"].startswith(f"minio://mock/tenants/{TENANT[wf]}/refs/"), cid
         assert mail["body_ref"].endswith("/body.html")
-        assert mail["attachments"] and all(a.startswith("minio://") for a in mail["attachments"])
+        if cid == "v_template_from_description":
+            assert mail["attachments"] == []
+            assert "Template lấy từ mô tả ticket" in mail["approval_summary"]
+        else:
+            assert mail["attachments"]
+            assert all(a.startswith("minio://") for a in mail["attachments"])
         summary = mail["approval_summary"]
         assert summary.startswith(trigger["issue_key"] + " · " + mail["subject"]), cid
         names = _value(view, "outputs.ib_mail.rows_derived.0.attachment_names")
-        assert "Tệp đính kèm: " + names in summary
+        assert "Tệp đính kèm: " + (names or "không có") in summary
         assert _value(view, "outputs.ib_decide.rows_derived.0.confirm_line") in summary
 
 @pytest.mark.parametrize("wf", WFS)

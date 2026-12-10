@@ -9,6 +9,7 @@ Pack shape (``tables[]`` of a v2 worker pack, contract ``WorkerPackTable``)::
 
     {"name": "pl_label_by_decision", "version": "1.0.0", "description": "…",
      "columns": [{"name": "decision", "type": "string"}, …],
+     "edit_roles": ["ams.lead"],  # optional tenant roles allowed to edit
      "rows": [{"decision": "…", …}, …]}
 
 * :func:`table_problems` — offline checks (lint + loader, one rule);
@@ -45,8 +46,11 @@ ACCOUNT_NAME_RE = re.compile(r"^[a-z0-9._-]{1,64}$")
 MAX_ROWS = 500
 MAX_COLUMNS = 30
 MAX_CELL_CHARS = 500
+MAX_EDIT_ROLES = 8
+MAX_EDIT_ROLE_CHARS = 64
 
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_EDIT_ROLE_RE = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+")
 # Contact data a reference table must never carry (same shapes as scripts/secret-scan.sh
 # Phụ lục A: personal mail, VN mobile, 12-digit citizen id).
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -106,6 +110,14 @@ def _one_table(table: Any, i: int) -> list[str]:
         out.append(f"{where}: name must match {TABLE_NAME_RE.pattern}")
     if not _SEMVER_RE.match(str(table.get("version") or "")):
         out.append(f"{where}: version must be major.minor.patch")
+    edit_roles = table.get("edit_roles", [])
+    if (
+        not isinstance(edit_roles, list)
+        or len(edit_roles) > MAX_EDIT_ROLES
+        or any(not isinstance(role, str) or len(role) > MAX_EDIT_ROLE_CHARS
+               or not _EDIT_ROLE_RE.fullmatch(role) for role in edit_roles)
+    ):
+        out.append(f"{where}: edit_roles must be an array of up to {MAX_EDIT_ROLES} role names")
     columns = table.get("columns")
     if not isinstance(columns, list) or not columns or len(columns) > MAX_COLUMNS:
         return out + [f"{where}: columns must be a non-empty array (≤ {MAX_COLUMNS})"]
@@ -214,6 +226,7 @@ def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
     done = []
     for table in pack_tables(pack):
         name, version, digest = table["name"], table["version"], content_hash(table)
+        edit_roles = sorted(set(table.get("edit_roles", [])))
         owner = store._fetchone(
             conn, "SELECT pack_id FROM pack_tables WHERE tenant_id = %s AND name = %s "
                   "AND pack_id <> %s LIMIT 1", (tenant_id, name, pack_id))
@@ -225,7 +238,8 @@ def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
             (tenant_id, name))]
         newest = max(versions, key=_semver_key) if versions else None
         row = store._fetchone(
-            conn, "SELECT content_hash FROM pack_tables WHERE tenant_id = %s AND name = %s "
+            conn, "SELECT content_hash, edit_roles_json FROM pack_tables "
+                  "WHERE tenant_id = %s AND name = %s "
                   "AND version = %s", (tenant_id, name, version))
         if row is None and newest and _semver_key(version) < _semver_key(newest):
             # read_table binds the NEWEST version: an older NEW one would never be read.
@@ -237,13 +251,17 @@ def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
             if row["content_hash"] != digest:
                 raise PackTableError(f"table {name}@{version}: already installed with "
                                      "DIFFERENT rows — bump the table version")
+            if row["edit_roles_json"] != edit_roles:
+                raise PackTableError(f"table {name}@{version}: already installed with "
+                                     "different edit_roles — bump the table version")
         else:
             store._exec(
                 conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, "
-                      "description, columns_json, rows_json, content_hash) "
-                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                      "description, columns_json, rows_json, content_hash, edit_roles_json) "
+                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (tenant_id, name, version, pack_id, str(table.get("description") or ""),
-                 store._json(table["columns"]), store._json(table["rows"]), digest))
+                 store._json(table["columns"]), store._json(table["rows"]), digest,
+                 store._json(edit_roles)))
         done.append(f"{name}@{version}")
     return done
 

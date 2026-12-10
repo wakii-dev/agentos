@@ -10,7 +10,10 @@
     "Review pass 3 (2026-12-01): R1 — phủ định + tối đa 2 từ chèn (negation-gap) + từ confirm, phủ định tiếng Anh, ’ → ' trước khi khớp (bình luận và ảnh). R2 — từ confirm trên ảnh chỉ tính ở dòng văn xuôi; dòng có |, tab hoặc ≥ 3 ô (header-line) là tiêu đề, ảnh có dòng tiêu đề là template, kèm từ confirm ở văn xuôi ⇒ image_role_unclear. R3 — bình luận dài hơn giới hạn chữ của regex_match (max_comment_chars = expr_text._MAX_REGEX_TEXT) ⇒ không đọc, review comment_too_long; từ chối xét trên cả bình luận và từng vế. R4 — vế có từ confirm kèm điều kiện (conditional / conditional-after) như vế hỏi. R5 — ảnh có từ confirm và lời từ chối (refused_images) không là template, không là ảnh confirm. R6 — khỏi / hông / đừng khớp chữ gốc (negation-raw: raw_finds lấy đuôi sau từ phủ định, fold rồi so tail_patterns).",
     "F3 (#2639, 2026-12-02): ảnh nhận đúng các cờ vế câu của bình luận — chữ văn xuôi của ảnh tách vế ở . , ; ! ? và xuống dòng; ảnh là ảnh confirm chỉ khi có một vế có từ confirm, không khớp ask_any (kind question + kind request: nhờ anh / xin chị / anh … giúp em / vui lòng / please), không điều kiện (conditional / conditional-after), không khớp status_any (kind status-line: «Trạng thái OK»), và ảnh không có lời từ chối. Bình luận dùng cùng ask_any và status_any. Ảnh có từ confirm nhưng không có vế khẳng định: có dòng tiêu đề ⇒ template, không ⇒ không vai trò nào (không mã review mới); ảnh như thế đứng một mình ⇒ template-missing như trước.",
     "#2830 (spec ams-w7-mail-send R-1..R-6): ib_card bỏ — một lần duyệt ở approve_send của wf_mail_send. ib_mail soạn từ mẫu của bảng ams_data_export_chains (giá trị escape HTML, mẫu không escape); ib_body_ref / ib_files_ref (write_ref) ra tham chiếu minio://; ib_mail_send chuyển sang wf_mail_send với item_key = mã ticket (khoá gửi do flow mail tự sinh, #2827). Bộ chấm ý kiến là skill ams_reply_opinion (ib_opinion), dùng chung với luồng nhận phản hồi.",
-    "#2830 (B 2026-12-08): MỘT mail mỗi ticket — ib_mail_send chuyển với item_key = mã ticket, KHÔNG item_version: lượt W7 sau của cùng ticket dùng lại bản giao đầu (activities.handoff.live_handoff), không mở lượt wf_mail_send thứ hai; chỉ khi lượt mail trước failed / degraded mới gửi lại."
+    "#2830 (B 2026-12-08): MỘT mail mỗi ticket — ib_mail_send chuyển với item_key = mã ticket, KHÔNG item_version: lượt W7 sau của cùng ticket dùng lại bản giao đầu (activities.handoff.live_handoff), không mở lượt wf_mail_send thứ hai; chỉ khi lượt mail trước failed / degraded mới gửi lại.",
+    "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
+    "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
+    "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0)."
   ],
   "params": {
     "use_case": {
@@ -37,7 +40,8 @@
     "image_max_px"
   ],
   "external_tables": [
-    "ams_monitors"
+    "ams_monitors",
+    "ams_data_export_template_words"
   ],
   "steps": [
     {
@@ -118,7 +122,8 @@
             "description": "${ib_ticket.description?}",
             "monitor": "${monitor?}",
             "monitor_name": "${ib_ticket.monitor_name?}",
-            "ams": "${table.ams_monitors}"
+            "ams": "${table.ams_monitors}",
+            "period": "${period?}"
           }
         ]
       },
@@ -208,6 +213,18 @@
           {
             "as": "long_comments",
             "expr": "[s['account'] for i, s in enumerate(col['said']) if len(s['raw']) > col['max_comment_chars'] and s['account'] not in [x['account'] for x in col['said'][:i] if len(x['raw']) > col['max_comment_chars']]]"
+          },
+          {
+            "as": "period_parts",
+            "expr": "split_text([cell_text(col['summary']), cell_text(col['description']), cell_text(col['period'])] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) == cell_text(col['reporter_name'])], '\\n')"
+          },
+          {
+            "as": "period_end",
+            "expr": "([d for ln in col['period_parts'] for d in [regex_extract(fold_text(ln), '\\\\bden[ \\\\t]+het[ \\\\t]+(?:ngay[ \\\\t]+)?((?:0?[1-9]|[12]\\\\d|3[01])/(?:0?[1-9]|1[0-2])(?:/\\\\d{2,4})?)(?![\\\\d/])', 1)] if d != ''] + [''])[0]"
+          },
+          {
+            "as": "period_start_missing",
+            "expr": "1 if col['period_end'] != '' and not any([regex_match(fold_text(ln), '\\\\b(?:tu(?:[ \\\\t]+ngay)?|(?:ngay|thoi gian)[ \\\\t]+bat[ \\\\t]+dau[ \\\\t]*:?)\\\\s*(?:0?[1-9]|[12]\\\\d|3[01])/(?:0?[1-9]|1[0-2])(?:/\\\\d{2,4})?(?![\\\\d/])') for ln in col['period_parts']]) else 0"
           },
           {
             "as": "who",
@@ -449,7 +466,9 @@
             "ask_any": "${ib_opinion.rows_derived.0.ask_any}",
             "status_any": "${ib_opinion.rows_derived.0.status_any}",
             "conditional_words": "${ib_opinion.rows_derived.0.conditional_words}",
-            "cond_finds": "${ib_opinion.rows_derived.0.cond_finds}"
+            "cond_finds": "${ib_opinion.rows_derived.0.cond_finds}",
+            "description": "${ib_ticket.description?}",
+            "template_words": "${table.ams_data_export_template_words}"
           }
         ]
       },
@@ -497,28 +516,12 @@
             "expr": "[{'text': ln, 'src': 'image', 'file': t['file']} for t in col['image_texts'] if t['text'] != '' for ln in split_text(t['text'], '\\n')[:60]]"
           },
           {
-            "as": "fields",
-            "expr": "[{'text': x, 'src': 'sheet', 'file': ''} for x in col['sheet_columns']] + col['image_fields']"
-          },
-          {
-            "as": "pii_hits",
-            "expr": "[{'file': f['file'], 'src': f['src'], 'hit': ([{'pii': cell_text(map_value('pii_class', r, '')), 'token': (cell_text(f['text'])[:40] if f['src'] == 'sheet' else regex_extract(fold_text(cell_text(f['text'])), cell_text(map_value('pattern', r, '')))[:40])} for r in (col['aliases'] or []) if r and regex_match(fold_text(cell_text(f['text'])), cell_text(map_value('pattern', r, '')))] + [None])[0]} for f in col['fields']]"
-          },
-          {
-            "as": "pii_all",
-            "expr": "[{'column': h['hit']['token'], 'pii': h['hit']['pii'], 'file': h['file'], 'src': h['src']} for h in col['pii_hits'] if not is_null(h['hit'])]"
-          },
-          {
-            "as": "pii_found",
-            "expr": "[h for i, h in enumerate(col['pii_all']) if [h['column'], h['pii']] not in [[x['column'], x['pii']] for x in col['pii_all'][:i]]]"
+            "as": "image_pii_hits",
+            "expr": "[{'file': f['file'], 'src': f['src'], 'hit': ([{'pii': cell_text(map_value('pii_class', r, '')), 'token': (cell_text(f['text'])[:40] if f['src'] == 'sheet' else regex_extract(fold_text(cell_text(f['text'])), cell_text(map_value('pattern', r, '')))[:40])} for r in (col['aliases'] or []) if r and regex_match(fold_text(cell_text(f['text'])), cell_text(map_value('pattern', r, '')))] + [None])[0]} for f in col['image_fields']]"
           },
           {
             "as": "pii_files",
-            "expr": "[h['file'] for h in col['pii_all'] if h['src'] == 'image']"
-          },
-          {
-            "as": "has_pii",
-            "expr": "1 if len(col['pii_found']) > 0 else 0"
+            "expr": "[h['file'] for h in col['image_pii_hits'] if not is_null(h['hit'])]"
           },
           {
             "as": "image_prose",
@@ -565,8 +568,84 @@
             "expr": "[t for t in col['image_texts'] if t['text'] != '' and (t['file'] not in [r['file'] for r in col['worded_images']] or (t['file'] not in col['refused_images'] and t['file'] not in col['affirmed_images'] and t['file'] in [r['file'] for r in col['worded_images'] if r['header'] == 1]))]"
           },
           {
+            "as": "parse_description",
+            "expr": "len(col['sheet_ok']) == 0 and len(col['template_images']) == 0"
+          },
+          {
+            "as": "description_lines",
+            "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+          },
+          {
+            "as": "description_heads",
+            "expr": "[split_text(h, '||') for ln in col['description_lines'] for h in [regex_extract(ln, '^\\\\s*\\\\|\\\\|(.+?)\\\\|\\\\|\\\\s*$', 1)] if h != '']"
+          },
+          {
+            "as": "lead_keywords",
+            "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-keyword']"
+          },
+          {
+            "as": "lead_markers",
+            "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-marker']"
+          },
+          {
+            "as": "description_bullets",
+            "expr": "[regex_extract(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+(\\\\S.*)$', 1) for ln in col['description_lines']]"
+          },
+          {
+            "as": "description_breaks",
+            "expr": "[i for i, text in enumerate(col['description_bullets']) if text == ''] + [len(col['description_bullets'])]"
+          },
+          {
+            "as": "description_lists",
+            "expr": "[col['description_bullets'][i+1:([j for j in col['description_breaks'] if j > i])[0]] for i in col['description_breaks'][:-1] for ln in [fold_text(col['description_lines'][i])] if any([regex_match(ln, p) for p in col['lead_keywords']]) and any([regex_match(ln, p) for p in col['lead_markers']])]"
+          },
+          {
+            "as": "description_candidates",
+            "expr": "[[{'column': name, 'note': regex_extract(x, ':\\\\s*(\\\\S.*?)\\\\s*$', 1)} for x in group for name in [regex_extract(x, '^\\\\s*([^\\\\s:](?:[^:]*?[^\\\\s:])?)\\\\s*(?::|$)', 1)] if name != ''] for group in col['description_heads'] + col['description_lists']]"
+          },
+          {
+            "as": "description_unique",
+            "expr": "[[d for i, d in enumerate(group) if fold_text(d['column']) not in [fold_text(p['column']) for p in group[:i]]] for group in col['description_candidates']]"
+          },
+          {
+            "as": "description_fields",
+            "expr": "([group for group in col['description_unique'] if len(group) >= 2] + [[]])[0]"
+          },
+          {
+            "as": "description_columns",
+            "expr": "[d['column'] for d in col['description_fields']]"
+          },
+          {
+            "as": "template_source",
+            "expr": "'sheet' if len(col['sheet_ok']) > 0 else ('image' if len(col['template_images']) > 0 else ('description' if len(col['description_columns']) > 0 else ''))"
+          },
+          {
+            "as": "named_columns",
+            "expr": "col['sheet_columns'] if col['template_source'] == 'sheet' else (col['description_columns'] if col['template_source'] == 'description' else [])"
+          },
+          {
+            "as": "fields",
+            "expr": "[{'text': x, 'src': col['template_source'], 'file': ''} for x in col['named_columns']]"
+          },
+          {
+            "as": "pii_hits",
+            "expr": "([h for h in col['image_pii_hits'] if h['file'] in [t['file'] for t in col['template_images']]] if col['template_source'] == 'image' else [{'file': f['file'], 'src': f['src'], 'hit': ([{'pii': cell_text(map_value('pii_class', r, '')), 'token': cell_text(f['text'])[:40]} for r in (col['aliases'] or []) if r and regex_match(fold_text(cell_text(f['text'])), cell_text(map_value('pattern', r, '')))] + [None])[0]} for f in col['fields']])"
+          },
+          {
+            "as": "pii_all",
+            "expr": "[{'column': h['hit']['token'], 'pii': h['hit']['pii'], 'file': h['file'], 'src': h['src']} for h in col['pii_hits'] if not is_null(h['hit'])]"
+          },
+          {
+            "as": "pii_found",
+            "expr": "[h for i, h in enumerate(col['pii_all']) if [h['column'], h['pii']] not in [[x['column'], x['pii']] for x in col['pii_all'][:i]]]"
+          },
+          {
+            "as": "has_pii",
+            "expr": "1 if len(col['pii_found']) > 0 else 0"
+          },
+          {
             "as": "template_read",
-            "expr": "1 if len(col['sheet_ok']) > 0 or len(col['template_images']) > 0 else 0"
+            "expr": "1 if col['template_source'] != '' else 0"
           },
           {
             "as": "read_failed",
@@ -582,11 +661,15 @@
           },
           {
             "as": "attachments",
-            "expr": "[{'ref': f['ref'], 'filename': f['file']} for f in col['sheet_ok']] + [{'ref': t['ref'], 'filename': t['file']} for t in col['template_images']]"
+            "expr": "[{'ref': f['ref'], 'filename': f['file']} for f in col['sheet_ok']] + [{'ref': t['ref'], 'filename': t['file']} for t in col['template_images'] if col['template_source'] == 'image']"
+          },
+          {
+            "as": "description_line",
+            "expr": "('Template lấy từ mô tả ticket: ' + join_text(col['description_columns'], ', ')) if col['template_source'] == 'description' else ''"
           },
           {
             "as": "template_line",
-            "expr": "join_text([f['file'] + ' (cột: ' + join_text(f['columns'], ', ') + ')' for f in col['sheet_ok']] + ['ảnh ' + t['file'] for t in col['template_images']], '; ')"
+            "expr": "join_text([f['file'] + ' (cột: ' + join_text(f['columns'], ', ') + ')' for f in col['sheet_ok']] + ['ảnh ' + t['file'] for t in col['template_images'] if col['template_source'] == 'image'], '; ') or col['description_line']"
           }
         ]
       }
@@ -644,7 +727,7 @@
     {
       "id": "ib_titles",
       "type": "ai_generated",
-      "title": "Chức danh từng người: bên Inside nào có thì lấy (cả hai có ⇒ bên của chuỗi trước); cấp theo bảng ams_title_rank (yes / no / unknown), không gọi mô hình; không có ở cả hai bên ⇒ missing, một bên lỗi mà bên kia không có ⇒ read_failed",
+      "title": "Tra mã chức danh Inside theo danh sách ICT hoặc LC của tenant",
       "skill_ref": {
         "skill_id": "column_derive",
         "version": "1.0.1"
@@ -664,7 +747,8 @@
             "ict_report": "${ib_title_ict.report?}",
             "lc": "${ib_title_lc.items?}",
             "lc_report": "${ib_title_lc.report?}",
-            "ranks": "${table.ams_title_rank}"
+            "ict_policy": "${table.ams_title_policy_ict}",
+            "lc_policy": "${table.ams_title_policy_lc}"
           }
         ]
       },
@@ -697,11 +781,15 @@
           },
           {
             "as": "titled",
-            "expr": "[{'code': p['code'], 'failed': p['failed'], 'source': p['source'], 'name': cell_text(map_value('employeeName', p['row'], '')), 'title': cell_text(map_value('jobTitleName', p['row'], ''))} for p in col['picked']]"
+            "expr": "[{'code': p['code'], 'failed': p['failed'], 'source': p['source'], 'name': cell_text(map_value('employeeName', p['row'], '')), 'title': cell_text(map_value('jobTitleName', p['row'], '')), 'title_code': cell_text(map_value('jobTitleCode', p['row'], ''))} for p in col['picked']]"
+          },
+          {
+            "as": "policy_by_company",
+            "expr": "dict([[company, dict([[r['code'], r['no_approval_needed']] for r in (col[key] or []) if r and cell_text(r['code']) != ''])] for company, key in [['ICT', 'ict_policy'], ['LC', 'lc_policy']]])"
           },
           {
             "as": "ranked",
-            "expr": "[{'code': t['code'], 'name': t['name'], 'title': t['title'], 'source': t['source'], 'verdict': (([cell_text(map_value('verdict', r, '')) for r in (col['ranks'] or []) if r and regex_match(fold_text(t['title']), cell_text(map_value('pattern', r, '')))] + ['unknown'])[0] if t['title'] != '' else ('read-failed' if t['failed'] else 'missing'))} for t in col['titled']]"
+            "expr": "[{'code': t['code'], 'name': t['name'], 'title': t['title'], 'source': t['source'], 'title_code': t['title_code'], 'code_not_in_table': t['title'] != '' and t['title_code'] not in policy, 'verdict': (('yes' if map_value(t['title_code'], policy, False) == True else 'no') if t['title'] != '' else ('read-failed' if t['failed'] else 'missing'))} for t in col['titled'] for policy in [map_value(t['source'], col['policy_by_company'], {})]]"
           },
           {
             "as": "gate_refused",
@@ -745,7 +833,8 @@
             "role_unclear": "${ib_template.rows_derived.0.role_unclear}",
             "long_comments": "${ib_facts.rows_derived.0.long_comments}",
             "gate_refused": "${ib_titles.rows_derived.0.gate_refused}",
-            "asks_tbl": "${table.ams_data_export_asks}"
+            "asks_tbl": "${table.ams_data_export_asks}",
+            "period_start_missing": "${ib_facts.rows_derived.0.period_start_missing}"
           }
         ]
       },
@@ -766,7 +855,7 @@
           },
           {
             "as": "need",
-            "expr": "'none-bod' if col['reporter_verdict'] == 'bod' else ('bod' if num(col['has_pii']) == 1 else map_value(col['reporter_verdict'], {'yes': 'none-title', 'no': 'tbp', 'unknown': 'title-unknown', 'missing': 'title-missing', 'read-failed': 'title-read-failed'}, 'title-unknown'))"
+            "expr": "'none-bod' if col['reporter_verdict'] == 'bod' else ('bod' if num(col['has_pii']) == 1 else map_value(col['reporter_verdict'], {'yes': 'none-title', 'no': 'tbp', 'missing': 'title-missing', 'read-failed': 'title-read-failed'}, 'title-missing'))"
           },
           {
             "as": "asks",
@@ -798,11 +887,11 @@
           },
           {
             "as": "outcome",
-            "expr": "col['stage'] if col['stage'] != 'ready' else ('comment-too-long' if len(col['long_comments'] or []) > 0 else ('template-read-failed' if len(col['read_failed'] or []) > 0 else ('image-role-unclear' if len(col['role_unclear'] or []) > 0 else ('template-missing' if num(col['template_missing']) == 1 else ('template-unreadable' if num(col['template_read']) == 0 else (col['need'] if col['need'] in ['title-unknown', 'title-missing', 'title-read-failed'] else ('card' if col['asks'] == 0 or len(col['valid']) > 0 or not is_null(col['confirm_image']) else ('title-read-failed' if col['pending_read'] == 1 else 'confirm-missing'))))))))"
+            "expr": "col['stage'] if col['stage'] != 'ready' else ('period-start-missing' if num(col['period_start_missing']) == 1 else ('comment-too-long' if len(col['long_comments'] or []) > 0 else ('template-read-failed' if len(col['read_failed'] or []) > 0 else ('image-role-unclear' if len(col['role_unclear'] or []) > 0 else ('template-missing' if num(col['template_missing']) == 1 else ('template-unreadable' if num(col['template_read']) == 0 else (col['need'] if col['need'] in ['title-missing', 'title-read-failed'] else ('card' if col['asks'] == 0 or len(col['valid']) > 0 or not is_null(col['confirm_image']) else ('title-read-failed' if col['pending_read'] == 1 else 'confirm-missing')))))))))"
           },
           {
             "as": "confirm_line",
-            "expr": "('Không cần confirm: Reporter là BOD.' if col['need'] == 'none-bod' else (('Không cần confirm: Reporter có chức danh ' + col['reporter_title'] + ' (từ Phó phòng trở lên), template không có dữ liệu cá nhân.') if col['need'] == 'none-title' else (('Người confirm: ' + cell_text(map_value('account', col['confirmer'], '')) + ' – ' + cell_text(map_value('name', col['confirmer'], '')) + ' – ' + ('BOD' if cell_text(map_value('account', col['confirmer'], '')) in col['bod_accounts'] else cell_text(map_value('title', col['confirmer_p'], ''))) + '.') if not is_null(col['confirmer']) else (('Confirm bằng ảnh đính kèm trên ticket (' + cell_text(map_value('file', col['confirm_image'], '')) + ').') if not is_null(col['confirm_image']) else '')))) if col['outcome'] == 'card' else ''"
+            "expr": "('Không cần confirm: Reporter là BOD.' if col['need'] == 'none-bod' else (('Không cần confirm: Reporter có chức danh ' + col['reporter_title'] + ' được miễn confirm theo danh sách, template không có dữ liệu cá nhân.') if col['need'] == 'none-title' else (('Người confirm: ' + cell_text(map_value('account', col['confirmer'], '')) + ' – ' + cell_text(map_value('name', col['confirmer'], '')) + ' – ' + ('BOD' if cell_text(map_value('account', col['confirmer'], '')) in col['bod_accounts'] else cell_text(map_value('title', col['confirmer_p'], ''))) + '.') if not is_null(col['confirmer']) else (('Confirm bằng ảnh đính kèm trên ticket (' + cell_text(map_value('file', col['confirm_image'], '')) + ').') if not is_null(col['confirm_image']) else '')))) if col['outcome'] == 'card' else ''"
           },
           {
             "as": "pii_text",
@@ -810,15 +899,15 @@
           },
           {
             "as": "why_need",
-            "expr": "('Template có cột dữ liệu cá nhân (' + col['pii_text'] + ') nên cần confirm của một thành viên BOD.') if col['need'] == 'bod' else (('Reporter có chức danh ' + col['reporter_title'] + ' (dưới Phó phòng) nên cần confirm của một người có chức danh từ Phó phòng trở lên.') if col['need'] == 'tbp' else '')"
+            "expr": "('Template có cột dữ liệu cá nhân (' + col['pii_text'] + ') nên cần confirm của một thành viên BOD.') if col['need'] == 'bod' else (('Reporter có chức danh ' + col['reporter_title'] + ' nên cần confirm của Trưởng bộ phận/owner chức năng.') if col['need'] == 'tbp' else '')"
           },
           {
             "as": "wrong_line",
-            "expr": "('Bình luận xác nhận của ' + join_text(col['wrong'], ', ') + ' chưa hợp lệ (' + ('không thuộc danh sách BOD' if col['need'] == 'bod' else 'chức danh chưa từ Phó phòng trở lên hoặc không tra được chức danh') + ').') if len(col['wrong']) > 0 else ''"
+            "expr": "('Bình luận xác nhận của ' + join_text(col['wrong'], ', ') + ' chưa hợp lệ (' + ('không thuộc danh sách BOD' if col['need'] == 'bod' else 'chức danh chưa được miễn confirm hoặc không tra được chức danh') + ').') if len(col['wrong']) > 0 else ''"
           },
           {
             "as": "to_w104",
-            "expr": "1 if col['outcome'] in ['title-missing', 'confirm-missing', 'template-missing'] else 0"
+            "expr": "1 if col['outcome'] in ['title-missing', 'confirm-missing', 'template-missing', 'period-start-missing'] else 0"
           },
           {
             "as": "dear",
@@ -842,7 +931,7 @@
           },
           {
             "as": "reply_key",
-            "expr": "'title_missing' if col['outcome'] == 'title-missing' else (('confirm_bod' if col['need'] == 'bod' else 'confirm_tbp') if col['outcome'] == 'confirm-missing' else ('other' if col['outcome'] == 'template-missing' else ''))"
+            "expr": "'title_missing' if col['outcome'] == 'title-missing' else (('confirm_bod' if col['need'] == 'bod' else 'confirm_tbp') if col['outcome'] == 'confirm-missing' else ('other' if col['outcome'] == 'template-missing' else '')) if col['outcome'] != 'period-start-missing' else 'period_start_missing'"
           },
           {
             "as": "ask_list",
@@ -857,8 +946,8 @@
             "expr": "text_replace(text_replace(map_value(col['reply_key'], col['reply_sentences'], ''), ' {mention}', (' ' + cell_text(col['who'])) if cell_text(col['who']) != '' else ''), '{ask}', col['ask_phrase']) if col['reply_key'] != '' else ''"
           },
           {
-            "as": "unknown_line",
-            "expr": "join_text([p['code'] + ': «' + p['title'] + '»' for p in (col['people'] or []) if p['verdict'] == 'unknown'], '; ')"
+            "as": "monitor_note",
+            "expr": "('Chức danh «' + col['reporter_title'] + '» (' + cell_text(map_value('source', col['reporter_p'], '')) + ', mã ' + cell_text(map_value('title_code', col['reporter_p'], '')) + ') chưa có trong danh sách — AMS lead thêm nếu được phép') if col['outcome'] == 'confirm-missing' and col['need'] == 'tbp' and map_value('code_not_in_table', col['reporter_p'], False) else ''"
           },
           {
             "as": "failed_line",
@@ -962,7 +1051,8 @@
             "chains": "${table.ams_data_export_chains}",
             "sheet_fetch": "${ib_sheet_fetch.items?}",
             "image_fetch": "${ib_image_fetch.items?}",
-            "self": "${ib_ticket.self?}"
+            "self": "${ib_ticket.self?}",
+            "description_line": "${ib_template.rows_derived.0.description_line}"
           }
         ]
       },
@@ -1027,7 +1117,7 @@
           },
           {
             "as": "body_text",
-            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '\\x01', '{')"
+            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
           },
           {
             "as": "mail_subject",
@@ -1055,7 +1145,7 @@
           },
           {
             "as": "approval_summary",
-            "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+            "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['description_line']), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
           },
           {
             "as": "fetched",

@@ -5059,6 +5059,10 @@
     "defaultMessage": "Bảng",
     "description": "Cột tên bảng"
   },
+  "admin.pack-tables.col-table-status": {
+    "defaultMessage": "Tình trạng bảng",
+    "description": "Cột cho biết quy trình có dùng bản mới nhất của bảng"
+  },
   "admin.pack-tables.col-version": {
     "defaultMessage": "Phiên bản",
     "description": "Cột phiên bản"
@@ -5090,6 +5094,22 @@
   "admin.pack-tables.empty-title": {
     "defaultMessage": "Chuỗi này chưa có bảng tra cứu",
     "description": "Trạng thái rỗng"
+  },
+  "admin.pack-tables.filter-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Hiện mọi giá trị của cột"
+  },
+  "admin.pack-tables.filter-column": {
+    "defaultMessage": "Lọc theo {column}",
+    "description": "Nhãn lọc theo cột đúng/sai"
+  },
+  "admin.pack-tables.filter-off": {
+    "defaultMessage": "Đã tắt",
+    "description": "Lọc các ô đã tắt"
+  },
+  "admin.pack-tables.filter-on": {
+    "defaultMessage": "Đã bật",
+    "description": "Lọc các ô đã bật"
   },
   "admin.pack-tables.flagged": {
     "defaultMessage": " {n, plural, other {# quy trình được đánh dấu cần phát hành lại.}}",
@@ -5123,6 +5143,10 @@
     "defaultMessage": "Chưa có quy trình nào dùng bảng này.",
     "description": "Không có quy trình dùng bảng"
   },
+  "admin.pack-tables.no-matches": {
+    "defaultMessage": "Không có dòng phù hợp.",
+    "description": "Không có dòng khớp bộ lọc và từ khoá"
+  },
   "admin.pack-tables.open": {
     "defaultMessage": "Mở",
     "description": "Nút mở bảng"
@@ -5130,6 +5154,10 @@
   "admin.pack-tables.open-aria": {
     "defaultMessage": "Mở bảng {name}",
     "description": "aria-label nút mở bảng"
+  },
+  "admin.pack-tables.own-tenant": {
+    "defaultMessage": "Chuỗi của bạn: {entity}",
+    "description": "Chuỗi của người sửa bảng, không có quyền chọn chuỗi khác"
   },
   "admin.pack-tables.region-aria": {
     "defaultMessage": "Bảng {name}",
@@ -5166,6 +5194,10 @@
   "admin.pack-tables.saved": {
     "defaultMessage": "Đã lưu bảng “{name}” thành phiên bản {version}.",
     "description": "Thông báo lưu bảng; {name} = tên bảng, {version} = phiên bản mới"
+  },
+  "admin.pack-tables.search": {
+    "defaultMessage": "Tìm trong bảng",
+    "description": "Nhãn ô tìm trong các cột chữ"
   },
   "admin.pack-tables.stale": {
     "defaultMessage": "Cần phát hành lại",

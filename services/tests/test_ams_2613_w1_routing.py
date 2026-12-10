@@ -61,7 +61,7 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.117.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.118.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
                                          "ams_use_case_fields")] == ["1.43.0", "1.31.0", "1.53.1"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
@@ -201,7 +201,7 @@ def test_fields_rows_copy_the_sr_04_2_convention():
         assert rows[uc] == {"project": project, "use_case": uc, "pl": pl, "epic": epic,
                             "assignee": "", "monitor_only": sr042["monitor_only"],
                             "monitor_ams_required": sr042["monitor_ams_required"],
-                            "required_in_use_case": False}  # #2798: chỉ SR-22.2 tự kiểm thông tin bắt buộc
+                            "required_in_use_case": False, "ack_comment": ""}
 
 
 @pytest.mark.parametrize("use_case", list(UCS))
@@ -298,6 +298,46 @@ def _cases() -> list[dict]:
                                  "outputs.s07c_action.inputs.period": "2026-10",
                                  "steps.s07e_fields_handoff.status": "skipped",
                                  "calls.jira-write.jira_add_comment": 0, "human_approvals": 0}))
+    key = "FADS-96150"
+    partial = _case(
+        "sr06_partial_period_reaches_w7", key, "fptshop", monitor=True, attachments=[XLSX],
+        extracted={"export_purpose": "đối soát", "export_rule": "đơn đã huỷ"},
+        expect={
+            "outputs.s07a_project_key.rows_derived.0.use_case": "SR-06.1",
+            "run.status": "succeeded",
+            "outputs.s03r_required_values.rows_derived.0.missing_text": "",
+            "outputs.s07c_action.target_workflow": "wf_ams_sr_06_1",
+            "calls.jira-write.jira_add_comment": 0,
+            "human_approvals": 0,
+        },
+    )
+    issue = partial["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]
+    issue["description"] = (
+        "Mục đích: đối soát doanh số.\nRule lấy data: đơn đã huỷ.\nđến hết 25/10"
+    )
+    out.append(partial)
+
+    from services.tests.test_ams_3008_template_text import COLUMNS, DESCRIPTION
+
+    described = _case(
+        "sr06_description_template_reaches_w7", "FADS-96151", "fptshop", monitor=True,
+        attachments=[], extracted={"export_purpose": "đối soát", "export_rule": "đơn đã huỷ"},
+        expect={
+            "outputs.s07a_project_key.rows_derived.0.use_case": "SR-06.1",
+            "run.status": "succeeded",
+            "outputs.s03r_required_values.rows_derived.0.description_columns": COLUMNS,
+            "outputs.s03r_required_values.rows_derived.0.missing_text": "",
+            "outputs.s07c_action.target_workflow": "wf_ams_sr_06_1",
+            "calls.jira-write.jira_add_comment": 0,
+            "human_approvals": 0,
+        },
+    )
+    issue = described["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]
+    issue["description"] = (
+        f"Mục đích: đối soát doanh số.\nRule lấy data: đơn đã huỷ.\nđến hết 25/10\n{DESCRIPTION}"
+    )
+    described["approvals"] = []
+    out.append(described)
     return out
 
 

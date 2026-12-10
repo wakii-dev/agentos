@@ -26,6 +26,7 @@ const MSG = defineMessages({
   upToDate: { id: "admin.pack-tables.up-to-date", defaultMessage: "Quy trình {workflow} đã dùng bảng mới nhất — không tạo phiên bản mới.", description: "Thông báo quy trình đã mới nhất" },
   republishError: { id: "admin.pack-tables.republish-error", defaultMessage: "Không phát hành lại được quy trình.", description: "Lỗi phát hành lại" },
   title: { id: "admin.pack-tables.title", defaultMessage: "Bảng tra cứu", description: "Tiêu đề màn Bảng tra cứu" },
+  ownTenant: { id: "admin.pack-tables.own-tenant", defaultMessage: "Chuỗi của bạn: {entity}", description: "Chuỗi của người sửa bảng, không có quyền chọn chuỗi khác" },
   loadingList: { id: "admin.pack-tables.loading-list", defaultMessage: "Đang tải danh sách bảng…", description: "Spinner tải danh sách bảng" },
   listError: { id: "admin.pack-tables.list-error", defaultMessage: "Không tải được danh sách bảng.", description: "Lỗi tải danh sách bảng" },
   emptyTitle: { id: "admin.pack-tables.empty-title", defaultMessage: "Chuỗi này chưa có bảng tra cứu", description: "Trạng thái rỗng" },
@@ -48,35 +49,45 @@ const MSG = defineMessages({
   colWorkflow: { id: "admin.pack-tables.col-workflow", defaultMessage: "Quy trình", description: "Cột quy trình" },
   colStatus: { id: "admin.pack-tables.col-status", defaultMessage: "Trạng thái", description: "Cột trạng thái" },
   colBound: { id: "admin.pack-tables.col-bound-version", defaultMessage: "Đang dùng phiên bản", description: "Cột phiên bản quy trình đang dùng" },
+  colTableStatus: { id: "admin.pack-tables.col-table-status", defaultMessage: "Tình trạng bảng", description: "Cột cho biết quy trình có dùng bản mới nhất của bảng" },
   stale: { id: "admin.pack-tables.stale", defaultMessage: "Cần phát hành lại", description: "Badge quy trình dùng bảng cũ" },
   latest: { id: "admin.pack-tables.latest", defaultMessage: "Mới nhất", description: "Badge quy trình dùng bảng mới nhất" },
   republishAria: { id: "admin.pack-tables.republish-aria", defaultMessage: "Phát hành lại {workflow} với bảng mới nhất", description: "aria-label nút phát hành lại; {workflow} = tên quy trình" },
   republish: { id: "admin.pack-tables.republish", defaultMessage: "Phát hành lại với bảng mới nhất", description: "Nút phát hành lại" },
 });
 
-export function PackTablesPanel() {
+export function PackTablesPanel({ canChooseTenant }: { canChooseTenant: boolean }) {
   const qc = useQueryClient();
-  const [tenantId, setTenantId] = useState("");
+  const [selectedTenant, setSelectedTenant] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
 
-  const tenantsQ = useQuery({ queryKey: ["admin", "tenants"], queryFn: () => adminApi.adminListTenants() });
-  const listQ = useQuery({
-    queryKey: ["admin", "pack-tables", tenantId] as const,
-    queryFn: () => packTablesApi.list(tenantId),
-    enabled: Boolean(tenantId),
+  const tenantsQ = useQuery({
+    queryKey: ["admin", "tenants"],
+    queryFn: () => adminApi.adminListTenants(),
+    enabled: canChooseTenant,
   });
+  const requestedTenant = canChooseTenant ? selectedTenant : undefined;
+  const listKey = ["admin", "pack-tables", requestedTenant] as const;
+  const listQ = useQuery({
+    queryKey: listKey,
+    queryFn: () => packTablesApi.list(requestedTenant),
+    enabled: !canChooseTenant || Boolean(selectedTenant),
+  });
+  const tenantId = listQ.isSuccess ? listQ.data.tenant_id : "";
+  const tables = listQ.isSuccess ? listQ.data.tables : [];
+  const tableIsListed = tables.some((table) => table.name === name);
   const viewQ = useQuery({
     queryKey: ["admin", "pack-table", tenantId, name] as const,
     queryFn: () => packTablesApi.get(tenantId, name),
-    enabled: Boolean(tenantId && name),
+    enabled: tableIsListed,
   });
 
   const tenantRows = tenantsQ.data;
   useEffect(() => {
-    if (!tenantId && tenantRows && tenantRows.length > 0) setTenantId(tenantRows[0].slug);
-  }, [tenantRows, tenantId]);
+    if (canChooseTenant && !selectedTenant && tenantRows?.length) setSelectedTenant(tenantRows[0].slug);
+  }, [canChooseTenant, tenantRows, selectedTenant]);
 
   const save = useMutation({
     mutationFn: (rows: PackTableRow[]) => packTablesApi.saveVersion(tenantId, name, viewQ.data?.version ?? "", rows),
@@ -86,7 +97,7 @@ export function PackTablesPanel() {
       setSaved(t(MSG.saved, { name: view.name, version: view.version })
         + (flagged ? t(MSG.flagged, { n: flagged }) : ""));
       qc.setQueryData(["admin", "pack-table", tenantId, name], view);
-      qc.invalidateQueries({ queryKey: ["admin", "pack-tables", tenantId] });
+      qc.invalidateQueries({ queryKey: listKey });
     },
     onError: (e) => setError(adminErrorMessage(e, t(MSG.saveError))),
   });
@@ -103,21 +114,21 @@ export function PackTablesPanel() {
     onError: (e) => setError(adminErrorMessage(e, t(MSG.republishError))),
   });
 
-  const tables = listQ.data?.tables ?? [];
-  const view = viewQ.data;
+  const view = tableIsListed && !viewQ.isError ? viewQ.data : undefined;
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-pack-tables-heading">
       <h2 id="admin-pack-tables-heading" className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
-      <div className="flex flex-wrap items-end gap-3">
+      {canChooseTenant && <div className="flex flex-wrap items-end gap-3">
         <Field label={t(SETTINGS_SHARED_MSG.tenantField)} id="admin-pack-tables-tenant">
-          <SelectInput id="admin-pack-tables-tenant" value={tenantId}
-            onChange={(e) => { setTenantId(e.target.value); setName(""); setSaved(""); setError(""); }}>
+          <SelectInput id="admin-pack-tables-tenant" value={selectedTenant}
+            onChange={(e) => { setSelectedTenant(e.target.value); setName(""); setSaved(""); setError(""); }}>
             {(tenantRows ?? []).map((tn) => (
               <option key={tn.slug} value={tn.slug}>{tn.sub_label || tn.display_name || tn.slug}</option>
             ))}
           </SelectInput>
         </Field>
-      </div>
+      </div>}
+      {!canChooseTenant && tenantId && <p className="text-sm text-muted">{t(MSG.ownTenant, { entity: tenantId })}</p>}
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
       {listQ.isLoading && <Spinner label={t(MSG.loadingList)} />}
@@ -147,7 +158,7 @@ export function PackTablesPanel() {
       {view && (
         <div className="flex flex-col gap-4" aria-label={t(MSG.regionAria, { name: view.name })} role="region">
           <h3 className="text-sm font-semibold text-ink">{t(MSG.heading, { name: view.name, version: view.version })}</h3>
-          <PackTableEditor name={view.name} version={view.version} columns={view.columns} rows={view.rows}
+          <PackTableEditor key={`${tenantId}/${view.name}`} name={view.name} version={view.version} columns={view.columns} rows={view.rows}
             busy={save.isPending} onSave={(rows) => save.mutate(rows)} />
           <BoundWorkflows view={view} busy={republish.isPending}
             onRepublish={(workflowId) => republish.mutate(workflowId)} />
@@ -165,7 +176,7 @@ function BoundWorkflows({
     return <p className="text-sm text-muted">{t(MSG.noBound)}</p>;
   }
   return (
-    <AdminTable caption={t(MSG.boundCaption, { name: view.name })} columns={[t(MSG.colWorkflow), t(MSG.colStatus), t(MSG.colBound), "", ""]} minWidth="44rem">
+    <AdminTable caption={t(MSG.boundCaption, { name: view.name })} columns={[t(MSG.colWorkflow), t(MSG.colStatus), t(MSG.colBound), t(MSG.colTableStatus), ""]} minWidth="44rem">
       {view.bound_workflows.map((b) => (
         <tr key={b.workflow_id} className="border-t border-line">
           <td className="px-4 py-3 text-ink" data-i18n="user-content">{workflowDisplayName(b.workflow_name, b.workflow_id).text}</td>
