@@ -113,6 +113,15 @@
             "reason": "Lý do"
           },
           "step": "s03a_detect"
+        },
+        {
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          },
+          "step": "s00r_required"
         }
       ],
       "steps": [
@@ -155,15 +164,14 @@
           "inputs": {
             "rows": [
               {
-                "agent_comment_note": "${s00r_required_agent_comments.rows.0.note?}",
-                "agent_comment_times": "${s00r_required_agent_comments.rows.0.times?}",
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
                 "attachments": "${s00a_jira_get_issue.attachments?}",
                 "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
                 "provided": {
                   "order_code": "${order_code?}"
                 },
-                "rules": "${table.ams_required_fields}",
+                "required": "${table.ams_required_fields}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "use_case": "SR-03.1"
               }
@@ -967,7 +975,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_03_1",
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
     "domain": "ams",
@@ -998,7 +1006,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.1.0"
+    "version": "2.1.1"
   },
   "external_tables": [
     "ams_required_fields",
