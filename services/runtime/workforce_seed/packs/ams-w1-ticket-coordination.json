@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.116.0, ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538.",
+    "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538.",
+    "#3013 (2026-12-10): W1-01 1.116.0 — bỏ hành vi của #2951 (!1327): KHÔNG được hỏi lại reporter khi chưa nhận diện được use case (route rỗng, không target_cause, kể cả hoà điểm). s04_approval / s05_jira_add_comment lại chỉ chạy khi có workflow_id; s03b_ask_reasons bỏ input route_unknown và câu «Nhờ … làm rõ thêm nội dung yêu cầu …». Run vẫn degraded «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay».",
     "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
     "#2937 (2026-12-10, FADS-53349, 3 / 14 lượt trích export_period = null): W1-01 1.115.0, ams_required_fields 1.29.0 — ba dòng SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ có mặt chỉ khi s02_detect trích được): «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>»; đọc trên tiêu đề + mô tả + bình luận (ams_ticket_required_check đã gộp cả ba, không đổi kỹ năng); giá trị s02_detect vẫn là nguồn thêm (provided). Không đổi prompt s02_detect. Test: services/tests/test_ams_2937_export_period.py.",
     "#2938 (2026-12-10, FADS-53349, comment 15:42 / 15:45 / 16:12): W1-01 1.115.0 — luật hỏi lại: s05a_ask_text ghim ams_requester_ask_text 1.2.0 (library-ams-intake 1.13.0) và truyền thêm agent_comment_times (s03r_required_agent_comments), ask_universe (cột mới của s03b_ask_reasons), asks_now (unique_asks), updated. Chỉ đăng câu hỏi mới khi requester / người không phải AgentOS đã đổi gì đó sau lần hỏi trước (comment mới, tiêu đề / mô tả sửa, tệp mới ⇒ Jira updated) VÀ danh sách thiếu không bao hàm đủ những gì đã hỏi (bằng hoặc dư mục ⇒ chỉ xáo trộn kết quả trích); ticket không đổi thì không bao giờ hỏi lại. KHÔNG đổi chữ comment W1 (#2934). Test: services/tests/test_ams_2938_reask_rule.py.",
@@ -8176,7 +8177,6 @@
                   "present": "${s03r_required_values.rows_derived.0.present}",
                   "reasons": "${s03_evaluator.verdict.reasons?}",
                   "missing_hit": "${s03_evaluator.verdict.by_check.missing_fields || 0}",
-                  "route_unknown": "${s03_evaluator.verdict.by_check.use_case_unknown || 0}",
                   "mention": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}",
                   "key": "${ticket.key}",
                   "route_note": "${s07a_project_key.rows_derived.0.route_note_requester || ''}",
@@ -8241,11 +8241,11 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Nhờ ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' làm rõ thêm nội dung yêu cầu, đồng thời đính kèm hình ảnh/video minh họa liên quan (nếu có) để AMS có cơ sở kiểm tra và hỗ trợ ạ.') if num(map_value('route_unknown', col, 0)) == 1 else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + join_text([x + '; ' for x in [cell_text(map_value('unlisted_note', col, ''))] + col['other_reasons'] if x != ''], '') + 'nhờ anh/chị cung cấp thêm ' + join_text(col['unique_asks'], ', ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống ạ.') if (col['ask_style'] == 'dear_info' and len(col['unique_asks']) > 0) else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] in ['dear', 'dear_info'] else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + (col['ask_text'] if col['ask_text'] == 'CTKM' else ('như sau: ' + col['ask_text'])) + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_basis' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note']))))))))"
+                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + join_text([x + '; ' for x in [cell_text(map_value('unlisted_note', col, ''))] + col['other_reasons'] if x != ''], '') + 'nhờ anh/chị cung cấp thêm ' + join_text(col['unique_asks'], ', ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống ạ.') if (col['ask_style'] == 'dear_info' and len(col['unique_asks']) > 0) else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] in ['dear', 'dear_info'] else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + (col['ask_text'] if col['ask_text'] == 'CTKM' else ('như sau: ' + col['ask_text'])) + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_basis' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))))"
                 },
                 {
                   "as": "ask_reporter",
-                  "expr": "'' if (col['ask_style'] in ['dear', 'dear_info', 'dear_ams', 'dear_basis'] or num(map_value('route_unknown', col, 0)) == 1) else cell_text(map_value('reporter_name', col, ''))"
+                  "expr": "'' if col['ask_style'] in ['dear', 'dear_info', 'dear_ams', 'dear_basis'] else cell_text(map_value('reporter_name', col, ''))"
                 },
                 {
                   "as": "reask_after_reply",
@@ -8614,7 +8614,7 @@
               "s06m_chat_confirm_monitor",
               "s01t_tracking"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and ((s07b_route.rows_mapped.0.workflow_id or '') != '' or (s07b_route.rows_mapped.0.target_cause or '') == '') and not s01t_tracking.rows_derived.0.skip",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
@@ -8642,7 +8642,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and ((s07b_route.rows_mapped.0.workflow_id or '') != '' or (s07b_route.rows_mapped.0.target_cause or '') == '') and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -9078,7 +9078,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.116.0"
+      "version": "1.117.0"
     },
     {
       "data_classes": [

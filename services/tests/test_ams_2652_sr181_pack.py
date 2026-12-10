@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.9.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.10.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -345,10 +345,10 @@ def test_the_evidence_table_has_only_codes_and_the_result_never_a_name_phone_or_
 
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
     rules = _steps()["s02a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["missing_info", "no_monitor", "read_failed", "no_customer", "image_mismatch", "image_missing", "mismatch", "matched"]
+    assert [r["id"] for r in rules] == ["missing_info", "no_monitor", "read_failed", "no_customer", "image_mismatch", "image_missing", "image_unread", "mismatch", "matched"]
     assert all(len(r["conditions"]) == 1 and r["conditions"][0]["column"] == "verdict" for r in rules)
-    assert {r["conditions"][0]["value"] for r in rules} == {*VERDICTS, "image_mismatch", "image_missing"}  # #2952, #2994
-    for verdict in (*VERDICTS, "image_mismatch", "image_missing"):
+    assert {r["conditions"][0]["value"] for r in rules} == {*VERDICTS, "image_mismatch", "image_missing", "image_unread"}  # #2952, #2994, #3005
+    for verdict in (*VERDICTS, "image_mismatch", "image_missing", "image_unread"):
         decisions = _derive("s02a_detect", {"verdict": verdict})
         assert [d["check_id"] for d in decisions] == [verdict], verdict
 
@@ -474,7 +474,7 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
 
 def test_every_stop_review_code_is_declared_once():
     codes = [c["review"] for c in _steps()["s02e_handoff"]["degrade_when_skipped"]["cases"]]
-    assert codes == list(STOPS)
+    assert codes == [*STOPS, "image_unread"]  # #3005: the image stop is covered in test_ams_2994_sr181_image_per_code.py
 
 
 # ── the golden ──────────────────────────────────────────────────────────────────────────────────
@@ -485,13 +485,14 @@ def test_the_golden_covers_every_verdict_and_never_calls_jira_confluence_or_writ
     config, cases = lines[0]["golden_config"], lines[1:]
     assert config["workflow_id"] == WF and config["pack_id"] == STEM and config["synthetic"] is True
     check = "outputs.s02a_detect.decisions.0.check_id"
-    assert {c["expect"]["decisions"][check] for c in cases} == set(VERDICTS)
+    assert {c["expect"]["decisions"][check] for c in cases} == {*VERDICTS, "image_missing", "image_mismatch", "image_unread"}  # #3005: the image cases are golden cases (OCR double)
     for c in cases:
         d = c["expect"]["decisions"]
         assert d["calls.jira-confluence.jira_add_comment"] == 0 and d["calls.rsa-vaccine.update_customer"] == 0, c["id"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and c["approvals"] == [], c["id"]
         called = d["calls.vac-person-lookup.getVaccinePersonByLcvId"]
-        assert called == (0 if d[check] in ("missing_info", "no_monitor") else 1), c["id"]
+        two = c["id"] == "sr181_image_of_one_of_two_codes"  # #3005: a ticket with two codes is read once per code
+        assert called == (0 if d[check] in ("missing_info", "no_monitor") else 2 if two else 1), c["id"]
         target = d.get("outputs.s02e_handoff.target_workflow")
         assert target in (None, "wf_ams_w1_02", {"$present": False}), c["id"]
     matched = [c for c in cases if c["expect"]["decisions"][check] == "matched"]
@@ -515,7 +516,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.9.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.10.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 

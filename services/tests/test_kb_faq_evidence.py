@@ -33,7 +33,9 @@ Red when the fix is reverted:
   ``…pinned_evidence_alone_can_answer`` refuses;
 * revert either ``_FAQ_SQL`` tenant predicate ⇒ the parent-visibility test loses
   its row (and a sibling leak would fail the isolation tests);
-* relax the verifier ⇒ ``…ungrounded_figure_still_fails`` passes an invented number.
+* relax the verifier ⇒ ``…ungrounded_figure_still_fails`` passes an invented number;
+* revert ``rank_by`` in ``kb_faq_evidence.pinned_hits`` (#2982) ⇒ a long section pins
+  its preamble and ``…reaches_past_the_preamble…`` fails.
 """
 from __future__ import annotations
 
@@ -418,6 +420,85 @@ def test_the_pinned_figure_is_provable_from_the_original_text(pg_conn):
     source = " \n ".join(str(h["text"]) for h in pinned)
     assert _claim_set(FAQ_SPAN) <= _claim_set(source)
     assert "12" in _claim_set(FAQ_SPAN)        # the case is not vacuous
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# #2982 — a LONG section pins the chunks that carry the FAQ, not its first ones
+# ══════════════════════════════════════════════════════════════════════════
+
+#: A whole-document section (OCR / unstructured ingest): preamble first, the
+#: answering clause at ord 4 — the shape of dev doc 371, where the head-by-ord cut
+#: pinned "Điều 1–4" for the FAQ "Thời gian thử việc tối đa … bao lâu?".
+_PREAMBLE = ["Điều 1. Mục đích. Quy định này thống nhất quản lý hợp đồng.",
+             "Điều 2. Đối tượng áp dụng: toàn thể cán bộ nhân viên Công ty.",
+             "Điều 3. Giải thích từ ngữ: hợp đồng, người lao động, hai bên.",
+             "Điều 4. Nguyên tắc ký kết hợp đồng theo quy định pháp luật."]
+_PROBATION = "Điều 9. Thời gian thử việc không quá 60 ngày đối với chức danh cao."
+_PROBATION_FAQ = ("Thời gian thử việc tối đa là bao lâu?",
+                  "Không quá 60 ngày đối với công việc có chức danh cao.")
+
+
+def _rows(texts: list[str]) -> list[dict]:
+    return [{"chunk_id": i, "text": t} for i, t in enumerate(texts)]
+
+
+def test_a_long_section_keeps_the_chunk_carrying_the_faq_figure():
+    rows = _rows(_PREAMBLE + [_PROBATION])
+    chosen = evidence.rank_section_rows(rows, "\n".join(_PROBATION_FAQ), 3)
+    assert chosen[0]["text"] == _PROBATION
+    assert len(chosen) == 3
+
+
+def test_without_figures_the_shared_content_words_decide():
+    rows = _rows(_PREAMBLE + ["Điều 7. Hồ sơ nghỉ thai sản gồm giấy khai sinh của con."])
+    chosen = evidence.rank_section_rows(
+        rows, "Hồ sơ nghỉ thai sản gồm những gì?\nGiấy khai sinh của con.", 2)
+    assert chosen[0]["chunk_id"] == 4
+
+
+def test_a_section_within_the_budget_is_returned_whole_and_in_order():
+    rows = _rows(_PREAMBLE[:2] + [_PROBATION])
+    assert evidence.rank_section_rows(rows, "\n".join(_PROBATION_FAQ), 3) == rows
+
+
+def test_nothing_to_rank_by_keeps_the_head_of_the_section():
+    rows = _rows(_PREAMBLE + [_PROBATION])
+    assert evidence.rank_section_rows(rows, "", 3) == rows[:3]
+
+
+def test_equal_support_keeps_section_order():
+    rows = _rows(["không liên quan một", "không liên quan hai", "không liên quan ba",
+                  "không liên quan bốn"])
+    chosen = evidence.rank_section_rows(rows, "thử việc bao lâu", 2)
+    assert [r["chunk_id"] for r in chosen] == [0, 1]
+
+
+def test_pinned_hits_reaches_past_the_preamble_of_a_long_section(pg_conn):
+    """Through the real SQL door: the answering chunk sits at ord 4 of one
+    section, behind four preamble chunks, and the pin still carries it."""
+    doc = _ingest(pg_conn, TENANT, markdown="Quy định hợp đồng.\n\n" + _PROBATION,
+                  title="Hợp đồng", doc_code="QĐ-HĐ")
+    section_id, chunk_id = _section_of(pg_conn, doc["document_id"], "thử việc")
+    with pg_conn.cursor() as cur:
+        cur.execute("UPDATE kb_chunk SET ord = ord + 100 WHERE document_id = %s",
+                    (doc["document_id"],))
+        for ord_, text in enumerate(_PREAMBLE):
+            cur.execute(
+                "INSERT INTO kb_chunk (document_id, ord, text, embedding, metadata, "
+                "section_path, page_from, section_id, status, doc_title) "
+                "SELECT document_id, %s, %s, embedding, metadata, section_path, "
+                "page_from, section_id, status, doc_title FROM kb_chunk WHERE id = %s",
+                (ord_, text, chunk_id))
+    pg_conn.commit()
+    faq = router.FaqHit(
+        id=99, question=_PROBATION_FAQ[0], answer=_PROBATION_FAQ[1], score=0.95,
+        document_id=doc["document_id"], doc_code="QĐ-HĐ", title="Hợp đồng",
+        section_path="", effective_from=None, owner_contact="", section_id=section_id)
+
+    pinned = evidence.pinned_hits(pg_conn, TENANT, faq)
+
+    assert len(pinned) == evidence.MAX_PINNED_CHUNKS
+    assert pinned[0]["chunk_id"] == chunk_id, "the clause answering the FAQ is pinned first"
 
 
 # ══════════════════════════════════════════════════════════════════════════

@@ -28,11 +28,16 @@ figure the FAQ was approved to state is provable from the original document text
 with the verifier untouched. (A *string* containment check scores only 85.8% —
 the gap is purely line breaks introduced when the span was extracted. The
 verifier compares NUMBERS, not whitespace, which is why 100% is the number this
-design rests on and 85.8% is not.)
+design rests on and 85.8% is not.) Only :data:`MAX_PINNED_CHUNKS` chunks of the
+section are pinned, though; once whole-document sections arrived (OCR ingest) the
+first-by-``ord`` cut covered every approved figure for only 61.4% of the FAQs whose
+section is longer than that — :func:`rank_section_rows` (#2982) keeps the chunks
+that carry the FAQ, 98.1% (dev corpus, 2026-12-10).
 
 What this module deliberately does NOT do: put the FAQ's answer TEXT into the
 prompt. That would invite the composer to copy it, which is the boxed answer
-again by another road. The FAQ contributes its *location*, never its prose.
+again by another road. The FAQ contributes its *location* (and, since #2982, which
+chunks of that location are pinned), never its prose in the prompt.
 """
 from __future__ import annotations
 
@@ -99,7 +104,18 @@ TAU_FAQ_NEAR_EXACT = 0.80
 #: evidence. Measured on the same corpus: a FAQ's section holds 1 chunk for
 #: 2108/2358 FAQs, 1.31 on average, 15 at worst — so 3 covers all but a long tail
 #: while bounding the prompt (the pool is otherwise ``RETRIEVAL_TOP_N`` = 5).
+#: Superseded 2026-12-10 (#2982): 1306/2748 published FAQs pin a section of more
+#: than 3 chunks (max 39); WHICH 3 is decided by :func:`rank_section_rows`.
 MAX_PINNED_CHUNKS = 3
+
+#: How many chunks of ONE pinned section are read so the pin can choose among them
+#: (:func:`rank_section_rows`) instead of keeping the section's first
+#: :data:`MAX_PINNED_CHUNKS` by ``ord``. #2982: whole-document sections (OCR /
+#: unstructured ingest) made the head-by-``ord`` cut pin a document's preamble —
+#: measured on dev 2026-12-10: 1306 of 2748 published FAQs pin a section of more
+#: than 3 chunks, the longest 39. 64 covers that with headroom; a longer section is
+#: ranked over its first 64 chunks and logged (degrade, never fail).
+MAX_SECTION_SCAN = 64
 
 #: How many chunks of the already-admitted sections R-2's sibling-section
 #: completion (:mod:`kb_topic_closure`) may add back — a TOTAL per turn, not a
@@ -113,7 +129,8 @@ MAX_PINNED_CHUNKS = 3
 #: together instead of in two modules (TD-0521).
 #:
 #: ⚠ The same probe measured this leg's CEILING on today's corpus: **90.4% of
-#: sections hold exactly one chunk** and 86.7% of citing-chunk turns have no
+#: sections hold exactly one chunk** (per SECTION — per FAQ see
+#: :data:`MAX_SECTION_SCAN`) and 86.7% of citing-chunk turns have no
 #: sibling at all, so sibling completion buys **+0.004** coverage until
 #: sectionisation changes. Not calibrated on the real corpus — same class of debt
 #: as ``kb_evidence_admit.VECTOR_ONLY_MIN_SIMILARITY = 0.82`` (ledger TD-0542).
@@ -232,9 +249,47 @@ def _rank_one_score() -> float:
     return 1.0 / (RRF_K + 1)
 
 
+
+
+def rank_section_rows(
+    rows: Sequence[dict[str, Any]], rank_by: str, limit: int,
+) -> list[dict[str, Any]]:
+    """The ``limit`` chunks of one section that best carry ``rank_by`` (the FAQ's
+    approved question + answer), best first; ties keep section order.
+
+    Pure. A section that fits in ``limit`` is returned whole and in order — the
+    pre-#2982 result — so the 1-chunk sections that are most of the corpus are
+    untouched. With nothing to rank by (empty text, no claim and no content word)
+    the head-by-``ord`` cut is kept: degrade to the old behaviour, never guess."""
+    from . import kb_clarify_terms as terms_mod
+    from .kb_number_grounding import claim_set, passage_claim_set
+
+    rows = list(rows)
+    if len(rows) <= limit:
+        return rows
+    claims = claim_set(rank_by)
+    terms = terms_mod.topic_terms(rank_by)
+    if not claims and not terms:
+        return rows[:limit]
+
+    def support(row: dict[str, Any]) -> tuple[int, int]:
+        # (shared figures, shared content words) — the verifier's extractor and the
+        # clarify rule's splitter, never a second tokenizer. A figure outranks any
+        # number of words because it is what the verifier will demand; residual
+        # risk: a small figure ("3") also matching a "Điều 3." heading (measured
+        # 98.1% full coverage regardless, #2982).
+        text = str(row.get("text") or "")
+        return (len(claims & passage_claim_set(text)) if claims else 0,
+                len(terms & set(terms_mod.words(text))) if terms else 0)
+
+    scores = [support(row) for row in rows]
+    order = sorted(range(len(rows)), key=lambda i: (-scores[i][0], -scores[i][1], i))
+    return [rows[i] for i in order[:limit]]
+
+
 def section_hits(
     conn: Any, tenant_id: str, *, section_id: int, document_id: int, limit: int,
-    score: float, provenance: dict[str, Any],
+    score: float, provenance: dict[str, Any], rank_by: str = "",
 ) -> list[dict[str, Any]]:
     """One SECTION's chunks as retrieval-shaped evidence hits — the ONE door onto
     :data:`_PINNED_SQL`, so R-2's sibling completion cannot mint a second SQL for
@@ -247,16 +302,26 @@ def section_hits(
     (``kb_topic_closure.SIBLING_SCORE``). Everything else — ACL, tenant, lifecycle,
     effectivity, the applicability ``scope_ids`` — comes from the shared statement
     and is therefore identical for both.
+
+    ``rank_by`` (the FAQ pin only): read up to :data:`MAX_SECTION_SCAN` chunks and
+    keep the ``limit`` that best carry that text (:func:`rank_section_rows`)
+    instead of the section's first ``limit`` by ``ord`` (#2982).
     """
     from services.runtime.knowledge import tenant_scope
 
+    limit = max(1, int(limit))
     with conn.cursor() as cur:
         cur.execute(_PINNED_SQL, {
             "tenants": tenant_scope.visible_tenants(conn, tenant_id),
             "section": int(section_id), "doc": int(document_id),
-            "limit": max(1, int(limit)),
+            "limit": max(limit, MAX_SECTION_SCAN) if rank_by else limit,
         })
         rows = [dict(r) for r in cur.fetchall()]
+    if rank_by:
+        if len(rows) >= MAX_SECTION_SCAN:
+            logger.debug("kb: pinned section %s holds >= %d chunks — ranked over the "
+                        "first %d only", section_id, MAX_SECTION_SCAN, MAX_SECTION_SCAN)
+        rows = rank_section_rows(rows, rank_by, limit)
     out: list[dict[str, Any]] = []
     for row in rows:
         eff_from, eff_to = row.get("effective_from"), row.get("effective_to")
@@ -286,7 +351,8 @@ def section_hits(
 def pinned_hits(
     conn: Any, tenant_id: str, faq: FaqHit, *, limit: int = MAX_PINNED_CHUNKS,
 ) -> list[dict[str, Any]]:
-    """The FAQ's source-section chunks, as retrieval-shaped evidence hits.
+    """The FAQ's source-section chunks, as retrieval-shaped evidence hits — the
+    ones that best carry the FAQ, best first (not ``ord`` order: #2982).
 
     ``[]`` when the FAQ carries no section or the section has no chunk — the turn
     then proceeds on retrieval alone, which is the pre-change behaviour (degrade,
@@ -307,7 +373,8 @@ def pinned_hits(
     return section_hits(
         conn, tenant_id, section_id=int(faq.section_id),
         document_id=int(faq.document_id), limit=limit, score=_rank_one_score(),
-        provenance={"faq_pinned": int(faq.id)})
+        provenance={"faq_pinned": int(faq.id)},
+        rank_by=f"{faq.question or ''}\n{faq.answer or ''}")
 
 
 def merge(
@@ -338,7 +405,7 @@ def merge(
 
 
 __all__ = [
-    "MAX_PINNED_CHUNKS", "MAX_PINNED_FAQ", "MAX_SIBLING_CHUNKS",
+    "MAX_PINNED_CHUNKS", "MAX_PINNED_FAQ", "MAX_SECTION_SCAN", "MAX_SIBLING_CHUNKS",
     "TAU_FAQ_NEAR_EXACT", "is_near_exact", "merge", "pinned_faq", "pinned_faqs",
-    "pinned_hits", "remember", "section_hits",
+    "pinned_hits", "rank_section_rows", "remember", "section_hits",
 ]
