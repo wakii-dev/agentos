@@ -29,7 +29,8 @@ UC, WF, PROJECT = "INC-26.1", "wf_ams_inc_26_1", "TADS"
 VARIANT = {"project": PROJECT, "issue_type": "Incident", "use_case": "SR-13.1", "variant_use_case": UC}
 ROUTE = {"use_case": UC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}
 FIELDS = {"project": PROJECT, "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-          "monitor_ams_required": False}
+          "monitor_ams_required": False,
+          "ack_comment": "", "required_in_use_case": False}  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
 OTP = "KH 090****131 đăng nhập app không nhận được mã OTP"
 NEIGHBOURS = [  # other use cases of TADS: same route whatever the ticket type / UC khác không đổi
     "Nhờ ẩn lịch sử mua hàng của KH SĐT 090****137",
