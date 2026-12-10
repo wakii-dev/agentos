@@ -1,6 +1,7 @@
 """Durable activities for the shared Mail worker."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -25,6 +26,9 @@ _REFUSED_REASONS = frozenset({"policy", "schema", "not_permitted", "auth", "ssrf
 #: A send claim older than this whose dispatch the server never stored was abandoned
 #: (worker died before the call reached the mailbox): a later run may take it over.
 CLAIM_TTL = timedelta(minutes=10)
+#: #3035: waits (seconds) before each re-read of a ``pending`` dispatch, ~1 min in all —
+#: far inside the activity's 30 min start-to-close budget (``workflow._activity_timeout``).
+CONFIRM_DELAYS_S = (2, 4, 8, 16, 30)
 #: Errors one tracked row may raise without stopping the scan of the others.
 _ROW_ERRORS = (ApplicationError, ValueError, KeyError, RuntimeError, TimeoutError)
 #: Aegis server of each tool. Sending, reading the send status and reading replies are
@@ -219,6 +223,7 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
     if response is None:
         _record_failed(store, key)
         raise _not_sent("send_failed")
+    response = await _confirm_pending(ctx, tenant, response, status_args)
     status = response.get("status")
     if status == "sent":
         result = _record_result(store, key, mail, response)
@@ -232,6 +237,18 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
     # the run never reads «succeeded» for a mail nobody knows was sent.
     MAIL_SEND_TOTAL.labels(outcome="unknown").inc()
     raise _not_sent("send_unknown")
+
+
+async def _confirm_pending(ctx: dict, tenant: str, response: dict, status_args: dict) -> dict:
+    """#3035 (FADS-53496): the mail server answers ``pending`` right after a send (Graph
+    accepts, then delivers). Ask ``get_mail_dispatch`` again on a bounded schedule until
+    the dispatch leaves ``pending``. Read-only: this loop never sends."""
+    for delay in CONFIRM_DELAYS_S:
+        if response.get("status") != "pending":
+            return response
+        await asyncio.sleep(delay)
+        response = await _tool(ctx, tenant, "get_mail_dispatch", status_args)
+    return response
 
 
 def _not_sent(status: str) -> ApplicationError:
