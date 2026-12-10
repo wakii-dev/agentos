@@ -20,8 +20,9 @@ never re-implemented) so diacritics and casing never decide anything.
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
-from typing import Any, Collection, Iterable
+from typing import Any, Collection, Iterable, Sequence
 
 from services.runtime.knowledge import sheet_markdown
 
@@ -434,6 +435,33 @@ def topic_phrase(question: str) -> str:
     return phrase
 
 
+#: Leading NUMBERING ("Điều 4.", "Mục 2:", "III.", "a)") — never "Mục" of "Mục đích".
+_NUMBERING_RE = re.compile(
+    r"^\s*(?:(?:điều|chương|khoản|mục|phần|tiết|điểm|phụ lục)\s+)?"
+    r"(?:\d+(?:\.\d+)*|[ivxlc]+|[a-zđ](?=[.)]))[.):]?\s+", re.IGNORECASE)
+
+
+def heading_words(heading: str) -> list[str]:
+    """``heading``'s words without its leading numbering — whole words, never a
+    syllable dropped from inside a compound (#2982: "Mục đích" → "đích")."""
+    return _NUMBERING_RE.sub("", heading or "", count=1).split()
+
+
+def trim_common_run(raws: Sequence[list[str]]) -> list[list[str]]:
+    """Drop the run every word list starts / ends with (case-insensitive, diacritics
+    KEPT — folding made "Nội dung" end like "áp dụng", #2982); remainders verbatim."""
+    folded = [[unicodedata.normalize("NFC", w).casefold() for w in r] for r in raws]
+    shortest = min(len(f) for f in folded)
+    head = 0
+    while head < shortest and len({f[head] for f in folded}) == 1:
+        head += 1
+    tail = 0
+    while (tail < shortest - head
+           and len({f[len(f) - 1 - tail] for f in folded}) == 1):
+        tail += 1
+    return [r[head:len(r) - tail] for r in raws]
+
+
 def distinguishing_label(heading: str, shared: Collection[str]) -> str:
     """R-3: ``heading`` minus everything it SHARES with the other cases.
 
@@ -465,8 +493,8 @@ __all__ = [
     "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS", "TOPIC_SHORT_TERMS", "TOPIC_STOP",
     "TOPIC_STOP_WORDS",
     "GENERIC_POLICY_NOUNS",
-    "TRIM", "covers_topic", "distinguishing_label", "is_row", "mark_key", "offerable", "on_topic",
+    "TRIM", "covers_topic", "distinguishing_label", "heading_words", "is_row", "mark_key", "offerable", "on_topic",
     "passage_words", "shared_words", "specific_topic",
     "tokens",
-    "topic_phrase", "topic_terms", "words",
+    "topic_phrase", "topic_terms", "trim_common_run", "words",
 ]
