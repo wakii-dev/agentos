@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#3024 (2026-12-10, AMS review «Không truyền Epic»; spec ams-inc-02-1-aegis AD-27): wf_ams_inc_02_1 1.4.1, wf_ams_inc_02_2 1.4.1, bảng mới ams_w4_inc_02_epic_rules 1.0.1 — Epic chọn theo từ khoá tiêu đề + mô tả ticket (rồi theo kết luận, rồi Epic mặc định) và gửi WF-W1-02. ams_w4_conclusions không đổi.",
+    "#3024 (2026-12-10, AMS review «Không truyền Epic»; spec ams-inc-02-1-aegis AD-27): wf_ams_inc_02_1 1.4.2, wf_ams_inc_02_2 1.4.2, bảng mới ams_w4_inc_02_epic_rules 1.0.2 — Epic chọn theo từ khoá tiêu đề + mô tả ticket (rồi theo kết luận, rồi Epic mặc định) và gửi WF-W1-02. ams_w4_conclusions không đổi.",
     "#2999 (2026-12-10, AMS review «Thiếu Bước 5»; spec ams-inc-02-1-aegis AD-26): wf_ams_inc_02_1 1.3.0, ams_w4_conclusions 1.4.0 — bốn kết luận lỗi (payment_error_logged, promo_not_found, promo_not_loaded_on_web, promo_condition_mismatch) lấy PL ICT2.1 từ bảng kết luận (dòng INC-02.1 · FADS) rồi bàn giao W1-02 như INC-02.2; input pl AMS nhập vẫn thắng. Bàn giao mang epic đọc từ dòng bảng (nay chưa có cột ⇒ rỗng): khi AMS cấp mã thì thêm cột epic + giá trị vào bảng (không sửa bước; phải re-golden INC-04.1/04.2 và test_s3_w4_inc091 vì cột mới vào rows_mapped của chúng).",
     "#3006 (2026-12-10, AMS «Kịch bản comment mẫu»; spec ams-inc-02-3-aegis AD-38): wf_ams_inc_02_3 1.15.0, ams_w4_inc_02_3_conclusions 1.7.0 — comment theo mẫu AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) «Nhờ @reporter check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.»; chuyển dự án (Incident) «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.» (không tag @assignee vì người nhận do WF-W1-02 gán sau); bỏ lời chào «Dear anh/chị». W1-01 ams_required_fields 1.30.0: INC-02.3 chấp nhận mọi link FPTShop.",
     "#2992 (2026-12-10, phản hồi AMS 08/12 FADS-53248 / 53464; spec ams-inc-02-3-aegis AD-37): wf_ams_inc_02_3 1.14.0, ams_w4_inc_02_3_conclusions 1.6.0 — bước 4.2 chụp ĐÚNG link FPTShop requester gửi (host trong danh sách cho phép, kể cả ci-estore-v2), không cần SKU: trang chủ, landing, category cũng được. AI thấy lỗi ở trang không phải trang sản phẩm → ui_page_error (đội dự án, PL ICT2.1); không thấy lỗi → ui_not_seen (Bước 8) kể cả khi không đọc được dữ liệu sản phẩm; link giống sản phẩm mà không đọc được (có thể phiên SSO hết hạn) và AI thấy lỗi → vẫn dừng cho AMS xử tay. AI thấy lỗi + dữ liệu/CMS đều đúng (data_ok) → câu trả lời riêng, không còn «không thấy bị lỗi». W1 giữ nguyên.",
@@ -437,7 +437,7 @@
     },
     {
       "name": "ams_w4_inc_02_epic_rules",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "columns": [
         {
           "name": "use_case",
@@ -470,7 +470,7 @@
           "use_case": "INC-02.1",
           "project": "FADS",
           "conclusion": "",
-          "pattern": "(^|[^a-z0-9])(khuyen mai|ctkm|km|voucher|ma giam gia)([^a-z0-9]|$)",
+          "pattern": "(^|[^a-z0-9])(khuyen mai|ctkm|(?<![0-9] )km|voucher|ma giam gia)([^a-z0-9]|$)",
           "epic": "FADS-1920",
           "epic_name": "7.10.FADS. Web FPTShop không có thông tin Khuyến mãi"
         },
@@ -478,7 +478,15 @@
           "use_case": "INC-02.1",
           "project": "FADS",
           "conclusion": "",
-          "pattern": "(khong|ko|chua)( the)? (add|them)( duoc)? (san pham|sp|may|(vao )?gio)([^a-z0-9]|$)|(?<!xem )(add|them) ((san pham|sp|may)( vao gio( hang)?)?|(vao )?gio( hang)?) (bi |bao )?(loi|(khong|ko) duoc)",
+          "pattern": "((khong|ko)( the| cho)? (add|them)( duoc| dc)?|chua (add|them) (duoc|dc))( [a-z ]{0,25})? (san pham|sp|may|vao gio|gio hang)([^a-z0-9]|$)",
+          "epic": "FADS-7718",
+          "epic_name": "7.1.13.FADS. Web FPTShop add sản phẩm báo lỗi"
+        },
+        {
+          "use_case": "INC-02.1",
+          "project": "FADS",
+          "conclusion": "",
+          "pattern": "(?<!xem )(add|them) ((san pham|sp|may)( vao gio( hang)?)?|vao gio( hang)?|gio hang) (bi |bao )?(loi|(khong|ko) (duoc|dc|thanh cong))|loi (add|them) (vao gio|gio hang)",
           "epic": "FADS-7718",
           "epic_name": "7.1.13.FADS. Web FPTShop add sản phẩm báo lỗi"
         },
@@ -518,7 +526,7 @@
           "use_case": "INC-02.2",
           "project": "FADS",
           "conclusion": "",
-          "pattern": "(^|[^a-z0-9])(khuyen mai|ctkm|km|voucher)([^a-z0-9]|$)",
+          "pattern": "(^|[^a-z0-9])(khuyen mai|ctkm|(?<![0-9] )km|voucher)([^a-z0-9]|$)",
           "epic": "FADS-1920",
           "epic_name": "7.10.FADS. Web FPTShop không có thông tin Khuyến mãi"
         },
@@ -3072,16 +3080,12 @@
                   "expr": "cell_text(col['pl_in']) or col['conclusion_pl']"
                 },
                 {
-                  "as": "epic_title",
-                  "expr": "join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['summary'])[:4500]), '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')"
-                },
-                {
-                  "as": "epic_body",
-                  "expr": "join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['description'])[:4500]), '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')"
+                  "as": "title_epic",
+                  "expr": "([cell_text(map_value('epic', r, '')) for t in [join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['summary']))[:4500], '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')] for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.1' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and cell_text(map_value('pattern', r, '')) != '' and regex_match(t, cell_text(map_value('pattern', r, '')))] + [''])[0]"
                 },
                 {
                   "as": "handoff_epic",
-                  "expr": "([cell_text(map_value('epic', r, '')) for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.1' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and cell_text(map_value('pattern', r, '')) != '' and regex_match(col['epic_title'], cell_text(map_value('pattern', r, '')))] + [cell_text(map_value('epic', r, '')) for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.1' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and (cell_text(map_value('pattern', r, '')) == '' or regex_match(col['epic_body'], cell_text(map_value('pattern', r, ''))))] + [''])[0]"
+                  "expr": "col['title_epic'] or ([cell_text(map_value('epic', r, '')) for t in [join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['description']))[:4500], '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')] for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.1' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and (cell_text(map_value('pattern', r, '')) == '' or regex_match(t, cell_text(map_value('pattern', r, ''))))] + [''])[0]"
                 },
                 {
                   "as": "conclusions_cfg",
@@ -3240,7 +3244,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.1"
+      "version": "1.4.2"
     },
     {
       "data_classes": [
@@ -5984,16 +5988,12 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "epic_title",
-                  "expr": "join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['summary'])[:4500]), '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')"
-                },
-                {
-                  "as": "epic_body",
-                  "expr": "join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['description'])[:4500]), '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')"
+                  "as": "title_epic",
+                  "expr": "([cell_text(map_value('epic', r, '')) for t in [join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['summary']))[:4500], '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')] for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.2' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and cell_text(map_value('pattern', r, '')) != '' and regex_match(t, cell_text(map_value('pattern', r, '')))] + [''])[0]"
                 },
                 {
                   "as": "handoff_epic",
-                  "expr": "([cell_text(map_value('epic', r, '')) for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.2' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and cell_text(map_value('pattern', r, '')) != '' and regex_match(col['epic_title'], cell_text(map_value('pattern', r, '')))] + [cell_text(map_value('epic', r, '')) for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.2' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and (cell_text(map_value('pattern', r, '')) == '' or regex_match(col['epic_body'], cell_text(map_value('pattern', r, ''))))] + [''])[0]"
+                  "expr": "col['title_epic'] or ([cell_text(map_value('epic', r, '')) for t in [join_text([w for w in split_text(text_replace(text_replace(fold_text(cell_text(col['description']))[:4500], '\\r', ' '), '\\n', '. '), ' ') if '://' not in w and 'fptshop.com' not in w], ' ')] for r in (col['epic_rules'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.2' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('conclusion', r, '')) in ['', cell_text(col['check_id'])] and (cell_text(map_value('pattern', r, '')) == '' or regex_match(t, cell_text(map_value('pattern', r, ''))))] + [''])[0]"
                 },
                 {
                   "as": "evidence_ref",
@@ -6510,7 +6510,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.1"
+      "version": "1.4.2"
     },
     {
       "data_classes": [

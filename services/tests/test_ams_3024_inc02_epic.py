@@ -57,7 +57,7 @@ def _epic(use_case: str, summary: str, description: str = "", *, check_id: str =
     """Only the Epic derivations of the pack's note step, on one ticket."""
     wf, note, _ = NOTES[use_case]
     params = _wf_steps(wf)[note]["params"]
-    only = [d for d in params["derivations"] if d["as"] in ("epic_title", "epic_body", "handoff_epic")]
+    only = [d for d in params["derivations"] if d["as"] in ("title_epic", "handoff_epic")]
     row = {"summary": summary, "description": description, "check_id": check_id,
            "project_key": project, "epic_rules": _rows()}
     return _derive(note, row, {**params, "derivations": only})["handoff_epic"]
@@ -70,6 +70,13 @@ def _epic(use_case: str, summary: str, description: str = "", *, check_id: str =
     ("Không thêm được SP.", "", "FADS-7718"),
     ("Add sản phẩm báo lỗi trên web", "", "FADS-7718"),
     ("Thêm vào giỏ hàng không được", "promo_not_found", "FADS-7718"),
+    ("Không add dc sản phẩm vào giỏ", "", "FADS-7718"),
+    ("Ko thêm đc sp vào giỏ", "", "FADS-7718"),
+    ("Không thêm được phụ kiện vào giỏ", "", "FADS-7718"),
+    ("Không cho thêm sản phẩm vào giỏ", "", "FADS-7718"),
+    ("Chưa thêm được sản phẩm vào giỏ", "", "FADS-7718"),
+    ("Thêm sp vào giỏ không thành công", "", "FADS-7718"),
+    ("Lỗi thêm giỏ hàng", "", "FADS-7718"),
     # a promotion problem that merely mentions the cart is a promotion problem (review P1-2)
     ("Không add được KM khi thanh toán", "payment_error_logged", "FADS-1920"),
     ("Không có KM khi thêm sản phẩm vào giỏ", "", "FADS-1920"),
@@ -79,6 +86,9 @@ def _epic(use_case: str, summary: str, description: str = "", *, check_id: str =
     # «thêm» in passing is not «không thêm được vào giỏ»
     ("Xem thêm sản phẩm không hiển thị", "", "FADS-1868"),
     ("Lỗi khi xem thêm sản phẩm", "", "FADS-1868"),
+    ("Chưa thêm sản phẩm vào giỏ nhưng thanh toán lỗi", "payment_error_logged", "FADS-1868"),
+    ("Không thêm được gió điều hoà", "", "FADS-1868"),
+    ("Giao hàng 5 km bị tính phí", "", "FADS-1868"),
     ("Sai số tiền màn hình thanh toán", "payment_error_logged", "FADS-1868"),
     ("Lỗi hiển thị trên web", "promo_not_found", "FADS-1920"),
     ("Lỗi hiển thị trên web", "promo_not_loaded_on_web", "FADS-1920"),
@@ -110,7 +120,8 @@ def test_the_title_is_read_before_the_description():
     assert _epic("INC-02.2", "Lỗi layout", "Có khuyến mãi") == "FADS-1868"
 
 
-@pytest.mark.parametrize("log", ["dong log\n" * 3000, "\n" * 20000, "a " * 20000])
+@pytest.mark.parametrize("log", ["dong log\n" * 3000, "\n" * 20000, "a " * 20000, "…" * 20000],
+                         ids=["lines", "blank-lines", "words", "nfkd-grows"])
 def test_a_long_description_neither_fails_the_step_nor_loses_the_keywords(log):
     """Each field is cut before the word split: the engine stops a comprehension at 5 000 items
     and its regex answers False over 10 000 characters."""
@@ -143,6 +154,7 @@ def test_every_row_is_usable_and_each_use_case_ends_with_its_default():
         assert defaults == own[-1:], use_case
     add = next(r for r in rows if r["epic"] == "FADS-7718")
     assert _regex_match("khong them duoc san pham", add["pattern"])
+    assert [r["epic"] for r in rows[:3]] == ["FADS-1920", "FADS-7718", "FADS-7718"]
 
 
 @pytest.mark.parametrize("use_case", sorted(NOTES))
@@ -156,6 +168,11 @@ def test_the_steps_read_the_ticket_and_the_table_and_hand_the_epic_on(use_case):
     params = steps[handoff]["params"]
     assert params["handoff_inputs"]["epic"] == "${%s.rows_derived.0.handoff_epic}" % note
     assert "epic" in params["business_keys"]
+    # no ticket text in the step's output: the inputs are blanked, only Epic codes are derived
+    derived = {d["as"]: d["expr"] for d in steps[note]["params"]["derivations"]}
+    assert [derived[c] for c in ("summary", "description", "epic_rules")] == ["None"] * 3
+    assert {c for c, e in derived.items() if "col['summary']" in e or "col['description']" in e} == {
+        "title_epic", "handoff_epic"}
 
 
 def _w1_02_writes(epic: str) -> bool:
