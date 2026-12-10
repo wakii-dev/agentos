@@ -20020,6 +20020,7 @@
                 "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
+                "skip_narrative": true,
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -20068,7 +20069,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.1"
+      "version": "2.3.2"
     },
     {
       "data_classes": [
