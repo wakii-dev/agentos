@@ -22,16 +22,20 @@ Per call (``_ocr_page``):
   the retry budget, never cut text that does not repeat).
 
 Per page IMAGE (``read_page_image``, R-10): a dense landscape image is read as a grid of
-overlapping tiles (``kb.ocr.tile_layout``), each tile through the same ``_ocr_page``.
+overlapping tiles (``kb.ocr.tile_layout``), each tile through the same ``_ocr_page``,
+up to ``kb.ocr.tile_parallel`` tiles at a time (R-15).
 
 Failures are loud: :class:`OcrUnavailable` (``image_undelivered`` / ``model_failed``).
 """
 from __future__ import annotations
 
 import base64
+import contextvars
 import logging
 import re
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple
 
 from .metrics_extra import (
@@ -288,9 +292,14 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
     ``kb.ocr.image_tokens_dense``, with the prompt of the measured run (tile ``i/n``);
     texts are joined in reading order with a blank line, no marker. One tile failing
     ⇒ :class:`OcrUnavailable` for the whole image (same reason), never a partial text
-    and never a silent whole-image read. Pillow unable to cut ⇒ the whole-image read,
-    logged + counted ``crop_failed`` (resolvable, visible). ``source`` is the input kind
-    (:data:`OCR_FRAMES`, #2896) every read of this image — whole or tile — is framed as."""
+    and never a silent whole-image read. Up to ``kb.ocr.tile_parallel`` tiles are read
+    at the same time (R-15, #2995; 1 = one after another, stopping at the first failed
+    tile): each on a worker thread inside the caller's context variables; every tile
+    finishes before this returns or raises, the result is put together in tile order
+    and the failure reported is the lowest failing tile. Pillow unable to cut ⇒ the
+    whole-image read, logged + counted ``crop_failed`` (resolvable, visible). ``source``
+    is the input kind (:data:`OCR_FRAMES`, #2896) every read of this image — whole or
+    tile — is framed as."""
     ocr_frame(source)
     from services.runtime.ai.image_budget import load_budget
     from services.runtime.ai.image_tiles import TileCropError, crop
@@ -316,17 +325,33 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
         logger.warning("kb ocr page %d/%d: image not tiled (%s) — read whole", page_no,
                        total, exc)
         return _whole()
+    count = len(tiles)
+
+    def _tile(i: int) -> tuple[str, int]:
+        tile, tile_size = tiles[i - 1]
+        return _ocr_page(
+            service, data_uri(media_type, tile), page_no=i, total=count,
+            tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
+            image_tokens=budget.image_tokens_dense, source=source, tile=True)
+
+    numbers = range(1, count + 1)
+    workers = min(int(effective("kb.ocr.tile_parallel")), count)
+    reads: list[Callable[[], tuple[str, int]]]
+    if workers <= 1:
+        reads = [lambda i=i: _tile(i) for i in numbers]  # read when asked, in order
+    else:
+        # The pool is joined before any result is looked at: no tile outlives this call.
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ocr-tile") as pool:
+            reads = [pool.submit(contextvars.copy_context().run, _tile, i).result
+                     for i in numbers]
     parts: list[str] = []
     tokens = 0
-    for i, (tile, tile_size) in enumerate(tiles, start=1):
+    for i, read in zip(numbers, reads, strict=True):
         try:
-            text, tile_tokens = _ocr_page(
-                service, data_uri(media_type, tile), page_no=i, total=len(tiles),
-                tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
-                image_tokens=budget.image_tokens_dense, source=source, tile=True)
+            text, tile_tokens = read()
         except OcrUnavailable as exc:
             OCR_TILED_IMAGES.labels(layout=layout, outcome="failed").inc()
-            raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{len(tiles)} ({layout}): "
+            raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{count} ({layout}): "
                                  f"{exc}", reason=exc.reason) from exc
         tokens += tile_tokens
         if text:
