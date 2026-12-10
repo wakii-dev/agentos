@@ -45,6 +45,8 @@ _EDITABLE = {
     "kb.ocr.image_tokens_retry",
     # ocr-core-quality R-10 (tiled read of dense landscape images, admin/DB-only)
     "kb.ocr.tile_layout",
+    # ocr-core-quality R-14 (loop stop: tile output cap + server-side repetition stop)
+    "kb.ocr.tile_max_tokens", "kb.ocr.repetition_stop_count",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 
@@ -363,3 +365,36 @@ class TestOcrTileLayoutSetting:
         assert r.status_code == 200, r.text
         assert [a["payload"]["key"] for a in _audits()] == ["kb.ocr.tile_layout"]
         assert kbs.effective("kb.ocr.tile_layout", get_store()) == "grid_3x2"
+
+
+class TestOcrLoopStopSettings:
+    """ocr-core-quality R-14 (#2986): the tile output cap and the server-side repetition
+    stop are admin/DB-only ints in group ``ocr``; out-of-range is 422; a save is audited."""
+
+    _DEFAULTS = {"kb.ocr.tile_max_tokens": 1500, "kb.ocr.repetition_stop_count": 60}
+
+    def test_listed_with_the_measured_defaults(self, client):
+        for key, value in self._DEFAULTS.items():
+            row = _row(client, key)
+            assert (row["group"], row["read_only"], row["env_key"]) == ("ocr", False, ""), key
+            assert (row["kind"], row["value"], row["source"]) == ("int", value, "default"), key
+
+    @pytest.mark.parametrize("key,value", [
+        ("kb.ocr.tile_max_tokens", 199), ("kb.ocr.tile_max_tokens", 3001),
+        ("kb.ocr.tile_max_tokens", "1500"),
+        ("kb.ocr.repetition_stop_count", -1), ("kb.ocr.repetition_stop_count", 19),
+        ("kb.ocr.repetition_stop_count", 501),
+    ])
+    def test_invalid_is_422(self, client, key, value):
+        r = client.put(f"/admin/kb-settings/{key}", json={"value": value}, headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _audits() == []
+
+    def test_put_is_audited_and_read_live(self, client):
+        for key, value in (("kb.ocr.tile_max_tokens", 1200),
+                           ("kb.ocr.repetition_stop_count", 0)):
+            r = client.put(f"/admin/kb-settings/{key}", json={"value": value},
+                           headers=_hdr(_ADMIN))
+            assert r.status_code == 200, r.text
+            assert kbs.effective(key, get_store()) == value
+        assert {a["payload"]["key"] for a in _audits()} == set(self._DEFAULTS)
