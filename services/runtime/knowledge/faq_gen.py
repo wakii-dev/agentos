@@ -341,7 +341,11 @@ _BOUNDARY = re.compile(r"(?<=[.!?…;])\s+|\n+")
 
 
 def _is_boundary(text: str, m: re.Match[str]) -> bool:
-    """A single newline that wraps one sentence (``soft_wrap.is_soft_break``) is not one."""
+    """A single newline that wraps one sentence (``soft_wrap.is_soft_break``) is not one, nor
+    is "…"/"." inside a line followed by a lower-case word ("sai quy định … xem xét", #3051)."""
+    if "\n" not in m.group():
+        nxt = text[m.end():m.end() + 1]
+        return not (m.start() > 0 and text[m.start() - 1] in ".…" and nxt.islower())
     if m.group() != "\n":
         return True
     prev = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
@@ -361,7 +365,7 @@ def expand_to_sentence(span: str, text: str) -> str:
     """
     if not span or not text:
         return span
-    at = text.find(span)
+    at, length = _locate(span, text)
     if at < 0:
         return span
     start, end = 0, len(text)
@@ -370,13 +374,23 @@ def expand_to_sentence(span: str, text: str) -> str:
             continue
         if m.end() <= at:
             start = m.end()
-        elif m.start() >= at + len(span):
+        elif m.start() >= at + length:
             end = m.start()
             break
     widened = text[start:end].strip()
     if not widened or len(widened) > MAX_WIDENED_CHARS:
         return span
-    return widened if span in widened else span
+    return widened if text[at:at + length].strip() in widened else span
+
+
+def _locate(span: str, text: str) -> tuple[int, int]:
+    """``(start, length)`` of ``span`` in ``text`` (``(-1, 0)`` absent); whitespace-insensitive
+    like gate condition 1 — a model may rejoin a PDF-wrapped line with a space (#3051)."""
+    at = text.find(span)
+    if at >= 0:
+        return at, len(span)
+    m = re.search(r"\s+".join(map(re.escape, span.split())), text) if span.split() else None
+    return (m.start(), m.end() - m.start()) if m else (-1, 0)
 
 
 #: Never widen into a wall of text (a whole un-punctuated table dump).
