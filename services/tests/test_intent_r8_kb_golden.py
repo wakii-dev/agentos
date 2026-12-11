@@ -329,3 +329,73 @@ def test_the_recorded_vaccine_question_routes_to_the_kb():
     res = sad.resolve(scored, IntentSettings(), question=(
         "Những loại vắc xin nào được thu hộ tiền tại nhà thuốc Long Châu?"))
     assert (res.decision, res.label) == (sad.DECISION_ROUTE, "kb:default"), res
+
+
+# ── #3107 (spec kb-chat-answer-integrity R-5): a clearly leading KB reading of a QUESTION ──
+
+def _vaccine_scored(top: tuple[tuple[str, float], ...] = _VACCINE_TURN
+                    ) -> tuple[stage_a.Scored, ...]:
+    return tuple(stage_a.Scored(lab, p, stage_a.family_of(lab), p, p) for lab, p in top)
+
+
+#: A how-to QUESTION that carries a work verb ("đăng ký"): ``asks_for_work`` reads it as a
+#: request, so the request demotion pushes the KB label behind the runs — no request marker.
+_ASKED_REQUEST = "Làm sao để đăng ký nghỉ phép năm?"
+#: A polite REQUEST ending with "?": a request marker in request position ("cho em xin").
+_POLITE_REQUEST = "cho em xin nghỉ phép 2 ngày được không?"
+
+
+@pytest.mark.parametrize("tier", [False, True])
+def test_a_question_whose_kb_reading_leads_every_run_goes_to_the_kb(tier):
+    """RED when R-5 is removed: the demotion hides the 0.058 KB lead and the turn becomes
+    a work-vs-work clarify (tier off) or a Stage-B call (tier on)."""
+    assert sad.asks_for_work(_ASKED_REQUEST)
+    res = sad.resolve(_vaccine_scored(), S, question=_ASKED_REQUEST, tier_enabled=tier)
+    assert (res.decision, res.label, res.reason) == (
+        sad.DECISION_ROUTE, "kb:default", "kb_lead_question"), res
+
+
+def test_a_polite_request_ending_with_a_question_mark_keeps_the_demotion():
+    """RED when the request-marker exclusion is removed: "cho em xin … được không?" is a
+    request, not a question — the KB lead must not turn it into a document answer."""
+    assert sad.asks_for_work(_POLITE_REQUEST)
+    assert sad.kb_lead(_POLITE_REQUEST, _vaccine_scored(), S.effectful_margin) is None
+    res = sad.resolve(_vaccine_scored(), S, question=_POLITE_REQUEST)
+    assert res.reason != "kb_lead_question" and res.label != "kb:default", res
+
+
+@pytest.mark.parametrize("text", ["em muốn xin nghỉ phép 2 ngày",
+                                  "rà hộ t xem hóa đơn tháng 9 có cái nào sai mst ko"])
+def test_the_same_scores_on_a_statement_shaped_request_keep_the_demotion(text):
+    """A request without "?" (a WH word inside a request is not a question) is unchanged:
+    the runs compete alone and the 0.0048 work-vs-work tie is asked."""
+    assert sad.kb_lead(text, _vaccine_scored(), S.effectful_margin) is None
+    res = sad.resolve(_vaccine_scored(), S, question=text)
+    assert (res.decision, res.reason) == (sad.DECISION_CLARIFY, "ambiguous"), res
+    assert res.label.startswith(("workflow:", "action:"))
+
+
+def test_a_kb_lead_inside_the_effectful_margin_keeps_the_old_decision():
+    rows = (("kb:default", 0.930), ("workflow:wf_leave", 0.925), ("workflow:wf_tax", 0.80))
+    text = "xin nghỉ phép 2 ngày giúp em được không?"
+    assert sad.kb_lead(text, _vaccine_scored(rows), S.effectful_margin) is None
+    res = sad.resolve(_vaccine_scored(rows), S, question=text)
+    assert (res.decision, res.label, res.reason) == ("clarify", "workflow:wf_leave",
+                                                     "effectful_margin")
+
+
+def test_a_run_that_leads_the_kb_is_unchanged_on_a_question():
+    rows = (("workflow:wf_leave", 0.95), ("kb:hr", 0.90))
+    text = "xin nghỉ phép 2 ngày giúp em được không?"
+    assert sad.kb_lead(text, _vaccine_scored(rows), S.effectful_margin) is None
+    res = sad.resolve(_vaccine_scored(rows), S, question=text)
+    assert (res.decision, res.label) == ("route", "workflow:wf_leave")
+
+
+def test_the_kb_lead_is_the_tenant_effectful_margin():
+    """Same threshold as :func:`effectful_rival`: a tenant that widens the margin to
+    0.06 keeps the 0.058 lead under it, and the old decision comes back."""
+    wide = IntentSettings(effectful_margin=0.06)
+    assert sad.kb_lead(_ASKED_REQUEST, _vaccine_scored(), wide.effectful_margin) is None
+    res = sad.resolve(_vaccine_scored(), wide, question=_ASKED_REQUEST)
+    assert res.reason != "kb_lead_question"
