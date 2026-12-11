@@ -23,10 +23,10 @@ BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transaction
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
 PINS = {
-    "ams_required_fields": "1.37.0",
+    "ams_required_fields": "1.39.0",
     "wf_ams_w1_01": "1.126.0",
-    "ams_w2_conclusions": "1.57.0",
-    WF: "1.4.3",
+    "ams_w2_conclusions": "1.60.0",
+    WF: "1.5.0",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -104,8 +104,51 @@ def test_the_w1_04_hand_off_reads_the_reply_columns_of_the_derived_step():
     h = _steps(WF)["s03e_handoff_w104"]["params"]["handoff_inputs"]
     derived = {x["as"] for x in _steps(WF)["s03c_ticket_text"]["params"]["derivations"]}
     for key, col in (("result", "reply_result"), ("cause", "reply_cause"), ("requester_action", "reply_action"),
-                     ("greeting", "reply_greeting")):
+                     ("greeting", "reply_greeting"), ("reply_body", "reply_text")):
         assert h[key] == "${s03c_ticket_text.rows_derived.0." + col + "}" and col in derived
+    h2 = _steps(WF)["s03d_handoff"]["params"]["handoff_inputs"]
+    for key, col in (("reply_text", "reply_text"), ("team_comment", "team_comment"),
+                     ("skip_narrative", "handoff_skip_narrative")):
+        assert h2[key] == "${s03c_ticket_text.rows_derived.0." + col + "}" and col in derived
+
+
+@pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
+@pytest.mark.parametrize(("issue_type", "opening"), [
+    ("Support Request", "Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ."),
+    ("Incident", "Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ."),
+])
+def test_step6_escalation_uses_ams_team_comment_template(check_id, issue_type, opening):
+    d = _s03c(check_id=check_id, issue_type=issue_type, pl_row="PL5.2",
+              stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Lệch số lượng.")
+    assert d["handoff_skip_narrative"] is True and d["reply_text"] == ""
+    assert d["team_comment"].splitlines()[0] == opening
+    assert "Tồn kho mẫu." in d["team_comment"] and "Kết luận: r." in d["team_comment"]
+
+
+@pytest.mark.parametrize("check_id", ["no_book", "book_has_transactions"])
+def test_step8_mismatch_reply_uses_ams_comment_template(check_id):
+    d = _s03c(check_id=check_id, stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
+    want = (
+        "Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. "
+        "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ."
+    )
+    assert d["reply_text"].splitlines()[0] == want
+    assert d["handoff_reply_only"] is True and d["handoff_skip_narrative"] is False and d["team_comment"] == ""
+
+
+def test_step8_missing_info_uses_ams_template_for_support_request_and_incident():
+    sr = _s03c(check_id="missing_info", issue_type="Support Request", sku="", shop="", sku_valid=0, shop_valid=0)
+    assert sr["reply_text"] == (
+        "Nhờ [~nvmau02] cung cấp thêm thông tin mã sản phẩm (MSP) 6–8 chữ số và mã shop 5 chữ số "
+        "cho yêu cầu này trước khi thực hiện trên hệ thống."
+    )
+    inc = _s03c(check_id="missing_info", issue_type="Incident", sku_valid=1, shop_valid=1, images_ok=0, image_count=1)
+    assert inc["reply_text"] == (
+        "Nhờ [~nvmau02] cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải "
+        "để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống. (ảnh đính kèm (hiện có 1, cần tối thiểu 2))"
+    )
+    rf = _s03c(check_id="read_failed", failure_text="tồn kho: lỗi kết nối")
+    assert rf["reply_text"] == "" and rf["team_comment"] == ""
 # ------------------------------------------------------------------------------- R-16: ams_required_fields
 def _w1_rows() -> list[dict]:
     w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))

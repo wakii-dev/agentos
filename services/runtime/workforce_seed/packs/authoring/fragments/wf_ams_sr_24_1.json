@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_24_1",
-    "version": "1.4.3",
+    "version": "1.5.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -988,12 +988,24 @@
                 "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else cell_text(col['reporter'])"
               },
               {
+                "as": "reporter_tag",
+                "expr": "col['who'] if col['who'] != '' else 'Anh/Chị'"
+              },
+              {
+                "as": "is_inc",
+                "expr": "1 if regex_match(cell_text(col['issue_type']), '(?i)incident') else 0"
+              },
+              {
                 "as": "reply_to",
                 "expr": "'requester' if cell_text(col['check_id']) in ['missing_info', 'no_book', 'book_has_transactions'] else ('monitor' if cell_text(col['check_id']) == 'read_failed' else '')"
               },
               {
                 "as": "handoff_reply_only",
                 "expr": "True if cell_text(col['check_id']) in ['no_book', 'book_has_transactions'] else False"
+              },
+              {
+                "as": "handoff_skip_narrative",
+                "expr": "True if cell_text(col['check_id']) in ['orphan_book', 'book_qty_mismatch'] else False"
               },
               {
                 "as": "missing_parts",
@@ -1020,6 +1032,10 @@
                 "expr": "('Nhờ anh/chị ' + join_text([x for x in [('bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket') if len(col['missing_asks']) > 0 else '', ('đính kèm thêm ảnh (hiện có ' + str(col['image_count']) + ', cần tối thiểu ' + str(col['min_images']) + ')') if col['images_ok'] == 0 else ''] if x != ''], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else ('Nhờ anh/chị kiểm tra lại màn hình tồn kho cho MSP này.' if cell_text(col['check_id']) == 'no_book' else ('Nhờ anh/chị kiểm tra trạng thái các giao dịch trên (kèm ảnh bảng giao dịch đính kèm): nếu đơn/phiếu đang xử lý thì hoàn tất hoặc huỷ để nhả book; nếu đơn đã hoàn tất hoặc đã huỷ nhưng vẫn giữ book thì phản hồi lại trên ticket để chuyển kỹ thuật hỗ trợ clear.' if cell_text(col['check_id']) == 'book_has_transactions' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc tồn kho, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if cell_text(col['check_id']) == 'read_failed' else '')))"
               },
               {
+                "as": "reply_text",
+                "expr": "(('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống. (' + col['image_phrase'] + ')') if col['is_inc'] == 1 and col['sku_valid'] == 1 and col['shop_valid'] == 1 and col['images_ok'] == 0 else ('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin ' + join_text(col['missing_parts'], ' và ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.')) if cell_text(col['check_id']) == 'missing_info' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']) or 'Tồn kho không còn số lượng đã đặt (book).'] if x != ''], '\\n') if cell_text(col['check_id']) == 'no_book' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence'])] if x != ''], '\\n') if cell_text(col['check_id']) == 'book_has_transactions' else ''))"
+              },
+              {
                 "as": "evidence_files",
                 "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
               },
@@ -1030,6 +1046,14 @@
               {
                 "as": "evidence_sentence",
                 "expr": "'Không dựng được ảnh bằng chứng lưới giao dịch book; người xử lý xem danh sách giao dịch trong ghi chú.' if col['evidence_missing'] == 1 else ''"
+              },
+              {
+                "as": "step6_ask",
+                "expr": "'Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ.' if col['is_inc'] == 1 else 'Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.'"
+              },
+              {
+                "as": "team_comment",
+                "expr": "join_text([x for x in [col['step6_ask'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence']), col['evidence_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n') if cell_text(col['check_id']) in ['orphan_book', 'book_qty_mismatch'] else ''"
               },
               {
                 "as": "ticket_note",
@@ -1045,7 +1069,7 @@
             "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
-          "title": "Kết luận / hướng xử lý → WF-W1-02 (chuyển PL5.2 cho book mồ côi / lệch số lượng, hoặc phản hồi thẳng người yêu cầu qua W1-04 khi không còn book / giao dịch khớp số lượng; Bước 7)",
+          "title": "Kết luận / hướng xử lý → WF-W1-02 (chuyển PL5.2 kèm team_comment theo mẫu AMS cho book mồ côi / lệch số lượng, hoặc reply_only + reply_text mẫu AMS qua W1-04 khi không còn book / giao dịch khớp số lượng; Bước 7)",
           "type": "ai_generated",
           "depends_on": [
             "s03c_ticket_text"
@@ -1062,7 +1086,9 @@
               "reply_only",
               "reply_result",
               "reply_cause",
-              "reply_action"
+              "reply_action",
+              "reply_text",
+              "team_comment"
             ],
             "handoff_inputs": {
               "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -1077,6 +1103,9 @@
               "reply_greeting": "${s03c_ticket_text.rows_derived.0.reply_greeting}",
               "reply_only": "${s03c_ticket_text.rows_derived.0.handoff_reply_only}",
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}",
+              "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative}",
+              "team_comment": "${s03c_ticket_text.rows_derived.0.team_comment}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
@@ -1092,7 +1121,7 @@
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
-          "title": "Chưa kết luận: hỏi lại requester (thiếu MSP / mã shop) hoặc báo Monitor (lỗi đọc RSA) qua W1-04, giữ nguyên trạng thái ticket; không gán người, không PL (R-15)",
+          "title": "Chưa kết luận: hỏi lại requester theo kịch bản comment mẫu AMS (thiếu MSP / mã shop / ảnh) hoặc báo Monitor (lỗi đọc tồn kho) qua W1-04, giữ nguyên trạng thái ticket; không gán người, không PL (R-15)",
           "type": "ai_generated",
           "depends_on": [
             "s03c_ticket_text"
@@ -1107,6 +1136,7 @@
               "greeting": "${s03c_ticket_text.rows_derived.0.reply_greeting}",
               "issue_key": "${issue_key}",
               "keep_status": true,
+              "reply_body": "${s03c_ticket_text.rows_derived.0.reply_text}",
               "requester_action": "${s03c_ticket_text.rows_derived.0.reply_action}",
               "result": "${s03c_ticket_text.rows_derived.0.reply_result}"
             },

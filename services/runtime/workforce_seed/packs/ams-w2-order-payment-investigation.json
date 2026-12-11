@@ -737,7 +737,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.62",
+  "pack_version": "0.7.63",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -45086,12 +45086,51 @@
       "version": "2.5.3"
     },
     {
+      "id": "wf_ams_sr_24_1",
+      "version": "1.5.0",
+      "status": "published",
+      "domain": "ams",
+      "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
       "data_classes": [
         "ticket_content"
       ],
       "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) để lấy MSP và mã shop, rồi đọc tồn kho của MSP tại shop và danh sách giao dịch đang book trên hệ thống tồn kho Long Châu qua phiên đăng nhập của Monitor được chọn; chỉ đọc. Kết luận tất định (không còn book, book mồ côi, còn book và có giao dịch nhưng lệch số lượng / chưa đối soát đủ, còn book và có giao dịch khớp số lượng, không đọc được, thiếu thông tin) rồi chuyển WF-W1-02 (kết luận nghiệp vụ: chuyển PL5.2 cho book mồ côi / lệch số lượng, hoặc phản hồi thẳng người yêu cầu qua W1-04 khi không còn book / giao dịch khớp số lượng) hoặc WF-W1-04 (chưa kết luận). Không ghi vào hệ thống tồn kho: clear book, đồng bộ Redis và kiểm lại tồn kho do kỹ thuật làm tay. Không dữ liệu khách hàng.",
+      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ thống Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong 90 ngày trước ngày tạo ticket đến hết năm tạo ticket (như sheet), đối soát tổng giao dịch với số đã đặt theo từng kho. Đầu vào: mã sản phẩm (MSP), mã shop. Tra cứu bằng phiên đăng nhập của Monitor được chọn. Kết quả: không còn book (phản hồi người yêu cầu); còn book và có giao dịch khớp số lượng (đính kèm ảnh lưới giao dịch, phản hồi người yêu cầu kiểm tra trạng thái đơn/phiếu); book mồ côi hoặc có giao dịch nhưng lệch số lượng / chưa đối soát đủ (chuyển PL5.2 để kỹ thuật kiểm tra thêm giao dịch cũ hơn 90 ngày, clear / đồng bộ Redis thủ công, rồi kiểm lại tồn kho báo người yêu cầu); không đọc được (báo Monitor); thiếu MSP / mã shop / chưa đủ 2 ảnh (hỏi lại người yêu cầu).",
+      "intent": {
+        "examples": [
+          "MSP bị book ở màn tồn kho nhưng không tìm được giao dịch book",
+          "ticket TADS nhờ check book MSP tại shop, không thấy lệnh book",
+          "kiểm tra book MSP: không tìm thấy chứng từ nào book trong 90 ngày",
+          "hỗ trợ check book MSP, đã đặt (book) còn nhưng không có phiếu book",
+          "sản phẩm hiển thị đã đặt book nhưng màn check book không thấy giao dịch",
+          "nhờ kiểm tra lệnh book mã sản phẩm này, check RSA 3 tháng gần nhất không thấy lệnh",
+          "tồn kho báo MSP đang bị book nhưng không có phiếu book nào, hàng bị khoá bán",
+          "kiểm tra giúp MSP còn số đã đặt book ở shop mà không tìm thấy chứng từ book"
+        ],
+        "negative_examples": [
+          "đơn hàng đã hoàn tất nhưng điểm Fsell vẫn bị book",
+          "kiểm tra thông tin xuất hoá đơn điện tử của đơn Long Châu",
+          "check log thao tác của user trên đơn hàng Long Châu",
+          "không in được boom giá",
+          "tra thông tin khuyến mãi của đơn hàng"
+        ]
+      },
       "definition": {
+        "workflow_id": "wf_ams_sr_24_1",
         "domain": "ams",
+        "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "mcp_server_strategies": {
+          "lc-inventory-read": "item_actor_sso",
+          "lc-booking-read": "item_actor_sso"
+        },
         "inputs": [
           {
             "label": "Mã ticket Jira",
@@ -45142,19 +45181,19 @@
           {
             "label": "Mã sản phẩm (MSP)",
             "name": "sku_code",
-            "note": "MSP 6–8 chữ số. Trống ⇒ workflow đọc từ tiêu đề / mô tả ticket. Thiếu hoặc sai dạng ⇒ kết luận thiếu thông tin, không tra RSA.",
-            "pattern": "^\\d{6,8}$",
             "required": false,
             "type": "string",
+            "pattern": "^\\d{6,8}$",
+            "note": "MSP 6–8 chữ số. Trống ⇒ workflow đọc từ tiêu đề / mô tả ticket. Thiếu hoặc sai dạng ⇒ kết luận thiếu thông tin, không tra RSA.",
             "x-agentos-pattern-reason": "Mã sản phẩm gồm 6–8 chữ số (ví dụ 00006938)."
           },
           {
             "label": "Mã shop",
             "name": "shop_code",
-            "note": "Mã shop Long Châu 5 chữ số. Trống ⇒ workflow đọc từ tiêu đề / mô tả ticket.",
-            "pattern": "^\\d{5}$",
             "required": false,
             "type": "string",
+            "pattern": "^\\d{5}$",
+            "note": "Mã shop Long Châu 5 chữ số. Trống ⇒ workflow đọc từ tiêu đề / mô tả ticket.",
             "x-agentos-pattern-reason": "Mã shop gồm 5 chữ số (ví dụ 80938)."
           },
           {
@@ -45532,67 +45571,20 @@
             "type": "string"
           }
         ],
-        "mcp_server_strategies": {
-          "lc-booking-read": "item_actor_sso",
-          "lc-inventory-read": "item_actor_sso"
-        },
-        "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
-        "result_steps": [
-          {
-            "columns": [
-              "sku",
-              "shop",
-              "check_id",
-              "reason"
-            ],
-            "columns_only": true,
-            "headline": "reason",
-            "key_columns": [
-              "sku",
-              "shop"
-            ],
-            "labels": {
-              "check_id": "Kết luận",
-              "reason": "Lý do",
-              "shop": "Mã shop",
-              "sku": "MSP"
-            },
-            "step": "s03a_detect",
-            "value_labels": {
-              "check_id": {
-                "book_has_transactions": "Còn book và có giao dịch khớp số lượng",
-                "book_qty_mismatch": "Còn book và có giao dịch nhưng lệch số lượng / chưa đối soát đủ",
-                "missing_info": "Thiếu MSP, mã shop hoặc ảnh đính kèm",
-                "no_book": "Không còn book",
-                "orphan_book": "Book mồ côi (không có giao dịch book trong 90 ngày)",
-                "read_failed": "Chưa đọc được tồn kho / giao dịch book"
-              }
-            }
-          },
-          {
-            "columns": [
-              "ticket_note"
-            ],
-            "labels": {
-              "ticket_note": "Ghi chú lên ticket (Bước 6 / 7)"
-            },
-            "step": "s03c_ticket_text"
-          }
-        ],
         "steps": [
           {
-            "depends_on": [],
             "id": "s00a_jira_get_issue",
-            "params": {
-              "issue_key": "${issue_key}"
-            },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#1",
             "title": "Đọc ticket Jira: tiêu đề, mô tả, ngày tạo và Monitor của ticket (Bước 1) — đọc mềm: không đọc được ticket thì lượt dừng có lý do (không biết Monitor để tra RSA)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "depends_on": [],
+            "params": {
+              "issue_key": "${issue_key}"
+            }
           },
           {
             "depends_on": [
@@ -45611,23 +45603,30 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00b_ticket_facts",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2",
+            "title": "Dữ kiện ticket: MSP (6–8 chữ số) và mã shop (5 chữ số) từ ô nhập hoặc tiêu đề / mô tả ticket, khoảng ngày tra giao dịch book, Monitor (phiên SSO tra RSA); thiếu MSP / shop ⇒ hỏi lại, không tra RSA",
+            "type": "ai_generated",
             "depends_on": [
               "s00a_jira_get_issue",
               "s00m_monitor_email"
             ],
-            "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
-                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "description": "${s00a_jira_get_issue.description?}",
                   "created": "${s00a_jira_get_issue.created?}",
                   "created_iso": "${s00a_jira_get_issue.created?}",
-                  "description": "${s00a_jira_get_issue.description?}",
-                  "monitor_email": "${s00m_monitor_email.email?}",
-                  "shop_input": "${shop_code?}",
                   "sku_input": "${sku_code?}",
-                  "summary": "${s00a_jira_get_issue.summary?}",
-                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+                  "shop_input": "${shop_code?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                  "monitor_email": "${s00m_monitor_email.email?}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}"
                 }
               ]
             },
@@ -45741,40 +45740,17 @@
                   "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 and col['ticket_unread'] == 0 else []"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2",
-            "title": "Dữ kiện ticket: MSP (6–8 chữ số) và mã shop (5 chữ số) từ ô nhập hoặc tiêu đề / mô tả ticket, khoảng ngày tra giao dịch book, Monitor (phiên SSO tra RSA); thiếu MSP / shop ⇒ hỏi lại, không tra RSA",
-            "type": "ai_generated"
+            }
           },
           {
-            "depends_on": [
-              "s00b_ticket_facts"
-            ],
-            "for_each": {
-              "actor_from": "${lookup.monitor_email}",
-              "as": "lookup",
-              "max_items": 1,
-              "on_item_error": "continue",
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
-            },
             "id": "s01a_get_inventory",
-            "params": {
-              "shop_code": "${lookup.shop}",
-              "sku": "${lookup.sku}"
-            },
             "skill_ref": {
               "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#3",
             "title": "Xem tồn kho MSP tại shop theo từng kho bằng phiên SSO của Monitor ticket: tổng tồn, đã đặt (book), có thể bán (Bước 3)",
-            "type": "ai_generated"
-          },
-          {
+            "type": "ai_generated",
             "depends_on": [
               "s00b_ticket_facts"
             ],
@@ -45785,64 +45761,87 @@
               "on_item_error": "continue",
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
-            "id": "s02a_get_booking",
             "params": {
-              "from_date": "${lookup.from_date}",
-              "page_number": 1,
-              "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}",
               "shop_code": "${lookup.shop}",
-              "sku": "${lookup.sku}",
-              "to_date": "${lookup.to_date}"
-            },
+              "sku": "${lookup.sku}"
+            }
+          },
+          {
+            "id": "s02a_get_booking",
             "skill_ref": {
               "skill_id": "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#4",
             "title": "Tra giao dịch đang book của MSP tại shop trong 90 ngày trước ngày tạo ticket (như sheet), trang 1, 200 dòng mới nhất (Bước 4)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${lookup.monitor_email}",
+              "as": "lookup",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "params": {
+              "sku": "${lookup.sku}",
+              "shop_code": "${lookup.shop}",
+              "from_date": "${lookup.from_date}",
+              "to_date": "${lookup.to_date}",
+              "page_number": 1,
+              "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}"
+            }
           },
           {
-            "degrade_when_skipped": {
-              "cases": [
-                {
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error?}) hoặc ticket không có ngày tạo nên chưa biết MSP, mã shop và Monitor của ticket — SR-24.01 tra RSA bằng phiên đăng nhập của Monitor, nên chưa tra, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
-                },
-                {
-                  "reason": "Chưa đọc được email tài khoản Jira của Monitor đã chọn — SR-24.01 tra tồn kho và giao dịch book trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra, chưa kết luận. Chọn Monitor khác trong danh sách hoặc kiểm tài khoản Jira của Monitor rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
-                }
-              ],
-              "reason": "Chưa đọc được tài khoản Monitor đã chọn — chưa tra, chưa kết luận; chọn Monitor khác hoặc kiểm tài khoản Jira rồi chạy lại."
+            "id": "s02b_check",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#3",
+            "title": "Dữ kiện đọc được: tồn kho theo kho (tổng tồn, đã đặt = book, có thể bán), số giao dịch book trong khoảng ngày quét, lỗi đọc (hết thời gian chờ / lỗi kết nối / bị từ chối) và hai câu mô tả cho ghi chú ticket",
+            "type": "ai_generated",
             "depends_on": [
               "s01a_get_inventory",
               "s02a_get_booking"
             ],
             "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
-            "id": "s02b_check",
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error?}) hoặc ticket không có ngày tạo nên chưa biết MSP, mã shop và Monitor của ticket — SR-24.01 tra RSA bằng phiên đăng nhập của Monitor, nên chưa tra, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
+                },
+                {
+                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1",
+                  "reason": "Chưa đọc được email tài khoản Jira của Monitor đã chọn — SR-24.01 tra tồn kho và giao dịch book trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra, chưa kết luận. Chọn Monitor khác trong danh sách hoặc kiểm tài khoản Jira của Monitor rồi chạy lại."
+                }
+              ],
+              "reason": "Chưa đọc được tài khoản Monitor đã chọn — chưa tra, chưa kết luận; chọn Monitor khác hoặc kiểm tài khoản Jira rồi chạy lại."
+            },
             "inputs": {
               "rows": [
                 {
-                  "bk_items": "${s02a_get_booking.items.0.items?}",
-                  "bk_reason": "${s02a_get_booking.report.0.reason?}",
-                  "bk_status": "${s02a_get_booking.report.0.status?}",
-                  "from_date": "${s00b_ticket_facts.rows_derived.0.from_date}",
-                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
-                  "info_ok": "${s00b_ticket_facts.rows_derived.0.info_ok}",
-                  "inv_items": "${s01a_get_inventory.items.0.items?}",
-                  "inv_reason": "${s01a_get_inventory.report.0.reason?}",
-                  "inv_status": "${s01a_get_inventory.report.0.status?}",
-                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
-                  "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}",
+                  "use_case": "SR-24.01",
                   "project": "${project_key}",
-                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                  "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
                   "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
                   "sku_valid": "${s00b_ticket_facts.rows_derived.0.sku_valid}",
+                  "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
+                  "info_ok": "${s00b_ticket_facts.rows_derived.0.info_ok}",
+                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
+                  "from_date": "${s00b_ticket_facts.rows_derived.0.from_date}",
                   "to_date": "${s00b_ticket_facts.rows_derived.0.to_date}",
-                  "use_case": "SR-24.01"
+                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "inv_items": "${s01a_get_inventory.items.0.items?}",
+                  "inv_status": "${s01a_get_inventory.report.0.status?}",
+                  "inv_reason": "${s01a_get_inventory.report.0.reason?}",
+                  "bk_items": "${s02a_get_booking.items.0.items?}",
+                  "bk_status": "${s02a_get_booking.report.0.status?}",
+                  "bk_reason": "${s02a_get_booking.report.0.reason?}",
+                  "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}"
                 }
               ]
             },
@@ -45970,35 +45969,44 @@
                   "expr": "[{'rows': col['evidence_rows'], 'sku': col['sku'], 'shop': col['shop'], 'header': [{'sku': col['sku'], 'shop': col['shop'], 'range': col['from_date'][:10] + ' đến ' + col['to_date'][:10], 'book_by_whs': join_text([('kho ' + w + ': ' + cell_text(map_value(w, col['inv_by_whs'], 0))) for w in col['qty_whs'] if not_null(map_value(w, col['inv_by_whs'], None))], '; '), 'qty_text': col['qty_sentence']}]}] if col['has_book'] == 1 else []"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#3",
-            "title": "Dữ kiện đọc được: tồn kho theo kho (tổng tồn, đã đặt = book, có thể bán), số giao dịch book trong khoảng ngày quét, lỗi đọc (hết thời gian chờ / lỗi kết nối / bị từ chối) và hai câu mô tả cho ghi chú ticket",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s02c_evidence",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
+            "title": "Ảnh bằng chứng lưới giao dịch book (không phải ảnh chụp màn hình), chỉ khi tồn kho còn book (book mồ côi hoặc có giao dịch book): mỗi giao dịch một dòng, kèm người tạo (createdBy); dựng ảnh lỗi thì bỏ qua ảnh, vẫn chuyển W1-02",
+            "type": "ai_generated",
             "depends_on": [
               "s02b_check"
             ],
+            "guard": "s02b_check.rows_derived.0.ready == 1 and s02b_check.rows_derived.0.has_book == 1",
             "for_each": {
+              "over": "${s02b_check.rows_derived.0.evidence_job}",
               "as": "job",
               "max_items": 1,
-              "on_item_error": "continue",
-              "over": "${s02b_check.rows_derived.0.evidence_job}"
+              "on_item_error": "continue"
             },
-            "guard": "s02b_check.rows_derived.0.ready == 1 and s02b_check.rows_derived.0.has_book == 1",
-            "id": "s02c_evidence",
             "inputs": {
-              "filename": "book-grid-${run_id}.png",
-              "header": "${job.header}",
               "rows": "${job.rows}",
+              "header": "${job.header}",
+              "title": "Giao dịch book MSP ${job.sku} tại shop ${job.shop}",
               "source_note": "Đọc từ hệ thống Long Châu bằng phiên đăng nhập của Monitor đã chọn; không phải ảnh chụp màn hình.",
-              "title": "Giao dịch book MSP ${job.sku} tại shop ${job.shop}"
+              "filename": "book-grid-${run_id}.png"
             },
             "params": {
+              "columns": [
+                "Loại giao dịch",
+                "Mã giao dịch",
+                "Kho",
+                "Số lượng book",
+                "Số lượng theo đơn vị giao dịch",
+                "Người tạo",
+                "Ngày tạo"
+              ],
               "column_map": [
                 {
                   "as": "Loại giao dịch",
@@ -46029,58 +46037,53 @@
                   "from": "time"
                 }
               ],
-              "columns": [
-                "Loại giao dịch",
-                "Mã giao dịch",
-                "Kho",
-                "Số lượng book",
-                "Số lượng theo đơn vị giao dịch",
-                "Người tạo",
-                "Ngày tạo"
-              ],
               "info": [
                 {
-                  "from": "sku",
-                  "label": "MSP"
+                  "label": "MSP",
+                  "from": "sku"
                 },
                 {
-                  "from": "shop",
-                  "label": "Shop"
+                  "label": "Shop",
+                  "from": "shop"
                 },
                 {
-                  "from": "range",
-                  "label": "Khoảng ngày quét"
+                  "label": "Khoảng ngày quét",
+                  "from": "range"
                 },
                 {
-                  "from": "book_by_whs",
-                  "label": "Đã đặt (book) theo kho"
+                  "label": "Đã đặt (book) theo kho",
+                  "from": "book_by_whs"
                 },
                 {
-                  "from": "qty_text",
-                  "label": "Đối soát số lượng"
+                  "label": "Đối soát số lượng",
+                  "from": "qty_text"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
-            "title": "Ảnh bằng chứng lưới giao dịch book (không phải ảnh chụp màn hình), chỉ khi tồn kho còn book (book mồ côi hoặc có giao dịch book): mỗi giao dịch một dòng, kèm người tạo (createdBy); dựng ảnh lỗi thì bỏ qua ảnh, vẫn chuyển W1-02",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s03a_detect",
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#5",
+            "title": "Kết luận tất định (Bước 5): một trong sáu kết luận, từ dữ kiện đọc được, không do LLM",
+            "type": "ai_generated",
             "depends_on": [
               "s02b_check"
             ],
             "guard": "s02b_check.rows_derived.0.ready == 1",
-            "id": "s03a_detect",
             "inputs": {
               "facts": "${s02b_check.rows_derived}"
             },
             "params": {
               "rules": [
                 {
+                  "id": "missing_info",
+                  "severity": "info",
+                  "reason": "Ticket chưa có mã sản phẩm (MSP), mã shop hợp lệ hoặc chưa đủ ảnh đính kèm — hỏi lại người yêu cầu",
+                  "match": "any",
                   "conditions": [
                     {
                       "column": "info_ok",
@@ -46092,13 +46095,12 @@
                       "op": "==",
                       "value": 0
                     }
-                  ],
-                  "id": "missing_info",
-                  "match": "any",
-                  "reason": "Ticket chưa có mã sản phẩm (MSP), mã shop hợp lệ hoặc chưa đủ ảnh đính kèm — hỏi lại người yêu cầu",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "read_failed",
+                  "severity": "info",
+                  "reason": "Chưa đọc được tồn kho hoặc giao dịch book trên hệ thống Long Châu (lỗi kết nối / hết thời gian chờ / bị từ chối) — chưa kết luận book mồ côi; báo Monitor kiểm tra rồi chạy lại quy trình",
                   "conditions": [
                     {
                       "column": "info_ok",
@@ -46120,12 +46122,12 @@
                       "op": "==",
                       "value": 1
                     }
-                  ],
-                  "id": "read_failed",
-                  "reason": "Chưa đọc được tồn kho hoặc giao dịch book trên hệ thống Long Châu (lỗi kết nối / hết thời gian chờ / bị từ chối) — chưa kết luận book mồ côi; báo Monitor kiểm tra rồi chạy lại quy trình",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "no_book",
+                  "severity": "info",
+                  "reason": "Tồn kho không còn book (đã đặt bằng 0 hoặc không có dòng tồn) — không cần clear",
                   "conditions": [
                     {
                       "column": "info_ok",
@@ -46152,12 +46154,12 @@
                       "op": "==",
                       "value": 0
                     }
-                  ],
-                  "id": "no_book",
-                  "reason": "Tồn kho không còn book (đã đặt bằng 0 hoặc không có dòng tồn) — không cần clear",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "orphan_book",
+                  "severity": "info",
+                  "reason": "Tồn kho còn book nhưng không có giao dịch book nào trong 90 ngày đã quét — nghi book mồ côi; kỹ thuật kiểm tra thêm giao dịch cũ hơn 90 ngày và đồng bộ lại số book trên Redis, sau đó kiểm lại tồn kho báo người yêu cầu",
                   "conditions": [
                     {
                       "column": "info_ok",
@@ -46189,12 +46191,12 @@
                       "op": "==",
                       "value": 0
                     }
-                  ],
-                  "id": "orphan_book",
-                  "reason": "Tồn kho còn book nhưng không có giao dịch book nào trong 90 ngày đã quét — nghi book mồ côi; kỹ thuật kiểm tra thêm giao dịch cũ hơn 90 ngày và đồng bộ lại số book trên Redis, sau đó kiểm lại tồn kho báo người yêu cầu",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "book_qty_mismatch",
+                  "severity": "info",
+                  "reason": "Tồn kho còn book và có giao dịch book nhưng số lượng không khớp hoặc chưa đối soát đủ — kỹ thuật kiểm tra trạng thái các giao dịch và đồng bộ lại số book theo kho, sau đó kiểm lại tồn kho báo người yêu cầu",
                   "conditions": [
                     {
                       "column": "info_ok",
@@ -46231,12 +46233,12 @@
                       "op": "!=",
                       "value": "match"
                     }
-                  ],
-                  "id": "book_qty_mismatch",
-                  "reason": "Tồn kho còn book và có giao dịch book nhưng số lượng không khớp hoặc chưa đối soát đủ — kỹ thuật kiểm tra trạng thái các giao dịch và đồng bộ lại số book theo kho, sau đó kiểm lại tồn kho báo người yêu cầu",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "book_has_transactions",
+                  "severity": "info",
+                  "reason": "Tồn kho còn book và có giao dịch book khớp số lượng ở mọi kho — không phải book mồ côi",
                   "conditions": [
                     {
                       "column": "info_ok",
@@ -46273,27 +46275,24 @@
                       "op": "==",
                       "value": "match"
                     }
-                  ],
-                  "id": "book_has_transactions",
-                  "reason": "Tồn kho còn book và có giao dịch book khớp số lượng ở mọi kho — không phải book mồ côi",
-                  "severity": "info"
+                  ]
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#5",
-            "title": "Kết luận tất định (Bước 5): một trong sáu kết luận, từ dữ kiện đọc được, không do LLM",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s03b_conclusion",
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#5",
+            "title": "Tra PL và người nhận ca theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated",
             "depends_on": [
               "s03a_detect"
             ],
             "guard": "s02b_check.rows_derived.0.ready == 1",
-            "id": "s03b_conclusion",
             "inputs": {
               "reference": "${table.ams_w2_conclusions}",
               "rows": "${s03a_detect.decisions}"
@@ -46309,51 +46308,51 @@
                 "project",
                 "conclusion"
               ]
-            },
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#5",
-            "title": "Tra PL và người nhận ca theo kết luận (bảng ams_w2_conclusions)",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s03c_ticket_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
+            "title": "Viết ghi chú ticket (Bước 6): câu tồn kho theo kho, câu giao dịch book, mục ticket còn thiếu + câu hỏi lại, số lượng, ảnh bằng chứng, kết luận và người nhận ca",
+            "type": "ai_generated",
             "depends_on": [
               "s03b_conclusion",
               "s02c_evidence"
             ],
             "guard": "s03b_conclusion.rows_mapped.0.check_id",
-            "id": "s03c_ticket_text",
             "inputs": {
               "rows": [
                 {
-                  "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
-                  "booking_sentence": "${s02b_check.rows_derived.0.booking_sentence?}",
-                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
-                  "evidence_filename": "book-grid-${run_id}.png",
-                  "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
-                  "failure_text": "${s02b_check.rows_derived.0.failure_text?}",
-                  "has_book": "${s02b_check.rows_derived.0.has_book?}",
-                  "image_count": "${s00b_ticket_facts.rows_derived.0.image_count}",
-                  "images_known": "${s00b_ticket_facts.rows_derived.0.images_known}",
-                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "sku_valid": "${s00b_ticket_facts.rows_derived.0.sku_valid}",
+                  "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}",
+                  "images_known": "${s00b_ticket_facts.rows_derived.0.images_known}",
+                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
+                  "image_count": "${s00b_ticket_facts.rows_derived.0.image_count}",
                   "min_images": "${s00b_ticket_facts.rows_derived.0.min_images}",
-                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                  "qty_sentence": "${s02b_check.rows_derived.0.qty_sentence?}",
-                  "ready": "${s02b_check.rows_derived.0.ready?}",
+                  "stock_sentence": "${s02b_check.rows_derived.0.stock_sentence?}",
+                  "booking_sentence": "${s02b_check.rows_derived.0.booking_sentence?}",
+                  "failure_text": "${s02b_check.rows_derived.0.failure_text?}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
+                  "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                  "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
-                  "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
-                  "sku_valid": "${s00b_ticket_facts.rows_derived.0.sku_valid}",
-                  "stock_sentence": "${s02b_check.rows_derived.0.stock_sentence?}",
-                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
-                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
+                  "qty_sentence": "${s02b_check.rows_derived.0.qty_sentence?}",
+                  "has_book": "${s02b_check.rows_derived.0.has_book?}",
+                  "ready": "${s02b_check.rows_derived.0.ready?}",
+                  "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
+                  "evidence_filename": "book-grid-${run_id}.png"
                 }
               ]
             },
@@ -46405,12 +46404,24 @@
                   "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else cell_text(col['reporter'])"
                 },
                 {
+                  "as": "reporter_tag",
+                  "expr": "col['who'] if col['who'] != '' else 'Anh/Chị'"
+                },
+                {
+                  "as": "is_inc",
+                  "expr": "1 if regex_match(cell_text(col['issue_type']), '(?i)incident') else 0"
+                },
+                {
                   "as": "reply_to",
                   "expr": "'requester' if cell_text(col['check_id']) in ['missing_info', 'no_book', 'book_has_transactions'] else ('monitor' if cell_text(col['check_id']) == 'read_failed' else '')"
                 },
                 {
                   "as": "handoff_reply_only",
                   "expr": "True if cell_text(col['check_id']) in ['no_book', 'book_has_transactions'] else False"
+                },
+                {
+                  "as": "handoff_skip_narrative",
+                  "expr": "True if cell_text(col['check_id']) in ['orphan_book', 'book_qty_mismatch'] else False"
                 },
                 {
                   "as": "missing_parts",
@@ -46437,6 +46448,10 @@
                   "expr": "('Nhờ anh/chị ' + join_text([x for x in [('bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket') if len(col['missing_asks']) > 0 else '', ('đính kèm thêm ảnh (hiện có ' + str(col['image_count']) + ', cần tối thiểu ' + str(col['min_images']) + ')') if col['images_ok'] == 0 else ''] if x != ''], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else ('Nhờ anh/chị kiểm tra lại màn hình tồn kho cho MSP này.' if cell_text(col['check_id']) == 'no_book' else ('Nhờ anh/chị kiểm tra trạng thái các giao dịch trên (kèm ảnh bảng giao dịch đính kèm): nếu đơn/phiếu đang xử lý thì hoàn tất hoặc huỷ để nhả book; nếu đơn đã hoàn tất hoặc đã huỷ nhưng vẫn giữ book thì phản hồi lại trên ticket để chuyển kỹ thuật hỗ trợ clear.' if cell_text(col['check_id']) == 'book_has_transactions' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc tồn kho, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if cell_text(col['check_id']) == 'read_failed' else '')))"
                 },
                 {
+                  "as": "reply_text",
+                  "expr": "(('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống. (' + col['image_phrase'] + ')') if col['is_inc'] == 1 and col['sku_valid'] == 1 and col['shop_valid'] == 1 and col['images_ok'] == 0 else ('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin ' + join_text(col['missing_parts'], ' và ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.')) if cell_text(col['check_id']) == 'missing_info' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']) or 'Tồn kho không còn số lượng đã đặt (book).'] if x != ''], '\\n') if cell_text(col['check_id']) == 'no_book' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence'])] if x != ''], '\\n') if cell_text(col['check_id']) == 'book_has_transactions' else ''))"
+                },
+                {
                   "as": "evidence_files",
                   "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
                 },
@@ -46449,25 +46464,33 @@
                   "expr": "'Không dựng được ảnh bằng chứng lưới giao dịch book; người xử lý xem danh sách giao dịch trong ghi chú.' if col['evidence_missing'] == 1 else ''"
                 },
                 {
+                  "as": "step6_ask",
+                  "expr": "'Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ.' if col['is_inc'] == 1 else 'Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.'"
+                },
+                {
+                  "as": "team_comment",
+                  "expr": "join_text([x for x in [col['step6_ask'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence']), col['evidence_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n') if cell_text(col['check_id']) in ['orphan_book', 'book_qty_mismatch'] else ''"
+                },
+                {
                   "as": "ticket_note",
                   "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['ask_sentence'], col['unknown_sentence'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence']), col['evidence_sentence'], col['failure_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
-            "title": "Viết ghi chú ticket (Bước 6): câu tồn kho theo kho, câu giao dịch book, mục ticket còn thiếu + câu hỏi lại, số lượng, ảnh bằng chứng, kết luận và người nhận ca",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s03d_handoff",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
+            "title": "Kết luận / hướng xử lý → WF-W1-02 (chuyển PL5.2 kèm team_comment theo mẫu AMS cho book mồ côi / lệch số lượng, hoặc reply_only + reply_text mẫu AMS qua W1-04 khi không còn book / giao dịch khớp số lượng; Bước 7)",
+            "type": "ai_generated",
             "depends_on": [
               "s03c_ticket_text"
             ],
             "guard": "s03b_conclusion.rows_mapped.0.check_id in ['no_book', 'orphan_book', 'book_qty_mismatch', 'book_has_transactions']",
-            "id": "s03d_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -46479,7 +46502,9 @@
                 "reply_only",
                 "reply_result",
                 "reply_cause",
-                "reply_action"
+                "reply_action",
+                "reply_text",
+                "team_comment"
               ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -46494,27 +46519,30 @@
                 "reply_greeting": "${s03c_ticket_text.rows_derived.0.reply_greeting}",
                 "reply_only": "${s03c_ticket_text.rows_derived.0.handoff_reply_only}",
                 "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}",
+                "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative}",
+                "team_comment": "${s03c_ticket_text.rows_derived.0.team_comment}",
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
               "single_card": true,
               "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
-            "title": "Kết luận / hướng xử lý → WF-W1-02 (chuyển PL5.2 cho book mồ côi / lệch số lượng, hoặc phản hồi thẳng người yêu cầu qua W1-04 khi không còn book / giao dịch khớp số lượng; Bước 7)",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s03e_handoff_w104",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
+            "title": "Chưa kết luận: hỏi lại requester theo kịch bản comment mẫu AMS (thiếu MSP / mã shop / ảnh) hoặc báo Monitor (lỗi đọc tồn kho) qua W1-04, giữ nguyên trạng thái ticket; không gán người, không PL (R-15)",
+            "type": "ai_generated",
             "depends_on": [
               "s03c_ticket_text"
             ],
             "guard": "s03b_conclusion.rows_mapped.0.check_id in ['missing_info', 'read_failed']",
-            "id": "s03e_handoff_w104",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -46524,55 +46552,57 @@
                 "greeting": "${s03c_ticket_text.rows_derived.0.reply_greeting}",
                 "issue_key": "${issue_key}",
                 "keep_status": true,
+                "reply_body": "${s03c_ticket_text.rows_derived.0.reply_text}",
                 "requester_action": "${s03c_ticket_text.rows_derived.0.reply_action}",
                 "result": "${s03c_ticket_text.rows_derived.0.reply_result}"
               },
               "target_workflow": "wf_ams_w1_04"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
-            "title": "Chưa kết luận: hỏi lại requester (thiếu MSP / mã shop) hoặc báo Monitor (lỗi đọc RSA) qua W1-04, giữ nguyên trạng thái ticket; không gán người, không PL (R-15)",
-            "type": "ai_generated"
+            }
           }
         ],
-        "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_sr_24_1"
-      },
-      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ thống Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong 90 ngày trước ngày tạo ticket đến hết năm tạo ticket (như sheet), đối soát tổng giao dịch với số đã đặt theo từng kho. Đầu vào: mã sản phẩm (MSP), mã shop. Tra cứu bằng phiên đăng nhập của Monitor được chọn. Kết quả: không còn book (phản hồi người yêu cầu); còn book và có giao dịch khớp số lượng (đính kèm ảnh lưới giao dịch, phản hồi người yêu cầu kiểm tra trạng thái đơn/phiếu); book mồ côi hoặc có giao dịch nhưng lệch số lượng / chưa đối soát đủ (chuyển PL5.2 để kỹ thuật kiểm tra thêm giao dịch cũ hơn 90 ngày, clear / đồng bộ Redis thủ công, rồi kiểm lại tồn kho báo người yêu cầu); không đọc được (báo Monitor); thiếu MSP / mã shop / chưa đủ 2 ảnh (hỏi lại người yêu cầu).",
-      "domain": "ams",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
-      "id": "wf_ams_sr_24_1",
-      "intent": {
-        "examples": [
-          "MSP bị book ở màn tồn kho nhưng không tìm được giao dịch book",
-          "ticket TADS nhờ check book MSP tại shop, không thấy lệnh book",
-          "kiểm tra book MSP: không tìm thấy chứng từ nào book trong 90 ngày",
-          "hỗ trợ check book MSP, đã đặt (book) còn nhưng không có phiếu book",
-          "sản phẩm hiển thị đã đặt book nhưng màn check book không thấy giao dịch",
-          "nhờ kiểm tra lệnh book mã sản phẩm này, check RSA 3 tháng gần nhất không thấy lệnh",
-          "tồn kho báo MSP đang bị book nhưng không có phiếu book nào, hàng bị khoá bán",
-          "kiểm tra giúp MSP còn số đã đặt book ở shop mà không tìm thấy chứng từ book"
-        ],
-        "negative_examples": [
-          "đơn hàng đã hoàn tất nhưng điểm Fsell vẫn bị book",
-          "kiểm tra thông tin xuất hoá đơn điện tử của đơn Long Châu",
-          "check log thao tác của user trên đơn hàng Long Châu",
-          "không in được boom giá",
-          "tra thông tin khuyến mãi của đơn hàng"
+        "result_steps": [
+          {
+            "step": "s03a_detect",
+            "headline": "reason",
+            "columns": [
+              "sku",
+              "shop",
+              "check_id",
+              "reason"
+            ],
+            "columns_only": true,
+            "key_columns": [
+              "sku",
+              "shop"
+            ],
+            "labels": {
+              "sku": "MSP",
+              "shop": "Mã shop",
+              "check_id": "Kết luận",
+              "reason": "Lý do"
+            },
+            "value_labels": {
+              "check_id": {
+                "missing_info": "Thiếu MSP, mã shop hoặc ảnh đính kèm",
+                "read_failed": "Chưa đọc được tồn kho / giao dịch book",
+                "no_book": "Không còn book",
+                "orphan_book": "Book mồ côi (không có giao dịch book trong 90 ngày)",
+                "book_qty_mismatch": "Còn book và có giao dịch nhưng lệch số lượng / chưa đối soát đủ",
+                "book_has_transactions": "Còn book và có giao dịch khớp số lượng"
+              }
+            }
+          },
+          {
+            "step": "s03c_ticket_text",
+            "columns": [
+              "ticket_note"
+            ],
+            "labels": {
+              "ticket_note": "Ghi chú lên ticket (Bước 6 / 7)"
+            }
+          }
         ]
-      },
-      "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01",
-      "status": "published",
-      "triggers": [
-        {
-          "kind": "chat"
-        }
-      ],
-      "version": "1.4.3"
+      }
     },
     {
       "data_classes": [
