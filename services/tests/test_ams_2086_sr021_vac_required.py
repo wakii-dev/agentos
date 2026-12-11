@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from services.tests._ams_required_check import required_check
-from services.tests._vac_tickets import VECTORS, wiki
+from services.tests._vac_tickets import A, B, VECTORS, wiki
 from services.tests._pack_step_params import effective_steps
 
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
@@ -55,18 +55,26 @@ def _mutant(step, **exprs):
     return params
 
 
-def run_gate(tickets, use_case=VAC, mutant=None):
-    """Per ticket ``(order_code, present, values)`` through the three places that read the code: the W1 line step, the shared
-    check, the W1 value step (``s03r_required_values``)."""
+def gate_facts(tickets, use_case=VAC, mutant=None, required=None):
+    """Run the W1 line step, common completeness check and final value step."""
     steps = _w1_steps()
-    required = _table("ams_required_fields")["rows"]
+    required = _table("ams_required_fields")["rows"] if required is None else required
     rows = [dict(use_case=use_case, required=required, summary=t.get("summary", ""), description=t.get("description", ""),
                  comments=t.get("comments", []), reporter="sangpt19", reporter_name="", supplied="", excluded_indexes="") for t in tickets]
     pre = _derive(steps["s03l_line_values"], rows, mutant)
     gate = required_check([dict(use_case=use_case, required=p["required"], provided={"order_code": p["order_code"]}, description=r["description"],
                                 summary=r["summary"], comments=r["comments"], attachments=[], agent_comment_times=[]) for p, r in zip(pre, rows, strict=True)])
+    evidence = _table("ams_line_evidence")["rows"]
+    guard = _derive(steps["s03g_order_guard"], [dict(evidence=evidence, line_matches=p["line_matches"], line_rules=p["line_rules"],
+                                                     line_text=p["line_text"], order_code_in=p["order_code"], use_case=p["use_case"]) for p in pre])
     vals = _derive(steps["s03r_required_values"], [dict(rules=g["rules"], initial_present=g["present"], provided=g["provided"], text=g["text"],
-                                                        ticket_raw=g["ticket_raw"]) for g in gate])
+                                                        ticket_raw=g["ticket_raw"], guard_list=q["order_list"])
+                                                   for g, q in zip(gate, guard, strict=True)])
+    return pre, vals
+
+
+def run_gate(tickets, use_case=VAC, mutant=None, required=None):
+    pre, vals = gate_facts(tickets, use_case, mutant, required)
     return [(p["order_code"], v["present"], v["values"]) for p, v in zip(pre, vals, strict=True)]
 
 
@@ -76,26 +84,47 @@ def _wrong(got):
 
 
 def test_every_real_shaped_vaccine_ticket_yields_its_code_and_its_description_bit():
-    assert _wrong(run_gate([t for _n, t, _c, _d in VECTORS])) == []
+    multiple = {
+        "no_so_row_two_codes_in_description", "so_row_plus_other_code_in_description",
+        "so_cell_two_codes_comma", "so_cell_two_codes_jira_break", "km_code_plus_two_orders",
+        "old_template_two_codes_newline",
+    }
+    _, facts = gate_facts([ticket for _, ticket, _, _ in VECTORS])
+    for (name, _, code, desc), fact in zip(VECTORS, facts, strict=True):
+        if name in multiple:
+            assert fact["order_codes"] == [A, B] and fact["values"]["order_code"] == A, name
+        else:
+            assert fact["order_codes"] is None and fact["values"]["order_code"] == code, name
+        assert fact["present"][0] == int(bool(code) or name in multiple), name
+        assert desc is None or fact["present"][1] == desc, name
+
+
+def _label_and_fallback_rules():
+    """SR-02.2 VAC still uses the original labelled and fallback grammar from #2086."""
+    return [r for r in _table("ams_required_fields")["rows"]
+            if r["use_case"] == "SR-02.2-VAC" and not r["pattern"].startswith("(?s)\\A")]
 
 
 def test_the_old_expressions_get_vaccine_tickets_wrong_so_the_generic_ones_are_what_these_vectors_pin():
     steps = _w1_steps()
     tickets = [t for _n, t, _c, _d in VECTORS]
-    old_values = _wrong(run_gate(tickets, mutant=_mutant(steps["s03l_line_values"], values=OLD_VALUES)))
+    old_values = _wrong(run_gate(tickets, use_case="SR-02.2-VAC", required=_label_and_fallback_rules(),
+                                 mutant=_mutant(steps["s03l_line_values"], values=OLD_VALUES)))
     assert "so_row_plus_other_code_in_description" in old_values, old_values  # the empty fallback rule overwrites the labelled match
-    old_required = _wrong(run_gate(tickets, mutant=_mutant(steps["s03l_line_values"], required=OLD_REQUIRED)))
+    old_required = _wrong(run_gate(tickets, use_case="SR-02.2-VAC", required=_label_and_fallback_rules(),
+                                   mutant=_mutant(steps["s03l_line_values"], required=OLD_REQUIRED)))
     assert {"no_code_at_all", "only_tk_code", "so_cell_two_codes_comma"} <= set(old_required), old_required  # the fallback row is a third rule: a ticket with no usable code is read as complete
 
 
 def test_the_fallback_row_never_reaches_the_gate_only_the_labelled_row_and_the_description_do():
     steps = _w1_steps()
-    (pre,) = _derive(steps["s03l_line_values"], [dict(use_case=VAC, required=_table("ams_required_fields")["rows"], summary="", description=wiki("58032873381795656441390"),
+    rules = _label_and_fallback_rules()
+    (pre,) = _derive(steps["s03l_line_values"], [dict(use_case="SR-02.2-VAC", required=rules, summary="", description=wiki("58032873381795656441390"),
                                                        comments=[], reporter="sangpt19", reporter_name="", supplied="", excluded_indexes="")])
     assert [(r["field"], r["tier"]) for r in pre["required"]] == [("order_code", ""), ("description", "")]
-    assert [(r["field"], r["tier"]) for r in _table("ams_required_fields")["rows"] if r["use_case"] == VAC] == [
+    assert [(r["field"], r["tier"]) for r in rules] == [
         ("order_code", ""), ("order_code", "fallback"), ("description", "")]
-    leaked = _derive(steps["s03l_line_values"], [dict(use_case=VAC, required=_table("ams_required_fields")["rows"], summary="", description="x", comments=[],
+    leaked = _derive(steps["s03l_line_values"], [dict(use_case="SR-02.2-VAC", required=rules, summary="", description="x", comments=[],
                                                        reporter="a", reporter_name="", supplied="", excluded_indexes="")],
                      _mutant(steps["s03l_line_values"], required=OLD_REQUIRED))
     assert len(leaked[0]["required"]) == 3  # without the tier projection the fallback row would be a third rule
@@ -112,7 +141,7 @@ def test_a_later_non_matching_rule_no_longer_overwrites_an_earlier_match():
 
 def test_every_row_of_the_table_has_the_tier_column_and_every_pattern_fits_the_expression_limit():
     t = _table("ams_required_fields")
-    assert [c["name"] for c in t["columns"]][-1] == "tier"
+    assert [c["name"] for c in t["columns"]][-3:] == ["max_values", "ask_over", "tier"]
     assert all(set(r) == {c["name"] for c in t["columns"]} for r in t["rows"])
     # #2848: the one `optional` row is INC-11.1 · ticket_code (W1-01 does not ask for it); every other row stays untiered
     assert [(r["use_case"], r["field"]) for r in t["rows"] if r["tier"] == "optional"] == [("INC-11.1", "ticket_code")]
@@ -120,7 +149,7 @@ def test_every_row_of_the_table_has_the_tier_column_and_every_pattern_fits_the_e
     assert [(r["use_case"], r["field"]) for r in t["rows"] if r["tier"] == "any_of"] == [("SR-09.1", "system")] * 2
     assert {r["tier"] for r in t["rows"] if r["use_case"] not in (VAC, "SR-02.2-VAC", "SR-02.3-VAC") and r["tier"] not in ("optional", "any_of")} == {""}  # #2087: SR-02.2-VAC carries the same tiers
     assert all(len(r["pattern"]) <= 200 for r in t["rows"] if r["use_case"] == VAC)
-    assert {r["source"] for r in t["rows"]} <= {"text", "image_attachment", "media_attachment", "template_attachment"}  # the skill's own vocabulary (#2613: + template_attachment, check 1.3.0)
+    assert {r["source"] for r in t["rows"]} <= {"text", "image_attachment", "media_attachment", "template_attachment"}
 
 
 def _corpus():

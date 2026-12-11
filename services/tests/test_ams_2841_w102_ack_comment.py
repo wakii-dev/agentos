@@ -107,7 +107,7 @@ def test_fields_plan_1_4_0_is_1_3_0_plus_the_ack_comment_column():
     assert [d for d in new if d["as"] != "ack_comment"] == _derivations("1.3.0")
     ack = [d for d in new if d["as"] == "ack_comment"]
     assert len(ack) == 1 and "map_value('ack_comment', col['cfg'], '')" in ack[0]["expr"]
-    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.14.0"
+    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.15.0"
 
 
 def _plan(project: str, use_case: str, route: str = "wf_x") -> dict:
@@ -161,7 +161,7 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.128.0", "1.69.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.129.0", "1.69.0")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.69.0"
     for doc in (_pack(), overlay):

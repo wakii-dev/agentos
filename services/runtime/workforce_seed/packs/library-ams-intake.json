@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.14.0",
+  "pack_version": "1.15.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -21,7 +21,8 @@
     "1.11.0 (#2841, 2026-12-08, AMS anh Khải, TADS-68458): ams_ticket_fields_plan@1.4.0 — one new derived column `ack_comment` = the use case row's `ack_comment` of ams_use_case_fields (`''` when the row has none or the table has no such column). Every other column is the 1.3.0 output; W1-01 s07d_fields moves to 1.4.0 and hands the text to W1-02 (fields_only), which posts it after the approval card is approved. 1.3.0 is KEPT for the #2357 / #2412 comparison tests (no workflow pins it any more).",
     "1.12.0 (#2830, 2026-12-08, spec ams-w7-mail-send R-7): + ams_reply_opinion@1.0.0 — the W7 confirm / refuse classifier moved out of the block ams_data_export (ib_facts) unchanged in meaning, so the SR-06/07/08.1 workflows (ib_opinion) and the mail result flow wf_ams_sr_data_export_mail_result classify with ONE definition over ams_data_export_words; + verdicts (agree / refuse / question / unclear per author).",
     "1.13.0 (#2938, 2026-12-10, FADS-53349: W1-01 hỏi lại requester 3 lần trong 30 phút với danh sách đổi liên tục): ams_requester_ask_text@1.2.0 — posted_before thêm luật «không hỏi lại khi không có gì mới» (chỉ khi bên gọi truyền agent_comment_times + ask_universe, nếu không thì đúng 1.1.0): lần hỏi trước = comment AgentOS (id trong sổ ticket_agent_comments) chứa một mục của ask_universe; chưa có comment người khác sau nó và Jira updated chưa muộn hơn thời điểm comment (so đến phút) ⇒ không đăng; danh sách còn thiếu vẫn chứa đủ mọi mục đã hỏi ⇒ không đăng (reask_after_reply=1 bỏ vế này). Cột mới posted_exact, own_comment_ids, ordered, known_asks, ask_pos, prev_hits, prev_items, now_asks, reshuffle, human_after, edited, changed, reask_blocked. 1.1.0 / 1.0.0 giữ (kiểm tương đương trong test).",
-    "1.14.0 (#2724, 2026-12-10, feedback AMS VADS-35362: «Gỡ mã TCQG (tiêm chủng quốc gia) … trên profile» không ảnh hoà SR-01.1 / SR-18.1): ams_use_case_route@1.4.0 — dòng từ khoá có thể có cột image ('' | none | some) để luật chỉ tính khi ticket không / có ảnh đính kèm (SR-18.1 bắt buộc ảnh của user, SR-01.1 thì không: quy trình tự chụp kết quả RSA). Không cột ⇒ như 1.3.0. Contract case: packs/trials/library-ams-intake.json (1.3.0 + ba dòng ảnh)."
+    "1.14.0 (#2724, 2026-12-10, feedback AMS VADS-35362: «Gỡ mã TCQG (tiêm chủng quốc gia) … trên profile» không ảnh hoà SR-01.1 / SR-18.1): ams_use_case_route@1.4.0 — dòng từ khoá có thể có cột image ('' | none | some) để luật chỉ tính khi ticket không / có ảnh đính kèm (SR-18.1 bắt buộc ảnh của user, SR-01.1 thì không: quy trình tự chụp kết quả RSA). Không cột ⇒ như 1.3.0. Contract case: packs/trials/library-ams-intake.json (1.3.0 + ba dòng ảnh).",
+    "1.15.0 (#3069): ams_use_case_route@1.5.0 — none_of bỏ NHÃN mẫu form lấy từ bảng ams_form_labels (W1-01, một nguồn), không bỏ nội dung ô hay tiêu đề; W1-01 s07a_project_key ghim 1.5.0 và truyền form_labels; bản 1.4.0 giữ để đối chiếu."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1239,6 +1240,232 @@
                 {
                   "as": "kw_hit_rules",
                   "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and (cell_text(r['image'] if 'image' in r else '') == '' or (cell_text(r['image'] if 'image' in r else '') == 'none' and col['kw_image_count'] == 0) or (cell_text(r['image'] if 'image' in r else '') == 'some' and col['kw_image_count'] > 0)) and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and (col['use_case_group'] == '' or (regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?') and (upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 2))))[-2:]) == col['use_case_group'])) and len([t for t in r['all_of'] if not (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0 and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0]"
+                },
+                {
+                  "as": "kw_scores",
+                  "expr": "[[u, sum([num(r['weight']) for r in col['kw_hit_rules'] if r['use_case'] == u])] for u in sorted(set([r['use_case'] for r in col['kw_hit_rules']]))]"
+                },
+                {
+                  "as": "kw_top",
+                  "expr": "max([p[1] for p in col['kw_scores']] + [0])"
+                },
+                {
+                  "as": "kw_hits",
+                  "expr": "[p[0] for p in col['kw_scores'] if p[1] == col['kw_top']]"
+                },
+                {
+                  "as": "use_case_kw_pick",
+                  "expr": "col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else ''"
+                },
+                {
+                  "as": "use_case_code_in_table",
+                  "expr": "first_text([c[0] for c in col['route_canons'] if col['use_case_code_norm'] != '' and c[1] == col['use_case_code_norm']])"
+                },
+                {
+                  "as": "uc_kw_canon",
+                  "expr": "((upper_text(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 2))))[-2:]) + '.' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 3))) + upper_text(text_replace(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 4), '_', '-'))) if col['use_case_kw_pick'] != '' and regex_match(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?') else ''"
+                },
+                {
+                  "as": "use_case_base",
+                  "expr": "col['use_case_kw_pick'] or col['use_case_code_in_table']"
+                },
+                {
+                  "as": "variant_hits",
+                  "expr": "[v for v in ((col['variants'] if 'variants' in col else []) or []) if cell_text(v['project'] if 'project' in v else '') in ['', col['project_key']] and upper_text(cell_text(v['issue_type'] if 'issue_type' in v else '')) != '' and upper_text(cell_text(v['issue_type'] if 'issue_type' in v else '')) == upper_text(cell_text(col['issue_type'] if 'issue_type' in col else '')) and cell_text(v['use_case'] if 'use_case' in v else '') == col['use_case_base'] and col['use_case_base'] != '']"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "cell_text(col['variant_hits'][0]['variant_use_case']) if len(col['variant_hits']) > 0 and cell_text(col['variant_hits'][0]['variant_use_case'] if 'variant_use_case' in col['variant_hits'][0] else '') != '' else col['use_case_base']"
+                },
+                {
+                  "as": "uc_flag_conflict",
+                  "expr": "1 if (col['use_case_kw_pick'] != '' and col['use_case_code_norm'] != '' and col['uc_kw_canon'] != '' and col['uc_kw_canon'] != col['use_case_code_norm']) else 0"
+                },
+                {
+                  "as": "uc_flag_fallback",
+                  "expr": "1 if (col['use_case_base'] != '' and col['use_case_base'] == col['use_case_code_in_table'] and col['use_case_kw_pick'] == '') else 0"
+                },
+                {
+                  "as": "uc_flag_badcode",
+                  "expr": "1 if (col['use_case_group'] == '' and col['uc_code_raw'] != '') else 0"
+                },
+                {
+                  "as": "route_reason",
+                  "expr": "'' if col['use_case'] else (('đã nhận nhóm ' + col['use_case_group'] + ' nhưng chưa xác định được use case con' + ((' (mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' — điểm từ khoá bằng nhau)') if col['kw_top'] > 0 else '')) if col['use_case_group'] != '' else (('mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' (điểm từ khoá bằng nhau)' + ((' — mã trên ticket không đọc được: ' + col['uc_code_raw']) if col['uc_code_raw'] != '' else '')) if col['kw_top'] > 0 else (('mã use case trên ticket không đọc được (' + col['uc_code_raw'] + ') và không có từ khoá nào chỉ ra quy trình') if col['uc_code_raw'] != '' else 'không ghi mã use case và không có từ khoá nào chỉ ra quy trình')))"
+                },
+                {
+                  "as": "route_note",
+                  "expr": "(' · ' + join_text(([('Ticket ghi mã ' + col['uc_code_raw'] + ' nhưng nội dung chỉ ra ' + col['use_case_kw_pick'] + ' — theo nội dung.')] if col['uc_flag_conflict'] == 1 else []) + ([('Từ khoá nhóm ' + col['use_case_group'] + ' không phân biệt được use case con — theo mã trên ticket (' + col['use_case_code_in_table'] + ')' + ('; mã kèm phần dư' if col['uc_code_extra'] == 1 else '') + '.')] if col['uc_flag_fallback'] == 1 else []) + ([('Ticket ghi mã kèm phần dư (' + col['uc_code_raw'] + ').')] if col['uc_code_extra'] == 1 and col['uc_flag_conflict'] == 0 and col['uc_flag_fallback'] == 0 and col['use_case'] != '' else []) + ([('Mã trên ticket (' + col['uc_code_raw'] + ') không đọc được — chọn theo từ khoá.')] if col['uc_flag_badcode'] == 1 and col['use_case'] != '' else []) + ([('Loại ticket ' + cell_text(col['issue_type'] if 'issue_type' in col else '') + ' ⇒ quy trình ' + col['use_case'] + ' (thay cho ' + col['use_case_base'] + ').')] if col['use_case'] != '' and col['use_case'] != col['use_case_base'] else []) + ([('Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.')] if col['route_reason'] != '' else []), ' · ')) if (col['route_reason'] != '' or col['uc_flag_conflict'] == 1 or col['uc_flag_fallback'] == 1 or col['uc_flag_badcode'] == 1 or (col['uc_code_extra'] == 1 and col['use_case'] != '')) else ''"
+                },
+                {
+                  "as": "route_note_requester",
+                  "expr": "(' · Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.') if col['route_reason'] != '' else ''"
+                },
+                {
+                  "as": "ticket_username",
+                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or regex_extract(cell_text(col['target_user']), '(?i)^\\s*(?:user(?:name)?|tài khoản|tai khoan|account|tk)\\s*[:：]?\\s*([A-Za-z0-9._@-]+)\\s*$', 1) or col['target_user']"
+                },
+                {
+                  "as": "ticket_project",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*project\\s*:\\s*([A-Z][A-Z0-9_]*)\\s*$', 1)"
+                },
+                {
+                  "as": "ticket_role",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
+                },
+                {
+                  "as": "access_username",
+                  "expr": "cell_text(col['ticket_username']) if regex_match(cell_text(col['ticket_username']), '^[A-Za-z0-9._@-]{1,128}$') else ''"
+                },
+                {
+                  "as": "asks_jira",
+                  "expr": "1 if regex_match(col['text'], '(?i)(^|[^a-z0-9])jira([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "asks_confluence",
+                  "expr": "1 if regex_match(col['text'], '(?i)confluence|(^|[^a-z0-9])conflu([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "check_jira",
+                  "expr": "1 if col['asks_jira'] == 1 or col['asks_confluence'] == 0 else 0"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len([a for a in (col['attachments'] or []) if regex_match(cell_text(a['mime_type'] if 'mime_type' in a else ''), '(?i)^image/') or regex_match(cell_text(a['filename'] if 'filename' in a else ''), '(?i)\\.(jpe?g|png|webp|heic)$')])"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_use_case_route",
+      "version": "1.5.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_use_case_route",
+        "name": "Xác định use case AMS của ticket theo mã và bảng từ khoá",
+        "skill_type": "transform",
+        "mission": "Từ một dòng ticket (key, text, mã use case đã trích, bảng từ khoá, bảng khoá quy trình) tính project key, NHÓM use case từ mã trên ticket (INC-NN / SR-NN, chấp nhận 'INC-12.01', 'INC 12', '[INC-12]', 'inc_12.1', mã kèm phần dư), rồi use case con. Nhóm và mã đầy đủ lấy từ CÙNG MỘT token — token đầu tiên đọc được trong chuỗi mã ('INC-12 / INC-13.1' ⇒ nhóm INC-12, không có mã đầy đủ); phần nhóm và phần con mỗi phần tối đa 2 chữ số sau khi bỏ số 0 đứng đầu ('INC-012.1' ⇒ nhóm INC-12, 'SR-24.001' ⇒ SR-24.1), có chữ số thứ ba khác 0 thì không nhận ('INC-123.1' ⇒ không đọc được nhóm); số 0 đứng đầu ở phần nhóm chỉ nhận khi sau đó có phần con ('.N') — dãy 3 chữ số không có dấu chấm ('sr021', 'INC-012') có thể là mã viết liền nên không đọc; hậu tố sau mã ('-VAC') chỉ được giữ khi mã kèm hậu tố khớp một khoá ams_use_case_routes, không thì là phần dư ('INC-12.1-the' ⇒ INC-12.1 + phần dư); mã chỉ có khoảng trắng coi như không ghi mã; hậu tố viết '_VAC' đọc như '-VAC'. Có nhóm ⇒ chỉ chấm từ khoá của các use case trong nhóm, điểm cao nhất duy nhất thắng kể cả khi khác mã ghi trên ticket (ghi chú lại mã ở route_note); từ khoá không chọn được ⇒ dùng mã đầy đủ chuẩn hoá nếu canon của nó khớp một khoá ams_use_case_routes (so canon hai phía — 'INC-12.01' tra được khoá 'INC-12.1', 'SR-24.01' tra được khoá 'SR-24.01', 'SR-02.1' không khớp 'SR-02.1-VAC'); không nhóm ⇒ chấm toàn bảng như 1.1.0; mã không đọc được nhóm ⇒ coi như không mã + ghi chú; vẫn không ra ⇒ use case rỗng với lý do 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con' hoặc lý do toàn bảng — tất định, không dùng mô hình. route_note là ghi chú định tuyến cho AMS / Monitor (thẻ duyệt, nhật ký); route_note_requester là phần duy nhất được nối vào chữ gửi requester — chỉ câu 'Chưa chọn được quy trình …' như 1.1.0, không bao giờ chứa ghi chú về mã. Một luật từ khoá tính khi chữ ticket khớp MỌI mẫu all_of và KHÔNG khớp mẫu none_of nào; ticket viết không dấu thì so trên chữ và mẫu đã bỏ dấu. 1.3.0: ticket có loại (issue_type) và bảng biến thể (variants: project?, issue_type, use_case, variant_use_case) ⇒ use case đã chọn đổi sang variant_use_case khi đúng dự án + loại ticket; không truyền / bảng rỗng / không có dòng khớp ⇒ như 1.1.0. 1.4.0 (#2724): dòng từ khoá có thể có cột image — '' (mặc định) = tính cho mọi ticket như 1.3.0; 'none' = chỉ tính khi ticket KHÔNG có ảnh đính kèm; 'some' = chỉ tính khi ticket có ít nhất một ảnh (ảnh đếm như image_count: mime image/* hoặc đuôi jpg/jpeg/png/webp/heic). Giá trị khác ⇒ lỗi cấu hình, dừng (không lặng lẽ bỏ dòng). 1.5.0 (#3069): nhãn mẫu form (vd «Nền tảng/thiết bị có lỗi:» của form Incident VADS) là DỮ LIỆU của bảng form_labels (mỗi dòng một mẫu regex, viết như none_of: so trên chữ gốc, hoặc trên chữ và mẫu đã bỏ dấu khi ticket không dấu). Chỉ khi chữ trên ticket khớp CHÍNH XÁC một mẫu nhãn (đứng ngay sau dấu | của ô bảng) thì phần khớp đó mới được bỏ khỏi đầu vào của none_of (không của all_of); mọi chữ khác trong ô, trong tiêu đề và trong mô tả giữ nguyên. Không truyền form_labels / bảng rỗng ⇒ như 1.4.0. Tối đa 8 chuỗi nhãn khác nhau được bỏ cho mỗi ticket; phần còn lại giữ nguyên (như 1.4.0).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, text (tiêu đề + mô tả + chữ đính kèm), use_case_code, target_user, comments, attachments ({filename, mime_type}), kw_rules (dòng bảng ams_use_case_keywords: use_case, all_of, none_of?, weight, project?, image? = '' | none | some), route_keys (dòng bảng ams_use_case_routes: use_case — khoá quy trình để so mã chuẩn hoá), issue_type? (loại ticket Jira), variants? (dòng bảng ams_use_case_variants: project, issue_type, use_case, variant_use_case), form_labels? (dòng bảng ams_form_labels: pattern — nhãn mẫu form, không tính vào none_of)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính project_key, kw_image_count (số ảnh đính kèm, cho cột image của dòng từ khoá), use_case_group, kw_scores, use_case_base, variant_hits, use_case, route_reason, route_note (cho AMS / Monitor), route_note_requester (phần được nối vào chữ gửi requester), access_username, check_jira, image_count theo thứ tự khai; biểu thức lỗi ⇒ dừng. Nhóm và mã dự phòng lấy từ cùng một token; từ khoá trong nhóm thắng; mã trên ticket chỉ là dự phòng qua khoá bảng. Luật none_of đọc chữ sau khi bỏ NHÃN mẫu form đã biết (bảng form_labels, một nguồn: ams_form_labels); nội dung ô và tiêu đề tự do không bao giờ bị bỏ.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "project_key",
+                  "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+                },
+                {
+                  "as": "kw_text",
+                  "expr": "fold_text(cell_text(col['text']))"
+                },
+                {
+                  "as": "kw_plain",
+                  "expr": "upper_text(col['kw_text']) == upper_text(cell_text(col['text']))"
+                },
+                {
+                  "as": "uc_code_raw",
+                  "expr": "regex_extract(regex_extract(cell_text(col['use_case_code']), '(?s)^[\\s\\u200b-\\u200d\\ufeff]*(.{0,200})', 1), '(?s)^(.*?)[\\s\\u200b-\\u200d\\ufeff]*$', 1)"
+                },
+                {
+                  "as": "uc_code_token",
+                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 0)"
+                },
+                {
+                  "as": "use_case_group",
+                  "expr": "(upper_text(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 2))))[-2:]) if col['uc_code_token'] != '' else ''"
+                },
+                {
+                  "as": "uc_code_base",
+                  "expr": "(col['use_case_group'] + '.' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 3)))) if col['uc_code_token'] != '' and regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 3) != '' else ''"
+                },
+                {
+                  "as": "uc_code_suffix_raw",
+                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?)?', 4) if col['uc_code_base'] != '' else ''"
+                },
+                {
+                  "as": "route_canons",
+                  "expr": "[[cell_text(r['use_case']), ((upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 2))))[-2:]) + '.' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 3))) + upper_text(text_replace(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 4), '_', '-')))] for r in ((col['route_keys'] if 'route_keys' in col else None) or []) if regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?')]"
+                },
+                {
+                  "as": "uc_code_suffix",
+                  "expr": "upper_text(text_replace(col['uc_code_suffix_raw'], '_', '-')) if col['uc_code_suffix_raw'] != '' and len([c for c in col['route_canons'] if c[1] == col['uc_code_base'] + upper_text(text_replace(col['uc_code_suffix_raw'], '_', '-'))]) > 0 else ''"
+                },
+                {
+                  "as": "use_case_code_norm",
+                  "expr": "col['uc_code_base'] + col['uc_code_suffix']"
+                },
+                {
+                  "as": "uc_code_extra",
+                  "expr": "1 if col['use_case_group'] != '' and regex_match(text_replace(col['uc_code_raw'], col['uc_code_token'] + (col['uc_code_suffix_raw'] if col['uc_code_suffix'] != '' else ''), '', 1), '[0-9A-Za-z]') else 0"
+                },
+                {
+                  "as": "kw_image_count",
+                  "expr": "len([a for a in (col['attachments'] or []) if regex_match(cell_text(a['mime_type'] if 'mime_type' in a else ''), '(?i)^image/') or regex_match(cell_text(a['filename'] if 'filename' in a else ''), '(?i)\\.(jpe?g|png|webp|heic)$')])"
+                },
+                {
+                  "as": "kw_image_cfg",
+                  "expr": "1 if len([r for r in (col['kw_rules'] or []) if cell_text(r['image'] if 'image' in r else '') not in ['', 'none', 'some']]) == 0 else {}['ams_use_case_keywords: cột image chỉ nhận rỗng, none hoặc some']"
+                },
+                {
+                  "as": "kw_label_patterns",
+                  "expr": "[(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['pattern']), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z') if col['kw_plain'] else cell_text(r['pattern'])) for r in ((col['form_labels'] if 'form_labels' in col else None) or []) if r and cell_text(r['pattern'])]"
+                },
+                {
+                  "as": "kw_label_src",
+                  "expr": "col['kw_text'] if col['kw_plain'] else cell_text(col['text'])"
+                },
+                {
+                  "as": "kw_label_hits",
+                  "expr": "[m for p in col['kw_label_patterns'] for m in regex_findall(col['kw_label_src'], p)] if len(col['kw_label_src']) <= 10000 else []"
+                },
+                {
+                  "as": "kw_label_free",
+                  "expr": "[x8 for x0 in [col['kw_label_src']] for x1 in [text_replace(x0, col['kw_label_hits'][0], ' ') if len(col['kw_label_hits']) > 0 else x0] for x2 in [text_replace(x1, col['kw_label_hits'][1], ' ') if len(col['kw_label_hits']) > 1 else x1] for x3 in [text_replace(x2, col['kw_label_hits'][2], ' ') if len(col['kw_label_hits']) > 2 else x2] for x4 in [text_replace(x3, col['kw_label_hits'][3], ' ') if len(col['kw_label_hits']) > 3 else x3] for x5 in [text_replace(x4, col['kw_label_hits'][4], ' ') if len(col['kw_label_hits']) > 4 else x4] for x6 in [text_replace(x5, col['kw_label_hits'][5], ' ') if len(col['kw_label_hits']) > 5 else x5] for x7 in [text_replace(x6, col['kw_label_hits'][6], ' ') if len(col['kw_label_hits']) > 6 else x6] for x8 in [text_replace(x7, col['kw_label_hits'][7], ' ') if len(col['kw_label_hits']) > 7 else x7]][0]"
+                },
+                {
+                  "as": "kw_exclusion_text",
+                  "expr": "col['kw_label_free']"
+                },
+                {
+                  "as": "kw_exclusion_folded",
+                  "expr": "col['kw_label_free'] if col['kw_plain'] else ''"
+                },
+                {
+                  "as": "kw_hit_rules",
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and (cell_text(r['image'] if 'image' in r else '') == '' or (cell_text(r['image'] if 'image' in r else '') == 'none' and col['kw_image_count'] == 0) or (cell_text(r['image'] if 'image' in r else '') == 'some' and col['kw_image_count'] > 0)) and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and (col['use_case_group'] == '' or (regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?') and (upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*((?:[0-9]{1,2}(?!\\d)|0+[0-9]{1,2}(?!\\d)(?=\\s*\\.\\s*\\d)))(?:\\s*\\.\\s*(0*[0-9]{1,2})(?!\\d))?', 2))))[-2:]) == col['use_case_group'])) and len([t for t in r['all_of'] if not (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0 and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if (regex_match(col['kw_exclusion_folded'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['kw_exclusion_text'], t))]) == 0]"
                 },
                 {
                   "as": "kw_scores",

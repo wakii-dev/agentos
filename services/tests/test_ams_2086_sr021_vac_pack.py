@@ -1,8 +1,8 @@
-"""#2086 SR-02.1 VAC (VADS): the workflow ``wf_ams_sr_02_1_vac`` 1.0.0 (tenant long_chau), its mock server, its tables and the W1 lane
+"""#2086 / #3069 SR-02.1 VAC (VADS): the workflow ``wf_ams_sr_02_1_vac`` (tenant long_chau), its mock server, its tables and the W1 lane
 that hands a vaccine ticket over. Business is pack DATA: no platform code, no per-use-case branch.
 
 Red when reverted: the strict goldens (found / not found OMSAPI:00602 / any other failure / ask once), the broken twin, the
-one-read-as-Monitor binding, the conclusion rows, the step table, the W1 dispatch guards of BOTH order lanes.
+per-order read-as-Monitor binding, the conclusion rows, the step table, the W1 dispatch guards of BOTH order lanes.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_with_its_own_
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.53" and _wf(pack)["version"] == "1.0.2"  # 0.7.53: SR-23.2 promo log (#2912)
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.65" and _wf(pack)["version"] == "1.1.0"  # #3069: multi-order VAC
     ict = _wf(pack, "wf_ams_sr_02_1")
     assert ict["version"] == "2.1.5" and pack["deployment"]["workflow_tenants"]["wf_ams_sr_02_1"] == ["fptshop"]
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1" and _wf(pack)["golden"].endswith("wf_ams_sr_02_1_vac.jsonl")
@@ -69,7 +69,7 @@ def test_the_chat_intent_names_the_vaccine_chain_and_is_disjoint_from_the_long_c
     assert not set(theirs["examples"]) & set(mine["examples"]) and not set(theirs["examples"]) & set(mine["negative_examples"])
 
 
-def test_the_order_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the_owner():
+def test_each_order_is_read_as_the_monitor_by_one_tool_and_the_ticket_by_the_owner():
     pack, definition = _load(W2), _wf(_load(W2))["definition"]
     assert definition["mcp_server_strategies"] == {"jira-requester-read": "skill_owner_secret", SERVER: "item_actor_sso"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
@@ -77,7 +77,7 @@ def test_the_order_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the
     reads = [s for s in definition["steps"] if s["skill_ref"]["skill_id"].startswith("mcp_")]
     assert [s["skill_ref"]["skill_id"] for s in reads] == ["mcp_jira_requester_read_jira_get_issue", "mcp_vac_order_check_read_get_vaccine_order_check"]
     read = _steps()["s01a_get_vaccine_order_check"]
-    assert read["for_each"] == {"actor_from": "${order.monitor_email}", "as": "order", "max_items": 1, "on_item_error": "continue",
+    assert read["for_each"] == {"actor_from": "${order.monitor_email}", "as": "order", "on_item_error": "continue",
                                 "over": "${s00b_ticket_facts.rows_derived.0.lookup}"}
     assert read["guard"] == "s00b_ticket_facts.rows_derived.0.ready == 1"
     assert [s["id"] for s in definition["steps"] if "write" in json.dumps(s.get("skill_ref"))] == []
@@ -98,7 +98,7 @@ def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
 def test_conclusion_rows_say_it_in_business_words_and_route_to_the_vaccine_team():
     pack = _load(W2)
     rows = {r["conclusion"]: r for r in _table(pack, "ams_w2_conclusions")["rows"] if r["use_case"] == VAC}
-    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.57.0"
+    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.60.0"
     assert (rows["order_read"]["pl"], rows["order_read"]["team"], rows["order_read"]["project"]) == ("Vaccine", "rsa_vaccine", "VADS")
     assert rows["order_not_found"]["pl"] == "" and not rows["order_not_found"]["in_masterdata"]
     for r in rows.values():

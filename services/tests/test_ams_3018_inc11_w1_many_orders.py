@@ -31,6 +31,7 @@ UC = "INC-11.1"
 A, B, C = FIX["ticket_order"]                      # ticket order: …903, …901, …902 (sorted order is 901, 902, 903)
 OLD_MATCHES = "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
 OLD_VALUES = "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+VAC21 = "SR-02.1-VAC"                      # #3069: the second use case whose order_code row carries a cap (10)
 NEW_ONLY = ("found", "caps", "list_lines", "first_codes", "list_codes", "list_same_len", "order_lists", "over_cap", "order_codes")  # + #3074 list continuation
 
 
@@ -147,11 +148,12 @@ def test_every_target_of_the_exam_hand_off_declares_every_key_it_hands_on(lib):
 # ── the table is the data switch ──────────────────────────────────────────────────────────────────────────
 
 
-def test_only_inc_11_1_order_code_has_a_cap_every_other_row_is_one_code_as_before():
+def test_only_inc_11_1_and_sr_02_1_vac_order_code_have_a_cap_every_other_row_is_one_code_as_before():
     table = next(t for t in _load(__import__("services.tests.test_ams_2333_required_data", fromlist=["W1"]).W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.40.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
+    assert table["version"] == "1.41.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
     capped = [(r["use_case"], r["field"], r["max_values"], r["ask_over"]) for r in table["rows"] if r["max_values"] or r["ask_over"]]
-    assert len(capped) == 1 and capped[0][:3] == (UC, "order_code", "5") and "tách ticket" in capped[0][3] and "5" in capped[0][3]
+    assert [c[:3] for c in capped] == [(UC, "order_code", "5"), (VAC21, "order_code", "10")]  # #3069: SR-02.1 VAC up to 10 orders
+    assert all("tách ticket" in c[3] and c[2] in c[3] for c in capped)
     assert all("max_values" in r and "ask_over" in r for r in table["rows"])
     # no `if use_case ==` for it in the step: the switch is the data
     exprs = " ".join(d["expr"] for d in _steps()["s03r_required_values"]["params"]["derivations"] if d["as"] in ("caps", "order_lists", "over_cap", "order_codes"))
@@ -160,7 +162,7 @@ def test_only_inc_11_1_order_code_has_a_cap_every_other_row_is_one_code_as_befor
 
 def _old_step() -> dict:
     step = copy.deepcopy(_steps()["s03r_required_values"])
-    step["params"]["derivations"] = [d for d in step["params"]["derivations"] if d["as"] not in NEW_ONLY]
+    step["params"]["derivations"] = [d for d in step["params"]["derivations"] if d["as"] not in NEW_ONLY or d["as"] == "caps"]  # `row_present` reads caps
     for d in step["params"]["derivations"]:
         d["expr"] = {"matches": OLD_MATCHES, "values": OLD_VALUES}.get(d["as"], d["expr"])
     return step
@@ -192,10 +194,12 @@ def test_every_other_use_case_gives_what_the_old_expressions_gave(use_case, k):
     vars_ = _vars(use_case, _so(*[_code(i + 1) for i in range(k)]))
     new = _derive(_steps()["s03r_required_values"], vars_)
     old = _derive(_old_step(), vars_)
-    if use_case == UC:                      # the one capped row: 0 / 1 code and > cap are old behaviour too
+    if use_case == UC:                      # the capped INC-11.1 row: 0 / 1 code and > cap are old behaviour too
         if 2 <= k <= 5:
             assert new["values"]["order_code"] == _code(1) and new["order_codes"] == [_code(i + 1) for i in range(k)]
             return
+        assert new["order_codes"] is None
+    if use_case == VAC21:                   # #3069: the SR-02.1 VAC grammar (58 + 21 digits) never matches these codes: as before
         assert new["order_codes"] is None
     for key in ("values", "present", "missing_text", "matches"):
         assert new[key] == old[key], (use_case, k, key)
@@ -204,5 +208,5 @@ def test_every_other_use_case_gives_what_the_old_expressions_gave(use_case, k):
 def test_the_new_derivations_are_the_only_difference_of_the_step_to_1_115_1():
     new = {d["as"]: d["expr"] for d in _steps()["s03r_required_values"]["params"]["derivations"]}
     old = {d["as"]: d["expr"] for d in _old_step()["params"]["derivations"]}
-    assert set(new) - set(old) == set(NEW_ONLY) and set(old) <= set(new)
+    assert set(new) - set(old) == set(NEW_ONLY) - {"caps"} and set(old) <= set(new)
     assert sorted(k for k in old if old[k] != new[k]) == ["matches", "values"]

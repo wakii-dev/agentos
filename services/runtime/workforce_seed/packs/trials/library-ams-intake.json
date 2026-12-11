@@ -4,7 +4,8 @@
     "through the same binder + interpreter a workflow uses; synthetic, PII-free data. The definitions declare no parameters, so a usage that tries to set one is refused.",
     "#2613 (ams-sr-data-export T-3): ams_use_case_detect@1.1.0 and ams_ticket_required_check@1.3.0 reuse the 1.0.0 / 1.2.0 contract cases (same contract, additive field / source).",
     "TADS-68538 (2026-12-09): ams_ticket_required_check@1.4.0 reuses the 1.3.0 contract cases (same contract; image_attachment pattern may now be a minimum image count).",
-    "#2724 (2026-12-10): ams_use_case_route@1.4.0 = the 1.3.0 contract rows + four rows for the image column (none counts only without an image, some only with one)."
+    "#2724 (2026-12-10): ams_use_case_route@1.4.0 = the 1.3.0 contract rows + four rows for the image column (none counts only without an image, some only with one).",
+    "#3069: ams_use_case_route@1.5.0 — none_of bỏ nhãn mẫu form đã liệt kê trong bảng form_labels; nội dung ô và tiêu đề vẫn được đọc."
   ],
   "cases": [
     {
@@ -3687,6 +3688,217 @@
             "project_key": "VADS",
             "kw_image_count": 1,
             "use_case": "UC-C"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "ams_use_case_route",
+      "version": "1.5.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "VADS-1",
+            "text": "Check thao tác trên đơn |_+Nền tảng/thiết bị có lỗi:+_ |RSA eCom| ",
+            "summary": "Check thao tác trên đơn",
+            "description": "|_+Nền tảng/thiết bị có lỗi:+_ |RSA eCom|",
+            "attachment_text": "",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "form_labels": [
+              {
+                "pattern": "(?i)(?<=\\|)[ \\t_*+]*n[ềe]n t[ảa]ng(?:/thi[ếe]t b[ịi])? c[óo] l[ỗo]i[ \\t:_*+]*(?=\\|)",
+                "note": "Incident VADS form: «Nền tảng/thiết bị có lỗi»"
+              }
+            ],
+            "kw_rules": [
+              {
+                "use_case": "SR-02.1-VAC",
+                "all_of": [
+                  "(?i)check thao tác"
+                ],
+                "none_of": [
+                  "(?i)\\bl[oỗ]i\\b"
+                ],
+                "project": "VADS",
+                "weight": 2
+              }
+            ]
+          },
+          {
+            "key": "VADS-1",
+            "text": "Check thao tác trên đơn |Nền tảng/thiết bị có lỗi:|RSA eCom| ",
+            "summary": "Check thao tác trên đơn",
+            "description": "|Nền tảng/thiết bị có lỗi:|RSA eCom|",
+            "attachment_text": "",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "form_labels": [
+              {
+                "pattern": "(?i)(?<=\\|)[ \\t_*+]*n[ềe]n t[ảa]ng(?:/thi[ếe]t b[ịi])? c[óo] l[ỗo]i[ \\t:_*+]*(?=\\|)",
+                "note": "Incident VADS form: «Nền tảng/thiết bị có lỗi»"
+              }
+            ],
+            "kw_rules": [
+              {
+                "use_case": "SR-02.1-VAC",
+                "all_of": [
+                  "(?i)check thao tác"
+                ],
+                "none_of": [
+                  "(?i)\\bl[oỗ]i\\b"
+                ],
+                "project": "VADS",
+                "weight": 2
+              }
+            ]
+          },
+          {
+            "key": "VADS-1",
+            "text": "Check thao tác trên đơn |_+Nền tảng/thiết bị có lỗi:+_|| ",
+            "summary": "Check thao tác trên đơn",
+            "description": "|_+Nền tảng/thiết bị có lỗi:+_||",
+            "attachment_text": "",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "form_labels": [
+              {
+                "pattern": "(?i)(?<=\\|)[ \\t_*+]*n[ềe]n t[ảa]ng(?:/thi[ếe]t b[ịi])? c[óo] l[ỗo]i[ \\t:_*+]*(?=\\|)",
+                "note": "Incident VADS form: «Nền tảng/thiết bị có lỗi»"
+              }
+            ],
+            "kw_rules": [
+              {
+                "use_case": "SR-02.1-VAC",
+                "all_of": [
+                  "(?i)check thao tác"
+                ],
+                "none_of": [
+                  "(?i)\\bl[oỗ]i\\b"
+                ],
+                "project": "VADS",
+                "weight": 2
+              }
+            ]
+          },
+          {
+            "key": "VADS-1",
+            "text": "Check thao tác trên đơn |_+Nền tảng/thiết bị có lỗi:+_ |lỗi 500| ",
+            "summary": "Check thao tác trên đơn",
+            "description": "|_+Nền tảng/thiết bị có lỗi:+_ |lỗi 500|",
+            "attachment_text": "",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "form_labels": [
+              {
+                "pattern": "(?i)(?<=\\|)[ \\t_*+]*n[ềe]n t[ảa]ng(?:/thi[ếe]t b[ịi])? c[óo] l[ỗo]i[ \\t:_*+]*(?=\\|)",
+                "note": "Incident VADS form: «Nền tảng/thiết bị có lỗi»"
+              }
+            ],
+            "kw_rules": [
+              {
+                "use_case": "SR-02.1-VAC",
+                "all_of": [
+                  "(?i)check thao tác"
+                ],
+                "none_of": [
+                  "(?i)\\bl[oỗ]i\\b"
+                ],
+                "project": "VADS",
+                "weight": 2
+              }
+            ]
+          },
+          {
+            "key": "VADS-1",
+            "text": "Check thao tác trên đơn |*Lỗi 500*|RSA eCom| ",
+            "summary": "Check thao tác trên đơn",
+            "description": "|*Lỗi 500*|RSA eCom|",
+            "attachment_text": "",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "form_labels": [
+              {
+                "pattern": "(?i)(?<=\\|)[ \\t_*+]*n[ềe]n t[ảa]ng(?:/thi[ếe]t b[ịi])? c[óo] l[ỗo]i[ \\t:_*+]*(?=\\|)",
+                "note": "Incident VADS form: «Nền tảng/thiết bị có lỗi»"
+              }
+            ],
+            "kw_rules": [
+              {
+                "use_case": "SR-02.1-VAC",
+                "all_of": [
+                  "(?i)check thao tác"
+                ],
+                "none_of": [
+                  "(?i)\\bl[oỗ]i\\b"
+                ],
+                "project": "VADS",
+                "weight": 2
+              }
+            ]
+          },
+          {
+            "key": "VADS-1",
+            "text": "Check thao tác trên đơn lỗi 500 |_+Nền tảng/thiết bị có lỗi:+_ |RSA eCom| ",
+            "summary": "Check thao tác trên đơn lỗi 500",
+            "description": "|_+Nền tảng/thiết bị có lỗi:+_ |RSA eCom|",
+            "attachment_text": "",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "form_labels": [
+              {
+                "pattern": "(?i)(?<=\\|)[ \\t_*+]*n[ềe]n t[ảa]ng(?:/thi[ếe]t b[ịi])? c[óo] l[ỗo]i[ \\t:_*+]*(?=\\|)",
+                "note": "Incident VADS form: «Nền tảng/thiết bị có lỗi»"
+              }
+            ],
+            "kw_rules": [
+              {
+                "use_case": "SR-02.1-VAC",
+                "all_of": [
+                  "(?i)check thao tác"
+                ],
+                "none_of": [
+                  "(?i)\\bl[oỗ]i\\b"
+                ],
+                "project": "VADS",
+                "weight": 2
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "use_case": "SR-02.1-VAC"
+          },
+          {
+            "use_case": "SR-02.1-VAC"
+          },
+          {
+            "use_case": "SR-02.1-VAC"
+          },
+          {
+            "use_case": ""
+          },
+          {
+            "use_case": ""
+          },
+          {
+            "use_case": ""
           }
         ]
       }

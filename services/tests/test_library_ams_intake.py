@@ -54,7 +54,7 @@ CHECK = "ams_ticket_required_check"
 #: the chosen use case becomes variant_use_case on a matching row; 1.2.2 stays shipped (published on ci)
 #: #2841: fields_plan 1.4.0 — + the ack_comment column (W1-02 posts it after the Monitor card)
 VERSION = {"ams_ticket_fields_plan": "1.4.0",
-           "ams_use_case_route": "1.4.0",  # #2724: + column image of a keyword row
+           "ams_use_case_route": "1.5.0",  # #3069: ignore Jira field labels for none_of
            # #2333 (D-B): + source media_attachment (image OR clip)
            # #2613: + source template_attachment / + extract field export_rule
            # TADS-68538: 1.4.0 - image_attachment with pattern N needs N ticket images
@@ -72,7 +72,7 @@ PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}
 KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0"),
         ("ams_ticket_fields_plan", "1.3.0"),  # #2841: no workflow pins it any more; kept for the #2411 comparison
         ("ams_use_case_route", "1.0.0"), ("ams_use_case_route", "1.1.0"),
-        ("ams_use_case_route", "1.2.2"), ("ams_use_case_route", "1.3.0"),
+        ("ams_use_case_route", "1.2.2"), ("ams_use_case_route", "1.3.0"), ("ams_use_case_route", "1.4.0"),
         ("ams_requester_ask_text", "1.0.0"),
         ("ams_requester_ask_text", "1.1.0"),  # #2938: W1-01 moved to 1.2.0; kept (test_ams_2703 reads it)
         # #2613: W2, its fragments and the intake block still pin these (W1-01 1.87.0 moved, T-5)

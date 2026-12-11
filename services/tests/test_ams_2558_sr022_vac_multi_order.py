@@ -96,15 +96,13 @@ def test_the_added_row_must_come_after_the_list_row_the_order_is_pinned():
 
 
 def test_the_added_row_is_the_list_row_anchored_one_grammar_and_the_rest_equals_sr021():
+    from services.tests.test_ams_2087_sr022_vac_required import _expected_rows22
     rows = _w1_rows()
     own = [r for r in rows if r["use_case"] == VAC22]
-    base = [dict(r, use_case=VAC22) for r in rows if r["use_case"] == VAC21]
-    assert len(own) == len(base) + 1 == 4
-    added = [r for r in own if r not in base]
-    assert len(added) == 1 and added[0]["tier"] == "fallback" and added[0]["field"] == "order_code"
-    fallback = next(r for r in base if r["tier"] == "fallback")
-    assert added[0]["pattern"] == "(?s)\\A.*?" + fallback["pattern"]
-    assert [r for r in own if r is not added[0]] == base
+    assert len(own) == 4 and own == _expected_rows22(rows)
+    fallback = next(r for r in own if r["tier"] == "fallback")
+    added = [r for r in own if r["pattern"].startswith("(?s)\\A")]
+    assert len(added) == 1 and added[0] == dict(fallback, pattern="(?s)\\A.*?" + fallback["pattern"])
     assert own.index(added[0]) == own.index(fallback) + 1
 
 
