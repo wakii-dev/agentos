@@ -3,7 +3,8 @@
   "display_name": "Long Châu — danh mục IAM: tenant, ứng dụng, vai trò (aegis iam-catalog)",
   "_comment": [
     "aegis iam-catalog (spec ams-sr-09-1 R-2, #2757; contract aegis origin/main 7973fe15 (kong-routes/apis/lc-iam-service/tools.yaml, api.yaml, openapi.yaml)): three read tools of lc-iam-service — listIamTenants (GET /api/Tenant), listIamApplications (GET /api/ApplicationTenant), listIamRoles (GET /api/Role/{applicationTenantId}). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); the upstream answers a BARE ARRAY of objects and the hub reads it as {items: [...]} (mcp_wire.hub_view), so fixtures.default is a list and output_schema is the hub view. auth lc-sso-user (tenants lc, fsh) => the call carries the caller's own SSO token (SR-09.1: the ticket Monitor's, item_actor_sso). Read only (L0). Data class internal: IAM configuration, no personal data. NOT yet called on CI: verified_against stays null (spec ams-sr-09-1 T-4).",
-    "SYNTHETIC. listIamApplications has no argument, so one answer: att-0001 Mock Billing; att-0002 Mock Portal (tenant ten-0001) and att-0003 Mock Portal (tenant ten-0002) = an AMBIGUOUS name pair; att-0004 Mock Retired App with deleted true (the tool says to skip deleted rows). listIamRoles is keyed by applicationTenantId (fixture_by_argument): att-0001 Mock Viewer (default role) / Mock Editor / Mock Admin; att-0002 one default role; att-0003 two roles; any other id answers the att-0001 roles (the default). listIamTenants answers two tenants."
+    "SYNTHETIC. listIamApplications has no argument, so one answer: att-0001 Mock Billing; att-0002 Mock Portal (tenant ten-0001) and att-0003 Mock Portal (tenant ten-0002) = an AMBIGUOUS name pair; att-0004 Mock Retired App with deleted true (the tool says to skip deleted rows). listIamRoles is keyed by applicationTenantId (fixture_by_argument): att-0001 Mock Viewer (default role) / Mock Editor / Mock Admin; att-0002 one default role; att-0003 two roles; any other id answers the att-0001 roles (the default). listIamTenants answers two tenants.",
+    "#3076: tenant names are the real IAM ones (FLC, ICT; SR-09.1 filters by them). att-0005 «Mock Portal » = a second app of the same name in the SAME tenant as att-0002 (trailing space, as the real «ICT Service-Order-Agent» pair); att-0006 IAM (never matched from ticket text); att-0007 / att-0008 «Mock Billing Pro» in FLC / ICT (a name that holds «Mock Billing»; the other tenant's copy is never offered)."
   ],
   "wire": {
     "mcp_path": "/mcp/iam-catalog",
@@ -66,12 +67,12 @@
         "default": [
           {
             "tenantId": "ten-0001",
-            "name": "Mock Tenant LC",
+            "name": "FLC",
             "description": "Synthetic tenant A"
           },
           {
             "tenantId": "ten-0002",
-            "name": "Mock Tenant FSH",
+            "name": "ICT",
             "description": null
           }
         ]
@@ -166,7 +167,7 @@
             "description": "Synthetic application app-0001",
             "deleted": false,
             "tenantId": "ten-0001",
-            "tenant": "Mock Tenant LC"
+            "tenant": "FLC"
           },
           {
             "applicationTenantId": "att-0002",
@@ -175,7 +176,7 @@
             "description": "Synthetic application app-0002",
             "deleted": false,
             "tenantId": "ten-0001",
-            "tenant": "Mock Tenant LC"
+            "tenant": "FLC"
           },
           {
             "applicationTenantId": "att-0003",
@@ -184,7 +185,7 @@
             "description": "Synthetic application app-0003",
             "deleted": false,
             "tenantId": "ten-0002",
-            "tenant": "Mock Tenant FSH"
+            "tenant": "ICT"
           },
           {
             "applicationTenantId": "att-0004",
@@ -193,7 +194,43 @@
             "description": "Synthetic application app-0004",
             "deleted": true,
             "tenantId": "ten-0001",
-            "tenant": "Mock Tenant LC"
+            "tenant": "FLC"
+          },
+          {
+            "applicationTenantId": "att-0005",
+            "applicationId": "app-0005",
+            "application": "Mock Portal ",
+            "description": "Synthetic application app-0005 (same name as app-0002, same tenant)",
+            "deleted": false,
+            "tenantId": "ten-0001",
+            "tenant": "FLC"
+          },
+          {
+            "applicationTenantId": "att-0006",
+            "applicationId": "app-0006",
+            "application": "IAM",
+            "description": "Synthetic IAM application",
+            "deleted": false,
+            "tenantId": "ten-0001",
+            "tenant": "FLC"
+          },
+          {
+            "applicationTenantId": "att-0007",
+            "applicationId": "app-0007",
+            "application": "Mock Billing Pro",
+            "description": "Synthetic application app-0007",
+            "deleted": false,
+            "tenantId": "ten-0001",
+            "tenant": "FLC"
+          },
+          {
+            "applicationTenantId": "att-0008",
+            "applicationId": "app-0008",
+            "application": "Mock Billing Pro",
+            "description": "Synthetic application app-0008 (other tenant)",
+            "deleted": false,
+            "tenantId": "ten-0002",
+            "tenant": "ICT"
           }
         ]
       },

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3076 (2026-12-11, spec ams-sr-09-1 RW-10, RW-11): wf_ams_sr_09_1 3.1.0 — chọn ứng dụng IAM: chỉ xét ứng dụng của tenant IAM theo tenant (input iam_tenant ← tenant_params ams_iam_tenant: fptshop ICT, long_chau FLC); ứng dụng tên đúng chữ nhận diện UC («IAM», tham số uc_name) không bao giờ khớp từ chữ ticket; khớp tên đầy đủ trước, tên nằm gọn trong tên khác cũng khớp thì giữ tên dài; luật match của bảng owner chỉ khi không có tên khớp đầy đủ. Phiếu s01c như SR-05.1: suggested = ứng dụng run tìm thấy (pick_ids), danh sách đầy đủ gõ để tìm, nhãn «tên (applicationTenantId)» + hint tenant (hai ứng dụng trùng tên không còn làm hỏng danh sách); chọn ứng dụng của tenant khác ⇒ không chốt được (no_app).",
     "#2954 (2026-12-09, spec ams-sr-09-1 RW-1…RW-9): 3.0.0 — viết lại 2.1–2.4 theo khuôn SR-06.1: khối dùng chung ams_confirm_evidence (ib_start Monitor, ib_ticket = mcp_jira_jira_get_issue, ams_reply_opinion, chức danh ict/lc + ams_title_policy_*, OCR ảnh xác nhận); luật confirm như SR-06.1 + owner hệ thống (s02a_confirm); thiếu confirm / chức danh ⇒ WF-W1-04 (keep_status); bỏ hai phiếu 2.3, comment 2.4 tự soạn, nhãn chờ, trigger ticket riêng và workflow nhắc wf_ams_sr_09_1_remind (gỡ khỏi pack). Pha 6.1: «1. Confirm» thuộc nhóm To Do nên W1-01 quét lại khi dự án comment (OQ-15).",
     "#2984 (2026-12-10): wf_ams_sr_09_1 2.2.1 — s00b_ticket_facts không còn gắn cả bảng ams_required_fields (workflow không gọi ams_ticket_required_check, cổng thông tin bắt buộc đã chạy ở W1-01 s03r; test_ams_2403 chặn «gắn bảng mà không có caller»). Mẫu mã Inside thành tham số riêng inside_pattern của bước, nội dung giữ nguyên dòng SR-09.1/inside_code của bảng; bỏ ams_required_fields khỏi external_tables.",
     "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
@@ -7,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_09_1",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-09.1 - Phân quyền IAM",
@@ -467,6 +468,16 @@
         {
           "advanced": true,
           "handoff_only": true,
+          "required": false,
+          "type": "string",
+          "name": "iam_tenant",
+          "label": "Tenant IAM chứa ứng dụng (theo tenant)",
+          "default": "${tenant.ams_iam_tenant}",
+          "note": "Cấu hình của tenant: tenant IAM chứa ứng dụng của chuỗi (FPT Shop: ICT, Long Châu: FLC). Chỉ ứng dụng thuộc tenant này được tự khớp và được nhận khi chọn trên phiếu; không phải dữ liệu ticket."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
           "label": "SĐT khách hàng",
           "name": "customer_phone",
           "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -516,8 +527,12 @@
             "label": "application",
             "label_fields": [
               "application",
-              "tenant"
-            ]
+              "applicationTenantId"
+            ],
+            "hint": {
+              "field": "tenant",
+              "format": "tenant {value}"
+            }
           }
         },
         {
@@ -831,7 +846,9 @@
                 "picked": "${iam_application || ''}",
                 "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
-                "can_read": "${s00b_ticket_facts.rows_derived.0.can_read}"
+                "can_read": "${s00b_ticket_facts.rows_derived.0.can_read}",
+                "iam_tenant": "${iam_tenant || ''}",
+                "uc_name": "^iam$"
               }
             ]
           },
@@ -840,11 +857,31 @@
             "derivations": [
               {
                 "as": "live",
-                "expr": "[a for a in (col['apps'] or []) if a and map_value('deleted', a, False) not in [True, 1, 'true', '1'] and cell_text(map_value('applicationTenantId', a, '')) != '']"
+                "expr": "[a for a in (col['apps'] or []) if a and map_value('deleted', a, False) not in [True, 1, 'true', '1'] and cell_text(map_value('applicationTenantId', a, '')) != '' and cell_text(col['iam_tenant']) != '' and fold_text(cell_text(map_value('tenant', a, ''))) == fold_text(cell_text(col['iam_tenant']))]"
+              },
+              {
+                "as": "named",
+                "expr": "[{'a': a, 'n': regex_extract(fold_text(cell_text(map_value('application', a, ''))), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''} for a in col['live']]"
+              },
+              {
+                "as": "named_rx",
+                "expr": "[{'a': x['a'], 'n': x['n'], 'rx': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x['n'], '\\\\', '\\\\\\\\'), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+')} for x in col['named']]"
+              },
+              {
+                "as": "name_hits",
+                "expr": "[x for x in col['named_rx'] if x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(col['req_text'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]"
+              },
+              {
+                "as": "long_hits",
+                "expr": "[x for x in col['name_hits'] if len([y for y in col['name_hits'] if y['n'] != x['n'] and regex_match(y['n'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]) == 0]"
+              },
+              {
+                "as": "owner_hits",
+                "expr": "[x for x in col['named_rx'] if col['owner_match'] != '' and x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(x['n'], col['owner_match'])]"
               },
               {
                 "as": "hits",
-                "expr": "[a for a in col['live'] if (fold_text(cell_text(map_value('application', a, ''))) != '' and regex_match(col['req_text'], '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('application', a, ''))), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|') + '(?![a-z0-9])')) or (col['owner_match'] != '' and regex_match(fold_text(cell_text(map_value('application', a, ''))), col['owner_match']))]"
+                "expr": "[x['a'] for x in (col['long_hits'] if len(col['long_hits']) > 0 else col['owner_hits'])]"
               },
               {
                 "as": "picked_rows",
@@ -887,8 +924,12 @@
                 "expr": "[{'monitor_email': col['monitor_email'], 'tenant_id': col['tenant_id'], 'application_id': col['app_id'], 'att_id': col['att_id'], 'code': col['code']}] if col['app_ok'] == 1 and col['code'] != '' else []"
               },
               {
+                "as": "pick_ids",
+                "expr": "[cell_text(map_value('applicationTenantId', a, '')) for a in col['hits']] if len(col['hits']) != 1 else []"
+              },
+              {
                 "as": "pick_note",
-                "expr": "'Ticket chưa nêu đúng một ứng dụng IAM (' + str(len(col['hits'])) + ' ứng dụng khớp tên hệ thống trên ticket). Chọn ứng dụng IAM cần phân quyền.' if col['need_pick'] == 1 else ''"
+                "expr": "'Ticket chưa nêu đúng một ứng dụng IAM (' + str(len(col['hits'])) + ' ứng dụng của tenant IAM ' + cell_text(col['iam_tenant']) + ' khớp tên hệ thống trên ticket). Chọn ứng dụng IAM cần phân quyền (chỉ nhận ứng dụng của tenant ' + cell_text(col['iam_tenant']) + ').' if col['need_pick'] == 1 else ''"
               }
             ]
           },
@@ -918,9 +959,14 @@
                 "label": "application",
                 "label_fields": [
                   "application",
-                  "tenant"
-                ]
-              }
+                  "applicationTenantId"
+                ],
+                "hint": {
+                  "field": "tenant",
+                  "format": "tenant {value}"
+                }
+              },
+              "suggested": "${s01b_app_pick.rows_derived.0.pick_ids}"
             }
           ],
           "payload": {
@@ -955,7 +1001,9 @@
                 "picked": "${iam_application || ''}",
                 "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
-                "can_read": "${s00b_ticket_facts.rows_derived.0.can_read}"
+                "can_read": "${s00b_ticket_facts.rows_derived.0.can_read}",
+                "iam_tenant": "${iam_tenant || ''}",
+                "uc_name": "^iam$"
               }
             ]
           },
@@ -964,11 +1012,31 @@
             "derivations": [
               {
                 "as": "live",
-                "expr": "[a for a in (col['apps'] or []) if a and map_value('deleted', a, False) not in [True, 1, 'true', '1'] and cell_text(map_value('applicationTenantId', a, '')) != '']"
+                "expr": "[a for a in (col['apps'] or []) if a and map_value('deleted', a, False) not in [True, 1, 'true', '1'] and cell_text(map_value('applicationTenantId', a, '')) != '' and cell_text(col['iam_tenant']) != '' and fold_text(cell_text(map_value('tenant', a, ''))) == fold_text(cell_text(col['iam_tenant']))]"
+              },
+              {
+                "as": "named",
+                "expr": "[{'a': a, 'n': regex_extract(fold_text(cell_text(map_value('application', a, ''))), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''} for a in col['live']]"
+              },
+              {
+                "as": "named_rx",
+                "expr": "[{'a': x['a'], 'n': x['n'], 'rx': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x['n'], '\\\\', '\\\\\\\\'), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+')} for x in col['named']]"
+              },
+              {
+                "as": "name_hits",
+                "expr": "[x for x in col['named_rx'] if x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(col['req_text'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]"
+              },
+              {
+                "as": "long_hits",
+                "expr": "[x for x in col['name_hits'] if len([y for y in col['name_hits'] if y['n'] != x['n'] and regex_match(y['n'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]) == 0]"
+              },
+              {
+                "as": "owner_hits",
+                "expr": "[x for x in col['named_rx'] if col['owner_match'] != '' and x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(x['n'], col['owner_match'])]"
               },
               {
                 "as": "hits",
-                "expr": "[a for a in col['live'] if (fold_text(cell_text(map_value('application', a, ''))) != '' and regex_match(col['req_text'], '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('application', a, ''))), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|') + '(?![a-z0-9])')) or (col['owner_match'] != '' and regex_match(fold_text(cell_text(map_value('application', a, ''))), col['owner_match']))]"
+                "expr": "[x['a'] for x in (col['long_hits'] if len(col['long_hits']) > 0 else col['owner_hits'])]"
               },
               {
                 "as": "picked_rows",
@@ -1011,8 +1079,12 @@
                 "expr": "[{'monitor_email': col['monitor_email'], 'tenant_id': col['tenant_id'], 'application_id': col['app_id'], 'att_id': col['att_id'], 'code': col['code']}] if col['app_ok'] == 1 and col['code'] != '' else []"
               },
               {
+                "as": "pick_ids",
+                "expr": "[cell_text(map_value('applicationTenantId', a, '')) for a in col['hits']] if len(col['hits']) != 1 else []"
+              },
+              {
                 "as": "pick_note",
-                "expr": "'Ticket chưa nêu đúng một ứng dụng IAM (' + str(len(col['hits'])) + ' ứng dụng khớp tên hệ thống trên ticket). Chọn ứng dụng IAM cần phân quyền.' if col['need_pick'] == 1 else ''"
+                "expr": "'Ticket chưa nêu đúng một ứng dụng IAM (' + str(len(col['hits'])) + ' ứng dụng của tenant IAM ' + cell_text(col['iam_tenant']) + ' khớp tên hệ thống trên ticket). Chọn ứng dụng IAM cần phân quyền (chỉ nhận ứng dụng của tenant ' + cell_text(col['iam_tenant']) + ').' if col['need_pick'] == 1 else ''"
               }
             ]
           },
