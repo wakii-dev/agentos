@@ -57,6 +57,7 @@ const M = defineMessages({
   sessionApiRead: { id: "admin.audit.event.session-api-read", defaultMessage: "Đọc dữ liệu cổng bằng phiên đăng nhập của người chạy", description: "Nhãn loại sự kiện nhật ký `session_api.read` (activities/portal_session_api.py): đọc API JSON của cổng bằng phiên đăng nhập của chính người chạy" },
   workflowPriorTableReused: { id: "admin.audit.event.workflow-prior-table-reused", defaultMessage: "Dùng lại bảng kết quả của ca làm trước", description: "Nhãn loại sự kiện nhật ký `workflow.prior_table_reused` (activities/prior_run_table.py): dùng bảng kết quả của ca trước cùng quy trình, cùng mã tra cứu" },
   workflowTextEdited: { id: "admin.audit.event.workflow-text-edited", defaultMessage: "Sửa câu chữ quy trình", description: "Nhãn loại sự kiện nhật ký `workflow.text_edited` (api/_workflows_text_edit.py): sửa câu chữ hiển thị, xuất bản thành version mới" },
+  workflowSourceEdited: { id: "admin.audit.event.workflow-source-edited", defaultMessage: "Sửa bước quy trình từ bản nguồn", description: "Nhãn loại sự kiện nhật ký `workflow.source_edited` (api/_workflows_source_edit.py): sửa bước từ bản nguồn dạng pack, xuất bản thành version mới" },
 });
 
 const EXTRA_OWN_META = {
@@ -102,6 +103,7 @@ const EXTRA_OWN_META = {
   "session.refreshed": { label: M.sessionRefreshed, severity: "ok" },
   "session_api.read": { label: M.sessionApiRead, severity: "ok" },
   "workflow.prior_table_reused": { label: M.workflowPriorTableReused, severity: "ok" },
+  "workflow.source_edited": { label: M.workflowSourceEdited, severity: "ok" },
   "workflow.text_edited": { label: M.workflowTextEdited, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
 

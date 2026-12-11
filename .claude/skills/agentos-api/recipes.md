@@ -103,6 +103,68 @@ $A POST /workflows/<wf_id>/text-edits --write --data /tmp/edits.json
   this workflow, the pack's wording replaces it: copy wording worth keeping into the pack
   (`changed` in the answer, and the audit event `workflow.text_edited`, hold before and after).
 
+## (f) Edit the steps of a published pack workflow
+
+For a workflow that an installed pack ships. You edit its SOURCE, the definition as the pack
+author wrote it (`skill_ref` + `params`, `${table.<name>}`), not the compiled definition that
+`GET /workflows/<wf_id>` shows. The server compiles and checks the source like a pack install,
+so a step can use only what the tenant already has: a published library skill at that version,
+an installed table, a server and tool the workflow's pack declares. Anything else answers 422
+and still needs a pack change.
+
+```bash
+$A GET /workflows/<wf_id>/source --max-bytes 2000000 > /tmp/source.json
+#   → {workflow_id, version, source_version, source_origin: "pack"|"api", pack_id, stale, definition}
+```
+
+Edit `definition` in a copy (add, change, remove or reorder steps; inputs; `result_steps`), then
+preview. A dry run writes nothing:
+
+```bash
+python3 - <<'PY'
+import json
+src = json.load(open("/tmp/source.json"))
+definition = src["definition"]
+# ... change definition here ...
+json.dump({"base_version": src["version"], "definition": definition, "dry_run": True},
+          open("/tmp/edit.json", "w"), ensure_ascii=False)
+PY
+$A POST /workflows/<wf_id>/source-edits --write --data /tmp/edit.json
+#   → {status: "dry_run", version: "<next>", stale, tables:[{name, version}],
+#      diff:{steps_added, steps_removed, steps_changed:[{step_id, changed_keys}], inputs_added, inputs_removed}}
+```
+
+Show the user the diff. **Write** for real after their yes: the same body with `"dry_run": false`
+and a one-line `changelog`. The workflow is published as the next minor version.
+
+- A dry run also needs `--write` (it is a POST) but changes nothing; the user's yes is for the
+  real request.
+- To copy a step from another workflow, read that workflow's source and copy the step object;
+  fix its `id`, `depends_on` and the references to other steps.
+- A shared block (`include_blocks` in the repo's authoring files) does not exist on the server.
+  Copy its expanded steps (ids `ib_*`) from the source of a workflow that already has the block.
+- `stale: true` means the running version is newer than the source (a wording edit, a table
+  republish or a Publish came after it). The real request then answers 409 unless the body has
+  `"allow_stale_source": true`; the diff of the dry run shows what would be replaced. Wording
+  edits made with recipe (e) after the source are lost: apply them again afterwards.
+- Every `${table.<name>}` is bound to the newest version of that table (`tables` in the answer).
+- `base_version` must be the running version (409 otherwise: read again). A source that compiles
+  to the running version answers 409.
+- These keys of `definition` must stay exactly as read (absent stays absent): `_pack_ref`,
+  `workflow_id`, `triggers`, `mcp_server_strategies`, `_authorization_grants`. A new or changed
+  step cannot embed its own skill (`config.skill_spec`); it uses `skill_ref`. A library skill
+  that is deprecated answers 422: point the step at its replacement.
+- The source read back already has the pack's install-time values filled in (`${tenant.*}`,
+  `${deploy.*}`). Do not write such a reference in an edit (422); write the value itself.
+- The script refuses a body that carries `***`: that is a value it hid when printing (a key
+  ending in token, secret, password, key). Put the real value back from the pack file.
+- The publish gate runs on the real request only; its 409 names the reason and the workflow
+  keeps its version. The dry run does not prove the gate will pass.
+- The edit lives in the database. A pack sync keeps it while the pack's version of this
+  workflow is not higher; when the pack ships a higher version, the pack replaces it. To keep
+  the change, copy the source back into the pack in the repo (ids in a source read from a
+  shared pack carry the tenant suffix; the pack file does not).
+
 ## (c) Add and check a system connection
 
 ```bash

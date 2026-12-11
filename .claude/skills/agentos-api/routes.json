@@ -13,6 +13,8 @@
   {"method": "POST", "path": "/workflows/{wf_id}/republish-latest-tables", "write": true, "note": "publish a new workflow version bound to the newest tables; no body"},
   {"method": "GET", "path": "/workflows/{wf_id}/texts", "write": false, "note": "display texts of a published workflow that may be edited: {workflow_id, version, texts:[{path, text}]}"},
   {"method": "POST", "path": "/workflows/{wf_id}/text-edits", "write": true, "note": "edit display texts and publish as the next version; body {base_version, edits:[{path, text}], changelog?}"},
+  {"method": "GET", "path": "/workflows/{wf_id}/source", "write": false, "note": "authoring source of a published pack workflow (skill_ref + params, ${table.*}): {version, source_version, source_origin, stale, definition}"},
+  {"method": "POST", "path": "/workflows/{wf_id}/source-edits", "write": true, "note": "compile an edited source and publish as the next version; body {base_version, definition, changelog?, dry_run?, allow_stale_source?}"},
 
   {"method": "GET", "path": "/tools", "write": false, "note": "tool catalog"},
 

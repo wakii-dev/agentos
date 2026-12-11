@@ -2222,6 +2222,88 @@ class WorkflowTextEdited(BaseModel):
     """
 
 
+class SourceOrigin(StrEnum):
+    pack = 'pack'
+    api = 'api'
+
+
+class WorkflowSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    version: str
+    """
+    The running version.
+    """
+    source_version: str
+    """
+    The version this source produced.
+    """
+    source_origin: SourceOrigin
+    pack_id: str
+    stale: bool
+    definition: dict[str, Any]
+
+
+class WorkflowSourceEdit(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    base_version: Annotated[str, Field(max_length=64, min_length=1)]
+    definition: dict[str, Any]
+    """
+    The whole source definition, at most 1 MiB as JSON.
+    """
+    changelog: Annotated[str | None, Field(max_length=500)] = None
+    dry_run: bool | None = False
+    allow_stale_source: bool | None = False
+
+
+class Status8(StrEnum):
+    published = 'published'
+    dry_run = 'dry_run'
+
+
+class Table(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    version: str
+
+
+class WorkflowSourceEdited(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    status: Status8
+    version: str
+    """
+    The new version (dry run - the one it would get).
+    """
+    version_id: str | None = None
+    """
+    Absent on a dry run.
+    """
+    definition_hash: str | None = None
+    """
+    Absent on a dry run.
+    """
+    base_version: str
+    source_version: str
+    stale: bool
+    tables: list[Table]
+    """
+    The table versions the compiled definition is bound to.
+    """
+    diff: dict[str, Any]
+    """
+    The step and input diff against the running version, as `GET …/versions/diff`.
+    """
+
+
 class WorkflowDeprecate(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2233,7 +2315,7 @@ class WorkflowDeprecate(BaseModel):
     """
 
 
-class Status8(StrEnum):
+class Status9(StrEnum):
     deprecated = 'deprecated'
 
 
@@ -2242,7 +2324,7 @@ class WorkflowDeprecated(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status8
+    status: Status9
     replaced_by: str | None
     grace_until: AwareDatetime | None
     """
@@ -2261,7 +2343,7 @@ class WorkflowArchive(BaseModel):
     """
 
 
-class Status9(StrEnum):
+class Status10(StrEnum):
     archived = 'archived'
 
 
@@ -2270,7 +2352,7 @@ class WorkflowArchived(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status9
+    status: Status10
     already_archived: bool
     """
     True when the call was a no-op — archiving is idempotent.
@@ -3075,7 +3157,7 @@ class McpEndpointList(BaseModel):
     servers: list[McpEndpointServer]
 
 
-class Status10(Enum):
+class Status11(Enum):
     planned = 'planned'
     ready = 'ready'
     NoneType_None = None
@@ -3096,7 +3178,7 @@ class McpEndpointUpdateRequest(BaseModel):
     """
     '' clears the borrow
     """
-    status: Status10 | None = None
+    status: Status11 | None = None
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
@@ -3225,7 +3307,7 @@ class McpCredentialRegisterRequest(BaseModel):
     """
 
 
-class Status11(StrEnum):
+class Status12(StrEnum):
     active = 'active'
     revoked = 'revoked'
 
@@ -3245,7 +3327,7 @@ class CrossTenantGrant(BaseModel):
     )
     id: str
     target_tenant: str
-    status: Status11
+    status: Status12
     source: Source4
     """
     migration = converted from a self-ticked group PAT (R-13)
@@ -3346,7 +3428,7 @@ class McpCredentialRotateRequest(BaseModel):
     expires_at: AwareDatetime
 
 
-class Status12(StrEnum):
+class Status13(StrEnum):
     revoked = 'revoked'
 
 
@@ -3354,7 +3436,7 @@ class McpCredentialRevokeResult(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    status: Status12
+    status: Status13
     credential_id: str
     bindings_revoked: Annotated[int, Field(ge=0)]
 
@@ -3912,7 +3994,7 @@ class RecordingStepListPut(BaseModel):
     """
 
 
-class Status13(StrEnum):
+class Status14(StrEnum):
     draft = 'draft'
 
 
@@ -3927,7 +4009,7 @@ class RecordingStepListSaved(BaseModel):
     recording_id: str
     parent_recording_id: str
     version: Annotated[int, Field(ge=1)]
-    status: Status13
+    status: Status14
     submit_seq: int | None
     effect: Effect1 | None
     teach_steps_rebound: Annotated[int, Field(ge=0)]
@@ -4300,7 +4382,7 @@ class DeviceTestReplayVerdict(StrEnum):
     error = 'error'
 
 
-class Status14(StrEnum):
+class Status15(StrEnum):
     ok = 'ok'
     failed = 'failed'
     skipped = 'skipped'
@@ -4312,7 +4394,7 @@ class DeviceTestReplayStep(BaseModel):
     )
     seq: Annotated[int, Field(ge=0)]
     action: str
-    status: Status14
+    status: Status15
     error: str | None = None
     screenshot_object_key: str | None = None
     """
@@ -4563,7 +4645,7 @@ class LoginPolicy1(StrEnum):
     shared = 'shared'
 
 
-class Status15(StrEnum):
+class Status16(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -4605,7 +4687,7 @@ class TeachActivationRequest(BaseModel):
     schedule_spec: ScheduleSpec | None = None
 
 
-class Status16(StrEnum):
+class Status17(StrEnum):
     active = 'active'
 
 
@@ -4616,7 +4698,7 @@ class Data2(BaseModel):
 
     workflow_id: str
     worker_id: str
-    status: Status16 | None = None
+    status: Status17 | None = None
     schedule_mode: ScheduleMode | None = 'auto'
     cron: str | None = None
     next_run: str | None = None
@@ -4661,7 +4743,7 @@ class LegacyRecordingFrozen(BaseModel):
     detail: Detail2
 
 
-class Table(BaseModel):
+class Table1(BaseModel):
     name: str
     version: str
     pack_id: str
@@ -4671,7 +4753,7 @@ class Table(BaseModel):
 
 class PackTableList(BaseModel):
     tenant_id: str
-    tables: list[Table]
+    tables: list[Table1]
 
 
 class Version(BaseModel):
@@ -4714,7 +4796,7 @@ class PackTableVersionResult(PackTableDetail):
     flagged: list[dict[str, Any]]
 
 
-class Status17(StrEnum):
+class Status18(StrEnum):
     unchanged = 'unchanged'
     published = 'published'
 
@@ -4727,7 +4809,7 @@ class ChangedItem(BaseModel):
 
 class PackTableRepublish(BaseModel):
     workflow_id: str
-    status: Status17
+    status: Status18
     changed: list[ChangedItem]
     version: str | None = None
     version_id: str | None = None
@@ -4783,7 +4865,7 @@ class CapabilityRegistryPage(BaseModel):
     next_cursor: str | None
 
 
-class Status18(StrEnum):
+class Status19(StrEnum):
     draft = 'draft'
     approved = 'approved'
     retired = 'retired'
@@ -4796,7 +4878,7 @@ class Item2(BaseModel):
     id: str
     tenant_id: str
     label: str
-    status: Status18
+    status: Status19
     card_version: int
     card_hash: str
     body: dict[str, Any]
@@ -4826,13 +4908,13 @@ class CapabilityCardGeneration(BaseModel):
     system: CapabilityCardGenerationCounts | None = None
 
 
-class Status19(StrEnum):
+class Status20(StrEnum):
     approved = 'approved'
 
 
 class CapabilityCardApproval(BaseModel):
     card_id: str
-    status: Status19
+    status: Status20
     indexed: bool
     superseded: list[str]
     index_rows: int | None = None
@@ -4845,13 +4927,13 @@ class CapabilityCardRetireRequest(BaseModel):
     reason: Annotated[str | None, Field(max_length=200, min_length=1)] = 'rejected'
 
 
-class Status20(StrEnum):
+class Status21(StrEnum):
     retired = 'retired'
 
 
 class CapabilityCardRetirement(BaseModel):
     card_id: str
-    status: Status20
+    status: Status21
 
 
 class NotThi(BaseModel):
@@ -4881,7 +4963,7 @@ class CapabilityCardRevisionRequest(BaseModel):
     en: CapabilityCardLanguageEdit | None = None
 
 
-class Status21(StrEnum):
+class Status22(StrEnum):
     draft = 'draft'
     approved = 'approved'
     retired = 'retired'
@@ -4889,7 +4971,7 @@ class Status21(StrEnum):
 
 class CapabilityCardRevision(BaseModel):
     card_id: str
-    status: Status21
+    status: Status22
     created: bool
     from_card: str
 
@@ -4915,13 +4997,13 @@ class CapabilityCurationPage(BaseModel):
     next_cursor: str | None
 
 
-class Status22(StrEnum):
+class Status23(StrEnum):
     curated = 'curated'
 
 
 class CapabilitySuggestionApproval(BaseModel):
     event_id: int
-    status: Status22
+    status: Status23
     example_id: int
     label: str
 
@@ -4933,13 +5015,13 @@ class CapabilitySuggestionRejectRequest(BaseModel):
     reason: Annotated[str, Field(max_length=200, min_length=3)]
 
 
-class Status23(StrEnum):
+class Status24(StrEnum):
     rejected = 'rejected'
 
 
 class CapabilitySuggestionRejection(BaseModel):
     event_id: int
-    status: Status23
+    status: Status24
 
 
 class CapabilityCoverage(BaseModel):
@@ -4996,7 +5078,7 @@ class Role1(StrEnum):
     extra = 'extra'
 
 
-class Status24(StrEnum):
+class Status25(StrEnum):
     active = 'active'
     removed = 'removed'
 
@@ -5011,7 +5093,7 @@ class NotifyRecipient(BaseModel):
     Lower-cased address.
     """
     role: Role1
-    status: Status24
+    status: Status25
     added_by: str | None = None
     added_at: AwareDatetime | None = None
 
@@ -5234,7 +5316,7 @@ class RunSummaryNumbers(BaseModel):
     rules: list[Rule] | None = None
 
 
-class Status25(StrEnum):
+class Status26(StrEnum):
     pending = 'pending'
     running = 'running'
     ok = 'ok'
@@ -5262,7 +5344,7 @@ class RunMapItemEvent(BaseModel):
     index: Annotated[int, Field(ge=0)]
     total: Annotated[int, Field(ge=1)]
     row_label: str | None = None
-    status: Status25
+    status: Status26
 
 
 class RunAwaitingLoginEvent(BaseModel):
@@ -5650,7 +5732,7 @@ class KbChatConfirmResult(BaseModel):
     data: Data4
 
 
-class Status26(StrEnum):
+class Status27(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -5663,7 +5745,7 @@ class KbConversationBrief(BaseModel):
     id: str
     title: str
     scope_id: int | None
-    status: Status26
+    status: Status27
     created_at: AwareDatetime
     updated_at: AwareDatetime
     scope_label: str | None
@@ -5765,13 +5847,13 @@ class CoworkConversationRenamed(BaseModel):
     conversation: Conversation
 
 
-class Status28(StrEnum):
+class Status29(StrEnum):
     hidden = 'hidden'
 
 
 class CoworkConversationHidden(BaseModel):
     conversation_id: str
-    status: Status28
+    status: Status29
     changed: bool
 
 
@@ -5780,7 +5862,7 @@ class Kind11(StrEnum):
     teach = 'teach'
 
 
-class Status29(StrEnum):
+class Status30(StrEnum):
     running = 'running'
     needs_me = 'needs_me'
     done = 'done'
@@ -5794,7 +5876,7 @@ class CoworkMyWorkItem(BaseModel):
     """
     Human name, never an id.
     """
-    status: Status29
+    status: Status30
     started_at: AwareDatetime
     finished_at: AwareDatetime | None
     conversation_id: str | None
@@ -6031,7 +6113,7 @@ class KbRegressionCaseUpdate(BaseModel):
     expected_document_id: Annotated[int | None, Field(ge=1)] = None
 
 
-class Status30(StrEnum):
+class Status31(StrEnum):
     active = 'active'
     retired = 'retired'
 
@@ -6051,7 +6133,7 @@ class KbRegressionCase(BaseModel):
     Cause group of the backlog row when marked (R-2).
     """
     category_id: int | None
-    status: Status30
+    status: Status31
     created_by: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -6074,7 +6156,7 @@ class Trigger(StrEnum):
     manual = 'manual'
 
 
-class Status31(StrEnum):
+class Status32(StrEnum):
     queued = 'queued'
     running = 'running'
     completed = 'completed'
@@ -6086,7 +6168,7 @@ class KbRegressionRun(BaseModel):
     id: int
     trigger: Trigger
     day: date_aliased | None
-    status: Status31
+    status: Status32
     case_cap: int
     case_count: int
     passed: int
@@ -7054,7 +7136,7 @@ class ValueType(StrEnum):
     text = 'text'
 
 
-class Status32(StrEnum):
+class Status33(StrEnum):
     candidate = 'candidate'
     published = 'published'
     rejected = 'rejected'
@@ -7074,7 +7156,7 @@ class KbFact(BaseModel):
     value_type: ValueType
     section_id: int | None
     evidence_span: str
-    status: Status32
+    status: Status33
     published_by: str | None
     published_at: AwareDatetime | None
     reject_reason: str | None
@@ -7171,7 +7253,7 @@ class Kind16(StrEnum):
     doc_date = 'doc_date'
 
 
-class Status33(StrEnum):
+class Status34(StrEnum):
     open = 'open'
     resolved = 'resolved'
 
@@ -7186,7 +7268,7 @@ class KbConflict(BaseModel):
     subject_a: str
     subject_b: str
     detail: str
-    status: Status33
+    status: Status34
     scope_id: int | None
     scope_label: str | None
     resolved_by: str | None
@@ -7862,7 +7944,7 @@ class KbUploadAccepted(BaseModel):
     """
 
 
-class Status34(StrEnum):
+class Status35(StrEnum):
     processing = 'processing'
     ready = 'ready'
     failed = 'failed'
@@ -7876,7 +7958,7 @@ class KbJob(BaseModel):
 
     job_id: str
     document_id: int | None
-    status: Status34
+    status: Status35
     error_code: str | None
     filename: str
     title: str
@@ -7892,7 +7974,7 @@ class KbJob(BaseModel):
     """
 
 
-class Status35(StrEnum):
+class Status36(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -7916,7 +7998,7 @@ class KbScope(BaseModel):
     label: str
     aliases: list[str]
     source_department_codes: list[str]
-    status: Status35
+    status: Status36
 
 
 class KbScopeListItem(KbScope):
@@ -8125,7 +8207,7 @@ class Mode5(StrEnum):
     ingest = 'ingest'
 
 
-class Status36(StrEnum):
+class Status37(StrEnum):
     processing = 'processing'
 
 
@@ -8143,14 +8225,14 @@ class KbDocLinkResult(BaseModel):
     """
     Ingest job / Temporal workflow id (`kb-ingest-…`).
     """
-    status: Status36
+    status: Status37
     external_url: str
     reason: None
     reason_text: None
     document: None
 
 
-class Status37(StrEnum):
+class Status38(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -8167,7 +8249,7 @@ class KbCategory(BaseModel):
     """
     label: str
     ord: int
-    status: Status37
+    status: Status38
     owner_contact: str | None
     owner_department_slug: str | None
     created_at: AwareDatetime
@@ -8256,7 +8338,7 @@ class KbWorklistCounts(BaseModel):
     """
 
 
-class Status38(StrEnum):
+class Status39(StrEnum):
     quarantined = 'quarantined'
 
 
@@ -8279,7 +8361,7 @@ class KbTableQuarantined(BaseModel):
     measure: str | None
     unit: str | None
     row_count: int
-    status: Status38
+    status: Status39
     quarantine_reason: QuarantineReason
     source_hash: str
     created_at: AwareDatetime
@@ -8396,7 +8478,7 @@ class KbDictionaryLevel(StrEnum):
     admin = 'admin'
 
 
-class Status39(Enum):
+class Status40(Enum):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
@@ -8424,7 +8506,7 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status39 | None = None
+    status: Status40 | None = None
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
@@ -8435,7 +8517,7 @@ class KbShorthandCreate(BaseModel):
     note: Annotated[str | None, Field(max_length=300)] = ''
 
 
-class Status40(Enum):
+class Status41(Enum):
     active = 'active'
     proposed = 'proposed'
     rejected = 'rejected'
@@ -8453,7 +8535,7 @@ class KbShorthandPatch(BaseModel):
     At least one field must be non-null (422 otherwise).
     """
 
-    status: Status40 | None = None
+    status: Status41 | None = None
     expansion: Annotated[str | None, Field(max_length=200)] = None
     """
     Stored trimmed.
@@ -8810,7 +8892,7 @@ class KbSynonymSetList(BaseModel):
     my_level: KbDictionaryLevel
 
 
-class Status41(Enum):
+class Status42(Enum):
     """
     Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
     """
@@ -8825,7 +8907,7 @@ class KbSynonymSetCreate(BaseModel):
     """
     2–10 distinct terms after normalisation (else 422 `SYNONYM_SET_SIZE`).
     """
-    status: Status41 | None = None
+    status: Status42 | None = None
     """
     Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
     """
@@ -8952,7 +9034,7 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status42(StrEnum):
+class Status43(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
@@ -8992,7 +9074,7 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status42
+    status: Status43
     trigger: Trigger2
     workflow_id: str
     since_cursor: str | None
@@ -9064,7 +9146,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status43(Enum):
+class Status44(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -9089,7 +9171,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status43 | None = None
+    status: Status44 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -9133,7 +9215,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status44(StrEnum):
+class Status45(StrEnum):
     running = 'running'
 
 
@@ -9143,7 +9225,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status44
+    status: Status45
     source_id: int
 
 
@@ -9581,7 +9663,7 @@ class WorkflowParamSet(BaseModel):
     step_id: str
     rows: list[WorkflowParamSetRow]
     login_policy: LoginPolicy1
-    status: Status15
+    status: Status16
     updated_by: str | None = None
     updated_at: AwareDatetime | None = None
     iterate_params: list[RecordingParam] | None = None
@@ -9645,7 +9727,7 @@ class KbConversationDetail(BaseModel):
 
     id: str
     title: str
-    status: Status26
+    status: Status27
     scope: KbChatScopeOption | None
     """
     The conversation's kept scope; null when none (or the scope row is gone).

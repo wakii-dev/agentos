@@ -101,6 +101,9 @@ VERSIONS: list[str] = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_workflow_versions_wf ON workflow_versions(workflow_id)",
+    # Spec workflow-source-edit AD-4: the authoring source (skill_ref + params, ${table.*})
+    # of a version published by POST /workflows/{id}/source-edits; NULL for every other one.
+    "ALTER TABLE workflow_versions ADD COLUMN IF NOT EXISTS source_json JSONB",
     # TD-0455(6): "which versions pin skill X" (skills/dependents.py — archive block,
     # dependents list) is a containment probe on skill_refs; without this it is a
     # full scan + jsonb_array_elements of every version row in the tenant.

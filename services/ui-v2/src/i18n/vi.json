@@ -1487,6 +1487,10 @@
     "defaultMessage": "Phát hành lại quy trình với bảng tra cứu mới nhất",
     "description": "Nhãn loại sự kiện nhật ký `workflow.republished_latest_tables`"
   },
+  "admin.audit.event.workflow-source-edited": {
+    "defaultMessage": "Sửa bước quy trình từ bản nguồn",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.source_edited` (api/_workflows_source_edit.py): sửa bước từ bản nguồn dạng pack, xuất bản thành version mới"
+  },
   "admin.audit.event.workflow-template-downloaded": {
     "defaultMessage": "Xem / tải mẫu cố định của ô tệp",
     "description": "Nhãn loại sự kiện nhật ký `workflow_template.downloaded`"

@@ -1139,6 +1139,73 @@ paths:
         '409': { $ref: '#/components/responses/ContractRouteConflict' }
         '422': { $ref: '#/components/responses/ContractRouteValidation' }
 
+  /workflows/{wf_id}/source:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      operationId: get_workflow_source
+      summary: The authoring source of the version that runs (pack workflows).
+      description: |
+        Requires `workflow.read`; visibility as `GET /workflows/{wf_id}`. Returns the
+        `definition` as its author wrote it (`skill_ref` + `params`, `${table.*}`), as
+        this tenant's instance of the pack sees it: the pack's own, or the one stored
+        by the newest `POST …/source-edits`. `stale` is true when the running version
+        is newer than the source (a text edit, a table republish or a Publish came
+        after it). 409: the workflow is not `published`, or it is not a workflow of an
+        installed pack.
+      tags: [workflows]
+      responses:
+        '200':
+          description: The running version and its source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowSource'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+
+  /workflows/{wf_id}/source-edits:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: edit_workflow_source
+      summary: Compile an edited source and publish it as the next version.
+      description: |
+        Requires `workflow.edit` AND `workflow.publish` AND ownership (or a platform
+        admin); a `department` or wider visibility additionally requires
+        `workflow.publish_wide`. The server compiles and checks the source with the
+        functions the pack install runs, so only capabilities the tenant already has
+        (published library skills, installed tables, the servers and tools of the
+        workflow's pack) can be wired in. `definition._pack_ref` and
+        `definition.workflow_id` cannot change. `dry_run` compiles, checks and returns
+        the diff without writing; the publish gate itself runs on a real request only.
+
+        409: `base_version` is not the running version, the source is stale and
+        `allow_stale_source` is not set, the source compiles to the running version,
+        there is no source, or the publish gate refused (the workflow keeps its
+        version). 422: the source fails a pack check; the detail names the step.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowSourceEdit'
+      responses:
+        '200':
+          description: The published version (or the dry-run preview) and the diff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowSourceEdited'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
   /workflows/{wf_id}/deprecate:
     parameters:
       - $ref: '#/components/parameters/WorkflowId'
@@ -12058,6 +12125,58 @@ components:
           type: array
           description: Only the edits whose text differs from the base version.
           items: { $ref: '#/components/schemas/WorkflowTextChange' }
+      additionalProperties: false
+    WorkflowSource:
+      type: object
+      required: [workflow_id, version, source_version, source_origin, pack_id, stale, definition]
+      properties:
+        workflow_id: { type: string }
+        version: { type: string, description: The running version. }
+        source_version: { type: string, description: The version this source produced. }
+        source_origin: { type: string, enum: [pack, api] }
+        pack_id: { type: string }
+        stale: { type: boolean }
+        definition: { type: object, additionalProperties: true }
+      additionalProperties: false
+    WorkflowSourceEdit:
+      type: object
+      required: [base_version, definition]
+      properties:
+        base_version: { type: string, minLength: 1, maxLength: 64 }
+        definition:
+          type: object
+          additionalProperties: true
+          description: The whole source definition, at most 1 MiB as JSON.
+        changelog: { type: string, maxLength: 500 }
+        dry_run: { type: boolean, default: false }
+        allow_stale_source: { type: boolean, default: false }
+      additionalProperties: false
+    WorkflowSourceEdited:
+      type: object
+      required: [workflow_id, status, version, base_version, source_version, stale, tables, diff]
+      properties:
+        workflow_id: { type: string }
+        status: { type: string, enum: [published, dry_run] }
+        version: { type: string, description: The new version (dry run - the one it would get). }
+        version_id: { type: string, description: Absent on a dry run. }
+        definition_hash: { type: string, description: Absent on a dry run. }
+        base_version: { type: string }
+        source_version: { type: string }
+        stale: { type: boolean }
+        tables:
+          type: array
+          description: The table versions the compiled definition is bound to.
+          items:
+            type: object
+            required: [name, version]
+            properties:
+              name: { type: string }
+              version: { type: string }
+            additionalProperties: false
+        diff:
+          type: object
+          additionalProperties: true
+          description: The step and input diff against the running version, as `GET …/versions/diff`.
       additionalProperties: false
     WorkflowDeprecate:
       type: object
