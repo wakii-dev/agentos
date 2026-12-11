@@ -1,8 +1,9 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.11.0",
+  "pack_version": "1.12.0",
   "schema": 2,
   "_comment": [
+    "1.12.0 (#3064, spec ams-inc-09-1-aegis): warranty definition 1.1.0 = soft read (on_tool_error = degrade); return definition 1.1.0 = the flat camelCase shape aegis response.select really returns. Both used by INC-09.1 only.",
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase, as mcp_lc_inside_hr_get_resigned_employees); tool contract = tools/mcp_mock/fixtures/<server>.json (the aegis response.select of the spec §Design). The snake-case input maps to the aegis camelCase argument, like library-inside.",
     "Read only (L0); auth lc-sso-user tenant fsh ⇒ credential required = the runner's own token (the pack's mcp_servers row says transport aegis). No customer / employee / bank / photo field reaches AgentOS (cut at aegis).",
@@ -1623,7 +1624,7 @@
     },
     {
       "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "mcp_server": "ict-warranty-read",
       "tools": [
@@ -1642,7 +1643,7 @@
         "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
         "name": "Đọc hợp đồng gói bảo hành của đơn FPTShop theo mã đơn (aegis)",
         "skill_type": "fetch",
-        "mission": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc, đọc cứng. Qua aegis (ict-warranty-read).",
+        "mission": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Bản 1.1.0: đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
         "inputs": [
           {
             "name": "order_codes",
@@ -1661,7 +1662,7 @@
           {
             "id": "call_get_warranty_transactions_by_order_code",
             "kind": "fetch",
-            "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc, đọc cứng. Qua aegis (ict-warranty-read).",
+            "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Bản 1.1.0: đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
             "params": {
               "source": "mcp",
               "server": "ict-warranty-read",
@@ -1669,7 +1670,8 @@
               "idempotency": "none",
               "arguments": {
                 "orderCodes": "${order_codes}"
-              }
+              },
+              "on_tool_error": "degrade"
             }
           }
         ],
@@ -1682,7 +1684,7 @@
     },
     {
       "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "mcp_server": "ict-return-read",
       "tools": [
@@ -1701,7 +1703,7 @@
         "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
         "name": "Đọc đơn trả của đơn FPTShop theo mã đơn (aegis, đọc mềm)",
         "skill_type": "fetch",
-        "mission": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi OrderReturnIndex THÔ chiếu theo response.select — orderCode và Return {OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}; Return vắng/Details rỗng là dữ liệu thô, workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
+        "mission": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi chiếu PHẲNG theo response.select — orderCode, orderReturnId, orderReturnCode, status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), orderReturnStatusName, createdDate, shopName, details[{warrantyDetails[{itemCode, itemCodeRoot}]}]; bản ghi không có khoá nào của phiếu trả = đơn chưa có phiếu trả; có phiếu mà thiếu khoá ⇒ workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
         "inputs": [
           {
             "name": "order_code",
@@ -1720,7 +1722,7 @@
           {
             "id": "call_get_return_orders_by_order_code",
             "kind": "fetch",
-            "description": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi OrderReturnIndex THÔ chiếu theo response.select — orderCode và Return {OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}; Return vắng/Details rỗng là dữ liệu thô, workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
+            "description": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi chiếu PHẲNG theo response.select — orderCode, orderReturnId, orderReturnCode, status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), orderReturnStatusName, createdDate, shopName, details[{warrantyDetails[{itemCode, itemCodeRoot}]}]; bản ghi không có khoá nào của phiếu trả = đơn chưa có phiếu trả; có phiếu mà thiếu khoá ⇒ workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
             "params": {
               "source": "mcp",
               "server": "ict-return-read",

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3064 (2026-12-11, spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.11.0, ams_w4_inc_09_1_guidance 1.2.0 — warranty read is soft; unreadable contract ⇒ every package of the order warrantyDetails is judged from the return ticket (done ⇒ monitor, else redo); return records are read in the flat shape aegis returns.",
     "#3039 (2026-12-10, sheet AMS INC-09.1; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.10.0, ams_w4_inc_09_1_guidance 1.1.0 — ảnh/clip lỗi bắt buộc (A7/A4m/A5m hỏi một lần); mã đơn đọc cả bình luận mới nhất của requester; PL ICT1 ở cột `pl` bảng guidance; C6/C16/C17 phản hồi requester thao tác lại (3. Testing); C5/C7/C9 chuyển Monitor. ams_w4_conclusions không đổi.",
     "#3043 (2026-12-10, E2E #3037 FADS-53550; spec ams-inc-02-1-aegis AD-29): wf_ams_inc_02_1 1.5.3 — s08d_ticket_note.reply_greeting không còn viết cứng «[~reporter]»: tag username người tạo ticket cùng biểu thức với INC-02.2 (s03d); không có username ⇒ tên hiển thị, không có cả hai ⇒ «Dear anh/chị,»; lỗi đọc dữ liệu vẫn không chào.",
     "#3037 (2026-12-10, chủ dự án «có use case là có Epic»; spec ams-inc-02-1-aegis AD-28): wf_ams_inc_02_1 1.5.2, wf_ams_inc_02_2 1.5.2 — s08f_handoff / s03e_reply_handoff (không lỗi, hỏi bổ sung, lỗi tra) chuyển sang wf_ams_w1_02 làn «không lỗi» (pl_classify_only + reply_only, gửi epic và pl), W1-02 chuyển tiếp WF-W1-04; ams_w4_conclusions 1.5.1 thêm dòng PL ICT2.1 (chỉ phân loại) cho các kết luận này và INC-02.2 spec_unchecked (PL AMS gõ tay vẫn giao đội).",
@@ -1002,9 +1003,9 @@
           "guidance": "",
           "label": "Chưa đọc được dữ liệu",
           "priority": 1,
-          "reason": "Chưa đọc được dữ liệu đơn hàng hoặc hợp đồng bảo hành của đơn {order} ({error}) — chưa kết luận",
+          "reason": "Chưa đọc được dữ liệu đơn hàng của đơn {order} ({error}) — chưa kết luận",
           "reply_action": "Monitor/AMS kiểm tra quyền truy cập, phiên đăng nhập hoặc tình trạng dịch vụ ICT, sau đó chạy lại quy trình.",
-          "reply_cause": "Hệ thống gặp lỗi khi tra cứu đơn hàng hoặc hợp đồng bảo hành ({error}).",
+          "reply_cause": "Hệ thống gặp lỗi khi tra cứu đơn hàng ({error}).",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} do lỗi đọc dữ liệu hệ thống.",
           "route": "monitor",
           "team": "",
@@ -1154,7 +1155,7 @@
           "priority": 1,
           "reason": "Chưa xác định được gói bảo hành Boltech của đơn {order} — chưa kết luận",
           "reply_action": "Monitor/AMS kiểm tra trực tiếp gói bảo hành trên đơn và hợp đồng trên ICT-Warranty trước khi phân loại.",
-          "reply_cause": "Chưa xác định được gói bảo hành Boltech: mã gói trên dòng hàng, gói bảo hành của đơn và hợp đồng không khớp, hoặc có hợp đồng không thuộc loại Boltech; chưa tra log hủy hợp đồng.",
+          "reply_cause": "Chưa xác định được gói bảo hành Boltech: mã gói trên dòng hàng, gói bảo hành của đơn và dữ liệu hợp đồng chưa đối chiếu khớp được với nhau, hoặc chưa xác nhận được loại gói; chưa tra log hủy hợp đồng.",
           "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
           "route": "monitor",
           "team": "",
@@ -1309,9 +1310,39 @@
           "route": "q2",
           "team": "",
           "pl": "ICT1"
+        },
+        {
+          "code": "C20",
+          "conclusion": "return_done_contract_unread",
+          "greeting": false,
+          "guidance": "",
+          "label": "Đơn trả đã hoàn thành, chưa đọc được hợp đồng bảo hành",
+          "priority": 5,
+          "reason": "Đơn trả của gói đã hoàn thành nhưng chưa đọc được hợp đồng bảo hành của đơn {order} — chưa kết luận",
+          "reply_action": "Monitor/AMS kiểm tra trực tiếp hợp đồng bảo hành trên ICT-Warranty rồi xử lý.",
+          "reply_cause": "Đơn trả của gói đã hoàn thành nhưng chưa đọc được hợp đồng bảo hành để đối chiếu; chưa tra log hủy hợp đồng.",
+          "reply_result": "Đơn {order}: đơn trả đã hoàn thành; chưa đọc được hợp đồng bảo hành nên chưa kết luận.",
+          "route": "monitor",
+          "team": "",
+          "pl": ""
+        },
+        {
+          "code": "C21",
+          "conclusion": "redo_contract_unread",
+          "greeting": true,
+          "guidance": "Phản hồi requester thao tác trả hàng lại; PL ICT1 chỉ để phân loại.",
+          "label": "Chưa đọc được hợp đồng bảo hành, đơn trả chưa hoàn thành",
+          "priority": 12,
+          "reason": "Chưa đọc được hợp đồng bảo hành của đơn {order}; đơn trả chứa gói bảo hành chưa hoàn thành, đã hủy hoặc chưa có.",
+          "reply_action": "Anh/chị vui lòng thao tác trả hàng lại; nếu vẫn lỗi, phản hồi trên ticket này kèm ảnh màn hình lỗi mới nhất.",
+          "reply_cause": "Theo dữ liệu đơn hàng và đơn trả tại thời điểm kiểm tra, đơn trả chứa gói bảo hành chưa hoàn thành, đã hủy hoặc chưa có; chưa đọc được hợp đồng bảo hành nên chưa đối chiếu được.",
+          "reply_result": "Đơn {order}: chưa thấy đơn trả hoàn thành cho gói bảo hành; chưa đọc được hợp đồng bảo hành của đơn.",
+          "route": "q2",
+          "team": "",
+          "pl": "ICT1"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
@@ -9968,7 +9999,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.1",
             "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả (3.1)",
@@ -10001,11 +10032,11 @@
                 },
                 {
                   "as": "w_read",
-                  "expr": "'none' if col['gate0'] != '' else ('ok' if (col['w_items'] or [None])[0] != None and cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) == '' and col['shape_bad'] == 0 else 'err')"
+                  "expr": "'none' if col['gate0'] != '' else ('ok' if (col['w_items'] or [None])[0] != None and cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) == '' and col['shape_bad'] == 0 else 'unread')"
                 },
                 {
                   "as": "w_err",
-                  "expr": "'' if col['w_read'] != 'err' else 'đọc hợp đồng bảo hành: ' + (cell_text(map_value('tool_error', (col['w_items'] or [None])[0], ''))[:40] if cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) != '' else ('dữ liệu trả về sai cấu trúc' if (col['w_items'] or [None])[0] != None else map_value(cell_text(map_value('reason', (col['w_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')))"
+                  "expr": "'' if col['w_read'] != 'unread' else 'đọc hợp đồng bảo hành: ' + (cell_text(map_value('tool_error', (col['w_items'] or [None])[0], ''))[:40] if cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) != '' else ('dữ liệu trả về sai cấu trúc' if (col['w_items'] or [None])[0] != None else map_value(cell_text(map_value('reason', (col['w_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')))"
                 },
                 {
                   "as": "total_raw",
@@ -10013,7 +10044,7 @@
                 },
                 {
                   "as": "contracts",
-                  "expr": "[{'orderCode': map_value('orderCode', x, None), 'warrantyItemCode': map_value('warrantyItemCode', x, None), 'warrantyItemName': map_value('warrantyItemName', x, None), 'statusCode': map_value('statusCode', x, None), 'statusName': map_value('statusName', x, None), 'providerName': map_value('providerName', x, None), 'startDate': map_value('startDate', x, None), 'endDate': map_value('endDate', x, None), 'transType': map_value('transType', x, None), 'hpc': None if (map_value('contractNumberProvider', x, '@@ABS@@') == '@@ABS@@' or (map_value('contractNumberProvider', x, None) != None and str(map_value('contractNumberProvider', x, None)) != map_value('contractNumberProvider', x, None))) else (False if (map_value('contractNumberProvider', x, None) == None or len(split_text(map_value('contractNumberProvider', x, ' '), ' ')) == 0) else True)} for x in [x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])]]"
+                  "expr": "[{'orderCode': map_value('orderCode', x, None), 'warrantyItemCode': map_value('warrantyItemCode', x, None), 'warrantyItemName': map_value('warrantyItemName', x, None), 'statusCode': map_value('statusCode', x, None), 'statusName': map_value('statusName', x, None), 'providerName': map_value('providerName', x, None), 'startDate': map_value('startDate', x, None), 'endDate': map_value('endDate', x, None), 'transType': map_value('transType', x, None), 'hpc': None if (map_value('contractNumberProvider', x, '@@ABS@@') == '@@ABS@@' or (map_value('contractNumberProvider', x, None) != None and str(map_value('contractNumberProvider', x, None)) != map_value('contractNumberProvider', x, None))) else (False if (map_value('contractNumberProvider', x, None) == None or len(split_text(map_value('contractNumberProvider', x, ' '), ' ')) == 0) else True)} for x in [x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])]] if col['w_read'] == 'ok' else []"
                 },
                 {
                   "as": "foreign_n",
@@ -10085,7 +10116,7 @@
                 },
                 {
                   "as": "counts_ok",
-                  "expr": "1 if len([c for c in col['w_set'] if col['w_cnt'][c] == col['k_cnt'][c] and col['w_cnt'][c] == col['q_sum'][c]]) == len(col['w_set']) else 0"
+                  "expr": "1 if len([c for c in col['w_set'] if (col['w_read'] != 'ok' or col['w_cnt'][c] == col['k_cnt'][c]) and col['w_cnt'][c] == col['q_sum'][c]]) == len(col['w_set']) else 0"
                 },
                 {
                   "as": "trans_ok",
@@ -10093,11 +10124,11 @@
                 },
                 {
                   "as": "gate",
-                  "expr": "col['gate0'] if col['gate0'] != '' else ('B2' if col['w_read'] == 'err' else ('B4a' if col['w_state'] == 'foreign' else ('B5' if col['w_state'] == 'truncated' else ('B6' if len(col['contracts']) == 0 else ('B8' if col['lines_ok'] == 0 or col['wd_ok'] == 0 or col['k_ok'] == 0 or col['qty_ok'] == 0 else ('B9' if len(col['wl']) == 0 or not (col['w_set'] == col['k_set'] == col['l_set']) or col['counts_ok'] == 0 or col['trans_ok'] == 0 else ''))))))"
+                  "expr": "col['gate0'] if col['gate0'] != '' else ('B4a' if col['w_state'] == 'foreign' else ('B5' if col['w_state'] == 'truncated' else ('B6' if col['w_read'] == 'ok' and len(col['contracts']) == 0 else ('B8' if col['lines_ok'] == 0 or col['wd_ok'] == 0 or col['k_ok'] == 0 or col['qty_ok'] == 0 else ('B9' if len(col['wl']) == 0 or col['w_set'] != col['l_set'] or (col['w_read'] == 'ok' and col['w_set'] != col['k_set']) or col['counts_ok'] == 0 or col['trans_ok'] == 0 else '')))))"
                 },
                 {
                   "as": "pkgs",
-                  "expr": "[{'code': cell_text(map_value('warrantyItemCode', k, '')), 'name': cell_text(map_value('warrantyItemName', k, ''))[:120], 'hd': map_value('statusCode', k, None), 'status_name': cell_text(map_value('statusName', k, ''))[:60], 'tt': map_value('transType', k, None), 'hpc': map_value('hpc', k, None)} for k in col['contracts']] if col['gate'] == '' else []"
+                  "expr": "[{'code': cell_text(map_value('warrantyItemCode', k, '')), 'name': cell_text(map_value('warrantyItemName', k, ''))[:120], 'hd': map_value('statusCode', k, None), 'status_name': cell_text(map_value('statusName', k, ''))[:60], 'tt': map_value('transType', k, None), 'hpc': map_value('hpc', k, None), 'unread': 0} for k in col['contracts']] if col['gate'] == '' and col['w_read'] == 'ok' else ([{'code': c, 'name': ([cell_text(map_value('itemName', d, '')) for d in col['wl'] if map_value('itemCode', d, '') == c] + [''])[0][:120], 'hd': None, 'status_name': 'Chưa đọc được', 'tt': None, 'hpc': None, 'unread': 1} for c in col['w_set']] if col['gate'] == '' else [])"
                 },
                 {
                   "as": "return_items",
@@ -10142,7 +10173,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.1",
             "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.1)",
@@ -10166,7 +10197,8 @@
                   "k_trans": "${s00d_constants.rows_derived.0.k_trans}",
                   "lookup": "${s01d_origin.rows_derived.0.orig_code}",
                   "pkgs": "${s03b_contracts.rows_derived.0.pkgs}",
-                  "r_items": "${s05a_get_return_orders_by_order_code.items?}"
+                  "r_items": "${s05a_get_return_orders_by_order_code.items?}",
+                  "w_read": "${s03b_contracts.rows_derived.0.w_read}"
                 }
               ]
             },
@@ -10198,6 +10230,10 @@
                   "expr": "[x for x in col['raw0'] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])] if col['r_failed'] == 0 else []"
                 },
                 {
+                  "as": "docs",
+                  "expr": "[x for x in col['rets'] if len([k for k in ['orderReturnId', 'orderReturnCode', 'status', 'orderReturnStatusName', 'createdDate', 'shopName'] if map_value(k, x, '@@M@@') != '@@M@@']) > 0 or len(map_value('details', x, []) or []) > 0]"
+                },
+                {
                   "as": "r_foreign",
                   "expr": "1 if col['r_failed'] == 0 and (col['total_raw'] - len(col['rets'])) > 0 else 0"
                 },
@@ -10211,19 +10247,19 @@
                 },
                 {
                   "as": "rets50",
-                  "expr": "[t[2] for t in sorted([[cell_text(map_value('CreatedDate', map_value('Return', x, {}) or {}, '')), i, x] for i, x in enumerate(col['rets'])], reverse=True)][:50]"
+                  "expr": "[t[2] for t in sorted([[cell_text(map_value('createdDate', x, '')), i, x] for i, x in enumerate(col['docs'])], reverse=True)][:50]"
                 },
                 {
                   "as": "r_trunc",
-                  "expr": "col['r_failed'] == 0 and (col['total_raw'] >= 5000 or len(col['rets']) > 50)"
+                  "expr": "col['r_failed'] == 0 and (col['total_raw'] >= 5000 or len(col['docs']) > 50)"
                 },
                 {
                   "as": "r_incomplete",
-                  "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('Return', x, None))[:1] == '{' and str(map_value('Return', x, None)) != map_value('Return', x, None)) or map_value('OrderReturnCode', map_value('Return', x, {}) or {}, '@@M@@') == '@@M@@' or map_value('Status', map_value('Return', x, {}) or {}, '@@M@@') == '@@M@@']) > 0 else 0"
+                  "expr": "1 if len([x for x in col['rets50'] if cell_text(map_value('orderReturnCode', x, '')) == '' or cell_text(map_value('status', x, '')) == '']) > 0 else 0"
                 },
                 {
                   "as": "r_missing",
-                  "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('Details', map_value('Return', x, {}) or {}, None))[:1] == '[' and str(map_value('Details', map_value('Return', x, {}) or {}, None)) != map_value('Details', map_value('Return', x, {}) or {}, None))]) > 0 else 0"
+                  "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('details', x, None))[:1] == '[' and str(map_value('details', x, None)) != map_value('details', x, None))]) > 0 else 0"
                 },
                 {
                   "as": "r_err",
@@ -10231,7 +10267,7 @@
                 },
                 {
                   "as": "live",
-                  "expr": "[x for x in col['rets50'] if map_value('Status', map_value('Return', x, {}) or {}, None) != col['k_ret_cancel']]"
+                  "expr": "[x for x in col['rets50'] if map_value('status', x, None) != col['k_ret_cancel']]"
                 },
                 {
                   "as": "all_13",
@@ -10239,7 +10275,7 @@
                 },
                 {
                   "as": "pkg_rows",
-                  "expr": "[{'code': '', 'name': '', 'gate': col['gate'], 'hd': None, 'status_name': '', 'tt': None, 'hpc': None, 'read_failed': 0, 'truncated': False, 'incomplete': False, 'details_missing': False, 'total_raw': 0, 'pkg_found': False, 'pkg_status': None, 'all_13': False, 'return_text': '', 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']}] if col['gate'] != '' else [{**p, 'gate': '', 'read_failed': col['r_failed'], 'truncated': col['r_trunc'], 'incomplete': col['r_incomplete'] == 1, 'details_missing': col['r_missing'] == 1, 'total_raw': col['total_raw'], 'pkg_found': h != None, 'pkg_status': map_value('Status', map_value('Return', h, {}) or {}, None), 'all_13': col['all_13'], 'return_text': ('chưa đọc được đơn trả' if col['r_failed'] == 1 else ((cell_text(map_value('OrderReturnCode', map_value('Return', h, {}) or {}, ''))[:40] + ' (' + cell_text(map_value('StatusName', map_value('Return', h, {}) or {}, ''))[:40] + ')') if h != None else ('mọi đơn trả đã hủy' if col['all_13'] else 'không có đơn trả chứa gói'))), 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']} for p in col['pkgs'] for h in [([x for x in col['live'] if p['code'] in [cell_text(map_value('itemCode', w, '')) for w in [w for dd in (map_value('Details', map_value('Return', x, {}) or {}, None) or []) for w in (map_value('warrantyDetails', dd, None) or []) if w]]] + [None])[0]]]"
+                  "expr": "[{'code': '', 'name': '', 'gate': col['gate'], 'hd': None, 'status_name': '', 'tt': None, 'hpc': None, 'read_failed': 0, 'truncated': False, 'incomplete': False, 'details_missing': False, 'total_raw': 0, 'pkg_found': False, 'pkg_status': None, 'all_13': False, 'return_text': '', 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending'], 'unread': 1 if col['w_read'] == 'unread' else 0}] if col['gate'] != '' else [{**p, 'gate': '', 'read_failed': col['r_failed'], 'truncated': col['r_trunc'], 'incomplete': col['r_incomplete'] == 1, 'details_missing': col['r_missing'] == 1, 'total_raw': col['total_raw'], 'pkg_found': h != None, 'pkg_status': map_value('status', h or {}, None), 'all_13': col['all_13'], 'return_text': ('chưa đọc được đơn trả' if col['r_failed'] == 1 else ((cell_text(map_value('orderReturnCode', h or {}, ''))[:40] + ' (' + cell_text(map_value('orderReturnStatusName', h or {}, ''))[:40] + ')') if h != None else ('mọi đơn trả đã hủy' if col['all_13'] else 'không có đơn trả chứa gói'))), 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']} for p in col['pkgs'] for h in [([x for x in col['live'] if p['code'] in [cell_text(map_value('itemCode', w, '')) for w in [w for dd in (map_value('details', x, None) or []) for w in (map_value('warrantyDetails', dd, None) or []) if w]]] + [None])[0]]]"
                 },
                 {
                   "as": "r_items",
@@ -10247,6 +10283,10 @@
                 },
                 {
                   "as": "pkgs",
+                  "expr": "None"
+                },
+                {
+                  "as": "w_read",
                   "expr": "None"
                 }
               ]
@@ -10308,7 +10348,7 @@
                 },
                 {
                   "as": "cell",
-                  "expr": "'q1_ams' if col['rri'] == 1 else ('hd_other' if col['hd_ok'] == 0 else (('done_cancelled' if col['hpc_true'] == 1 and col['tt'] == col['k_trans'] else 'done_unproven') if col['r_state'] == 'done' and col['hd'] == col['k_cancel'] else ('done_active' if col['r_state'] == 'done' else ('pending_cancelled' if col['r_state'] == 'pending' and col['hd'] == col['k_cancel'] else ('none_cancelled' if col['r_state'] == 'only_13' and col['hd'] == col['k_cancel'] else ('other_cancelled' if col['hd'] == col['k_cancel'] else ('none_active' if col['r_state'] == 'only_13' else 'active_other')))))))"
+                  "expr": "'q1_ams' if col['rri'] == 1 else (('done_unread' if col['r_state'] == 'done' else 'redo_unread') if col['unread'] == 1 else 'hd_other' if col['hd_ok'] == 0 else (('done_cancelled' if col['hpc_true'] == 1 and col['tt'] == col['k_trans'] else 'done_unproven') if col['r_state'] == 'done' and col['hd'] == col['k_cancel'] else ('done_active' if col['r_state'] == 'done' else ('pending_cancelled' if col['r_state'] == 'pending' and col['hd'] == col['k_cancel'] else ('none_cancelled' if col['r_state'] == 'only_13' and col['hd'] == col['k_cancel'] else ('other_cancelled' if col['hd'] == col['k_cancel'] else ('none_active' if col['r_state'] == 'only_13' else 'active_other')))))))"
                 },
                 {
                   "as": "verdict",
@@ -10744,6 +10784,34 @@
                   "id": "contract_active_returns_cancelled",
                   "reason": "contract_active_returns_cancelled",
                   "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "done_unread"
+                      ]
+                    }
+                  ],
+                  "id": "return_done_contract_unread",
+                  "reason": "return_done_contract_unread",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "redo_unread"
+                      ]
+                    }
+                  ],
+                  "id": "redo_contract_unread",
+                  "reason": "redo_contract_unread",
+                  "severity": "info"
                 }
               ]
             },
@@ -10832,7 +10900,7 @@
                 },
                 {
                   "as": "err",
-                  "expr": "col['err1'] or col['err2'] or col['err3'] or 'lỗi hệ thống'"
+                  "expr": "col['err1'] or col['err3'] or col['err2'] or 'lỗi hệ thống'"
                 },
                 {
                   "as": "foreign",
@@ -10897,6 +10965,10 @@
                 {
                   "as": "pl_in",
                   "expr": "None"
+                },
+                {
+                  "as": "source_note",
+                  "expr": "'Đọc từ hệ thống bán hàng ICT (đơn hàng) và đơn trả lúc chạy; chưa đọc được hợp đồng bảo hành — không phải ảnh chụp màn hình; chưa tra log hủy hợp đồng; không có số hợp đồng, mã định danh máy, số tiền và thông tin khách.' if len([d for d in col['dec_rows'] if d and map_value('unread', d, 0) == 1]) > 0 else 'Đọc từ hệ thống bán hàng ICT (đơn hàng), đơn trả và ICT-Warranty qua aegis lúc chạy — không phải ảnh chụp màn hình; chưa tra log hủy hợp đồng; không có số hợp đồng, mã định danh máy, số tiền và thông tin khách.'"
                 }
               ]
             },
@@ -10957,7 +11029,7 @@
                 }
               ],
               "rows": "${s06c_result.rows_templated}",
-              "source_note": "Đọc từ hệ thống bán hàng ICT (đơn hàng), đơn trả và ICT-Warranty qua aegis lúc chạy — không phải ảnh chụp màn hình; chưa tra log hủy hợp đồng; không có số hợp đồng, mã định danh máy, số tiền và thông tin khách.",
+              "source_note": "${s06b_pick.rows_derived.0.source_note}",
               "title": "INC-09.1 — kết luận theo gói bảo hành, đơn ${s00c_order_code.rows_derived.0.code}"
             },
             "params": {
@@ -11301,7 +11373,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.11.0"
     },
     {
       "data_classes": [

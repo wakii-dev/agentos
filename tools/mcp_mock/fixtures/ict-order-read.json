@@ -8548,6 +8548,76 @@
             }
           ]
         },
+        "119100000000000000000073": {
+          "orderCode": "119100000000000000000073",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000074": {
+          "orderCode": "119100000000000000000074",
+          "orderStatus": 3,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
         "119100000000000000000056": {
           "orderCode": "119100000000000000000056",
           "orderStatus": 3,
