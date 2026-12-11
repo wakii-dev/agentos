@@ -241,7 +241,7 @@ async def list_documents(
     category_id: int | None = None, effective: str | None = None,
     lifecycle_status: str | None = None, serving: bool | None = None,
     department: str | None = None, needs_my_review: bool | None = None,
-    empty_faq_warning: bool | None = None,
+    empty_faq_warning: bool | None = None, my_departments: bool | None = None,
     limit: int = kbdb.LIST_LIMIT, offset: int = 0,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
@@ -253,7 +253,8 @@ async def list_documents(
     BR-08 business date (``business_date.BUSINESS_DATE_SQL``). Lifecycle filters (spec kb-doc-faq-lifecycle R-20):
     ``lifecycle_status`` (comma list), ``serving``, ``department`` (owner department
     slug), ``needs_my_review`` (an FAQ this caller may approve now),
-    ``empty_faq_warning`` (BR-06). Each row carries ``allowed_actions`` + ``faq_counts``
+    ``empty_faq_warning`` (BR-06), ``my_departments`` (the caller's read scope). Each row
+    carries ``allowed_actions`` + ``faq_counts``
     (``_kb_doc_list``). ``total`` is the count under the SAME filters.
     """
     from ._kb_doc_list import list_documents_response, parse_lifecycle_filters
@@ -263,7 +264,8 @@ async def list_documents(
     try:
         lifecycle = parse_lifecycle_filters(
             lifecycle_status=lifecycle_status, serving=serving, department=department,
-            needs_my_review=needs_my_review, empty_faq_warning=empty_faq_warning)
+            needs_my_review=needs_my_review, empty_faq_warning=empty_faq_warning,
+            my_departments=my_departments)
         return list_documents_response(p, filters=filters, lifecycle=lifecycle,
                                        limit=limit, offset=offset)
     except ValueError as exc:

@@ -167,6 +167,8 @@ export interface KbDocumentFilters {
   needs_my_review?: boolean;
   /** BR-06 — văn bản đang trong cảnh báo "thiếu FAQ". */
   empty_faq_warning?: boolean;
+  /** Chỉ văn bản của phòng ban người xem đọc được — phạm vi badge tab Văn bản đếm (#3125). */
+  my_departments?: boolean;
   limit?: number;
   offset?: number;
 }

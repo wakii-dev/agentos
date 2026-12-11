@@ -87,7 +87,7 @@ export function DocumentsTab() {
   const total = page.data?.total ?? 0;
   const offset = page.data?.offset ?? 0;
   const activeCategories = (categories.data?.categories ?? []).filter((c) => c.status === "active");
-  const ocrOnly = !needsAction && filters.lifecycle_status === DOC_WORK_STATE;
+  const ocrOnly = !needsAction && filters.lifecycle_status === DOC_WORK_STATE && !!filters.my_departments;
   const activeScopes = (scopes.data ?? []).filter((s) => s.status === "active");
 
   if (openId != null) {
@@ -106,13 +106,18 @@ export function DocumentsTab() {
     <div className="flex flex-col gap-5">
       <MyPermissionsCard />
 
-      <DocumentFilters value={filters} onChange={setFilters} scopes={activeScopes} categories={activeCategories} />
+      {/* Chip đang bật mà ĐỔI ô Trạng thái ⇒ bỏ phạm vi "phòng ban của tôi" của chip; tìm / lọc khác giữ nguyên. */}
+      <DocumentFilters value={filters}
+        onChange={(f) => setFilters({ ...f, my_departments: f.lifecycle_status === DOC_WORK_STATE ? filters.my_departments : undefined })}
+        scopes={activeScopes} categories={activeCategories} />
 
       <div className="flex flex-wrap items-center gap-3">
         <DocNeedsActionChip on={needsAction} onToggle={() => setNeedsAction((v) => !v)} />
         <DocOcrReviewChip on={ocrOnly} onToggle={() => {
           setNeedsAction(false);
-          setFilters({ ...filters, offset: 0, lifecycle_status: ocrOnly ? undefined : DOC_WORK_STATE });
+          // #3125: chip = đúng điều kiện badge đếm (trạng thái + phòng ban của người xem).
+          setFilters({ ...filters, offset: 0, lifecycle_status: ocrOnly ? undefined : DOC_WORK_STATE,
+            my_departments: ocrOnly ? undefined : true });
         }} />
         {!needsAction && page.data && <span className="text-sm text-muted">{t(MSG.count, { n: total })}</span>}
         {!me.data?.admin_read_only && (

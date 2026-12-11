@@ -728,6 +728,12 @@ describe("#3123 — biểu mẫu trong hộp thoại", () => {
     const dialog = screen.getByRole("dialog", { name: "Thêm văn bản" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(screen.getByLabelText("Tệp văn bản")).toBeTruthy();
+    // #3126: hộp thoại chia nhóm có tiêu đề; ô bắt buộc mang dấu chung của Portal.
+    expect(screen.getByRole("heading", { name: "Thông tin văn bản" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Phạm vi và quyền xem" })).toBeTruthy();
+    for (const label of [/^Mã văn bản/, /^Hiệu lực từ/, /^Danh mục nghiệp vụ/]) {
+      expect(screen.getByLabelText(label).closest("div")?.querySelector("label")?.textContent).toContain("(bắt buộc)");
+    }
     const send = screen.getByRole("button", { name: "Tải lên" });
     expect(send.closest("form")).toBeNull();
     expect((send as HTMLButtonElement).form).toBe(dialog.querySelector("form"));
