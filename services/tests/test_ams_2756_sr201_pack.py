@@ -89,7 +89,7 @@ def test_the_fragment_is_included_and_is_what_the_pack_ships():
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"] and f"workflow:{WF}" in pack["intent_labels"]
     assert _fragment()["external_tables"] == ["ams_required_fields", "ams_reopen_statuses", "ams_confirmers",
                                               "ams_data_export_chains"]  # #3045: the W7 mail row (one table, one pack)
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.63"  # 0.7.62: #3045
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.64"  # 0.7.62: #3045
 
 
 def test_the_steps_in_order():

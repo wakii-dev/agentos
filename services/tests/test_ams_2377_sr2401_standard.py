@@ -26,7 +26,7 @@ PINS = {
     "ams_required_fields": "1.40.0",
     "wf_ams_w1_01": "1.128.0",
     "ams_w2_conclusions": "1.60.0",
-    WF: "1.5.0",
+    WF: "1.6.0",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -149,6 +149,68 @@ def test_step8_missing_info_uses_ams_template_for_support_request_and_incident()
     )
     rf = _s03c(check_id="read_failed", failure_text="tồn kho: lỗi kết nối")
     assert rf["reply_text"] == "" and rf["team_comment"] == ""
+
+
+def test_msp_and_shop_are_read_from_human_comments_and_bot_comments_are_ignored():
+    base = {
+        "summary": "Hỗ trợ check book MSP: 00006938",
+        "description": "Nhờ kiểm tra giúp ạ",
+        "created": "2026-11-15T18:54:01.000+0700",
+        "created_iso": "2026-11-15T18:54:01.000+0700",
+        "sku_input": "",
+        "shop_input": "",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(2),
+    }
+    # 1. User replies with labeled shop in comment (after W1-01 bot comment) -> extracted cleanly
+    d1 = _derive("s00b_ticket_facts", {
+        **base,
+        "comments": [
+            {"author": "ngannn", "body": "baobtg AMS đã tiếp nhận ticket TADS-68723. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã shop 5 chữ số."},
+            {"author": "baobtg", "body": "Mã shop: 80006 ạ"},
+        ],
+    })
+    assert (d1["sku"], d1["shop"], d1["info_ok"]) == ("00006938", "80006", 1)
+
+    # 2. User replies with bare 5-digit shop code -> extracted, while Jira key TADS-68723 is never mistaken for shop
+    d2 = _derive("s00b_ticket_facts", {
+        **base,
+        "comments": [
+            {"author": "ngannn", "body": "baobtg AMS đã tiếp nhận ticket TADS-68723. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã shop 5 chữ số."},
+            {"author": "baobtg", "body": "80006"},
+        ],
+    })
+    assert (d2["sku"], d2["shop"], d2["info_ok"]) == ("00006938", "80006", 1)
+
+    d_ticket_key = _derive("s00b_ticket_facts", {
+        **base,
+        "comments": [
+            {"author": "baobtg", "body": "Xem giúp em ticket TADS-68723 nhé"},
+        ],
+    })
+    assert d_ticket_key["shop"] == "" and d_ticket_key["shop_valid"] == 0
+
+    # 3. Labeled comment overrides wrong MSP / shop in description; newest comment wins; bot comment with old numbers ignored
+    d3 = _derive("s00b_ticket_facts", {
+        **base,
+        "summary": "Hỗ trợ check book MSP: 00006938. Shop: 80938",
+        "comments": [
+            {"author": "ngannn", "body": "Nhờ [~baobtg] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống.\nTồn kho MSP 00006938 tại shop 80938: không có dòng tồn nào."},
+            {"author": "baobtg", "body": "Xin lỗi gửi nhầm, MSP: 00007748, Mã shop: 80605"},
+            {"author": "baobtg", "body": "Đính chính lại MSP: 00001313, Mã shop: 80006 ạ"},
+        ],
+    })
+    assert (d3["sku"], d3["shop"], d3["info_ok"]) == ("00001313", "80006", 1)
+
+    # 4. Typed chat input still takes top priority over comment
+    d4 = _derive("s00b_ticket_facts", {
+        **base,
+        "sku_input": "00009999",
+        "shop_input": "99242",
+        "comments": [{"author": "baobtg", "body": "MSP: 00001313, Mã shop: 80006"}],
+    })
+    assert (d4["sku"], d4["shop"]) == ("00009999", "99242")
 # ------------------------------------------------------------------------------- R-16: ams_required_fields
 def _w1_rows() -> list[dict]:
     w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))

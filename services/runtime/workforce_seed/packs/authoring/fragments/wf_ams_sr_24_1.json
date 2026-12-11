@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_24_1",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -210,7 +210,8 @@
                 "shop_input": "${shop_code?}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                 "monitor_email": "${s00m_monitor_email.email?}",
-                "attachments": "${s00a_jira_get_issue.attachments?}"
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}"
               }
             ]
           },
@@ -252,6 +253,18 @@
                 "expr": "fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '_', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '+', ' '), '#', ' '))[:10000]"
               },
               {
+                "as": "human_comments",
+                "expr": "[cell_text(map_value('body', c, '')) for c in (map_value('comments', col, []) or [])[::-1] if c and cell_text(map_value('body', c, '')) != '' and not regex_match(fold_text(cell_text(map_value('body', c, ''))), '(ams da tiep nhan|ton kho msp|giao dich book msp|chua kiem tra duoc book|cung cap them thong tin|cung cap them giup ams hinh anh|khong khop voi thong tin check duoc tren he thong|ho tro yeu cau nay giup ams|kiem tra va xu ly giup ams case nay|quy trinh kiem tra book chua ket luan duoc)')]"
+              },
+              {
+                "as": "comments_raw",
+                "expr": "join_text(col['human_comments'], '\\n')[:10000]"
+              },
+              {
+                "as": "comments_key",
+                "expr": "fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['comments_raw'], '*', ' '), '|', ' '), '_', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '+', ' '), '#', ' '))[:10000]"
+              },
+              {
                 "as": "sku_typed",
                 "expr": "regex_extract(cell_text(col['sku_input']), '^\\\\s*(\\\\d{6,8})\\\\s*$', 1)"
               },
@@ -268,12 +281,28 @@
                 "expr": "regex_extract(col['key'], '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}(\\\\d{5})\\\\b', 1)"
               },
               {
+                "as": "sku_comment",
+                "expr": "regex_extract(col['comments_key'], '\\\\b(?:msp|ma\\\\s*san\\\\s*pham|ma\\\\s*sp|sku)\\\\b[^a-z0-9]{0,12}(\\\\d{6,8})\\\\b', 1)"
+              },
+              {
+                "as": "shop_comment",
+                "expr": "regex_extract(col['comments_key'], '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}(\\\\d{5})\\\\b', 1)"
+              },
+              {
+                "as": "sku_comment_bare",
+                "expr": "regex_extract(col['comments_key'], '(?<![a-z0-9-])(\\\\d{6,8})(?![a-z0-9-])', 1)"
+              },
+              {
+                "as": "shop_comment_bare",
+                "expr": "regex_extract(col['comments_key'], '(?<![a-z0-9-])(\\\\d{5})(?![a-z0-9-])', 1)"
+              },
+              {
                 "as": "sku",
-                "expr": "col['sku_typed'] if col['sku_typed'] != '' else col['sku_ticket']"
+                "expr": "col['sku_typed'] if col['sku_typed'] != '' else (col['sku_comment'] if col['sku_comment'] != '' else (col['sku_ticket'] if col['sku_ticket'] != '' else col['sku_comment_bare']))"
               },
               {
                 "as": "shop",
-                "expr": "col['shop_typed'] if col['shop_typed'] != '' else col['shop_ticket']"
+                "expr": "col['shop_typed'] if col['shop_typed'] != '' else (col['shop_comment'] if col['shop_comment'] != '' else (col['shop_ticket'] if col['shop_ticket'] != '' else col['shop_comment_bare']))"
               },
               {
                 "as": "sku_valid",
