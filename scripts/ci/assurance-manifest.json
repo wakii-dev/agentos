@@ -419,6 +419,10 @@
         "value": ".kiro/"
       },
       {
+        "kind": "prefix",
+        "value": ".claude/skills/"
+      },
+      {
         "kind": "root_glob",
         "value": "*.md"
       },

@@ -1,0 +1,31 @@
+[
+  {"method": "GET", "path": "/auth/me", "write": false, "note": "who the profile signs in as (use --whoami)"},
+
+  {"method": "GET", "path": "/workflows", "write": false, "note": "list workflows; query: page, page_size, q, domains, created_after, trigger, sort"},
+  {"method": "GET", "path": "/workflows/{wf_id}", "write": false, "note": "one workflow with its current definition"},
+  {"method": "GET", "path": "/workflows/{wf_id}/versions", "write": false, "note": "version history, newest first (bare list)"},
+  {"method": "GET", "path": "/workflows/{wf_id}/versions/diff", "write": false, "note": "diff of two versions; query: from, to (version id or semver)"},
+  {"method": "GET", "path": "/workflows/{wf_id}/versions/{version_ref}", "write": false, "note": "one version with its frozen definition"},
+
+  {"method": "GET", "path": "/admin/pack-tables", "write": false, "note": "editable reference tables; query: tenant_id (required for admins)"},
+  {"method": "GET", "path": "/admin/pack-tables/{name}", "write": false, "note": "newest version (columns, rows), history, bound workflows; query: tenant_id (required)"},
+  {"method": "POST", "path": "/admin/pack-tables/{name}/versions", "write": true, "note": "save rows as the next version; body {tenant_id, base_version, rows}"},
+  {"method": "POST", "path": "/workflows/{wf_id}/republish-latest-tables", "write": true, "note": "publish a new workflow version bound to the newest tables; no body"},
+
+  {"method": "GET", "path": "/tools", "write": false, "note": "tool catalog"},
+
+  {"method": "GET", "path": "/admin/mcp/servers", "write": false, "note": "system connections of a tenant with their tools; query: tenant_id (required)"},
+  {"method": "GET", "path": "/admin/mcp/endpoints", "write": false, "note": "address of every server per environment (ci, uat, prod)"},
+  {"method": "POST", "path": "/admin/mcp/servers", "write": true, "note": "add a connection; body {tenant_id, server_key, display_name, base_url, token_strategy, timeout_s, credential_headers, reason}"},
+  {"method": "PATCH", "path": "/admin/mcp/servers/{server_key}", "write": true, "note": "edit, enable or disable a connection; body {tenant_id, reason, ...changed fields}"},
+  {"method": "POST", "path": "/admin/mcp/refresh", "write": true, "note": "pull the tool list from the gateway; body {tenant_id, zone}"},
+  {"method": "PUT", "path": "/admin/mcp/servers/{server_key}/allow-tools", "write": true, "note": "per-tenant list of allowed tools; body {tenant_id, tools, reason}"},
+  {"method": "PUT", "path": "/admin/mcp/servers/{server_key}/tools/{tool_name}/label", "write": true, "note": "override read/write label and level of a tool; body {tenant_id, effects, delegation_level, reason, clear}"},
+  {"method": "PUT", "path": "/admin/mcp/endpoints/{server_key}/{environment}", "write": true, "note": "create or edit the address of a server in one environment; body {reason, ...fields}"},
+  {"method": "POST", "path": "/admin/mcp/endpoints/{server_key}/{environment}/verify", "write": true, "note": "mark a ready address as verified (changes the row, audited); body {reason}"},
+
+  {"method": "GET", "path": "/runs", "write": false, "note": "list runs; query: page, page_size, since, status, workflow_id, q, mine"},
+  {"method": "GET", "path": "/runs/{run_id}", "write": false, "note": "one run with steps, artifacts, audit, approvals"},
+  {"method": "GET", "path": "/runs/{run_id}/artifacts", "write": false, "note": "artifacts of a run"},
+  {"method": "POST", "path": "/runs", "write": true, "note": "start a run (profiles with AGENTOS_TIER=ci only); body {workflow_id, inputs}"}
+]

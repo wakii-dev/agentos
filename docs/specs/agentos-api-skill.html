@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Skill gọi API AgentOS cho dev — agentos-api-skill</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Skill gọi API AgentOS cho dev</h1>
+  <div class="sub">Spec slug <code>agentos-api-skill</code> · Owner B (Builder) · Born 2026-12-10 · GitLab #3049</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-10</td><td>Stage 2: thử ghi trên CI (HR-12a lên 2.6.0), T-5 xong.</td></tr>
+      <tr><td>2026-12-10</td><td>Stage 1 xong (T-1, T-2, T-3; T-4 phần đọc): cập nhật §Design (verify là lời gọi ghi, Autonomous Decisions, Technology verification) và §Tasks.</td></tr>
+      <tr><td>2026-12-10</td><td>B trả lời OQ-1, OQ-2, OQ-3.</td></tr>
+      <tr><td>2026-12-10</td><td>Bản nháp đầu. <span class="gate">CHỜ <code>approve spec agentos-api-skill</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Dev làm quy trình muốn nhờ AI agent (Claude Code) thao tác AgentOS trên CI: xem quy trình, sửa bảng của pack, thêm kết nối hệ thống, chạy thử, đọc run. Hôm nay mỗi lần phải tự viết script hoặc bấm tay trên Portal.</p>
+    <p><strong>Quyết định của B (2026-12-10).</strong> Chưa làm MCP (#3048 tạm gác). Làm một skill trong repo cho cả team, có file env để điền tài khoản, chỉ dùng các API đang có. Dùng một thời gian rồi mới quyết MCP cần gì.</p>
+    <p><strong>Giới hạn biết trước.</strong> API đang có không sửa được các bước của quy trình đang xuất bản: <code>PUT /workflows/{wf_id}</code> trả 409 (<code>_dataset_read_access.assert_workflow_definition_mutable</code>), còn clone tạo quy trình mới với id khác. Sửa bước vẫn đi qua pack trong repo. Skill phải nói rõ điều này, không tìm đường vòng.</p>
+    <p><strong>Harness (G0).</strong> Tool: cửa vào có kiểm soát cho agent, đi qua đúng API và RBAC của Portal. Governance: mặc định chỉ đọc, ghi phải được người dùng đồng ý. Security: tài khoản và token không nằm trong repo, không đi vào hội thoại.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Skill nằm trong repo, tự có khi mở repo bằng Claude Code.</strong></td><td>Checkout mới (kể cả worktree) thấy skill <code>agentos-api</code> trong danh sách skill, không cần cài gì thêm ngoài Python của repo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Tài khoản nằm trong file env ngoài repo.</strong> Mỗi môi trường / tài khoản một hồ sơ.</td><td>File mẫu có trong repo. File thật ở <code>~/.config/agentos-api/&lt;hồ sơ&gt;.env</code>, quyền 0600; quyền rộng hơn thì lệnh từ chối chạy. Không lệnh nào in tên đăng nhập, mật khẩu hay token.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Đăng nhập bằng API có sẵn.</strong> <code>POST /auth/login</code>, làm mới bằng <code>POST /auth/refresh</code>; token giữ trong file cache 0600 cạnh file env.</td><td>Với một tài khoản CI dạng mật khẩu: lệnh đầu tiên tự đăng nhập, lệnh sau dùng lại token, token hết hạn thì tự làm mới. Sai mật khẩu báo lỗi rõ, mã thoát 3.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Một lệnh gọi API.</strong> Nhận phương thức, đường dẫn, tham số, thân JSON; trả JSON.</td><td><code>agentos_api.py GET /workflows</code> trả danh sách qua ingress CI. Lỗi của API (problem+json) được in gồm mã, <code>detail</code>, <code>resolution</code>; mã thoát khác 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Chỉ gọi được route trong danh sách cho phép.</strong> Danh sách là dữ liệu.</td><td>Đường ngoài danh sách bị từ chối trước khi gửi. Không dòng nào trong danh sách khớp route credential (<code>/mcp/credentials</code>, <code>/admin/mcp/credentials</code>); có test khẳng định.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Mặc định chỉ đọc.</strong> Lời gọi không phải GET cần cờ <code>--write</code>; skill yêu cầu agent nêu rõ sẽ đổi gì, ở đâu và được người dùng đồng ý trước khi dùng cờ.</td><td>Thiếu cờ: từ chối, không gửi request. Có test.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Không chạy run trên production.</strong> Hồ sơ khai tầng môi trường; thiếu hoặc lạ thì coi là production.</td><td>Với hồ sơ production (hoặc không khai), <code>POST /runs</code> bị từ chối trước khi gửi. Có test.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><strong>Không trỏ nhầm sản phẩm khác.</strong></td><td>URL có chứa <code>agentops</code> bị từ chối (rules P3.1). Có test.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><strong>Công thức cho bốn việc.</strong> (a) xem quy trình, lịch sử và so sánh version; (b) sửa bảng của pack rồi xuất bản lại quy trình theo bảng mới; (c) thêm và kiểm kết nối hệ thống; (d) chạy thử và đọc run.</td><td>Mỗi công thức chạy được từ đầu tới cuối trên CI bằng Claude Code với một tài khoản thử. Công thức nêu rõ việc nào skill không làm được (sửa bước của quy trình đang xuất bản, nhập credential) và làm ở đâu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><strong>Kết quả gọn, không lộ bí mật.</strong></td><td>Đầu ra cắt ở một giới hạn cỡ (có cờ nới); giá trị của khóa tên giống bí mật (<code>token</code>, <code>secret</code>, <code>password</code>, <code>authorization</code>) được che. Có test.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td><strong>Ghi lại chỗ thiếu.</strong> Trong thời gian dùng thử, mỗi việc skill không làm được vì thiếu API được ghi vào #3048.</td><td>Sau hai tuần dùng, #3048 có danh sách việc thiếu để quyết phạm vi MCP.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>API mới, thay đổi backend. Skill chỉ gọi cái đang có.</li>
+      <li>Tài khoản đăng nhập bằng SSO công ty (OQ-1: chưa làm ở v1).</li>
+      <li>MCP server (#3048). Sửa <code>pack_sync</code> (#3050).</li>
+      <li>Upload file đầu vào cho run. v1 chỉ gửi JSON.</li>
+    </ul>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Claude Code</span><span class="d">đọc SKILL.md và công thức</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">agentos_api.py</span><span class="d">danh sách cho phép · cổng ghi · cổng production · che bí mật</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Ingress /api/*</span><span class="d">Bearer của người dùng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">FastAPI core</span><span class="d">RBAC, tenant, audit như Portal</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Vị trí và file</h3>
+    <pre>.claude/skills/agentos-api/
+  SKILL.md            khi nào dùng, luật an toàn, cách gọi
+  recipes.md          bốn công thức của R-9 + phần "không làm được"
+  routes.json         danh sách cho phép: [{method, path, write, note}]
+  env.example         mẫu hồ sơ
+  scripts/agentos_api.py     một file, chỉ thư viện chuẩn Python 3.12
+  tests/test_agentos_api.py  pytest, không cần hạ tầng</pre>
+    <ul>
+      <li><code>.gitignore</code> hiện bỏ cả <code>.claude/</code>. Đổi thành <code>.claude/*</code> kèm <code>!.claude/skills/</code>: settings và hook cục bộ vẫn không vào repo, riêng skill được theo dõi. Đây là skill dự án đầu tiên của repo.</li>
+      <li>File env và cache token ở <code>~/.config/agentos-api/</code>, không ở trong repo: mọi worktree dùng chung, và không có rủi ro commit nhầm hay lọt vào build context.</li>
+    </ul>
+    <h3>Hồ sơ</h3>
+    <pre>AGENTOS_URL=https://&lt;host của môi trường&gt;
+AGENTOS_TIER=ci            # ci | production ; thiếu hoặc lạ = production
+AGENTOS_USERNAME=&lt;tài khoản&gt;
+AGENTOS_PASSWORD=&lt;mật khẩu&gt;</pre>
+    <p>Chọn hồ sơ bằng <code>--profile &lt;tên&gt;</code> hoặc biến <code>AGENTOS_PROFILE</code>; mặc định <code>ci</code>.</p>
+    <h3>Lệnh</h3>
+    <pre>python .claude/skills/agentos-api/scripts/agentos_api.py [--profile p] &lt;METHOD&gt; &lt;path&gt;
+       [--query k=v ...] [--data file.json | --data -] [--write] [--max-bytes N]
+python .claude/skills/agentos-api/scripts/agentos_api.py --routes      # in danh sách cho phép
+python .claude/skills/agentos-api/scripts/agentos_api.py --whoami      # GET /auth/me, chỉ in tên và vai trò</pre>
+    <p>Thứ tự kiểm trước khi gửi: quyền file env → URL không chứa <code>agentops</code> → đường dẫn khớp <code>routes.json</code> → không phải GET thì cần <code>--write</code> → <code>POST /runs</code> cần tầng <code>ci</code>. Mã thoát: 0 xong · 1 API trả lỗi · 2 bị một cổng từ chối hoặc gọi sai · 3 đăng nhập thất bại. Mỗi request có timeout; lỗi mạng thử lại có giãn cách cho GET, không thử lại cho lời gọi ghi.</p>
+    <h3>Danh sách cho phép v1</h3>
+    <table>
+      <tr><th>Nhóm</th><th>Route (đã grep trên <code>ci</code> 2026-12-10)</th><th>Ghi</th></tr>
+      <tr><td>Tài khoản</td><td><code>GET /auth/me</code></td><td></td></tr>
+      <tr><td>Quy trình</td><td><code>GET /workflows</code> · <code>GET /workflows/{wf_id}</code> · <code>GET /workflows/{wf_id}/versions</code> · <code>GET /workflows/{wf_id}/versions/diff</code> · <code>GET /workflows/{wf_id}/versions/{version_ref}</code></td><td></td></tr>
+      <tr><td>Bảng của pack</td><td><code>GET /admin/pack-tables</code> · <code>GET /admin/pack-tables/{name}</code></td><td></td></tr>
+      <tr><td></td><td><code>POST /admin/pack-tables/{name}/versions</code> · <code>POST /workflows/{wf_id}/republish-latest-tables</code></td><td>✓</td></tr>
+      <tr><td>Danh mục tool</td><td><code>GET /tools</code></td><td></td></tr>
+      <tr><td>Kết nối</td><td><code>GET /admin/mcp/servers</code> · <code>GET /admin/mcp/endpoints</code></td><td></td></tr>
+      <tr><td></td><td><code>POST /admin/mcp/servers</code> · <code>PATCH /admin/mcp/servers/{server_key}</code> · <code>POST /admin/mcp/refresh</code> · <code>PUT /admin/mcp/servers/{server_key}/allow-tools</code> · <code>PUT /admin/mcp/servers/{server_key}/tools/{tool_name}/label</code> · <code>PUT /admin/mcp/endpoints/{server_key}/{environment}</code> · <code>POST /admin/mcp/endpoints/{server_key}/{environment}/verify</code></td><td>✓</td></tr>
+      <tr><td>Run</td><td><code>GET /runs</code> · <code>GET /runs/{run_id}</code> · <code>GET /runs/{run_id}/artifacts</code></td><td></td></tr>
+      <tr><td></td><td><code>POST /runs</code></td><td>✓ (chỉ tầng <code>ci</code>)</td></tr>
+    </table>
+    <p class="muted">Hình dạng thân request của từng route ghi được đọc từ code khi viết công thức (T-3). Route nào nhận bí mật trong thân thì bỏ khỏi danh sách. <strong>Kết quả T-3 (2026-12-10):</strong> không route ghi nào trong danh sách nhận bí mật trong thân (<code>credential_headers</code> chỉ là tên header), nên không bỏ route nào. <code>verify</code> <em>có</em> đổi dữ liệu (<code>mcp_endpoints.verify_endpoint</code> chạy <code>UPDATE … SET status='verified', verified_by, verified_at</code> và ghi audit), nên được xếp vào nhóm ghi, cần <code>--write</code>.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td><code>POST …/verify</code> là lời gọi ghi (cần <code>--write</code>).</td><td>Code đổi dòng và ghi audit; spec yêu cầu chỉ miễn <code>--write</code> khi không đổi dữ liệu.</td></tr>
+      <tr><td>AD-2</td><td>Cache token: <code>~/.config/agentos-api/&lt;hồ sơ&gt;.token.json</code> (0600), gắn với <code>AGENTOS_URL</code>; đổi URL thì cache bị bỏ. Cache có quyền rộng hơn 0600 cũng bị từ chối. API trả 401 cho token đang giữ thì làm mới một lần rồi gửi lại (401 nghĩa là request chưa được xử lý).</td><td>Chọn phương án an toàn nhất cho chỗ spec chưa nêu.</td></tr>
+      <tr><td>AD-3</td><td>Che giá trị khi tên khóa <em>kết thúc</em> bằng <code>token</code>, <code>secret</code>, <code>password</code>, <code>passwd</code>, <code>authorization</code>, <code>api_key</code>, <code>cookie</code>, hoặc chứa <code>secret</code>/<code>password</code> ở bất kỳ đâu; số, boolean, null giữ nguyên. Ngoài ra chuỗi dạng JWT và <code>Bearer …</code> trong đầu ra cũng bị che.</td><td>Khớp theo "chứa <code>token</code>" sẽ che cả <code>token_strategy</code> (công thức kết nối cần đọc) và các bộ đếm <code>*_tokens</code>.</td></tr>
+      <tr><td>AD-4</td><td><code>--whoami</code> in <code>name</code> (tên hiển thị) và <code>roles</code>, không in <code>username</code>/<code>email</code>.</td><td>R-2: không lệnh nào in tên đăng nhập.</td></tr>
+      <tr><td>AD-5</td><td>Đường dẫn bị từ chối khi có <code>?</code>, <code>#</code>, <code>%</code>, <code>\</code>, khoảng trắng, đoạn rỗng / <code>.</code> / <code>..</code>, hoặc tiền tố <code>/api</code>; tham số đi qua <code>--query</code>. Không theo redirect.</td><td>Để một đường dẫn không lách được danh sách cho phép, và Bearer không bị gửi sang địa chỉ khác.</td></tr>
+      <tr><td>AD-6</td><td>Cổng "chỉ tầng <code>ci</code>" là hằng <code>CI_ONLY = {POST /runs}</code> trong script (giữ đúng schema <code>routes.json</code> của spec); test khẳng định <code>POST /runs</code> là route ghi duy nhất dưới <code>/runs</code>.</td><td>Không thêm trường ngoài spec vào <code>routes.json</code>.</td></tr>
+      <tr><td>AD-7</td><td>Giới hạn đầu ra mặc định 20000 byte; timeout 60 giây mỗi request; GET thử tối đa 3 lần (lỗi mạng, 502/503/504) với giãn cách lũy thừa + jitter; đăng nhập thất bại chỉ in mã HTTP và <code>detail</code> dạng chuỗi.</td><td>Spec để mở các con số; thân lỗi 422 có thể lặp lại dữ liệu gửi lên nên không in nguyên.</td></tr>
+      <tr><td>AD-8</td><td>Dòng đọc <code>AGENTOS_PROFILE</code> mang <code># guardrail-ignore</code> kèm lý do.</td><td>§Verification đã dự liệu; file nằm ngoài <code>services/</code>.</td></tr>
+      <tr><td>AD-9</td><td>Test chạy script như tiến trình con với <code>HOME</code> trỏ vào thư mục tạm.</td><td>Không cần thêm cờ hay biến môi trường ngoài spec để đổi nơi đặt hồ sơ; test không đụng hồ sơ thật.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Python</td><td>3.12 (của repo), chỉ thư viện chuẩn (<code>urllib</code>, <code>json</code>, <code>argparse</code>)</td><td>—</td><td><span class="ok">OK</span> không thêm phụ thuộc</td></tr>
+      <tr><td>Skill dự án của Claude Code</td><td>thư mục <code>.claude/skills/&lt;tên&gt;/SKILL.md</code></td><td>—</td><td><span class="ok">OK</span> theo tài liệu Claude Code (đọc 2026-12-10, <code>code.claude.com/docs/en/skills.md</code> và <code>…/worktrees.md</code>): skill dự án nạp từ <code>.claude/skills/</code> của thư mục khởi động và các thư mục cha tới gốc repo; frontmatter chỉ <code>description</code> được khuyến nghị, <code>name</code> mặc định là tên thư mục. Worktree: chỉ tìm tới gốc worktree; worktree có <code>.claude/skills</code> riêng thì nạp bản đó, không có thì từ v2.1.277 nạp skill của checkout chính. Bản đang dùng trên máy dev: 2.1.341. <span class="tag">unverified</span> chưa mở một phiên Claude Code mới để nhìn thấy <code>agentos-api</code> trong danh sách skill (T-4).</td></tr>
+      <tr><td><code>POST /auth/login</code> qua ingress CI</td><td>—</td><td>—</td><td><span class="ok">OK</span> (2026-12-10, qua <code>https://ci-agentos.frt.vn</code>): đăng nhập bằng tài khoản thử CI dạng mật khẩu thành công (<code>--whoami</code> thoát 0); <code>POST /api/auth/refresh</code> trả token mới (khóa trả về: <code>access_token</code>, <code>expires_in</code>, <code>refresh_token</code>, <code>user</code>; token sống 300 giây).</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Kiểm hai giả định: skill trong <code>.claude/skills/</code> của repo được nạp (kể cả worktree); <code>/auth/login</code> + <code>/auth/refresh</code> chạy với một tài khoản CI dạng mật khẩu qua ingress. Sai một trong hai thì dừng, cập nhật §Design.</td><td>M</td><td>—</td><td>✅ 2026-12-10. Tài liệu Claude Code xác nhận cách nạp (xem Technology verification); đăng nhập + làm mới chạy thật trên CI. Chưa mở phiên mới để nhìn danh sách skill.</td></tr>
+      <tr><td>T-2</td><td><code>.gitignore</code>, <code>agentos_api.py</code>, <code>routes.json</code>, <code>env.example</code>, test (R-2 → R-8, R-10).</td><td>M</td><td>T-1</td><td>✅ 2026-12-10. <code>pytest .claude/skills/agentos-api/tests -q</code>: 33 passed; ruff, secret-scan, lint-guardrails sạch; <code>git check-ignore</code> đúng.</td></tr>
+      <tr><td>T-3</td><td><code>SKILL.md</code> + <code>recipes.md</code>: đọc code từng route ghi để viết đúng thân request (R-1, R-6, R-9).</td><td>M</td><td>T-1</td><td>✅ 2026-12-10. Thân request đọc từ code; 24 route, không route nào nhận bí mật; <code>verify</code> xếp vào nhóm ghi.</td></tr>
+      <tr><td>T-4</td><td>Chạy bốn công thức trên CI bằng Claude Code với tài khoản thử; sửa theo kết quả.</td><td>M</td><td>T-2, T-3</td><td>🔄 2026-12-10. Phần đọc đã chạy trên CI: <code>--whoami</code>, quy trình + versions + diff, bảng pack (danh sách + chi tiết), kết nối (servers, endpoints, tools), run (danh sách, chi tiết, artifacts), làm mới token. Còn lại: mọi lời gọi <code>--write</code> (thử cùng người dùng) và chạy qua một phiên Claude Code mới.<br><strong>Phần ghi, 2026-12-10, CI, tài khoản thử:</strong> lưu <code>hr_bhxh_insurance_rate_codes</code> (long_chau) 1.1.0 → 1.1.1 (thêm một dòng mã viết thường <code>32pt</code> = 32), rồi <code>POST /workflows/wf_hr_12a.long_chau/republish-latest-tables</code>: quy trình HR-12a lên <strong>2.6.0, published</strong>, <code>published_by</code> là tài khoản gọi, changelog nêu bảng 1.1.0→1.1.1; bảng báo HR-12a đã gắn 1.1.1. Chưa thử: thêm kết nối, chạy run, hồ sơ production.</td></tr>
+      <tr><td>T-5</td><td>Thêm một dòng trỏ tới skill trong <code>CLAUDE.md</code> (Key commands) và P7 của rules (nơi để file env). Ghi chú vào #3048 cách ghi việc thiếu (R-11).</td><td>M</td><td>T-4</td><td>✅ 2026-12-10: một dòng trong <code>CLAUDE.md</code> (Key commands), một câu ở P7 của rules, ghi chú ở #3048.</td></tr>
+      <tr><td>T-6</td><td>Review (G8), scan (G9), commit sau khi người dùng thử và xác nhận.</td><td>M</td><td>T-4, T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+    <p><strong>DAG.</strong> T-1 → (T-2 ∥ T-3, không chung file) → T-4 → T-5 → T-6.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-2, R-5 → R-8, R-10.</strong> <code>pytest .claude/skills/agentos-api/tests</code> (không cần hạ tầng): quyền file, danh sách cho phép, không có route credential, cổng ghi, cổng production, chặn <code>agentops</code>, che bí mật. Request được thay bằng một server HTTP cục bộ của thư viện chuẩn.</li>
+      <li><strong>R-1, R-3, R-4, R-9.</strong> Trên CI qua ingress <code>ci-agentos.frt.vn</code>, auth thật, bằng Claude Code: nạp skill, đăng nhập, chạy bốn công thức. Bảng sửa thử được đặt tên rõ là dữ liệu thử và hoàn lại sau khi kiểm.</li>
+      <li><strong>Tĩnh.</strong> ruff; <code>scripts/secret-scan.sh</code> trên mọi file mới; <code>scripts/lint-guardrails.sh</code> (đọc env ngoài module config: skill đọc file hồ sơ, không đọc <code>os.environ</code> ngoài <code>AGENTOS_PROFILE</code>; nếu guardrail chặn thì thêm dòng miễn có lý do).</li>
+    </ul>
+    <h3>Outcome đo được</h3>
+    <table>
+      <tr><th>Số đo</th><th>Trước</th><th>Mục tiêu</th></tr>
+      <tr><td>Sửa một dòng bảng của pack trên CI và chạy thử lại</td><td>bấm tay trên Portal hoặc sửa pack + MR + deploy</td><td>một lượt hội thoại với agent, dưới 5 phút</td></tr>
+      <tr><td>Danh sách việc thiếu API để quyết phạm vi MCP</td><td>chưa có</td><td>có trong #3048 sau hai tuần</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Tài khoản SSO công ty không đăng nhập được bằng <code>/auth/login</code>. v1 chỉ hỗ trợ tài khoản dạng mật khẩu (các tài khoản thử trên CI). Có cần SSO ngay không? Nếu cần: thêm một bước đăng nhập bằng trình duyệt (Playwright của <code>services/ui-v2</code>) và gọi qua <code>/bff/api</code> bằng cookie phiên, tăng phạm vi đáng kể.</td><td><strong>B:</strong> v1 chỉ tài khoản dạng mật khẩu. SSO xem lại sau khi dùng thử.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-2</td><td>Có cho skill dùng trên production ngay từ v1 không (chỉ đọc + sửa bảng + kết nối theo quyền người dùng), hay v1 chỉ CI? Tài khoản production thường là SSO, nên phụ thuộc OQ-1.</td><td><strong>B:</strong> CI và production, production có ghi (bảng, kết nối) theo quyền người dùng; chỉ chạy run bị chặn (R-7). Với v1, production dùng được khi có tài khoản dạng mật khẩu ở đó.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-3</td><td>Đồng ý mở <code>.claude/skills/</code> trong <code>.gitignore</code> để skill dự án được theo dõi? Lựa chọn khác: đặt ở thư mục thường trong repo và mỗi người tự liên kết vào <code>~/.claude/skills</code>.</td><td><strong>B:</strong> mở <code>.claude/skills/</code> trong <code>.gitignore</code>.</td><td>2026-12-10</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab #3049 · #3048 (MCP, tạm gác) · #3050 (<code>pack_sync</code>)</li>
+      <li>Code: <code>services/api/{routes_auth,auth,routes_workflows,_workflows_update,_workflows_lifecycle_routes,_dataset_read_access,routes_admin_pack_tables,routes_mcp,routes_mcp_servers,routes_mcp_endpoints,routes_runs,routes_runs_views}.py</code></li>
+      <li>Rules: G0, G4, G9, P3.1, P3.3, P7</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-10</h3>
+    <p>Phạm vi: toàn bộ thay đổi chưa commit của nhánh <code>feat/3049-agentos-api-skill</code>. Đã đọc spec, script, test, <code>routes.json</code>, <code>SKILL.md</code>, <code>recipes.md</code>, và đối chiếu từng route với <code>services/api/</code>.</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F-1</td><td><span class="pill p1">P1</span></td><td><code>check_url</code> nhận <code>http://</code> tới mọi host: mật khẩu và token đi không mã hóa.</td><td>Đã sửa: <code>http</code> chỉ cho <code>localhost</code> / <code>127.0.0.1</code> / <code>::1</code>, còn lại phải <code>https</code>. Có test.</td></tr>
+      <tr><td>F-2</td><td><span class="pill p1">P1</span></td><td><code>GET /runs/stream</code> (SSE, có thật trong <code>routes_runs_views.py</code>) khớp dòng <code>GET /runs/{run_id}</code>; <code>resp.read()</code> không giới hạn nên lệnh treo vô hạn. Timeout chỉ tính theo từng lần đọc socket.</td><td>Đã sửa: câu trả lời <code>text/event-stream</code> bị từ chối, thân đọc tối đa 50 MiB. Có test; đã thử thật trên CI (thoát 1 ngay).</td></tr>
+      <tr><td>F-3</td><td><span class="pill p2">P2</span></td><td>Đường dẫn có <code>/</code> cuối hoặc <code>//</code> đầu vẫn qua danh sách cho phép (do <code>strip("/")</code>); đường dẫn có ký tự ngoài ASCII làm script văng traceback.</td><td>Đã sửa trong <code>check_path</code>: từ chối <code>/</code> cuối, đoạn rỗng, ký tự ngoài ASCII hoặc không in được. Có test.</td></tr>
+      <tr><td>F-4</td><td><span class="pill p2">P2</span></td><td>Cache token ghi thẳng vào file đích (theo symlink, có thể để lại file dở); thư mục hồ sơ không được kiểm quyền ghi.</td><td>Đã sửa: ghi file tạm tạo bằng <code>O_EXCL | O_NOFOLLOW</code> quyền 0600 rồi <code>os.replace</code>; thư mục hồ sơ cho nhóm/người khác ghi thì từ chối. Có test.</td></tr>
+      <tr><td>F-5</td><td><span class="pill p2">P2</span></td><td>Thiếu test cho: redirect không được theo, phương thức viết thường, một <code>{param}</code> không khớp nhiều đoạn.</td><td>Đã thêm test (redirect 307: không gọi địa chỉ mới, Bearer chỉ gửi một lần).</td></tr>
+      <tr><td>F-6</td><td><span class="pill p3">P3</span></td><td>Lỗi TLS / đọc dở (<code>ssl.SSLError</code>, <code>http.client.HTTPException</code>) không được bắt, in traceback thay vì mã thoát 1.</td><td>Đã sửa: bắt <code>OSError</code> và <code>http.client.HTTPException</code>.</td></tr>
+      <tr><td>F-7</td><td><span class="pill p3">P3</span></td><td>Che bí mật chưa phủ khóa kết thúc bằng <code>private_key</code> / <code>access_key</code>.</td><td>Đã thêm vào mẫu hậu tố.</td></tr>
+      <tr><td>F-8</td><td><span class="pill p3">P3</span></td><td><code>SKILL.md</code> nói lời gọi ghi "không bao giờ gửi lại", nhưng script gửi lại một lần khi gặp 401 (AD-2). Đã kiểm: trong các route của danh sách, 401 chỉ phát ra từ bước xác thực (<code>auth.py</code>), trước khi handler chạy, nên gửi lại là an toàn.</td><td>Đã sửa câu chữ trong <code>SKILL.md</code> cho đúng hành vi.</td></tr>
+      <tr><td>F-9</td><td><span class="pill p3">P3</span></td><td><code>POST /runs</code> nhận thêm <code>rerun_of</code> và <code>execution_options</code> (<code>RunRequest</code>); công thức ghi "không chạy lại run" nhưng script không lọc thân request.</td><td>Đã ghi trong <code>recipes.md</code>: không gửi hai khóa này. Script không chặn (lọc thân request nằm ngoài spec); để B quyết nếu cần chặn cứng.</td></tr>
+    </table>
+    <p><strong>Phạm vi R-1 → R-10.</strong> R-2 → R-8, R-10: có code, có test, test đỏ khi gỡ cổng (xem dưới). R-4, R-3: đã chạy thật trên CI (<code>--whoami</code>, <code>GET /workflows</code>). R-9: công thức khớp code; phần ghi của (c) và (d) chưa chạy thật trên CI (T-4 còn 🔄). R-1: chưa mở phiên Claude Code mới để nhìn danh sách skill (vẫn <span class="tag">unverified</span>). Không thấy gì ngoài spec.</p>
+    <p><strong>Ranh giới.</strong> 24 dòng <code>routes.json</code> đối chiếu với <code>services/api/</code>: phương thức, đường dẫn, tên tham số, cờ <code>write</code> đều khớp. Thân request trong <code>recipes.md</code> khớp <code>PackTableVersionWrite</code>, <code>ServerCreateBody</code>, <code>ServerUpdateBody</code>, <code>RefreshBody</code>, <code>AllowToolsBody</code>, <code>LabelBody</code>, <code>EndpointBody</code>, <code>VerifyBody</code>, <code>RunRequest</code>. Không lệch.</p>
+    <p><strong>Thứ tự cổng.</strong> Quyền file → thư mục → URL → đường dẫn → danh sách → <code>--write</code> → tầng <code>ci</code>, tất cả trước lời gọi mạng đầu tiên (kể cả đăng nhập). Không thấy chỗ nào in tên đăng nhập, mật khẩu hay token; không có gì đi vào URL hay tham số tiến trình; TLS dùng kiểm tra mặc định; chỉ GET được thử lại.</p>
+    <p><strong>Kiểm.</strong> <code>pytest .claude/skills/agentos-api/tests -q</code>: 41 passed. <code>ruff check</code>: sạch. <code>scripts/secret-scan.sh</code>: BLOCK=0, WARN=0 (1 INFO: chuỗi JWT giả trong test). Script 469 dòng, chỉ thư viện chuẩn. Kết quả thử gỡ từng cổng: 19 phép gỡ (quyền file, quyền thư mục, <code>agentops</code>, <code>http</code>, danh sách cho phép, <code>check_path</code>, <code>--write</code>, tầng <code>ci</code>, tầng mặc định, redirect, thử lại chỉ cho GET, che khóa, che JWT/Bearer, giới hạn cỡ, ghi cache qua file tạm, quyền cache, <code>--whoami</code>, stream, số đoạn của <code>{param}</code>) đều làm test đỏ.</p>
+    <p><strong>Kết luận.</strong> 0 phát hiện P0. P1 → P3 đã sửa hết trong lượt này (F-9 sửa ở tài liệu). Đạt để sang T-6, với điều kiện T-4 chạy nốt phần ghi của công thức (c), (d) và kiểm R-1 bằng một phiên mới.</p>
+  </section>
+</div>
+</body>
+</html>
