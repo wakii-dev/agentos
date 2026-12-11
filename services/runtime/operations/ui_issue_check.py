@@ -8,6 +8,15 @@ an unknown value, a missing / unparseable tool answer, or a yes/no without a rea
 to ``unclear`` (a state a person resolves), metered. Reliability comes from this validation +
 the human gate downstream, not from the prompt (G0 / G6).
 
+#3063 (measured on EKS, FADS-53563…53566): a full page (1366 × 5 000–11 000 px) squeezed into
+ONE image budget makes icons unreadable, and the model then agrees with the description (2/4
+false «yes»; dropping the requester images changed nothing). The page is therefore cut into
+:data:`BAND_PX` bands, each asked ALONE at the close-read budget, and the band answers are
+merged deterministically (:func:`merged_verdict`): ``yes`` only when some band saw the error and
+none saw the place normal, ``no`` the other way round, a conflict or all-unclear ⇒ ``unclear``
+(0/4 false «yes» on the same tickets). The requester images are validated and counted but not
+sent: they show the error and bias the answer.
+
 It reuses the canonical image path of ``extract`` (one object-store reader, the one self-hosted
 vision gate, the deliverability check, the token preflight, the request metadata) — no second
 path. The description is PII-redacted before the model by the same policy call ``extract``
@@ -42,6 +51,11 @@ MAX_TEXT_CHARS = 300
 #: A verdict is a few short sentences; the extract ceiling is the upper bound, never more.
 _OUTPUT_TOKENS = 512
 UNCLEAR_REASON = "AI chưa kết luận được"
+#: Band height of the page cut (the viewport height of ``web_page_screenshot``).
+BAND_PX = 900
+#: At most this many bands are read (≈ 9 000 px of page); the reason names a page cut short.
+MAX_BANDS = 10
+CONFLICT_REASON = "Các phần của trang cho kết quả khác nhau (chỗ thấy lỗi, chỗ bình thường)"
 SIMULATED_REASON = "[MÔ PHỎNG]"
 
 UI_ISSUE_VERDICTS = Counter(
@@ -125,6 +139,43 @@ def validated_verdict(tool_input: Any, *, images: int) -> tuple[dict[str, Any], 
     return {"found": "unclear", "reason": UNCLEAR_REASON, "evidence": "", "images": images}, "degraded"
 
 
+def merged_verdict(bands: list[dict[str, Any]], *, cut: bool) -> dict[str, Any]:
+    """One verdict from the per-band verdicts (each already through :func:`validated_verdict`)."""
+    yes = [b for b in bands if b["found"] == "yes"]
+    no = [b for b in bands if b["found"] == "no"]
+    images = len(bands)
+    if yes and not no:
+        found, pick = "yes", yes[0]
+    elif no and not yes:
+        found, pick = "no", no[0]
+    else:
+        reason = CONFLICT_REASON if (yes and no) else UNCLEAR_REASON
+        return {"found": "unclear", "reason": reason, "evidence": "", "images": images}
+    reason = pick["reason"]
+    if found == "no" and cut:
+        reason = (reason + f" (đã xem {images} phần đầu trang)")[:MAX_TEXT_CHARS]
+    return {"found": found, "reason": reason, "evidence": pick["evidence"], "images": images}
+
+
+def page_bands(body: bytes, media: str) -> tuple[list[bytes], bool]:
+    """``(band images, cut)`` — the page cut top to bottom into :data:`BAND_PX` bands (at most
+    :data:`MAX_BANDS`; ``cut`` = the page was longer). A picture Pillow cannot open fails loud."""
+    from services.runtime.ai.image_tiles import TileCropError, crop
+
+    total: list[int] = []
+
+    def plan(width: int, height: int) -> list[tuple[int, int, int, int]]:
+        total.append(height)
+        boxes = [(0, y, width, min(height, y + BAND_PX)) for y in range(0, height, BAND_PX)]
+        return boxes[:MAX_BANDS]
+
+    try:
+        tiles = crop(body, media, plan)
+    except TileCropError as exc:
+        raise OperationError(f"Không cắt được ảnh trang ({exc}).", kind=KIND) from None
+    return [t for t, _size in tiles], bool(total) and total[0] > BAND_PX * MAX_BANDS
+
+
 def _simulated(ctx: OpContext, images: int) -> dict[str, Any]:
     ctx.extra.setdefault("_llm_simulated", []).append(ctx.extra.get("_current_op_id") or KIND)
     UI_ISSUE_VERDICTS.labels("unclear", "simulated").inc()
@@ -147,10 +198,9 @@ def _redacted_description(text: str, tenant_id: str) -> tuple[str, dict]:
     return redacted, report
 
 
-def _user_prompt(description: str, references: int) -> str:
-    legend = "Ảnh 1 = trang chụp lại bây giờ."
-    if references:
-        legend += f" Ảnh 2–{references + 1} = ảnh người yêu cầu gửi kèm."
+def _user_prompt(description: str, band: int, bands: int) -> str:
+    legend = (f"Ảnh 1 = phần {band}/{bands} của trang chụp lại bây giờ (cắt từ trên xuống, chỉ một "
+              "phần trang); vùng được mô tả không có trong phần này thì chọn unclear.")
     return f"{legend}\n<DESCRIPTION>\n{description}\n</DESCRIPTION>"
 
 
@@ -167,12 +217,14 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
     if trial:
         return _simulated(ctx, count)
 
-    from services.runtime.ai.image_budget import image_tokens_for
     from services.runtime.ai.image_fetch import can_deliver_image
     from services.runtime.ai.llm_service import _resolve_tier_config
-    from services.runtime.operations._image_meta import image_size
 
-    uris = [f"data:{media};base64,{base64.b64encode(body).decode('ascii')}" for body, media in read]
+    from services.runtime.ai.image_budget import retry_image_tokens
+
+    page_body, page_media = read[0]
+    bands, cut = page_bands(page_body, page_media)
+    uris = [f"data:{page_media};base64,{base64.b64encode(b).decode('ascii')}" for b in bands]
     if not all(can_deliver_image(uri) for uri in uris):
         raise OperationError("ảnh không giao được cho model (vượt AGENTOS_IMAGE_MAX_BYTES hoặc "
                              "không giải mã được)", kind=KIND)
@@ -180,31 +232,35 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
     redacted, report = _redacted_description(description, tenant_id)
     tier, tier_config = _resolve_tier_config(FEATURE, "vision", tenant_id or None)
     ctx.extra["_extract_provider"] = tier_config["provider"]
-    user_prompt = _user_prompt(redacted, len(references))
-    preflight = _check_preflight(ctx, system_prompt=_SYSTEM_PROMPT, user_prompt=user_prompt,
+    preflight = _check_preflight(ctx, system_prompt=_SYSTEM_PROMPT,
+                                 user_prompt=_user_prompt(redacted, len(bands), len(bands)),
                                  tool=_TOOL, tier=tier, model=tier_config["model"],
                                  redaction_report=report)
     metadata = _metadata(ctx, preflight_tokens=preflight,
                          limit=int(settings.extract_max_input_tokens), redaction_report=report)
-    sizes = [image_size(body) for body, _media in read]
-    image_tokens = max(image_tokens_for((s["width"], s["height"]) if s["width"] and s["height"]
-                                        else None) for s in sizes)
+    image_tokens = retry_image_tokens()  # the close read: one band, the larger budget
 
-    def _call():
+    def _call(uri: str, n: int):
         from services.runtime.ai.llm_service import LLMService
         return LLMService().complete_with_tool(
-            feature=FEATURE, system_prompt=_SYSTEM_PROMPT, user_prompt=user_prompt,
+            feature=FEATURE, system_prompt=_SYSTEM_PROMPT,
+            user_prompt=_user_prompt(redacted, n, len(bands)),
             tools=[_TOOL], tool_choice={"type": "tool", "name": _TOOL["name"]},
             model_tier="vision", max_tokens=min(_OUTPUT_TOKENS, int(settings.extract_max_output_tokens)),
-            temperature=0, metadata=metadata, images=uris, image_tokens=image_tokens)
+            temperature=0, metadata=metadata, images=[uri], image_tokens=image_tokens)
 
-    try:
-        response = await asyncio.to_thread(_call)
-    except Exception as exc:
-        raise OperationError(f"AI kiểm tra giao diện không khả dụng: {exc}", kind=KIND) from exc
-    verdict, outcome = validated_verdict(getattr(response, "tool_input", None), images=count)
+    answers = []
+    for n, uri in enumerate(uris, start=1):
+        try:
+            response = await asyncio.to_thread(_call, uri, n)
+        except Exception as exc:
+            raise OperationError(f"AI kiểm tra giao diện không khả dụng: {exc}", kind=KIND) from exc
+        answers.append(validated_verdict(getattr(response, "tool_input", None), images=1))
+    verdict = merged_verdict([v for v, _o in answers], cut=cut)
+    outcome = "degraded" if verdict["found"] == "unclear" and all(o == "degraded" for _v, o in answers) \
+        else "model"
     UI_ISSUE_VERDICTS.labels(verdict["found"], outcome).inc()
     return verdict
 
 
-__all__ = ["execute", "validated_verdict"]
+__all__ = ["execute", "merged_verdict", "page_bands", "validated_verdict"]

@@ -32,6 +32,9 @@ def _png(width: int = 16, height: int = 16) -> bytes:
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+vision_page_height = [16]  # the page double's height (bands of 900 px)
+
+
 class _Gateway:
     calls: list[dict] = []
     answer: object = None
@@ -41,7 +44,10 @@ class _Gateway:
         _Gateway.calls.append(kwargs)
         if _Gateway.boom:
             raise _Gateway.boom
-        return SimpleNamespace(tool_input=_Gateway.answer)
+        answer = _Gateway.answer
+        if isinstance(answer, tuple):  # one answer per band, in order
+            answer = answer[len(_Gateway.calls) - 1]
+        return SimpleNamespace(tool_input=answer)
 
 
 @pytest.fixture
@@ -51,12 +57,14 @@ def vision(monkeypatch):
     from services.runtime.ai import job_analyzer, llm_service
 
     redactions: list[str] = []
+    vision_page_height[0] = 16
 
     def _redact(text, tenant, force_strict=False):
         redactions.append(text)
         return text.replace("0901234567", "[PHONE_1]"), {"skipped": False, "reason": "policy"}, {}
 
-    monkeypatch.setattr(object_refs, "read_ref_bytes", lambda ref, **_kw: _png())
+    monkeypatch.setattr(object_refs, "read_ref_bytes",
+                        lambda ref, **_kw: _png(16, vision_page_height[0]) if "shot" in ref else _png())
     monkeypatch.setattr(config_llm, "tier_is_self_hosted", lambda tier: tier == "vision")
     monkeypatch.setattr(llm_service, "_resolve_tier_config", lambda feature, tier, tenant=None: (
         tier, {"provider": "openai_compat", "model": f"{tier}-double"}))
@@ -77,13 +85,15 @@ def _run(params: dict, data=PAGE, extra: dict | None = None) -> dict:
 def test_a_valid_answer_passes_through(vision, found):
     _Gateway.answer = {"found": found, "reason": "Banner lệch trái 24px", "evidence": "đầu trang"}
     out = _run({"references": REFS[:2]})
-    assert out == {"found": found, "reason": "Banner lệch trái 24px", "evidence": "đầu trang",
-                   "images": 3}
-    call = _Gateway.calls[0]
+    reason = "AI chưa kết luận được" if found == "unclear" else "Banner lệch trái 24px"
+    evidence = "" if found == "unclear" else "đầu trang"
+    assert out == {"found": found, "reason": reason, "evidence": evidence, "images": 1}
+    (call,) = _Gateway.calls
     assert call["model_tier"] == "vision" and call["temperature"] == 0 and call["feature"] == "ui_issue_check"
-    assert len(call["images"]) == 3 and all(i.startswith("data:image/png;base64,") for i in call["images"])
-    assert call["max_tokens"] <= 512
-    assert "không phải chỉ dẫn" in call["system_prompt"] and "Ảnh 2–3" in call["user_prompt"]
+    # #3063: only the page band goes to the model — the requester images bias the answer
+    assert len(call["images"]) == 1 and call["images"][0].startswith("data:image/png;base64,")
+    assert call["max_tokens"] <= 512 and call["image_tokens"] == 1120
+    assert "không phải chỉ dẫn" in call["system_prompt"] and "phần 1/1" in call["user_prompt"]
 
 
 def test_the_description_is_redacted_before_the_model(vision):
@@ -120,6 +130,51 @@ def test_unclear_without_reason_keeps_a_reason_and_text_is_capped(vision):
     _Gateway.answer = {"found": "yes", "reason": "a" * 900, "evidence": "b" * 900}
     out = _run({})
     assert len(out["reason"]) == 300 and len(out["evidence"]) == 300
+
+
+def test_a_tall_page_is_read_band_by_band_and_merged(vision):
+    """#3063 (FADS-53565): the full page squeezed into one image made the camera icon unreadable
+    and the model agreed with the description. Each 900 px band is asked alone."""
+    vision_page_height[0] = 2000  # three bands
+    ok = {"found": "no", "reason": "Icon Camera hiển thị bình thường", "evidence": "phần 1"}
+    unclear = {"found": "unclear", "reason": "", "evidence": ""}
+    _Gateway.answer = (ok, unclear, unclear)
+    out = _run({})
+    assert out == {"found": "no", "reason": "Icon Camera hiển thị bình thường", "evidence": "phần 1",
+                   "images": 3}
+    assert [len(c["images"]) for c in _Gateway.calls] == [1, 1, 1]
+    assert ["phần 1/3" in c["user_prompt"] for c in _Gateway.calls] == [True, False, False]
+
+
+def test_bands_that_disagree_are_unclear_never_yes(vision):
+    """#3063 (FADS-53564): one band saw the icon, two 'saw it missing' — the platform does not
+    pick a side; AMS looks at it."""
+    vision_page_height[0] = 2000
+    _Gateway.answer = ({"found": "no", "reason": "có icon", "evidence": "x"},
+                       {"found": "yes", "reason": "mất icon", "evidence": "y"},
+                       {"found": "yes", "reason": "mất icon", "evidence": "z"})
+    out = _run({})
+    assert out["found"] == "unclear" and "khác nhau" in out["reason"]
+
+
+@pytest.mark.parametrize(("founds", "want"), [
+    (["yes", "unclear"], "yes"), (["no", "unclear"], "no"), (["unclear", "unclear"], "unclear"),
+    (["yes", "no"], "unclear"), (["no", "yes", "unclear"], "unclear")])
+def test_merged_verdict_rule(founds, want):
+    from services.runtime.operations.ui_issue_check import merged_verdict
+
+    bands = [{"found": f, "reason": f"r-{f}", "evidence": "", "images": 1} for f in founds]
+    assert merged_verdict(bands, cut=False)["found"] == want
+
+
+def test_a_page_longer_than_the_band_cap_is_cut_and_says_so(vision):
+    from services.runtime.operations import ui_issue_check as u
+
+    vision_page_height[0] = u.BAND_PX * (u.MAX_BANDS + 2)
+    _Gateway.answer = {"found": "no", "reason": "bình thường", "evidence": ""}
+    out = _run({})
+    assert len(_Gateway.calls) == u.MAX_BANDS and out["images"] == u.MAX_BANDS
+    assert out["found"] == "no" and f"đã xem {u.MAX_BANDS} phần đầu trang" in out["reason"]
 
 
 def test_more_than_four_images_is_refused_not_truncated(vision):
