@@ -288,7 +288,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    version = "2.6.0" if wf_id == "wf_ams_sr_06_1" else "2.4.0"  # #3046, #3047
+    version = "2.7.0" if wf_id == "wf_ams_sr_06_1" else "2.5.0"  # #3082 (detect@1.2.0); #3046, #3047
     assert pack["pack_version"] == "1.7.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
@@ -608,7 +608,7 @@ def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
     detect = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01"
                   for s in w["definition"]["steps"] if s["id"] == "s02_detect")
     assert step["skill_ref"] == detect["skill_ref"] == {"skill_id": "ams_use_case_detect",
-                                                         "version": "1.1.0"}
+                                                         "version": "1.2.0"}
     assert step["depends_on"] == ["ib_facts"]
     assert "ib_rule_extract" in _steps("wf_ams_sr_07_1")["ib_mail"]["depends_on"]
     rule = next(i for i in _wf("wf_ams_sr_07_1")["definition"]["inputs"]

@@ -936,6 +936,10 @@
           "description": "The independent read (OCR text) of the same document the cross_check fields are verified against: text or a DocumentEnvelope; absent ⇒ every cross_check field is unverified.",
           "oneOf": [{ "type": "string" }, { "type": "object" }, { "type": "null" }]
         },
+        "memo": {
+          "type": "boolean",
+          "description": "Remember the answer for a byte-identical model input (spec ams-w1-stable-rule-detect D-1, #3082): the same tenant, model, prompt, fields and redacted document get the answer already given instead of a new model call. Default off."
+        },
         "code_candidates": {
           "description": "Codes the pack already knows deterministically (typed in the ticket, returned by its source system) — source (c) of spec ocr-core-quality R-5: a `code` field read on an image is verified only when two of (a) the whole-image read, (b) the tile re-read, (c) these candidates agree; the OCR text (cross_text) no longer verifies a code. A still-unbound `${…}` value fails loud at run time.",
           "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "$ref": "#/$defs/mcpBinding" }, { "type": "null" }]

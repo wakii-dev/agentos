@@ -127,7 +127,7 @@ from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_post
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
 from .tenant_id_not_blank import apply_postgres as _apply_tenant_id_not_blank_postgres
 from .worker_persona_name_repair import apply_postgres as _apply_worker_persona_name_repair
-from ._steps_platform import _apply_device_layer_postgres
+from ._steps_platform import _apply_device_layer_postgres, _apply_extract_memo_postgres
 from .rbac_implicit_converge import apply_postgres as _apply_rbac_implicit_converge_postgres
 # kb-v2-port T-2 (R-19, R-26): the v2 KB schema waves, in v2 order (see _apply_all).
 from .kb_shorthand import apply_postgres as _apply_kb_shorthand_postgres
@@ -445,6 +445,7 @@ def _apply_all(conn) -> None:
     _apply_run_outcome(conn)  # AD-S5-4: business outcome of a succeeded run
     _apply_worker_persona_per_tenant_postgres(conn)  # factory OQ-1b: persona unique/tenant
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
+    _apply_extract_memo_postgres(conn)  # #3082: remembered extract answers
     # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
     _apply_device_layer_postgres(conn)
     # v3-teach-byot O-7: every published workflow has an owning worker (seeds may not).

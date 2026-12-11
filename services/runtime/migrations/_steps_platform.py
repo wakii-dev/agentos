@@ -294,3 +294,10 @@ def _apply_cowork_sheet_row_enrich_postgres(conn) -> None:
 
     _apply_chat_attachments(conn)
     _apply_device_site_grants(conn)
+
+
+def _apply_extract_memo_postgres(conn) -> None:
+    """``extract_memo`` (spec ams-w1-stable-rule-detect D-1, #3082). Idempotent."""
+    from .extract_memo import apply_postgres as _apply_extract_memo
+
+    _apply_extract_memo(conn)

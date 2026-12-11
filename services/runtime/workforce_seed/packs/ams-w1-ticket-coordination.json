@@ -214,7 +214,8 @@
     "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
     "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual; FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 = true, TADS · SR-08.1 nhãn GORIC). s00_run_inputs: lượt bàn giao có use_case mà không có pl (uc_fill) tra dòng project · use case ⇒ PL (pl_in), Epic (uc_epic, sau input epic), nhãn (uc_labels gộp vào labels_in) ⇒ nhánh kết luận, không còn uc_unassigned; monitor_only của dòng không áp. final_assign_manual ⇒ phiếu s05cm_conclusion_manual_approval (không auto_approve_allowed; editable_inputs final_assignee [pattern account] + final_assignee_inside, bắt buộc); s05c thêm «not final_assign_manual». Giá trị AMS nhập vào run qua amendment ⇒ s00 chạy lại, assignee_in = final_assignee_in ⇒ s02e fields.assignee, s02f/s04e tag [~account]. s05cx chờ cả hai phiếu (phiếu bị guard bỏ qua coi như xong), chuỗi ghi s05cx…s08k dùng chung; phiếu tay không khai on_reject_steps (từ chối = dừng, không ghi). R-28: s05_approval ô pl / epic show_when «not monitor_only_run»; card_title lượt monitor_only = «<KEY> · Gắn Monitor». Use case khác không đổi.",
     "#3065 (FADS-53578, B 2026-12-11): W1-02 1.69.0 (trên 1.68.0 TADS-68634) — phiếu duyệt tay: tra account Assignee trên Jira (s05ca), không có thì mã Inside (s05cb); s05cr chọn người gắn, thay assignee trong fields + tag trong comment; không có cả hai ⇒ mọi bước ghi bỏ qua, lượt degraded với lý do. Ghi trường (s06kmc) trước, comment (s06kmb) sau.",
-    "#3100 (2026-12-11): W1-01 1.134.0 — ams_ticket_required_check 1.5.0: ảnh dán dạng link (!http…!, vd copy từ FPT Chat) không tính là ảnh; ticket còn thiếu ảnh/clip mà bình luận mới nhất (bỏ bình luận AgentOS; chưa có bình luận ⇒ mô tả) có ảnh dạng link ⇒ s03b_ask_reasons hỏi đúng câu nhờ đính kèm ảnh bằng «Drop files to attach, or browse» (input hằng image_link_ask), reask_after_reply = 1 để dán link lần nữa thì nhắc lại. ams_required_fields 1.45.0 (cột image_row, INC-06.1 image + image_carrier = '1'); s03i_req_classify không cộng ảnh dán link (n_inline). Đảo phần ảnh dán bình luận của TADS-68559 (#3101)."
+    "#3100 (2026-12-11): W1-01 1.134.0 — ams_ticket_required_check 1.5.0: ảnh dán dạng link (!http…!, vd copy từ FPT Chat) không tính là ảnh; ticket còn thiếu ảnh/clip mà bình luận mới nhất (bỏ bình luận AgentOS; chưa có bình luận ⇒ mô tả) có ảnh dạng link ⇒ s03b_ask_reasons hỏi đúng câu nhờ đính kèm ảnh bằng «Drop files to attach, or browse» (input hằng image_link_ask), reask_after_reply = 1 để dán link lần nữa thì nhắc lại. ams_required_fields 1.45.0 (cột image_row, INC-06.1 image + image_carrier = '1'); s03i_req_classify không cộng ảnh dán link (n_inline). Đảo phần ảnh dán bình luận của TADS-68559 (#3101).",
+    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): W1-01 1.135.0: s02_detect → ams_use_case_detect@1.2.0 (memo). ams_required_fields 1.46.0: export_rule (SR-06.1/07.1/08.1) có mẫu đọc tất định — dòng «Rule / Điều kiện / Tiêu chí / Cách tính / Lọc theo / Lấy theo (lấy data): …» hoặc «lọc theo …»; mẫu khớp HOẶC AI thấy ⇒ có rule."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6935,7 +6936,7 @@
           "use_case": "SR-06.1",
           "field": "export_rule",
           "label": "rule lấy data",
-          "pattern": "",
+          "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
           "source": "text",
           "ask": "thiếu rule lấy data",
           "ask_alt": "",
@@ -6963,7 +6964,7 @@
           "use_case": "SR-07.1",
           "field": "export_rule",
           "label": "rule lấy data",
-          "pattern": "",
+          "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
           "source": "text",
           "ask": "thiếu rule lấy data",
           "ask_alt": "",
@@ -6991,7 +6992,7 @@
           "use_case": "SR-08.1",
           "field": "export_rule",
           "label": "rule lấy data",
-          "pattern": "",
+          "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
           "source": "text",
           "ask": "thiếu rule lấy data",
           "ask_alt": "",
@@ -7366,7 +7367,7 @@
           "tier": ""
         }
       ],
-      "version": "1.45.0"
+      "version": "1.46.0"
     },
     {
       "name": "ams_line_evidence",
@@ -7771,7 +7772,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_detect",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#2",
             "title": "Nhận diện use case + từ khoá",
@@ -10219,7 +10220,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.134.0"
+      "version": "1.135.0"
     },
     {
       "data_classes": [
