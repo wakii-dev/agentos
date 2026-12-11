@@ -211,7 +211,7 @@ def test_the_ask_to_the_requester_is_short_and_goes_through_w1_04():
     assert got["reply_result"] == "Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu."
     assert got["reply_cause"] == "Còn thiếu hoặc chưa đúng:\n- " + ask
     hi = _step(_pack(), "s06f_reply_handoff")["params"]["handoff_inputs"]
-    assert hi["reply_body"] == "${s06e_ticket_text.rows_derived.0.reply_body}" and hi["keep_status"] is True
+    assert hi["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}" and hi["reply_only"] is True
 
 def test_ams_choose_need_code_and_not_matched_change_only_the_result_and_conclusion():
     choose = _text("ams_choose", 0, [_row(OTHER, "Đã tạo (1)", "Cần chọn hướng xử lý", "INC-12.2")],
@@ -391,7 +391,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.7.3"  # 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.8.0"  # 1.8.0 #3059; 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone
@@ -403,7 +403,7 @@ def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "ict-pis-portal-read")
     assert server["allow_tools"] == ["findTransactionStatusByCode"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w3_conclusions")
-    assert table["version"] == "1.4.0"
+    assert table["version"] == "1.5.0"
     assert {"use_case": "INC-12.4", "project": "FADS", "conclusion": "ict5", "pl": "ICT5", "in_masterdata": True, "epic": "FADS-20845",
             "labels": [], "requester_action": ""} in table["rows"]
     assert _step(pack, "s04c_facts")["inputs"]["rows"][0]["use_case"] == "${s00b_ticket_facts.rows_derived.0.ticket_branch}"
