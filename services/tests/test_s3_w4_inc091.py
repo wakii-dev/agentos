@@ -60,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.11.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.12.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -208,8 +208,10 @@ def test_the_w1_02_hand_off_follows_the_no_error_pattern_and_the_w1_04_one_keeps
         assert g["handoff_inputs"][k] == "${s06e_ticket_text.rows_derived.0.is_q2}"
     assert set(g["business_keys"]) >= {"assignee_team", "pl", "monitor", "ticket_note"}
     f = st["s06f_reply_handoff"]["params"]
-    assert (f["target_workflow"], f["handoff_inputs"]["keep_status"], f["item_key"]) == (
-        "wf_ams_w1_04", True, "${issue_key}:reply")
+    # #3060: also through WF-W1-02 (Epic), which hands on to WF-W1-04 keeping the status
+    assert (f["target_workflow"], f["handoff_inputs"]["reply_only"], f["item_key"]) == (
+        "wf_ams_w1_02", True, "${issue_key}:conclusion")
+    assert f["handoff_inputs"]["pl_classify_only"] is True and "reply_to_testing" not in f["handoff_inputs"]
     guide = {r["conclusion"]: r for r in P.table(_pack(), "ams_w4_inc_09_1_guidance")}
     assert guide["resolved"]["pl"] == "ICT1"
     team = {r["conclusion"]: r["team"] for r in P.table(_pack(), "ams_w4_inc_09_1_guidance")}
@@ -273,9 +275,9 @@ def test_the_requester_reply_of_c12_has_no_markup_and_a_greeting():
 
 
 # ── the rest of the pack is unchanged ─────────────────────────────────────────────────────────────────────────
-#: origin/ci under #3039. A fixed commit, not HEAD / origin/ci: once the change is committed (or merged) those refs
+#: origin/ci under #3060 (INC-09.1 and INC-18.1 changed together). A fixed commit, not HEAD / origin/ci: once the change is committed (or merged) those refs
 #: already hold it and the diff below would be empty.
-BASE_SHA = "cb812741cb49fb26aba840747aeff78207861f8a"
+BASE_SHA = "bb8585342e68db468fee47685ceca7a5744a329e"
 
 
 def _base() -> dict:
@@ -292,11 +294,12 @@ def test_only_the_inc_09_1_workflow_and_its_guidance_table_changed():
     base, new = _base(), _pack()
     assert [w["id"] for w in base["workflows"]] == [w["id"] for w in new["workflows"]]
     for b, n in zip(base["workflows"], new["workflows"]):
-        if b["id"] != WF:
+        if b["id"] not in (WF, "wf_ams_inc_18_1"):
             assert _h(b) == _h(n), b["id"]
     bt, nt = {t["name"]: t for t in base["tables"]}, {t["name"]: t for t in new["tables"]}
     assert set(bt) == set(nt)
-    assert [k for k in bt if bt[k] != nt[k]] == ["ams_w4_inc_09_1_guidance"]
+    assert [k for k in bt if bt[k] != nt[k]] == [
+        "ams_w4_inc_09_1_guidance", "ams_w4_inc_18_1_conclusions"]
     assert {k: v for k, v in base.items() if k not in ("workflows", "tables", "_comment")} == \
         {k: v for k, v in new.items() if k not in ("workflows", "tables", "_comment")}
     assert new["_comment"][-len(base["_comment"]):] == base["_comment"]

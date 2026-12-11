@@ -205,7 +205,7 @@ def test_sr012_is_monitor_first_like_sr181_and_keeps_its_route():
 def test_versions_follow_the_changed_tables_in_both_pack_files():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.37.0", "1.46.0", "1.57.0")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.37.0", "1.46.0", "1.58.0")
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
     assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.138.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)

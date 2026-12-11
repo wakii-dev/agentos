@@ -196,7 +196,7 @@ def test_the_golden_comments_follow_the_new_shape_on_every_branch(tmp_path):
             assert (WIKI_HEAD in body) == (cid != "need_code"), cid
             assert text["reply_text"] == "" and text["ticket_note"] == "", cid
             if sent:  # a held system fault (timeout / 5xx) sends no card
-                assert sent["s03f_reply_handoff"]["reply_body"] == body, cid
+                assert sent["s03f_reply_handoff"]["reply_text"] == body, cid
         elif cid in W1_02_RUNS:
             body = text["reply_text"] if cid == "matched" else text["ticket_note"]
             assert "*Kết luận:* " in body and (WIKI_HEAD in body or cid in LECH), cid

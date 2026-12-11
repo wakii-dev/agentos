@@ -76,7 +76,7 @@ def test_golden_strict_and_broken_fails(tmp_path):
 
 def test_version_tables_and_servers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "1.4.2"
+    assert _wf(pack)["version"] == "1.5.0"
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"ams_w4_inc_18_1_conclusions", "ams_w4_status_map", "ams_w4_pos_status"} <= set(tables)
     # owner 2026-11-23: INC-18.1 has its own table; the shared one stays as on ci (no INC-18.1 row)
@@ -170,7 +170,8 @@ def test_the_w1_02_card_follows_the_standard():
     assert params["target_workflow"] == "wf_ams_w1_02"
     # AD-39/nháp 14: the standard 8 business keys of the no-error chain (INC-02.2 1.3.0 shape)
     assert params["business_keys"] == ["assignee_team", "pl", "pl_classify_only", "monitor",
-                                       "ticket_note", "reply_only", "reply_to_testing", "reply_text"]
+                                       "ticket_note", "reply_only", "reply_to_testing", "reply_text",
+                                       "epic"]
     assert params.get("item_key") == "${issue_key}:conclusion"
     assert params.get("item_version") == "${s00a_jira_get_issue.updated?}"
     assert params.get("single_card") is True
@@ -192,13 +193,16 @@ def test_the_w1_02_card_follows_the_standard():
     assert set(sent) <= names and set(params["business_keys"]) <= names
 
 
-def test_the_w1_04_cards_keep_the_status_and_greet_only_the_requester(tmp_path):
+def test_the_w1_04_runs_keep_the_status_and_greet_only_the_requester(tmp_path):
     params = _steps()["s03f_reply_handoff"]["params"]
     sent = params["handoff_inputs"]
-    assert sent["keep_status"] is True
+    # #3060: through WF-W1-02's «không lỗi» lane (Epic), which hands on to WF-W1-04 keeping the status
+    assert params["target_workflow"] == "wf_ams_w1_02"
+    assert sent["pl_classify_only"] is True and sent["reply_only"] is True
+    assert "reply_to_testing" not in sent
     w1 = load_pack("ams-w1-ticket-coordination")
-    w104 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_04")
-    assert set(sent) <= {i["name"] for i in w104["definition"]["inputs"]}
+    w102 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
+    assert set(sent) <= {i["name"] for i in w102["definition"]["inputs"]}
     greeting = _derivation(_steps()["s03e_ticket_text"], "reply_greeting")
     assert greeting.endswith(f"if col['cid'] in {list(REQUESTER_RUNS)} else ''")
     code, _, engine = _run(tmp_path)
