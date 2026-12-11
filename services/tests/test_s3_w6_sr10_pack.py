@@ -14,6 +14,7 @@ import re
 import pytest
 
 from services.tests._golden_fake_engine import PACKS, compiled_definition
+from services.runtime.intent.slots import spec_from_input
 from services.runtime.workforce_seed.loader import _tool_index
 from services.tests.test_s3_w6_pack import HOSTS
 
@@ -69,8 +70,9 @@ def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     """R-6: SR-10.1 keeps its entry id and required inputs, now only splits the request;
     the 1.25.0 grant body (Jira unchanged, Confluence replaced) is the child's. #2551: no
     Tailieu step in either workflow."""
-    # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0), #3103 (SR-10.1 2.2.0: ib_conf_page)
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.2.0", "2.2.0")
+    # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0), #3103 (SR-10.1 2.2.0: ib_conf_page),
+    # #3114 (SR-10.1 2.3.0: ib_conf_page searches the space, no page body)
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.3.0", "2.2.0")
     assert list(_steps(S10)) == [
         "ib_conf_page", "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
         "s10_dispatch_jira", "s10_dispatch_confluence", "s11_split_result"]
@@ -465,8 +467,8 @@ def test_sr10_reads_use_the_owners_connection_and_writes_the_approvers_pat():
     for sid, ref in usages.items():
         if tools[ref].get("effects") == "read":
             assert GRANT_STRATEGIES[sid] == "skill_owner_secret", sid
-    # the dispatcher calls no tool but the one soft page read (#3103: ib_conf_page, owner PAT)
-    assert _mcp_steps(S10) == {"ib_conf_page": ("confluence", "confluence_get_page")}
+    # the dispatcher calls no tool but the one soft page search (#3114: ib_conf_page, owner PAT)
+    assert _mcp_steps(S10) == {"ib_conf_page": ("confluence", "confluence_search")}
 
 
 def test_sr10_the_approver_edits_only_this_systems_inputs_with_choices_from_the_system():
@@ -665,7 +667,9 @@ def test_the_jira_card_names_role_groups_through_the_one_policy():
 # ── #3103: a tiny Confluence link gives the space through the owner's PAT ────────────────
 
 TINY = "https://confluence.frt.vn/x/TBhZF"  # page 341383244, space TADS on the mock
-_OWNER_READ_OK = {"id": "341383244", "title": "Trang", "space": "TADS", "version": 3}
+# #3114: the search output (aegis confluence_search select): NO page body
+_OWNER_READ_OK = {"size": 1, "results": [{"id": "341383244", "title": "Trang", "type": "page",
+                                          "space": "TADS", "url": "/pages/viewpage.action"}]}
 _OWNER_READ_DEGRADED = {"tool_error": "auth", "degraded": True}  # mcp_soft_read output
 
 def _s00_row(read: dict, **given) -> dict:
@@ -692,11 +696,13 @@ def test_sr10_a_tiny_link_gives_the_page_id_without_a_person_session_read():
 
 def test_sr10_the_owner_reads_the_page_only_when_a_page_has_no_space():
     step = _steps(S10)["ib_conf_page"]
-    assert step["skill_ref"] == {"skill_id": "mcp_confluence_confluence_get_page",
+    # #3114: a search for the page id, never get_page (its output carries the page body)
+    assert step["skill_ref"] == {"skill_id": "mcp_confluence_confluence_search",
                                  "version": "1.0.0"}
-    assert step["params"] == {"page_id": "${page_id}"} and step["depends_on"] == []
+    assert step["params"] == {"cql": "id = ${page_id}", "limit": 1}
+    assert step["depends_on"] == []
     assert _steps(S10)["s00_requested_systems"]["depends_on"] == ["ib_conf_page"]
-    assert _mcp_steps(S10)["ib_conf_page"] == ("confluence", "confluence_get_page")
+    assert _mcp_steps(S10)["ib_conf_page"] == ("confluence", "confluence_search")
     # the owner's saved PAT (the read the person session could not do)
     strategy = {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]}
     assert strategy["confluence"] == "skill_owner_secret"
@@ -704,6 +710,25 @@ def test_sr10_the_owner_reads_the_page_only_when_a_page_has_no_space():
     # a `?spaceKey=` link (space typed or derived) and a request without a page skip the read
     assert _tri(step["guard"], {"page_id": "900102", "space_key": "MAUSPACE"}) is False
     assert _tri(step["guard"], {"page_id": "", "space_key": ""}) is False
+
+def test_sr10_a_page_id_that_is_not_digits_never_reaches_the_cql():
+    """#3114: `id = ${page_id}` is CQL, so a value such as `1 OR space = X` must not run. The
+    input carries `pattern` (SlotSpec.effective_pattern), which slot_derive._checked applies to
+    every value the link derive gives. A step guard cannot do it: guard.py rewrites every name
+    to its value, so `regex_match(...)` is not callable there (evaluates to None)."""
+    spec = spec_from_input(_inputs(S10)["page_id"])
+    assert spec.effective_pattern == "^[0-9]{1,20}$"
+    assert re.fullmatch(spec.effective_pattern, "341383244")
+    for bad in ("1 OR space = X", "12 34", "12a", "", "123456789012345678901"):
+        assert not re.fullmatch(spec.effective_pattern, bad), bad
+    from services.runtime.intent.slot_derive import _checked
+
+    link = "https://confluence.frt.vn/pages/viewpage.action?pageId="
+    value, _why = _derive_link("page_id", link + "1%20OR%20space%20%3D%20X")
+    assert value is not None  # the link derive hands the raw text over ...
+    assert _checked(spec, value) is None  # ... and the slot contract refuses it (as prepare does)
+    assert _checked(spec, "900102") == "900102"
+    assert "regex_match" not in _steps(S10)["ib_conf_page"]["guard"]
 
 def test_sr10_the_page_space_makes_the_system_and_the_dispatch_carries_it():
     from services.runtime.executor import _resolve_value
@@ -730,6 +755,28 @@ def test_sr10_a_failed_page_read_degrades_to_the_selection_card():
     s01 = _steps(S10)["s01_select_systems"]
     assert _tri(s01["guard"], {"s00_requested_systems": {"rows_derived": [row]}}) is True
     lib = json.loads((PACKS / "library-atlassian-aegis.json").read_text("utf-8"))
-    skill = next(e for e in lib["skills"] if e["skill_id"] == "mcp_confluence_confluence_get_page")
+    skill = next(e for e in lib["skills"] if e["skill_id"] == "mcp_confluence_confluence_search")
     assert skill["spec"]["operations"][0]["params"]["on_tool_error"] == "degrade"
     assert compiled_definition(_pack(), S10)["steps"][0]["inputs"]["on_tool_error"] == "degrade"
+
+
+def test_sr10_the_search_output_has_no_page_body_and_gives_the_space():
+    """#3114: nothing stored for the step (its output goes to outputs_json) carries the body."""
+    row = _s00_row(_OWNER_READ_OK, space_key="", page_id="341383244")
+    assert (row["page_space"], row["space"], row["systems"]) == ("TADS", "TADS", ["confluence"])
+    assert "body" not in json.dumps(_OWNER_READ_OK)
+    assert _steps(S10)["s00_requested_systems"]["inputs"]["rows"][0]["page_space"] == \
+        "${ib_conf_page.results.0.space?}"
+    lib = json.loads((PACKS / "library-atlassian-aegis.json").read_text("utf-8"))
+    skills = {(e["skill_id"], e["version"]): e for e in lib["skills"]}
+    search = skills[("mcp_confluence_confluence_search", "1.0.0")]
+    assert search["tools"] == ["confluence_search"] and search["delegation_level"] == "L0"
+    assert [o["name"] for o in search["spec"]["outputs"]] == ["size", "results"]
+    assert search["spec"]["operations"][0]["params"]["arguments"] == {
+        "cql": "${cql}", "limit": "${limit}"}
+    # get_page@1.0.0 stays published (never deleted) but the block no longer uses it
+    assert ("mcp_confluence_confluence_get_page", "1.0.0") in skills
+    block = json.loads((PACKS / "authoring/blocks/confluence_page_space.json").read_text("utf-8"))
+    assert block["steps"][0]["skill_ref"]["skill_id"] == "mcp_confluence_confluence_search"
+    assert "confluence_search" in {t for s in _pack()["mcp_servers"]
+                                   if s["server_key"] == "confluence" for t in s["allow_tools"]}

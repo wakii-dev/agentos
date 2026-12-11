@@ -30,6 +30,8 @@ ATLASSIAN_SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("confluence_get_space_permissions", R, "L0", "space_key", "permissions[{operation{targetType, operationKey}, subject{type, userKey|name}}]"),
         # #3103: SR-10.1 đọc space của trang trong link rút gọn bằng PAT chủ quy trình (đọc mềm)
         ("confluence_get_page", R, "L0", "page_id", "id, title, space, version, body"),
+        # #3114: SR-10.1 lấy space bằng CQL `id = <page_id>` (không có nội dung trang)
+        ("confluence_search", R, "L0", "cql, limit?", "size, results[{id, title, type, space, url}]"),
         ("confluence_get_user_by_username", R, "L0", "username", "username, userKey (found=false = không có tài khoản)"),
         ("confluence_get_page_read_restrictions", R, "L0", "page_id, start?, limit?", "operation, restrictions{user{results[{username, userKey}], start, size, limit}, group{results[{name}], start, size, limit}} (aegis #307 fix3 select)"),
         ("confluence_get_page_relevant_view_restrictions", R, "L0", "page_id, start?, limit?", "viewContentRestrictions{results[{operation, restrictions{user{results[{username, userKey}], …}, group{results[{name}], …}}}], start, size, limit} (kể cả kế thừa; aegis #307 fix3 select)"),
