@@ -268,3 +268,49 @@ def test_a_pasted_fads_ticket_goes_through_intake_for_the_order_dispatch(target,
                                      target=f"workflow:{target}.fptshop")
             assert got is not None and got.label == "workflow:wf_ams_w1_01.fptshop"
             assert got.inputs == {"ticket": {"key": "FADS-98001"}}
+
+
+# ── #3077: the chat REFUSES a ticket of another chain (no run, no Jira read, no use case) ────
+
+def test_3077_a_vads_ticket_on_fptshop_is_refused_with_the_right_chain(monkeypatch):
+    from services.api import _intent_chat
+    from services.runtime.intent import gateway as intent_gateway
+
+    calls: list = []
+    monkeypatch.setattr(intent_gateway, "gateway_turn", lambda conn, **kw: calls.append(kw))
+    monkeypatch.setattr(ticket_ref, "other_chain", lambda conn, tenant_id, text:
+                        ticket_ref.OtherChain("VADS-35416", "long_chau") if "VADS" in text else None)
+    monkeypatch.setattr("services.runtime.tenant_registry.get_tenant",
+                        lambda slug: {"sub_label": "FRT · Long Châu"})
+    monkeypatch.setattr("services.runtime.intent.context.allowed_labels",
+                        lambda *a, **k: pytest.fail("a refused ticket reads no labels"))
+    for text in ("https://reqs.frt.vn/browse/VADS-35416", "VADS-35416"):
+        out = _intent_chat._route(object(), SimpleNamespace(username="u1"), "fptshop", text=text,
+                                  turn_id="turn_1", conversation_id=None, chosen_label=None)
+        data = out[0]["data"]
+        assert data["reply"] == ("Ticket VADS-35416 thuộc chuỗi Long Châu. Anh/chị đăng nhập bằng "
+                                 "tài khoản Long Châu rồi dán lại ticket.")
+        assert data["verdict"] == "abstained" and data["cards"][0]["card"] == "held"
+    assert calls == []                                    # no gateway ⇒ no plan, no run
+
+def test_3077_the_own_chain_ticket_still_reaches_the_gateway(monkeypatch):
+    from services.api import _intent_chat
+    from services.runtime.intent import context as intent_context
+    from services.runtime.intent import gateway as intent_gateway
+
+    calls: list = []
+
+    def fake_turn(conn, **kw):
+        calls.append(kw)
+        return intent_gateway.GatewayOutcome(intent_gateway.OUTCOME_BLOCKED, reason="x")
+
+    monkeypatch.setattr(intent_gateway, "gateway_turn", fake_turn)
+    monkeypatch.setattr(ticket_ref, "other_chain", lambda conn, tenant_id, text: None)
+    monkeypatch.setattr(ticket_ref, "propose", lambda conn, tenant_id, text: None)
+    monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target: None)
+    monkeypatch.setattr(ticket_ref, "intake", lambda conn, tenant_id, text: None)
+    monkeypatch.setattr(intent_context, "allowed_labels",
+                        lambda *a, **k: intent_context.AllowedLabels(labels=()))
+    _intent_chat._route(object(), SimpleNamespace(username="u1"), "fptshop", text="FADS-1",
+                        turn_id="turn_1", conversation_id=None, chosen_label=None)
+    assert len(calls) == 1

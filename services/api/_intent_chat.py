@@ -253,6 +253,15 @@ def _route(
         problems = cards.value_problems(definition, submitted)
         text = prior_turn_text(conn, tenant_id=tenant_id, turn_id=form.get("of_turn"),
                                principal_sub=principal.username) or text
+    if form is None:
+        # #3077: a ticket of ANOTHER chain is refused with the right chain named: no run,
+        # no Jira read, no other use case (one decision in ticket_ref.other_chain)
+        foreign = ticket_ref.other_chain(conn, tenant_id=tenant_id, text=text)
+        if foreign is not None:
+            copy = ticket_ref.other_chain_refusal(foreign)
+            return [_done(reply=copy, cards=[cards.held("policy_denied", copy)],
+                          turn_id=turn_id, intent=chosen_label or "",
+                          conversation_id=conversation_id, verdict="abstained")]
     allowed = allowed_labels(conn, principal, tenant_id=tenant_id)
     # #2201: a turn that is ONLY a ticket key / link offers the tenant's intake workflow
     # (code, no model); the gateway still checks RBAC and verifies the key as the person.
