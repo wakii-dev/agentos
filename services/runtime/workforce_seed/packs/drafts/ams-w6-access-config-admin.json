@@ -43,7 +43,8 @@
         "confluence_get_page_relevant_view_restrictions",
         "confluence_get_space_permissions",
         "confluence_get_user_by_username",
-        "confluence_list_spaces"
+        "confluence_list_spaces",
+        "confluence_search"
       ],
       "delegation_level": "L0",
       "display_name": "Confluence (đọc)",

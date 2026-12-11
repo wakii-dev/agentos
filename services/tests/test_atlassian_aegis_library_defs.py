@@ -164,7 +164,8 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # … 1.15.0 get_issue 1.2.0 + the optional output self (#2830)
     # … 1.16.0 confluence_add_user_to_group left the pack (aegis#546)
     # … 1.17.0 + mcp_confluence_confluence_get_page@1.0.0, a soft read (#3103)
-    assert load_pack(PACK_ID)["pack_version"] == "1.17.0"
+    # … 1.18.0 + mcp_confluence_confluence_search@1.0.0, a soft read without the page body (#3114)
+    assert load_pack(PACK_ID)["pack_version"] == "1.18.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
