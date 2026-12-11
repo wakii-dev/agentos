@@ -15,7 +15,9 @@ Pack shape (``tables[]`` of a v2 worker pack, contract ``WorkerPackTable``)::
 * :func:`table_problems` — offline checks (lint + loader, one rule);
 * :func:`install_tables` — writes ``pack_tables`` rows for ONE tenant instance inside
   the pack transaction (idempotent by hash; a changed table needs a new version; a
-  name belongs to one pack per tenant);
+  name belongs to one pack per tenant). ``on_older='skip'`` (the boot pack sync, spec
+  pack-sync-skip-older R-2): a table that is not newer than the database is reported
+  and left alone instead of refused;
 * :func:`read_table` — the installed rows BY NAME (latest active version of the
   pack that owns it) — what ``${table.<name>}`` binds at install
   (``skill_library.resolve_step``).
@@ -58,8 +60,20 @@ _PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)[35789]\d{8}(?!\d)")
 _CITIZEN_ID_RE = re.compile(r"(?<!\d)\d{12}(?!\d)")
 
 
+#: ``on_older`` of an install (spec pack-sync-skip-older): a pack item whose version is not
+#: newer than the database's is refused (manual install, the default) or skipped (pack sync).
+ON_OLDER_REFUSE, ON_OLDER_SKIP = "refuse", "skip"
+ON_OLDER = (ON_OLDER_REFUSE, ON_OLDER_SKIP)
+
+
 class PackTableError(ValueError):
     """A table that must not be installed or bound."""
+
+
+def skipped_item(kind: str, item_id: str, pack_version: str, db_version: str) -> dict:
+    """One pack item an ``on_older='skip'`` install left as the database has it."""
+    return {"kind": kind, "id": item_id, "pack_version": pack_version,
+            "db_version": db_version}
 
 
 def pack_tables(pack: dict) -> list[dict]:
@@ -190,11 +204,19 @@ def assert_tables(pack: dict, where: str, error: type[Exception] = PackTableErro
 
 
 def install_tables(store, conn, pack: dict, tenant_id: str,
-                   error: type[Exception] = PackTableError) -> list[str]:
-    """Write the pack's tables for ``tenant_id`` (no commit). Returns ``name@version``.
-    A refusal raises ``error`` (the loader passes its own ``PackValidationError``)."""
+                   error: type[Exception] = PackTableError, *,
+                   on_older: str = ON_OLDER_REFUSE,
+                   skipped: list[dict] | None = None) -> list[str]:
+    """Write the pack's tables for ``tenant_id`` (no commit). Returns ``name@version`` of
+    the tables the pack and the database now agree on. A refusal raises ``error`` (the
+    loader passes its own ``PackValidationError``). ``on_older='skip'``: a table whose
+    version is not newer than the database's and whose rows differ is NOT written — its
+    :func:`skipped_item` is appended to ``skipped`` and the install goes on."""
+    if on_older not in ON_OLDER:
+        raise ValueError(f"on_older {on_older!r} — expected one of {ON_OLDER}")
     try:
-        return _install(store, conn, pack, tenant_id)
+        return _install(store, conn, pack, tenant_id, on_older,
+                        skipped if skipped is not None else [])
     except PackTableError as exc:
         if error is PackTableError:
             raise
@@ -220,7 +242,8 @@ def pinned_versions(store, conn, workflow: dict, pack_version: str | None = None
     return out
 
 
-def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
+def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
+             skipped: list[dict]) -> list[str]:
     assert_tables(pack, f"pack {pack.get('pack_id')!r}")
     pack_id = str(pack["pack_id"])
     done = []
@@ -241,20 +264,27 @@ def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
             conn, "SELECT content_hash, edit_roles_json FROM pack_tables "
                   "WHERE tenant_id = %s AND name = %s "
                   "AND version = %s", (tenant_id, name, version))
+        refusal = None
         if row is None and newest and _semver_key(version) < _semver_key(newest):
             # read_table binds the NEWEST version: an older NEW one would never be read.
             # (An already-installed identical version — e.g. re-seeding after a Portal
             # edit made a newer one, TD-1976 — is idempotent, checked below.)
-            raise PackTableError(f"table {name}@{version}: {newest} is already installed "
-                                 "— a table version only moves forward")
-        if row is not None:
-            if row["content_hash"] != digest:
-                raise PackTableError(f"table {name}@{version}: already installed with "
-                                     "DIFFERENT rows — bump the table version")
-            if row["edit_roles_json"] != edit_roles:
-                raise PackTableError(f"table {name}@{version}: already installed with "
-                                     "different edit_roles — bump the table version")
-        else:
+            refusal = f"{newest} is already installed — a table version only moves forward"
+        elif row is not None and row["content_hash"] != digest:
+            refusal = "already installed with DIFFERENT rows — bump the table version"
+        elif row is not None and row["edit_roles_json"] != edit_roles:
+            # Never "the database is ahead": a Portal edit mints a NEW version and copies
+            # edit_roles, so this is a repo change without a bump — refused in both modes.
+            raise PackTableError(f"table {name}@{version}: already installed with "
+                                 "different edit_roles — bump the table version")
+        if refusal and on_older == ON_OLDER_SKIP:
+            # The database is ahead of the pack (a Portal edit): its rows stay as they
+            # are, nothing of this table is written, the caller reports the item.
+            skipped.append(skipped_item("table", name, version, str(newest)))
+            continue
+        if refusal:
+            raise PackTableError(f"table {name}@{version}: {refusal}")
+        if row is None:
             store._exec(
                 conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, "
                       "description, columns_json, rows_json, content_hash, edit_roles_json) "
@@ -292,8 +322,9 @@ def read_table(store, conn, tenant_id: str, name: str, version: str | None = Non
 
 
 __all__ = [
-    "COLUMN_TYPES", "MAX_ROWS", "PackTableError", "TABLE_NAME_RE", "TABLE_REF_ROOT",
+    "COLUMN_TYPES", "MAX_ROWS", "ON_OLDER", "ON_OLDER_REFUSE", "ON_OLDER_SKIP",
+    "PackTableError", "TABLE_NAME_RE", "TABLE_REF_ROOT",
     "assert_tables", "content_hash", "install_tables", "pack_tables", "person_like",
-    "pinned_versions", "read_table",
+    "pinned_versions", "read_table", "skipped_item",
     "table_problems",
 ]

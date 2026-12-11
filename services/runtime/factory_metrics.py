@@ -117,6 +117,25 @@ def record_pack_sync(*, pack: object, outcome: object) -> None:
         return
 
 
+#: Items a pack sync left as the database has them (spec pack-sync-skip-older R-3): the
+#: pack's version of a workflow / table is not newer than the database's.
+PACK_SYNC_SKIPPED_KINDS: tuple[str, ...] = ("workflow", "table")
+PACK_SYNC_ITEMS_SKIPPED = Counter(
+    "agentos_pack_sync_items_skipped_total",
+    "Pack items (workflow, table) a pack sync skipped because the database is not older",
+    ["pack", "kind"],
+)
+
+
+def record_pack_sync_skipped(*, pack: object, kind: object) -> None:
+    """Count one skipped item of a pack (``kind``: workflow | table). Never raises."""
+    try:
+        PACK_SYNC_ITEMS_SKIPPED.labels(_id_label(pack),
+                                       _enum(kind, PACK_SYNC_SKIPPED_KINDS)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 #: Automatic re-hands of an item whose version is a content fingerprint (#2375, spec
 #: ams-ticket-content-version R-5): the content changed, a Re-Open, or refused by the daily cap.
 HANDOFF_RERUN_REASONS: tuple[str, ...] = ("content_changed", "reopen", "limit")
@@ -137,7 +156,9 @@ def record_handoff_rerun(reason: object) -> None:
 
 __all__ = [
     "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "HANDOFF_RERUN", "HANDOFF_RERUN_REASONS",
-    "PACK_SYNC", "PACK_SYNC_OUTCOMES", "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS",
-    "TRIGGERS", "record_handoff_rerun", "record_pack_sync", "record_run", "record_scan_block",
+    "PACK_SYNC", "PACK_SYNC_ITEMS_SKIPPED", "PACK_SYNC_OUTCOMES", "PACK_SYNC_SKIPPED_KINDS",
+    "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS",
+    "TRIGGERS", "record_handoff_rerun", "record_pack_sync", "record_pack_sync_skipped",
+    "record_run", "record_scan_block",
     "record_suggestion", "run_labels",
 ]
