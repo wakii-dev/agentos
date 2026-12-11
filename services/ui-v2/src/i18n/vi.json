@@ -1499,6 +1499,10 @@
     "defaultMessage": "Dùng mẫu cố định của ô tệp",
     "description": "Nhãn loại sự kiện nhật ký `workflow_template.used`"
   },
+  "admin.audit.event.workflow-text-edited": {
+    "defaultMessage": "Sửa câu chữ quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.text_edited` (api/_workflows_text_edit.py): sửa câu chữ hiển thị, xuất bản thành version mới"
+  },
   "admin.audit.event.workflow-transferred": {
     "defaultMessage": "Chuyển chủ quy trình",
     "description": "Nhãn loại sự kiện nhật ký `workflow.transferred`"

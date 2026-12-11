@@ -6827,6 +6827,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{wf_id}/text-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change display texts and publish the result as the next version.
+         * @description Requires `workflow.edit` AND `workflow.publish` AND ownership (or a platform
+         *     admin); a `department` or wider visibility additionally requires
+         *     `workflow.publish_wide`. The server builds the new definition from the
+         *     running version, so only allowlisted text fields can change. The fill-in
+         *     placeholders (`${...}`, `{{...}}`) of a text must stay the same.
+         *
+         *     409: `base_version` is not the running version, no text differs, the
+         *     workflow is not `published`, or the publish gate refused (the workflow keeps
+         *     its version). 422: `errors[]` names every refused edit (`pointer` = its path).
+         *     Nothing is written unless the whole request passes.
+         */
+        post: operations["edit_workflow_texts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The editable display texts of the version that runs.
+         * @description Requires `workflow.read`; visibility as `GET /workflows/{wf_id}`. Lists the
+         *     allowlisted text fields that exist in the running published version (step
+         *     titles, input labels and notes, the title / summary / approver hint of an
+         *     approval card), each with the path `POST …/text-edits` accepts. A workflow
+         *     that is not `published` answers 409.
+         */
+        get: operations["list_workflow_texts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{wf_id}/transfer": {
         parameters: {
             query?: never;
@@ -13572,6 +13639,43 @@ export interface components {
             /** @description Semver of the live definition. */
             version: string;
         };
+        WorkflowText: {
+            /** @description `steps.<step id>.title`, `steps.<step id>.payload.summary`, `inputs.<name>.label`, … */
+            path: string;
+            text: string;
+        };
+        WorkflowTextChange: {
+            after: string;
+            before: string;
+            path: string;
+        };
+        WorkflowTextEdit: {
+            path: string;
+            /** @description At most 2000 characters, not blank; a longer text is a 422 naming the path. */
+            text: string;
+        };
+        WorkflowTextEdited: {
+            /** @description Only the edits whose text differs from the base version. */
+            changed: components["schemas"]["WorkflowTextChange"][];
+            definition_hash: string;
+            /** @enum {string} */
+            status: "published";
+            version: string;
+            version_id: string;
+            workflow_id: string;
+        };
+        WorkflowTextEdits: {
+            base_version: string;
+            /** @description Defaults to `sửa câu chữ: N chỗ`. */
+            changelog?: string;
+            edits: components["schemas"]["WorkflowTextEdit"][];
+        };
+        WorkflowTexts: {
+            texts: components["schemas"]["WorkflowText"][];
+            /** @description The running version — send it back as `base_version`. */
+            version: string;
+            workflow_id: string;
+        };
         WorkflowTransfer: {
             new_owner_sub: string;
             reason?: string;
@@ -14482,6 +14586,12 @@ export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
 export type SchemaWorkflowRestore = components['schemas']['WorkflowRestore'];
 export type SchemaWorkflowStatus = components['schemas']['WorkflowStatus'];
 export type SchemaWorkflowSummary = components['schemas']['WorkflowSummary'];
+export type SchemaWorkflowText = components['schemas']['WorkflowText'];
+export type SchemaWorkflowTextChange = components['schemas']['WorkflowTextChange'];
+export type SchemaWorkflowTextEdit = components['schemas']['WorkflowTextEdit'];
+export type SchemaWorkflowTextEdited = components['schemas']['WorkflowTextEdited'];
+export type SchemaWorkflowTextEdits = components['schemas']['WorkflowTextEdits'];
+export type SchemaWorkflowTexts = components['schemas']['WorkflowTexts'];
 export type SchemaWorkflowTransfer = components['schemas']['WorkflowTransfer'];
 export type SchemaWorkflowUnarchive = components['schemas']['WorkflowUnarchive'];
 export type SchemaWorkflowUpdate = components['schemas']['WorkflowUpdate'];
@@ -23585,6 +23695,73 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    edit_workflow_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowTextEdits"];
+            };
+        };
+        responses: {
+            /** @description The newly published version and what changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTextEdited"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
+        };
+    };
+    list_workflow_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The running version and its editable texts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTexts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
         };
     };
     transfer_workflow: {

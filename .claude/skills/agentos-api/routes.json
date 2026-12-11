@@ -11,6 +11,8 @@
   {"method": "GET", "path": "/admin/pack-tables/{name}", "write": false, "note": "newest version (columns, rows), history, bound workflows; query: tenant_id (required)"},
   {"method": "POST", "path": "/admin/pack-tables/{name}/versions", "write": true, "note": "save rows as the next version; body {tenant_id, base_version, rows}"},
   {"method": "POST", "path": "/workflows/{wf_id}/republish-latest-tables", "write": true, "note": "publish a new workflow version bound to the newest tables; no body"},
+  {"method": "GET", "path": "/workflows/{wf_id}/texts", "write": false, "note": "display texts of a published workflow that may be edited: {workflow_id, version, texts:[{path, text}]}"},
+  {"method": "POST", "path": "/workflows/{wf_id}/text-edits", "write": true, "note": "edit display texts and publish as the next version; body {base_version, edits:[{path, text}], changelog?}"},
 
   {"method": "GET", "path": "/tools", "write": false, "note": "tool catalog"},
 
