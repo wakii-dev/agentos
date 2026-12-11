@@ -68,6 +68,8 @@ export interface McpServer {
   tools: McpTool[];
   /** `"aegis"` ⇒ gọi qua cổng AI của công ty; `base_url` do aegis cấp và bị khoá (spec mcp-aegis-inside R-8). */
   transport?: "aegis" | null;
+  /** Vai được dùng tool của server; `null` = mọi vai (spec kb-chat-intent-access R-12, #3033). */
+  allowed_roles?: string[] | null;
 }
 
 /** Luật header do server công bố (`mcp_credentials_resolve.credential_header_rules`). */
@@ -115,6 +117,8 @@ export interface McpServerUpdate {
   timeout_s?: number;
   enabled?: boolean;
   credential_headers?: string[];
+  /** Vai được dùng tool; `null` = bỏ giới hạn (#3033). */
+  allowed_roles?: string[] | null;
   reason: string;
 }
 
