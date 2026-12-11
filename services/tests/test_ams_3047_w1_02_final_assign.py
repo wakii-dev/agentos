@@ -66,6 +66,7 @@ def test_agree_handoff_reads_the_row_and_takes_the_conclusion_lane(project, use_
 def test_the_manual_card_replaces_the_auto_card(project, use_case):
     vars_ = _agree(project, use_case)
     assert _verdicts(vars_, (AUTO, MANUAL, EDIT)) == {AUTO: False, MANUAL: True, EDIT: False}
+    vars_["s05cr_final_assignee"] = {"rows_derived": [{"assignee_ok": True}]}  # #3065: resolved
     assert _verdicts(vars_, MANUAL_WRITES[2:3]) == dict.fromkeys(MANUAL_WRITES[2:3], True)
     assert _verdicts(vars_, AUTO_WRITES[2:3]) == dict.fromkeys(AUTO_WRITES[2:3], False)
 
@@ -152,6 +153,6 @@ def test_card_title_of_a_monitor_only_run(monitor_only, title):
     assert s00["card_title_run"] == title
 
 def test_versions():
-    assert _wf()["version"] == "1.68.0"
+    assert _wf()["version"] == "1.69.0"
     assert next(t for t in json.loads((_wf.__globals__["W1"]).read_text("utf-8"))["tables"]
                 if t["name"] == "ams_use_case_fields")["version"] == "1.57.0"

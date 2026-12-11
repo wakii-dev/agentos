@@ -205,7 +205,8 @@
     "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
     "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325.",
     "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
-    "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual; FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 = true, TADS · SR-08.1 nhãn GORIC). s00_run_inputs: lượt bàn giao có use_case mà không có pl (uc_fill) tra dòng project · use case ⇒ PL (pl_in), Epic (uc_epic, sau input epic), nhãn (uc_labels gộp vào labels_in) ⇒ nhánh kết luận, không còn uc_unassigned; monitor_only của dòng không áp. final_assign_manual ⇒ phiếu s05cm_conclusion_manual_approval (không auto_approve_allowed; editable_inputs final_assignee [pattern account] + final_assignee_inside, bắt buộc); s05c thêm «not final_assign_manual». Giá trị AMS nhập vào run qua amendment ⇒ s00 chạy lại, assignee_in = final_assignee_in ⇒ s02e fields.assignee, s02f/s04e tag [~account]. s05cx chờ cả hai phiếu (phiếu bị guard bỏ qua coi như xong), chuỗi ghi s05cx…s08k dùng chung; phiếu tay không khai on_reject_steps (từ chối = dừng, không ghi). R-28: s05_approval ô pl / epic show_when «not monitor_only_run»; card_title lượt monitor_only = «<KEY> · Gắn Monitor». Use case khác không đổi."
+    "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual; FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 = true, TADS · SR-08.1 nhãn GORIC). s00_run_inputs: lượt bàn giao có use_case mà không có pl (uc_fill) tra dòng project · use case ⇒ PL (pl_in), Epic (uc_epic, sau input epic), nhãn (uc_labels gộp vào labels_in) ⇒ nhánh kết luận, không còn uc_unassigned; monitor_only của dòng không áp. final_assign_manual ⇒ phiếu s05cm_conclusion_manual_approval (không auto_approve_allowed; editable_inputs final_assignee [pattern account] + final_assignee_inside, bắt buộc); s05c thêm «not final_assign_manual». Giá trị AMS nhập vào run qua amendment ⇒ s00 chạy lại, assignee_in = final_assignee_in ⇒ s02e fields.assignee, s02f/s04e tag [~account]. s05cx chờ cả hai phiếu (phiếu bị guard bỏ qua coi như xong), chuỗi ghi s05cx…s08k dùng chung; phiếu tay không khai on_reject_steps (từ chối = dừng, không ghi). R-28: s05_approval ô pl / epic show_when «not monitor_only_run»; card_title lượt monitor_only = «<KEY> · Gắn Monitor». Use case khác không đổi.",
+    "#3065 (FADS-53578, B 2026-12-11): W1-02 1.69.0 (trên 1.68.0 TADS-68634) — phiếu duyệt tay: tra account Assignee trên Jira (s05ca), không có thì mã Inside (s05cb); s05cr chọn người gắn, thay assignee trong fields + tag trong comment; không có cả hai ⇒ mọi bước ghi bỏ qua, lượt degraded với lý do. Ghi trường (s06kmc) trước, comment (s06kmb) sau."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -10416,7 +10417,7 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9._-]{2,64}$",
             "x-agentos-pattern-reason": "Nhập account Jira của Assignee (chữ, số, dấu . _ -; 2–64 ký tự, không kèm @…).",
-            "note": "#3047: AMS nhập trên phiếu duyệt tay s05cm_conclusion_manual_approval (dòng ams_use_case_fields có final_assign_manual = true); W1-02 gắn Assignee = account này."
+            "note": "#3047: AMS nhập trên phiếu duyệt tay s05cm_conclusion_manual_approval (dòng ams_use_case_fields có final_assign_manual = true); W1-02 gắn Assignee = account này. #3065: tra trên Jira trước khi ghi (s05ca); không có ⇒ dùng mã Inside."
           },
           {
             "advanced": true,
@@ -10424,7 +10425,7 @@
             "name": "final_assignee_inside",
             "required": false,
             "type": "string",
-            "note": "#3047: AMS nhập trên phiếu duyệt tay cùng account; chỉ lưu trên phiếu (audit), không tra thêm."
+            "note": "#3047: AMS nhập trên phiếu duyệt tay cùng account. #3065: account không có trên Jira ⇒ gắn Assignee bằng mã Inside này (username Jira = mã Inside, tra s05cb); không có cả hai ⇒ không ghi gì."
           }
         ],
         "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -13252,6 +13253,106 @@
           },
           {
             "depends_on": [
+              "s05cx_jira_get_issue"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and final_assignee",
+            "id": "s05ca_assignee_account",
+            "params": {
+              "username": "${final_assignee}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5ca",
+            "title": "Phiếu duyệt tay: tra account Assignee AMS nhập trên Jira (#3065)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05cx_jira_get_issue"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and final_assignee_inside",
+            "id": "s05cb_assignee_inside",
+            "params": {
+              "username": "${final_assignee_inside}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5cb",
+            "title": "Phiếu duyệt tay: tra mã Inside Assignee AMS nhập trên Jira (username = mã Inside) (#3065)",
+            "type": "ai_generated"
+          },
+          {
+            "id": "s05cr_final_assignee",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s05ca_assignee_account",
+              "s05cb_assignee_inside",
+              "s05cz_actor"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5cr",
+            "title": "Phiếu duyệt tay: Assignee cuối = account nếu có trên Jira, không thì mã Inside; không có cả hai thì không ghi gì (#3065)",
+            "inputs": {
+              "rows": [
+                {
+                  "account": "${final_assignee || ''}",
+                  "inside": "${final_assignee_inside || ''}",
+                  "account_found": "${s05ca_assignee_account.name || ''}",
+                  "inside_found": "${s05cb_assignee_inside.name || ''}",
+                  "planned_fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
+                  "planned_comment": "${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}",
+                  "planned_assignee": "${s02f_assignee_line.rows_derived.0.assignee_written || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "acc_ok",
+                  "expr": "cell_text(col['account_found']) != '' and bool(regex_match(cell_text(col['account']), '^[A-Za-z0-9._-]{2,64}$'))"
+                },
+                {
+                  "as": "ins_ok",
+                  "expr": "cell_text(col['inside_found']) != '' and bool(regex_match(cell_text(col['inside']), '^[A-Za-z0-9._-]{2,64}$'))"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "cell_text(col['account']) if col['acc_ok'] else (cell_text(col['inside']) if col['ins_ok'] else '')"
+                },
+                {
+                  "as": "assignee_ok",
+                  "expr": "col['assignee'] != ''"
+                },
+                {
+                  "as": "assignee_via",
+                  "expr": "'account' if col['acc_ok'] else ('inside' if col['ins_ok'] else '')"
+                },
+                {
+                  "as": "fields",
+                  "expr": "dict([[k, (col['planned_fields'] or {})[k]] for k in (col['planned_fields'] or {}) if k != 'assignee'] + ([['assignee', {'name': col['assignee']}]] if col['assignee_ok'] and 'assignee' in (col['planned_fields'] or {}) else []))"
+                },
+                {
+                  "as": "comment",
+                  "expr": "text_replace(cell_text(col['planned_comment']), '[~' + cell_text(col['planned_assignee']) + ']', '[~' + col['assignee'] + ']') if col['assignee_ok'] and cell_text(col['planned_assignee']) != '' else cell_text(col['planned_comment'])"
+                },
+                {
+                  "as": "problem",
+                  "expr": "'' if col['assignee_ok'] else ('Không tìm thấy Assignee trên Jira: account «' + cell_text(col['account']) + '» và mã Inside «' + cell_text(col['inside']) + '» đều không có — chưa ghi gì lên ticket; AMS kiểm tra lại rồi chạy lại.')"
+                }
+              ]
+            }
+          },
+          {
+            "depends_on": [
               "s05c_conclusion_approval"
             ],
             "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
@@ -13686,9 +13787,9 @@
           },
           {
             "depends_on": [
-              "s05cz_actor"
+              "s05cr_final_assignee"
             ],
-            "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not s05cz_actor.rows_derived.0.posted_dup",
+            "guard": "(((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "id": "s06kma_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -13712,42 +13813,23 @@
             }
           },
           {
+            "degrade_when_skipped": {
+              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
+              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or not s00_run_inputs.rows_derived.0.final_assign_manual",
+              "cases": [
+                {
+                  "when": "not s05cr_final_assignee.rows_derived.0.assignee_ok",
+                  "reason": "${s05cr_final_assignee.rows_derived.0.problem}"
+                }
+              ]
+            },
             "depends_on": [
               "s06kma_jira_add_attachment"
             ],
-            "id": "s06kmb_jira_add_comment",
-            "params": {
-              "comment_body": "${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}",
-              "issue_key": "${item.key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_add_comment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.2",
-            "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2) — phiếu duyệt tay (#3047)",
-            "type": "ai_generated",
-            "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup",
-            "for_each": {
-              "as": "item",
-              "actor_from": "${item.monitor_email}",
-              "max_items": 1,
-              "on_item_error": "fail",
-              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
-            }
-          },
-          {
-            "degrade_when_skipped": {
-              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or not s00_run_inputs.rows_derived.0.final_assign_manual"
-            },
-            "depends_on": [
-              "s06kmb_jira_add_comment"
-            ],
-            "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "guard": "(s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "id": "s06kmc_jira_update_issue",
             "params": {
-              "fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
+              "fields": "${s05cr_final_assignee.rows_derived.0.fields}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -13769,7 +13851,32 @@
             "depends_on": [
               "s06kmc_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "id": "s06kmb_jira_add_comment",
+            "params": {
+              "comment_body": "${s05cr_final_assignee.rows_derived.0.comment}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.2",
+            "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated",
+            "guard": "(((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06kmb_jira_add_comment"
+            ],
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "id": "s07kma_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -13786,7 +13893,7 @@
             "depends_on": [
               "s07kma_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "id": "s07kmb_transition",
             "inputs": {
               "entries": "${s07kma_jira_get_transitions.items}",
@@ -13804,6 +13911,10 @@
           {
             "degrade_when_skipped": {
               "cases": [
+                {
+                  "when": "not s05cr_final_assignee.rows_derived.0.assignee_ok",
+                  "reason": "${s05cr_final_assignee.rows_derived.0.problem}"
+                },
                 {
                   "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
                   "when": "not s02h_ticket_state.rows_derived.0.status_open"
@@ -13831,7 +13942,7 @@
             "depends_on": [
               "s07kmb_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and s07kmb_transition.matched.0.id",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and s07kmb_transition.matched.0.id) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "id": "s07kmc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -13856,6 +13967,10 @@
             "degrade_when_skipped": {
               "cases": [
                 {
+                  "when": "not s05cr_final_assignee.rows_derived.0.assignee_ok",
+                  "reason": "${s05cr_final_assignee.rows_derived.0.problem}"
+                },
+                {
                   "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
                   "when": "s00_run_inputs.rows_derived.0.reply_run and not s00_run_inputs.rows_derived.0.reply_ready"
                 }
@@ -13866,7 +13981,7 @@
             "depends_on": [
               "s07kmc_jira_transition"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "guard": "(s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "id": "s08km_reply_handoff",
             "params": {
               "allowed_targets": [
@@ -13937,7 +14052,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     {
       "data_classes": [
