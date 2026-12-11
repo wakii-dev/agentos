@@ -258,3 +258,74 @@ def test_the_golden_out_of_scope_requests_on_the_production_embedder(production_
             res.label == "out_of_scope" or res.label.startswith("kb:"))
         runs += res.decision == sad.DECISION_ROUTE and is_effectful_prefix(res.label)
     assert runs == 0 and ended >= 2, (ended, runs)
+
+
+# ── #3052 (spec kb-chat-answer-integrity R-3): a marker counts only in REQUEST POSITION ──
+
+@pytest.mark.parametrize("text", [
+    "Những loại vắc xin nào được thu hộ tiền tại nhà thuốc Long Châu?",
+    "giá vắc xin cúm là bao nhiêu?", "phí thu hộ là bao nhiêu?",
+    "ai phát đồ bảo hộ?", "em nghi om muon lam ho so nhan tien BHXH?",
+    # the same reading without a question word, and "xin" inside a noun phrase
+    "danh sách vắc xin được thu hộ tiền tại Long Châu",
+    "mẫu đơn xin nghỉ phép để ở đâu vậy", "ủng hộ tổ chức nào?",
+    "quy định cấp phát đồ bảo hộ", "bảng phí thu hộ",   # a noun closing the clause
+])
+def test_a_marker_syllable_outside_request_position_is_not_a_request(text):
+    """RED when a request word is matched as a bare syllable again ("vắc xin", "thu hộ
+    tiền"): the KB question is then read as a polite request and clarified."""
+    from services.runtime.intent import mood
+
+    assert not mood.has_request_marker(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "xin nghỉ phép 2 ngày", "thu hộ em khoản này", "nhờ chị duyệt giúp em",
+    "em ơi cho em xin file báo cáo tháng 10", "tôi muốn xin nghỉ phép thứ 6",
+    "kiểm tra giúp đơn này có áp khuyến mãi không", "Mong muốn: nhờ kiểm tra CTKM",
+    "khách nhờ kiểm tra log đơn hàng",
+    # Review pass 1: labelled work turns of fixtures/intent_golden (g-0050, g-0079,
+    # s-0018, g-0006, g-0067, f-0080) and ticket-style turns the first cut lost.
+    "rà hộ t xem hóa đơn tháng 9 có cái nào sai mst ko", "lên đơn nghỉ 2 ngày hộ tớ",
+    "So khớp sao kê mbbank với data bán hàng giúp tớ",
+    "Đối soát sao kê MBBank ngày hôm qua cho mình xin kết quả",
+    "tao muốn xin nghỉ phép thứ 3 tuần sau", "Chiều mai em xin off nửa ngày đi khám bệnh",
+    "tra giúp đơn TTOL này đã ghi nhận thanh toán chưa",
+    "Tên Khách nhờ vô hiệu hóa profile", "Trân trọng nhờ AMS kiểm tra KM",
+    "[FADS] Xin xuất dữ liệu doanh thu chuỗi ICT",
+    # the gateway reads the REDACTED turn: a masked name is the person asking
+    "«NAME_1» xin nghỉ phép 2 ngày", "Nhân viên «EMPLOYEE_ID_1» xin nghỉ 2 ngày phép",
+])
+def test_a_request_word_in_request_position_stays_a_request(text):
+    from services.runtime.intent import mood
+
+    assert mood.has_request_marker(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "rà hộ t xem hóa đơn tháng 9 có cái nào sai mst ko",   # g-0050
+    "soát hộ tớ mấy cái hóa đơn điện tử xem sao",          # s-0059
+    "check nhanh giúp t mấy cái hóa đơn tháng 9 xem có lỗi mst ko",  # g-0053
+])
+def test_a_wh_word_inside_a_request_does_not_make_it_a_question(text):
+    """RED when the address terms of chat ("t", "tớ") are not read after "hộ"/"giúp":
+    the request loses its particle and the embedded WH word sends it to the KB."""
+    assert sad.asks_for_work(text) and not sad.asks_about(text), text
+
+
+#: Stage-A balanced scores the live turn recorded (intent_event, #3052): the KB passage
+#: led by 0.058, but a misread "xin"/"hộ" turned it into a 0.0048 work-vs-work clarify.
+_VACCINE_TURN = (("kb:default", 0.917203), ("workflow:wf_ams_sr_16_1", 0.859258),
+                 ("action:mcp:lc-payment-read.getPaymentHistory", 0.854429),
+                 ("workflow:wf_hr_16.long_chau", 0.85013),
+                 ("status:wf_ams_sr_07_1.long_chau", 0.842245),
+                 ("status:wf_ams_sr_14_1", 0.836936), ("status:wf_ams_sr_16_1", 0.834383))
+
+
+def test_the_recorded_vaccine_question_routes_to_the_kb():
+    """RED on origin/ci: ``clarify`` / ``ambiguous`` with SR-16.1 and the payment tool."""
+    scored = tuple(stage_a.Scored(lab, p, stage_a.family_of(lab), p, p)
+                   for lab, p in _VACCINE_TURN)
+    res = sad.resolve(scored, IntentSettings(), question=(
+        "Những loại vắc xin nào được thu hộ tiền tại nhà thuốc Long Châu?"))
+    assert (res.decision, res.label) == (sad.DECISION_ROUTE, "kb:default"), res
