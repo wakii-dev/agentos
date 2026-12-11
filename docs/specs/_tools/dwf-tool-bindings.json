@@ -2615,23 +2615,18 @@
   "SR-16.1#1": {
    "skill": "Tra RSA Vaccine: Mã shop, địa chỉ, account shop",
    "tools": {
-    "rsa-vaccine": [
-     "get_shop"
+    "dsms-shop-read": [
+     "findDsmsShop"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_shop"
+   "note": "ams-sr-16-1 (#3012, Bước 4.1): tra shop theo mã shop trên ticket qua aegis dsms-shop-read.findDsmsShop (lấy dòng có code bằng đúng mã), so tên shop, chỉ đọc, bằng SSO của Monitor; thay rsa-vaccine.get_shop (sheet v02 ghi hệ thống DSMS)"
   },
   "SR-16.1#2": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
-   "tools": {
-    "jira-confluence": [
-     "jira_add_comment",
-     "add_attachment"
-    ]
-   },
-   "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "ams-sr-16-1 (#3012): UC không gọi jira-confluence; comment, ảnh bằng chứng và phản hồi requester do WF-W1-02 / WF-W1-04 ghi sau một bàn giao"
   },
   "SR-18.1#1": {
    "skill": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG",

@@ -123,7 +123,7 @@ def test_the_fixture_covers_the_reproduced_gap():
     # #2451: since then INC-02.1 (#2321), INC-12.1/12.3 (#2302), INC-06.1 (#2414), INC-02.2
     # (#2389) got their own fields row ⇒ 57 routes, 34 without one (still non-vacuous)
     # #2613: SR-06.1 / 07.1 / 08.1 got their rows (SR-04.2 convention) ⇒ 30 without one
-    assert len(_routes()) >= 57 and len(_without_fields_row()) >= 21  # INC-02.3 (#2803), SR-09.1 (#2757), SR-13.1 (c535156d2), SR-03.1 (#2837) got their rows (25 → 21); #2641: SR-17.1 got its row (26 → 25); #2307: INC-18.1 got its row (27 → 26); #2731: SR-14.1 got its row (28 → 27); #2746: SR-01.2 got its row; #2652: SR-18.1 got its row; #2465: SR-04.2 got its row
+    assert len(_routes()) >= 57 and len(_without_fields_row()) >= 20  # #3012: SR-16.1 got its row (21 → 20); INC-02.3 (#2803), SR-09.1 (#2757), SR-13.1 (c535156d2), SR-03.1 (#2837) got their rows (25 → 21); #2641: SR-17.1 got its row (26 → 25); #2307: INC-18.1 got its row (27 → 26); #2731: SR-14.1 got its row (28 → 27); #2746: SR-01.2 got its row; #2652: SR-18.1 got its row; #2465: SR-04.2 got its row
 
 
 @pytest.mark.parametrize("use_case", _without_fields_row())
