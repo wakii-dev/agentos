@@ -21,7 +21,7 @@ DONE_58900 = f"Em đã hỗ trợ tạo shop mới 58900 và kho con (mã kết 
 
 def test_the_version_is_1_10_1():
     from services.tests.test_dsms_aegis_w6_guards import _workflow
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.11.0"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.11.1"
 
 
 # ── #8: the code is not in the table / cannot be read ⇒ ask the requester, keep the status ──────────────────────
@@ -62,9 +62,34 @@ def test_some_shops_done_lists_them_and_says_the_rest_is_still_being_checked():
 
 
 def test_several_pending_shops_are_named_once_and_a_blank_code_is_left_out():
-    out = _text([_rec("58900", "created", "created"), _rec("58901", "skipped", "waiting"),
+    out = _text([_rec("58900", "created", "created"), _rec("58901", "no_shop_type", "waiting"),
                  _rec("58902", "no_shop_type", "waiting"), _rec("", "no_shop_code", "waiting")])
     assert out["reply_text"].splitlines()[-1] == "Shop 58901, 58902 em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ."
+
+
+# ── #3073: a shop AMS chose to skip is «hỗ trợ sau», without the internal reason ──────────────────────────────────
+
+LATER_58901 = "Shop 58901 em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ."
+
+
+def test_a_skipped_shop_next_to_a_done_one_is_told_as_supported_later():
+    out = _text([_rec("58900", "created", "created"), _rec("58901", "skipped", "waiting")])
+    assert out["reply_text"] == DONE_58900 + "\n" + LATER_58901
+    assert "đang kiểm tra thêm" not in out["reply_text"] and "AMS" not in out["reply_text"]
+    assert out["reply_only"] is True and out["to_testing"] is False
+
+
+def test_skipped_and_other_pending_shops_get_two_separate_lines_checking_first():
+    out = _text([_rec("58900", "created", "created"), _rec("58901", "skipped", "waiting"),
+                 _rec("58902", "not_written", "waiting")])
+    assert out["reply_text"].splitlines()[-2:] == [
+        "Shop 58902 em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.", LATER_58901]
+
+
+def test_several_skipped_shops_are_named_in_one_line():
+    out = _text([_rec("58900", "created", "created"), _rec("58901", "skipped", "waiting"),
+                 _rec("58902", "skipped", "waiting")])
+    assert out["reply_text"].splitlines()[-1] == "Shop 58901, 58902 em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ."
 
 
 def test_a_shop_whose_readback_shows_another_code_counts_as_not_done():
