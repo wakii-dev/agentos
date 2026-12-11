@@ -45,7 +45,7 @@ VECTORS = [
     ("so_row_reporter_corrects", dict(summary="Check thao tác", description=wiki(A), comments=[comment(f"Số đơn đúng: {B}")]), "", 1),
     ("so_row_reporter_repeats", dict(summary="Check thao tác", description=wiki(A), comments=[comment(f"Mã đơn hàng: {A}")]), A, 1),
     ("no_code_reporter_supplies", dict(summary="Check thao tác", description=wiki(None), comments=[comment(f"Mã đơn hàng: {C}")]), C, 1),
-    ("other_person_comment_ignored", dict(summary="Check thao tác", description=wiki(None), comments=[comment(f"Mã đơn hàng: {C}", "duylvs")]), "", 1),
+    ("other_person_comment_read", dict(summary="Check thao tác", description=wiki(None), comments=[comment(f"Mã đơn hàng: {C}", "duylvs")]), C, 1),
     ("old_template_so", dict(summary="Check thao tác trên đơn", description=old(F)), F, 1),
     ("old_template_two_codes_newline", dict(summary="Check thao tác", description=old(f"{A}\n{B}")), "", 1),
     ("free_text_email", dict(summary="Nhờ kiểm tra thao tác", description=f"Dear chị, nhờ chị kiểm tra user thao tác trên đơn hàng V1 mã RSA {C} giúp em.\nCảm ơn chị."), C, 1),

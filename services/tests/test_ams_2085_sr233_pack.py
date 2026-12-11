@@ -109,7 +109,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
     assert tuple(r["field"] for r in rows) == FIELDS
     assert {r["source"] for r in rows} == {"text"}
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    assert (digest, _wf(_load(W2))["version"]) == ("bb31c5d7fb3dcb74", "1.3.1")  # #3109: sentence user/goal and individual asks (was 95c081615078fba9); #2922: + empty columns ask_alt / ask_alt_when (was 0649738d70e2f354); #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
+    assert (digest, _wf(_load(W2))["version"]) == ("91d755952cce2cb2", "1.4.0")  # #3109: sentence user/goal and individual asks (was 95c081615078fba9); #2922: + empty columns ask_alt / ask_alt_when (was 0649738d70e2f354); #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
 
 
 def test_neighbouring_use_cases_keep_their_required_rows_and_versions():

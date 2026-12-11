@@ -112,9 +112,10 @@ def test_the_km_codes_the_requester_named_are_extracted_by_the_ticket_facts(cid,
     assert (got["promo_asked"], got["promo_malformed"]) == (asked, malformed)
 
 
-def test_an_ams_comment_with_a_code_is_not_read_as_the_requester_naming_it():
+def test_a_comment_with_a_code_is_read_whoever_wrote_it_unless_the_bot_ledger_flags_it():
+    """#3087: the author name no longer decides (the bot posts under the Monitor's name); only the ledger index (test_ams_3087) drops a bot comment."""
     got = _facts("Check KM", wiki(A), [{"body": f"AMS xem {KM}", "author": "ams.bot", "created": "2026-11-28T10:00:00Z"}])
-    assert got["promo_asked"] == []
+    assert got["promo_asked"] == [KM]
 
 
 LOOKALIKES = ["KM-1126–0029", "KM-1126-0029-01", "xKM-1126-0029", "KM-1126-0029abc", "KM1126-0029", "KM 1126 0029", "KM_1126_0029", "KM-11260029", "KM-1126-0029-"]

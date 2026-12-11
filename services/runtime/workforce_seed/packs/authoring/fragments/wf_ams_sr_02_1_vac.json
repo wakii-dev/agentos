@@ -262,12 +262,28 @@
                 "expr": "[r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and '(?P<line_value>' in r['pattern']]"
               },
               {
-                "as": "authors",
-                "expr": "[cell_text(a) for a in [col['reporter'], col['reporter_name']] if cell_text(a)]"
+                "as": "thread",
+                "expr": "[[-1, fold_text(join_text([col['summary'], col['description']], '\\n')), 0]] + [[i, fold_text(cell_text(map_value('body', c, ''))), 1 if str(i) in split_text(cell_text(col['excluded_indexes']), '\\n') else 0] for i, c in enumerate(col['comments'] or []) if c]"
+              },
+              {
+                "as": "bot_tokens",
+                "expr": "sorted(set([m for t in col['thread'] if t[2] == 1 and len(t[1]) <= 10000 for m in regex_findall(t[1], '(?<![a-z0-9-])(?=[a-z0-9-]{8,30}(?![a-z0-9-]))(?=[a-z-]*[0-9])[a-z0-9-]+')]))[:8]"
+              },
+              {
+                "as": "shape_rx",
+                "expr": "dict([[m, '(?<![a-z0-9-])' + join_text(['[0-9]' if ch in '0123456789' else ('[a-z]' if ch in 'abcdefghijklmnopqrstuvwxyz' else '-') for ch in m], '') + '(?![a-z0-9-])'] for m in col['bot_tokens']])"
+              },
+              {
+                "as": "superseded",
+                "expr": "[m for m in col['bot_tokens'] if [b for b in col['thread'] if b[2] == 1 and regex_match(b[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])') and [s for s in col['thread'] if s[2] == 0 and s[0] < b[0] and regex_match(s[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])')] and [h for h in col['thread'] if h[2] == 0 and h[0] > b[0] and len(h[1]) <= 10000 and [u for u in regex_findall(h[1], map_value(m, col['shape_rx'])) if u != m]] and not [h for h in col['thread'] if h[2] == 0 and h[0] > b[0] and regex_match(h[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])')]]]"
+              },
+              {
+                "as": "line_text_all",
+                "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
               },
               {
                 "as": "line_text",
-                "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if cell_text(map_value('author', c)) in col['authors'] and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
+                "expr": "text_replace(text_replace(text_replace(text_replace(col['line_text_all'], (col['superseded'] + ['', '', '', ''])[0], ''), (col['superseded'] + ['', '', '', ''])[1], ''), (col['superseded'] + ['', '', '', ''])[2], ''), (col['superseded'] + ['', '', '', ''])[3], '')"
               },
               {
                 "as": "line_matches",
@@ -1411,7 +1427,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "external_tables": [
     "ams_line_evidence",

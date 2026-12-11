@@ -67,7 +67,7 @@ def _mutant(step_id, as_, old, new):
 
 def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau():
     pack = _load(W2)
-    assert _wf(pack) == _load(FRAGMENT)["workflow"] and _wf(pack)["version"] == "1.0.0"
+    assert _wf(pack) == _load(FRAGMENT)["workflow"] and _wf(pack)["version"] == "1.1.0"
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert WF in _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")["include_workflows"]
@@ -186,4 +186,4 @@ def test_w1_routes_the_use_case_and_only_the_vads_exam_lane_takes_it():
     assert WF in st["s07c_exam_action"]["params"]["allowed_targets"]
     assert WF not in st["s07c_action"]["params"]["allowed_targets"]
     assert f"!= '{WF}'" in st["s07c_action"]["guard"] and f"== '{WF}'" in st["s07c_exam_action"]["guard"]
-    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.135.0"
+    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.136.0"

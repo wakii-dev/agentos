@@ -83,7 +83,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 

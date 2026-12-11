@@ -159,7 +159,7 @@ def test_order_comments_must_come_from_the_requester_and_survive_the_jira_write_
     when = "2026-11-29T12:00:00.000+0700"
     ledger = {"tenant_id": TENANT, "status": "succeeded", "tool_name": "jira_add_comment",
               "request_redacted": {"issue_key": key}, "response_redacted": {"created": when, "id": "98501"}}
-    for author, history, expected in (("nv.mau23", [], N), ("other", [], ""), ("nv.mau23", [ledger], "")):
+    for author, history, expected in (("nv.mau23", [], N), ("other", [], N), ("nv.mau23", [ledger], "")):
         def edit(issue):
             issue.update(description=REST, comments=[{"author": author, "created": when, "body": f"Mã đơn: {N}"}])
 
