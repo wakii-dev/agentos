@@ -47,6 +47,7 @@ from .faq_gen_prompts import (
     PROPOSE_TOOL_A as _PROPOSE_TOOL,  # noqa: F401 — variant-A alias, read by tests/tools
     SYSTEM_PROMPT_A as _SYSTEM_PROMPT,  # noqa: F401 — variant-A alias, read by tests/tools
 )
+from .soft_wrap import is_soft_break
 
 logger = logging.getLogger(__name__)
 
@@ -335,8 +336,17 @@ def _llm_section(section: Any, *, tenant_id: str, context: Any = None,
 
 
 #: Sentence/line boundaries used to widen a span. A list item / table row line is
-#: its own unit, so a newline is a boundary too.
+#: its own unit, so a newline is a boundary too — unless it is a SOFT break (#3051).
 _BOUNDARY = re.compile(r"(?<=[.!?…;])\s+|\n+")
+
+
+def _is_boundary(text: str, m: re.Match[str]) -> bool:
+    """A single newline that wraps one sentence (``soft_wrap.is_soft_break``) is not one."""
+    if m.group() != "\n":
+        return True
+    prev = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+    nxt_end = text.find("\n", m.end())
+    return not is_soft_break(prev, text[m.end():nxt_end if nxt_end >= 0 else len(text)])
 
 
 def expand_to_sentence(span: str, text: str) -> str:
@@ -346,7 +356,8 @@ def expand_to_sentence(span: str, text: str) -> str:
     and verbatim, but served alone at T1 it says nothing about WHAT is 1 day.
     Widening to the enclosing sentence keeps condition 1 of the gate (still a
     substring of the section) and restores the subject. Unchanged when the span is
-    not found or already spans several sentences.
+    not found or already spans several sentences. A PDF soft line break is not a
+    boundary (#3051); its newline stays in the span, joined only at display.
     """
     if not span or not text:
         return span
@@ -355,6 +366,8 @@ def expand_to_sentence(span: str, text: str) -> str:
         return span
     start, end = 0, len(text)
     for m in _BOUNDARY.finditer(text):
+        if not _is_boundary(text, m):
+            continue
         if m.end() <= at:
             start = m.end()
         elif m.start() >= at + len(span):
