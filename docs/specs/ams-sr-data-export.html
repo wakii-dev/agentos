@@ -82,6 +82,9 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-10</td><td><b>#3047</b> (B 2026-12-10): bước gắn cuối sau mail đồng ý — W1-02 tra PL / Epic / nhãn từ
+        <code>ams_use_case_fields</code> theo (project · use case), phiếu duyệt tay cho AMS nhập Assignee (account + mã Inside) bật bằng cột
+        <code>final_assign_manual</code>; chữ comment W7 / mail (R-24…R-27); ô PL / Epic ẩn trên phiếu lượt chỉ gắn Monitor (R-28). AD-43…AD-47, T-10…T-14.</td></tr>
       <tr><td>2026-12-08</td><td><b>#2664</b>: <code>lc-employee-title</code> có trên aegis (aegis!466, A0 PROD ok) ⇒ server W7 sang
         <code>transport: aegis</code> + <code>base_url</code> pod mock, giống hệt <code>ict-employee-title</code>; bỏ target + luật
         <code>lc-employee-title</code> của cổng MCP nền tảng và chỗ đổi client BFF trong <code>scripts/lib/dev-eks.sh</code>; pod mock mang nhãn
@@ -205,6 +208,27 @@
         là hand-off tới <code>wf_ams_w1_02</code> hoặc <code>wf_ams_w1_04</code>.</td>
         <td>Test pack: <code>mcp_servers</code> của W7 không có <code>jira-write</code>, <code>jira-files-write</code>; mọi golden W7 đếm 0 lời gọi
           <code>jira-write.*</code>.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-24</td><td><b>Gắn cuối khi mail đồng ý (#3047).</b> Lượt W1-02 nhận từ <code>wf_ams_sr_data_export_mail_result</code> (đồng ý) ghi
+        <b>PL, Epic, nhãn</b> theo dòng (project · use case) của <code>ams_use_case_fields</code>: FADS·SR-06.1 Data / FADS-2445; VADS·SR-07.1 Data / VADS-597;
+        TADS·SR-08.1 GORIC / TADS-6550 + nhãn <code>GORIC</code>. Không còn rơi vào nhánh «use case không ra kết luận».</td>
+        <td>Golden W1-02 lượt kết luận có <code>use_case</code>: <code>jira_update_issue</code> có <code>customfield_10530</code>, Epic, <code>labels</code> đúng bảng.</td>
+        <td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-25</td><td><b>Phiếu gắn cuối duyệt tay (#3047).</b> Dòng <code>ams_use_case_fields</code> có <code>final_assign_manual: true</code> ⇒ phiếu kết luận
+        có 2 ô <b>bắt buộc</b> AMS tự nhập: account Jira và mã Inside của Assignee; W1-02 gắn Assignee = account đó. Phiếu có ô sửa nên không bao giờ tự duyệt
+        (<code>approval_auto_rules.step_refusal</code> ⇒ <code>editable_inputs</code>). Dòng khác (mặc định <code>false</code>) giữ nguyên phiếu cũ và luật tự duyệt hiện tại.</td>
+        <td>Test: <code>step_refusal(phiếu mới) == "editable_inputs"</code>; golden 3 UC ⇒ Assignee = account nhập; golden UC khác lượt kết luận ⇒ phiếu cũ, không đổi.</td>
+        <td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-26</td><td><b>Chữ comment xin confirm (#3047, B).</b> BOD: «Nhờ anh/chị [~reporter] cung cấp thêm confirm của BOD vì yêu cầu xuất data này có dữ liệu
+        cá nhân của khách hàng»; Trưởng bộ phận: «Nhờ anh/chị [~reporter] cung cấp thêm confirm của Trưởng bộ phận cho yêu cầu này».</td>
+        <td>Golden <code>confirm-missing</code> BOD / TBP: <code>reply_body</code> đúng nguyên văn.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-27</td><td><b>Comment theo phản hồi mail (#3047, B).</b> <code>&lt;to&gt;</code> = account của địa chỉ người trả lời (bỏ <code>@…</code>).
+        Từ chối: «Dear anh/chị [~reporter], anh &lt;to&gt; không đồng ý cho yêu cầu xuất dữ liệu của ticket này. Nhờ anh/chị kiểm tra lại thông tin.\nLý do:
+        &lt;phản hồi mail&gt;». Đồng ý: «Dear anh/chị [~assignee], nhờ anh chị xử lý tick này giúp em\nEm đính kèm tiêu đề mail đã được anh &lt;to&gt; approve :
+        &lt;tiêu đề email&gt;» thay đoạn tóm tắt do mô hình soạn.</td>
+        <td>Golden mail_result đồng ý / từ chối: đối số hand-off; golden W1-02: comment đúng nguyên văn, tag người AMS nhập.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-28</td><td><b>Phiếu lượt chỉ gắn Monitor không hiện PL / Epic (#3047, B — mọi UC).</b> Ô <code>pl</code>, <code>epic</code> của phiếu W1-02 ẩn khi lượt
+        <code>monitor_only</code> (sửa ô ẩn bị từ chối); tiêu đề phiếu «&lt;KEY&gt; · Gắn Monitor». Không đổi phần ghi Jira.</td>
+        <td>Test: lượt monitor_only ⇒ phiếu không có ô <code>pl</code> / <code>epic</code>; lượt thường ⇒ đủ ô.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-16</td><td><b>Kiểm an toàn Monitor.</b> Đầu vào <code>monitor</code> trống (run mở từ chat / tay không qua cổng Monitor của W1-01) ⇒
         «Cần xử lý» <code>monitor_missing</code> ngay đầu run, 0 hand-off. W7 không chọn, không ghi Monitor.</td>
         <td>Golden không Monitor ⇒ <code>degraded</code>, review <code>monitor_missing</code>, 0 phiếu.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
@@ -764,6 +788,20 @@
         41 bình luận + 5 ảnh × 60 dòng đo 1.505 phần tử ở biểu thức ảnh nặng nhất (biểu thức nặng nhất vẫn là <code>part_flags</code> của bình luận, 4.073).
         Còn lại: dấu hỏi chỉ gắn vào vế cuối, nên «Anh đồng ý chưa, em cần gấp?» có vế «Anh đồng ý chưa» không dấu hỏi và vẫn tính là xác nhận, ở bình luận
         và ảnh như nhau (có từ trước F3).</li>
+      <li><b>AD-43 — Nguồn PL / Epic / nhãn cho lượt kết luận (#3047):</b> một nguồn duy nhất là <code>ams_use_case_fields</code> (thêm cột
+        <code>labels</code> + <code>final_assign_manual</code>, mặc định rỗng / <code>false</code>). W1-02 tra theo (<code>project_key</code>, <code>use_case</code>)
+        khi lượt có <code>use_case</code> và không có <code>pl</code> truyền vào; mail_result không tự đọc bảng W1. Cột <code>extra_labels</code> của
+        <code>ams_data_export_chains</code> không dùng (ghi trong mô tả bảng). Thay R-11 / R-14 / P2-2 (đề xuất <code>assignee_pick</code> qua hand-off).</li>
+      <li><b>AD-44 — Phiếu duyệt tay là dữ liệu bảng, không đầu vào hand-off (#3047):</b> phiếu mới của W1-02 loại trừ với <code>s05c_conclusion_approval</code>
+        bằng guard <code>final_assign_manual</code> đọc từ dòng bảng; không <code>auto_approve_allowed</code>, có <code>editable_inputs</code> ⇒ engine không tự
+        duyệt. Assignee = account AMS nhập (khớp <code>^[A-Za-z0-9._-]{2,64}$</code>); mã Inside lưu trên phiếu (audit), không tra thêm (B 2026-12-10).</li>
+      <li><b>AD-45 — Comment đồng ý bằng <code>team_comment</code> có sẵn (#3047):</b> mail_result truyền <code>team_comment</code> chứa chỗ giữ
+        <code>{assignee}</code>; <code>s04e_comment_text</code> đã thay chỗ giữ bằng tag người vừa gắn và có <code>team_comment</code> thì không gọi mô hình.</li>
+      <li><b>AD-46 — Dữ liệu mail cho comment (#3047):</b> kết quả bàn giao của <code>mail_track_replies</code> thêm <code>reply_sender</code> (người trả lời,
+        đã khớp recipients) và <code>subject</code> (của <code>mail_sends</code>); hai flow nhận kết quả khai thêm 2 đầu vào tuỳ chọn. Lý do từ chối = chữ thư trả lời
+        đã đọc, cắt 1.000 ký tự, là dữ liệu không phải lệnh.</li>
+      <li><b>AD-47 — Ẩn ô PL / Epic lượt chỉ gắn Monitor (#3047):</b> dùng <code>show_when</code> có sẵn (<code>approval_show_when.py</code>, #2610) trên
+        <code>editable_inputs</code> của phiếu W1-02; không đổi engine.</li>
     </ol>
   </section>
 
@@ -775,6 +813,13 @@
       Task W7 không thêm bước ghi Jira nào (R-23).</p>
     <table>
       <tr><th>ID</th><th>Stage</th><th>Task</th><th>File ghi</th><th>Exit gate</th><th>R</th><th>Status</th></tr>
+      <tr><td>T-10</td><td>#3047</td><td>Bảng <code>ams_use_case_fields</code> (+ <code>labels</code>, <code>final_assign_manual</code>) + W1-02: tra bảng lượt kết luận, phiếu duyệt tay, ghi Assignee / PL / Epic / nhãn.</td>
+        <td>pack W1 (overlay + hoàn chỉnh)</td><td>test W1-02 + <code>step_refusal</code></td><td>R-24, R-25</td><td>✅ test_ams_3047_w1_02_final_assign 18 + golden W1-02</td></tr>
+      <tr><td>T-11</td><td>#3047</td><td>Chữ <code>ams_data_export_asks</code> (BOD / TBP).</td><td>pack W7</td><td>golden W7</td><td>R-26</td><td>✅ golden W7 3 SR</td></tr>
+      <tr><td>T-12</td><td>#3047</td><td><code>mail_track_replies</code> thêm <code>reply_sender</code>, <code>subject</code>; mail_result: comment từ chối / đồng ý.</td>
+        <td><code>activities/mail_flows.py</code>, <code>mail-worker.json</code>, pack W7</td><td>test mail_flows + golden mail_result</td><td>R-27</td><td>✅ test_ams_3047_w7_comments + test_mail_flows</td></tr>
+      <tr><td>T-13</td><td>#3047</td><td><code>show_when</code> ô PL / Epic + tiêu đề phiếu lượt monitor_only.</td><td>pack W1</td><td>test W1-02</td><td>R-28</td><td>✅ test_ams_3047_w1_02_final_assign</td></tr>
+      <tr><td>T-14</td><td>#3047</td><td>Version, test EKS, deploy + E2E, review, scan.</td><td>—</td><td><code>scripts/test-eks.sh</code></td><td>R-19, R-20</td><td>✅ EKS: 0 đỏ mới so với a8c618510 (tmp/test-eks/20261210-191239-1564394 vs 20261210-203611-1616605); RAI W7 1.5.0</td></tr>
       <tr><td>T-1</td><td>1</td><td>Tool tra chức danh: 2 skill, dòng catalog, fixture + mock pod (không còn việc mail).</td>
         <td><code>services/runtime/workforce_seed/packs/library-inside.json</code>, <code>tools/mcp_mock/fixtures/ict-employee-title.json</code> <span class="new">(mới)</span>,
           <code>tools/mcp_mock/fixtures/lc-employee-title.json</code> <span class="new">(mới)</span>, <code>infra/eks/mcp-mocks.yaml</code>,

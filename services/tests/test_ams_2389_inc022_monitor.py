@@ -364,7 +364,7 @@ def test_w1_carries_the_fields_row_and_no_required_fields_row():
     # + ack_comment (#2841) and required_in_use_case (#2798): new columns, their defaults here
     assert rows == [{"project": "FADS", "use_case": "INC-02.2", "pl": "", "epic": "", "assignee": "",
                      "monitor_only": True, "monitor_ams_required": False, "ack_comment": "",
-                     "required_in_use_case": False}]
+                     "required_in_use_case": False, "labels": [], "final_assign_manual": False}]
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 24, 0)
     assert {"use_case": "INC-02.2", "workflow_id": WF, "needs_confirmation": 0, "concludes": False} in tables["ams_use_case_routes"]["rows"]
     assert not [r for r in tables["ams_required_fields"]["rows"] if r.get("use_case") == "INC-02.2"]

@@ -29,11 +29,12 @@ TEXT_DRAFT_1_0_0_SHA = "3b31f907445ddeee74f66d5ca805c5991d6eb595584125173b7396b2
 #: step_fingerprint of the five W1-02 approval steps on origin/ci b2479b59: a change here makes
 #: every auto-approval policy of that step "stale".
 APPROVAL_FINGERPRINTS = {
-    "s05_approval": "3f1cd690cae7e82f2074028c3b0d2be1228e17dda18aad64ba65f0a15a2e642e",
+    "s05_approval": "1b66652bb916fa5a4acbf32d00e2ebb13c3b2a33be5051efe01870e1af2c06f6",  # #3047: show_when PL/Epic (monitor_only)
     "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
     "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
     "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
-    "s05c_conclusion_approval": "8b0af491fa3a0aa7733e30ec5ac9ba1dbe54f77a539dbfca4c411286af2376f6",  # #2704: summary + proof_note, on_reject + ask
+    "s05c_conclusion_approval": "9ba1d418015bea9056ca9cc4bf695bd91ab514d5484313522f87f7f545f96fcd",  # #2704; #3047: guard not final_assign_manual
+    "s05cm_conclusion_manual_approval": "a03f1f653fd8b0f827510bcfb888dc0d0794f50d8164a8d93c059a543f02395d",  # #3047: AMS nhập Assignee
 }
 
 
@@ -108,7 +109,7 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
             if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
     assert refs == {"s04_narrative": "1.1.0", "s04k_conclusion_narrative": "1.1.0"}
     assert _w1_02()["steps"] and next(w for w in base._pack()["workflows"]
-                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.66.1"  # #2934: W1-02 1.65.0
+                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.67.0"  # #2934: W1-02 1.65.0
 
 
 def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():

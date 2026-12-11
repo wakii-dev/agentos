@@ -603,11 +603,10 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
 
 
 def test_w1_02_and_w1_04_approve_by_their_own_flag():
-    """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
-    (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
-    required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
-    W1-04 follows the parent's human approver only through the admin policy
-    ``inherit_parent`` (#2285): the pack no longer carries a parent flag."""
+    """R-10/R-20: W1-04 s03 keeps auto_approve_allowed; W1-02 s05 is always by hand (R-20) with
+    a required editable ``monitor`` from ams_monitors, visible to the AMS room (R-21); W1-04
+    follows the parent's approver only via ``inherit_parent`` (#2285); #3047 R-28 show_when."""
+    mon = "not s00_run_inputs.rows_derived.0.monitor_only_run"
     s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
     s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
     assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
@@ -621,7 +620,8 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
         "x-agentos-options-from": {"server": "jira", "tool": "jira_get_edit_fields",
                                    "arguments": {"issue_key": "${issue_key}"},
                                    "items": "/items/[id=customfield_10530]/allowed_values",
-                                   "value": "value", "label": "value"}}, {"name": "epic"}]  # #2807: Epic sửa được
+                                   "value": "value", "label": "value"}, "show_when": mon},
+        {"name": "epic", "show_when": mon}]  # #2807: Epic sửa được
     assert s05["visible_to_roles"] == ["ams.lead", "ams.operator", "ams.approver",
                                        "ams.auditor"]
 
@@ -786,7 +786,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.23.0", "ams_use_case_keywords": "1.45.0", "ams_use_case_fields": "1.55.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_routes": "1.23.0", "ams_use_case_keywords": "1.45.0", "ams_use_case_fields": "1.56.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"

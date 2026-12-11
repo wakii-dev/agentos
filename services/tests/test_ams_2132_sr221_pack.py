@@ -394,7 +394,7 @@ def _w1_table(name: str) -> dict:
 def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     assert {"use_case": UC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True} in _w1_table("ams_use_case_routes")["rows"]
     assert {"project": "TADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-            "monitor_ams_required": True, "ack_comment": "", "required_in_use_case": True} in \
+            "monitor_ams_required": True, "ack_comment": "", "required_in_use_case": True, "labels": [], "final_assign_manual": False} in \
         _w1_table("ams_use_case_fields")["rows"]  # #2502: W1-01 trao Monitor đã chọn (khuôn #2218); #2841 ack_comment; #2845 required_in_use_case
     w01 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")

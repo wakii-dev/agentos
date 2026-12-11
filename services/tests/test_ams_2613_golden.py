@@ -56,7 +56,8 @@ HANDOFF_CASES = ("e_title_ict_only", "e2_title_lc_only", "g_reporter_bod_pii", "
 RESULT_CASES = {"a_replied_agree": "agree", "b_replied_refuse": "refuse",
                 "c_replied_unclear": "unclear", "d_timeout": "timeout",
                 "e_tracking_failed": "tracking-failed", "f_replied_no_extension": "agree",
-                "g_replied_unreadable": "reply-unreadable"}
+                "g_replied_unreadable": "reply-unreadable",
+                "h_refuse_sender_missing": "reply-incomplete"}  # #3047
 W104_CASES = ("d_no_title_both_inside", "f_title_code_not_in_policy",
               "h_pii_reporter_truong_phong_no_bod_confirm", "k_no_pii_staff_needs_tbp",
               "k3_confirmer_wrong_title", "w_end_date_without_start")
