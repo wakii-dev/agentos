@@ -12,7 +12,7 @@
  * tab con và danh sách dùng CHUNG một tập hàng đã lọc, nên không lệch nhau.
  */
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Upload } from "lucide-react";
 import { faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import { kbApi } from "@/lib/kbApi";
@@ -59,7 +59,7 @@ export function FaqTab() {
   const server = serverFaqFilters(filters);
   const list = useQuery({
     queryKey: ["kb", "faq", "list", server],
-    queryFn: () => kbFaqApi.listFaq(server),
+    queryFn: () => kbFaqApi.listFaq(server), placeholderData: keepPreviousData,
   });
   const categories = useQuery({ queryKey: ["kb", "categories"], queryFn: () => kbApi.listCategories() });
   const perms = useQuery({ queryKey: ["kb", "me", "permissions"], queryFn: () => kbLifecycleApi.myPermissions() });
@@ -103,6 +103,8 @@ export function FaqTab() {
 
   const edit = (id: number, row?: KbFaq) => setEditing({ id, row: row ?? filtered.find((r) => r.id === id) });
   const waitingSla = !!filters.over_sla && overSla.isLoading;
+  // Đổi bộ lọc ⇒ hàng cũ còn hiện trong lúc tải lại; chưa có câu trả lời thì chưa nói "không có FAQ".
+  const loadingList = list.isLoading || list.isPlaceholderData;
 
   return (
     <div className="flex flex-col gap-4">
@@ -149,7 +151,7 @@ export function FaqTab() {
         <FaqHistoryDialog faqId={history.id} code={history.code} onClose={() => setHistory(null)} />
       )}
 
-      {(list.isLoading || waitingSla) && <Spinner label={t(MSG.loading)} />}
+      {(loadingList || waitingSla) && <Spinner label={t(MSG.loading)} />}
       {list.isError && (
         <ErrorNote message={faqErrorMessage(list.error, t(MSG.loadError))} />
       )}
@@ -158,7 +160,7 @@ export function FaqTab() {
       )}
 
       <div role="tabpanel" aria-labelledby={`faq-sub-${sub}`}>
-        {!list.isLoading && !list.isError && !waitingSla && groups.length === 0 && (
+        {!loadingList && !list.isError && !waitingSla && groups.length === 0 && (
           <EmptyState
             title={t(MSG.emptyTitle)}
             hint={t(MSG.emptyHint)}

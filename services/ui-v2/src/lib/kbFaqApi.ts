@@ -36,6 +36,8 @@ type RejectApproval = components["schemas"]["KbApprovalReject"];
 
 export interface KbFaqFilters {
   status?: string;
+  /** Trạng thái hiển thị R-2 (một trong các giá trị); server lọc TRƯỚC khi cắt `limit` (#3102). */
+  review_state?: readonly string[];
   origin?: string;
   needs_review?: boolean;
   document_id?: number;

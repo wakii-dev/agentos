@@ -19128,6 +19128,8 @@ export interface operations {
                 /** @description Not validated against the vocabulary; an unknown value returns an empty list. */
                 origin?: string;
                 q?: string;
+                /** @description The states the Portal shows (any of; repeat the parameter). Applied before `limit`. 422 `VALIDATION_ERROR` (`fields.review_state`) for an unknown value. */
+                review_state?: ("open" | "pending" | "approved" | "cancelled" | "removed" | "blocked")[];
                 status?: "candidate" | "published" | "rejected" | "retracted" | "archived" | "changes_requested";
             };
             header?: never;

@@ -35,7 +35,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
@@ -132,6 +132,7 @@ async def list_faq(
     needs_review: bool | None = None, document_id: int | None = None,
     category_id: int | None = None, q: str | None = None,
     needs_dup_review: bool | None = None, limit: int = kbdb.LIST_LIMIT,
+    review_state: list[str] | None = Query(default=None),
     p: Principal = Depends(require_permission(READ)),
 ) -> dict:
     """All derived + manual FAQ of the tenant, newest change first.
@@ -148,22 +149,22 @@ async def list_faq(
     (AD-10: there is no ``kb_faq.category_id`` to drift from the document's);
     ``q`` — substring of question or answer, OR an FAQ id when the term is a bare
     integer (R-25: one search box, no ``?id=`` and no ``/kb/faq/search`` second path);
-    ``needs_dup_review`` — HR's R-11 worklist.
+    ``needs_dup_review`` — HR's R-11 worklist; ``review_state`` — the shown states
+    (R-2, repeatable, any of), applied before ``limit`` (#3102).
 
     Each row carries ``allowed_actions`` — the server's verdict on which buttons this
     caller may use (R-25/R-12), computed from the lifecycle status AND the Governance
     approval chain. The FE renders that set and derives nothing from ``status``. The
     full vocabulary is echoed in ``actions`` so the client never spells an action name.
 
-    An unknown ``status`` is rejected rather than silently returning everything:
-    an empty list for a typo'd filter is readable, a full list is a lie.
+    An unknown ``status`` / ``review_state`` is rejected, never silently ignored.
     """
     from ._kb_faq_list import list_faq_response
 
     return list_faq_response(
         p, status=status, origin=origin, needs_review=needs_review,
         document_id=document_id, category_id=category_id, q=q,
-        needs_dup_review=needs_dup_review, limit=limit)
+        needs_dup_review=needs_dup_review, limit=limit, review_state=review_state)
 
 
 @router.get("/kb/faq/{faq_id}")

@@ -5,9 +5,10 @@
  *
  * Mọi điều kiện đọc trường SERVER đã tính trên hàng (`review_state`, `origin_kind`,
  * `document_serving`, `document_lifecycle`, `cancel_by`, `gate_override`) — FE không
- * suy quyền: nút vẫn chỉ đến từ `allowed_actions`. Các bộ lọc mà `GET /kb/faq` chưa
- * nhận (trạng thái R-2, nguồn sinh, người huỷ, mã lý do, vượt cổng, quá SLA, mã hiển
- * thị) chạy trên trang đã tải (`FAQ_PAGE_LIMIT` = trần server) — ghi ở handoff S9-G.
+ * suy quyền: nút vẫn chỉ đến từ `allowed_actions`. Trạng thái R-2 do SERVER lọc trước
+ * khi cắt trang (`review_state`, #3102). Các bộ lọc mà `GET /kb/faq` chưa nhận (nguồn
+ * sinh, người huỷ, mã lý do, vượt cổng, quá SLA, mã hiển thị) chạy trên trang đã tải
+ * (`FAQ_PAGE_LIMIT` = trần server) — ghi ở handoff S9-G.
  */
 import type { KbFaq, KbFaqCancelBy } from "@/lib/kbFaqTypes";
 import type { KbFaqFilters } from "@/lib/kbFaqApi";
@@ -90,11 +91,18 @@ export interface FaqViewFilters {
 /** Ô tìm có dạng mã hiển thị FAQ / văn bản (`VB-2026-…`) ⇒ khớp `display_code` trên trang. */
 export const isDisplayCodeTerm = (term: string) => /^vb-/i.test(term.trim());
 
+/** Các trạng thái R-2 của một lựa chọn lọc: "Còn hoạt động" = Mở + Chờ duyệt; "" = mọi trạng thái. */
+function statesOf(filter: FaqStateFilter | undefined): readonly FaqLifecycleState[] {
+  return !filter ? [] : filter === "active" ? ["open", "pending"] : [filter];
+}
+
 /** Phần bộ lọc mà `GET /kb/faq` nhận — phần còn lại lọc trên trang đã tải. */
 export function serverFaqFilters(f: FaqViewFilters): KbFaqFilters {
   const term = (f.q ?? "").trim();
+  const states = statesOf(f.state);
   return {
     q: term && !isDisplayCodeTerm(term) ? term : undefined,
+    review_state: states.length ? states : undefined,
     category_id: f.category_id,
     document_id: f.document_id,
     needs_dup_review: f.needs_dup_review ? true : undefined,
@@ -103,9 +111,7 @@ export function serverFaqFilters(f: FaqViewFilters): KbFaqFilters {
 }
 
 function stateMatches(filter: FaqStateFilter | undefined, state: FaqLifecycleState): boolean {
-  if (!filter) return true;
-  if (filter === "active") return state === "open" || state === "pending";
-  return state === filter;
+  return !filter || statesOf(filter).includes(state);
 }
 
 /** Id các FAQ đang quá SLA duyệt (`/kb/warnings?kind=faq_over_sla`, R-32). */

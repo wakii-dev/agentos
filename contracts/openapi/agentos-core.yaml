@@ -6093,6 +6093,17 @@ paths:
           schema:
             type: string
             enum: [candidate, published, rejected, retracted, archived, changes_requested]
+        - name: review_state
+          in: query
+          required: false
+          description: >-
+            The states the Portal shows (any of; repeat the parameter). Applied before
+            `limit`. 422 `VALIDATION_ERROR` (`fields.review_state`) for an unknown value.
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [open, pending, approved, cancelled, removed, blocked]
         - name: origin
           in: query
           required: false
