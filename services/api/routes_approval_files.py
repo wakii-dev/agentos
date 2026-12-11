@@ -56,4 +56,9 @@ from .routes_approval_failed_runs import router as _failed_runs_router  # noqa: 
 
 router.include_router(_failed_runs_router)
 
+# approval-picker-dropdown R-7 / R-11 (#3081): the names of ONE card's codes, same reason.
+from .routes_approval_labels import router as _labels_router  # noqa: E402
+
+router.include_router(_labels_router)
+
 __all__ = ["approval_file", "router"]

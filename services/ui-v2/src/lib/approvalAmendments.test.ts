@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/http";
 import type { Approval } from "@/lib/approvalsApi";
 import {
-  amendmentFieldErrors, approvalAmendmentsApi, changedAmendments, displayValue, editableInputsOf, isOffSuggested, labelOf,
+  amendmentFieldErrors, approvalAmendmentsApi, cardLabelsOf, changedAmendments, displayValue, editableInputsOf, isOffSuggested, labelOf,
+  withCardLabels,
   type ApprovalEditableField,
 } from "@/lib/approvalAmendments";
 
@@ -83,5 +84,38 @@ describe("lib/approvalAmendments — tên của mã (approval-picker-dropdown R-
     expect(displayValue({ a: "Tên A" }, "a")).toBe("Tên A (a)");
     expect(displayValue({ a: "Tên A" }, "b")).toBe("b");
     expect(displayValue(undefined, "b")).toBe("b");
+  });
+});
+
+describe("lib/approvalAmendments - tên của mã theo phiếu đang mở (#3081)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const field = (name: string, labels?: Record<string, string>): ApprovalEditableField => (
+    { name, type: "text", label: name, required: false, value: "00570", has_options: true, labels });
+
+  it("cardLabelsOf chỉ nhận {ô: {giá trị: tên}} toàn chuỗi", () => {
+    expect(cardLabelsOf({ region_2: { "00570": "Miền Trung", x: 3 }, area: ["a"], bad: { y: 1 } }))
+      .toEqual({ region_2: { "00570": "Miền Trung" } });
+    expect(cardLabelsOf(null)).toEqual({});
+    expect(cardLabelsOf([1])).toEqual({});
+  });
+
+  it("withCardLabels gộp tên vào đúng ô, ô khác giữ nguyên, không có tên ⇒ cùng mảng", () => {
+    const fields = [field("region"), field("region_2")];
+    expect(withCardLabels(fields, undefined)).toBe(fields);
+    expect(withCardLabels(fields, {})).toBe(fields);
+    const out = withCardLabels(fields, { region_2: { "00570": "Miền Trung" } });
+    expect(out[0]).toBe(fields[0]);
+    expect(out[1].labels).toEqual({ "00570": "Miền Trung" });
+  });
+
+  it("labels(): GET /approvals/{id}/labels, đọc khoá labels; thiếu ⇒ {}", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ labels: { region_2: { "00570": "Miền Trung" } } }),
+      { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await approvalAmendmentsApi.labels("ap/1")).toEqual({ region_2: { "00570": "Miền Trung" } });
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/approvals/ap%2F1/labels");
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    expect(await approvalAmendmentsApi.labels("ap/1")).toEqual({});
   });
 });

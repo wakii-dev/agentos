@@ -589,8 +589,7 @@ def test_approvals_routes_run_their_sync_db_off_the_loop(monkeypatch):
         loop_thread.append(threading.get_ident())
         listed = await ra.list_approvals(
             status=None, p=principal, priority=None, project=None, sort=None, decided_by=None,
-            created_from=None, created_to=None, ticket=None, state=None, limit=None, cursor=None,
-            creds=None)
+            created_from=None, created_to=None, ticket=None, state=None, limit=None, cursor=None)
         opts = await ra.options("a1", "grp", q="", limit=5, values="", p=principal, creds=None)
         body = ra.ApprovalDecision(status="approved")
         decided = await ra.decide("a1", body, p=principal, creds=None)
