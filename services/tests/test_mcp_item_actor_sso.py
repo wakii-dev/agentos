@@ -11,6 +11,14 @@ reverted:
   * park on the ACTOR's slot  → ``test_park_waits_on_the_actor_slot_and_only_that_person_refills``
   * L0 reads only             → ``test_non_l0_tool_is_refused_by_policy``
   * 401 / 403 at the gateway  → ``test_gateway_401_is_a_session_wait_403_the_r4_sentence``
+  * #3070 the wait records WHY → ``test_park_records_which_sign_in_clears_the_wait``,
+                                ``test_a_403_with_its_own_reason_is_not_a_sign_in_wait``
+  * #3070 a reload (live bearer) leaves a company-sign-in wait parked, a bearer wait
+    resumes as before         → ``test_reload_does_not_resume_a_company_sign_in_wait``,
+                                ``test_reload_still_resumes_a_bearer_wait``,
+                                ``test_reload_clears_only_the_bearer_wait_of_the_same_slot``
+  * #3070 a new company sign-in resumes it, once
+                              → ``test_company_sign_in_resumes_the_wait_exactly_once``
 """
 from __future__ import annotations
 
@@ -342,3 +350,192 @@ def test_relogin_sentence_asks_for_a_sign_in_not_a_sign_out(db):
     text = str(expired)
     assert "đăng xuất" not in text.lower()
     assert "đăng nhập lại" in text and "tài khoản công ty" in text and LOGIN_PATH in text
+
+
+# ── #3070: WHY the step parked decides which sign-in resumes it ───────────────────────────
+
+#: The one reason aegis authz-svc gives when it could not use the person's company sign-in
+#: (``mcp_gateway_deny.UNUSABLE_SIGN_IN_REASONS``; dev EKS 2026-12-11 audit of the #3070 run).
+UNUSABLE = "token exchange failed"
+ACTOR_SLOT = f"mcp-session:actor:{MONITOR}"
+
+
+def _refuse(monkeypatch, status: int, reason: str | None = None) -> None:
+    """The wire answers as the gateway refuses: 401 (the bearer), or 403 with authz-svc's
+    reason ONLY in ``x-authz-reason`` and the generic ``{"error":"forbidden"}`` body — the
+    shape ``mcp_gateway_deny.gateway_reason`` parses (header first), never a pre-built
+    ``McpCallError``."""
+    async def _post_once(endpoint, body, headers, *, timeout_s):
+        return http_gateway.HttpFetchResult(
+            status_code=status, content_type="application/json",
+            body=b'{"error":"forbidden"}' if status == 403 else b'{"error":"unauthorized"}',
+            headers={"x-authz-reason": reason} if reason else {})
+
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
+    monkeypatch.setattr(mcp_wire, "_post_once", _post_once)
+
+
+async def _call_refused(db, vault):  # noqa: F811
+    with pytest.raises(McpCallError) as caught:
+        await mcp_client_hub.call_tool(
+            db, tenant_id=TENANT, server_key=SERVER, tool_name="search", arguments={"q": "x"},
+            vault=vault, run_id=RUN, usage_id="s_read", worker_id=WORKER,
+            item_actor_sub=MONITOR)
+    db.rollback()
+    return caught.value
+
+
+async def _park_refused(pg_store, db, vault, monkeypatch, status: int,  # noqa: F811
+                        reason: str | None = None, step_id: str = "s_read"):
+    """Hub call refused by the gateway → the REAL park path (``park_if_person_wait``)."""
+    from services.runtime.operations.base import AwaitingLoginError
+    from services.runtime.tools.mcp_person_pat import park_if_person_wait
+
+    _refuse(monkeypatch, status, reason)
+    refused = await _call_refused(db, vault)
+    assert isinstance(refused, PersonSessionExpired), refused
+    with pytest.raises(AwaitingLoginError):
+        await park_if_person_wait(refused, pg_store, run_id=RUN, tenant_id=TENANT,
+                                  step_id=step_id, worker_id=WORKER)
+    return refused
+
+
+def _pending(pg_store) -> list[tuple]:
+    from services.runtime.session_resume import pending_login_waits
+
+    return [(w["step_id"], w["source_system"], w["wait_cause"]) for w in pending_login_waits(
+        pg_store, tenant_id=TENANT, assignee=MONITOR)]
+
+
+def _run_status(pg_store) -> str:
+    with pg_store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        return pg_store._fetchone(  # noqa: SLF001
+            conn, "SELECT status FROM runs WHERE run_id = ?", (RUN,))["status"]
+
+
+@pytest.fixture
+def signals(monkeypatch, pg_store, vault):  # noqa: F811
+    from services.api import routes_sessions, routes_sessions_resume
+
+    sent: list[str] = []
+
+    async def _signal(run_id, *, payload):
+        sent.append(run_id)
+
+    monkeypatch.setattr(routes_sessions, "_vault_instance", vault)
+    monkeypatch.setattr(routes_sessions_resume, "_signal_run_login_ready", _signal)
+    return sent
+
+
+@pytest.mark.parametrize(("status", "reason", "cause", "column"), [
+    (401, None, "bearer", None), (403, UNUSABLE, "broker_token", "broker_token")],
+    ids=["401-bearer", "403-company-sign-in"])
+@pytest.mark.asyncio
+async def test_park_records_which_sign_in_clears_the_wait(
+        pg_store, db, vault, monkeypatch, status, reason, cause, column):  # noqa: F811
+    """Red when the park drops the cause: every wait would read as ``bearer`` and a Portal
+    reload would resume (and burn) the wait of a stale company sign-in again."""
+    refused = await _park_refused(pg_store, db, vault, monkeypatch, status, reason)
+    assert (refused.cause, refused.source) == (cause, ACTOR_SLOT)
+    assert _pending(pg_store) == [("s_read", ACTOR_SLOT, column)]  # slot key unchanged
+    with pg_store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        rows = pg_store._fetchall(  # noqa: SLF001
+            conn, "SELECT payload_json FROM audit_events WHERE run_id = ? "
+                  "AND event_type = 'run.awaiting_login'", (RUN,))
+    payloads = [json.loads(r["payload_json"]) if isinstance(r["payload_json"], str)
+                else r["payload_json"] for r in rows]
+    # the park writes one row per writer (status line + the wait itself): the wait's row
+    parked = [p for p in payloads if "source_system" in p]
+    assert [(p["wait_cause"], p["source_system"]) for p in parked] == [(column, ACTOR_SLOT)]
+
+
+@pytest.mark.parametrize("reason", [
+    f"{UNUSABLE}: client_pat_missing: x-upstream-token", "UC-LC-001 not allowed on tools x",
+    None], ids=["exchange-with-own-reason", "grant-denial", "no-reason"])
+@pytest.mark.asyncio
+async def test_a_403_with_its_own_reason_is_not_a_sign_in_wait(
+        db, vault, monkeypatch, reason):  # noqa: F811
+    """The fake is as strict as the real parse: only the WHOLE reason is a sign-in wait."""
+    _refuse(monkeypatch, 403, reason)
+    refused = await _call_refused(db, vault)
+    assert not isinstance(refused, PersonSessionExpired)
+    assert getattr(refused, "final", False) and refused.reason == "not_permitted"
+
+
+@pytest.mark.asyncio
+async def test_reload_does_not_resume_a_company_sign_in_wait(
+        pg_store, db, vault, monkeypatch, signals):  # noqa: F811
+    """#3070 as measured: every ``GET /auth/me`` (a Portal reload) resumed the run, the step
+    read the same SSO session, failed the same way and used up ``MAX_LOGIN_WAITS``. Red when
+    ``refill_waits`` refills a ``broker_token`` wait from a mere live bearer."""
+    from services.api.routes_sessions_resume import resume_session_waits
+
+    await _park_refused(pg_store, db, vault, monkeypatch, 403, UNUSABLE)
+    for _ in range(3):  # three reloads: nothing moves
+        assert await resume_session_waits(pg_store, tenant_id=TENANT, actor=MONITOR,
+                                          token=LIVE) == []
+    assert signals == [] and _run_status(pg_store) == "awaiting_login"
+    assert _pending(pg_store) == [("s_read", ACTOR_SLOT, "broker_token")]
+    assert load_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR,
+                            worker_id=WORKER) is None  # the per-run slot is untouched
+    with pg_store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        assert pg_store._fetchone(  # noqa: SLF001
+            conn, "SELECT 1 AS x FROM audit_events WHERE run_id = ? "
+                  "AND event_type = 'run.login_resolved'", (RUN,)) is None
+
+
+@pytest.mark.asyncio
+async def test_reload_still_resumes_a_bearer_wait(
+        pg_store, db, vault, monkeypatch, signals):  # noqa: F811
+    """Regression guard: a 401 wait (the AgentOS bearer died) behaves exactly as before."""
+    from services.api.routes_sessions_resume import resume_session_waits
+
+    await _park_refused(pg_store, db, vault, monkeypatch, 401)
+    assert await resume_session_waits(pg_store, tenant_id=TENANT, actor=OTHER,
+                                      token=LIVE) == []
+    assert await resume_session_waits(pg_store, tenant_id=TENANT, actor=MONITOR,
+                                      token=LIVE) == [RUN]
+    assert signals == [RUN] and _run_status(pg_store) == "running"
+    assert _pending(pg_store) == []
+    assert load_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR,
+                            worker_id=WORKER) == LIVE
+
+
+@pytest.mark.asyncio
+async def test_reload_clears_only_the_bearer_wait_of_the_same_slot(
+        pg_store, db, vault, monkeypatch, signals):  # noqa: F811
+    """Two steps wait on the SAME actor slot for different causes. Red when the resume
+    matches on ``source_system`` alone: the bearer's resume would also clear the wait that
+    needs a new company sign-in."""
+    from services.api.routes_sessions_resume import resume_session_waits
+
+    await _park_refused(pg_store, db, vault, monkeypatch, 403, UNUSABLE)
+    await _park_refused(pg_store, db, vault, monkeypatch, 401, step_id="s_other")
+    assert await resume_session_waits(pg_store, tenant_id=TENANT, actor=MONITOR,
+                                      token=LIVE) == [RUN]
+    assert signals == [RUN]
+    assert _pending(pg_store) == [("s_read", ACTOR_SLOT, "broker_token")]
+
+
+@pytest.mark.asyncio
+async def test_company_sign_in_resumes_the_wait_exactly_once(
+        pg_store, db, vault, monkeypatch, signals):  # noqa: F811
+    """The refresh-token handoff's resume, on real rows: only the named person, only
+    ``broker_token`` waits (a bearer wait is ``/auth/me``'s), and only once."""
+    from services.api.routes_sessions_resume import resume_company_sign_in_waits
+
+    new_rt = _jwt(time.time() + 1800)
+    await _park_refused(pg_store, db, vault, monkeypatch, 403, UNUSABLE)
+    await _park_refused(pg_store, db, vault, monkeypatch, 401, step_id="s_other")
+    assert await resume_company_sign_in_waits(
+        pg_store, tenant_id=TENANT, actor=OTHER, token=LIVE, refresh_token=new_rt) == []
+    assert await resume_company_sign_in_waits(
+        pg_store, tenant_id=TENANT, actor=MONITOR, token=LIVE, refresh_token=new_rt) == [RUN]
+    assert signals == [RUN] and _run_status(pg_store) == "running"
+    assert _pending(pg_store) == [("s_other", ACTOR_SLOT, None)]
+    assert load_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR,
+                            worker_id=WORKER) == LIVE
+    assert await resume_company_sign_in_waits(
+        pg_store, tenant_id=TENANT, actor=MONITOR, token=LIVE, refresh_token=new_rt) == []
+    assert signals == [RUN]

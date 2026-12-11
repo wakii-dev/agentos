@@ -39,7 +39,7 @@ from typing import Any
 from prometheus_client import Counter
 
 from .mcp_client_hub import CallIdentity, McpCallError
-from .mcp_person_session import PersonSessionExpired, bearer_expired
+from .mcp_person_session import BROKER_TOKEN_CAUSE, PersonSessionExpired, bearer_expired
 
 ITEM_ACTOR_SSO = "item_actor_sso"
 #: #2244 R-4: what was sent to the gateway, by the bearer's UNVERIFIED ``exp`` at send time
@@ -117,7 +117,8 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
     * gateway 403 whose own reason says it could not use the person's company sign-in
       (``mcp_gateway_deny.gateway_cannot_use_sign_in``, #2082) ⇒ the same wait, with the
       sentence asking for a company sign-in again (#2207: no sign-out) (``MAX_LOGIN_WAITS``
-      then fail loud);
+      then fail loud), parked with cause ``broker_token`` (#3070: only a new company
+      sign-in resumes it, a Portal reload does not);
     * the system's OWN 403 (``upstream_forbidden``) ⇒ FINAL ``not_permitted`` with a neutral
       sentence (#2082: it also covers a record the system will not show — never "the Monitor
       lacks the permission"); the system's bounded business code (``upstream_code``, e.g.
@@ -144,7 +145,7 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
     system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
     label = system_label(conn, tenant_id=policy.tenant_id, system=system)
     if gateway_cannot_use_sign_in(exc):
-        return PersonSessionExpired(person, item_actor=True,
+        return PersonSessionExpired(person, item_actor=True, cause=BROKER_TOKEN_CAUSE,
                                     message=item_actor_relogin_message(person, label))
     message = (item_actor_upstream_forbidden_message(label) if exc.code == UPSTREAM_FORBIDDEN
                else item_actor_forbidden_message(person, label))

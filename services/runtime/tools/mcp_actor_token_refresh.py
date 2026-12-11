@@ -145,18 +145,23 @@ def _put_refresh(vault: Any, *, tenant_id: str, person: str, refresh_token: str)
 
 
 def store_refresh_token(vault: Any, *, tenant_id: str, person: str,
-                        refresh_token: str) -> None:
+                        refresh_token: str) -> bool:
     """Keep ``person``'s refresh token for ``tenant_id`` (overwrites the previous one) and
     drop their cached access token, so the next step mints from THIS sign-in (a token of an
-    ended session must not be served from the cache). Raises ``ValueError`` on an empty
-    tenant / person / token; a vault fault propagates (the caller reports it)."""
+    ended session must not be served from the cache). Returns whether it was stored
+    (``False`` = already expired: nothing written, the previous slot stands — #3070, the
+    caller resumes a wait only on ``True``). Raises ``ValueError`` on an empty tenant /
+    person / token; a vault fault propagates (the caller reports it)."""
     tenant, who = (tenant_id or "").strip(), (person or "").strip()
     if not tenant or not who:
         raise ValueError("tenant and person are required to store a refresh token")
     if not isinstance(refresh_token, str) or not refresh_token.strip():
         raise ValueError("refresh token must be a non-empty string")
-    if _put_refresh(vault, tenant_id=tenant, person=who, refresh_token=refresh_token.strip()):
-        _forget(vault, tenant_id=tenant, person=who, variant=ACCESS_VARIANT)
+    if not _put_refresh(vault, tenant_id=tenant, person=who,
+                        refresh_token=refresh_token.strip()):
+        return False
+    _forget(vault, tenant_id=tenant, person=who, variant=ACCESS_VARIANT)
+    return True
 
 
 def _warn_not_configured() -> None:

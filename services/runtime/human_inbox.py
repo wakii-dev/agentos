@@ -46,6 +46,7 @@ async def create_task(
     step_id: str | None = None,
     assignee: str | None = None,
     source_system: str | None = None,
+    wait_cause: str | None = None,
     store=None,
 ) -> str:
     """Create a human task and persist to DB. Returns task_id.
@@ -70,6 +71,10 @@ async def create_task(
     spelled out above — see ``migrations/run_awaiting_login``. This function remains
     the ONE writer of ``human_tasks``; a second INSERT path is how the ``skill_id``
     break above went unnoticed.
+
+    ``wait_cause`` (#3070) = WHICH sign-in clears a session wait (NULL = any live bearer of
+    the assignee; ``broker_token`` = only a new company sign-in — ``mcp_person_session``).
+    Its own column for the same reason: ``source_system`` stays the slot key.
     """
     task_id = f"htask_{uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
@@ -82,12 +87,12 @@ async def create_task(
                 c,
                 "INSERT INTO human_tasks (id, task_type, title, description, input_fields, "
                 "status, tenant_id, skill_id, worker_id, workflow_id, recording_id, "
-                "step_seq, run_id, step_id, assignee, source_system, created_at, expires_at) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "step_seq, run_id, step_id, assignee, source_system, wait_cause, created_at, "
+                "expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (task_id, task_type, title, description, Json(input_fields or []),
                  "pending", tenant_id, skill_id, worker_id, workflow_id,
                  recording_id, step_seq, run_id, step_id, assignee, source_system,
-                 now, expires_at),
+                 wait_cause, now, expires_at),
             )
     return task_id
 
@@ -141,6 +146,22 @@ async def complete_task(task_id: str, response_data: dict, completed_by: str, st
                 logger.warning("complete_task: task %s already completed/expired", task_id)
     await bus.signal(f"task:{task_id}", response_data)
     return completed
+
+
+def restate_task(store, task_id: str, *, description: str, wait_cause: str | None) -> bool:
+    """A step parked AGAIN while its task is still pending (``session_resume.park_login_wait``):
+    the newest refusal is the truth (#3070) — which sign-in clears the wait (``wait_cause``)
+    and the sentence telling the person what to do move together. A no-op unless the cause
+    changed; ``WHERE status='pending'`` — a completed task is untouched. Returns whether the
+    row changed."""
+    with store._conn() as c:  # noqa: SLF001 - runtime store boundary
+        cur = store._exec(  # noqa: SLF001
+            c,
+            "UPDATE human_tasks SET wait_cause=%s, description=%s WHERE id=%s "
+            "AND status='pending' AND wait_cause IS DISTINCT FROM %s",
+            (wait_cause, description, task_id, wait_cause),
+        )
+    return (getattr(cur, "rowcount", 0) or 0) > 0
 
 
 def cancel_run_tasks(store, run_id: str, *, task_types: tuple[str, ...], reason: str) -> list[str]:
