@@ -83,6 +83,7 @@
   <section class="card"><ul>
     <li>2026-12-10 — Rev 1: hai lỗi đo được trên dev EKS ngày 10/12 (văn bản #414, #291).</li>
     <li>2026-12-10 — Rev 1.1 (sau review Pass 1): R-3 thu hẹp — luật vị trí chỉ áp cho <code>xin</code> và <code>hộ</code>; <code>giúp/giùm/nhờ</code> giữ như cũ (xem Autonomous Decisions).</li>
+    <li>2026-12-11 — Rev 1.2 (sau E2E T-5): R-1 phủ thêm nhóm còn sót — model chép câu trích đã tự nối dòng bằng dấu cách nên <code>find</code> chính xác trượt; <code>expand_to_sentence</code> định vị không phân biệt khoảng trắng (như cổng điều kiện 1) và trả về nguyên văn của nguồn; "…"/"." giữa dòng theo sau là chữ thường không phải hết câu.</li>
   </ul></section>
 
   <h2>Context</h2>
@@ -138,7 +139,7 @@
     <tr><td>T-2</td><td>Hiển thị nối dòng mềm ở <code>answer_from_spans</code> + <code>_answer_text</code> (R-2)</td><td>✅ code + test</td></tr>
     <tr><td>T-3</td><td>Luật vị trí cho dấu hiệu nhờ việc trong <code>mood.py</code> (R-3)</td><td>✅ code + test (test_intent_r8_kb_golden.py), review Pass 1 đã vá</td></tr>
     <tr><td>T-4</td><td>Test hồi quy + golden ý định R-8/router trên EKS (R-4)</td><td>✅ EKS 11/12: 392 file test liên quan (intent/kb/faq/chat + mọi file import module đã sửa) — ci: 11 đỏ / 9861 xanh; nhánh gộp: cùng 11 đỏ / 9895 xanh, 0 đỏ mới</td></tr>
-    <tr><td>T-5</td><td>Deploy dev EKS, E2E qua <code>/bff/api/kb/chat</code>: câu #291 trả lời từ văn bản; tải lại một PDF thử, FAQ mới không cụt</td><td>⬜</td></tr>
+    <tr><td>T-5</td><td>Deploy dev EKS, E2E qua <code>/bff/api/kb/chat</code>: câu #291 trả lời từ văn bản; tải lại một PDF thử, FAQ mới không cụt</td><td>✅ 11/12 dev EKS (<code>dev-b0078703e403</code>): câu #291 → T1_faq có trích dẫn; \"xin nghỉ phép\", \"rà hộ em…\" vẫn ra quy trình. PDF thử (#416, đã gỡ): Gemma 8/24 cụt (trước) → 3/26 (Rev 1.1) → 0/26 khi đo lại với Rev 1.2 trên chính các câu trích đó</td></tr>
   </table></section>
 
   <h2>Verification</h2>
