@@ -56,7 +56,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.3", "published")  # 1.4.2: khai báo đủ handoff_only connector_code & shop_info từ W1-01 (fix HandoffInputInvalid); 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
+    assert (_wf()["version"], _wf()["status"]) == ("1.5.0", "published")  # 1.5.0: kịch bản comment mẫu AMS (reply_text cho missing_info / no_book / book_has_transactions; team_comment + skip_narrative cho orphan_book / book_qty_mismatch theo Support Request & Incident); 1.4.3 / 1.4.2: khai báo đủ handoff_only connector_code & shop_info từ W1-01 (fix HandoffInputInvalid); 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
 def test_the_runner_chooses_the_monitor_like_2218_and_it_both_reads_rsa_and_goes_to_w1_02():
@@ -107,7 +107,7 @@ def test_two_hand_offs_each_with_its_own_conclusions_and_only_declared_inputs():
         assert hand["guard"] == f"s03b_conclusion.rows_mapped.0.check_id in {kinds}"  # disjoint: exactly one fires
     w104 = steps["s03e_handoff_w104"]["params"]["handoff_inputs"]
     assert w104["keep_status"] is True and w104["issue_key"] == "${issue_key}"  # never moves the ticket (standard §5.2)
-    assert set(w104) == {"issue_key", "result", "cause", "requester_action", "greeting", "keep_status"}
+    assert set(w104) == {"issue_key", "result", "cause", "requester_action", "greeting", "keep_status", "reply_body"}
     w1_01 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
     s07c = next(s for s in w1_01["definition"]["steps"] if s["id"] == "s07c_action")
     assert WF in s07c["params"]["allowed_targets"]
@@ -136,7 +136,7 @@ def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_da
     assert (a["pl"], a["assignee"], a["in_masterdata"]) == ("PL5.2", "", True)
     for cid in ("missing_info", "read_failed", "no_book", "book_has_transactions"):  # ask back / tell Monitor / reply requester: nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("", "", True), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.57.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.45.0: SR-24.01 Phương án 1 (+ book_qty_mismatch PL5.2, book_has_transactions no PL, in_masterdata=True)
+    assert _table("ams_w2_conclusions")["version"] == "1.60.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.45.0: SR-24.01 Phương án 1 (+ book_qty_mismatch PL5.2, book_has_transactions no PL, in_masterdata=True)
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():
     text = json.dumps(_wf(), ensure_ascii=False)
