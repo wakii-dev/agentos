@@ -145,7 +145,7 @@ def test_route_fields_and_dispatch_carry_sr_23_3():
     assert {"use_case": "SR-23.3", "workflow_id": SR233, "needs_confirmation": 0, "concludes": True} in _table("ams_use_case_routes", pack)["rows"]
     assert {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "", "assignee": "",
             "monitor_only": True, "monitor_ams_required": False,
-            "ack_comment": "", "required_in_use_case": False} in _table("ams_use_case_fields", pack)["rows"]  # + ack_comment (#2841), required_in_use_case (#2798)
+            "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False} in _table("ams_use_case_fields", pack)["rows"]  # + ack_comment (#2841), required_in_use_case (#2798)
     steps = _steps(pack)
     assert SR233 in steps["s07c_order_action"]["params"]["allowed_targets"]
     assert SR233 not in steps["s07c_action"]["params"]["allowed_targets"]

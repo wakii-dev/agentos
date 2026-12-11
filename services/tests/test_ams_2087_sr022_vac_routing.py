@@ -100,7 +100,7 @@ def test_use_case_row_route_and_fields_are_data():
     assert route == [{"use_case": VAC, "workflow_id": "wf_ams_sr_02_2_vac", "needs_confirmation": 0, "concludes": True}]
     fields = [r for r in routing._table("ams_use_case_fields")["rows"] if r["use_case"] == VAC]
     assert fields == [{"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,
-                       "ack_comment": "", "required_in_use_case": False}]  # + ack_comment (#2841), required_in_use_case (#2798)
+                       "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}]  # + ack_comment (#2841), required_in_use_case (#2798)
     pharmacy = [r for r in routing._table("ams_use_case_routes")["rows"] if r["use_case"] == "SR-22.2"]
     assert pharmacy and pharmacy[0]["workflow_id"] == "wf_ams_sr_22_2"  # the pharmacy / ICT rows are untouched
 

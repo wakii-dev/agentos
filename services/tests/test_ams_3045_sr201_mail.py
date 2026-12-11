@@ -45,7 +45,9 @@ def _r04(**kw) -> dict:
            "verdicts": [{"verdict": "agree"}], "received_at": "2026-12-02T03:00:00+00:00", "sent_at": "x", "read_failed": 0,
            "request_id": "handoff:wf_ams_sr_20_1.fptshop:s03c_mail_send:FADS-1",
            "routes": _table(w1, "ams_use_case_routes"), "replies": _table(w1, "ams_reject_replies"),
-           "reply_body": "Anh không đồng ý.\nĐơn này đã xuất key rồi."}
+           "reply_body": "Anh không đồng ý.\nĐơn này đã xuất key rồi.",
+           # #3047: the replier and the sent subject (W7 comments; SR-20.1 uses its own sentences)
+           "reply_sender": "khoi.mau@mock.example", "subject": "[AMS] Xin duyệt FADS-1"}
     out = _interpret(_COMPILED["r04_decide"]["config"]["skill_spec"], {"rows": [{**row, **kw}]}, "run_t", "r04_decide")
     frame = next(iter(out.values()))
     return (frame.get("records") or [frame])[0] if isinstance(frame, dict) and "records" in frame else frame
@@ -78,7 +80,7 @@ def test_a_refused_sr_20_1_mail_uses_its_rejection_sentence_with_the_reply_as_re
     assert out["outcome"] == "refuse" and out["refuse_body"].startswith("Dear anh/chị [~nv.mau], yêu cầu xuất data key phần mềm")
     assert out["refuse_body"].endswith("Lý do: Anh không đồng ý. Đơn này đã xuất key rồi.")
     w7 = _r04(verdicts=[{"verdict": "refuse"}], request_id="handoff:wf_ams_sr_06_1.fptshop:ib_mail_send:FADS-1")
-    assert w7["refuse_body"].startswith("Dear anh/chị [~nv.mau], người duyệt dữ liệu đã phản hồi không đồng ý")
+    assert w7["refuse_body"].startswith("Dear anh/chị [~nv.mau], anh khoi.mau không đồng ý cho yêu cầu xuất dữ liệu")  # #3047
 
 
 def test_the_reason_is_capped_and_no_use_case_literal_is_in_an_expression():

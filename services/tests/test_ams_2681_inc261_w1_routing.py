@@ -30,7 +30,7 @@ VARIANT = {"project": PROJECT, "issue_type": "Incident", "use_case": "SR-13.1", 
 ROUTE = {"use_case": UC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}
 FIELDS = {"project": PROJECT, "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
           "monitor_ams_required": False,
-          "ack_comment": "", "required_in_use_case": False}  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
+          "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
 OTP = "KH 090****131 đăng nhập app không nhận được mã OTP"
 NEIGHBOURS = [  # other use cases of TADS: same route whatever the ticket type / UC khác không đổi
     "Nhờ ẩn lịch sử mua hàng của KH SĐT 090****137",
@@ -68,7 +68,7 @@ def test_the_w1_rows_are_exactly_the_design_rows():
     tables = {t["name"]: t for t in _w1()["tables"]}
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_variants", "ams_use_case_fields",
                                                "ams_required_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.23.0", "ams_use_case_variants": "1.0.0", "ams_use_case_fields": "1.55.0",
+        "ams_use_case_routes": "1.23.0", "ams_use_case_variants": "1.0.0", "ams_use_case_fields": "1.56.0",
         "ams_required_fields": "1.37.0", "ams_use_case_keywords": "1.45.0"}  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
     assert tables["ams_use_case_variants"]["rows"] == [VARIANT]
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
