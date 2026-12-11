@@ -147,7 +147,7 @@ def test_image_carrier_required_row_and_wiring():
 
 
 def test_w1_01_version_bumped_for_carrier():
-    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.129.0"
+    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.129.1"
 
 
 def test_two_rsa_images_still_block():
@@ -197,7 +197,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.41.0"  # #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
+    assert _table(_pack())["version"] == "1.41.1"  # #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
 
 
 def test_ocr_steps_present_and_wired():
@@ -210,4 +210,4 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.129.0"
+    assert _wf(_pack())["version"] == "1.129.1"
