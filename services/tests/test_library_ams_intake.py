@@ -58,7 +58,8 @@ VERSION = {"ams_ticket_fields_plan": "1.4.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
            # #2613: + source template_attachment / + extract field export_rule
            # TADS-68538: 1.4.0 - image_attachment with pattern N needs N ticket images
-           "ams_ticket_required_check": "1.4.0",
+           # #3100: 1.5.0 - pasted image links do not count + image_link_only
+           "ams_ticket_required_check": "1.5.0",
            "ams_use_case_detect": "1.1.0",
            "ams_requester_ask_text": "1.2.0",  # #2938: + the no-new-information re-ask rule (1.1.0 kept)
            # #2375 (AD-12): + optional mode / evidence_file_pattern
@@ -77,7 +78,8 @@ KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0")
         ("ams_requester_ask_text", "1.1.0"),  # #2938: W1-01 moved to 1.2.0; kept (test_ams_2703 reads it)
         # #2613: W2, its fragments and the intake block still pin these (W1-01 1.87.0 moved, T-5)
         ("ams_ticket_required_check", "1.2.0"), ("ams_use_case_detect", "1.0.0"),
-        ("ams_ticket_required_check", "1.3.0")}  # TADS-68538: W1-01 moved to 1.4.0; kept like fields plan 1.3.0
+        ("ams_ticket_required_check", "1.3.0"),
+        ("ams_ticket_required_check", "1.4.0")}  # #3100: W1-01 moved to 1.5.0  # TADS-68538: W1-01 moved to 1.4.0; kept like fields plan 1.3.0
 #: Operation count per skill: one job each (P1.2). #2403: the required check is still ONE job
 #: (has the ticket every required field?), built as a fixed 7-op pipeline: one row per comment,
 #: parse each comment's created as UTC, drop the ones in the AgentOS ledger, group back to one
