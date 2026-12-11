@@ -213,6 +213,14 @@ def _normalize_whitespace(value: str) -> str:
     return _WS_PATTERN.sub(" ", value.strip())
 
 
+#: ₫ (U+20AB) is written đ (U+0111) by another read of the same image (#3089): one glyph.
+_DONG_SIGN = str.maketrans("\u20ab", "\u0111")
+
+
+def _fold_string(value: str) -> str:
+    return _normalize_whitespace(value).casefold().translate(_DONG_SIGN)
+
+
 #: What a ``code`` value (order code, transfer reference) may be written with on a
 #: document or an OCR read without being another code: spaces, line breaks, ``.`` and
 #: ``-`` (spec document-image-read R-2b). Everything else is a character of the code.
@@ -306,12 +314,8 @@ def _decimal_candidates(raw_value: str) -> set[Decimal]:
 
 def _type_relation(quote: str, value: Any, field_type: str) -> bool:
     if field_type == "string":
-        return (
-            isinstance(value, str)
-            and bool(_normalize_whitespace(value))
-            and _normalize_whitespace(value).casefold()
-            in _normalize_whitespace(quote).casefold()
-        )
+        needle = _fold_string(value) if isinstance(value, str) else ""
+        return bool(needle) and needle in _fold_string(quote)
     if field_type == "code":
         return _code_match(quote, value) is not None
     if field_type in {"number", "integer"}:
