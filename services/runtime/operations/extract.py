@@ -27,6 +27,7 @@ from services.runtime.ai.extraction_contract import (
 )
 from services.runtime.ai.eval.extraction_validation import validate_extraction_result
 
+from . import _extract_memo as _memo
 from ._code_crosscheck import TILE_USER_PROMPT, UNBOUND_TOKEN, code_candidates, reread_codes
 
 _SYSTEM_PROMPT = """Bạn trích xuất dữ liệu có cấu trúc từ đúng một tài liệu.
@@ -364,6 +365,20 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
         ctx, preflight_tokens=preflight, limit=limit, redaction_report=redaction_report
     )
 
+    # #3082: the same model input gets the answer already given (memo: true, data).
+    memo_days = _memo.ttl_days() if _memo.enabled(params) else 0
+    memo_key = (_memo.memo_key(provider=provider, model=model, system_prompt=_SYSTEM_PROMPT,
+                               tool=tool, user_prompt=user_prompt)
+                if memo_days > 0 and tenant_id else "")
+    remembered = (await asyncio.to_thread(_memo.load, tenant_id, memo_key, memo_days)
+                  if memo_key else None)
+    if remembered is not None:
+        validated = validate_extraction_result(redacted_source, remembered, fields,
+                                               params.get("review"), cross_text=cross_text)
+        return _restore_and_derive_provenance(
+            validated, redactor=Redactor(), token_map=token_map, source_text=source,
+        )
+
     def _call():
         from services.runtime.ai.llm_service import LLMService
         return LLMService().complete_with_tool(
@@ -386,6 +401,9 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
     # restore PII and derive optional display offsets against the original source.
     validated = validate_extraction_result(redacted_source, response.tool_input, fields,
                                            params.get("review"), cross_text=cross_text)
+    if memo_key:  # only a structured answer that passed validation is remembered (R-3)
+        await asyncio.to_thread(_memo.store, tenant_id, memo_key, response.tool_input,
+                                model, memo_days)
     return _restore_and_derive_provenance(
         validated, redactor=Redactor(), token_map=token_map, source_text=source,
     )

@@ -306,7 +306,7 @@
       "title": "Rule lấy data: W1-01 không giao thì đọc từ tiêu đề + mô tả ticket bằng bước nhận diện chung của W1 (cùng trường export_rule, mô hình tự host)",
       "skill_ref": {
         "skill_id": "ams_use_case_detect",
-        "version": "1.1.0"
+        "version": "1.2.0"
       },
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:{{use_case}}#1",
       "depends_on": [

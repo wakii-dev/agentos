@@ -11,7 +11,8 @@
     "#3040 (2026-12-10): wf_ams_sr_06_1 2.4.0 — chỉ nâng version: CI đã có 2.3.0 phát hành lại từ Portal (Portal tự đánh số) nên 2.2.0 của pack bị từ chối (bản đã xuất bản bất biến) và cả pack W7 không đồng bộ. Định nghĩa giữ nguyên 2.2.0 của #3008; SR-07.1 / SR-08.1 giữ 2.2.0.",
     "1.5.0 (#3046): SR-06.1 2.5.0, SR-07.1 / SR-08.1 2.3.0 — mail xin duyệt bố cục mới; ams_data_export_chains 1.2.0.",
     "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi.",
-    "#3047 (2026-12-10, spec ams-sr-data-export R-26/R-27): 1.7.0 — ams_data_export_asks 1.2.0 (câu confirm_bod / confirm_tbp theo chủ dự án); wf_ams_sr_data_export_mail_result 1.2.0, SR-06.1 2.6.0, SR-07.1 / SR-08.1 2.4.0 — comment đồng ý (team_comment cho W1-02, skip_narrative) và từ chối (reply_body cho W1-04) theo người trả lời + tiêu đề mail (reply_sender, subject từ wf_mail_track_replies); thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case."
+    "#3047 (2026-12-10, spec ams-sr-data-export R-26/R-27): 1.7.0 — ams_data_export_asks 1.2.0 (câu confirm_bod / confirm_tbp theo chủ dự án); wf_ams_sr_data_export_mail_result 1.2.0, SR-06.1 2.6.0, SR-07.1 / SR-08.1 2.4.0 — comment đồng ý (team_comment cho W1-02, skip_narrative) và từ chối (reply_body cho W1-04) theo người trả lời + tiêu đề mail (reply_sender, subject từ wf_mail_track_replies); thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case.",
+    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ib_rule_extract → ams_use_case_detect@1.2.0 (memo): wf_ams_sr_06_1 2.7.0, wf_ams_sr_07_1 2.5.0, wf_ams_sr_08_1 2.5.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6648,7 +6649,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_detect",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
             "title": "Rule lấy data: W1-01 không giao thì đọc từ tiêu đề + mô tả ticket bằng bước nhận diện chung của W1 (cùng trường export_rule, mô hình tự host)",
@@ -7814,7 +7815,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.6.0"
+      "version": "2.7.0"
     },
     {
       "data_classes": [
@@ -8617,7 +8618,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_detect",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
             "title": "Rule lấy data: W1-01 không giao thì đọc từ tiêu đề + mô tả ticket bằng bước nhận diện chung của W1 (cùng trường export_rule, mô hình tự host)",
@@ -9783,7 +9784,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "data_classes": [
@@ -10586,7 +10587,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_detect",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
             "title": "Rule lấy data: W1-01 không giao thì đọc từ tiêu đề + mô tả ticket bằng bước nhận diện chung của W1 (cùng trường export_rule, mô hình tự host)",
@@ -11751,7 +11752,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "data_classes": [

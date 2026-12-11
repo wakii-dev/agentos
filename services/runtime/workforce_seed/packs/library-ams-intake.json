@@ -22,7 +22,8 @@
     "1.12.0 (#2830, 2026-12-08, spec ams-w7-mail-send R-7): + ams_reply_opinion@1.0.0 — the W7 confirm / refuse classifier moved out of the block ams_data_export (ib_facts) unchanged in meaning, so the SR-06/07/08.1 workflows (ib_opinion) and the mail result flow wf_ams_sr_data_export_mail_result classify with ONE definition over ams_data_export_words; + verdicts (agree / refuse / question / unclear per author).",
     "1.13.0 (#2938, 2026-12-10, FADS-53349: W1-01 hỏi lại requester 3 lần trong 30 phút với danh sách đổi liên tục): ams_requester_ask_text@1.2.0 — posted_before thêm luật «không hỏi lại khi không có gì mới» (chỉ khi bên gọi truyền agent_comment_times + ask_universe, nếu không thì đúng 1.1.0): lần hỏi trước = comment AgentOS (id trong sổ ticket_agent_comments) chứa một mục của ask_universe; chưa có comment người khác sau nó và Jira updated chưa muộn hơn thời điểm comment (so đến phút) ⇒ không đăng; danh sách còn thiếu vẫn chứa đủ mọi mục đã hỏi ⇒ không đăng (reask_after_reply=1 bỏ vế này). Cột mới posted_exact, own_comment_ids, ordered, known_asks, ask_pos, prev_hits, prev_items, now_asks, reshuffle, human_after, edited, changed, reask_blocked. 1.1.0 / 1.0.0 giữ (kiểm tương đương trong test).",
     "1.14.0 (#2724, 2026-12-10, feedback AMS VADS-35362: «Gỡ mã TCQG (tiêm chủng quốc gia) … trên profile» không ảnh hoà SR-01.1 / SR-18.1): ams_use_case_route@1.4.0 — dòng từ khoá có thể có cột image ('' | none | some) để luật chỉ tính khi ticket không / có ảnh đính kèm (SR-18.1 bắt buộc ảnh của user, SR-01.1 thì không: quy trình tự chụp kết quả RSA). Không cột ⇒ như 1.3.0. Contract case: packs/trials/library-ams-intake.json (1.3.0 + ba dòng ảnh).",
-    "1.15.0 (#3069): ams_use_case_route@1.5.0 — none_of bỏ NHÃN mẫu form lấy từ bảng ams_form_labels (W1-01, một nguồn), không bỏ nội dung ô hay tiêu đề; W1-01 s07a_project_key ghim 1.5.0 và truyền form_labels; bản 1.4.0 giữ để đối chiếu."
+    "1.15.0 (#3069): ams_use_case_route@1.5.0 — none_of bỏ NHÃN mẫu form lấy từ bảng ams_form_labels (W1-01, một nguồn), không bỏ nội dung ô hay tiêu đề; W1-01 s07a_project_key ghim 1.5.0 và truyền form_labels; bản 1.4.0 giữ để đối chiếu.",
+    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ams_use_case_detect@1.2.0 = 1.1.0 + memo: true on extract_fields — the same ticket text gets the answer already given (no flip between two runs)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -512,6 +513,256 @@
                   "type": "string"
                 }
               ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "grounded_values",
+            "kind": "invariant",
+            "expect": "Mọi giá trị khác null có source_span.quote nằm nguyên văn trong văn bản nguồn (validation.outcome = pass)."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_use_case_detect",
+      "version": "1.2.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_use_case_detect",
+        "name": "Nhận diện use case AMS và dữ kiện trên ticket",
+        "skill_type": "extractor",
+        "mission": "Đọc tiêu đề, mô tả và chữ đính kèm của một ticket AMS, trích mã use case, từ khoá nhận diện quy trình và các dữ kiện nghiệp vụ được nhắc nguyên văn (mã đơn, SĐT, mã shop…); mọi giá trị phải có câu trích nguyên văn, không tìm thấy thì để trống (không đoán). Danh sách trường cố định trong kỹ năng (một nguồn với W1-01).",
+        "inputs": [
+          {
+            "name": "document",
+            "type": "document",
+            "source": "skill",
+            "required": true,
+            "description": "Nội dung ticket: tiêu đề + mô tả + chữ đính kèm"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "extraction",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "extract_fields",
+            "kind": "extract",
+            "input_ref": "document",
+            "description": "Trích trường; giá trị không có câu trích nguyên văn trong văn bản bị bỏ (null).",
+            "params": {
+              "fields": [
+                {
+                  "instruction": "Mã use case AMS (vd INC-01.1, SR-09.1) nếu ticket ghi nguyên văn; không có thì để trống",
+                  "name": "use_case",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Từ khoá nhận diện use case xuất hiện nguyên văn trong tiêu đề/mô tả (vd thiếu phiếu thu, double phiếu chi, xuất data, phân quyền IAM)",
+                  "name": "use_case_keyword",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã đơn hàng được nhắc trong ticket",
+                  "name": "order_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã đơn trả hàng được nhắc trong ticket",
+                  "name": "return_order_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Hình thức thanh toán được nhắc (COD, chuyển khoản, thẻ, ví điện tử, voucher)",
+                  "name": "payment_method",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mục đích xuất dữ liệu",
+                  "name": "export_purpose",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Khoảng thời gian cần xuất dữ liệu",
+                  "name": "export_period",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Rule lấy dữ liệu (điều kiện lọc, cách tính, nguồn dữ liệu cần lấy) được ghi nguyên văn trong ticket; không có thì để trống",
+                  "name": "export_rule",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Câu xác nhận/phê duyệt của TBP, BOD, trưởng bộ phận hoặc owner hệ thống có trong ticket",
+                  "name": "approval_confirmation",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Tài khoản cần phân quyền",
+                  "name": "target_user",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Quyền/role được yêu cầu",
+                  "name": "requested_role",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thư công ty của người yêu cầu nhận dữ liệu nếu ticket ghi nguyên văn",
+                  "name": "requester_email",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Phạm vi cấp quyền (hệ thống/chuỗi/cửa hàng) nếu ticket ghi nguyên văn",
+                  "name": "requested_scope",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Link/space/project cần phân quyền được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "access_request",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Group mail phân quyền phê duyệt (FLC@…) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "approval_group_mail",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Kênh nhận tin được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "channel",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã kết nối kho được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "connector_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã KH đúng (nhận mã TCQG) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã KH còn lại được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_code_other",
+                  "type": "string"
+                },
+                {
+                  "instruction": "SĐT KH được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_phone",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Từ ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "date_from",
+                  "type": "date"
+                },
+                {
+                  "instruction": "Đến ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "date_to",
+                  "type": "date"
+                },
+                {
+                  "instruction": "Phòng ban được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "department",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã mũi tiêm cần xoá được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "dose_id",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thông tin mũi tiêm cần cập nhật được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "dose_info",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Group cần add (Confluence) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "group",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Nội dung tin được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "message_content",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Ngày nhận tin (YYYY-MM-DD) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "message_date",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Khu vực mới được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "new_region",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã PO được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "po_no",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã chương trình khuyến mãi voucher ORCA được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "promotion_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Account shop (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_account",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Địa chỉ (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_address",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã shop được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thông tin shop từ KSNH được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_info",
+                  "type": "string"
+                },
+                {
+                  "instruction": "SKU được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "sku",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Account NCC được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "supplier_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã TCQG được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "tcqg_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Email user được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "user_email",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã voucher được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "voucher_code",
+                  "type": "string"
+                }
+              ],
+              "memo": true
             }
           }
         ],
