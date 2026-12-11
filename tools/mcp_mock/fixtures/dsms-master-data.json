@@ -8,7 +8,8 @@
     "#2566 (spec ams-sr-05-1-go-live bản 4, R-13): synthetic LegalEntity, ProvinceInside and the MappingCadastreDQG lists MapProvince / MapDistrict / MapWard / MapRegulatedProvince / MapRegulatedWard (DSMS CI has them; codes are the ones a shop stores, e.g. 88992 province 7, district 57). TemplateCode is a free path string on aegis (tools.yaml), so the same tool reads them.",
     "#2574: the reference fields (region, province, regulatedProvince, provinceInside, warehouseType) take an array of {code, name}, ONE {code, name}, or null. One endpoint serves every DSMS list and the shape follows the list: Region / Area carry arrays, the mapping lists carry an object (read on DSMS CI 2026-11-30: MapProvince regulatedProvince {code:'40', name:'Tỉnh Nghệ An'}, MapDistrict province {code:'26', name:'Hà Nội'}, ProvinceInside province {code:'13', …}).",
     "#2580: findDsmsMasterDataByProvince / ByDistrict / ByRegulatedProvince = aegis#465 (!447, aegis CI 2026-11-30): GET /api/Data/{TenantName}/{TemplateCode}?<parent>=<code>; aegis unwraps the JSON string DSMS answers when filtered (response.unwrapJsonString) and keeps code, name, status, district, province, regulatedProvince. The mock serves the whole synthetic list per TemplateCode (it does not filter).",
-    "#2799: findDsmsMasterDataByRegulatedWard + trường regulatedWard của bốn tool lọc = aegis#522 (!504): GET /api/Data/{TenantName}/MapWard?regulatedWard=<mã phường mới> trả các phường cũ (code, name, district{code,name}, province{code,name}, regulatedWard[{code,name}]). The mock serves the whole synthetic list per TemplateCode (it does not filter)."
+    "#2799: findDsmsMasterDataByRegulatedWard + trường regulatedWard của bốn tool lọc = aegis#522 (!504): GET /api/Data/{TenantName}/MapWard?regulatedWard=<mã phường mới> trả các phường cũ (code, name, district{code,name}, province{code,name}, regulatedWard[{code,name}]). The mock serves the whole synthetic list per TemplateCode (it does not filter).",
+    "#3036: findDsmsMasterDataByArea / ByRegion / ByCode = aegis#554 (!537): GET /api/Data/{TenantName}/ProvinceInside?area=<mã khu vực>, Area?region=<mã vùng>, Region?code=<mã vùng>; aegis unwraps the JSON string DSMS answers when filtered and keeps code, name, status + area, province (ByArea) / region (ByRegion) / province, regulatedProvince (ByCode). Read on DSMS CI 2026-12-10: ProvinceInside?area=00805 → 2 rows (with 10000 Default), Area?region=00570 → 36, Region?code=00570 → 1. The mock serves the whole synthetic list per TemplateCode (it does not filter)."
   ],
   "tools": [
     {
@@ -1481,6 +1482,456 @@
               {
                 "code": "90101",
                 "name": "Phường Mock 1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "name": "findDsmsMasterDataByArea",
+      "description": "Lọc danh mục ProvinceInside (tỉnh nội bộ) của DSMS theo MÃ khu vực, trả các tỉnh nội bộ của khu vực đó kèm khu vực và tỉnh cũ của từng dòng. Đây là nguồn đúng của tỉnh nội bộ theo khu vực (không phải trường provinceInside của Area). Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu dùng TenantName là flc. Chỉ đọc.",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "TenantName",
+          "TemplateCode",
+          "area"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "TenantName": {
+            "type": "string",
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          "TemplateCode": {
+            "type": "string",
+            "description": "ProvinceInside (tỉnh nội bộ)"
+          },
+          "area": {
+            "type": "string",
+            "description": "MÃ khu vực, không phải tên, ví dụ 00805"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "boolean"
+                },
+                "area": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "province": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": []
+      },
+      "fixture_by_argument": "TemplateCode",
+      "fixture_overrides": {
+        "ProvinceInside": [
+          {
+            "code": "10000",
+            "name": "Default",
+            "status": true,
+            "area": [
+              {
+                "code": "01901",
+                "name": "Mock A - KV1"
+              },
+              {
+                "code": "01902",
+                "name": "Mock B - KV1"
+              }
+            ],
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
+          },
+          {
+            "code": "01911",
+            "name": "Tỉnh Mock 1",
+            "status": true,
+            "area": [
+              {
+                "code": "01901",
+                "name": "Mock A - KV1"
+              }
+            ],
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
+          },
+          {
+            "code": "01912",
+            "name": "Tỉnh Mock 2",
+            "status": true,
+            "area": [
+              {
+                "code": "01901",
+                "name": "Mock A - KV1"
+              }
+            ],
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "name": "findDsmsMasterDataByRegion",
+      "description": "Lọc danh mục Area (khu vực) của DSMS theo MÃ vùng, trả các khu vực của vùng đó kèm vùng của từng dòng. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu dùng TenantName là flc. Chỉ đọc.",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "TenantName",
+          "TemplateCode",
+          "region"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "TenantName": {
+            "type": "string",
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          "TemplateCode": {
+            "type": "string",
+            "description": "Area (khu vực)"
+          },
+          "region": {
+            "type": "string",
+            "description": "MÃ vùng, không phải tên, ví dụ 00570"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "boolean"
+                },
+                "region": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": []
+      },
+      "fixture_by_argument": "TemplateCode",
+      "fixture_overrides": {
+        "Area": [
+          {
+            "code": "01901",
+            "name": "Mock A - KV1",
+            "status": true,
+            "region": {
+              "code": "00901",
+              "name": "Miền Mock A"
+            }
+          },
+          {
+            "code": "01902",
+            "name": "Mock B - KV1",
+            "status": true,
+            "region": {
+              "code": "00902",
+              "name": "Miền Mock B"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "name": "findDsmsMasterDataByCode",
+      "description": "Lọc danh mục Region (vùng miền) của DSMS theo MÃ của chính bản ghi, trả một dòng vùng kèm danh sách tỉnh cũ (province) và tỉnh sau sáp nhập (regulatedProvince) của vùng. Mã không có trong danh mục cho danh sách rỗng. Chuỗi Long Châu dùng TenantName là flc. Chỉ đọc.",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "TenantName",
+          "TemplateCode",
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "TenantName": {
+            "type": "string",
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          "TemplateCode": {
+            "type": "string",
+            "description": "Region (vùng miền)"
+          },
+          "code": {
+            "type": "string",
+            "description": "MÃ bản ghi, không phải tên, ví dụ 00570"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "boolean"
+                },
+                "province": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "regulatedProvince": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": []
+      },
+      "fixture_by_argument": "TemplateCode",
+      "fixture_overrides": {
+        "Region": [
+          {
+            "code": "00901",
+            "name": "Miền Mock A",
+            "status": true,
+            "province": [
+              {
+                "code": "901",
+                "name": "Tỉnh Mock 1"
+              },
+              {
+                "code": "902",
+                "name": "Tỉnh Mock 2"
+              }
+            ],
+            "regulatedProvince": [
+              {
+                "code": "911",
+                "name": "Tỉnh Mock 1"
+              },
+              {
+                "code": "912",
+                "name": "Tỉnh Mock 2"
               }
             ]
           }

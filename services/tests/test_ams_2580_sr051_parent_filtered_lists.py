@@ -52,7 +52,9 @@ def test_a_child_list_asks_for_its_parent_first_then_filters_by_it(name):
 
 def test_the_parent_lists_themselves_stay_unfiltered():
     sources = _card_sources()
-    for name in ("province", "regulated_province", "legal_entity", "area", "region", "province_inside"):
+    # #3036: area, province, regulated_province (← region) and province_inside (← area) are now
+    # child lists too (test_ams_3036_sr051_region_area_lists); region and legal entity have no parent
+    for name in ("legal_entity", "region"):
         assert sources[name]["tool"] == "getDsmsMasterData", name
 
 
@@ -69,5 +71,7 @@ def test_the_contract_declares_each_filter_tool_as_a_read_with_its_parent_requir
 def test_the_pack_installs_the_filter_tools_on_dsms_master_data():
     pack = json.loads(PACK.read_text(encoding="utf-8"))
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "dsms-master-data")
-    assert {t for t, *_ in CHILDREN.values()} | {"getDsmsMasterData", "findDsmsMasterDataByRegulatedWard"} == set(server["allow_tools"])  # + #2799
-    assert _workflow()["version"] == "1.10.1"  # 1.10.0: #2924 issue_type_to; 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert {t for t, *_ in CHILDREN.values()} | {"getDsmsMasterData", "findDsmsMasterDataByRegulatedWard",
+                                                 "findDsmsMasterDataByArea", "findDsmsMasterDataByRegion",
+                                                 "findDsmsMasterDataByCode"} == set(server["allow_tools"])  # + #2799, #3036
+    assert _workflow()["version"] == "1.11.0"  # 1.10.0: #2924 issue_type_to; 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
