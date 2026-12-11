@@ -91,4 +91,4 @@ def test_the_latest_ask_wins_and_a_monitor_upload_is_never_the_requester_s_image
 
 def test_the_workflow_version_is_bumped():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_inc_11_1")
-    assert wf["version"] == "2.9.0"
+    assert wf["version"] == "2.10.0"

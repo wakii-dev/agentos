@@ -170,27 +170,25 @@ def test_team_comment_is_the_short_template_with_one_mention():
     assert _team_comment() == (
         "Dear anh/chị {assignee},\n"
         "Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.\n"
-        'Vấn đề: \\[Test AI\\] Đơn hàng hoàn tất báo lỗi "Pay_Core.00908"\n'
         f"Đơn {SO_35243}, mã thanh toán {PAYMENT_CODE}, trạng thái đơn: Completed.\n"
-        f"Kết quả: {RESULT}\n"
-        f"Nguyên nhân: {CAUSE}")
+        f"Kết quả: {RESULT}")  # VADS-35401 (AMS 2026-12-11): no «Vấn đề» / «Nguyên nhân» line
     text = _team_comment()
     assert text.count("{assignee}") == 1 and "Đối chiếu thêm" not in text and "Chưa đủ số" not in text and "[~" not in text
+    assert "Vấn đề" not in text and "Nguyên nhân" not in text and CAUSE not in text
 
 
 def test_jira_markup_in_the_summary_cannot_make_a_link_a_macro_or_a_second_mention():
     raw = "[FADS] lỗi {assignee} {code} "
     text = _team_comment(summary=raw + "x" * 300)
-    line = text.split("\n")[2]
-    assert line.startswith("Vấn đề: \\[FADS\\] lỗi \\{assignee\\} \\{code\\} ") and line.count("x") == 200 - len(raw)  # ≤200 chars of summary
+    assert raw not in text and "x" * 10 not in text and "{code}" not in text  # the summary is not echoed (VADS-35401)
     assert text.count("{assignee}") == 1  # only the greeting's placeholder is a placeholder
-    assert "Vấn đề" not in _team_comment(summary="").split("\n")[2]  # no summary ⇒ no empty line
+    assert text == _team_comment(summary="")
 
 
 def test_w1_02_posts_the_team_comment_verbatim_with_the_assignee_tag():
     body = _w1_02_comment(_team_comment())
     assert body.startswith("Dear anh/chị [~AnhBLV1],\nNhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.\n")
-    assert body.count("[~") == 1 and body.endswith(CAUSE) and "Đối chiếu thêm" not in body
+    assert body.count("[~") == 1 and body.endswith(RESULT) and "Đối chiếu thêm" not in body
 
 
 def test_w1_02_comment_survives_a_team_without_a_person():
