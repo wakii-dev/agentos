@@ -60,7 +60,23 @@ _RUN_INPUT_RE = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 _NUMERIC_HOST_RE = re.compile(r"^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*$")
 _INTERNAL_SUFFIXES = (".svc", ".svc.cluster.local", ".internal", ".local", ".localhost")
 OUTCOMES = ("ok", "clipped", "invalid", "host_not_allowed", "ssrf", "blocked", "timeout",
-            "http_status", "empty", "too_large", "no_store", "error")
+            "http_status", "empty", "too_large", "incomplete", "no_store", "error")
+#: #3014 (FADS-53464): a page whose pictures did not load (CDN unreachable from the cluster) shows
+#: grey boxes everywhere — comparing it with the requester's screenshot gives a WRONG verdict.
+#: ``[visible images, of them failed]``: loaded-and-broken (``complete`` with no pixels); a lazy
+#: image not started yet is not counted.
+_IMAGE_HEALTH_JS = (
+    "() => { const imgs = [...document.images].filter(i => { const r = i.getBoundingClientRect();"
+    " return r.width >= 16 && r.height >= 16; });"
+    " return [imgs.length, imgs.filter(i => i.complete && i.naturalWidth === 0).length]; }")
+#: at least this many visible images before the share is judged; above this share broken ⇒ fail
+IMAGE_HEALTH_MIN_IMAGES = 5
+IMAGE_HEALTH_MAX_BROKEN_SHARE = 0.3
+
+
+def images_ok(total: int, broken: int) -> bool:
+    """The page's pictures loaded well enough to stand for what the user sees."""
+    return total < IMAGE_HEALTH_MIN_IMAGES or broken <= total * IMAGE_HEALTH_MAX_BROKEN_SHARE
 
 PAGE_SHOT_TOTAL = Counter(
     "agentos_page_shot_total",
@@ -279,6 +295,11 @@ async def _capture(browser: Any, url: str, host: str, allowed: tuple[str, ...],
             raise PageShotError("http_status", f"{host}: trang trả mã {status}.")
         if settle_ms:
             await page.wait_for_timeout(settle_ms)
+        total, broken = await page.evaluate(_IMAGE_HEALTH_JS)
+        if not images_ok(int(total), int(broken)):
+            raise PageShotError("incomplete", f"{host}: {broken}/{total} ảnh trên trang không tải được "
+                                "(máy chủ chưa tới được kho ảnh của trang), ảnh chụp không đúng như "
+                                "người dùng thấy nên không dùng để so lỗi.")
         body, clipped = await take_png(page)
         if not body:
             raise PageShotError("empty", f"{host}: không chụp được ảnh.")
@@ -349,6 +370,7 @@ async def web_page_screenshot(
 
 __all__ = [
     "ACCESS_METHOD", "FILENAME_PATTERN", "PageShotError", "check_filename", "fit_png", "host_allowed",
+    "images_ok",
     "internal_host", "resolve_run_input", "route_decision", "take_png", "validate_page_url",
     "web_page_screenshot",
 ]
