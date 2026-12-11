@@ -20,12 +20,16 @@ WF = "wf_ams_sr_05_1"
 WANT = {"shop_type": "ShopType", "area": "Area", "region": "Region",
         # #2566 (bản 4, R-13); #2792: the standard catalogs, not the Map* old ↔ new mapping tables
         # (DSMS CI 08/12/2026: MapRegulatedProvince 7 rows, RegulatedProvince 34)
-        "legal_entity": "LegalEntity", "province": "Province", "district": "District",
-        "ward": "Ward", "regulated_province": "RegulatedProvince",
+        # #3036 (aegis#554): province / regulated_province read the province lists OF the chosen
+        # region (one Region row, Region?code=), so their source binds the Region template
+        "legal_entity": "LegalEntity", "province": "Region", "district": "District",
+        "ward": "Ward", "regulated_province": "Region",
         "regulated_ward": "RegulatedWard", "province_inside": "ProvinceInside"}
-#: #2580 (aegis#465): card input → (filter tool argument, parent run input)
+#: #2580 (aegis#465), #3036 (aegis#554): card input → (filter tool argument, parent run input)
 PARENT = {"district": ("province", "province"), "ward": ("district", "district"),
-          "regulated_ward": ("regulatedProvince", "regulated_province")}
+          "regulated_ward": ("regulatedProvince", "regulated_province"),
+          "area": ("region", "region"), "province_inside": ("area", "area"),
+          "province": ("code", "region"), "regulated_province": ("code", "region")}
 
 
 def _workflow() -> dict:
@@ -80,4 +84,4 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.10.1"  # 1.10.0: #2924 issue_type_to; 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow()["version"] == "1.11.0"  # 1.10.0: #2924 issue_type_to; 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

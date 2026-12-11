@@ -21,7 +21,7 @@ DONE_58900 = f"Em đã hỗ trợ tạo shop mới 58900 và kho con (mã kết 
 
 def test_the_version_is_1_10_1():
     from services.tests.test_dsms_aegis_w6_guards import _workflow
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.10.1"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.11.0"
 
 
 # ── #8: the code is not in the table / cannot be read ⇒ ask the requester, keep the status ──────────────────────

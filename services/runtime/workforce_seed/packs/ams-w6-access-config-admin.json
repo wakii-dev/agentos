@@ -55,7 +55,8 @@
     "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội).",
     "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct.",
     "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province.",
-    "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên)."
+    "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên).",
+    "#3036 (2026-12-11, AMS anh Khải phản hồi 10/12 TADS-68643, spec ams-sr-05-1-go-live R-22, sau aegis#554 / !537): wf_ams_sr_05_1 1.11.0 — chỉ s02_approval. Bốn ô chọn trên phiếu duyệt lọc theo ô cha đang chọn trên phiếu (cùng cách ward ← district): Tỉnh/thành phân cấp (province_inside) ← Khu vực (area) qua dsms-master-data.findDsmsMasterDataByArea (ProvinceInside?area=, bỏ mã 10000 Default bằng exclude; đề xuất suggested_from cùng nguồn nên đổi khu vực thì đề xuất tính lại); Khu vực (area) ← Vùng (region) qua findDsmsMasterDataByRegion (Area?region=); Tỉnh Thành (province) và Tỉnh/Thành hành chính (regulated_province) ← Vùng (region) qua findDsmsMasterDataByCode (Region?code=, danh sách province / regulatedProvince của dòng vùng). Nguồn tỉnh nội bộ theo khu vực là ProvinceInside?area= (đối chiếu 24 shop DSMS CI 10/12: 24 / 24, Area.provinceInside chỉ 10 / 24). Điền sẵn lúc chạy (pi_codes, AD-20) không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -149,8 +150,11 @@
     },
     {
       "allow_tools": [
+        "findDsmsMasterDataByArea",
+        "findDsmsMasterDataByCode",
         "findDsmsMasterDataByDistrict",
         "findDsmsMasterDataByProvince",
+        "findDsmsMasterDataByRegion",
         "findDsmsMasterDataByRegulatedProvince",
         "findDsmsMasterDataByRegulatedWard",
         "getDsmsMasterData"
@@ -3012,12 +3016,13 @@
                 },
                 "x-agentos-options-from": {
                   "server": "dsms-master-data",
-                  "tool": "getDsmsMasterData",
+                  "tool": "findDsmsMasterDataByCode",
                   "arguments": {
                     "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province}"
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}",
+                    "code": "${region{s}}"
                   },
-                  "items": "/items",
+                  "items": "/items/0/province",
                   "value": "code",
                   "label": "name",
                   "label_fields": [
@@ -3151,10 +3156,11 @@
                 "suggested": "${s01f_shop_value.rows_derived.{i}.sug_area}",
                 "x-agentos-options-from": {
                   "server": "dsms-master-data",
-                  "tool": "getDsmsMasterData",
+                  "tool": "findDsmsMasterDataByRegion",
                   "arguments": {
                     "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}"
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}",
+                    "region": "${region{s}}"
                   },
                   "items": "/items",
                   "value": "code",
@@ -3172,12 +3178,13 @@
               {
                 "name": "province_inside",
                 "suggested": "${s01f_shop_value.rows_derived.{i}.sug_province_inside}",
-                "x-agentos-options-from": {
+                "suggested_from": {
                   "server": "dsms-master-data",
-                  "tool": "getDsmsMasterData",
+                  "tool": "findDsmsMasterDataByArea",
                   "arguments": {
                     "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}"
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                    "area": "${area{s}}"
                   },
                   "items": "/items",
                   "value": "code",
@@ -3185,6 +3192,28 @@
                   "label_fields": [
                     "name",
                     "code"
+                  ],
+                  "exclude": [
+                    "^10000$"
+                  ]
+                },
+                "x-agentos-options-from": {
+                  "server": "dsms-master-data",
+                  "tool": "findDsmsMasterDataByArea",
+                  "arguments": {
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                    "area": "${area{s}}"
+                  },
+                  "items": "/items",
+                  "value": "code",
+                  "label": "name",
+                  "label_fields": [
+                    "name",
+                    "code"
+                  ],
+                  "exclude": [
+                    "^10000$"
                   ]
                 },
                 "repeat": {
@@ -3225,12 +3254,13 @@
                 "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_province}",
                 "x-agentos-options-from": {
                   "server": "dsms-master-data",
-                  "tool": "getDsmsMasterData",
+                  "tool": "findDsmsMasterDataByCode",
                   "arguments": {
                     "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_province}"
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}",
+                    "code": "${region{s}}"
                   },
-                  "items": "/items",
+                  "items": "/items/0/regulatedProvince",
                   "value": "code",
                   "label": "name",
                   "label_fields": [
@@ -4453,7 +4483,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.1"
+      "version": "1.11.0"
     },
     {
       "id": "wf_ams_sr_09_1",

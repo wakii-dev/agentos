@@ -25,10 +25,15 @@ def _sources() -> dict[str, dict]:
     return {e["name"]: e[OPTIONS_FROM_KEY] for e in card["editable_inputs"] if OPTIONS_FROM_KEY in e}
 
 
+#: #3036: province / regulated_province read the lists of ONE Region row (Region?code=)
+NESTED = {"province": {"items": [{"code": "00570", "province": DUPLICATED["items"]}]},
+          "regulated_province": {"items": [{"code": "00570", "regulatedProvince": DUPLICATED["items"]}]}}
+
+
 @pytest.mark.parametrize("name", CADASTRE)
 def test_a_cadastre_list_with_repeated_names_loads_as_name_and_code(name):
     source = parse_source(_sources()[name], default_server=None)
-    pairs = pick(DUPLICATED, source)
+    pairs = pick(NESTED.get(name, DUPLICATED), source)
     assert [(p.value, p.label) for p in pairs] == [
         ("1004", "Huyện Hòa Bình (1004)"), ("54", "Huyện Hòa Bình (54)"), ("127", "Huyện Vĩnh Thạnh (127)")]
 
@@ -42,4 +47,4 @@ def test_the_plain_lists_keep_the_name_and_a_repeated_name_still_fails_loud_ther
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow()["version"] == "1.10.1"  # 1.10.0: #2924 issue_type_to; 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow()["version"] == "1.11.0"  # 1.10.0: #2924 issue_type_to; 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
