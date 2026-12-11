@@ -94,7 +94,7 @@ def test_a_rule_table_that_drifts_from_the_sheet_is_caught(tmp_path):
 def test_every_conclusion_hands_back_to_w1_02(tmp_path):
     """G-f: the generated hand-back carries the conclusion to WF-W1-02 (ticket envelope +
     PL) — the input contract is checked by lint (test_s1d_handoff_contract). #2302: INC-12.1
-    2.0.0 also has the manual-run field card (W1-02 fields_only) and the Bước 8 reply (W1-04)."""
+    2.0.0 also has the manual-run field card (W1-02 fields_only) and the Bước 8 reply (#3059: via W1-02 for the Epic, then W1-04)."""
     for wf in load_w3_pack()["workflows"]:
         handoffs = [s for s in wf["definition"]["steps"]
                     if s.get("skill_ref", {}).get("skill_id") == "workflow_handoff"]
@@ -102,8 +102,8 @@ def test_every_conclusion_hands_back_to_w1_02(tmp_path):
         if wf["id"] in (INC121, INC122):  # #2579: INC-12.2 has the same hand-offs
             # #2783: each also reroutes to its sibling (s06h / s04e) on a wrong-family ticket
             expected = {
-                INC121: ["wf_ams_w1_02", "wf_ams_w1_04", "wf_ams_w1_02", "wf_ams_inc_12_2"],
-                INC122: ["wf_ams_w1_02", "wf_ams_inc_12_1", "wf_ams_w1_04", "wf_ams_w1_02"],
+                INC121: ["wf_ams_w1_02", "wf_ams_w1_02", "wf_ams_w1_02", "wf_ams_inc_12_2"],
+                INC122: ["wf_ams_w1_02", "wf_ams_inc_12_1", "wf_ams_w1_02", "wf_ams_w1_02"],
             }
             assert targets == expected[wf["id"]], wf["id"]
             handoffs = [h for h in handoffs if h["id"] == "s06g_handoff"]
@@ -190,11 +190,11 @@ def test_inc121_a_broken_entry_gate_turns_the_golden_red(tmp_path, monkeypatch):
 
 def test_inc121_no_hand_off_attaches_a_file():
     """#2903 (AMS 09/12): the check-table PNG is gone — no conclusion hand-off carries a file;
-    W1-04 still keeps the ticket status."""
+    the reply stays reply-only, so the ticket status is kept."""
     pack = load_w3_pack()
     for sid in ("s06f_reply_handoff", "s06g_handoff"):
         assert "evidence_files" not in _inc121_step(pack, sid)["params"]["handoff_inputs"]
-    assert _inc121_step(pack, "s06f_reply_handoff")["params"]["handoff_inputs"]["keep_status"] is True
+    assert _inc121_step(pack, "s06f_reply_handoff")["params"]["handoff_inputs"]["reply_only"] is True
 
 
 def test_inc121_names_no_person_and_reads_only():
@@ -466,7 +466,7 @@ def test_inc121_a_manual_run_sends_at_most_one_conclusion_card():
     assert (conclusion["target_workflow"], conclusion["item_key"]) == (
         "wf_ams_w1_02", "${issue_key}:conclusion")
     assert "fields_only" not in conclusion["handoff_inputs"]
-    assert hand["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_04"
+    assert hand["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_02"
     reroute = hand["s06h_reroute_handoff"]
     assert (reroute["target_workflow"], reroute["item_key"]) == (
         "wf_ams_inc_12_2", "${issue_key}:reroute")

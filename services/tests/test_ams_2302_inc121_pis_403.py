@@ -219,7 +219,7 @@ def test_boundary_pis_403_under_item_actor_sso_concludes_pis_not_found(tmp_path,
     # #2352 D-2: the system's own 403 is a BUSINESS answer, not a system fault, so this run's
     # W1-04 hand-off is not held (a lookup error's is: golden c121_pis_lookup_error, AD-64)
     assert classify(row["reason"], row["code"]) == BUSINESS
-    assert nf["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_04"
+    assert nf["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_02"
     both = outs["c121_order_and_pis_not_found"]
     assert _first(both["s06a_detect"]["decisions"])["check_id"] == "need_info"
 

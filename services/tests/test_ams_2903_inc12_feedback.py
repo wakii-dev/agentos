@@ -49,8 +49,8 @@ def _table(rel: str, name: str) -> dict:
 
 def test_versions():
     pack = _json(f"{W3}.json")
-    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.6.1", "1.7.3")
-    assert _table(f"{W3}.json", "ams_w3_conclusions")["version"] == "1.4.0"
+    assert (_wf(pack, WF121)["version"], _wf(pack, WF122)["version"]) == ("2.7.0", "1.8.0")
+    assert _table(f"{W3}.json", "ams_w3_conclusions")["version"] == "1.5.0"
     assert _table(f"{W1}.json", "ams_use_case_fields")["version"] == "1.57.0"
     assert _wf(_json(f"{W1}.json"), "wf_ams_w1_01")["version"] == "1.123.0"
 
@@ -111,8 +111,11 @@ def test_the_conclusion_table_and_the_hand_off_carry_the_epic():
         table = _table(rel, "ams_w3_conclusions")
         assert {"name": "epic", "type": "string"} in table["columns"]
         got = {(r["use_case"], r["conclusion"]): r for r in table["rows"] if r["epic"]}
-        assert set(got) == {(u, "ict5") for u in UCS} | {("INC-12.2", "ams_choose"),
-                                                         ("INC-12.4", "ams_choose")}, rel
+        # #3059: every classified branch carries the Epic, not ICT5 alone
+        assert set(got) == {(u, c) for u in UCS
+                            for c in ("ict5", "need_code", "need_info", "not_matched")} \
+            | {(u, "pis_not_found") for u in ("INC-12.1", "INC-12.3")} \
+            | {(u, "ams_choose") for u in ("INC-12.2", "INC-12.4")}, rel
         assert {r["epic"] for r in got.values()} == {EPIC}
         for use_case in ("INC-12.2", "INC-12.4"):
             row = got[(use_case, "ams_choose")]
@@ -121,8 +124,9 @@ def test_the_conclusion_table_and_the_hand_off_carry_the_epic():
         params = _steps(wid)["s06g_handoff"]["params"]
         assert params["handoff_inputs"]["epic"] == "${s06b_conclusion.rows_mapped.0.epic?}"
         assert "epic" in params["business_keys"]
-    assert _steps(WF122)["s06b_conclusion"]["guard"] == \
-        "s06a_detect.decisions.0.check_id in ['ict5', 'ams_choose']"
+    assert _steps(WF122)["s06b_conclusion"]["guard"] == (
+        "s06a_detect.decisions.0.check_id in "
+        "['need_code', 'need_info', 'ict5', 'ams_choose', 'not_matched']")
 
 
 @pytest.mark.parametrize("wid, doubles, concluding", [

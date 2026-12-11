@@ -54,7 +54,8 @@
       "#2782 (spec ams-inc-12-image-check-fix; E2E clone 07/12 FADS-53235/53236): wf_ams_inc_12_1 2.1.8 — s02d_image_fields.order_code instruction siết: trích NGUYÊN VĂN toàn bộ dãy số mã đơn, không chỉ 5 số đầu mã shop (màn chỉ có 7 số thì để order_suffix); s02e_image_rows thêm dự phòng tất định (dẫn xuất code_in_text): một mã của ticket còn nguyên văn trong chữ OCR (s02c whitelist mã ticket khỏi mặt nạ) ⇒ code_ok kể cả khi extractor trích thiếu — chỉ khi đúng MỘT mã khớp (len(ks)==1), trường mới code_source extract/ocr_text. wf_ams_inc_12_2 1.3.5 — s00b thêm image_max_px_ocr = max(image_max_px, 2400) (sàn riêng workflow này; OQ-1 spec, ảnh desktop 1920px thu 1600px OCR ra rỗng), s02a truyền nó; s02e nhận 7 HOẶC 8 ký tự cuối của mã ticket (màn PIM web hiển thị 8 số; OQ-4 đổi nhãn), code_match 'short7'/'short8'/'ocr_text'; cùng dự phòng chữ OCR cho mã nguyên văn. Không nới ca âm: mã lạ / nhiều mã ticket trong chữ / thiếu nhãn pending vẫn need_info.",
       "#2783 (spec ams-inc-12-pim-type-check): wf_ams_inc_12_1 2.1.8→2.2.0, wf_ams_inc_12_2 1.3.5→1.4.0 — kiểm loại GD thật trên PIM sau định tuyến; mọi GD khớp thuộc họ workflow anh em ⇒ workflow_handoff 1 lần (input rerouted_from chống vòng lặp, item_key '<issue>:reroute'); 12_1 thêm s04a2 portal-read khi không có đơn trên PIS; câu chuyển hướng trong ticket_note của lượt anh em.",
       "#2783 và E2E 08/12 (FADS-53254/53255): wf_ams_inc_12_1 2.2.0→2.2.1, wf_ams_inc_12_2 1.4.0→1.4.1 — lượt chuyển hướng không còn gửi thẻ dự phòng «Chưa kiểm được» lên WF-W1-02. Lỗi: hợp đồng on_no_handback của W1-01 s07c (targets [w1_02, w1_04]) bắn tail vì bước chuyển anh em đích là wf_ams_inc_12_x (không nằm trong targets) ⇒ thẻ <issue>:conclusion chiếm khoá single_card, thẻ kết luận s06g của lượt anh em bị dedup. Sửa: s06g.degrade_when_skipped mất nhánh «or target_code != ''» khỏi unless và thêm case {when target_code != '', review inc12_rerouted} — lượt gốc dừng degraded + mở hàng «Cần xử lý» (đường dự phòng hợp lý: AMS xác nhận chuyển hướng), tail reviewed_stop ⇒ 0 thẻ W1-02 của lượt gốc. Handoff thất bại (s06h/s04e lỗi) ⇒ run failed ⇒ tail vẫn bắn thẻ dự phòng. Nhánh không chuyển hướng giữ nguyên (ict5-nopl / lookup_error / cần tin vẫn degrade không review ⇒ tail như cũ).",
-      "#2302 AD-71 (owner duyệt 08/12, spec ams-inc-12-1-ncc-log SHA e2cda87c; aegis !363): wf_ams_inc_12_1 2.3.0 — bật lại bước tra log gọi NCC: s04c_search_pis_partner_call_logs (ict-log-read searchPisPartnerCallLogs, for_each ≤5, actor_from = Monitor, on_item_error continue — lỗi/không log ⇒ bỏ qua, không đổi kết luận) + s04d_log_rows (bảng log + log_note/log_summary cho comment + ảnh bằng chứng); cửa sổ ~24 giờ quanh lastModificationTime từng mã (dự phòng from_arg/to_arg mốc as_of), mã giao dịch che «…7 số cuối»; server ict-log-read (skill_owner_secret, credential log-center-ict) đã cấp UC-AO-001 trên aegis CI."
+      "#2302 AD-71 (owner duyệt 08/12, spec ams-inc-12-1-ncc-log SHA e2cda87c; aegis !363): wf_ams_inc_12_1 2.3.0 — bật lại bước tra log gọi NCC: s04c_search_pis_partner_call_logs (ict-log-read searchPisPartnerCallLogs, for_each ≤5, actor_from = Monitor, on_item_error continue — lỗi/không log ⇒ bỏ qua, không đổi kết luận) + s04d_log_rows (bảng log + log_note/log_summary cho comment + ảnh bằng chứng); cửa sổ ~24 giờ quanh lastModificationTime từng mã (dự phòng from_arg/to_arg mốc as_of), mã giao dịch che «…7 số cuối»; server ict-log-read (skill_owner_secret, credential log-center-ict) đã cấp UC-AO-001 trên aegis CI.",
+      "#3059 (chủ dự án 2026-12-11, khuôn #3037): wf_ams_inc_12_1 2.7.0 / wf_ams_inc_12_2 1.8.0 — Epic FADS-20845 ở MỌI nhánh đã phân loại: s06f_reply_handoff đổi đích WF-W1-04 → WF-W1-02 (pl_classify_only + reply_only, reply_text = đúng câu cũ) rồi W1-02 mới chuyển WF-W1-04; ams_w3_conclusions 1.5.0 thêm dòng need_code / need_info (và not_matched cho INC-12.2 / 12.4), điền epic cho pis_not_found / not_matched; s06b tra cả need_code / need_info. Ticket không có Monitor thuộc đội AMS: W1-02 chờ AMS duyệt phiếu (chọn Monitor) rồi mới gửi comment, như INC-02.x. W1-01 / W1-02 / W1-04 không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tenant_params": {
@@ -353,7 +354,7 @@
       {
         "name": "ams_w3_conclusions",
         "extends": true,
-        "version": "1.4.0",
+        "version": "1.5.0",
         "columns": [
           {
             "name": "requester_action",
@@ -384,7 +385,7 @@
             "in_masterdata": false,
             "labels": [],
             "requester_action": "Nhờ anh/chị kiểm tra lại mã đơn và giao dịch trên PIM; đơn chưa phát sinh giao dịch với nhà cung cấp thì xử lý theo quy trình của shop.",
-            "epic": ""
+            "epic": "FADS-20845"
           },
           {
             "use_case": "INC-12.1",
@@ -394,7 +395,7 @@
             "in_masterdata": false,
             "labels": [],
             "requester_action": "Nhờ anh/chị kiểm tra lại trạng thái đơn và trạng thái nhà cung cấp theo kết quả trên; nếu vẫn cần hỗ trợ, phản hồi lại ticket kèm ảnh mới nhất.",
-            "epic": ""
+            "epic": "FADS-20845"
           },
           {
             "use_case": "INC-12.3",
@@ -414,7 +415,7 @@
             "in_masterdata": false,
             "labels": [],
             "requester_action": "Nhờ anh/chị kiểm tra lại mã đơn và giao dịch trên PIM; đơn chưa phát sinh giao dịch với nhà cung cấp thì xử lý theo quy trình của shop.",
-            "epic": ""
+            "epic": "FADS-20845"
           },
           {
             "use_case": "INC-12.3",
@@ -424,7 +425,7 @@
             "in_masterdata": false,
             "labels": [],
             "requester_action": "Nhờ anh/chị kiểm tra lại trạng thái đơn và trạng thái nhà cung cấp theo kết quả trên; nếu vẫn cần hỗ trợ, phản hồi lại ticket kèm ảnh mới nhất.",
-            "epic": ""
+            "epic": "FADS-20845"
           },
           {
             "use_case": "INC-12.2",
@@ -464,6 +465,106 @@
             "in_masterdata": false,
             "labels": [],
             "requester_action": "",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_code",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.1",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_info",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.1",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_code",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.3",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_info",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.3",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_code",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.2",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_info",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.2",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "not_matched",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.2",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_code",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.4",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "need_info",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.4",
+            "epic": "FADS-20845"
+          },
+          {
+            "conclusion": "not_matched",
+            "in_masterdata": false,
+            "labels": [],
+            "pl": null,
+            "project": "FADS",
+            "requester_action": "",
+            "use_case": "INC-12.4",
             "epic": "FADS-20845"
           }
         ]
@@ -849,7 +950,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.6.1",
+      "version": "2.7.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2030,7 +2131,7 @@
                     "value": "need_code"
                   }
                 ],
-                "reason": "Thiếu thông tin — ticket chưa đủ mã shop / mã đơn hàng để tra; chưa tra, chuyển WF-W1-04 xin Requester bổ sung"
+                "reason": "Thiếu thông tin — ticket chưa đủ mã shop / mã đơn hàng để tra; chưa tra, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung"
               },
               {
                 "id": "no_monitor",
@@ -2066,7 +2167,7 @@
                     "value": "need_info"
                   }
                 ],
-                "reason": "Thiếu thông tin — đã tra đơn, PIS và log NCC nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-04 xin Requester bổ sung"
+                "reason": "Thiếu thông tin — đã tra đơn, PIS và log NCC nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung"
               },
               {
                 "id": "pis_not_found",
@@ -2078,7 +2179,7 @@
                     "value": "pis_not_found"
                   }
                 ],
-                "reason": "Không có giao dịch PIS — PIS trả 'Không tìm thấy thông tin Giao dịch' (PISCoreAPI:00404) cho mã đơn; không khớp luật ICT5, chuyển WF-W1-04 phản hồi kết quả kiểm tra"
+                "reason": "Không có giao dịch PIS — PIS trả 'Không tìm thấy thông tin Giao dịch' (PISCoreAPI:00404) cho mã đơn; không khớp luật ICT5, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 phản hồi kết quả kiểm tra"
               },
               {
                 "id": "ict5",
@@ -2102,13 +2203,13 @@
                     "value": "not_matched"
                   }
                 ],
-                "reason": "Không khớp luật ICT5 — trạng thái đơn / NCC khác điều kiện của nhánh; chuyển WF-W1-04 phản hồi kết quả kiểm tra"
+                "reason": "Không khớp luật ICT5 — trạng thái đơn / NCC khác điều kiện của nhánh; chuyển WF-W1-02 gắn Epic rồi WF-W1-04 phản hồi kết quả kiểm tra"
               }
             ]
           }
         },
         "s06b_conclusion": {
-          "guard": "s06a_detect.decisions.0.check_id in ['ict5', 'pis_not_found', 'not_matched']",
+          "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'ict5', 'pis_not_found', 'not_matched']",
           "inputs": {
             "rows": "${s06a_detect.decisions}",
             "reference": "${table.ams_w3_conclusions}"
@@ -2358,19 +2459,38 @@
           },
           "params": {
             "allowed_targets": [
-              "wf_ams_w1_04"
+              "wf_ams_w1_02"
             ],
-            "target_workflow": "wf_ams_w1_04",
+            "business_keys": [
+              "reply_result",
+              "reply_cause",
+              "reply_action",
+              "reply_greeting",
+              "reply_text",
+              "epic",
+              "monitor"
+            ],
             "handoff_inputs": {
+              "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
               "issue_key": "${issue_key}",
-              "result": "${s06e_ticket_text.rows_derived.0.reply_result}",
-              "cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
-              "requester_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
-              "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
-              "keep_status": true,
-              "reply_body": "${s06e_ticket_text.rows_derived.0.reply_body}"
-            }
-          }
+              "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl_classify_only": true,
+              "project_key": "${project_key}",
+              "reply_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
+              "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": true,
+              "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s06e_ticket_text.rows_derived.0.reply_body}",
+              "skip_narrative": true
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          },
+          "title": "Bước 8: WF-W1-02 (gắn Epic) → WF-W1-04 phản hồi requester (thiếu thông tin hoặc kết quả kiểm tra không khớp luật), giữ nguyên trạng thái ticket"
         },
         "s06g_handoff": {
           "guard": "(s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl) and s04b2_find_facts.rows_derived.0.target_code == ''",
@@ -2732,7 +2852,7 @@
       ]
     },
     "wf_ams_inc_12_2": {
-      "version": "1.7.3",
+      "version": "1.8.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "approver_role": "ams.approver",
@@ -3626,7 +3746,7 @@
                     "value": "need_code"
                   }
                 ],
-                "reason": "Thiếu thông tin — ticket chưa có mã giao dịch thu hộ FRT hợp lệ; chưa tra, chuyển WF-W1-04 xin Requester bổ sung"
+                "reason": "Thiếu thông tin — ticket chưa có mã giao dịch thu hộ FRT hợp lệ; chưa tra, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung"
               },
               {
                 "id": "lookup_error",
@@ -3662,7 +3782,7 @@
                     "value": "not_matched"
                   }
                 ],
-                "reason": "Trạng thái kết thúc — mọi mã thu hộ đã ở trạng thái Hoàn tất / Đã hủy / Hủy toàn phần / Thất bại theo dữ liệu tra cứu PIS; chuyển WF-W1-04 phản hồi requester"
+                "reason": "Trạng thái kết thúc — mọi mã thu hộ đã ở trạng thái Hoàn tất / Đã hủy / Hủy toàn phần / Thất bại theo dữ liệu tra cứu PIS; chuyển WF-W1-02 gắn Epic rồi WF-W1-04 phản hồi requester"
               },
               {
                 "id": "need_info",
@@ -3674,7 +3794,7 @@
                     "value": "need_info"
                   }
                 ],
-                "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh pending của requester chưa đạt (thiếu, sai mã hoặc không đọc được); chuyển WF-W1-04 xin Requester bổ sung"
+                "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh pending của requester chưa đạt (thiếu, sai mã hoặc không đọc được); chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung"
               },
               {
                 "id": "ict5",
@@ -3692,7 +3812,7 @@
           }
         },
         "s06b_conclusion": {
-          "guard": "s06a_detect.decisions.0.check_id in ['ict5', 'ams_choose']",
+          "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'ict5', 'ams_choose', 'not_matched']",
           "inputs": {
             "rows": "${s06a_detect.decisions}",
             "reference": "${table.ams_w3_conclusions}"
@@ -3902,19 +4022,38 @@
           },
           "params": {
             "allowed_targets": [
-              "wf_ams_w1_04"
+              "wf_ams_w1_02"
             ],
-            "target_workflow": "wf_ams_w1_04",
+            "business_keys": [
+              "reply_result",
+              "reply_cause",
+              "reply_action",
+              "reply_greeting",
+              "reply_text",
+              "epic",
+              "monitor"
+            ],
             "handoff_inputs": {
+              "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
               "issue_key": "${issue_key}",
-              "result": "${s06e_ticket_text.rows_derived.0.reply_result}",
-              "cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
-              "requester_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
-              "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
-              "keep_status": true,
-              "reply_body": "${s06e_ticket_text.rows_derived.0.reply_body}"
-            }
-          }
+              "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl_classify_only": true,
+              "project_key": "${project_key}",
+              "reply_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
+              "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": true,
+              "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s06e_ticket_text.rows_derived.0.reply_body}",
+              "skip_narrative": true
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          },
+          "title": "Bước 8: WF-W1-02 (gắn Epic) → WF-W1-04 phản hồi requester (thiếu mã / thiếu ảnh / trạng thái kết thúc), giữ nguyên trạng thái ticket"
         },
         "s06g_handoff": {
           "guard": "((s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl) or s06a_detect.decisions.0.check_id == 'ams_choose') and s04d_reroute_facts.rows_derived.0.target_code == ''",
