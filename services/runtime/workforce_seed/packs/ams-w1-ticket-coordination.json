@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0, ams_required_fields 1.40.0 — INC-06.1 ảnh cổng NVC SAI HÃNG (vd ảnh Xanh SM trong khi đơn Ahamove) nay báo «ảnh không khớp nhà vận chuyển» thay vì cho qua. s03i_req_classify trích hãng từ ticket (summary/description) + từ OCR của ảnh phân loại 'nvc' (danh sách hãng + alias, so trên fold_text); cờ carrier_ok_flag='' khi hãng đọc trong ảnh KHÁC hãng của đơn; thêm trường yêu cầu image_carrier (INC-06.1) với câu hỏi riêng. FAIL-SAFE: không rõ hãng của đơn HOẶC không đọc được hãng trong ảnh ⇒ không gắn cờ ⇒ không chặn nhầm. Không đổi image_ok_flag, không thêm bước/skill/connection.",
     "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — INC-06.1 bỏ sót ảnh vì attachment Jira không có mime_type. jira_get_issue trả attachment chỉ gồm id/filename/url (không có mime_type), mà s03i_req_image_source lọc BẮT BUỘC mime_type khớp image/(png|jpeg) ⇒ rớt hết ảnh ⇒ ticket đủ ảnh vẫn báo «thiếu ảnh» (kẹt cả phiếu duyệt lẫn luồng hỏi đáp). Sửa: nhận ảnh khi mime_type khớp HOẶC filename có đuôi .png/.jpg/.jpeg; giữ nguyên loại trừ ảnh run_<hash>.png và chặn >3MB. Không đổi logic phân loại RSA/NVC, không thêm bước/skill/connection.",
     "#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — ticket open thiếu thông tin/ảnh, W1-01 gắn Monitor qua W1-02 (lượt fields_only): quy trình chuẩn của chị Ngân là «duyệt phiếu → gắn assignee = Monitor → cmt yêu cầu bổ sung». Trước đây lượt fields_only bỏ qua s06b_jira_add_comment nên câu hỏi lại (ask_text, chuyển vào W1-02 qua input `ticket_note`) bị rớt — chỉ gắn Monitor mà không comment. Sửa: làn s06qa_ack_text/s06qb (làn duy nhất chạy ở lượt fields_only sau khi phiếu được duyệt) nay cũng dùng `ticket_note` làm nội dung comment (ưu tiên hơn câu ghi nhận use case `ack_comment` của #2841). PHÂN BIỆT với ticket_note của chuyển giao W2 (ghi kết quả kiểm tra vào comment nhóm): chỉ coi là câu hỏi-lại khi KHÔNG phải team_handover — thêm cờ ngắn `s00_run_inputs.ask_note_present` = (có ticket_note) và (không team_handover); guard đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (dùng cờ ngắn, KHÔNG nhét ticket_note thô vào guard vì note >4000 ký tự sẽ làm biểu thức guard vượt giới hạn và fail-closed). Trống cả hai ⇒ như cũ. Không thêm bước, không MCP/connection mới (vẫn jira-write item_actor_pat).",
     "#3012 (2026-12-10, spec ams-sr-16-1): wf_ams_w1_01 1.125.0 (trên ci 1.124.0) — chỉ đọc lại hai bảng: ams_required_fields 1.39.0 (năm dòng SR-16.1: mã shop, tên shop, account shop, password theo nhãn, ảnh QR OTP; sheet v02 Bước 4 «phải có đủ») và ams_use_case_fields 1.57.0 (VADS · SR-16.1 monitor_only). Không đổi bước nào.",
@@ -6496,6 +6497,19 @@
           "tier": ""
         },
         {
+          "use_case": "INC-06.1",
+          "field": "image_carrier",
+          "label": "ảnh cổng nhà vận chuyển đúng hãng của đơn",
+          "pattern": "",
+          "source": "",
+          "ask": "ảnh trạng thái trên portal nhà vận chuyển không khớp hãng của đơn — nhờ anh/chị gửi lại ảnh trạng thái trên portal ĐÚNG nhà vận chuyển của đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
           "use_case": "INC-15.2",
           "field": "order_code",
           "label": "mã đơn hàng",
@@ -7237,7 +7251,7 @@
           "tier": ""
         }
       ],
-      "version": "1.39.0"
+      "version": "1.40.0"
     },
     {
       "name": "ams_line_evidence",
@@ -8526,7 +8540,9 @@
                 {
                   "images": "${s03i_req_image_source.rows_derived.0.image_items}",
                   "n_inline": "${s03i_req_image_source.rows_derived.0.n_inline_images}",
-                  "ocr": "${s03i_req_image_ocr.items?}"
+                  "ocr": "${s03i_req_image_ocr.items?}",
+                  "summary": "${s01a_jira_get_issue.summary?}",
+                  "description": "${s01a_jira_get_issue.description?}"
                 }
               ]
             },
@@ -8564,6 +8580,34 @@
                 {
                   "as": "image_ok_flag",
                   "expr": "'1' if ((col['can_enforce'] == 1 and col['rsa_count'] >= 1 and col['nvc_count'] >= 1) or (col['can_enforce'] == 0 and (col['n_attach'] + (col['n_inline'] or 0)) >= 2)) else ''"
+                },
+                {
+                  "as": "carrier_pairs",
+                  "expr": "[['ahamove','ahamove'],['xanh sm','xanh sm'],['xanh sm','xanhsm'],['xanh sm','gsm'],['ghn','ghn'],['ghn','giao hang nhanh'],['ghtk','ghtk'],['ghtk','giao hang tiet kiem'],['j&t','j&t'],['j&t','jnt'],['viettel post','viettel post'],['viettel post','vtp'],['grab','grab'],['lalamove','lalamove'],['ninja van','ninja van'],['best','best express'],['spx','shopee express'],['spx','spx']]"
+                },
+                {
+                  "as": "ticket_fold",
+                  "expr": "fold_text(join_text([cell_text(map_value('summary', col, '')), cell_text(map_value('description', col, ''))], ' '))"
+                },
+                {
+                  "as": "ticket_carrier",
+                  "expr": "([p[0] for p in col['carrier_pairs'] if p[1] in col['ticket_fold']] + [''])[0]"
+                },
+                {
+                  "as": "nvc_bad",
+                  "expr": "[c for lab, t in zip(col['labels'], col['image_texts']) if lab == 'nvc' for c in [([p[0] for p in col['carrier_pairs'] if p[1] in cell_text(map_value('text', t, ''))] + [''])[0]] if c != '' and c != col['ticket_carrier']]"
+                },
+                {
+                  "as": "carrier_mismatch",
+                  "expr": "1 if col['ticket_carrier'] != '' and len(col['nvc_bad']) > 0 else 0"
+                },
+                {
+                  "as": "mismatch_carrier",
+                  "expr": "(col['nvc_bad'] + [''])[0]"
+                },
+                {
+                  "as": "carrier_ok_flag",
+                  "expr": "'' if col['carrier_mismatch'] == 1 else '1'"
                 }
               ]
             },
@@ -8611,7 +8655,8 @@
                     "confirmation_approved": "${s08k_confirm_gate.rows_derived.0.confirmation_approved || ''}",
                     "new_region": "${s02_detect.extraction.data.new_region?}",
                     "export_rule": "${s02_detect.extraction.data.export_rule?}",
-                    "image": "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
+                    "image": "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}",
+                    "image_carrier": "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}"
                   },
                   "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
@@ -9995,7 +10040,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.126.0"
+      "version": "1.127.0"
     },
     {
       "data_classes": [
