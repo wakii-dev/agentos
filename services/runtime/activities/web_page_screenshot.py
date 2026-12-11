@@ -84,16 +84,26 @@ def images_ok(total: int, broken: int) -> bool:
 #: hidden before the shot except a full-width bar at the very top (the site header) — the
 #: user closes those popups too. ``sticky`` is kept: product columns are sticky and hiding
 #: them removed the specs block. Returns how many were hidden.
+#: #3113 (FADS-53672): a popup the site opens LATER (the location prompt shows 2-4 s after
+#: ``domcontentloaded``, the settle is 2.5 s) slipped past a one-time pass into the shot. The
+#: rule therefore stays on until the page is closed: a ``MutationObserver`` re-applies it on
+#: every DOM / class / style change (disconnected while it runs, so its own edits never loop).
 _HIDE_OVERLAYS_JS = (
-    "() => { let n = 0; const vw = innerWidth, vh = innerHeight;"
-    " for (const el of document.querySelectorAll('body *')) {"
+    "() => { const vw = innerWidth, vh = innerHeight;"
+    " const hide = () => { let n = 0;"
+    "  for (const el of document.querySelectorAll('body *')) {"
     "   if (getComputedStyle(el).position !== 'fixed') continue;"
     "   const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;"
     "   if (r.top <= 1 && r.height < vh * 0.25 && r.width > vw * 0.9) continue;"
     "   el.style.setProperty('display', 'none', 'important'); n++; }"
-    " for (const el of [document.documentElement, document.body])"
+    "  for (const el of [document.documentElement, document.body])"
     "   el.style.setProperty('overflow', 'auto', 'important');"
-    " return n; }")
+    "  return n; };"
+    " const opts = {childList: true, subtree: true, attributes: true,"
+    "  attributeFilter: ['class', 'style', 'open', 'hidden']};"
+    " const obs = new MutationObserver(() => { obs.disconnect(); hide();"
+    "  obs.observe(document.documentElement, opts); });"
+    " const n = hide(); obs.observe(document.documentElement, opts); return n; }")
 
 PAGE_SHOT_TOTAL = Counter(
     "agentos_page_shot_total",

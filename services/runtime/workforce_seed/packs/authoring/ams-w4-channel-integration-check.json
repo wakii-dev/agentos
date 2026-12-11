@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3113 (2026-12-11, FADS-53672; spec ams-inc-02-3-aegis AD-42): wf_ams_inc_02_3 1.16.1 — the product table image (s03d_evidence_web, product-web-run_*.png) is made and attached only when there is product data to show (s02b found = yes) or «not found» is the conclusion (product_unresolved); a ticket with only a page link (gio-hang, trang chủ) got a table reading «ticket chưa ghi sản phẩm / Không / Chưa kiểm» that AMS read as «product not found». The page shot (product-page) is unchanged.",
     "#3105 (2026-12-11, sheet INC-02.3 4.2 + AMS 08/12, chủ W1-02 «AI không rõ sao lại báo lỗi», FADS-53609; spec ams-inc-02-3-aegis AD-40): wf_ams_inc_02_3 1.16.0 — bước 4.2 chỉ có hai nhánh theo sheet: AI thấy lỗi đúng như mô tả ⇒ 4.3/4.4; AI KHÔNG xác nhận được lỗi như mô tả (no hoặc unclear) ⇒ kết luận ui_not_seen ⇒ Bước 8 (comment mẫu, Assignee = Monitor, Testing) qua s03e_handoff như mọi kết luận — lượt chạy succeeded, không còn dừng giữa chừng / W1-02 «Không có trường nào để ghi». Lỗi hệ thống (chụp trang thất bại; phiên SSO hết hạn khi AI thấy lỗi) vẫn là lỗi.",
     "#3079 (2026-12-11, masterdata Epic FADS — Confluence IS/110087990 «02. FADS - Epic link»): ams_w4_inc_02_3_conclusions 1.8.0 — mọi kết luận INC-02.3 gắn Epic FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» (W1-02 ghi Epic Link như PL; trước đây để trống, AMS tự gắn).",
     "#3064 (2026-12-11, spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.11.0, ams_w4_inc_09_1_guidance 1.2.0 — warranty read is soft; unreadable contract ⇒ every package of the order warrantyDetails is judged from the return ticket (done ⇒ monitor, else redo); return records are read in the flat shape aegis returns.",
@@ -5796,7 +5797,7 @@
           }
         },
         "s03d_evidence_web": {
-          "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
+          "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result and (s02b_facts.rows_derived.0.found == 'yes' or s03a_detect.decisions.0.check_id == 'product_unresolved')",
           "inputs": {
             "filename": "product-web-${run_id}.png",
             "rows": "${s03c_ticket_text.rows_derived}",
@@ -5860,7 +5861,7 @@
           }
         }
       },
-      "version": "1.16.0"
+      "version": "1.16.1"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [

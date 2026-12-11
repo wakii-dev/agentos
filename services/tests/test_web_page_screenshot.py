@@ -257,6 +257,19 @@ def test_a_page_whose_pictures_did_not_load_fails_loud_and_takes_no_shot():
     assert page.taken == []
 
 
+def test_the_overlay_rule_stays_on_for_a_popup_the_site_opens_later():
+    """#3113 (FADS-53672): the location prompt opens 2-4 s after load, after the one-time pass at the
+    2.5 s settle, and covered the shot. The rule is kept on by an observer that re-applies it on every
+    DOM / class / style change and is disconnected while it runs (its own style edits never loop).
+    Measured on EKS (/gio-hang, homepage): prompt still visible 5 s later with the one-time pass, gone
+    with the observer, page height unchanged."""
+    js = wps._HIDE_OVERLAYS_JS
+    assert "new MutationObserver" in js and "subtree: true" in js and "attributes: true" in js
+    callback = js.split("new MutationObserver(")[1].split("});")[0]
+    assert callback.index("obs.disconnect()") < callback.index("hide()") < callback.index("obs.observe(")
+    assert js.rstrip().endswith("const n = hide(); obs.observe(document.documentElement, opts); return n; }")
+
+
 @pytest.mark.parametrize(("total", "broken", "ok"), [
     (40, 31, False), (40, 12, True), (40, 13, False), (4, 4, True), (0, 0, True)])
 def test_images_ok_threshold(total, broken, ok):
