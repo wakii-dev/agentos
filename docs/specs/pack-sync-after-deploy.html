@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-10</td><td>Đổi hành vi của R-4 cho pack nhân viên số: quy trình hoặc bảng của pack không mới hơn bản trên DB được bỏ qua và ghi vào <code>detail</code>, log, metric <code>agentos_pack_sync_items_skipped_total</code>, audit; pack vẫn <code>synced</code>. Đường cài tay và pack thư viện giữ nguyên. Chi tiết: spec <a href="pack-sync-skip-older.html"><code>pack-sync-skip-older</code></a> (#3050).</td></tr>
       <tr><td>2026-10-27</td><td><span class="lock">Owner duyệt</span> đợt 1 (trong phiên, sau khi trả lời OQ-1..OQ-4). Đã làm T-1/T-2/T-3/T-6/T-8; T-7 chờ DevOps áp <code>env.ci</code>. Phát hiện khi làm: chạy thử thư viện chỉ nhận chủ sở hữu dòng ⇒ MAINTAINER trên CI = người đang sở hữu dòng thư viện (chuyển sang <code>svc.pack-sync</code> cần chuyển quyền sở hữu trước — TD).</td></tr>
       <tr><td>2026-10-27</td><td>Owner trả lời OQ: OQ-1 tài khoản dịch vụ <code>svc.pack-sync</code>; OQ-2 đồng ý tự phát hành trên CI/UAT; OQ-3 <strong>để sau</strong> ⇒ màn hình duyệt (R-6, T-4, T-5) dời sang đợt 2, đợt 1 ở <code>approve</code> dừng ở <code>tested</code> và phát hành bằng lệnh có sẵn; OQ-4 để spec sau. </td></tr>
       <tr><td>2026-10-27</td><td>Bản nháp đầu. Yêu cầu của owner: CI/UAT tự nạp pack sau mỗi lần deploy; prod có người duyệt phát hành. </td></tr>
