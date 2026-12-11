@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#3047 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.67.0 — lượt gắn Monitor (fields_only) sau khi phiếu được duyệt nay comment câu yêu cầu bổ sung thông tin/ảnh (input `ticket_note`, ưu tiên hơn `ack_comment`), chỉ khi KHÔNG phải team_handover (phân biệt với note kết quả W2). Thêm cờ ngắn `s00_run_inputs.ask_note_present`; guard s06qa_ack_text đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (không nhét ticket_note thô vào guard — note dài làm guard vượt 4000 ký tự). Không thêm bước, không MCP/connection mới.",
+    "#3053 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — lượt gắn Monitor (fields_only) sau khi phiếu được duyệt nay comment câu yêu cầu bổ sung thông tin/ảnh (input `ticket_note`, ưu tiên hơn `ack_comment`), chỉ khi KHÔNG phải team_handover (phân biệt với note kết quả W2). Thêm cờ ngắn `s00_run_inputs.ask_note_present`; guard s06qa_ack_text đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (không nhét ticket_note thô vào guard — note dài làm guard vượt 4000 ký tự). Không thêm bước, không MCP/connection mới.",
     "#3039 (2026-12-10, sheet AMS INC-09.1): wf_ams_w1_01 1.123.0, ams_required_fields 1.37.0 — INC-09.1 bắt buộc mã đơn 20–25 chữ số và ảnh/clip lỗi (hai dòng như INC-08.1), không đổi bước nào.",
     "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): W1-01 1.122.0 — khoá use case `SR-02.3-VAC` → wf_ams_sr_02_3_vac: routes 1.23.0 (một dòng), keywords 1.45.0 (một dòng VADS, trọng số 2: hoá đơn điện tử / HĐĐT / xuất hoá đơn / xuất HĐ / xuất VAT, loại trừ Pay_Core / thuốc / nhà thuốc / báo cáo / phiếu khám), fields 1.55.0 (một dòng như SR-02.1-VAC), ams_required_fields 1.36.0 (ba dòng BẰNG hàng SR-02.1-VAC, chỉ khác use_case); làn VADS s07c_exam_action nhận thêm wf_ams_sr_02_3_vac, s07c_action loại nó. Không đổi dòng của use case khác.",
     "#3025 (2026-12-10, FADS-53514): W1-01 1.121.2 — ams_use_case_fields 1.54.0 (FADS · SR-23.2 required_in_use_case = true) và ams_required_fields 1.35.0 (bỏ SR-23.2 time) ở finished pack. Overlay chỉ nâng version.",
@@ -94,7 +94,8 @@
     "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». W1-01 1.108.0 (s07d_fields rebind ams_ticket_fields_plan@1.4.0, s07e_fields_handoff chuyển ack_comment, ams_use_case_fields 1.49.0 thêm cột ack_comment) và W1-02 1.63.0 (input ack_comment + s06qa_ack_text, s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target, s06qe_jira_transition sau s05_approval, lượt fields_only) chỉ sửa ở finished pack, như #2062/#2154/#2378: overlay này chưa có s07d_fields / s07e_fields_handoff / s07x của W1-02 và thiếu input mới; chỉ nâng version W1-02 để bài test «overlay theo finished» còn đúng. Đưa về template trước khi --finish lại.",
     "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
     "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325.",
-    "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước."
+    "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
+    "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual) — tra bảng ở lượt kết luận có use_case, phiếu duyệt tay s05cm_conclusion_manual_approval, show_when ô PL / Epic lượt monitor_only + tiêu đề «Gắn Monitor». Sửa ở finished pack; overlay chỉ nâng version."
   ],
   "pack": {
     "_comment": [
@@ -1787,7 +1788,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.123.0",
+      "version": "1.124.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2245,7 +2246,7 @@
         }
       },
       "status": "published",
-      "version": "1.67.0"
+      "version": "1.68.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

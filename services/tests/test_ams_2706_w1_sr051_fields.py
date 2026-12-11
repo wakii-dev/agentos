@@ -42,11 +42,11 @@ def _plan(project: str, monitor: str = "39668", status: str = "1. Confirm") -> d
 
 def test_the_table_has_the_tads_row_like_sr_10_1():
     t = next(t for t in _pack()["tables"] if t["name"] == "ams_use_case_fields")
-    assert t["version"] == "1.55.0"  # #2841: + ack_comment column
+    assert t["version"] == "1.56.0"  # #2841: + ack_comment column
     rows = {(r["project"], r["use_case"]): r for r in t["rows"]}
     assert rows[("TADS", "SR-05.1")] == {"project": "TADS", "use_case": "SR-05.1", "pl": "", "epic": "TADS-5960",
                                          "assignee": "monitor", "monitor_only": False, "monitor_ams_required": False,
-                                         "ack_comment": "Em nhận tin hỗ trợ tạo shop.", "required_in_use_case": False}  # #2798
+                                         "ack_comment": "Em nhận tin hỗ trợ tạo shop.", "required_in_use_case": False, "labels": [], "final_assign_manual": False}  # #2798
     assert rows[("VADS", "SR-05.1")]["monitor_only"] is True and rows[("VADS", "SR-05.1")]["epic"] == ""
 
 

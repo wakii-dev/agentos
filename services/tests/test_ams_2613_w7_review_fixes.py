@@ -271,8 +271,8 @@ def test_a_personal_data_image_is_scanned_and_asks_for_bod():
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["has_pii"] == 1 and tpl["confirm_images"] == [] and tpl["role_unclear"] == []
     assert outcome(v) == "confirm-missing" and _decide(v)["reply_text"] == (
-        "Nhờ anh/chị [~NV-MOCK-2602] cung cấp thêm confirm của BOD cho yêu cầu này trước khi "
-        "thực hiện trên hệ thống.")  # #2936
+        "Nhờ anh/chị [~NV-MOCK-2602] cung cấp thêm confirm của BOD vì yêu cầu xuất data này "
+        "có dữ liệu cá nhân của khách hàng")  # #2936, #3047 R-26
 
 
 # ── N2: a confirm word AND personal data on one image ⇒ role unclear ────────

@@ -191,7 +191,7 @@ def test_route_fields_and_dispatch_carry_sr_22_3():
     fields = _table("ams_use_case_fields", pack)
     assert {"project": "TADS", "use_case": "SR-22.3", "pl": "", "epic": "", "assignee": "",
             "monitor_only": True, "monitor_ams_required": False,
-            "ack_comment": "", "required_in_use_case": False} in fields["rows"]  # + ack_comment (#2841), required_in_use_case (#2798)
+            "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False} in fields["rows"]  # + ack_comment (#2841), required_in_use_case (#2798)
     assert tuple(map(int, fields["version"].split("."))) >= (1, 5, 0)
     allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]
     assert SR223 in allowed and SR021 in allowed and len(allowed) == len(set(allowed))

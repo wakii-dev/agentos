@@ -160,13 +160,14 @@ def _record_result(store: Any, key: tuple, payload: dict, metadata: dict) -> dic
             store._exec(conn, """
                 INSERT INTO mail_pending (tenant_id, request_id, mailbox, conversation_id,
                     internet_message_id, sent_at, expires_at, next_scan_at, recipients,
-                    result_target, correlation_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    result_target, correlation_id, subject)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (tenant_id, request_id) DO NOTHING
                 """, (*key, metadata["mailbox"], metadata["conversation_id"],
                       metadata["internet_message_id"], sent,
                       sent + timedelta(seconds=payload["reply_timeout_seconds"]), sent,
-                      store._json(payload["to"]), payload["result_target"], payload["correlation_id"]))
+                      store._json(payload["to"]), payload["result_target"], payload["correlation_id"],
+                      payload["subject"]))
         store._exec(conn, """
             UPDATE mail_sends SET result = ?, status = ? WHERE tenant_id = ? AND request_id = ?
             """, (store._json(result), result["status"], *key))
@@ -434,8 +435,11 @@ async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
                     "sent_at": row["sent_at"].isoformat(), "expires_at": row["expires_at"].isoformat(),
                     "status": "replied" if reply else "timeout",
                 }
+                if row.get("subject"):  # #3047 AD-46; rows sent before the column have none
+                    result["subject"] = row["subject"]
                 if reply:
-                    result.update(reply_ref=reply["reply_ref"], received_at=reply["received_at"])
+                    result.update(reply_ref=reply["reply_ref"], received_at=reply["received_at"],
+                                  reply_sender=reply["sender"])
                 with store._conn() as conn:
                     store._exec(conn, """
                         UPDATE mail_pending SET result = ?

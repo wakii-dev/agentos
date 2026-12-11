@@ -61,9 +61,9 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.123.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.124.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
-                                         "ams_use_case_fields")] == ["1.45.0", "1.37.0", "1.55.0"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
+                                         "ams_use_case_fields")] == ["1.45.0", "1.37.0", "1.56.0"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
         assert table_problems(_tbl(name)) == [], name
     steps = _steps()
@@ -201,7 +201,10 @@ def test_fields_rows_copy_the_sr_04_2_convention():
         assert rows[uc] == {"project": project, "use_case": uc, "pl": pl, "epic": epic,
                             "assignee": "", "monitor_only": sr042["monitor_only"],
                             "monitor_ams_required": sr042["monitor_ams_required"],
-                            "required_in_use_case": False, "ack_comment": ""}
+                            "required_in_use_case": False, "ack_comment": "",
+                            # #3047 (R-24/R-25): PL / Epic / nhãn cho lượt kết luận + phiếu duyệt tay
+                            "labels": ["GORIC"] if uc == "SR-08.1" else [],
+                            "final_assign_manual": True}
 
 
 @pytest.mark.parametrize("use_case", list(UCS))

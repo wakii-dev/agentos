@@ -88,7 +88,7 @@ def test_unknown_code_asks_for_confirm_and_shows_the_note_only_in_w7(company):
         f"Chức danh «{TITLE}» ({company}, mã {CODE}) chưa có trong danh sách — "
         "AMS lead thêm nếu được phép"
     )
-    assert "confirm của Trưởng bộ phận/owner chức năng" in decision["reply_text"]
+    assert "confirm của Trưởng bộ phận cho yêu cầu này" in decision["reply_text"]
     assert TITLE not in decision["reply_text"]
     assert v["ib_w104"] == {"handed": True}
 

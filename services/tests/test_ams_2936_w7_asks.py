@@ -31,10 +31,10 @@ GATE = ("Tài khoản chạy quy trình chưa được phép làm việc ở đ�
 REFUSAL = ("Anh/chị NV-MOCK-2603 thuộc đơn vị fptshop nên chưa được làm việc ở đơn vị long_chau; "
            "quy trình không dùng mã truy cập hay phiên của người khác.")
 SENTENCES = {
-    "confirm_tbp": "Nhờ anh/chị {mention} cung cấp thêm confirm của Trưởng bộ phận/owner chức năng "
-                   "cho yêu cầu này trước khi thực hiện trên hệ thống.",
-    "confirm_bod": "Nhờ anh/chị {mention} cung cấp thêm confirm của BOD cho yêu cầu này trước khi "
-                   "thực hiện trên hệ thống.",
+    # #3047 R-26 (B 2026-12-10)
+    "confirm_tbp": "Nhờ anh/chị {mention} cung cấp thêm confirm của Trưởng bộ phận cho yêu cầu này",
+    "confirm_bod": "Nhờ anh/chị {mention} cung cấp thêm confirm của BOD vì yêu cầu xuất data này "
+                   "có dữ liệu cá nhân của khách hàng",
     "title_missing": "Nhờ anh/chị {mention} liên hệ đội Inside cập nhật chức danh trước khi thực "
                      "hiện yêu cầu trên hệ thống.",
     "other": "Nhờ anh/chị {mention} {ask} cho yêu cầu này.",
@@ -116,7 +116,7 @@ def test_both_reasons_keep_the_review_code_of_the_old_case():
 # ── #4 one short sentence, from the table ───────────────────────────────────
 def test_the_sentences_live_in_a_table_of_the_pack_not_in_the_expressions():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_asks")
-    assert table["version"] == "1.1.0"
+    assert table["version"] == "1.2.0"  # #3047
     assert [c["name"] for c in table["columns"]] == ["key", "sentence"]
     assert {r["key"]: r["sentence"] for r in table["rows"]} == SENTENCES
     overlay = json.loads((PACKS / "authoring" / "ams-w7-data-export.json").read_text("utf-8"))

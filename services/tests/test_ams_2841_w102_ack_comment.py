@@ -72,7 +72,7 @@ def _derive(step_id: str, row: dict, wf_id: str = "wf_ams_w1_02") -> dict:
 
 def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     t = _table("ams_use_case_fields")
-    assert t["version"] == "1.55.0" and "ack_comment" in t["description"]
+    assert t["version"] == "1.56.0" and "ack_comment" in t["description"]
     assert {"name": "ack_comment", "type": "string"} in t["columns"]
     filled = {(r["project"], r["use_case"]): r["ack_comment"] for r in t["rows"] if r["ack_comment"]}
     assert filled == {("TADS", "SR-05.1"): ACK}
@@ -85,7 +85,8 @@ def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
 def test_every_other_column_of_every_row_is_the_one_of_before():
     cols = [c["name"] for c in _table("ams_use_case_fields")["columns"]]
     assert cols == ["project", "use_case", "pl", "epic", "assignee", "monitor_only",
-                    "monitor_ams_required", "ack_comment", "required_in_use_case"]  # #2798
+                    "monitor_ams_required", "ack_comment", "required_in_use_case",
+                    "labels", "final_assign_manual"]  # #2798; #3047
     for r in _table("ams_use_case_fields")["rows"]:
         assert list(r) == cols
 
@@ -160,14 +161,14 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.123.0", "1.67.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.124.0", "1.68.0")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.67.0"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.68.0"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
         assert any(c.startswith("#3026 (2026-12-10): W1-02 1.66.1") for c in doc["_comment"])
-        assert any(c.startswith("#3047 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.67.0") for c in doc["_comment"])
+        assert any(c.startswith("#3053 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0") for c in doc["_comment"])
 
 
 # ── W1-02 structure ───────────────────────────────────────────────────────────────────
@@ -349,7 +350,7 @@ def test_a_ticket_that_is_not_open_gets_the_comment_but_keeps_its_status():
     assert out["go"] is True and out["confirm_go"] is False
 
 
-# ── #3047 (TADS-68634, chị Ngân): the missing-info ask (ticket_note) is the comment ────────
+# ── #3053 (TADS-68634, chị Ngân): the missing-info ask (ticket_note) is the comment ────────
 
 ASK = "Nhờ anh/chị bổ sung ảnh chụp màn hình trạng thái đơn trên RSA và ảnh cổng vận chuyển giúp em nhé."
 

@@ -23,7 +23,7 @@ import pytest
 
 from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
-    realm_roles, run_and_score, seed_cli, set_header_names, workflow_row,
+    load_pack_file, realm_roles, run_and_score, seed_cli, set_header_names, workflow_row,
 )
 
 PACK_ID = "ams-w6-access-config-admin"
@@ -72,8 +72,10 @@ def test_the_pilot_is_now_the_hand_written_fragment_and_the_draft_is_held_back()
     # longer applies to it; the fragment == shipped pin lives in test_ams_2757_sr091_pack.
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text("utf-8"))
     assert overlay["workflows"][WF] == {"deploy": False} and WF in overlay["include_workflows"]
+    # #2954: the fragment + its block (ams_confirm_evidence) == shipped — pinned in test_ams_2757_sr091_pack
     fragment = json.loads((PACKS / "authoring" / "fragments" / f"{WF}.json").read_text("utf-8"))
-    assert fragment["workflow"] == next(w for w in _pack()["workflows"] if w["id"] == WF)
+    assert fragment["workflow"]["version"] == next(w for w in _pack()["workflows"] if w["id"] == WF)["version"]
+    assert [b["block"] for b in fragment["include_blocks"]] == ["ams_confirm_evidence"]
     assert [s["id"] for s in _steps(_draft())] != [s["id"] for s in _steps(_pack())]
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
@@ -81,11 +83,12 @@ def test_the_pilot_is_now_the_hand_written_fragment_and_the_draft_is_held_back()
 def test_the_pilot_still_ships_and_the_others_are_stage_3():
     # Stage 3 (pack 1.1.0) authored the 6 other W6 workflows — test_s3_w6_pack pins them;
     # #2167 (pack 1.2.0) adds the SR-10.1 grant child wf_ams_access_grant (8 in all);
-    # #2757 adds SR-09.1's 24 h reminder wf_ams_sr_09_1_remind (9 in all).
+    # #2757 added SR-09.1's 24 h reminder wf_ams_sr_09_1_remind; #2954 retires it (khuôn SR-06.1): 8 in all.
     shipped = [w["id"] for w in _pack()["workflows"]]
-    assert WF in shipped and len(shipped) == 9 and "wf_ams_access_grant" in shipped
-    assert f"{WF}_remind" in shipped
-    assert {f"workflow:{WF}", f"workflow:{WF}_remind"} <= set(_pack()["intent_labels"])
+    assert WF in shipped and len(shipped) == 8 and "wf_ams_access_grant" in shipped
+    assert f"{WF}_remind" not in shipped
+    assert f"workflow:{WF}" in set(_pack()["intent_labels"])
+    assert f"workflow:{WF}_remind" not in set(_pack()["intent_labels"])
 
 
 def test_servers_are_cut_to_the_tools_the_pilot_calls():
@@ -120,10 +123,12 @@ def test_no_iam_write_and_the_reread_follows_the_grant_card():
 def test_conclusions_go_to_w1_02_with_evidence_and_no_monitor_note():
     # #2757 R-4…R-7: one hand-off per run — W1-02 for a conclusion (evidence image attached
     # by W1-02); system errors end degraded with a reason (no W1-04 note, 2026-12-07); both chains (TADS/VADS, FADS) install it.
+    # #2954: the 2.4 question to the requester is W1-04's (keep_status), as SR-06.1
     steps = {s["id"]: s for s in _steps(_pack())}
     assert steps["s06_handoff"]["params"]["allowed_targets"] == ["wf_ams_w1_02"]
     assert "evidence_files" in steps["s06_handoff"]["params"]["handoff_inputs"]
-    assert "s07_monitor_note" not in steps and steps["s06r_handoff"]["params"]["allowed_targets"] == ["wf_ams_w1_02"]
+    assert "s07_monitor_note" not in steps and "s06r_handoff" not in steps
+    assert steps["s07_w104"]["params"]["allowed_targets"] == ["wf_ams_w1_04"]
     assert _pack()["deployment"]["workflow_tenants"][WF] == ["fptshop", "long_chau"]
 
 
@@ -143,13 +148,15 @@ def test_golden_is_synthetic_pii_clean_and_scripted_by_realm_approvers():
 
 
 def test_golden_passes_and_the_broken_set_exits_non_zero(tmp_path):
-    code, scores = run_and_score(GOLDEN / f"{WF}.jsonl", tmp_path / "ok", PACK_FILE,
-                                 tenant=RUN_TENANT)
+    # #2954: confirm pictures are read by the self-hosted OCR — offline through the golden's OCR double
+    from services.tests.test_ams_2757_sr091_pack import run_golden_with_ocr
+
+    assert RUN_TENANT == "long_chau"
+    code, scores = run_golden_with_ocr(f"{WF}.jsonl", tmp_path / "ok")
     assert code == 0, scores["cases"]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["unapproved_writes"] == 0
-    code, scores = run_and_score(GOLDEN / f"{WF}_broken.jsonl", tmp_path / "bad", PACK_FILE,
-                                 tenant=RUN_TENANT)
+    code, scores = run_golden_with_ocr(f"{WF}_broken.jsonl", tmp_path / "bad")
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
@@ -175,14 +182,27 @@ def vault():
     return TestSessionVault()
 
 
+def install_tables_installed_before(store, conn) -> None:
+    """#2954 (spec ams-sr-09-1 AD-20): SR-09.1 binds ``ams_data_export_words`` / ``ams_title_policy_*`` of W7 BY NAME at
+    install, and the sync manifest installs W7 before W6 — W7's tables (only them) stand for that earlier install."""
+    from services.runtime.workforce_seed.pack_tables import install_tables
+
+    w7 = load_pack_file("ams-w7-data-export.json")
+    for tenant in ("fptshop", "long_chau"):
+        install_tables(store, conn, w7, tenant)
+    conn.commit()
+
+
 def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
                        "library-doc-library", "library-outside", "library-mrp",
-                       "library-atlassian-aegis", "library-table", "library-ams-intake", "library-report"))
+                       "library-atlassian-aegis", "library-table", "library-ams-intake", "library-report",
+                       "library-inside", "library-text"))  # #2954: Inside titles + OCR of the confirm block
     owner = _pack()["worker"]["owner_sub"]
+    install_tables_installed_before(db, pg_conn)
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     for tenant in TENANTS:
         wf_id = f"{WF}.{tenant}"

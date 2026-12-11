@@ -6,10 +6,19 @@ The audit row goes through ``store.audit`` (``audit_events`` — the platform's 
 door, like ``loader._after_commit``); the metric through ``factory_metrics``. The
 published rule is ``skill_library.resolve_step``'s: status ``published``/``deprecated``,
 a recorded gate signature, and a current version at or above the one asked for.
+
+Skipped items (spec pack-sync-skip-older R-3): what an ``on_older='skip'`` install left
+as the database has it — :func:`skipped_items` reads them off the install summary,
+:func:`skipped_detail` words them for ``pack_sync_state.detail``, :func:`count_skipped`
+logs + counts them, and :func:`record` puts the full list in the audit row.
 """
 from __future__ import annotations
 
+import logging
+
 from ..migrations.pack_sync_state import STATUSES, TABLE
+
+logger = logging.getLogger("agentos.runtime.workforce_seed.pack_sync")
 
 #: The ``pack_sync_state.status`` vocabulary (the migration's CHECK is its one writer).
 SYNCED, PENDING_PUBLISH, WAITING_LIBRARY, FAILED = STATUSES
@@ -30,8 +39,9 @@ def load_state(store) -> dict[str, dict]:
 
 
 def record(store, pack_id: str, *, fingerprint: str, status: str, detail: str | None,
-           actor: str) -> None:
-    """Upsert the pack's state row, then write its audit row (R-7)."""
+           actor: str, skipped: list[dict] | None = None) -> None:
+    """Upsert the pack's state row, then write its audit row (R-7). ``skipped`` (the
+    full, untruncated list of :func:`skipped_items`) goes in the audit payload."""
     if status not in AUDIT_EVENTS:
         raise ValueError(f"pack sync status {status!r} — expected one of {tuple(AUDIT_EVENTS)}")
     with store._conn() as conn:  # noqa: SLF001
@@ -43,15 +53,47 @@ def record(store, pack_id: str, *, fingerprint: str, status: str, detail: str | 
             " status = EXCLUDED.status, detail = EXCLUDED.detail, actor = EXCLUDED.actor, "
             " updated_at = now()",
             (pack_id, fingerprint, status, detail, actor))
-    store.audit(event_type=AUDIT_EVENTS[status], actor=actor,
-                payload={"pack_id": pack_id, "fingerprint": fingerprint, "status": status,
-                         "detail": detail})
+    payload = {"pack_id": pack_id, "fingerprint": fingerprint, "status": status,
+               "detail": detail}
+    if skipped:
+        payload["skipped"] = skipped
+    store.audit(event_type=AUDIT_EVENTS[status], actor=actor, payload=payload)
 
 
 def count(pack_id: str, outcome: str) -> None:
     from ..factory_metrics import record_pack_sync
 
     record_pack_sync(pack=pack_id, outcome=outcome)
+
+
+def skipped_items(summary: dict) -> list[dict]:
+    """``[{kind, id, pack_version, db_version, tenant_id}]`` — every item the install
+    skipped, over all tenant instances of the summary (``loader.seed_worker_pack``)."""
+    return [{**item, "tenant_id": inst.get("tenant_id")}
+            for inst in summary.get("instances") or [summary]
+            for item in inst.get("skipped") or []]
+
+
+def skipped_detail(items: list[dict]) -> str | None:
+    """The ``detail`` wording of the skipped items (``None`` when there are none). The
+    tenant is named only when the items span several tenant instances."""
+    if not items:
+        return None
+    several = len({i.get("tenant_id") for i in items}) > 1
+    return "bỏ qua (DB mới hơn): " + "; ".join(
+        f"{i['kind']} {i['id']} pack {i['pack_version']} / DB {i['db_version']}"
+        + (f" ({i.get('tenant_id')})" if several else "") for i in items)
+
+
+def count_skipped(pack_id: str, items: list[dict]) -> None:
+    """One WARNING line + one metric count per skipped item."""
+    from ..factory_metrics import record_pack_sync_skipped
+
+    for item in items:
+        logger.warning("pack sync %s: skipped %s %s (tenant %s) — pack %s is not newer "
+                       "than the database's %s", pack_id, item["kind"], item["id"],
+                       item.get("tenant_id"), item["pack_version"], item["db_version"])
+        record_pack_sync_skipped(pack=pack_id, kind=item["kind"])
 
 
 def _published(conn, store, row_id: str, tenant: str, version: str) -> bool:
@@ -98,6 +140,6 @@ def unpublished_entries(store, document: dict) -> list[str]:
 
 __all__ = [
     "AUDIT_EVENTS", "FAILED", "PENDING_PUBLISH", "SKIPPED", "SYNCED", "SYSTEM_ACTOR",
-    "WAITING_LIBRARY", "count", "load_state", "record", "unpublished_entries",
-    "unpublished_refs",
+    "WAITING_LIBRARY", "count", "count_skipped", "load_state", "record", "skipped_detail",
+    "skipped_items", "unpublished_entries", "unpublished_refs",
 ]

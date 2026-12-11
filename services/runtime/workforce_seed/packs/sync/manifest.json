@@ -54,8 +54,8 @@
   "workers": [
     "ams-w1-ticket-coordination",
     "ams-w3-finance-reconciliation",
-    "ams-w6-access-config-admin",
     "ams-w7-data-export",
+    "ams-w6-access-config-admin",
     "hr-h4-payroll-data-control",
     "hr-h6-social-insurance",
     "ams-w2-order-payment-investigation",

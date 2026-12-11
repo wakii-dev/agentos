@@ -3,11 +3,12 @@
     "#2830 (spec ams-w7-mail-send R-6, R-7): MỘT luồng nhận kết quả phản hồi mail xin approve cho cả SR-06.1 / 07.1 / 08.1 (use case lấy từ bảng ams_data_export_chains theo project của ticket, không viết 3 bản — P1.2). Nhận đúng 7 đầu vào của bàn giao từ wf_mail_track_replies; chấm thư trả lời bằng chính bộ chấm của W7 (ams_reply_opinion); nội dung thư chỉ là dữ liệu.",
     "Chạy lại an toàn: flow mail bàn giao với item_key = request_id (gửi lại cùng kết quả ⇒ không mở lượt mới); W1-02 / W1-04 nhận với item_key <ticket>:mail-result.",
     "#2830 (B 2026-12-08): loại tệp thư trả lời lấy từ đuôi reply_ref (.html/.htm ⇒ text/html, còn lại ⇒ text/plain); đọc lỗi ⇒ «Cần xử lý» mail_reply_unreadable (for_each on_item_error continue, như ib_image_ocr), lượt không đỏ.",
-    "1.1.0 (#3045, spec ams-sr-20-1-software-key T-10, AD-9): use case = dòng W1 ams_use_case_routes có workflow_id = workflow đã gửi thư (đọc từ request_id «handoff:<workflow>[.<tenant>]:<bước>:<ticket>» do flow mail tự dựng); request_id khác dạng ⇒ chỉ nhận khi project của ticket có đúng một dòng chuỗi, không thì chain-config-missing (không đoán). Đồng ý ⇒ W1-02 thêm pl / epic / team_comment từ cột agree_* của dòng chuỗi (trống với W7 ⇒ như cũ). Từ chối ⇒ reply_body = câu ams_reject_replies của use case ({mention} = reporter, {reason} = thư trả lời gộp một dòng, ≤300 ký tự) nếu có dòng, không thì câu W7 cũ. Bảng W1 đọc qua external_tables."
+    "1.1.0 (#3045, spec ams-sr-20-1-software-key T-10, AD-9): use case = dòng W1 ams_use_case_routes có workflow_id = workflow đã gửi thư (đọc từ request_id «handoff:<workflow>[.<tenant>]:<bước>:<ticket>» do flow mail tự dựng); request_id khác dạng ⇒ chỉ nhận khi project của ticket có đúng một dòng chuỗi, không thì chain-config-missing (không đoán). Đồng ý ⇒ W1-02 thêm pl / epic / team_comment từ cột agree_* của dòng chuỗi (trống với W7 ⇒ như cũ). Từ chối ⇒ reply_body = câu ams_reject_replies của use case ({mention} = reporter, {reason} = thư trả lời gộp một dòng, ≤300 ký tự) nếu có dòng, không thì câu W7 cũ. Bảng W1 đọc qua external_tables.",
+    "#3047 (2026-12-10, spec ams-sr-data-export R-27, AD-45, AD-46): 1.2.0 — nhận thêm reply_sender + subject từ wf_mail_track_replies; <to> = phần trước @ của người trả lời (chữ thường). Từ chối ⇒ reply_body W1-04 «Dear anh/chị [~reporter], anh <to> không đồng ý … Lý do: <chữ thư trả lời, bỏ phần thư cũ được trích, tối đa 1.000 ký tự>»; đồng ý ⇒ W1-02 team_comment «Dear anh/chị {assignee}, … approve : <tiêu đề mail>» + skip_narrative. Thiếu người trả lời / lý do / tiêu đề ⇒ «Cần xử lý» mail_reply_incomplete, không đăng câu hỏng. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case."
   ],
   "workflow": {
     "id": "wf_ams_sr_data_export_mail_result",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "status": "published",
     "domain": "ams",
     "name": "Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
@@ -90,6 +91,18 @@
           "type": "string",
           "required": false,
           "label": "Thời điểm nhận phản hồi"
+        },
+        {
+          "name": "reply_sender",
+          "type": "string",
+          "required": false,
+          "label": "Người trả lời"
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "required": false,
+          "label": "Tiêu đề thư đã gửi"
         }
       ],
       "result_steps": [
@@ -115,7 +128,8 @@
               "ticket-unread": "Chưa đọc được ticket",
               "chain-config-missing": "Thiếu cấu hình chuỗi",
               "status-unknown": "Kết quả theo dõi không rõ",
-              "reply-unreadable": "Không đọc được thư trả lời"
+              "reply-unreadable": "Không đọc được thư trả lời",
+              "reply-incomplete": "Phản hồi thiếu người trả lời / lý do / tiêu đề"
             }
           }
         }
@@ -297,7 +311,9 @@
                 "request_id": "${request_id}",
                 "routes": "${table.ams_use_case_routes}",
                 "replies": "${table.ams_reject_replies}",
-                "reply_body": "${r03_reply_rows.rows_derived.0.body}"
+                "reply_body": "${r03_reply_rows.rows_derived.0.body}",
+                "reply_sender": "${reply_sender?}",
+                "subject": "${subject?}"
               }
             ]
           },
@@ -333,8 +349,24 @@
                 "expr": "cell_text(map_value('verdict', ((col['verdicts'] or []) + [None])[0], '')) or 'unclear'"
               },
               {
+                "as": "refuse_tpl",
+                "expr": "first_text([cell_text(map_value('reply', r, '')) for r in (col['replies'] or []) if r and col['use_case'] != '' and cell_text(map_value('use_case', r, '')) == col['use_case']])"
+              },
+              {
+                "as": "to_account",
+                "expr": "fold_text(regex_extract(cell_text(col['reply_sender']), '^\\\\s*([^@\\\\s]+)@', 1))"
+              },
+              {
+                "as": "reason",
+                "expr": "regex_extract(regex_extract(cell_text(col['reply_body'])[:10000], '(?ms)\\\\A(.*?)(?=^[ \\\\t]*(?:>|From:|Từ:|-----\\\\s*Original Message\\\\s*-----|_{8,}|On .*wrote:)|\\\\Z)', 1), '(?s)^\\\\s*(.*?)\\\\s*$', 1)[:1000]"
+              },
+              {
+                "as": "mail_subject",
+                "expr": "regex_extract(cell_text(col['subject']), '(?s)^\\\\s*(.*?)\\\\s*$', 1)"
+              },
+              {
                 "as": "outcome",
-                "expr": "'tracking-failed' if cell_text(col['status']) == 'tracking_failed' else ('timeout' if cell_text(col['status']) == 'timeout' else ('status-unknown' if cell_text(col['status']) != 'replied' else ('reply-unreadable' if num(col['read_failed']) == 1 else ('ticket-unread' if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else ('chain-config-missing' if col['use_case'] == '' else map_value(col['verdict'], {'agree': 'agree', 'refuse': 'refuse'}, 'unclear'))))))"
+                "expr": "'tracking-failed' if cell_text(col['status']) == 'tracking_failed' else ('timeout' if cell_text(col['status']) == 'timeout' else ('status-unknown' if cell_text(col['status']) != 'replied' else ('reply-unreadable' if num(col['read_failed']) == 1 else ('ticket-unread' if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else ('chain-config-missing' if col['use_case'] == '' else ('reply-incomplete' if (col['verdict'] == 'agree' and cell_text(map_value('agree_team_comment', col['chain'], '')) == '' and (col['to_account'] == '' or col['mail_subject'] == '')) or (col['verdict'] == 'refuse' and col['refuse_tpl'] == '' and (col['to_account'] == '' or col['reason'] == '')) else map_value(col['verdict'], {'agree': 'agree', 'refuse': 'refuse'}, 'unclear')))))))"
               },
               {
                 "as": "to_w102",
@@ -369,6 +401,10 @@
                 "expr": "text_replace(cell_text(map_value('agree_team_comment', col['chain'], '')), '{issue_key}', cell_text(col['issue_key']))"
               },
               {
+                "as": "team_comment",
+                "expr": "col['agree_team_comment'] if col['agree_team_comment'] != '' else ('Dear anh/chị {assignee}, nhờ anh chị xử lý tick này giúp em\\nEm đính kèm tiêu đề mail đã được anh ' + col['to_account'] + ' approve : ' + col['mail_subject'])"
+              },
+              {
                 "as": "refuse_result",
                 "expr": "'Người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu.'"
               },
@@ -381,16 +417,12 @@
                 "expr": "'Nếu vẫn cần dữ liệu, nhờ anh/chị trao đổi lại với người duyệt rồi phản hồi trên ticket.'"
               },
               {
-                "as": "refuse_tpl",
-                "expr": "first_text([cell_text(map_value('reply', r, '')) for r in (col['replies'] or []) if r and col['use_case'] != '' and cell_text(map_value('use_case', r, '')) == col['use_case']])"
-              },
-              {
                 "as": "refuse_reason",
                 "expr": "regex_extract(text_replace(text_replace(text_replace(cell_text(col['reply_body']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '^\\\\s*(.{0,300})', 1) or ''"
               },
               {
                 "as": "refuse_body",
-                "expr": "(text_replace(text_replace(text_replace(col['refuse_tpl'], '{mention}', col['greeting']), '{reason}', col['refuse_reason']), ' ,', ',')) if col['refuse_tpl'] != '' else ('Dear anh/chị ' + col['greeting'] + ', người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu của ticket ' + cell_text(col['issue_key']) + ', nên AMS chưa xuất dữ liệu. ' + col['refuse_action'])"
+                "expr": "(text_replace(text_replace(text_replace(col['refuse_tpl'], '{mention}', col['greeting']), '{reason}', col['refuse_reason']), ' ,', ',')) if col['refuse_tpl'] != '' else ('Dear anh/chị ' + col['greeting'] + ', anh ' + col['to_account'] + ' không đồng ý cho yêu cầu xuất dữ liệu của ticket này. Nhờ anh/chị kiểm tra lại thông tin.\\nLý do: ' + col['reason'])"
               }
             ]
           }
@@ -427,7 +459,8 @@
               "reply_cause": "${r04_decide.rows_derived.0.agree_cause}",
               "pl": "${r04_decide.rows_derived.0.agree_pl}",
               "epic": "${r04_decide.rows_derived.0.agree_epic}",
-              "team_comment": "${r04_decide.rows_derived.0.agree_team_comment}"
+              "team_comment": "${r04_decide.rows_derived.0.team_comment}",
+              "skip_narrative": true
             }
           }
         },
@@ -507,6 +540,11 @@
                 "when": "r04_decide.rows_derived.0.outcome == 'unclear'",
                 "review": "mail_reply_unclear",
                 "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được ý đồng ý hay từ chối — AMS đọc thư trả lời, quyết định và xử lý tay."
+              },
+              {
+                "when": "r04_decide.rows_derived.0.outcome == 'reply-incomplete'",
+                "review": "mail_reply_incomplete",
+                "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng thiếu địa chỉ người trả lời, lý do từ chối hoặc tiêu đề thư — hệ thống không đăng comment thiếu thông tin; AMS đọc thư trả lời và xử lý tay."
               },
               {
                 "when": "r04_decide.rows_derived.0.outcome == 'timeout'",

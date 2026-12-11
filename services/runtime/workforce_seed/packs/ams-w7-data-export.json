@@ -10,7 +10,8 @@
     "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0).",
     "#3040 (2026-12-10): wf_ams_sr_06_1 2.4.0 — chỉ nâng version: CI đã có 2.3.0 phát hành lại từ Portal (Portal tự đánh số) nên 2.2.0 của pack bị từ chối (bản đã xuất bản bất biến) và cả pack W7 không đồng bộ. Định nghĩa giữ nguyên 2.2.0 của #3008; SR-07.1 / SR-08.1 giữ 2.2.0.",
     "1.5.0 (#3046): SR-06.1 2.5.0, SR-07.1 / SR-08.1 2.3.0 — mail xin duyệt bố cục mới; ams_data_export_chains 1.2.0.",
-    "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi."
+    "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi.",
+    "#3047 (2026-12-10, spec ams-sr-data-export R-26/R-27): 1.7.0 — ams_data_export_asks 1.2.0 (câu confirm_bod / confirm_tbp theo chủ dự án); wf_ams_sr_data_export_mail_result 1.2.0, SR-06.1 2.6.0, SR-07.1 / SR-08.1 2.4.0 — comment đồng ý (team_comment cho W1-02, skip_narrative) và từ chối (reply_body cho W1-04) theo người trả lời + tiêu đề mail (reply_sender, subject từ wf_mail_track_replies); thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -118,7 +119,7 @@
     }
   ],
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.6.0",
+  "pack_version": "1.7.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -5808,11 +5809,11 @@
       "rows": [
         {
           "key": "confirm_tbp",
-          "sentence": "Nhờ anh/chị {mention} cung cấp thêm confirm của Trưởng bộ phận/owner chức năng cho yêu cầu này trước khi thực hiện trên hệ thống."
+          "sentence": "Nhờ anh/chị {mention} cung cấp thêm confirm của Trưởng bộ phận cho yêu cầu này"
         },
         {
           "key": "confirm_bod",
-          "sentence": "Nhờ anh/chị {mention} cung cấp thêm confirm của BOD cho yêu cầu này trước khi thực hiện trên hệ thống."
+          "sentence": "Nhờ anh/chị {mention} cung cấp thêm confirm của BOD vì yêu cầu xuất data này có dữ liệu cá nhân của khách hàng"
         },
         {
           "key": "title_missing",
@@ -5831,7 +5832,7 @@
           "sentence": "Nhờ anh/chị {mention} làm rõ thời gian bắt đầu cần xuất dữ liệu cho yêu cầu này."
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ],
   "worker": {
@@ -7813,7 +7814,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "data_classes": [
@@ -9782,7 +9783,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.4.0"
     },
     {
       "data_classes": [
@@ -11750,7 +11751,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.4.0"
     },
     {
       "data_classes": [
@@ -11807,6 +11808,18 @@
             "name": "received_at",
             "required": false,
             "type": "string"
+          },
+          {
+            "label": "Người trả lời",
+            "name": "reply_sender",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "label": "Tiêu đề thư đã gửi",
+            "name": "subject",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "SR-06.1 - Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
@@ -11828,6 +11841,7 @@
                 "agree": "Đồng ý — chuyển W1-02",
                 "chain-config-missing": "Thiếu cấu hình chuỗi",
                 "refuse": "Từ chối — chuyển W1-04",
+                "reply-incomplete": "Phản hồi thiếu người trả lời / lý do / tiêu đề",
                 "reply-unreadable": "Không đọc được thư trả lời",
                 "status-unknown": "Kết quả theo dõi không rõ",
                 "ticket-unread": "Chưa đọc được ticket",
@@ -12008,7 +12022,9 @@
                   "status": "${status}",
                   "summary": "${r01_ticket.summary?}",
                   "ticket_error": "${r01_ticket.tool_error?}",
-                  "verdicts": "${r03b_opinion.rows_derived.0.verdicts}"
+                  "verdicts": "${r03b_opinion.rows_derived.0.verdicts}",
+                  "reply_sender": "${reply_sender?}",
+                  "subject": "${subject?}"
                 }
               ]
             },
@@ -12044,8 +12060,24 @@
                   "expr": "cell_text(map_value('verdict', ((col['verdicts'] or []) + [None])[0], '')) or 'unclear'"
                 },
                 {
+                  "as": "refuse_tpl",
+                  "expr": "first_text([cell_text(map_value('reply', r, '')) for r in (col['replies'] or []) if r and col['use_case'] != '' and cell_text(map_value('use_case', r, '')) == col['use_case']])"
+                },
+                {
+                  "as": "to_account",
+                  "expr": "fold_text(regex_extract(cell_text(col['reply_sender']), '^\\\\s*([^@\\\\s]+)@', 1))"
+                },
+                {
+                  "as": "reason",
+                  "expr": "regex_extract(regex_extract(cell_text(col['reply_body'])[:10000], '(?ms)\\\\A(.*?)(?=^[ \\\\t]*(?:>|From:|Từ:|-----\\\\s*Original Message\\\\s*-----|_{8,}|On .*wrote:)|\\\\Z)', 1), '(?s)^\\\\s*(.*?)\\\\s*$', 1)[:1000]"
+                },
+                {
+                  "as": "mail_subject",
+                  "expr": "regex_extract(cell_text(col['subject']), '(?s)^\\\\s*(.*?)\\\\s*$', 1)"
+                },
+                {
                   "as": "outcome",
-                  "expr": "'tracking-failed' if cell_text(col['status']) == 'tracking_failed' else ('timeout' if cell_text(col['status']) == 'timeout' else ('status-unknown' if cell_text(col['status']) != 'replied' else ('reply-unreadable' if num(col['read_failed']) == 1 else ('ticket-unread' if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else ('chain-config-missing' if col['use_case'] == '' else map_value(col['verdict'], {'agree': 'agree', 'refuse': 'refuse'}, 'unclear'))))))"
+                  "expr": "'tracking-failed' if cell_text(col['status']) == 'tracking_failed' else ('timeout' if cell_text(col['status']) == 'timeout' else ('status-unknown' if cell_text(col['status']) != 'replied' else ('reply-unreadable' if num(col['read_failed']) == 1 else ('ticket-unread' if cell_text(col['ticket_error']) != '' or cell_text(col['summary']) == '' else ('chain-config-missing' if col['use_case'] == '' else ('reply-incomplete' if (col['verdict'] == 'agree' and cell_text(map_value('agree_team_comment', col['chain'], '')) == '' and (col['to_account'] == '' or col['mail_subject'] == '')) or (col['verdict'] == 'refuse' and col['refuse_tpl'] == '' and (col['to_account'] == '' or col['reason'] == '')) else map_value(col['verdict'], {'agree': 'agree', 'refuse': 'refuse'}, 'unclear')))))))"
                 },
                 {
                   "as": "to_w102",
@@ -12080,6 +12112,10 @@
                   "expr": "text_replace(cell_text(map_value('agree_team_comment', col['chain'], '')), '{issue_key}', cell_text(col['issue_key']))"
                 },
                 {
+                  "as": "team_comment",
+                  "expr": "col['agree_team_comment'] if col['agree_team_comment'] != '' else ('Dear anh/chị {assignee}, nhờ anh chị xử lý tick này giúp em\\nEm đính kèm tiêu đề mail đã được anh ' + col['to_account'] + ' approve : ' + col['mail_subject'])"
+                },
+                {
                   "as": "refuse_result",
                   "expr": "'Người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu.'"
                 },
@@ -12092,16 +12128,12 @@
                   "expr": "'Nếu vẫn cần dữ liệu, nhờ anh/chị trao đổi lại với người duyệt rồi phản hồi trên ticket.'"
                 },
                 {
-                  "as": "refuse_tpl",
-                  "expr": "first_text([cell_text(map_value('reply', r, '')) for r in (col['replies'] or []) if r and col['use_case'] != '' and cell_text(map_value('use_case', r, '')) == col['use_case']])"
-                },
-                {
                   "as": "refuse_reason",
                   "expr": "regex_extract(text_replace(text_replace(text_replace(cell_text(col['reply_body']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '^\\\\s*(.{0,300})', 1) or ''"
                 },
                 {
                   "as": "refuse_body",
-                  "expr": "(text_replace(text_replace(text_replace(col['refuse_tpl'], '{mention}', col['greeting']), '{reason}', col['refuse_reason']), ' ,', ',')) if col['refuse_tpl'] != '' else ('Dear anh/chị ' + col['greeting'] + ', người duyệt dữ liệu đã phản hồi không đồng ý cho yêu cầu xuất dữ liệu của ticket ' + cell_text(col['issue_key']) + ', nên AMS chưa xuất dữ liệu. ' + col['refuse_action'])"
+                  "expr": "(text_replace(text_replace(text_replace(col['refuse_tpl'], '{mention}', col['greeting']), '{reason}', col['refuse_reason']), ' ,', ',')) if col['refuse_tpl'] != '' else ('Dear anh/chị ' + col['greeting'] + ', anh ' + col['to_account'] + ' không đồng ý cho yêu cầu xuất dữ liệu của ticket này. Nhờ anh/chị kiểm tra lại thông tin.\\nLý do: ' + col['reason'])"
                 }
               ]
             },
@@ -12133,8 +12165,9 @@
                 "project_key": "${r04_decide.rows_derived.0.project_key}",
                 "reply_cause": "${r04_decide.rows_derived.0.agree_cause}",
                 "reply_result": "${r04_decide.rows_derived.0.agree_result}",
-                "team_comment": "${r04_decide.rows_derived.0.agree_team_comment}",
-                "use_case": "${r04_decide.rows_derived.0.use_case}"
+                "team_comment": "${r04_decide.rows_derived.0.team_comment}",
+                "use_case": "${r04_decide.rows_derived.0.use_case}",
+                "skip_narrative": true
               },
               "item_key": "${correlation_id}:mail-result",
               "item_version": "${received_at?}",
@@ -12193,6 +12226,11 @@
                   "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được ý đồng ý hay từ chối — AMS đọc thư trả lời, quyết định và xử lý tay.",
                   "review": "mail_reply_unclear",
                   "when": "r04_decide.rows_derived.0.outcome == 'unclear'"
+                },
+                {
+                  "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng thiếu địa chỉ người trả lời, lý do từ chối hoặc tiêu đề thư — hệ thống không đăng comment thiếu thông tin; AMS đọc thư trả lời và xử lý tay.",
+                  "review": "mail_reply_incomplete",
+                  "when": "r04_decide.rows_derived.0.outcome == 'reply-incomplete'"
                 },
                 {
                   "reason": "Hết 3 ngày chờ mà người duyệt chưa trả lời thư xin approve của ticket ${correlation_id} — AMS nhắc người duyệt hoặc xử lý tay.",
@@ -12284,7 +12322,7 @@
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
       "status": "published",
       "triggers": [],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

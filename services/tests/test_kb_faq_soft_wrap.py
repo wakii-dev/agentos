@@ -122,3 +122,40 @@ def test_widening_across_a_comma_ended_line():
     text = "Nhân viên chấm công đúng giờ,\nđúng danh tính.\n- Mục khác"
     assert expand_to_sentence("đúng danh tính.", text) == \
         "Nhân viên chấm công đúng giờ,\nđúng danh tính."
+
+
+@pytest.mark.parametrize("span,expected", [
+    # the model rejoined the PDF-wrapped line with a space and dropped the full stop
+    ("Cán bộ Nhân viên thông báo ngay trong ngày cho Trưởng bộ phận hoặc muộn nhất là ngày "
+     "cuối cùng của tháng có phát sinh quên chấm công",
+     "- Cán bộ Nhân viên thông báo ngay trong ngày cho Trưởng bộ phận hoặc muộn nhất là ngày "
+     "cuối cùng của tháng có phát sinh quên chấm công."),
+    # it started mid-sentence on the continuation line
+    ("xem xét xử lý kỷ luật lao động theo Nội quy lao động và Bộ luật Lao động.",
+     "- Các hành vi gian lận chấm công: nhờ chấm công hộ, chấm công hộ, dùng thiết bị giả lập, "
+     "thay đổi dữ liệu, duyệt công/kéo công sai quy định … xem xét xử lý kỷ luật lao động theo "
+     "Nội quy lao động và Bộ luật Lao động."),
+])
+def test_span_rejoined_by_the_model_is_still_widened(span, expected):
+    """Live #416 (10/12): 3/26 answers stayed cut because the model's span replaced the
+    source newline with a space, so the exact ``find`` missed and nothing was widened."""
+    from services.runtime.knowledge import faq_gate as gate
+    from services.runtime.knowledge.faq_gen import expand_to_sentence
+    from services.runtime.knowledge.soft_wrap import unwrap
+
+    text = ("2. Trường hợp quên chấm công\n"
+            "- Cán bộ Nhân viên thông báo ngay trong ngày cho Trưởng bộ phận hoặc muộn nhất là ngày\n"
+            "cuối cùng của tháng có phát sinh quên chấm công.\n"
+            "- Các hành vi gian lận chấm công: nhờ chấm công hộ, chấm công hộ, dùng thiết bị giả lập, thay\n"
+            "đổi dữ liệu, duyệt công/kéo công sai quy định … xem xét xử lý kỷ luật lao động theo Nội quy\n"
+            "lao động và Bộ luật Lao động.")
+    wide = expand_to_sentence(span, text)
+    assert wide in text                      # verbatim slice of the source
+    assert unwrap(wide) == expected
+    assert gate.verify_spans(text, [wide]).ok
+
+
+def test_span_absent_from_the_text_is_returned_unchanged():
+    from services.runtime.knowledge.faq_gen import expand_to_sentence
+
+    assert expand_to_sentence("không có trong văn bản", "Một câu khác.") == "không có trong văn bản"

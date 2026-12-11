@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>pack_sync: bỏ qua mục không mới hơn DB — pack-sync-skip-older</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>pack_sync: bỏ qua mục không mới hơn DB</h1>
+  <div class="sub">Spec slug <code>pack-sync-skip-older</code> · Owner B (Builder) · Born 2026-12-10 · GitLab #3050</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-10</td><td>Sau review Pass 1: AD-4 đảo lại (bảng cùng version khác <code>edit_roles</code> vẫn raise ở cả hai chế độ, F-1); <code>db_version</code> của quy trình không bao giờ thấp hơn số của pack (F-3, AD-7); thêm test cho AD-6 và F-3; thêm OQ-3 (F-5). Chạy lại trên EKS.</td></tr>
+      <tr><td>2026-12-10</td><td>Stage 1 xong (T-1..T-4): code, test, kết quả chạy trên EKS. Thêm mục "Autonomous Decisions" và ghi chú G4.3. Chưa commit, chưa deploy (T-5, T-6).</td></tr>
+      <tr><td>2026-12-10</td><td>B trả lời OQ-1, OQ-2.</td></tr>
+      <tr><td>2026-12-10</td><td>Bản nháp đầu, tách từ #3048. <span class="gate">CHỜ <code>approve spec pack-sync-skip-older</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Sau deploy, <code>pack_sync</code> cài các pack trong image. Khi một mục của pack đụng bản trên DB, cả pack rollback và rơi vào <code>failed</code>:</p>
+    <ul>
+      <li>Quy trình: đã có hàng <code>workflow_versions</code> cùng version nhưng khác <code>definition_hash</code> → <code>PackValidationError</code> (<code>loader._seed_workflow</code>).</li>
+      <li>Bảng: version thấp hơn bản mới nhất và chưa từng cài, hoặc cùng version khác nội dung → <code>PackTableError</code> (<code>pack_tables._install</code>).</li>
+    </ul>
+    <p>DB đi trước repo là chuyện bình thường: Portal cho xuất bản lại quy trình và sửa bảng. Ngày 2026-12-10 có hai ca. #3040: CI có <code>wf_ams_sr_06_1</code> 2.3.0 từ Portal, pack W7 mang 2.2.0, cả pack không nạp. #2724: CI có <code>wf_ams_w1_01</code> 1.119.0 từ Portal, pack W1 cũng mang 1.119.0 với định nghĩa khác, cả pack không nạp, hai bảng mới của một quy trình khác không lên. Cả hai phải commit chỉ để nâng số.</p>
+    <p><strong>Nguyên nhân gốc.</strong> Installer coi mọi va chạm version là lỗi của người viết pack. Điều đó đúng khi một người cài tay, sai khi là deploy tự nạp vào một DB đã đi trước. Loader đã có nửa luật này cho một trường hợp: version của pack thấp hơn bản đang chạy và chưa có hàng thì giữ bản mới hơn (<code>_newer_current</code>, TD-2219).</p>
+    <p><strong>Quyết định của B (2026-12-10).</strong> DB là nguồn sự thật; pack trong repo chỉ được nạp phần có version cao hơn DB.</p>
+    <p><strong>Harness (G0).</strong> Orchestration (định nghĩa trong image tới được DB) + Observability (mục bị bỏ qua phải thấy được). Sửa ở tầng chung của loader, hai ca trên là test.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Ở đường <code>pack_sync</code>, quy trình va chạm version được bỏ qua.</strong> Các mục khác của pack vẫn cài.</td><td>Dựng ca #2724: DB có <code>wf</code> 1.119.0 định nghĩa A, pack mang 1.119.0 định nghĩa B và một bảng mới. Sau sync: bảng mới có trên DB, <code>wf</code> vẫn 1.119.0 định nghĩa A và giữ trạng thái, pack không <code>failed</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Ở đường <code>pack_sync</code>, bảng không mới hơn DB được bỏ qua.</strong></td><td>DB có bảng 1.44.0 (sửa trên Portal), pack mang 1.43.0 chưa từng cài, hoặc 1.44.0 khác nội dung. Sau sync: bảng trên DB không đổi, các mục khác của pack được cài.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Mục bị bỏ qua phải thấy được.</strong></td><td><code>pack_sync_state.detail</code> của pack nêu từng mục: loại, id, version của pack, version trên DB. Một dòng log mức WARNING cho mỗi mục. Metric <code>agentos_pack_sync_items_skipped_total{pack,kind}</code> tăng đúng số mục. Hàng audit của lần sync mang cùng danh sách.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Đường cài tay không đổi.</strong> <code>scripts/seed_worker_pack.py</code> và mọi lời gọi <code>seed_worker_pack</code> khác vẫn từ chối như hôm nay.</td><td>Các test hiện có của loader và bảng về hai lỗi này vẫn xanh, không sửa assertion.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Không cài lại mỗi lần boot.</strong></td><td>Sync lần hai với cùng image: pack được <code>skipped</code> theo fingerprint như mọi pack đã đồng bộ. Khi repo nâng version mục đó lên cao hơn DB, lần sync sau cài nó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Quy trình bị bỏ qua không kéo theo cài nửa vời.</strong> Chiến lược dùng credential và trạng thái xuất bản của quy trình đó không bị ghi theo pack.</td><td>Sau ca R-1: hàng chiến lược dùng credential và <code>current_version_id</code> của <code>wf</code> không đổi so với trước sync.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>Pack thư viện kỹ năng (<code>_seed_library</code>): giữ hành vi hôm nay.</li>
+      <li>Lưu tài liệu pack trong DB, API áp pack, MCP (#3048).</li>
+      <li>Đổi cách test trong repo ghim số version của pack.</li>
+      <li>Tự động xuất bản lại quy trình trên DB theo bảng mới của pack. Việc đó vẫn do người làm qua <code>republish-latest-tables</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">pack_sync._install</span><span class="d">truyền on_older="skip"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">loader.seed_worker_pack</span><span class="d">mặc định on_older="refuse"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">_seed_workflow · pack_tables._install</span><span class="d">va chạm: refuse thì raise, skip thì ghi nhận và đi tiếp</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">pack_sync._finish</span><span class="d">detail + metric + audit</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span></div>
+    </div>
+    <h3>Thay đổi</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>workforce_seed/loader.py</code></td><td><code>seed_worker_pack(..., on_older="refuse")</code> truyền xuống <code>_seed_instance</code> → <code>_seed_workflow</code> và <code>install_tables</code>. Trong <code>_seed_workflow</code>, nhánh "cùng version, khác hash": <code>refuse</code> raise như cũ; <code>skip</code> trả kết quả <code>{"workflow_id", "published": False, "skipped": {...}}</code> ngay, trước mọi câu ghi vào <code>workflows</code>, <code>workflow_versions</code>, chiến lược credential (R-6). Kết quả cài có thêm khóa <code>skipped</code>. Giá trị lạ của <code>on_older</code> raise.</td></tr>
+      <tr><td><code>workforce_seed/pack_tables.py</code></td><td><code>install_tables(..., on_older)</code> → <code>_install</code>: hai nhánh raise về version trở thành ghi nhận và bỏ qua khi <code>skip</code>. Nhánh "bảng đã thuộc pack khác" vẫn raise ở cả hai chế độ: đó là lỗi của pack, không phải DB đi trước.</td></tr>
+      <tr><td><code>workforce_seed/pack_sync.py</code></td><td><code>_install</code> truyền <code>on_older="skip"</code> cho pack loại worker. <code>_sync_worker</code> đưa danh sách bỏ qua vào <code>detail</code>; trạng thái vẫn <code>synced</code>.</td></tr>
+      <tr><td><code>workforce_seed/pack_sync_db.py</code> + <code>factory_metrics.py</code></td><td>Counter mới <code>agentos_pack_sync_items_skipped_total{pack,kind}</code> cạnh <code>record_pack_sync</code>.</td></tr>
+      <tr><td><code>services/tests/</code></td><td>Test mới cạnh <code>test_pack_sync_run_pg.py</code>: ca #2724, ca #3040, ca bảng (R-2), sync hai lần (R-5), cài tay vẫn raise (R-4). Mỗi test đỏ khi bỏ bản sửa.</td></tr>
+      <tr><td>Tài liệu</td><td>Changelog của spec <code>pack-sync-after-deploy</code> trỏ sang đây; đoạn docstring đầu <code>loader.py</code> về va chạm version; hướng dẫn vận hành pack nếu có nêu hành vi cũ.</td></tr>
+    </table>
+    <p>Dạng dòng trong <code>detail</code>: <code>bỏ qua (DB mới hơn): workflow wf_x pack 1.119.0 / DB 1.119.0; table t_y pack 1.43.0 / DB 1.44.0</code>, cắt theo <code>_DETAIL_MAX</code> hiện có; danh sách đầy đủ nằm trong hàng audit.</p>
+    <p><code>pack_tables.py</code> đang 299 dòng, <code>pack_sync.py</code> 483, <code>loader.py</code> 500 (đúng trần 500). Phần thêm vào <code>loader.py</code> phải đi kèm tách một khối ra module cạnh nó (ứng viên: khối ghi <code>workflows</code> của <code>_seed_workflow</code> sang <code>writers.py</code>, 481 dòng, cũng sát trần; nếu không vừa thì module mới <code>workflow_seed.py</code>). Việc tách chỉ di chuyển code, không đổi hành vi.</p>
+
+    <h3>Bảng điểm lệch so với hành vi hôm nay</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Hôm nay</th><th>Sau spec</th><th>Căn cứ</th></tr>
+      <tr><td>Sync gặp quy trình cùng version khác định nghĩa</td><td>Cả pack <code>failed</code></td><td>Bỏ qua quy trình đó, pack <code>synced</code> kèm chi tiết</td><td>B 2026-12-10</td></tr>
+      <tr><td>Sync gặp bảng không mới hơn DB</td><td>Cả pack <code>failed</code></td><td>Bỏ qua bảng đó</td><td>B 2026-12-10</td></tr>
+      <tr><td>Dev sửa pack trong repo mà quên nâng version</td><td>Sync đỏ, thấy ngay</td><td>Mục đó bị bỏ qua; thấy qua detail, log, metric. Lưới trước commit: <code>scripts/check_pack_versions.py</code></td><td>Hệ quả của quyết định trên; xem OQ-1</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Tách <code>_seed_workflow</code> và <code>_newer_current</code> sang module mới <code>workforce_seed/workflow_seed.py</code>; <code>loader.py</code> import lại hai tên đó. Chỉ di chuyển code; các tên của loader (<code>_resolve_steps</code>, <code>_validate_workflow</code>, <code>published_definition</code>, <code>definition_hash</code>, <code>logger</code>) được gọi qua module <code>loader</code> lúc chạy.</td><td><code>loader.py</code> ở đúng trần 500 dòng, <code>writers.py</code> 481 dòng không đủ chỗ. Gọi qua module giữ nguyên hành vi của các test đang <code>monkeypatch</code> tên trên <code>loader</code> và tránh import vòng. Sau khi tách: <code>loader.py</code> 391 dòng, <code>workflow_seed.py</code> 171, <code>pack_sync.py</code> 494.</td></tr>
+      <tr><td>AD-2</td><td>Hằng <code>ON_OLDER_REFUSE</code> / <code>ON_OLDER_SKIP</code> và hàm dựng mục <code>skipped_item</code> nằm ở <code>pack_tables.py</code>.</td><td>Đó là module lá mà cả <code>loader</code>, <code>workflow_seed</code> và <code>pack_sync</code> đều import được, không tạo vòng.</td></tr>
+      <tr><td>AD-3</td><td><code>install_tables</code> nhận thêm hai tham số chỉ theo tên: <code>on_older</code> và danh sách <code>skipped</code> để ghi các bảng bị bỏ qua vào; giá trị trả về (<code>name@version</code>) giữ kiểu cũ.</td><td>Các test và lời gọi hiện có dùng giá trị trả về dạng danh sách chuỗi.</td></tr>
+      <tr><td>AD-4</td><td>Bảng cùng version, cùng dòng nhưng khác <code>edit_roles</code> <strong>vẫn raise ở cả hai chế độ</strong>, như trước thay đổi này. Chế độ <code>skip</code> chỉ áp cho đúng hai nhánh spec nêu: version thấp hơn bản mới nhất và chưa từng cài; cùng version khác dòng. (Bản đầu của AD-4 bỏ qua cả nhánh này; đã đảo lại sau review Pass 1, F-1.)</td><td>Portal sửa bảng luôn tạo version mới và chép nguyên <code>edit_roles</code> (<code>pack_tables_admin.py</code>), nên ca này không bao giờ là "DB đi trước": đó là repo đổi quyền sửa mà không nâng version. Phương án an toàn nhất là giữ lỗi rõ. Test: <code>test_other_edit_roles_at_the_same_table_version_still_fail_in_both_modes</code>.</td></tr>
+      <tr><td>AD-5</td><td>Kết quả của quy trình bị bỏ qua: <code>{"workflow_id", "published": False, "reason": "", "skill_refs": 0, "skipped": {…}}</code>. Trong tóm tắt cài, quy trình đó không nằm trong <code>published</code> lẫn <code>unpublished</code>; vẫn có trong <code>workflow_ids</code>.</td><td><code>_seed_instance</code> và <code>_after_commit</code> đọc <code>reason</code> và <code>skill_refs</code>. Nếu để trong <code>unpublished</code> thì <code>pack_sync</code> đếm nhầm thành "quy trình ở tested (chờ chủ sở hữu)".</td></tr>
+      <tr><td>AD-6</td><td>Quy trình bị bỏ qua không được ghi gì sau commit: không audit <code>workflow.publish_refused</code>, không làm mới câu mẫu sinh tự động, không ghi câu mẫu của pack (<code>pack_intent</code>) cho quy trình đó.</td><td>R-6: câu mẫu của pack thuộc bản định nghĩa không được cài.</td></tr>
+      <tr><td>AD-7</td><td><code>db_version</code> của quy trình là version cản đường trên DB: bản <code>current_version_id</code> đang trỏ khi nó cao hơn số của pack (ca #3040: pack 2.1.0 / DB 2.2.0), còn lại là chính hàng trùng số (ca #2724: pack 2.1.0 / DB 2.1.0; kể cả khi bản đang chạy thấp hơn số của pack). Không bao giờ ghi số DB thấp hơn số pack dưới nhãn "DB mới hơn" (F-3). Của bảng là version mới nhất của bảng đó trong tenant.</td><td>Khớp dạng dòng <code>detail</code> trong spec. Nhánh bỏ qua chỉ chạy khi hàng trùng số tồn tại, nên số của pack luôn có thật trên DB. Test: <code>test_a_colliding_row_above_the_current_version_is_reported_at_its_own_number</code>.</td></tr>
+      <tr><td>AD-8</td><td>Pack HO-shared (nhiều tenant): mỗi instance trong <code>instances[]</code> mang danh sách <code>skipped</code> riêng, đúng bốn khóa của spec. <code>pack_sync</code> gộp lại và thêm <code>tenant_id</code> cho từng mục (dùng cho audit, log). Dòng <code>detail</code> chỉ ghi tenant khi các mục thuộc từ hai tenant trở lên. Metric đếm theo từng mục của từng tenant.</td><td>Mỗi tenant là một transaction và một DB state riêng; cùng một bảng có thể bị bỏ qua ở tenant này mà cài ở tenant kia.</td></tr>
+      <tr><td>AD-9</td><td>Danh sách đầy đủ nằm ở khóa <code>skipped</code> của payload audit <code>pack.synced</code> (<code>pack_sync_db.record</code>); khóa chỉ có khi danh sách khác rỗng. Dòng WARNING và metric phát ở <code>pack_sync_db.count_skipped</code>, gọi từ <code>_finish</code>.</td><td>Một đường audit duy nhất; payload của các lượt không có mục bị bỏ qua giữ nguyên dạng.</td></tr>
+      <tr><td>AD-10</td><td>Khi bảng của pack bị bỏ qua, bước <code>${table.&lt;tên&gt;}</code> của một version quy trình mới đọc bản mới nhất đang có trên DB; version quy trình đã cài giữ bản nó đã ghim (<code>pinned_versions</code>). Không có đường nào đọc version bảng chưa được ghi.</td><td>Hành vi sẵn có của <code>read_table</code>; khớp quyết định "DB là nguồn sự thật". Bảng không có dòng <code>active</code> nào thì vẫn raise như cũ.</td></tr>
+      <tr><td>AD-11</td><td><code>on_older</code> lạ raise <code>ValueError</code> trước mọi câu ghi. Pack thư viện nhận tham số nhưng không dùng; <code>pack_sync</code> chỉ truyền <code>skip</code> cho pack nhân viên số.</td><td>Ngoài phạm vi: pack thư viện giữ hành vi cũ.</td></tr>
+      <tr><td>AD-12</td><td>Baseline so danh sách đỏ là commit gốc của nhánh (<code>bc1eeeb42</code>), không phải đỉnh <code>origin/ci</code> lúc chạy (<code>7443ea608</code>, hơn một merge #3046 chỉ đổi dữ liệu pack W7 và test của nó).</td><td>So cùng một bộ pack và test; nhánh chưa rebase.</td></tr>
+      <tr><td>AD-13</td><td>Test chạy trong một pod tạm ở namespace <code>agentos-test</code> (image test có sẵn trong ECR + PG sidecar), không qua <code>scripts/test-eks.sh</code>.</td><td>Profile <code>agentos-dev</code> không có <code>ecr:GetAuthorizationToken</code> (#2982) nên không build được image test mới.</td></tr>
+    </table>
+
+    <h3>Ghi chú G4.3</h3>
+    <ul>
+      <li><strong>Failure.</strong> <code>pack_sync</code> ghi cả pack <code>failed</code> và rollback khi một quy trình hoặc một bảng của pack trùng số version với bản trên DB mà khác nội dung, hoặc bảng có version thấp hơn DB. Hai ca ngày 2026-12-10 (#2724, #3040) dựng lại được bằng test: Portal xuất bản lại quy trình tạo version kế tiếp (tăng minor); repo sau đó dùng đúng số đó cho định nghĩa của mình.</li>
+      <li><strong>Root.</strong> <code>loader._seed_workflow</code> (nhánh "cùng version, khác <code>definition_hash</code>") và <code>pack_tables._install</code> (ba nhánh về version) chỉ có một cách xử lý là raise. Cách đó đúng với người cài tay, sai với deploy tự nạp vào DB đã đi trước. Loader không có tham số phân biệt hai tình huống.</li>
+      <li><strong>Why not caught before.</strong> Test của <code>pack_sync</code> chỉ dựng DB do chính pack tạo ra; không có ca nào để Portal tạo version trước rồi mới sync. TD-2219 chỉ phủ trường hợp version của pack thấp hơn bản đang chạy và chưa có hàng.</li>
+      <li><strong>Fix.</strong> Một tham số <code>on_older</code> ở tầng chung của loader, áp cho mọi pack; không có nhánh riêng cho pack nào.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm hay nâng thư viện. Chỉ sửa code Python của repo trên các API nội bộ đã đọc ngày 2026-12-10.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Viết test dựng lại #2724, #3040 và ca bảng; xác nhận đỏ trên <code>ci</code> hiện tại.</td><td>M</td><td>—</td><td>✅ <code>services/tests/test_pack_sync_skip_older_pg.py</code> (13 test sau lượt review: 10 của stage 1, trong đó test <code>edit_roles</code> đổi thành "vẫn raise", cộng test F-3, test AD-6 và một test thuần của reviewer). Trên cây gốc <code>bc1eeeb42</code>: 8 đỏ (lý do là chính lỗi cũ: "already published with a DIFFERENT definition", "only moves forward", …), 2 xanh (cài tay vẫn raise; bảng thuộc pack khác vẫn raise).</td></tr>
+      <tr><td>T-2</td><td><code>loader.py</code> (+ tách khối để giữ trần 500 dòng) và <code>pack_tables.py</code>: tham số <code>on_older</code> (R-1, R-2, R-4, R-6).</td><td>M</td><td>T-1</td><td>✅ <code>on_older</code> ở <code>seed_worker_pack</code> → <code>_seed_instance</code> → <code>_seed_workflow</code> (module mới <code>workflow_seed.py</code>) và <code>install_tables</code>. 10/10 test mới xanh.</td></tr>
+      <tr><td>T-3</td><td><code>pack_sync.py</code>, <code>pack_sync_db.py</code>, <code>factory_metrics.py</code>: truyền <code>skip</code>, detail, log, metric, audit (R-3, R-5).</td><td>M</td><td>T-2</td><td>✅ <code>pack_sync._install</code> truyền <code>skip</code>; <code>pack_sync_db.skipped_items / skipped_detail / count_skipped</code>; counter <code>agentos_pack_sync_items_skipped_total{pack,kind}</code>; khóa <code>skipped</code> trong audit <code>pack.synced</code>.</td></tr>
+      <tr><td>T-4</td><td>Chạy bộ test pack trên EKS (<code>scripts/test-eks.sh services/tests -k "pack or seed_worker"</code>), so danh sách đỏ với baseline <code>ci</code>.</td><td>M</td><td>T-3</td><td>✅ <code>services/tests -k "pack or seed_worker" -n 4</code> trong pod tạm trên EKS (AD-13): cây sửa 3501 pass / 76 đỏ / 18 skip; cây gốc 3491 pass / 76 đỏ / 18 skip; hai danh sách đỏ trùng nhau từng dòng, không có đỏ mới. <code>ruff</code> sạch; <code>lint-guardrails.sh</code> không nêu file nào đã sửa. Sau lượt review (pod tạm mới): file test mới <code>13 passed</code>; hoàn ba chỗ sửa của lượt review trong một bản sao thì đúng 3 test mới đỏ; 7 file lân cận <code>4 failed, 77 passed</code>, cùng 4 test đỏ có sẵn như cây gốc.</td></tr>
+      <tr><td>T-5</td><td>Deploy CI; kiểm <code>pack_sync_state</code>, log và <code>/metrics</code> sau một lần boot.</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Tài liệu (bảng trên), review (G8), scan (G9), commit sau khi người dùng xác nhận.</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+    <p><strong>DAG.</strong> Tuần tự: T-2 và T-3 nối nhau qua chữ ký <code>seed_worker_pack</code> và khóa <code>skipped</code>, không song song được.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1 → R-6.</strong> pytest PG trên EKS; mỗi ca có test đỏ khi bỏ bản sửa. Số test và danh sách đỏ so với baseline ghi vào handoff.</li>
+      <li><strong>Trên CI.</strong> Sau deploy: không pack nào <code>failed</code> vì va chạm version; nếu CI đang có mục DB mới hơn repo thì mục đó hiện trong <code>detail</code> và metric.</li>
+      <li><strong>Tĩnh.</strong> ruff; <code>scripts/lint-guardrails.sh</code> (trần dòng).</li>
+    </ul>
+    <h3>Outcome đo được</h3>
+    <table>
+      <tr><th>Số đo</th><th>Trước</th><th>Mục tiêu</th></tr>
+      <tr><td>Pack <code>failed</code> sau deploy vì va chạm version với DB</td><td>2 ca ngày 2026-12-10</td><td>0</td></tr>
+      <tr><td>Commit chỉ để nâng số cho pack qua sync</td><td>2 ngày 2026-12-10</td><td>0</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Pack có mục bị bỏ qua nên mang trạng thái nào? Đề xuất: giữ <code>synced</code>, thông tin nằm ở <code>detail</code> + metric (không đổi tập trạng thái, không đổi CHECK của migration). Lựa chọn khác: thêm trạng thái <code>synced_partial</code> để nhìn danh sách là thấy ngay; phải sửa migration và mọi nơi đọc trạng thái.</td><td><strong>B:</strong> giữ <code>synced</code>, thông tin ở detail + metric.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-2</td><td>Ca #2724 cho thấy rủi ro thật: pack mang cùng số 1.119.0 nhưng có nội dung mới thật sự; sau spec này nội dung đó bị bỏ qua cho tới khi repo nâng số. Có cần thêm một cảnh báo chủ động (ví dụ tin nhắn tới nhóm vận hành sau deploy khi có mục bị bỏ qua), hay detail + metric là đủ?</td><td><strong>B:</strong> detail + log + metric + audit là đủ, không gửi tin nhắn.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-3</td><td>(Review Pass 1, F-5) Pack mang một bảng có version thấp hơn DB <em>và đổi cột</em>, cùng lúc mang version quy trình mới. Bảng bị bỏ qua, quy trình mới vẫn cài và đọc bảng mới nhất trên DB (cột cũ); nếu bước của quy trình cần cột mới thì lỗi chỉ lộ khi chạy. Hiện giữ nguyên (đúng "DB là nguồn sự thật", AD-10). Có cần chặn sớm hơn không, ví dụ pack <code>failed</code> khi bảng bị bỏ qua khác cột với bản trên DB?</td><td>Chờ B.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab #3050 · ca gốc #3040, #2724 · tách từ #3048 · TD-2219 (<code>_newer_current</code>), TD-1976 (bảng sửa trên Portal)</li>
+      <li>Spec: <code>pack-sync-after-deploy</code></li>
+      <li>Code: <code>services/runtime/workforce_seed/{loader,pack_tables,pack_sync,pack_sync_db,writers}.py</code> · <code>services/runtime/factory_metrics.py</code> · <code>scripts/{seed_worker_pack,check_pack_versions}.py</code> · <code>services/tests/test_pack_sync_run_pg.py</code></li>
+      <li>Rules: G0 inv. 3–4, G4.3, G5 (trần dòng), P2.2</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-10</h3>
+    <p>Reviewer đọc spec, handoff stage 1 và toàn bộ diff chưa commit. Chạy được trên máy: <code>ruff check</code> (sạch), <code>scripts/lint-guardrails.sh</code> (rc 0, không dòng nào nêu file đã sửa), <code>scripts/secret-scan.sh</code> trên file mới (CLEAN), kiểm import. <strong>Không chạy</strong> bộ test PG ở lượt này; số liệu test trong handoff là của stage 1, reviewer không chạy lại.</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Vị trí</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F-1</td><td>P2</td><td><code>pack_tables.py</code> nhánh <code>edit_roles</code> của <code>_install</code>; <code>scripts/check_pack_versions.py::_differs</code></td><td>AD-4 dựa trên lý do không đúng với code: Portal sửa bảng tạo version mới và chép nguyên <code>edit_roles</code> của bản trên cùng (<code>pack_tables_admin.py</code>), nên cùng version, cùng dòng mà khác <code>edit_roles</code> chỉ xảy ra khi repo đổi quyền sửa mà không nâng số, không phải DB đi trước. Lưới trước commit không bắt ca này: <code>_differs</code> chỉ so cột và dòng. Sau spec, một thay đổi quyền sửa bảng bị bỏ qua dưới nhãn "DB mới hơn" và không có cổng nào khác chặn.</td><td>Chưa sửa, chờ B (AD-4 đã ghi cần B xác nhận). Đề xuất của reviewer: trả nhánh này về raise ở cả hai chế độ, như nhánh "bảng thuộc pack khác"; hoặc giữ bỏ qua và thêm <code>edit_roles</code> vào <code>check_pack_versions</code>.</td></tr>
+      <tr><td>F-2</td><td>P2</td><td><code>services/tests/test_pack_sync_skip_older_pg.py</code></td><td>Thiếu test cho hai điểm: gộp mục bị bỏ qua của pack nhiều tenant (AD-8) và AD-6 (câu mẫu của pack không được ghi cho quy trình bị bỏ qua).</td><td>Sửa một phần: thêm test thuần <code>test_items_of_several_tenant_instances_are_gathered_and_name_their_tenant</code> (các assertion đã chạy trực tiếp bằng python, đúng; chưa chạy qua pytest vì harness cần PG). AD-6 chưa có test.</td></tr>
+      <tr><td>F-3</td><td>P3</td><td><code>workflow_seed.py</code>, mục <code>skipped</code> của <code>_seed_workflow</code></td><td><code>db_version</code> lấy version mà <code>current_version_id</code> đang trỏ. Khi hàng trùng số tồn tại nhưng bản đang chạy thấp hơn số của pack, dòng detail ghi "pack 2.1.0 / DB 2.0.0" dưới nhãn "DB mới hơn". Dùng <code>_newer_current(...) or version</code> thì đúng nghĩa hơn và không đổi kết quả của hai ca đã test.</td><td>Chưa sửa (đổi code chạy thật thì phải chạy lại test PG). Ghi lại cho T-6.</td></tr>
+      <tr><td>F-4</td><td>P3</td><td><code>workflow_seed.py</code></td><td>Giá trị mặc định <code>on_older</code> viết bằng chuỗi thay vì hằng <code>ON_OLDER_REFUSE</code>; một dòng nối của <code>loader.logger.info</code> lệch cột sau khi chuyển.</td><td>Đã sửa. Không đổi hành vi (giá trị mặc định vẫn là <code>"refuse"</code>, đã kiểm bằng <code>inspect.signature</code>).</td></tr>
+      <tr><td>F-5</td><td>P3</td><td><code>pack_tables.py::_install</code> + <code>skill_library._bind_step_tables</code></td><td>Bảng của pack có version thấp hơn DB và đổi cột bị bỏ qua; version quy trình mới của cùng pack vẫn cài và gắn với bảng mới nhất trên DB (cột cũ). Đúng quyết định "DB là nguồn sự thật" và AD-10, nhưng chỉ thấy được qua detail, log, audit.</td><td>Không sửa. Câu hỏi cho B: ở chế độ bỏ qua, bảng khác cột so với bản mới nhất trên DB có nên làm pack <code>failed</code> không.</td></tr>
+      <tr><td>F-6</td><td>P3</td><td>AD-1 của spec này</td><td>AD-1 ghi <code>pack_sync.py</code> 494 dòng; thực tế 496 (trần 500).</td><td>Ghi ở đây; bảng AD không sửa.</td></tr>
+    </table>
+    <p><strong>Không có phát hiện:</strong></p>
+    <ul>
+      <li>Tách module: so khối cũ trong <code>loader.py</code> (HEAD) với <code>workflow_seed.py</code>, khác biệt chỉ gồm tiền tố <code>loader.</code>, hàm phụ <code>_current_version</code> và nhánh <code>on_older</code>. Test hiện có chỉ monkeypatch <code>loader.published_definition</code> và <code>loader.assert_mcp_gate</code>; cả hai vẫn được đọc qua module <code>loader</code> lúc chạy. Không test hay module nào dùng <code>loader.data_flow</code>, <code>loader._newer_current</code>, <code>loader._seed_usage_strategies</code>.</li>
+      <li>Đường bỏ qua (R-1, R-2, R-6): quy trình trả kết quả trước câu ghi đầu tiên, sau bước kiểm tra định nghĩa (định nghĩa hỏng vẫn raise). <code>_after_commit</code> không nhận quy trình bị bỏ qua; <code>write_pack_examples</code> xoá và ghi theo từng quy trình nên không chạm câu mẫu của nó; <code>archive_stale_workflows</code> đọc tài liệu pack, không đọc kết quả cài; bảng bị bỏ qua không được đọc theo version của pack (<code>read_table</code> đọc theo tên, bản mới nhất hoặc bản đã ghim).</li>
+      <li>Mặc định <code>refuse</code>: chỉ <code>pack_sync._install</code> truyền <code>skip</code>, và chỉ cho pack nhân viên số. Các lời gọi khác (<code>scripts/seed_worker_pack.py</code>, <code>scripts/v2_import.py</code>, <code>services/api/_demo_pack_seed.py</code>, script E2E) không đổi.</li>
+      <li>R-3, R-5: detail cắt theo <code>_DETAIL_MAX</code> trong <code>_finish</code>; một dòng WARNING và một lần đếm cho mỗi mục; nhãn metric qua <code>_id_label</code> và <code>_enum</code> (tập đóng); danh sách đầy đủ đi qua <code>store.audit</code> trong <code>pack_sync_db.record</code>. Lượt thứ hai cùng fingerprint không ghi hàng trạng thái nên detail cũ được giữ.</li>
+      <li>Test hiện có: <code>git status</code> không có file test cũ nào bị sửa.</li>
+      <li>G5: <code>loader.py</code> 391, <code>workflow_seed.py</code> 171, <code>pack_tables.py</code> 327, <code>pack_sync.py</code> 496, <code>pack_sync_db.py</code> 145, <code>factory_metrics.py</code> 164 (trần 500); file test 367 (trần 800); không file nào có dòng trong <code>.code-health-size-baseline.tsv</code>. Không đọc env, không <code>except</code> trần mới ngoài mẫu sẵn có của <code>factory_metrics</code>.</li>
+    </ul>
+    <p><strong>Kết luận:</strong> 0 P0, 0 P1. Code đạt yêu cầu R-1..R-6 theo đọc code; chưa APPROVED cho tới khi (a) B quyết F-1 (AD-4), (b) file test mới chạy lại trên EKS sau lượt sửa này, (c) T-5 xong.</p>
+  </section>
+</div>
+</body>
+</html>

@@ -49,8 +49,8 @@ def test_2578_pack_structure_versions_and_regex_bounds():
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
 
     assert kw_table["version"] == "1.45.0"
-    assert wf["version"] == "1.123.0" and wf["status"] == "published"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.123.0"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert wf["version"] == "1.124.0" and wf["status"] == "published"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.124.0"  # #2583: W1-01 1.100.6 (spec ams-w1-01-keyword-fix nháp 6: ams_use_case_keywords 1.38.1 — siết từ khoá; overlay chỉ nâng version); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert auth["workflows"]["wf_ams_w1_01"]["status"] == "published"
 
     rows = kw_table["rows"]

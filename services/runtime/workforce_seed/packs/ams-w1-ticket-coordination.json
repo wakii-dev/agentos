@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "#3047 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.67.0 — ticket open thiếu thông tin/ảnh, W1-01 gắn Monitor qua W1-02 (lượt fields_only): quy trình chuẩn của chị Ngân là «duyệt phiếu → gắn assignee = Monitor → cmt yêu cầu bổ sung». Trước đây lượt fields_only bỏ qua s06b_jira_add_comment nên câu hỏi lại (ask_text, chuyển vào W1-02 qua input `ticket_note`) bị rớt — chỉ gắn Monitor mà không comment. Sửa: làn s06qa_ack_text/s06qb (làn duy nhất chạy ở lượt fields_only sau khi phiếu được duyệt) nay cũng dùng `ticket_note` làm nội dung comment (ưu tiên hơn câu ghi nhận use case `ack_comment` của #2841). PHÂN BIỆT với ticket_note của chuyển giao W2 (ghi kết quả kiểm tra vào comment nhóm): chỉ coi là câu hỏi-lại khi KHÔNG phải team_handover — thêm cờ ngắn `s00_run_inputs.ask_note_present` = (có ticket_note) và (không team_handover); guard đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (dùng cờ ngắn, KHÔNG nhét ticket_note thô vào guard vì note >4000 ký tự sẽ làm biểu thức guard vượt giới hạn và fail-closed). Trống cả hai ⇒ như cũ. Không thêm bước, không MCP/connection mới (vẫn jira-write item_actor_pat).",
+    "#3053 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — ticket open thiếu thông tin/ảnh, W1-01 gắn Monitor qua W1-02 (lượt fields_only): quy trình chuẩn của chị Ngân là «duyệt phiếu → gắn assignee = Monitor → cmt yêu cầu bổ sung». Trước đây lượt fields_only bỏ qua s06b_jira_add_comment nên câu hỏi lại (ask_text, chuyển vào W1-02 qua input `ticket_note`) bị rớt — chỉ gắn Monitor mà không comment. Sửa: làn s06qa_ack_text/s06qb (làn duy nhất chạy ở lượt fields_only sau khi phiếu được duyệt) nay cũng dùng `ticket_note` làm nội dung comment (ưu tiên hơn câu ghi nhận use case `ack_comment` của #2841). PHÂN BIỆT với ticket_note của chuyển giao W2 (ghi kết quả kiểm tra vào comment nhóm): chỉ coi là câu hỏi-lại khi KHÔNG phải team_handover — thêm cờ ngắn `s00_run_inputs.ask_note_present` = (có ticket_note) và (không team_handover); guard đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (dùng cờ ngắn, KHÔNG nhét ticket_note thô vào guard vì note >4000 ký tự sẽ làm biểu thức guard vượt giới hạn và fail-closed). Trống cả hai ⇒ như cũ. Không thêm bước, không MCP/connection mới (vẫn jira-write item_actor_pat).",
+    "#2954 (spec ams-sr-09-1 RW-7, 2026-12-09): W1-01 1.124.0 (trên ci 1.123.0), ams_required_fields 1.38.0 (trên ci 1.37.0) — cột ask của năm dòng SR-09.1 đổi sang dạng «thiếu …» như SR-06.1 (W1-01 ghép câu «nhờ anh/chị bổ sung/làm rõ: …»), bỏ câu nguyên «Anh/chị gửi giúp em…» làm lặp chủ ngữ (FADS-53341). Mẫu, nhóm any_of, nhãn không đổi; không đổi bước nào.",
     "#3039 (2026-12-10, sheet AMS INC-09.1): wf_ams_w1_01 1.123.0, ams_required_fields 1.37.0 — INC-09.1 bắt buộc mã đơn 20–25 chữ số và ảnh/clip lỗi (hai dòng như INC-08.1), không đổi bước nào.",
     "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): W1-01 1.122.0 — khoá use case `SR-02.3-VAC` → wf_ams_sr_02_3_vac: routes 1.23.0 (một dòng), keywords 1.45.0 (một dòng VADS, trọng số 2: hoá đơn điện tử / HĐĐT / xuất hoá đơn / xuất HĐ / xuất VAT, loại trừ Pay_Core / thuốc / nhà thuốc / báo cáo / phiếu khám), fields 1.55.0 (một dòng như SR-02.1-VAC), ams_required_fields 1.36.0 (ba dòng BẰNG hàng SR-02.1-VAC, chỉ khác use_case); làn VADS s07c_exam_action nhận thêm wf_ams_sr_02_3_vac, s07c_action loại nó. Không đổi dòng của use case khác.",
     "#3025 (2026-12-10, AMS chị QuyenLT26, FADS-53514): W1-01 1.121.2 (trên ci 1.121.1), ams_use_case_fields 1.54.0 (trên ci 1.53.1) — dòng FADS · SR-23.2 bật required_in_use_case = true (như SR-22.1 #2845) ⇒ ticket SR-23.2 thiếu thông tin không bị W1-01 hỏi lại mà chuyển thẳng wf_ams_sr_23_2, Bước 8 đi WF-W1-02 (đổi Incident → Support Request, hỏi requester qua W1-04, Assignee = Monitor, giữ trạng thái); ams_required_fields 1.35.0 (trên ci 1.34.0) bỏ dòng SR-23.2 time — «thời gian áp dụng» không còn bắt buộc. Không đổi bước nào của W1-01.",
@@ -200,7 +201,8 @@
     "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». ams_use_case_fields 1.49.0 thêm cột ack_comment (mọi dòng \"\"; TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.»). ams_ticket_fields_plan 1.4.0 (library-ams-intake 1.11.0) trả thêm ack_comment; W1-01 1.108.0: s07d_fields rebind 1.4.0, s07e_fields_handoff chuyển ack_comment cho W1-02. W1-02 1.63.0: input ack_comment (handoff_only) + năm bước sau phiếu s05_approval lượt fields_only: s06qa_ack_text (body, trùng comment, duyệt, chỉ Open / Re-Open mới chuyển), s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target (chọn theo trạng thái đích «to», không lùi, một id duy nhất như W1-04 s05t_target), s06qe_jira_transition — đứng tên Monitor như s06b. Use case không khai ack_comment: mọi bước mới bị guard bỏ qua, không thêm lý do degrade, hành vi như cũ. Chỉ sửa ở pack thành phẩm (pack W1 sửa tay, #2480).",
     "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
     "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325.",
-    "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước."
+    "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
+    "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual; FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 = true, TADS · SR-08.1 nhãn GORIC). s00_run_inputs: lượt bàn giao có use_case mà không có pl (uc_fill) tra dòng project · use case ⇒ PL (pl_in), Epic (uc_epic, sau input epic), nhãn (uc_labels gộp vào labels_in) ⇒ nhánh kết luận, không còn uc_unassigned; monitor_only của dòng không áp. final_assign_manual ⇒ phiếu s05cm_conclusion_manual_approval (không auto_approve_allowed; editable_inputs final_assignee [pattern account] + final_assignee_inside, bắt buộc); s05c thêm «not final_assign_manual». Giá trị AMS nhập vào run qua amendment ⇒ s00 chạy lại, assignee_in = final_assignee_in ⇒ s02e fields.assignee, s02f/s04e tag [~account]. s05cx chờ cả hai phiếu (phiếu bị guard bỏ qua coi như xong), chuỗi ghi s05cx…s08k dùng chung; phiếu tay không khai on_reject_steps (từ chối = dừng, không ghi). R-28: s05_approval ô pl / epic show_when «not monitor_only_run»; card_title lượt monitor_only = «<KEY> · Gắn Monitor». Use case khác không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4917,9 +4919,17 @@
         {
           "name": "required_in_use_case",
           "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        },
+        {
+          "name": "final_assign_manual",
+          "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458).",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458). #3047 (spec ams-sr-data-export R-24/R-25): labels (mảng, mặc định []) = nhãn W1-02 gắn thêm ở lượt kết luận có use_case mà không có pl truyền vào (W1-02 tra dòng project · use case lấy PL / Epic / nhãn; monitor_only của dòng KHÔNG áp ở lượt này); final_assign_manual (mặc định false) = true ⇒ phiếu kết luận của W1-02 là phiếu duyệt tay s05cm_conclusion_manual_approval: AMS nhập account Jira + mã Inside của Assignee, không bao giờ tự duyệt. FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 (nhãn GORIC) = true.",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -4931,7 +4941,9 @@
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -4942,7 +4954,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -4953,7 +4967,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -4964,7 +4980,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -4975,7 +4993,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -4986,7 +5006,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -4997,7 +5019,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5008,7 +5032,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": true
+          "required_in_use_case": true,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5019,7 +5045,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": true
+          "required_in_use_case": true,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5030,7 +5058,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5041,7 +5071,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5052,7 +5084,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5063,7 +5097,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5074,7 +5110,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5085,7 +5123,9 @@
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5096,7 +5136,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5107,7 +5149,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": true
+          "required_in_use_case": true,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5118,7 +5162,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5129,7 +5175,9 @@
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5140,7 +5188,9 @@
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5151,7 +5201,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5162,7 +5214,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5173,7 +5227,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5184,7 +5240,9 @@
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "Em nhận tin hỗ trợ tạo shop.",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5195,7 +5253,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5206,7 +5266,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5217,7 +5279,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5228,7 +5292,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5239,7 +5305,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5250,7 +5318,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5261,7 +5331,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": true
         },
         {
           "project": "VADS",
@@ -5272,7 +5344,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": true
         },
         {
           "project": "TADS",
@@ -5283,7 +5357,11 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [
+            "GORIC"
+          ],
+          "final_assign_manual": true
         },
         {
           "project": "VADS",
@@ -5294,7 +5372,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5305,7 +5385,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5316,7 +5398,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": true
+          "required_in_use_case": true,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5327,7 +5411,9 @@
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5338,7 +5424,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5349,7 +5437,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5360,7 +5450,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5371,7 +5463,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5382,7 +5476,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "FADS",
@@ -5393,7 +5489,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5404,7 +5502,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "TADS",
@@ -5415,7 +5515,9 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5426,7 +5528,9 @@
           "monitor_only": true,
           "monitor_ams_required": true,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         },
         {
           "project": "VADS",
@@ -5437,10 +5541,12 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
         }
       ],
-      "version": "1.55.0"
+      "version": "1.56.0"
     },
     {
       "columns": [
@@ -6029,7 +6135,7 @@
           "label": "hệ thống cần phân quyền",
           "pattern": "https?://|\\.(?:png|jpe?g|gif|webp|heic|bmp)\\b|\\banh\\s*(?:chup|minh\\s*hoa|man\\s*hinh|dinh\\s*kem)|\\bhinh\\s*(?:chup|anh|minh\\s*hoa)|\\bdinh\\s*kem|\\b(?:clip|video|screenshot)\\b",
           "source": "text",
-          "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
+          "ask": "thiếu đường dẫn hoặc ảnh của hệ thống cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -6042,7 +6148,7 @@
           "label": "hệ thống cần phân quyền",
           "pattern": "",
           "source": "image_attachment",
-          "ask": "Anh/chị gửi giúp em đường dẫn của hệ thống cần phân quyền, hoặc kèm một bức ảnh của hệ thống đó vào ticket ạ",
+          "ask": "thiếu đường dẫn hoặc ảnh của hệ thống cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -6055,7 +6161,7 @@
           "label": "mã Inside",
           "pattern": "\\b(?:inside|user|nv|nhan\\s*vien|mnv|acc(?:ount)?|ma\\s*(?:nv|so|nhan\\s*vien))\\b[^a-z0-9\\n]{0,12}\\d{4,6}(?!\\d)",
           "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã Inside của người cần phân quyền",
+          "ask": "thiếu mã Inside của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -6068,7 +6174,7 @@
           "label": "mail @fpt.com",
           "pattern": "[a-z0-9._-]+@fpt\\.com",
           "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mail công ty (đuôi fpt.com) của người cần phân quyền",
+          "ask": "thiếu mail công ty (đuôi @fpt.com) của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -6081,7 +6187,7 @@
           "label": "chức danh",
           "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S",
           "source": "text",
-          "ask": "Anh/chị cho em biết chức danh của người cần phân quyền (mã và tên chức danh) ạ",
+          "ask": "thiếu chức danh (mã và tên chức danh) của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -6094,7 +6200,7 @@
           "label": "mục đích",
           "pattern": "\\b(?:muc\\s*dich|ly\\s*do|phuc\\s*vu)\\b|\\bde\\s+(?:xem|lam|thao\\s*tac|truy\\s*cap|tra\\s*cuu|kiem\\s*tra|su\\s*dung|quan\\s*ly)|\\bvi\\s+(?:can|phai|dang)|\\bnen\\b",
           "source": "text",
-          "ask": "Anh/chị cho em biết xin quyền này cho công việc nào ạ",
+          "ask": "thiếu thông tin dùng quyền này cho công việc gì",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -7051,7 +7157,7 @@
           "tier": ""
         }
       ],
-      "version": "1.37.0"
+      "version": "1.38.0"
     },
     {
       "name": "ams_line_evidence",
@@ -9808,7 +9914,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.123.0"
+      "version": "1.124.0"
     },
     {
       "data_classes": [
@@ -9913,7 +10019,7 @@
             "advanced": true,
             "label": "Tóm tắt kết quả kiểm tra",
             "name": "ticket_note",
-            "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ. #3047: ở lượt gắn Monitor (fields_only, s06b không chạy), W1-01 chuyển câu hỏi lại/yêu cầu bổ sung (ask_text) qua đây; sau khi AMS duyệt phiếu, W1-02 comment đúng câu này (ưu tiên hơn ack_comment).",
+            "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ. #3053: ở lượt gắn Monitor (fields_only, s06b không chạy), W1-01 chuyển câu hỏi lại/yêu cầu bổ sung (ask_text) qua đây; sau khi AMS duyệt phiếu, W1-02 comment đúng câu này (ưu tiên hơn ack_comment).",
             "required": false,
             "type": "string"
           },
@@ -10175,6 +10281,24 @@
             "required": false,
             "type": "string",
             "note": "#2756: mã use case do quy trình use case chuyển (vd SR-20.1); chỉ dùng để chọn câu comment khi AMS từ chối phiếu kết luận có reject_asks_reporter (bảng ams_reject_replies). Trống hoặc use case không có dòng ⇒ câu cũ (chứng từ thanh toán, INC-19.1)."
+          },
+          {
+            "advanced": true,
+            "label": "Assignee cuối (account Jira)",
+            "name": "final_assignee",
+            "required": false,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "x-agentos-pattern-reason": "Nhập account Jira của Assignee (chữ, số, dấu . _ -; 2–64 ký tự, không kèm @…).",
+            "note": "#3047: AMS nhập trên phiếu duyệt tay s05cm_conclusion_manual_approval (dòng ams_use_case_fields có final_assign_manual = true); W1-02 gắn Assignee = account này."
+          },
+          {
+            "advanced": true,
+            "label": "Mã Inside của Assignee cuối",
+            "name": "final_assignee_inside",
+            "required": false,
+            "type": "string",
+            "note": "#3047: AMS nhập trên phiếu duyệt tay cùng account; chỉ lưu trên phiếu (audit), không tra thêm."
           }
         ],
         "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -10208,6 +10332,10 @@
                   "pl_classify_only": "${pl_classify_only?}",
                   "no_conclusion": "${no_conclusion?}",
                   "no_conclusion_reason": "${no_conclusion_reason?}",
+                  "use_case": "${use_case?}",
+                  "project_key": "${project_key?}",
+                  "uc_cfg": "${table.ams_use_case_fields}",
+                  "final_assignee": "${final_assignee?}",
                   "ticket_note": "${ticket_note?}"
                 }
               ]
@@ -10228,8 +10356,36 @@
                   "expr": "cell_text(map_value('assign_only', col, '')) in ['True', 'true', '1'] and not col['transition_only_run']"
                 },
                 {
+                  "as": "uc_fill",
+                  "expr": "bool(cell_text(col['handoff_parent'])) and cell_text(map_value('use_case', col, '')) != '' and len(split_text(cell_text(map_value('pl', col, '')), '\\n')) == 0 and not col['monitor_only_run'] and not col['transition_only_run'] and not col['assign_only_run'] and cell_text(map_value('fields_only', col, '')) not in ['True', 'true', '1'] and cell_text(map_value('pl_classify_only', col, '')) not in ['True', 'true', '1'] and cell_text(map_value('no_conclusion', col, '')) not in ['True', 'true', '1']"
+                },
+                {
+                  "as": "uc_row",
+                  "expr": "(([r for r in (map_value('uc_cfg', col, []) or []) if r and cell_text(map_value('project', r, '')) == cell_text(map_value('project_key', col, '')) and cell_text(map_value('use_case', r, '')) == cell_text(map_value('use_case', col, ''))] or [{}])[0]) if col['uc_fill'] else {}"
+                },
+                {
+                  "as": "uc_epic",
+                  "expr": "cell_text(map_value('epic', col['uc_row'], ''))"
+                },
+                {
+                  "as": "uc_labels",
+                  "expr": "[cell_text(v) for v in (map_value('labels', col['uc_row'], []) or []) if cell_text(v)]"
+                },
+                {
+                  "as": "final_assign_manual",
+                  "expr": "bool(col['uc_fill']) and map_value('final_assign_manual', col['uc_row'], False) is True"
+                },
+                {
+                  "as": "final_assignee_in",
+                  "expr": "cell_text(map_value('final_assignee', col, '')) if col['final_assign_manual'] and bool(regex_match(cell_text(map_value('final_assignee', col, '')), '^[A-Za-z0-9._-]{2,64}$')) else ''"
+                },
+                {
+                  "as": "pl_in",
+                  "expr": "cell_text(map_value('pl', col['uc_row'], '')) if col['uc_fill'] else col['pl']"
+                },
+                {
                   "as": "assignee_in",
-                  "expr": "None if col['monitor_only_run'] else (cell_text(col['assignee']) or (cell_text(col['monitor']) if cell_text(col['assignee_from_monitor']) in ['True', 'true', '1'] else '') or None)"
+                  "expr": "None if col['monitor_only_run'] else (col['final_assignee_in'] or cell_text(col['assignee']) or (cell_text(col['monitor']) if cell_text(col['assignee_from_monitor']) in ['True', 'true', '1'] else '') or None)"
                 },
                 {
                   "as": "duedate_in",
@@ -10237,7 +10393,7 @@
                 },
                 {
                   "as": "labels_in",
-                  "expr": "[v for v in (col['labels'] or []) if cell_text(v)] or None"
+                  "expr": "[v for v in ((col['labels'] or []) + col['uc_labels']) if cell_text(v)] or None"
                 },
                 {
                   "as": "fields_only_run",
@@ -10249,7 +10405,7 @@
                 },
                 {
                   "as": "card_title",
-                  "expr": "cell_text(col['issue_key']) + ' · Gắn Monitor và chuyển team dự án'"
+                  "expr": "cell_text(col['issue_key']) + (' · Gắn Monitor' if map_value('monitor_only_run', col, False) else ' · Gắn Monitor và chuyển team dự án')"
                 },
                 {
                   "as": "monitor_in",
@@ -10261,11 +10417,11 @@
                 },
                 {
                   "as": "pl_dropped",
-                  "expr": "[p for p in split_text(col['pl'], '\\n') if fold_text(p) in col['pl_hold']]"
+                  "expr": "[p for p in split_text(col['pl_in'], '\\n') if fold_text(p) in col['pl_hold']]"
                 },
                 {
                   "as": "pl_list",
-                  "expr": "[] if col['monitor_only_run'] else [p for p in split_text(col['pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                  "expr": "[] if col['monitor_only_run'] else [p for p in split_text(col['pl_in'], '\\n') if fold_text(p) not in col['pl_hold']]"
                 },
                 {
                   "as": "pl_first",
@@ -10580,7 +10736,7 @@
                   "project_key": "${project_key}",
                   "team_assignee": "${s02c_team_pic.rows_mapped.0.assignee || ''}",
                   "ticket_note": "${ticket_note || ''}",
-                  "epic": "${epic || ''}",
+                  "epic": "${epic || s00_run_inputs.rows_derived.0.uc_epic || ''}",
                   "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
                   "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}",
                   "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run?}",
@@ -11179,10 +11335,12 @@
                   "items": "/items/[id=customfield_10530]/allowed_values",
                   "value": "value",
                   "label": "value"
-                }
+                },
+                "show_when": "not s00_run_inputs.rows_derived.0.monitor_only_run"
               },
               {
-                "name": "epic"
+                "name": "epic",
+                "show_when": "not s00_run_inputs.rows_derived.0.monitor_only_run"
               }
             ],
             "visible_to_roles": [
@@ -11573,7 +11731,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qa",
-            "title": "#3047 (TADS-68634, chị Ngân): sau khi AMS duyệt phiếu gắn Monitor (lượt fields_only, phiếu đã duyệt), comment lên ticket — ưu tiên câu yêu cầu bổ sung thông tin/ảnh (ticket_note) khi thiếu, nếu không có thì dùng câu ghi nhận use case (ack_comment); bỏ qua nếu ticket đã có comment trùng; chuyển «1. Confirm» chỉ khi ticket đang Open / Re-Open",
+            "title": "#3053 (TADS-68634, chị Ngân): sau khi AMS duyệt phiếu gắn Monitor (lượt fields_only, phiếu đã duyệt), comment lên ticket — ưu tiên câu yêu cầu bổ sung thông tin/ảnh (ticket_note) khi thiếu, nếu không có thì dùng câu ghi nhận use case (ack_comment); bỏ qua nếu ticket đã có comment trùng; chuyển «1. Confirm» chỉ khi ticket đang Open / Re-Open",
             "type": "ai_generated"
           },
           {
@@ -12679,7 +12837,7 @@
               "s00_run_inputs",
               "s02h_ticket_state"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s05c_conclusion_approval",
             "payload": {
               "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
@@ -12715,8 +12873,67 @@
             ]
           },
           {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
+            "approver_from": "${s04c_actor.rows_derived.0.monitor_email?}",
+            "approver_role": "ams.approver",
             "depends_on": [
-              "s05c_conclusion_approval"
+              "s04_narrative",
+              "s04k_conclusion_narrative",
+              "s04e_comment_text",
+              "s04c_actor",
+              "s04d_evidence_items",
+              "s00_run_inputs",
+              "s02h_ticket_state"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "id": "s05cm_conclusion_manual_approval",
+            "payload": {
+              "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
+              "approver_hint": "AMS nhập account Jira và mã Inside của Assignee cuối rồi duyệt — PL, Epic, nhãn, hạn xử lý theo kết luận; Từ chối thì không ghi gì; ghi bằng tài khoản Monitor của ticket",
+              "summary": "AMS nhập Assignee cuối (account Jira + mã Inside) và xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.uc_unassigned_note || ''}${proof_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
+              "ticket_view": {
+                "issue_key": "${issue_key}",
+                "title": "${s02a_jira_get_issue.summary}",
+                "priority": "${s02a_jira_get_issue.priority}",
+                "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
+                "status": "${s02a_jira_get_issue.status}",
+                "monitor": "${s02a_jira_get_issue.monitor_name?}",
+                "description": "${s02a_jira_get_issue.description?}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5km",
+            "title": "AMS nhập Assignee cuối và xác nhận gắn PL theo kết luận (phiếu duyệt tay, không tự duyệt)",
+            "type": "approval",
+            "visible_to_roles": [
+              "ams.lead",
+              "ams.operator",
+              "ams.approver",
+              "ams.auditor"
+            ],
+            "editable_inputs": [
+              {
+                "name": "final_assignee",
+                "required": true
+              },
+              {
+                "name": "final_assignee_inside",
+                "required": true
+              }
+            ]
+          },
+          {
+            "depends_on": [
+              "s05c_conclusion_approval",
+              "s05cm_conclusion_manual_approval"
             ],
             "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane",
             "id": "s05cx_jira_get_issue",
@@ -12911,7 +13128,7 @@
             "depends_on": [
               "s05c_conclusion_approval"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s05krx_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -12928,7 +13145,7 @@
             "depends_on": [
               "s05krx_jira_get_issue"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and monitor",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and monitor",
             "id": "s05kry_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -12946,7 +13163,7 @@
               "s05kry_monitor_email",
               "s05krx_jira_get_issue"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s05krz_actor",
             "inputs": {
               "rows": [
@@ -12989,7 +13206,7 @@
             "depends_on": [
               "s05c_conclusion_approval"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s05kr_rejecter",
             "inputs": {
               "rows": [
@@ -13031,7 +13248,7 @@
               "s05kr_rejecter",
               "s05krz_actor"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and s05kr_rejecter.rows_derived.0.fields and not s05krz_actor.rows_derived.0.no_actor",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and s05kr_rejecter.rows_derived.0.fields and not s05krz_actor.rows_derived.0.no_actor",
             "id": "s05kr_jira_update_issue",
             "params": {
               "fields": "${s05kr_rejecter.rows_derived.0.fields}",
@@ -13057,7 +13274,7 @@
               "s05krz_actor",
               "s05krx_jira_get_issue"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and reject_asks_reporter",
             "id": "s05ks_reject_ask",
             "inputs": {
               "rows": [
@@ -13105,7 +13322,7 @@
               "s05kr_jira_update_issue",
               "s05krz_actor"
             ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter and not s05krz_actor.rows_derived.0.no_actor",
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and reject_asks_reporter and not s05krz_actor.rows_derived.0.no_actor",
             "id": "s05kt_jira_add_comment",
             "params": {
               "comment_body": "${s05ks_reject_ask.rows_derived.0.comment_body}",
@@ -13130,7 +13347,7 @@
             "depends_on": [
               "s05cz_actor"
             ],
-            "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane) and not s05cz_actor.rows_derived.0.posted_dup",
+            "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual) and not s05cz_actor.rows_derived.0.posted_dup",
             "id": "s06ka_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -13169,7 +13386,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6k.2",
             "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2)",
             "type": "ai_generated",
-            "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup",
+            "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -13181,12 +13398,12 @@
           {
             "degrade_when_skipped": {
               "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "not s02h_ticket_state.rows_derived.0.conclusion_lane"
+              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or s00_run_inputs.rows_derived.0.final_assign_manual"
             },
             "depends_on": [
               "s06kb_jira_add_comment"
             ],
-            "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s06kc_jira_update_issue",
             "params": {
               "fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
@@ -13211,7 +13428,7 @@
             "depends_on": [
               "s06kc_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s07ka_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -13228,7 +13445,7 @@
             "depends_on": [
               "s07ka_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s07kb_transition",
             "inputs": {
               "entries": "${s07ka_jira_get_transitions.items}",
@@ -13268,12 +13485,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "not s02h_ticket_state.rows_derived.0.conclusion_lane"
+              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or s00_run_inputs.rows_derived.0.final_assign_manual"
             },
             "depends_on": [
               "s07kb_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s07kb_transition.matched.0.id",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and s07kb_transition.matched.0.id",
             "id": "s07kc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -13303,12 +13520,12 @@
                 }
               ],
               "reason": "Chưa chuyển phản hồi requester.",
-              "unless": "not s00_run_inputs.rows_derived.0.reply_run or not s02h_ticket_state.rows_derived.0.conclusion_lane"
+              "unless": "(not s00_run_inputs.rows_derived.0.reply_run or not s02h_ticket_state.rows_derived.0.conclusion_lane) or s00_run_inputs.rows_derived.0.final_assign_manual"
             },
             "depends_on": [
               "s07kc_jira_transition"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "id": "s08k_reply_handoff",
             "params": {
               "allowed_targets": [
@@ -13339,6 +13556,221 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#8k",
             "title": "Lượt có kết luận: WF-W1-04 phản hồi requester, giữ trạng thái ticket (8k)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05cz_actor"
+            ],
+            "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not s05cz_actor.rows_derived.0.posted_dup",
+            "id": "s06kma_jira_add_attachment",
+            "params": {
+              "file_ref": "${item.ref}",
+              "filename": "${item.filename}",
+              "issue_key": "${item.key}",
+              "mime": "image/png"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_write_jira_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.1",
+            "title": "Lượt có kết luận: đính kèm ảnh bằng chứng lên ticket (6k.1) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 20,
+              "on_item_error": "fail",
+              "over": "${s05cz_actor.rows_derived.0.evidence_items || s04d_evidence_items.rows_derived.0.evidence_items}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06kma_jira_add_attachment"
+            ],
+            "id": "s06kmb_jira_add_comment",
+            "params": {
+              "comment_body": "${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.2",
+            "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated",
+            "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
+              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or not s00_run_inputs.rows_derived.0.final_assign_manual"
+            },
+            "depends_on": [
+              "s06kmb_jira_add_comment"
+            ],
+            "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "id": "s06kmc_jira_update_issue",
+            "params": {
+              "fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.3",
+            "title": "Lượt có kết luận: cập nhật trường lên ticket (6k.3) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05cz_actor.rows_derived.0.update_items || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06kmc_jira_update_issue"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "id": "s07kma_jira_get_transitions",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7km.1",
+            "title": "Lượt có kết luận: đọc bước chuyển (7k.1) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07kma_jira_get_transitions"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "id": "s07kmb_transition",
+            "inputs": {
+              "entries": "${s07kma_jira_get_transitions.items}",
+              "name": "1. Confirm"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7km.2",
+            "title": "Lượt có kết luận: lấy bước chuyển «1. Confirm» (7k.2) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
+                  "when": "not s02h_ticket_state.rows_derived.0.status_open"
+                },
+                {
+                  "reason": "Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned and s02e_transform.rows_derived.0.assignee_from_uc_fallback and not s05cz_actor.rows_derived.0.drop_assignee"
+                },
+                {
+                  "reason": "Kết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned and (not s02e_transform.rows_derived.0.assignee_from_uc_fallback or s05cz_actor.rows_derived.0.drop_assignee)"
+                },
+                {
+                  "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.uc_unassigned"
+                },
+                {
+                  "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and not s07kmb_transition.matched.0.id"
+                }
+              ],
+              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
+              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or not s00_run_inputs.rows_derived.0.final_assign_manual"
+            },
+            "depends_on": [
+              "s07kmb_transition"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and s07kmb_transition.matched.0.id",
+            "id": "s07kmc_jira_transition",
+            "params": {
+              "issue_key": "${item.key}",
+              "transition_id": "${s07kmb_transition.matched.0.id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7km.3",
+            "title": "Lượt có kết luận: chuyển ticket sang «1. Confirm», đứng tên Monitor (7k.3) — phiếu duyệt tay (#3047)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
+                  "when": "s00_run_inputs.rows_derived.0.reply_run and not s00_run_inputs.rows_derived.0.reply_ready"
+                }
+              ],
+              "reason": "Chưa chuyển phản hồi requester.",
+              "unless": "(not s00_run_inputs.rows_derived.0.reply_run or not s02h_ticket_state.rows_derived.0.conclusion_lane) or not s00_run_inputs.rows_derived.0.final_assign_manual"
+            },
+            "depends_on": [
+              "s07kmc_jira_transition"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual",
+            "id": "s08km_reply_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "business_keys": [
+                "result",
+                "cause",
+                "requester_action"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "result": "${reply_result?}",
+                "cause": "${reply_cause?}",
+                "requester_action": "${reply_action?}",
+                "greeting": "${reply_greeting?}",
+                "keep_status": "${s00_run_inputs.rows_derived.0.reply_keep_status}",
+                "reply_body": "${reply_text?}"
+              },
+              "item_key": "${issue_key}:reply",
+              "item_version": "${s02a_jira_get_issue.updated || ''}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#8km",
+            "title": "Lượt có kết luận: WF-W1-04 phản hồi requester, giữ trạng thái ticket (8k) — phiếu duyệt tay (#3047)",
             "type": "ai_generated"
           }
         ],
@@ -13379,7 +13811,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.67.0"
+      "version": "1.68.0"
     },
     {
       "data_classes": [

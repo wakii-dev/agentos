@@ -546,3 +546,53 @@ def test_the_platform_identity_refuses_the_send_tool():
                                         server_key="mail", tool_name="send_tracked_mail",
                                         effects="write")
     assert err.value.reason == "write_tool_requires_user_token"
+
+
+# ── #3047 (AD-46): the result hands off the replier and the sent subject ────────────
+async def _track_one(pg_store, monkeypatch, replies):
+    ctx = _seed_run(pg_store)
+    wait = {**MAIL, "subject": "Xin duyệt xuất dữ liệu", "wait_for_reply": True,
+            "reply_timeout_seconds": 86400, "result_target": "wf_mail_test_result",
+            "correlation_id": "case-1"}
+    with pg_store._conn() as c:
+        pg_store._exec(c, "INSERT INTO mail_sends (tenant_id, request_id, input_hash, run_id, "
+                          "status) VALUES (?, ?, 'h', ?, 'waiting_for_reply')",
+                       (TENANT, "req-1", "run_mail_1"))
+    mail_flows._record_result(pg_store, (TENANT, "req-1"), wait, SENT_META)
+    tool, _ = _fake_tool(list_mail_replies={"messages": replies})
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    delivered = []
+
+    async def deliver(store, row, targets):
+        delivered.append(row["result"])
+    monkeypatch.setattr(mail_flows, "_deliver", deliver)
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE mail_pending SET next_scan_at = now() - interval '1 minute', "
+                          "expires_at = now() - interval '1 second'")
+    await mail_flows.track_replies(ctx, allowed_targets=["wf_mail_test_result"])
+    return delivered
+
+
+@pytest.mark.asyncio
+async def test_replied_result_carries_reply_sender_and_sent_subject(pg_store, monkeypatch):
+    reply = {**REPLY, "in_reply_to": SENT_META["internet_message_id"],
+             "received_at": "2026-12-02T00:00:00+00:00"}
+    monkeypatch.setattr(mail_flows, "_match", lambda r, row: True)
+    out = await _track_one(pg_store, monkeypatch, [reply])
+    assert out[0]["status"] == "replied"
+    assert out[0]["reply_sender"] == "To@example.invalid"
+    assert out[0]["subject"] == "Xin duyệt xuất dữ liệu"
+
+
+@pytest.mark.asyncio
+async def test_timeout_result_has_subject_but_no_reply_sender(pg_store, monkeypatch):
+    out = await _track_one(pg_store, monkeypatch, [])
+    assert out[0]["status"] == "timeout" and "reply_sender" not in out[0]
+    assert out[0]["subject"] == "Xin duyệt xuất dữ liệu"
+
+
+def test_result_flows_declare_reply_sender_and_subject_inputs():
+    for wf in ("wf_mail_test_result",):
+        names = {i["name"] if isinstance(i, dict) else i
+                 for i in _DEFS[wf].get("inputs", [])}
+        assert {"reply_sender", "subject"} <= names, wf

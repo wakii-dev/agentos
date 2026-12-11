@@ -288,8 +288,8 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    version = "2.5.0" if wf_id == "wf_ams_sr_06_1" else "2.3.0"  # #3046
-    assert pack["pack_version"] == "1.6.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045 chains row SR-20.1
+    version = "2.6.0" if wf_id == "wf_ams_sr_06_1" else "2.4.0"  # #3046, #3047
+    assert pack["pack_version"] == "1.7.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -461,8 +461,8 @@ def test_pii_without_bod_confirm_asks_w1_04_even_for_a_truong_phong():
             comments=[comment("NV-MOCK-2602", "Mình đồng ý")])
     assert outcome(v) == "confirm-missing" and v["ib_w104"] == {"handed": True}
     d = v["ib_decide"]["rows_derived"][0]
-    assert d["reply_text"] == ("Nhờ anh/chị [~NV-MOCK-2601] cung cấp thêm confirm của BOD cho yêu cầu "
-                               "này trước khi thực hiện trên hệ thống.")  # #2936: no reason paragraph
+    assert d["reply_text"] == ("Nhờ anh/chị [~NV-MOCK-2601] cung cấp thêm confirm của BOD vì yêu cầu "
+                               "xuất data này có dữ liệu cá nhân của khách hàng")  # #2936, #3047 R-26
 
 
 def test_pii_with_a_bod_comment_is_a_card_naming_the_confirmer():
@@ -495,8 +495,7 @@ def test_no_pii_staff_needs_a_truong_phong_confirm():
     assert outcome(v) == "confirm-missing"
     # #2936: one short sentence from ams_data_export_asks (confirm_tbp), no reason paragraph
     assert v["ib_decide"]["rows_derived"][0]["reply_text"] == (
-        "Nhờ anh/chị [~NV-MOCK-2603] cung cấp thêm confirm của Trưởng bộ phận/owner chức năng "
-        "cho yêu cầu này trước khi thực hiện trên hệ thống.")
+        "Nhờ anh/chị [~NV-MOCK-2603] cung cấp thêm confirm của Trưởng bộ phận cho yêu cầu này")  # #3047
 
 
 def test_the_reporter_cannot_confirm_their_own_ticket():

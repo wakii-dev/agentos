@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "pack_id": "mail-worker",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "requested_by": "110199",
   "deployment": {
     "kind": "ho_shared",
@@ -153,7 +153,7 @@
     {
       "id": "wf_mail_test_result",
       "name": "Nhận kết quả phản hồi thư (thử)",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published",
       "triggers": [],
       "definition": {
@@ -207,6 +207,18 @@
             "type": "string",
             "required": false,
             "label": "Thời điểm nhận phản hồi"
+          },
+          {
+            "name": "reply_sender",
+            "type": "string",
+            "required": false,
+            "label": "Người trả lời"
+          },
+          {
+            "name": "subject",
+            "type": "string",
+            "required": false,
+            "label": "Tiêu đề thư đã gửi"
           }
         ],
         "steps": [
@@ -222,7 +234,9 @@
               "sent_at": "${sent_at}",
               "expires_at": "${expires_at}",
               "reply_ref": "${reply_ref}",
-              "received_at": "${received_at}"
+              "received_at": "${received_at}",
+              "reply_sender": "${reply_sender}",
+              "subject": "${subject}"
             }
           }
         ],
