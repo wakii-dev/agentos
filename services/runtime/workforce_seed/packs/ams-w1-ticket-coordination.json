@@ -8705,16 +8705,32 @@
                   "expr": "[((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p))) if p else [] for p in col['patterns']]"
                 },
                 {
-                  "as": "matches",
-                  "expr": "[sorted(set([regex_extract(m, p, 1) for m in col['found'][i]])) if p else [] for i, p in enumerate(col['patterns'])]"
-                },
-                {
                   "as": "caps",
                   "expr": "[int(c) if regex_match(c, '^[0-9]+$') else 0 for r in col['rules'] for c in [cell_text(map_value('max_values', r, ''))]]"
                 },
                 {
+                  "as": "list_lines",
+                  "expr": "split_text(text_replace(text_replace(cell_text(col['ticket_raw']) + '\\n' + cell_text(col['text'][:10000]), '\\r', ''), '|', '\\n'), '\\n')[:400]"
+                },
+                {
+                  "as": "first_codes",
+                  "expr": "[[regex_extract(m, p, 1) for m in col['found'][i]] if p else [] for i, p in enumerate(col['patterns'])]"
+                },
+                {
+                  "as": "list_codes",
+                  "expr": "[(fc + [regex_extract(t, '(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}', 0) for v in fc for j, ln in enumerate(col['list_lines']) if v != '' and fold_text(v) in fold_text(ln) for t in regex_findall(ln[:2000], '[,;][ \\t]*(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}(?![\\w-])')] + [regex_extract(col['list_lines'][k], '^[*_ \\t]*((?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63})[*_ \\t,;.]*$', 1) for v in fc for j, ln in enumerate(col['list_lines']) if v != '' and fold_text(v) in fold_text(ln) for k in range(j + 1, min(j + 21, len(col['list_lines']))) if all([len(regex_extract(col['list_lines'][t], '^[*_ \\t]*((?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63})[*_ \\t,;.]*$', 1)) == len(v) for t in range(j + 1, k + 1)])] + [t for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value(r['field'], col['provided'], '')), '\\n', ','), ';', ','), ' ', ','), ',') if regex_match(t, '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') and t in cell_text(col['ticket_raw']) + cell_text(col['text'][:10000])]) if col['caps'][i] > 0 else fc for i, r in enumerate(col['rules']) for fc in [col['first_codes'][i]]]"
+                },
+                {
+                  "as": "list_same_len",
+                  "expr": "[[c for c in lc if c != '' and len(c) == len(lc[0])] if col['caps'][i] > 0 and len(lc) > 0 else lc for i, lc in enumerate(col['list_codes'])]"
+                },
+                {
+                  "as": "matches",
+                  "expr": "[sorted(set(col['list_same_len'][i])) if p else [] for i, p in enumerate(col['patterns'])]"
+                },
+                {
                   "as": "order_lists",
-                  "expr": "[[c for j, c in enumerate(L) if c not in L[:j]] for i, p in enumerate(col['patterns']) for L in [[regex_extract(m, p, 1) for m in col['found'][i]] if p and col['caps'][i] > 0 else []]]"
+                  "expr": "[[c for j, c in enumerate(lc) if c not in lc[:j]] for i, p in enumerate(col['patterns']) for lc in [col['list_same_len'][i] if p and col['caps'][i] > 0 else []]]"
                 },
                 {
                   "as": "over_cap",
@@ -8750,7 +8766,7 @@
                 },
                 {
                   "as": "values",
-                  "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else (col['order_lists'][i][0] if col['caps'][i] > 0 and len(col['matches'][i]) <= col['caps'][i] else '')))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+                  "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (((col['order_lists'][i] + [''])[0]) if col['caps'][i] > 0 and len(split_text(text_replace(text_replace(text_replace(cell_text(map_value(r['field'], col['provided'], '')), '\\n', ','), ';', ','), ' ', ','), ',')) > 1 else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0]))) if len(col['matches'][i]) <= 1 else (col['order_lists'][i][0] if col['caps'][i] > 0 and len(col['matches'][i]) <= col['caps'][i] else '')))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
                 },
                 {
                   "as": "order_codes",
@@ -10041,7 +10057,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.127.0"
+      "version": "1.128.0"
     },
     {
       "data_classes": [

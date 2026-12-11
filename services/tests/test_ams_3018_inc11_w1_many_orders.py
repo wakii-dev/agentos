@@ -31,7 +31,7 @@ UC = "INC-11.1"
 A, B, C = FIX["ticket_order"]                      # ticket order: …903, …901, …902 (sorted order is 901, 902, 903)
 OLD_MATCHES = "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
 OLD_VALUES = "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
-NEW_ONLY = ("found", "caps", "order_lists", "over_cap", "order_codes")
+NEW_ONLY = ("found", "caps", "list_lines", "first_codes", "list_codes", "list_same_len", "order_lists", "over_cap", "order_codes")  # + #3074 list continuation
 
 
 @pytest.fixture(scope="module")
@@ -149,7 +149,7 @@ def test_every_target_of_the_exam_hand_off_declares_every_key_it_hands_on(lib):
 
 def test_only_inc_11_1_order_code_has_a_cap_every_other_row_is_one_code_as_before():
     table = next(t for t in _load(__import__("services.tests.test_ams_2333_required_data", fromlist=["W1"]).W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.37.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
+    assert table["version"] == "1.40.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
     capped = [(r["use_case"], r["field"], r["max_values"], r["ask_over"]) for r in table["rows"] if r["max_values"] or r["ask_over"]]
     assert len(capped) == 1 and capped[0][:3] == (UC, "order_code", "5") and "tách ticket" in capped[0][3] and "5" in capped[0][3]
     assert all("max_values" in r and "ask_over" in r for r in table["rows"])
@@ -204,5 +204,5 @@ def test_every_other_use_case_gives_what_the_old_expressions_gave(use_case, k):
 def test_the_new_derivations_are_the_only_difference_of_the_step_to_1_115_1():
     new = {d["as"]: d["expr"] for d in _steps()["s03r_required_values"]["params"]["derivations"]}
     old = {d["as"]: d["expr"] for d in _old_step()["params"]["derivations"]}
-    assert set(new) - set(old) == {"found", "caps", "order_lists", "over_cap", "order_codes"} and set(old) <= set(new)
+    assert set(new) - set(old) == set(NEW_ONLY) and set(old) <= set(new)
     assert sorted(k for k in old if old[k] != new[k]) == ["matches", "values"]
