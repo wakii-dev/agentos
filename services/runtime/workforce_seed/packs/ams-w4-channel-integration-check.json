@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#3105 (2026-12-11, sheet INC-02.3 4.2 + AMS 08/12, chủ W1-02 «AI không rõ sao lại báo lỗi», FADS-53609; spec ams-inc-02-3-aegis AD-40): wf_ams_inc_02_3 1.16.0 — bước 4.2 chỉ có hai nhánh theo sheet: AI thấy lỗi đúng như mô tả ⇒ 4.3/4.4; AI KHÔNG xác nhận được lỗi như mô tả (no hoặc unclear) ⇒ kết luận ui_not_seen ⇒ Bước 8 (comment mẫu, Assignee = Monitor, Testing) qua s03e_handoff như mọi kết luận — lượt chạy succeeded, không còn dừng giữa chừng / W1-02 «Không có trường nào để ghi». Lỗi hệ thống (chụp trang thất bại; phiên SSO hết hạn khi AI thấy lỗi) vẫn là lỗi.",
+    "#3079 (2026-12-11, masterdata Epic FADS — Confluence IS/110087990 «02. FADS - Epic link»): ams_w4_inc_02_3_conclusions 1.8.0 — mọi kết luận INC-02.3 gắn Epic FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» (W1-02 ghi Epic Link như PL; trước đây để trống, AMS tự gắn).",
     "#3064 (2026-12-11, spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.11.0, ams_w4_inc_09_1_guidance 1.2.0 — warranty read is soft; unreadable contract ⇒ every package of the order warrantyDetails is judged from the return ticket (done ⇒ monitor, else redo); return records are read in the flat shape aegis returns.",
     "#3039 (2026-12-10, sheet AMS INC-09.1; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.10.0, ams_w4_inc_09_1_guidance 1.1.0 — ảnh/clip lỗi bắt buộc (A7/A4m/A5m hỏi một lần); mã đơn đọc cả bình luận mới nhất của requester; PL ICT1 ở cột `pl` bảng guidance; C6/C16/C17 phản hồi requester thao tác lại (3. Testing); C5/C7/C9 chuyển Monitor. ams_w4_conclusions không đổi.",
     "#3043 (2026-12-10, E2E #3037 FADS-53550; spec ams-inc-02-1-aegis AD-29): wf_ams_inc_02_1 1.5.3 — s08d_ticket_note.reply_greeting không còn viết cứng «[~reporter]»: tag username người tạo ticket cùng biểu thức với INC-02.2 (s03d); không có username ⇒ tên hiển thị, không có cả hai ⇒ «Dear anh/chị,»; lỗi đọc dữ liệu vẫn không chào.",
@@ -695,14 +697,14 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok. 1.6.0 (#2992): data_ok = AI thấy lỗi nhưng dữ liệu, CMS đều đúng → câu trả lời riêng (không còn «không thấy bị lỗi»), vẫn Bước 8 (Testing, Assignee = Monitor); ui_page_error = AI thấy lỗi ở trang không phải trang sản phẩm → đội dự án, PL ICT2.1. 1.7.0 (#3006): câu trả lời theo «Kịch bản comment mẫu» của AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) = «Nhờ {reporter} check lại thông tin báo lỗi…»; chuyển dự án (cms_not_published, web_image_missing, ui_page_error) = «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.»; không còn lời chào «Dear anh/chị». {reporter} = tag người ghi nhận.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok. 1.6.0 (#2992): data_ok = AI thấy lỗi nhưng dữ liệu, CMS đều đúng → câu trả lời riêng (không còn «không thấy bị lỗi»), vẫn Bước 8 (Testing, Assignee = Monitor); ui_page_error = AI thấy lỗi ở trang không phải trang sản phẩm → đội dự án, PL ICT2.1. 1.7.0 (#3006): câu trả lời theo «Kịch bản comment mẫu» của AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) = «Nhờ {reporter} check lại thông tin báo lỗi…»; chuyển dự án (cms_not_published, web_image_missing, ui_page_error) = «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.»; không còn lời chào «Dear anh/chị». {reporter} = tag người ghi nhận. 1.8.0 (#3079): Epic = FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» cho mọi kết luận (masterdata Epic FADS); ui_not_seen = AI không xác nhận được lỗi như mô tả (#3105).",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
           "assignee": "",
           "conclusion": "data_ok",
           "confirmed": false,
-          "epic": "",
+          "epic": "FADS-1868",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT2.1",
@@ -719,7 +721,7 @@
           "assignee": "",
           "conclusion": "ui_not_seen",
           "confirmed": false,
-          "epic": "",
+          "epic": "FADS-1868",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT2.1",
@@ -736,7 +738,7 @@
           "assignee": "",
           "conclusion": "cms_not_published",
           "confirmed": true,
-          "epic": "",
+          "epic": "FADS-1868",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT2.1",
@@ -753,7 +755,7 @@
           "assignee": "",
           "conclusion": "web_image_missing",
           "confirmed": true,
-          "epic": "",
+          "epic": "FADS-1868",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT2.1",
@@ -770,7 +772,7 @@
           "assignee": "",
           "conclusion": "product_unresolved",
           "confirmed": false,
-          "epic": "",
+          "epic": "FADS-1868",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT2.1",
@@ -787,7 +789,7 @@
           "assignee": "",
           "conclusion": "ui_page_error",
           "confirmed": true,
-          "epic": "",
+          "epic": "FADS-1868",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT2.1",
@@ -801,7 +803,7 @@
           "assignee_monitor": false
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     {
       "columns": [
@@ -7656,12 +7658,7 @@
                 {
                   "reason": "Chưa đọc được trang sản phẩm ${product_ref} bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, chưa đăng nhập, hệ thống đọc báo lỗi, hoặc link không đúng với sản phẩm nào), nên chưa kết luận — không phải chắc chắn sản phẩm không có trên web. Monitor kiểm tra link, đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
                   "recheck": true,
-                  "when": "s02b_facts.rows_derived.0.lookup_blocked and s02f_ui_check.verdict.found != 'no'"
-                },
-                {
-                  "reason": "AI chưa kết luận được trang sản phẩm có lỗi như requester mô tả hay không (ảnh chụp hoặc mô tả chưa đủ rõ), nên chưa trả lời requester. AMS xem ảnh trang đã chụp và ảnh ticket rồi xử lý tay.",
-                  "recheck": true,
-                  "when": "s02f_ui_check.verdict.found == 'unclear'"
+                  "when": "s02b_facts.rows_derived.0.lookup_blocked and s02f_ui_check.verdict.found == 'yes'"
                 }
               ],
               "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, hệ thống đọc báo lỗi, hoặc link không đúng) nên chưa kết luận. Monitor kiểm tra link, đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) rồi chạy lại.",
@@ -7671,7 +7668,7 @@
             "depends_on": [
               "s02f_ui_check"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and (s02f_ui_check.verdict.found == 'no' or (not s02b_facts.rows_derived.0.lookup_blocked and s02f_ui_check.verdict.found != 'unclear'))",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and (s02f_ui_check.verdict.found != 'yes' or not s02b_facts.rows_derived.0.lookup_blocked)",
             "id": "s03a_detect",
             "inputs": {
               "facts": [
@@ -7703,6 +7700,11 @@
                       "column": "ui_found",
                       "op": "!=",
                       "value": "yes"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
+                      "value": "unclear"
                     }
                   ],
                   "id": "product_unresolved",
@@ -7713,8 +7715,11 @@
                   "conditions": [
                     {
                       "column": "ui_found",
-                      "op": "==",
-                      "value": "no"
+                      "op": "in",
+                      "value": [
+                        "no",
+                        "unclear"
+                      ]
                     }
                   ],
                   "id": "ui_not_seen",
@@ -7754,6 +7759,11 @@
                       "column": "ui_found",
                       "op": "!=",
                       "value": "no"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
+                      "value": "unclear"
                     }
                   ],
                   "id": "web_image_missing",
@@ -7781,6 +7791,11 @@
                       "column": "ui_found",
                       "op": "!=",
                       "value": "no"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
+                      "value": "unclear"
                     }
                   ],
                   "id": "cms_not_published",
@@ -7808,6 +7823,11 @@
                       "column": "ui_found",
                       "op": "!=",
                       "value": "no"
+                    },
+                    {
+                      "column": "ui_found",
+                      "op": "!=",
+                      "value": "unclear"
                     }
                   ],
                   "id": "data_ok",
@@ -8151,7 +8171,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.15.0"
+      "version": "1.16.0"
     },
     {
       "data_classes": [

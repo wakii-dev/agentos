@@ -104,7 +104,7 @@ def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusi
     seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
             for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
     assert seen == CONCLUSIONS
-    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "no_monitor", "read_error", "ui_unclear"}
+    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "no_monitor", "read_error"}
 
 
 def test_every_case_seeds_a_ticket_of_its_own_with_or_without_media():
@@ -256,8 +256,7 @@ def test_the_guard_chain():
     assert s["s02b_facts"]["guard"] == HAS_MEDIA
     # s03a also waits for a readable page: a refused company sign-in must not read as "product not found"
     assert s["s03a_detect"]["guard"] == (f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.has_monitor "
-                                         "and (s02f_ui_check.verdict.found == 'no' or (not s02b_facts.rows_derived.0.lookup_blocked "
-                                         "and s02f_ui_check.verdict.found != 'unclear'))")
+                                         "and (s02f_ui_check.verdict.found != 'yes' or not s02b_facts.rows_derived.0.lookup_blocked)")
     # a skipped s03a has no check_id: nothing after it may run without a real conclusion
     assert s["s03b_conclusion"]["guard"] == "s03a_detect.decisions.0.check_id"
     # ...and a conclusion with no row in the table (other project, deleted row) must not hand over a blank reply
@@ -371,6 +370,7 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
     assert handoff["item_version"] == "${s00a_jira_get_issue.updated?}"
     assert set(handoff["business_keys"]) == {"assignee_team", "pl", "monitor", "reply_cause", "reply_result"}
     assert sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
+    assert sent["epic"] == "${s03b_conclusion.rows_mapped.0.epic?}"  # W1-02 writes Epic Link from it
     table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert {r["conclusion"] for r in table["rows"]} == CONCLUSIONS
     for row in table["rows"]:
@@ -378,6 +378,8 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
             text = row[key]
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
+        # #3079: masterdata Epic FADS — 7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác
+        assert row["epic"] == "FADS-1868", row["conclusion"]
     ok = next(r for r in table["rows"] if r["conclusion"] == "ui_not_seen")
     # #2866 (AMS 08/12, Bước 8 «không thấy lỗi»): the AMS sentence, word for word
     # #3006: AMS «Kịch bản comment mẫu» — thông tin mô tả chưa đúng với thông tin đã verify
@@ -441,8 +443,9 @@ def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product
     assert files["inc023_web_image_missing"] == ["web", "page", "cms"]
     assert files["inc023_unresolved_unknown_sku"] == ["web"]
     # no media, no Monitor and a read error (degraded, nothing concluded) produce no evidence image
-    assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c and "no_monitor" not in c
-                         and "ui_unclear" not in c}
+    assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c and "no_monitor" not in c}
+    # #3105: the AI not confirming the error is a conclusion (Bước 8) and its page shot is attached
+    assert files["inc023_ui_unclear_goes_to_step_8"] == ["web", "page", "cms"]
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
@@ -730,3 +733,14 @@ def test_the_ticket_stays_open_for_data_ok_and_product_unresolved_and_moves_on_f
     w1_02 = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"] if w["id"] == "wf_ams_w1_02")
     confirmed = next(i for i in w1_02["definition"]["inputs"] if i["name"] == "confirmed")
     assert confirmed["handoff_only"] is True and confirmed["type"] == "boolean"
+
+
+def test_4_2_the_ai_not_confirming_the_error_is_step_8_not_a_halt():
+    """#3105 (sheet INC-02.3 4.2, AMS 08/12): 4.2 has two branches — the error is seen as described ⇒ 4.3,
+    otherwise ⇒ Bước 8. An AI «unclear» is «not confirmed», never a halted run (FADS-53609)."""
+    steps = _steps(load_pack(PACK_ID))
+    rules = {r["id"]: r for r in steps["s03a_detect"]["params"]["rules"]}
+    assert rules["ui_not_seen"]["conditions"] == [{"column": "ui_found", "op": "in", "value": ["no", "unclear"]}]
+    for rid in ("product_unresolved", "web_image_missing", "cms_not_published", "data_ok"):
+        assert {"column": "ui_found", "op": "!=", "value": "unclear"} in rules[rid]["conditions"], rid
+    assert not any("unclear" in c["when"] for c in steps["s03a_detect"]["degrade_when_skipped"]["cases"])
