@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3096: SR-23.1 1.1.2 chỉ nâng phiên bản để nhận các dòng SR-23.1 mới của bảng mục bắt buộc 1.42.0 (W1).",
     "#3069 (VADS-35380, rà lại 2026-12-11): pack 0.7.65 (trên ci 0.7.64) — wf_ams_sr_02_1_vac 1.1.0: kiểm TỪNG mã đơn (tối đa max_values của ams_required_fields), một kết luận, một ảnh; danh sách mã lấy từ s00g_order_guard (ams_line_evidence): «số đơn đúng», «mã X ghi nhầm» thay mã cũ, không tra cả hai; ảnh nhiều đơn chỉ giữ lần cuối của mỗi bước nên 10 đơn vẫn nằm trong giới hạn trang ảnh.",
     "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): pack 0.7.61 — thêm wf_ams_sr_02_3_vac 1.0.0 (fragment wf_ams_sr_02_3_vac.json: đọc đơn vac-order-check-read rồi hoá đơn điện tử lc-rsa-order-invoice-read bằng SSO Monitor; chính thức / nháp / chưa có ⇒ WF-W1-02 PL Vaccine với comment theo câu mẫu AMS + ảnh; không tìm thấy đơn ⇒ WF-W1-04 câu mẫu AMS; đọc hoá đơn lỗi (kể cả 404) hoặc không xác định ⇒ dừng trung tính). ams_w2_conclusions 1.60.0: bốn dòng SR-02.3-VAC; không đổi dòng nào khác.",
     "#3042 (2026-12-10, TADS-68665 run_4b75343d4f1a412b): wf_ams_inc_14_1 2.3.2 — s03e_handoff truyền skip_narrative = true sang WF-W1-02 (khuôn #2488, như INC-12.1 / SR-23.2): W1-02 s04_narrative (mô hình tóm tắt tiêu đề + mô tả) chép lời requester «khách đã thanh toán thành công» thành câu khẳng định đứng trước ghi chú, trái kết luận not_paid. Ghi chú ticket của INC-14.1 đã có dòng nêu vấn đề nên không mất ý. Không đổi W1.",
@@ -263,7 +264,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.66",
+    "pack_version": "0.7.67",
     "worker": {
       "owner_sub": "khoipd"
     },

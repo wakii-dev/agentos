@@ -151,7 +151,7 @@ def test_sr231_lane_includes_both_approved_destinations_and_mock_servers():
     row = next(r for r in LANE.load_rows() if r["workflow_id"] == "wf_ams_sr_23_1")
     plan = LANE.plan_row(row)
     assert plan.tenant == "fptshop"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.1.1")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.1.2")
     assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop"}
     assert set(plan.mock_servers) == {"jira", "ict-order-read"}
     assert "ticket Monitor" in row["ref"]

@@ -67,7 +67,7 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
     # #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert got["version"] == "1.1.1" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert got["version"] == "1.1.2" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_the_published_version_is_rebound_when_its_required_field_rows_change():
@@ -80,7 +80,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
             if r["use_case"] == "SR-23.1"]
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     version = next(w for w in _pack()["workflows"] if w["id"] == SR231)["version"]
-    assert (digest, version) == ("a83008c198ff4d8d", "1.1.1")  # #3018: + empty columns max_values / ask_over (was cb4510c078ee9a0f); #2922: + empty columns ask_alt / ask_alt_when (was f7bc783d1ef1e4f2); #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
+    assert (digest, version) == ("2185f6f2eef147c9", "1.1.2")  # #3096: SR-23.1 goal pattern + own asks (was a83008c198ff4d8d); #3018: + empty columns max_values / ask_over (was cb4510c078ee9a0f); #2922: + empty columns ask_alt / ask_alt_when (was f7bc783d1ef1e4f2); #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
@@ -140,7 +140,7 @@ def test_required_field_pattern_one_per_field():
         assert all(by_case[uc] not in shared for uc in ("SR-23.1", "SR-23.3"))
     mine = [r for r in rows if r["use_case"] == "SR-23.1"]
     assert [r["field"] for r in mine] == ["order_code", "action", "user", "goal"]
-    assert len({r["ask"] for r in mine}) == 1 and all(len(r["pattern"]) <= 200 for r in mine)
+    assert len({r["ask"] for r in mine}) == 4 and all(len(r["pattern"]) <= 200 for r in mine)  # #3096: own ask per row
 
 
 def test_the_conclusion_rows_and_the_pl():
@@ -180,7 +180,7 @@ def test_the_conclusion_rows_and_the_pl():
     ("Liên hệ nv 0912345678", (0, 1, 0)),
     ("user 2024-11-02", (0, 1, 0)),
     # #2552 E2E FADS-52771: the labels of the AMS ticket template (run_f95cb27259d845b5 asked for them back)
-    ("Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn", (1, 0, 0)),
+    ("Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn", (1, 0, 1)),  # #3096 FADS-53618: a check line is the goal too
     ("Mã user thao tác: 106119", (0, 1, 0)),
     ("Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn", (0, 0, 1)),
     ("Thao tác cần kiểm tra: NV hủy đơn sau khi thu tiền", (1, 0, 0)),

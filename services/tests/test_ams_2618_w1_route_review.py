@@ -106,8 +106,7 @@ POSTED = "outputs.s05a_ask_text.rows_derived.0.posted_before"
 NOTE = "outputs.s07a_project_key.rows_derived.0.route_note"
 #: the question W1-01 1.99.0 posts on this ticket — the shipped golden's own text
 ASK_1_99 = ("[~nvmau02] AMS đã tiếp nhận ticket {key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: "
-            "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), "
-            "mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ.")
+            "thiếu số đơn hàng (ghi đúng một số đơn, bỏ số ghi nhầm).")  # #3096: SR-23.1 rows ask per field
 CONFLICT = " · Ticket ghi mã SR-23.3 nhưng nội dung chỉ ra SR-23.1 — theo nội dung."
 
 
