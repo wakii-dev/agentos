@@ -28,7 +28,8 @@
     "#2903 (spec ams-inc-12-ams-feedback, chủ duyệt 2026-12-09, phản hồi AMS): wf_ams_inc_12_1 2.5.0 / wf_ams_inc_12_2 1.5.0 — bỏ ảnh bảng kiểm (s06d_evidence, evidence_files); comment hỏi bổ sung (need_code / need_info) gọn: một câu mở đầu + gạch đầu dòng; ams_w3_conclusions 1.4.0 thêm cột epic (INC-12.x ict5 và ams_choose = FADS-20845), s06g truyền epic; câu «Đã kiểm» của 12_1 chỉ nêu «log gọi nhà cung cấp» khi log_checked = 1 và log_unread = 0 (log là đọc phụ, lỗi log không lộ lên ticket).",
     "#2929 (spec ams-inc-12-2-one-image, chủ dự án duyệt 2026-12-09 «Sửa luôn 12.2/12.4»): wf_ams_inc_12_2 1.6.0 — ticket INC-12.2 / 12.4 thật chỉ có một ảnh chụp app mRSA; chỉ INC-12.01 (wf_ams_inc_12_1) có bước check với đối tác. s04c_facts: images_ok chỉ cần ảnh pending đọc được, đúng mã (bỏ part_ok / waived, bỏ mục hỏi «ảnh check với đối tác … hoặc xác nhận KTHO»); câu need_code, dòng «Đã kiểm», lý do rule need_info và mô tả quy trình bỏ chữ đối tác / KTHO. 12_1, bảng không đổi.",
     "#2958 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53425): wf_ams_inc_12_1 2.6.1 — s04c_facts, biểu thức pend: nhánh INC-12.3 (không cần ảnh đối tác) chưa có ảnh pending_status nào, ảnh bộ trích xuất gán partner_check nhưng không có tên đối tác, không có mã giao dịch đối tác và có mã đơn đầy đủ của ticket (code_ok) được tính là ảnh pending (màn chi tiết đơn có dòng «Nhà cung cấp chưa phản hồi kết quả» bị gán nhầm; 1/3 lượt cùng ảnh ra need_info). Ảnh vẫn nằm trong part; INC-12.1 không đổi. Rủi ro: ảnh nhà cung cấp có mã đơn đầy đủ mà bộ trích xuất bỏ trống tên đối tác và mã giao dịch sẽ được nhận là pending ở INC-12.3 (pack chưa có danh sách dấu hiệu màn hình đơn đang chờ để đòi thêm). Sửa ở tầng chung, không đổi prompt.",
-    "#3059 (chủ dự án 2026-12-11, khuôn #3037): wf_ams_inc_12_1 2.7.0 / wf_ams_inc_12_2 1.8.0 — Epic FADS-20845 ở MỌI nhánh đã phân loại: s06f_reply_handoff đổi đích WF-W1-04 → WF-W1-02 (pl_classify_only + reply_only, reply_text = đúng câu cũ) rồi W1-02 mới chuyển WF-W1-04; ams_w3_conclusions 1.5.0 thêm dòng need_code / need_info (và not_matched cho INC-12.2 / 12.4), điền epic cho pis_not_found / not_matched; s06b tra cả need_code / need_info. Ticket không có Monitor thuộc đội AMS: W1-02 chờ AMS duyệt phiếu (chọn Monitor) rồi mới gửi comment, như INC-02.x. W1-01 / W1-02 / W1-04 không đổi."
+    "#3059 (chủ dự án 2026-12-11, khuôn #3037): wf_ams_inc_12_1 2.7.0 / wf_ams_inc_12_2 1.8.0 — Epic FADS-20845 ở MỌI nhánh đã phân loại: s06f_reply_handoff đổi đích WF-W1-04 → WF-W1-02 (pl_classify_only + reply_only, reply_text = đúng câu cũ) rồi W1-02 mới chuyển WF-W1-04; ams_w3_conclusions 1.5.0 thêm dòng need_code / need_info (và not_matched cho INC-12.2 / 12.4), điền epic cho pis_not_found / not_matched; s06b tra cả need_code / need_info. Ticket không có Monitor thuộc đội AMS: W1-02 chờ AMS duyệt phiếu (chọn Monitor) rồi mới gửi comment, như INC-02.x. W1-01 / W1-02 / W1-04 không đổi.",
+    "#3071 (spec ams-inc-12-ams-feedback; FADS-53543): wf_ams_inc_12_1 2.7.1 — ảnh đối tác có nhiều phản hồi: bộ trích xuất ghép câu nên bị hạ về trống («thiếu (iii)»). s02d: partner_result chép nguyên văn MỘT câu, thêm partner_result_other (câu có kết quả khác, 8 trường); s02e: derivation result_other + images_merged (che từng câu, bỏ '*** ' đầu câu, bỏ trùng, nối '; ', cắt 300), s04c đọc images_merged."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2284,7 +2285,7 @@
         "payment",
         "ticket_attachment"
       ],
-      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 7 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) qua aegis, chỉ đọc; đọc log lời gọi nhà cung cấp quanh thời điểm giao dịch (aegis ict-log-read, chỉ trường đã che, không body — thông tin thêm, không đổi kết luận). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
+      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 8 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác, kết quả khác của đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) qua aegis, chỉ đọc; đọc log lời gọi nhà cung cấp quanh thời điểm giao dịch (aegis ict-log-read, chỉ trường đã che, không body — thông tin thêm, không đổi kết luận). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -3421,9 +3422,14 @@
                   "type": "string"
                 },
                 {
-                  "instruction": "Kết quả đối tác phản hồi trên ảnh (vd giao dịch thành công / thất bại / chưa ghi nhận), trích ngắn gọn tối đa 300 ký tự; KHÔNG chép SĐT, serial, mã PIN, key, tên người; không có thì để trống",
+                  "instruction": "Chỉ với ảnh kiểm tra với đối tác: MỘT câu đối tác / nhà cung cấp phản hồi kết quả (vd giao dịch thành công / thất bại / không ghi nhận), CHÉP NGUYÊN VĂN đúng một câu liền nhau như trên ảnh, tối đa 300 ký tự. Ảnh có nhiều giao dịch thì lấy câu phản hồi đầu tiên; TUYỆT ĐỐI không ghép hay nối nhiều câu; lời nhờ kiểm tra của FRT không phải phản hồi. KHÔNG chép SĐT, serial, mã PIN, key, tên người; ảnh khác hoặc không có phản hồi thì để trống",
                   "name": "partner_result",
                   "type": "string"
+                },
+                {
+                  "name": "partner_result_other",
+                  "type": "string",
+                  "instruction": "Chỉ với ảnh kiểm tra với đối tác: MỘT câu phản hồi khác của đối tác có kết quả KHÁC với partner_result (vd giao dịch khác được ghi nhận), CHÉP NGUYÊN VĂN đúng một câu liền nhau, tối đa 300 ký tự; mọi phản hồi cùng một kết quả hoặc chỉ có một phản hồi thì để trống. KHÔNG chép SĐT, serial, mã PIN, key, tên người; ảnh khác hoặc không có phản hồi thì để trống"
                 }
               ]
             },
@@ -3432,7 +3438,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.4",
-            "title": "Trích từ mỗi ảnh: loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã GD pending, kết quả đối tác (chỉ 7 trường)",
+            "title": "Trích từ mỗi ảnh: loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã GD pending, kết quả đối tác, kết quả khác của đối tác (chỉ 8 trường)",
             "type": "ai_generated"
           },
           {
@@ -3475,6 +3481,14 @@
                 {
                   "as": "images",
                   "expr": "[{'file': f['file'], 'kind': kd, 'suffix_len_raw': len(sx_e), 'suffix': sx_e if len(sx_e) == col['suffix_len'] else '', 'has_code': cn_e != '', 'code_ok': cf != '', 'code_source': cf != '' and ('extract' if cn_e in col['keys'] else 'ocr_text') or '', 'is_partner': ip, 'handler': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(map_value('partner_handler', f['d'], ''))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:80], 'txn': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [text_replace(cell_text(map_value('pending_txn_code', f['d'], '')), ' ', '')] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0], 'ii': tn != '', 'result': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [res0] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:300], 'ex': f['ok']} for r, x, t, e in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or []), col['code_in_text'] or [], col['ex_order_codes'] or []) for f in [{'file': cell_text(map_value('file', r, '')), 'ok': 1 if x else 0, 'd': (map_value('data', map_value('extraction', x, {}) or {}, {}) or {}) if x else {}}] for cn in [e] for tn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('pending_txn_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] for kr in [cell_text(map_value('image_kind', f['d'], ''))] for kd in ['pending_status' if regex_match(kr, '(?i)^ *pending[_ -]?status *$') else 'partner_check' if regex_match(kr, '(?i)^ *partner[_ -]?check *$') else 'other'] for sx in [text_replace(text_replace(text_replace(cell_text(map_value('order_suffix', f['d'], '')), ' ', ''), '.', ''), '-', '')] for c7 in [1 if sx == '' and len(cn) == col['suffix_len'] and regex_match(cn, '^[0-9]+$') else 0] for sx_e in [cn if c7 == 1 else sx] for cn_e in ['' if c7 == 1 else cn] for cf in [cn_e if cn_e in col['keys'] else t] for ipr in [cell_text(map_value('is_partner', f['d'], ''))] for ip in ['yes' if regex_match(ipr, '(?i)^ *(yes|có|true) *$') else 'no' if regex_match(ipr, '(?i)^ *(no|không|false) *$') else 'unknown'] for res0 in [cell_text(map_value('partner_result', f['d'], ''))]]"
+                },
+                {
+                  "as": "result_other",
+                  "expr": "[[('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(map_value('partner_result_other', map_value('data', map_value('extraction', x, {}) or {}, {}) or {}, ''))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0] if x else '' for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or []))]"
+                },
+                {
+                  "as": "images_merged",
+                  "expr": "[{**i, 'result': join_text([v for k, v in enumerate(p) if v != '' and fold_text(v) not in [fold_text(q) for q in p[:k]]], '; ')[:300]} for i, o in zip(col['images'], col['result_other']) for p in [[join_text(split_text(v[4:] if v[:4] == '*** ' else v, ' '), ' ') for v in [cell_text(i['result']), cell_text(o)]]]]"
                 },
                 {
                   "as": "unusable",
@@ -4170,7 +4184,7 @@
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                   "find_error": "${s04b2_find_facts.rows_derived.0.find_error?}",
                   "image_count": "${s00b_ticket_facts.rows_derived.0.image_count}",
-                  "images": "${s02e_image_rows.rows_derived.0.images?}",
+                  "images": "${s02e_image_rows.rows_derived.0.images_merged?}",
                   "images_over": "${s00b_ticket_facts.rows_derived.0.images_over}",
                   "imgs": "${s00b_ticket_facts.rows_derived.0.image_items}",
                   "log_failed": "${s04d_log_rows.rows_derived.0.log_failed?}",
@@ -4971,7 +4985,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.7.1"
     },
     {
       "data_classes": [
