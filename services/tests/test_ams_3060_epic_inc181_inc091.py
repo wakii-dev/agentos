@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,9 @@ from services.tests.test_s1_w1_pack import EXTRACTION_FIELDS, draft
 GOLDEN_DIR = Path(__file__).parent / "fixtures" / "workflow_golden"
 W4, W1 = "ams-w4-channel-integration-check", "ams-w1-ticket-coordination"
 EPIC_FIELD = "customfield_10101"
+PACKS = Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed" / "packs"
+TABLES_3060 = ("ams_w4_inc_09_1_guidance", "ams_w4_inc_18_1_conclusions")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 CASES = {
     "wf_ams_inc_18_1": ("FADS-7651", "s03f_reply_handoff", "s03g_handoff"),
     "wf_ams_inc_09_1": ("FADS-27169", "s06f_reply_handoff", "s06g_handoff"),
@@ -199,3 +203,24 @@ def test_w1_01_treats_an_inc_09_1_ticket_the_same_apart_from_the_epic(case_id, t
         assert old["vars"]["s07e_fields_handoff"]["inputs"]["epic"] == ""
     else:
         assert sent["skipped"]  # a ticket with a Monitor gets its Epic from the use case, not here
+
+
+def test_the_authoring_overlay_still_builds_what_the_pack_ships():
+    """A rebuild from the overlay must not drop #3060: both workflows and both tables match."""
+    from _pack_from_template_finish import _apply_steps
+
+    draft_pack, overlay, built = (
+        json.loads((PACKS / sub / f"{W4}.json").read_text(encoding="utf-8"))
+        for sub in ("drafts", "authoring", "."))
+    by_id = {wf["id"]: wf for wf in built["workflows"]}
+    for wf in CASES:
+        authored = overlay["workflows"][wf]
+        steps = copy.deepcopy(next(w for w in draft_pack["workflows"] if w["id"] == wf)
+                              ["definition"]["steps"])
+        _apply_steps(steps, authored["steps"], wf)
+        assert steps == by_id[wf]["definition"]["steps"], wf
+        assert authored["version"] == by_id[wf]["version"], wf
+    tables = {t["name"]: t for t in built["tables"]}
+    for entry in overlay["pack"]["tables"]:
+        if entry["name"] in TABLES_3060:
+            assert {k: tables[entry["name"]][k] for k in entry} == entry, entry["name"]
