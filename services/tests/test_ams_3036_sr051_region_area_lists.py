@@ -167,7 +167,7 @@ def test_the_pack_installs_the_tools_and_bumps_sr_05_1():
     pack = json.loads(PACK.read_text(encoding="utf-8"))
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "dsms-master-data")
     assert set(CONTRACTS) <= set(server["allow_tools"])
-    assert _workflow()["version"] == "1.11.1"  # 1.11.0: #3036
+    assert _workflow()["version"] == "1.11.2"  # 1.11.0: #3036
 
 
 def test_the_other_lists_of_the_card_are_unchanged():

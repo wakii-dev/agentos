@@ -28,7 +28,8 @@ Checks (code → spec Design item):
   ratchet ``scripts/.ticket-note-baseline.tsv`` — ``_pack_lint_ticket_note``, #2335) · user_text (an
   approval card's title / summary and an evidence image's title / footer / columns show no run id,
   system / field / tool name or zone name; ratchet ``scripts/.user-text-baseline.tsv`` —
-  ``_pack_lint_user_text``, #2361)
+  ``_pack_lint_user_text``, #2361) · card_order (an approval field whose choices read another
+  card field is listed AFTER it - ``_pack_lint_card_order``, #3104)
 
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
@@ -56,6 +57,7 @@ for _p in (str(ROOT), str(SCRIPTS)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from _pack_lint_card_order import check_card_order  # noqa: E402
 from _pack_lint_checks import (  # noqa: E402
     Finding, check_conditions, check_human_only, check_library_ids, check_loader, check_schema,
     check_secrets, check_step_shapes, check_tenants, check_todo, resolve_usages, workflow_steps,
@@ -137,6 +139,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
                                 None if tenant is None else scope_values.setdefault(tenant, {}))
         findings += check_approvals(definition, ctx, where,
                                     workflow.get("data_classes"))
+        findings += check_card_order(definition, where)
         findings += check_zone(workflow, definition, ctx, where)
         findings += check_guards(definition, ctx, where)
         findings += check_intent(pack, workflow, ctx, where)
