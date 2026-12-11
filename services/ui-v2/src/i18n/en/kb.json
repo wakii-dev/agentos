@@ -718,7 +718,7 @@
   "kb.document-filters.effective": "Effective",
   "kb.document-filters.scope": "Applicable scope",
   "kb.document-filters.search": "Search documents",
-  "kb.document-filters.search-ph": "ID, code or title, accents optional",
+  "kb.document-filters.search-ph": "ID, code, title (no accents needed)",
   "kb.document-filters.status": "Status",
   "kb.document-ingest-outcome.doc-n": " · document #{id}",
   "kb.document-ingest-outcome.dup": "The content duplicates an existing document — no new document was created.",

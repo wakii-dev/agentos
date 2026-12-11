@@ -20,7 +20,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   search: { id: "kb.document-filters.search", defaultMessage: "Tìm văn bản", description: "Nhãn" },
-  searchPh: { id: "kb.document-filters.search-ph", defaultMessage: "ID, mã hiệu hoặc tên, không cần dấu", description: "Placeholder" },
+  searchPh: { id: "kb.document-filters.search-ph", defaultMessage: "ID, mã, tên (không cần dấu)", description: "Placeholder" },
   status: { id: "kb.document-filters.status", defaultMessage: "Trạng thái", description: "Nhãn ô lọc" },
   scope: { id: "kb.document-filters.scope", defaultMessage: "Phạm vi áp dụng", description: "Nhãn ô lọc" },
   category: { id: "kb.document-filters.category", defaultMessage: "Danh mục", description: "Nhãn ô lọc" },
