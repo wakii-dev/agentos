@@ -161,14 +161,14 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.129.1", "1.71.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.129.1", "1.72.0")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.71.0"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.72.0"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
         assert any(c.startswith("#3026 (2026-12-10): W1-02 1.66.1") for c in doc["_comment"])
-        assert any(c.startswith("#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0") for c in doc["_comment"])
+        assert any(c.startswith("#3101 (2026-12-11, TADS-68634/68729") for c in doc["_comment"])
 
 
 # ── W1-02 structure ───────────────────────────────────────────────────────────────────
@@ -219,11 +219,9 @@ def test_every_new_write_follows_the_approval_and_runs_as_the_monitor(sid):
 
 def test_the_first_step_runs_only_in_the_approved_fields_only_lane_with_a_text():
     guard = _steps("wf_ams_w1_02")["s06qa_ack_text"]["guard"]
-    # #3047: fires on the use-case ack_comment, OR the missing-info ask — the latter via the SHORT boolean
-    # s00_run_inputs.ask_note_present (ticket_note present AND not team_handover), never the raw ticket_note:
-    # inlining a 4000+ char note into the guard string overflows the guard length cap and fails it closed.
-    assert guard.startswith("(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)"
-                            " and s00_run_inputs.rows_derived.0.fields_only_run")
+    # #3101: back to the #2841 standard — s06qa fires only on the use-case ack_comment (the missing-info
+    # ask is W1-01's job). The #3068 ask-posting (ack_comment or ask_note_present) was reverted.
+    assert guard.startswith("ack_comment and s00_run_inputs.rows_derived.0.fields_only_run")
     for must in ("not s00_run_inputs.rows_derived.0.transition_only_run",
                  "not s02h_ticket_state.rows_derived.0.conclusion_lane",
                  "not s00_run_inputs.rows_derived.0.assign_only_run",
@@ -300,11 +298,9 @@ def test_the_status_is_chosen_by_destination_like_w1_04():
 
 # ── s06qa_ack_text: the derivations ───────────────────────────────────────────────────
 
-def _text(ack=ACK, *, note="", team_handover=False, status="approved", fields_only=True,
-          comments=None, status_open=True) -> dict:
+def _text(ack=ACK, *, status="approved", fields_only=True, comments=None, status_open=True) -> dict:
     return _derive("s06qa_ack_text", {
-        "ack_comment": ack, "ticket_note": note, "team_handover": team_handover,
-        "fields_only_run": fields_only, "approval_status": status,
+        "ack_comment": ack, "fields_only_run": fields_only, "approval_status": status,
         "existing_comments": comments, "status_open": status_open})
 
 
@@ -350,76 +346,9 @@ def test_a_ticket_that_is_not_open_gets_the_comment_but_keeps_its_status():
     assert out["go"] is True and out["confirm_go"] is False
 
 
-# ── #3068 (TADS-68634, chị Ngân): the missing-info ask (ticket_note) is the comment ────────
-
-ASK = "Nhờ anh/chị bổ sung ảnh chụp màn hình trạng thái đơn trên RSA và ảnh cổng vận chuyển giúp em nhé."
-
-
-def test_a_fields_only_run_with_a_missing_info_ask_comments_that_ask():
-    """The monitor-assign handoff (fields_only) carries the ask_text as ticket_note; after the card is
-    approved W1-02 posts it — the gap chị Ngân reported (phiếu duyệt xong nhưng không cmt yêu cầu ảnh)."""
-    out = _text(ack="", note=ASK)
-    assert out["body"] == ASK and out["go"] is True and out["confirm_go"] is True
-
-
-def test_the_ask_wins_over_the_use_case_ack_comment():
-    out = _text(ack=ACK, note=ASK)
-    assert out["body"] == ASK and out["go"] is True
-
-
-def test_the_ask_is_trimmed_like_the_ack_comment():
-    assert _text(ack="", note=f"  \n {ASK}  \n")["body"] == ASK
-
-
-def test_an_empty_ask_falls_back_to_the_ack_comment():
-    assert _text(ack=ACK, note="   ")["body"] == ACK and _text(ack=ACK, note="")["body"] == ACK
-
-
-def test_both_empty_writes_nothing():
-    out = _text(ack="", note="")
-    assert out["body"] == "" and out["go"] is False and out["confirm_go"] is False
-
-
-def test_a_rejected_card_writes_no_ask_either():
-    assert _text(ack="", note=ASK, status="rejected")["go"] is False
-
-
-def test_the_ask_on_a_non_open_ticket_comments_but_keeps_status():
-    out = _text(ack="", note=ASK, status_open=False)
-    assert out["go"] is True and out["confirm_go"] is False
-
-
-def test_the_same_ask_already_on_the_ticket_is_not_posted_twice():
-    out = _text(ack="", note=ASK, comments=[{"author": "nv.ams", "body": ASK}])
-    assert out["dup_comment"] is True and out["go"] is False
-
-
-def test_a_team_handover_note_is_not_posted_by_this_lane():
-    """ticket_note on a team_handover run is the W2 result-note appended to the team comment (s06b),
-    NOT a monitor-assign ask — this lane must stay out of it (else it double-posts and breaks the
-    project-team transition, s1_w1_pack::test_a_long_ticket_note_is_capped_and_says_so)."""
-    out = _text(ack="", note="Kết quả kiểm tra đơn mẫu: đã thu đủ.", team_handover=True)
-    assert out["body"] == "" and out["go"] is False and out["confirm_go"] is False
-
-
-def test_a_team_handover_still_posts_the_use_case_ack_comment():
-    out = _text(ack=ACK, note="Kết quả kiểm tra (W2).", team_handover=True)
-    assert out["body"] == ACK and out["go"] is True
-
-
-def _run_input(expr_as: str, **col):
-    from services.runtime.specs.expr_engine import evaluate
-
-    step = _steps("wf_ams_w1_02")["s00_run_inputs"]
-    expr = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == expr_as)
-    return evaluate(expr, {"col": col})
-
-
-def test_ask_note_present_is_the_short_boolean_the_guard_uses():
-    """The guard reads this (not the raw note) so a long ticket_note never overflows the guard length."""
-    assert _run_input("ask_note_present", ticket_note="Nhờ bổ sung ảnh", team_handover=False) is True
-    assert _run_input("ask_note_present", ticket_note="Kết quả kiểm tra (W2)", team_handover=True) is False
-    assert _run_input("ask_note_present", ticket_note="", team_handover=False) is False
+# #3101 (TADS-68729): the W1-02 ask-posting of #3068 was REVERTED — s06qa_ack_text is back to the
+# #2841 standard (only the use-case ack_comment; the missing-info ask stays with W1-01). The ask
+# tests that lived here are removed with the revert.
 
 
 # ── s06qd_confirm_target: by destination status ───────────────────────────────────────

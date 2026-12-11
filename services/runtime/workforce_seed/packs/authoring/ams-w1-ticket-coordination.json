@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3101 (2026-12-11, TADS-68634/68729): W1-02 1.72.0 — REVERT phần bắn câu hỏi của #3068; s06qa_ack_text về #2841 (chỉ ghi ack_comment + chuyển 1.Confirm). Câu hỏi bổ sung do W1-01 đảm nhiệm (có lời chào, không chuyển trạng thái). Không đụng fix đọc ảnh.",
     "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0 — INC-06.1 phát hiện ảnh cổng NVC sai hãng ⇒ trường image_carrier báo «ảnh không khớp nhà vận chuyển» (fail-safe khi không rõ hãng). Không thêm bước/skill/connection.",
     "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — s03i_req_image_source nhận ảnh theo đuôi file (.png/.jpg/.jpeg) khi attachment Jira không có mime_type (jira_get_issue chỉ trả id/filename/url) ⇒ hết «thiếu ảnh» giả. Giữ loại trừ run_<hash>.png + chặn >3MB. Không thêm bước/skill/connection.",
     "#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — lượt gắn Monitor (fields_only) sau khi phiếu được duyệt nay comment câu yêu cầu bổ sung thông tin/ảnh (input `ticket_note`, ưu tiên hơn `ack_comment`), chỉ khi KHÔNG phải team_handover (phân biệt với note kết quả W2). Thêm cờ ngắn `s00_run_inputs.ask_note_present`; guard s06qa_ack_text đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (không nhét ticket_note thô vào guard — note dài làm guard vượt 4000 ký tự). Không thêm bước, không MCP/connection mới.",
@@ -2250,7 +2251,7 @@
         }
       },
       "status": "published",
-      "version": "1.71.0"
+      "version": "1.72.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
