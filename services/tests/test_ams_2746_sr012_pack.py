@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.3" and shipped["status"] == "published"
+    assert shipped["version"] == "2.3.4" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -116,7 +116,7 @@ def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_n
     assert (sserver["allow_tools"], sserver["token_strategy"], sserver["transport"], sserver["delegation_level"]) == (
         [SEARCH_TOOL], "user", "aegis", "L0")
     assert wf["definition"]["mcp_server_strategies"] == {
-        "jira": "runner_pat", "jira-files": "skill_owner_secret", SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso", SEARCH_SERVER: "item_actor_sso"}
+        "jira": "runner_pat", "jira-files": "runner_pat", SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso", SEARCH_SERVER: "item_actor_sso"}
     jira_srv = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-requester-read")
     assert jira_srv["token_strategy"] == "runner_pat"
     compiled = compiled_definition(load_pack_file(PACK_FILE), WF)

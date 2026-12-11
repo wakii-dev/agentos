@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.3.3",
+    "version": "2.3.4",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -437,7 +437,7 @@
       ],
       "mcp_server_strategies": {
         "jira": "runner_pat",
-        "jira-files": "skill_owner_secret",
+        "jira-files": "runner_pat",
         "vac-person-lookup": "item_actor_sso",
         "vac-person-lookup-by-phone": "item_actor_sso",
         "vac-person-search": "item_actor_sso"
