@@ -62,7 +62,7 @@ def test_golden_is_synthetic_pii_clean_and_scripted_by_realm_approvers(wf_id):
 
 @pytest.mark.parametrize("wf_id", WORKFLOWS)
 def test_golden_passes_and_the_broken_set_exits_non_zero(wf_id, workflows, tmp_path, monkeypatch):
-    if wf_id == "wf_ams_sr_18_1":  # #3005: every code of the ticket must be read on an image, so the golden supplies the OCR text
+    if wf_id in ("wf_ams_sr_18_1", "wf_ams_sr_01_2"):  # #3005 / #2746: OCR double for user-attached RSA screenshots
         from services.tests._w5_sr181_doubles import doubles
         doubles(monkeypatch)
     code, scores, _ = run_golden(GOLDEN / f"{wf_id}.jsonl", tmp_path / "ok", workflows,

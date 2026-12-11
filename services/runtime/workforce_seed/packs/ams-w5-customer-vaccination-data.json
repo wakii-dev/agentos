@@ -1885,7 +1885,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.3.2",
+      "version": "2.3.3",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -2352,6 +2352,7 @@
         ],
         "mcp_server_strategies": {
           "jira": "runner_pat",
+          "jira-files": "skill_owner_secret",
           "vac-person-lookup": "item_actor_sso",
           "vac-person-lookup-by-phone": "item_actor_sso",
           "vac-person-search": "item_actor_sso"
@@ -2375,10 +2376,11 @@
             "step": "s02a_detect",
             "value_labels": {
               "check_id": {
-                "matched": "Mã LP có trên hệ thống và đang hoạt động",
-                "already_inactive": "Mã LP đã inactive trên hệ thống",
+                "matched": "Mã LCV có trên hệ thống và đang hoạt động",
+                "already_inactive": "Mã LCV đã inactive trên hệ thống",
                 "tcqg_mismatch": "Mã TCQG trên ticket không khớp với hệ thống",
                 "name_mismatch": "Tên khách hàng không trùng khớp mã LCV",
+                "image_desc_mismatch": "Thông tin hình đính kèm và Description không khớp",
                 "title_desc_mismatch": "Title và Description thông tin khách hàng không khớp",
                 "missing_info": "Ticket thiếu thông tin",
                 "need_lp": "Ticket chưa có đúng một mã LP",
@@ -2942,6 +2944,171 @@
             }
           },
           {
+            "id": "s00c_image_candidates",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.1",
+            "title": "Ảnh đính kèm đọc được do người yêu cầu gửi (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh; bỏ qua ảnh bằng chứng tự tạo)",
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00q_phone_resolved"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "go_in": "${s00q_phone_resolved.rows_derived.0.lcv_ready}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "go",
+                  "expr": "col['go_in']"
+                },
+                {
+                  "as": "evidence_file_pattern",
+                  "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, ''))} for a in (col['attachments'] or []) if a and cell_text(map_value('id', a, '')) != '' and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and regex_match(cell_text(map_value('mime_type', a, '')) + ' ' + cell_text(map_value('filename', a, '')), '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and num(map_value('size', a, 0)) <= 3000000][:5]"
+                },
+                {
+                  "as": "readable_count",
+                  "expr": "len(col['image_items'])"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00d_jira_get_attachment",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.2",
+            "title": "Tải từng ảnh đính kèm của người yêu cầu (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh)",
+            "depends_on": [
+              "s00c_image_candidates"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "params": {
+              "attachment_id": "${image.id}"
+            },
+            "for_each": {
+              "over": "${s00c_image_candidates.rows_derived.0.image_items}",
+              "as": "image",
+              "max_items": 5,
+              "on_item_error": "continue"
+            }
+          },
+          {
+            "id": "s00e_image_ocr",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.3",
+            "title": "Đọc chữ trong từng ảnh đính kèm (OCR tự host, không gửi ra ngoài)",
+            "depends_on": [
+              "s00d_jira_get_attachment"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0 and shot and shot.base64 and not shot.truncated",
+            "inputs": {
+              "attachments": [
+                {
+                  "ref": "${shot.base64}",
+                  "mime": "${shot.mime_type}"
+                }
+              ]
+            },
+            "params": {
+              "max_files": 1
+            },
+            "for_each": {
+              "over": "${s00d_jira_get_attachment.items}",
+              "as": "shot",
+              "max_items": 5,
+              "on_item_error": "continue"
+            }
+          },
+          {
+            "id": "s00f_image_check",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.4",
+            "title": "Đối chiếu tất định chữ đọc được trên hình đính kèm với thông tin Description (Họ tên, Mã LCV đầy đủ/rút gọn UI, Mã TCQG; không lưu chữ OCR)",
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s00q_phone_resolved",
+              "s00c_image_candidates",
+              "s00e_image_ocr"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "inputs": {
+              "rows": [
+                {
+                  "lcv_id": "${s00q_phone_resolved.rows_derived.0.resolved_cc}",
+                  "ocr": "${s00e_image_ocr.items?}",
+                  "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}",
+                  "ticket_tcqg": "${s00b_ticket_facts.rows_derived.0.ticket_tcqg}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lcv_f",
+                  "expr": "fold_text(cell_text(map_value('lcv_id', col, '')))"
+                },
+                {
+                  "as": "lcv_d",
+                  "expr": "regex_extract(col['lcv_f'], '([0-9]+)', 1)"
+                },
+                {
+                  "as": "name_f",
+                  "expr": "join_text(split_text(fold_text(cell_text(map_value('ticket_name', col, ''))), ' '), ' ')"
+                },
+                {
+                  "as": "tcqg_f",
+                  "expr": "text_replace(cell_text(map_value('ticket_tcqg', col, '')), ' ', '')"
+                },
+                {
+                  "as": "has_ocr_text",
+                  "expr": "1 if len([1 for o in (map_value('ocr', col, []) or []) if o and 'document' in o and o['document'] and 'text' in o['document'] and join_text(split_text(split_text(fold_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')), '\\n'), ' '), ' ') != '']) > 0 else 0"
+                },
+                {
+                  "as": "lcv_ok",
+                  "expr": "1 if col['has_ocr_text'] == 1 and col['lcv_f'] != '' and any([(col['lcv_f'] in tx or col['lcv_f'] in cp or (col['lcv_d'] != '' and col['lcv_d'] in cp) or any([len(d) >= 4 and col['lcv_d'] != '' and (col['lcv_d'][:len(d)] == d or col['lcv_d'][-len(d):] == d) for c in regex_findall(cp, '(?:lp|lcv)[0-9]{4,18}') for d in [regex_extract(c, '([0-9]+)', 1)]])) for o in (map_value('ocr', col, []) or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for tx in [join_text(split_text(split_text(fold_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')), '\\n'), ' '), ' ')] for cp in [text_replace(tx, ' ', '')]]) else 0"
+                },
+                {
+                  "as": "tcqg_ok",
+                  "expr": "1 if col['tcqg_f'] == '' or (col['has_ocr_text'] == 1 and any([col['tcqg_f'] in text_replace(join_text(split_text(split_text(fold_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')), '\\n'), ' '), ' '), ' ', '') for o in (map_value('ocr', col, []) or []) if o and 'document' in o and o['document'] and 'text' in o['document']])) else 0"
+                },
+                {
+                  "as": "name_ok",
+                  "expr": "1 if col['name_f'] == '' or (col['has_ocr_text'] == 1 and any([col['name_f'] in join_text(split_text(split_text(fold_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')), '\\n'), ' '), ' ') for o in (map_value('ocr', col, []) or []) if o and 'document' in o and o['document'] and 'text' in o['document']])) else 0"
+                },
+                {
+                  "as": "image_desc_mismatch",
+                  "expr": "1 if col['has_ocr_text'] == 1 and (col['lcv_ok'] == 0 or col['tcqg_ok'] == 0 or col['name_ok'] == 0) else 0"
+                }
+              ]
+            }
+          },
+          {
             "id": "s01a_get_person_by_lcv",
             "type": "ai_generated",
             "skill_ref": {
@@ -3002,6 +3169,7 @@
             "depends_on": [
               "s00b_ticket_facts",
               "s00q_phone_resolved",
+              "s00f_image_check",
               "s01a_get_person_by_lcv",
               "s01c_search_person_name"
             ],
@@ -3011,6 +3179,7 @@
                   "cc": "${s00q_phone_resolved.rows_derived.0.resolved_cc}",
                   "count": "${s01a_get_person_by_lcv.count?}",
                   "failed": "${s01a_get_person_by_lcv.failed?}",
+                  "image_desc_mismatch": "${s00f_image_check.rows_derived.0.image_desc_mismatch?}",
                   "issue_key": "${issue_key}",
                   "name_search_count": "${s01c_search_person_name.count?}",
                   "name_search_failed": "${s01c_search_person_name.failed?}",
@@ -3129,12 +3298,16 @@
                   "expr": "1 if col['name_checked'] == 1 and col['name_ok'] == 0 else 0"
                 },
                 {
+                  "as": "img_mismatch",
+                  "expr": "1 if num(map_value('image_desc_mismatch', col, 0)) == 1 else 0"
+                },
+                {
                   "as": "verdict",
-                  "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if col['lcv_ok'] == 0 or col['active_known'] == 0 else 'tcqg_mismatch' if col['tcqg_mismatch'] == 1 else 'name_mismatch' if col['name_mismatch'] == 1 else 'matched' if col['is_active'] == 1 else 'already_inactive')"
+                  "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if col['lcv_ok'] == 0 or col['active_known'] == 0 else 'image_desc_mismatch' if col['img_mismatch'] == 1 else 'tcqg_mismatch' if col['tcqg_mismatch'] == 1 else 'name_mismatch' if col['name_mismatch'] == 1 else 'matched' if col['is_active'] == 1 else 'already_inactive')"
                 },
                 {
                   "as": "overall",
-                  "expr": "'Mã LP có trên hệ thống, đang hoạt động' if col['verdict'] == 'matched' else ('Mã TCQG trên ticket không khớp với hệ thống' if col['verdict'] == 'tcqg_mismatch' else 'Mã LP có trên hệ thống, đã inactive')"
+                  "expr": "'Mã LCV có trên hệ thống, đang hoạt động' if col['verdict'] == 'matched' else ('Mã TCQG trên ticket không khớp với hệ thống' if col['verdict'] == 'tcqg_mismatch' else 'Mã LCV có trên hệ thống, đã inactive')"
                 },
                 {
                   "as": "evidence_rows",
@@ -3233,6 +3406,18 @@
                       "column": "verdict",
                       "op": "==",
                       "value": "no_customer"
+                    }
+                  ]
+                },
+                {
+                  "id": "image_desc_mismatch",
+                  "reason": "Thông tin hình đính kèm và Description không chính xác / không khớp nhau; cần người yêu cầu kiểm tra và chỉnh sửa lại.",
+                  "severity": "info",
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "image_desc_mismatch"
                     }
                   ]
                 },
@@ -3398,15 +3583,15 @@
                 },
                 {
                   "as": "reply_only",
-                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch', 'missing_info'] else False"
+                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch', 'missing_info'] else False"
                 },
                 {
                   "as": "pl",
-                  "expr": "'Vaccine' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else ''"
+                  "expr": "'Vaccine' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else ''"
                 },
                 {
                   "as": "pl_classify_only",
-                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else False"
+                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else False"
                 },
                 {
                   "as": "assignee_team",
@@ -3438,7 +3623,7 @@
                 },
                 {
                   "as": "start_on_conclusion",
-                  "expr": "'today' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else ''"
+                  "expr": "'today' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else ''"
                 },
                 {
                   "as": "reporter_tag",
@@ -3450,19 +3635,19 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.', 'tcqg_mismatch': 'Mã TCQG ghi trên ticket không khớp với thông tin trên hệ thống tiêm chủng.', 'name_mismatch': 'Tên khách hàng ghi trên ticket không trùng khớp với mã LCV trên hệ thống tiêm chủng.', 'need_lp': 'Ticket chưa nêu đúng một mã LP của khách cần xử lý nên chưa tra được hồ sơ.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.', 'image_desc_mismatch': 'Thông tin trên hình đính kèm và mô tả trên ticket đang không chính xác.', 'tcqg_mismatch': 'Mã TCQG ghi trên ticket không khớp với thông tin trên hệ thống tiêm chủng.', 'name_mismatch': 'Tên khách hàng ghi trên ticket không trùng khớp với mã LCV trên hệ thống tiêm chủng.', 'need_lp': 'Ticket chưa nêu đúng một mã LP của khách cần xử lý nên chưa tra được hồ sơ.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'tcqg_mismatch': 'Mã TCQG trên ticket không khớp với hồ sơ ứng với mã LCV trên hệ thống tiêm chủng.', 'name_mismatch': 'Họ tên khách hàng trên ticket không khớp với hồ sơ ứng với mã LCV.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.', 'title_desc_mismatch': 'Thông tin khách hàng ghi ở Title và Description không khớp nhau.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'image_desc_mismatch': 'Thông tin khách hàng (họ tên, mã LCV hoặc mã TCQG) trên hình đính kèm không khớp với Description.', 'tcqg_mismatch': 'Mã TCQG trên ticket không khớp với hồ sơ ứng với mã LCV trên hệ thống tiêm chủng.', 'name_mismatch': 'Họ tên khách hàng trên ticket không khớp với hồ sơ ứng với mã LCV.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.', 'title_desc_mismatch': 'Thông tin khách hàng ghi ở Title và Description không khớp nhau.'}, '')"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['verdict'], {'already_inactive': 'Nhờ anh/chị kiểm tra và xác nhận nhận thông tin giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.', 'tcqg_mismatch': 'Nhờ anh/chị kiểm tra lại mã TCQG và cập nhật thông tin trên ticket giúp em.', 'name_mismatch': 'Nhờ anh/chị kiểm tra lại họ tên và mã khách hàng trên ticket giúp em.', 'title_desc_mismatch': 'Nhờ anh/chị kiểm tra lại thông tin khách hàng ở Title và Description giúp em.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Nhờ anh/chị kiểm tra và xác nhận nhận thông tin giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.', 'image_desc_mismatch': 'Vui lòng kiểm tra và chỉnh sửa lại thông tin hình đính kèm hoặc Description giúp em.', 'tcqg_mismatch': 'Nhờ anh/chị kiểm tra lại mã TCQG và cập nhật thông tin trên ticket giúp em.', 'name_mismatch': 'Nhờ anh/chị kiểm tra lại họ tên và mã khách hàng trên ticket giúp em.', 'title_desc_mismatch': 'Nhờ anh/chị kiểm tra lại thông tin khách hàng ở Title và Description giúp em.'}, '')"
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['verdict'], {'already_inactive': col['reply_greeting'] + ' hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng' + (' (ảnh kết quả kiểm tra đính kèm).' if cell_text(col['evidence_ref']) != '' else '.') + ' ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action'], 'tcqg_mismatch': col['reply_greeting'] + ' nhờ anh/chị kiểm tra lại mã TCQG trên ticket đang không khớp với thông tin trên hệ thống' + (' (ảnh kết quả kiểm tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Anh/chị vui lòng kiểm tra và cập nhật lại thông tin trên ticket cho chính xác ạ.', 'name_mismatch': 'Tên KH không trùng khớp LCV, nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'missing_info': 'Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + cell_text(col['missing_text']) + '.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': col['reply_greeting'] + ' hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng' + (' (ảnh kết quả kiểm tra đính kèm).' if cell_text(col['evidence_ref']) != '' else '.') + ' ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action'], 'image_desc_mismatch': 'Dear ' + col['reporter_tag'] + ', kiểm tra lại thông tin hình đính kèm và description đang không chính xác. Vui lòng chỉnh sửa lại', 'tcqg_mismatch': col['reply_greeting'] + ' nhờ anh/chị kiểm tra lại mã TCQG trên ticket đang không khớp với thông tin trên hệ thống' + (' (ảnh kết quả kiểm tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Anh/chị vui lòng kiểm tra và cập nhật lại thông tin trên ticket cho chính xác ạ.', 'name_mismatch': 'Tên KH không trùng khớp LCV, nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'missing_info': 'Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + cell_text(col['missing_text']) + '.'}, '')"
                 },
                 {
                   "as": "evidence_files",
@@ -3509,7 +3694,7 @@
               "s00v_requester_version",
               "s00a_jira_get_issue"
             ],
-            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info']",
+            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info']",
             "degrade_when_skipped": {
               "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
               "cases": [
