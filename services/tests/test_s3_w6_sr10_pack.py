@@ -69,10 +69,10 @@ def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     """R-6: SR-10.1 keeps its entry id and required inputs, now only splits the request;
     the 1.25.0 grant body (Jira unchanged, Confluence replaced) is the child's. #2551: no
     Tailieu step in either workflow."""
-    # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0)
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.1.0", "2.2.0")
+    # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0), #3103 (SR-10.1 2.2.0: ib_conf_page)
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.2.0", "2.2.0")
     assert list(_steps(S10)) == [
-        "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
+        "ib_conf_page", "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
         "s10_dispatch_jira", "s10_dispatch_confluence", "s11_split_result"]
     child = _steps(GRANT)
     assert list(child) == [
@@ -105,8 +105,10 @@ def test_the_requested_system_expression_is_one_and_marks_confluence_for_a_group
     derivation; a group alone requests Confluence (the 'no system selected' bug), and the
     selection card asks only when nothing is named. #2551: a Tailieu group requests nothing."""
     s00 = _steps(S10)["s00_requested_systems"]
-    (expr,) = [d for d in s00["params"]["derivations"]]
-    blank = dict.fromkeys(("jira_group", "jira_project", "space_key", "group"))
+    # #3103: `space` (typed space, else the one read from the link's page) comes first
+    space, expr = s00["params"]["derivations"]
+    assert space["as"] == "space" and expr["as"] == "systems"
+    blank = dict.fromkeys(("jira_group", "jira_project", "space_key", "page_space", "group"))
     cases = [({"group": "tads-space-readers"}, ["confluence"]),
              ({"space_key": "MAUSPACE"}, ["confluence"]),
              ({"jira_project": "TADS", "space_key": "MAUSPACE"}, ["jira", "confluence"]),
@@ -127,7 +129,7 @@ def test_the_requested_system_expression_is_one_and_marks_confluence_for_a_group
     # dispatcher reads a raw system field (the hand-offs only carry them to the child)
     raw = re.compile(r"\b(jira_group|jira_project|space_key|group|doc_group)\b")
     for sid, step in _steps(S10).items():
-        if sid == "s00_requested_systems":
+        if sid in ("s00_requested_systems", "ib_conf_page"):  # #3103: its guard is the read
             continue
         exprs = [step.get("guard") or ""] + [d["expr"] for d in (step.get("params") or {})
                                              .get("derivations") or []]
@@ -183,8 +185,8 @@ def test_tailieu_is_gone_from_both_workflows_and_the_pack_2551():
     assert _inputs(S10)["requested_systems"]["values"] == ["jira", "confluence"]
     # a ticket that only names a Tailieu group requests no system: the card asks AMS
     s00 = _steps(S10)["s00_requested_systems"]
-    assert _derive(s00, dict.fromkeys(("jira_group", "jira_project", "space_key", "group"))
-                   )["systems"] == []
+    assert _derive(s00, dict.fromkeys(("jira_group", "jira_project", "space_key", "page_space",
+                                       "group")))["systems"] == []
 
 
 # ── D-8 plan, read-back and the one writer ───────────────────────────────────
@@ -463,7 +465,8 @@ def test_sr10_reads_use_the_owners_connection_and_writes_the_approvers_pat():
     for sid, ref in usages.items():
         if tools[ref].get("effects") == "read":
             assert GRANT_STRATEGIES[sid] == "skill_owner_secret", sid
-    assert _mcp_steps(S10) == {}  # the dispatcher calls no tool
+    # the dispatcher calls no tool but the one soft page read (#3103: ib_conf_page, owner PAT)
+    assert _mcp_steps(S10) == {"ib_conf_page": ("confluence", "confluence_get_page")}
 
 
 def test_sr10_the_approver_edits_only_this_systems_inputs_with_choices_from_the_system():
@@ -658,3 +661,75 @@ def test_the_jira_card_names_role_groups_through_the_one_policy():
         "candidates": [{"role": "Developers"}]}}
     why = card_text(step, vars_, definition, _resolve)["why"]
     assert "«DX all team»" in why and AC_OPS not in why and "account operators" not in why
+
+# ── #3103: a tiny Confluence link gives the space through the owner's PAT ────────────────
+
+TINY = "https://confluence.frt.vn/x/TBhZF"  # page 341383244, space TADS on the mock
+_OWNER_READ_OK = {"id": "341383244", "title": "Trang", "space": "TADS", "version": 3}
+_OWNER_READ_DEGRADED = {"tool_error": "auth", "degraded": True}  # mcp_soft_read output
+
+def _s00_row(read: dict, **given) -> dict:
+    """s00's ``rows[0]`` as the engine resolves it, then its derivations (``_derive``)."""
+    from services.runtime.executor import _resolve_value
+
+    step = _steps(S10)["s00_requested_systems"]
+    vars_ = {"ib_conf_page": read, **given}
+    row = {k: _resolve_value(v, vars_) for k, v in step["inputs"]["rows"][0].items()}
+    return _derive(step, {k: ("" if v is None else v) for k, v in row.items()})
+
+def test_sr10_a_tiny_link_gives_the_page_id_without_a_person_session_read():
+    """The handoff reads `page_id` from the link with NO from_tool (the person-session read is
+    what failed: aegis reason=auth); `/x/TBhZF` decodes to the page id, which needs
+    link_bindings to bind `value` AFTER decode_url."""
+    derive = _inputs(S10)["page_id"]["x-agentos-derive"]
+    assert "from_tool" not in derive and derive["on_handoff"] is True
+    assert derive["from_url"] == {"decoder": "confluence_tiny", "hosts_config": "confluence",
+                                  "query": "pageId"}
+    assert _derive_link("page_id", TINY) == ("341383244", None)
+    assert _derive_link("page_id", "https://confluence.frt.vn/x/TBhZFA") == (None, None)
+    assert _derive_link("page_id", "https://confluence.frt.vn/pages/viewpage.action"
+                        "?pageId=900102") == ("900102", None)
+
+def test_sr10_the_owner_reads_the_page_only_when_a_page_has_no_space():
+    step = _steps(S10)["ib_conf_page"]
+    assert step["skill_ref"] == {"skill_id": "mcp_confluence_confluence_get_page",
+                                 "version": "1.0.0"}
+    assert step["params"] == {"page_id": "${page_id}"} and step["depends_on"] == []
+    assert _steps(S10)["s00_requested_systems"]["depends_on"] == ["ib_conf_page"]
+    assert _mcp_steps(S10)["ib_conf_page"] == ("confluence", "confluence_get_page")
+    # the owner's saved PAT (the read the person session could not do)
+    strategy = {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]}
+    assert strategy["confluence"] == "skill_owner_secret"
+    assert _tri(step["guard"], {"page_id": "341383244", "space_key": ""}) is True
+    # a `?spaceKey=` link (space typed or derived) and a request without a page skip the read
+    assert _tri(step["guard"], {"page_id": "900102", "space_key": "MAUSPACE"}) is False
+    assert _tri(step["guard"], {"page_id": "", "space_key": ""}) is False
+
+def test_sr10_the_page_space_makes_the_system_and_the_dispatch_carries_it():
+    from services.runtime.executor import _resolve_value
+
+    row = _s00_row(_OWNER_READ_OK, space_key="", page_id="341383244")
+    assert (row["space"], row["systems"]) == ("TADS", ["confluence"])
+    s01 = _steps(S10)["s01_select_systems"]
+    assert _tri(s01["guard"], {"s00_requested_systems": {"rows_derived": [row]}}) is False
+    hand = _steps(S10)["s10_dispatch_confluence"]["params"]["handoff_inputs"]
+    sent = {k: _resolve_value(v, {"s00_requested_systems": {"rows_derived": [row]},
+                                  "page_id": "341383244", "username": "u",
+                                  "access_request": "a", "request_reason": "r"})
+            for k, v in hand.items() if k in ("space_key", "page_id")}
+    assert sent == {"space_key": "TADS", "page_id": "341383244"}
+    # a typed space wins over the page's
+    typed = _s00_row(_OWNER_READ_OK, space_key="MAUSPACE", page_id="341383244")
+    assert typed["space"] == "MAUSPACE"
+
+def test_sr10_a_failed_page_read_degrades_to_the_selection_card():
+    """The owner read degrades (on_tool_error, output {tool_error, degraded}, no space): the
+    run does not fail, space stays blank and today's s01 card opens."""
+    row = _s00_row(_OWNER_READ_DEGRADED, space_key="", page_id="341383244")
+    assert (row["space"], row["systems"]) == ("", [])
+    s01 = _steps(S10)["s01_select_systems"]
+    assert _tri(s01["guard"], {"s00_requested_systems": {"rows_derived": [row]}}) is True
+    lib = json.loads((PACKS / "library-atlassian-aegis.json").read_text("utf-8"))
+    skill = next(e for e in lib["skills"] if e["skill_id"] == "mcp_confluence_confluence_get_page")
+    assert skill["spec"]["operations"][0]["params"]["on_tool_error"] == "degrade"
+    assert compiled_definition(_pack(), S10)["steps"][0]["inputs"]["on_tool_error"] == "degrade"

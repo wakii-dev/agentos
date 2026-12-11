@@ -163,7 +163,8 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # Jira image download with max_bytes/max_px from tenant_params (#2420)
     # … 1.15.0 get_issue 1.2.0 + the optional output self (#2830)
     # … 1.16.0 confluence_add_user_to_group left the pack (aegis#546)
-    assert load_pack(PACK_ID)["pack_version"] == "1.16.0"
+    # … 1.17.0 + mcp_confluence_confluence_get_page@1.0.0, a soft read (#3103)
+    assert load_pack(PACK_ID)["pack_version"] == "1.17.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 

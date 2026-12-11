@@ -1,0 +1,28 @@
+{
+  "_comment": [
+    "Khối «đọc trang Confluence để lấy space» (#3103, SR-10.1 TADS-68693): link rút gọn /x/<mã> đã được giải mã ra id trang (ô page_id, x-agentos-derive không from_tool); khối đọc trang đó bằng PAT đã lưu của chủ quy trình (token_strategy skill_owner_secret), không dùng phiên người khởi tạo. Đọc mềm (mcp_confluence_confluence_get_page@1.0.0, on_tool_error = degrade): đọc lỗi ⇒ bước không đỏ, không có space, WF rơi về phiếu chọn hệ thống như trước.",
+    "WF chủ: include_blocks [{\"block\": \"confluence_page_space\", \"before\": \"<bước đầu cần space>\"}]; tự khai ô `page_id` và `space_key`; đọc `${ib_conf_page.space?}`."
+  ],
+  "requires_inputs": [
+    "page_id",
+    "space_key"
+  ],
+  "steps": [
+    {
+      "depends_on": [],
+      "guard": "page_id and not space_key",
+      "id": "ib_conf_page",
+      "params": {
+        "page_id": "${page_id}"
+      },
+      "skill_ref": {
+        "skill_id": "mcp_confluence_confluence_get_page",
+        "version": "1.0.0"
+      },
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#0.0",
+      "title": "Đọc trang Confluence trong link để lấy space (PAT của chủ quy trình, đọc mềm)",
+      "type": "ai_generated"
+    }
+  ],
+  "exit_step": "ib_conf_page"
+}
