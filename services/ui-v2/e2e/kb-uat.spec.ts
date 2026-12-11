@@ -69,6 +69,7 @@ const chain = { m: "", title: "", scope: "", docId: 0, faqId: 0, question: "", e
 async function uploadUatDoc(page: Page, file: Parameters<Locator["setInputFiles"]>[0],
   title: string, code: string): Promise<string> {
   await openTab(page, "Văn bản");
+  await page.getByRole("button", { name: "Thêm văn bản" }).click();
   await page.getByLabel("Tệp văn bản").setInputFiles(file);
   await page.getByLabel("Tiêu đề").fill(title);
   await page.getByLabel("Mã văn bản").fill(code);
@@ -249,6 +250,7 @@ test.describe("QMS", () => {
 
   test("UAT-10.10 · 'Liên kết QMS': không có tuỳ chọn 'Chỉ lưu liên kết', ghi chú đọc nội dung một lần", async ({ page }) => {
     await openTab(page, "Văn bản");
+    await page.getByRole("button", { name: "Thêm văn bản" }).click();
     await page.getByRole("radio", { name: /Liên kết QMS/ }).check();
     await expect(page.getByLabel("Liên kết văn bản")).toBeVisible();
     await expect(page.getByLabel("Chỉ lưu liên kết, không lấy nội dung")).toHaveCount(0);

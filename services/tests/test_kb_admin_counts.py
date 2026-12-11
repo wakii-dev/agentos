@@ -160,6 +160,32 @@ def test_quarantine_tab_is_counted(client):
     assert counts["quarantine"] == 2
 
 
+def _park_at_ocr(document_id: int, *, lifecycle: str | None) -> None:
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE kb_document SET status = 'ocr_review', lifecycle_status = %s "
+                    "WHERE id = %s", (lifecycle, document_id))
+        conn.commit()
+
+
+def test_documents_badge_counts_what_the_ocr_filter_lists(client):
+    """#3123: the badge is the "Chờ duyệt OCR" filter of the list it sits on. A
+    pre-lifecycle document parked on the processing status alone has no OCR action
+    for anyone — it is neither listed by that filter nor counted."""
+    from services.tests import _kb_doc_fixtures as fx
+
+    managed = fx.doc(tenant=TENANT, title="Bản quét chờ duyệt", doc_code="QĐ-OCR-1")
+    legacy = fx.doc(tenant=TENANT, title="Bản quét trước vòng đời", doc_code="QĐ-OCR-2",
+                    body=fx.BODY + " (bản cũ)")
+    _park_at_ocr(managed, lifecycle="ocr_review")
+    _park_at_ocr(legacy, lifecycle=None)
+
+    counts = client.get("/kb/worklist/counts", headers=_hdr(ADMIN)).json()["counts"]
+    listed = client.get("/kb/documents", params={"lifecycle_status": "ocr_review"},
+                        headers=_hdr(ADMIN)).json()
+    assert [d["id"] for d in listed["documents"]] == [managed]
+    assert counts["documents"] == listed["total"] == 1
+
+
 def test_counts_are_tenant_scoped(client):
     _seed_unanswered(TENANT, "của fptshop", resolved=False)
     _seed_unanswered(OTHER_TENANT, "của long chau", resolved=False)

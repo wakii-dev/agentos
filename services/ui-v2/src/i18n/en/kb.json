@@ -2145,5 +2145,9 @@
   "kb.faq-cancel-proposal.blocked-hint": "The grounding gate blocked this AI-generated FAQ: {reason}. Nobody cancelled it; it is not used for answers.",
   "kb.faq-labels.lifecycle-blocked": "Blocked by gate",
   "kb.faq-labels.error-only-cancel-proposals": "Every FAQ still waiting for this document is a cancel proposal from the gate — decide them one by one: cancel, or approve with a gate-override reason.",
-  "kb.doc-detail-stats.blocked": "{n} FAQs blocked by the grounding gate — nobody cancelled them, not counted in the cancel rate."
+  "kb.doc-detail-stats.blocked": "{n} FAQs blocked by the grounding gate — nobody cancelled them, not counted in the cancel rate.",
+  "kb.doc-upload-dialog-footer.cancel": "Cancel",
+  "kb.doc-upload-dialog-footer.ask": "Discard what you have entered?",
+  "kb.doc-upload-dialog-footer.keep": "Keep editing",
+  "kb.doc-upload-dialog-footer.discard": "Discard and close"
 }

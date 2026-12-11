@@ -128,6 +128,7 @@ export interface UploadInput {
 export async function uploadDoc(page: Page, input: UploadInput, waitReady = true,
   findRow = true): Promise<number> {
   await openTab(page, "Văn bản");
+  await page.getByRole("button", { name: "Thêm văn bản" }).click();
   await page.getByLabel("Tệp văn bản").setInputFiles(input.file);
   await page.getByLabel("Tiêu đề").fill(input.title);
   await page.getByLabel("Mã văn bản").fill(input.docCode);

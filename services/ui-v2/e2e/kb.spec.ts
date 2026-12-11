@@ -192,6 +192,7 @@ test.describe("Quản trị kho văn bản", () => {
     await expect(page.getByText("Bạn chưa được cấp quyền quản trị kho văn bản")).toHaveCount(0);
 
     // --- Nạp văn bản (R-01, R-17): phạm vi áp dụng là BẮT BUỘC ---
+    await page.getByRole("button", { name: "Thêm văn bản" }).click();
     await page.getByLabel("Tệp văn bản").setInputFiles(doc.file);
     await page.getByLabel("Tiêu đề").fill(`E2E ${marker}`);
     await page.getByLabel("Mã văn bản").fill(`QD-${marker}`);

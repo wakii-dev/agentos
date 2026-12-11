@@ -457,6 +457,7 @@ test("R-4 · phòng ban khác: Cấp 2 hr không thấy nút trên văn bản fi
 test("R-4 · Cấp 1 chỉ tải vào danh mục phòng mình: ô danh mục không có Tài chính, API ⇒ 403 FORBIDDEN_DEPARTMENT", async ({ browser }) => {
   const op = await pageAs(browser, HR_AUTH_STATE.operator);
   await openTab(op, "Văn bản");
+  await op.getByRole("button", { name: "Thêm văn bản" }).click();
   const picker = op.locator("#kb-category");
   // Chờ danh mục phòng mình hiện (danh mục + quyền đã nạp) rồi mới khẳng định phòng khác vắng.
   await expect(picker.locator(`option[value="${await categoryIdBySlug(op, HR)}"]`))
@@ -477,7 +478,8 @@ test("R-4 / D-15 · platform.admin chỉ xem + cấu hình: không biểu mẫu 
     .toContainText("Quản trị: chỉ xem + cấu hình", { timeout: 30_000 });
   // v2 (D-15 + R-48): màn Văn bản của Quản trị không có biểu mẫu tải lên — và server chặn
   // cùng luật (department_access, OQ-S11-1): tải lên = thao tác Cấp 1 của phòng ban.
-  await expect(admin.getByLabel("Tệp văn bản")).toHaveCount(0);
+  // #3123: biểu mẫu nằm trong hộp thoại ⇒ cái Quản trị không có là NÚT mở hộp thoại.
+  await expect(admin.getByRole("button", { name: "Thêm văn bản" })).toHaveCount(0);
   const res = await postUploadViaApi(admin, lcDoc(S.title("G"), 11000).file, S.title("G"), `QD-${S.m}-G`,
     await categoryIdBySlug(admin, HR));
   expect(res.status, JSON.stringify(res.json)).toBe(403);

@@ -66,7 +66,7 @@ export function docWriteError(err: unknown, fallback: string): { message: string
 export function useDocLifecycleRefresh(): () => void {
   const qc = useQueryClient();
   return useCallback(() => {
-    for (const key of [["kb", "documents"], ["kb", "faq"], ["kb", "warnings"], ["kb", "gate-log"]]) {
+    for (const key of [["kb", "documents"], ["kb", "faq"], ["kb", "warnings"], ["kb", "gate-log"], ["kb", "worklist"]]) {
       void qc.invalidateQueries({ queryKey: key });
     }
   }, [qc]);
