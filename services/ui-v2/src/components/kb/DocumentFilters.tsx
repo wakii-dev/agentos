@@ -57,7 +57,7 @@ export function DocumentFilters({
 
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="flex min-w-60 flex-1 flex-col gap-1 sm:min-w-80">
+      <div className="flex min-w-60 flex-1 flex-col gap-1">
         <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">{t(MSG.search)}</label>
         <div className="relative">
           <Search
