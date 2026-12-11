@@ -239,7 +239,7 @@ def test_tads_68479_matched_header_ignores_stale_comment_code_and_4b_latest_comm
     }])[0]
     assert sr3["code"] == c_6525 and sr3["code_valid"] == 1
 
-    # 4) Ambiguous single comment (two distinct 23-digit codes in the latest comment) -> stays empty
+    # 4) Multi-order comment (two distinct 23-digit codes in the latest comment) -> accepted by SR-22.1 (1.5.0)
     v4 = w1_vals("Check log thao tác user", "Nhờ kiểm tra đơn", [{"created": "2026-12-08T10:12:00.000Z",
-                                                                 "body": f"Đơn {c_6524} hay {c_6525}"}])
-    assert v4["values"]["order_code"] == "" and v4["present"][0] == 0
+                                                                 "body": f"Đơn {c_6524} và {c_6525}"}])
+    assert v4["values"]["order_code"] == c_6524 and v4["present"][0] == 1
