@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3101 (2026-12-11, TADS-68634/68729/68738, chị Ngân + review đồng nghiệp): W1-02 1.70.0 — REVERT phần «W1-02 bắn câu hỏi bổ sung» của #3068 (commit 61bd6dc07), TRẢ VỀ quy trình chuẩn. #3068 cho s06qa_ack_text ghi cả ticket_note (câu hỏi) làm comment, gây 3 lỗi: (1) câu hỏi bổ sung vẫn chuyển Open→1.Confirm vì confirm_go không phân biệt ghi-nhận với hỏi-bổ-sung; (2) double comment — W1-02 ghi câu hỏi TRƠN (không lời chào) còn W1-01 vẫn ghi câu hỏi có lời chào, khác chữ nên dedup không bắt; (3) khi ticket có Monitor thì phiếu auto_approved_by_rule nên câu hỏi tự bắn, AMS không thấy phiếu. Sửa: s06qa_ack_text về đúng #2841 — chỉ ghi câu ghi-nhận use case (ack_comment) rồi chuyển 1.Confirm; bỏ ticket_note/ask_note khỏi s06qa và ask_note_present khỏi s00_run_inputs. Câu hỏi bổ sung do W1-01 (s05_jira_add_comment, có lời chào, KHÔNG chuyển trạng thái) đảm nhiệm như chuẩn cũ. KHÔNG đụng fix đọc ảnh mime (#3069-mime) và fix «ảnh sai hãng» image_carrier (đi qua luồng hỏi của W1-01).",
     "#3069 (2026-12-11, VADS-35393 / VADS-35380): W1-01 1.129.0 (trên ci 1.128.0), ams_required_fields 1.41.0 (trên ci 1.40.0), ams_line_evidence 1.1.0 (+2 dòng SR-02.1-VAC đính chính), bảng mới ams_form_labels 1.0.0 — (1) s07a ghim ams_use_case_route@1.5.0 + input form_labels: none_of bỏ đúng các NHÃN mẫu form liệt kê trong bảng (nguyên nhãn giữa hai dấu |, có/không định dạng), không bao giờ bỏ nội dung ô hay tiêu đề. (2) SR-02.1-VAC order_code: một dòng bắt mọi mã 58+21 chữ số, max_values 10 / ask_over «tách ticket» (cùng khuôn INC-11.1); danh sách mã do s03g_order_guard (cột mới order_list, dùng ams_line_evidence) cấp cho s03r_required_values — phiếu có đính chính («số đơn đúng», «mã X ghi nhầm») không thành «tra cả hai»: còn đúng một mã thì dùng mã đó, còn lại hỏi lại như cũ.",
     "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0, ams_required_fields 1.40.0 — INC-06.1 ảnh cổng NVC SAI HÃNG (vd ảnh Xanh SM trong khi đơn Ahamove) nay báo «ảnh không khớp nhà vận chuyển» thay vì cho qua. s03i_req_classify trích hãng từ ticket (summary/description) + từ OCR của ảnh phân loại 'nvc' (danh sách hãng + alias, so trên fold_text); cờ carrier_ok_flag='' khi hãng đọc trong ảnh KHÁC hãng của đơn; thêm trường yêu cầu image_carrier (INC-06.1) với câu hỏi riêng. FAIL-SAFE: không rõ hãng của đơn HOẶC không đọc được hãng trong ảnh ⇒ không gắn cờ ⇒ không chặn nhầm. Không đổi image_ok_flag, không thêm bước/skill/connection.",
     "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — INC-06.1 bỏ sót ảnh vì attachment Jira không có mime_type. jira_get_issue trả attachment chỉ gồm id/filename/url (không có mime_type), mà s03i_req_image_source lọc BẮT BUỘC mime_type khớp image/(png|jpeg) ⇒ rớt hết ảnh ⇒ ticket đủ ảnh vẫn báo «thiếu ảnh» (kẹt cả phiếu duyệt lẫn luồng hỏi đáp). Sửa: nhận ảnh khi mime_type khớp HOẶC filename có đuôi .png/.jpg/.jpeg; giữ nguyên loại trừ ảnh run_<hash>.png và chặn >3MB. Không đổi logic phân loại RSA/NVC, không thêm bước/skill/connection.",
@@ -10183,7 +10184,7 @@
             "advanced": true,
             "label": "Tóm tắt kết quả kiểm tra",
             "name": "ticket_note",
-            "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ. #3068: ở lượt gắn Monitor (fields_only, s06b không chạy), W1-01 chuyển câu hỏi lại/yêu cầu bổ sung (ask_text) qua đây; sau khi AMS duyệt phiếu, W1-02 comment đúng câu này (ưu tiên hơn ack_comment).",
+            "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ.",
             "required": false,
             "type": "string"
           },
@@ -10499,8 +10500,7 @@
                   "use_case": "${use_case?}",
                   "project_key": "${project_key?}",
                   "uc_cfg": "${table.ams_use_case_fields}",
-                  "final_assignee": "${final_assignee?}",
-                  "ticket_note": "${ticket_note?}"
+                  "final_assignee": "${final_assignee?}"
                 }
               ]
             },
@@ -10602,10 +10602,6 @@
                 {
                   "as": "team_handover",
                   "expr": "(bool(col['pl_list']) and not col['pl_classify_run']) or bool(cell_text(map_value('assignee_team', col, '')))"
-                },
-                {
-                  "as": "ask_note_present",
-                  "expr": "bool(cell_text(map_value('ticket_note', col, ''))) and not col['team_handover']"
                 },
                 {
                   "as": "conclusion_run",
@@ -11834,14 +11830,12 @@
               "s02a_jira_get_issue",
               "s02h_ticket_state"
             ],
-            "guard": "(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present) and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
+            "guard": "ack_comment and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
             "id": "s06qa_ack_text",
             "inputs": {
               "rows": [
                 {
                   "ack_comment": "${ack_comment?}",
-                  "ticket_note": "${ticket_note?}",
-                  "team_handover": "${s00_run_inputs.rows_derived.0.team_handover}",
                   "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run}",
                   "approval_status": "${s05_approval.status || ''}",
                   "existing_comments": "${s02a_jira_get_issue.comments?}",
@@ -11853,12 +11847,8 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "ask_note",
-                  "expr": "'' if cell_text(map_value('team_handover', col, '')) in ['True', 'true', '1'] else cell_text(map_value('ticket_note', col, ''))"
-                },
-                {
                   "as": "body",
-                  "expr": "regex_extract(col['ask_note'], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or regex_extract(cell_text(map_value('ack_comment', col, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                  "expr": "regex_extract(cell_text(map_value('ack_comment', col, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
                 },
                 {
                   "as": "body_key",
@@ -14089,7 +14079,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.69.0"
+      "version": "1.70.0"
     },
     {
       "data_classes": [
