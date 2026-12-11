@@ -304,13 +304,15 @@
         "ams_projects": "FADS",
         "ams_title_first": "ict",
         "image_max_bytes": "300000",
-        "image_max_px": "1600"
+        "image_max_px": "1600",
+        "ams_iam_tenant": "ICT"
       },
       "long_chau": {
         "ams_projects": "TADS, VADS, LADS, ADS247",
         "ams_title_first": "lc",
         "image_max_bytes": "300000",
-        "image_max_px": "1600"
+        "image_max_px": "1600",
+        "ams_iam_tenant": "FLC"
       }
     }
   },
