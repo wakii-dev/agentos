@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — s03i_req_image_source nhận ảnh theo đuôi file (.png/.jpg/.jpeg) khi attachment Jira không có mime_type (jira_get_issue chỉ trả id/filename/url) ⇒ hết «thiếu ảnh» giả. Giữ loại trừ run_<hash>.png + chặn >3MB. Không thêm bước/skill/connection.",
     "#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — lượt gắn Monitor (fields_only) sau khi phiếu được duyệt nay comment câu yêu cầu bổ sung thông tin/ảnh (input `ticket_note`, ưu tiên hơn `ack_comment`), chỉ khi KHÔNG phải team_handover (phân biệt với note kết quả W2). Thêm cờ ngắn `s00_run_inputs.ask_note_present`; guard s06qa_ack_text đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (không nhét ticket_note thô vào guard — note dài làm guard vượt 4000 ký tự). Không thêm bước, không MCP/connection mới.",
     "#3012 (2026-12-10, spec ams-sr-16-1): wf_ams_w1_01 1.125.0 (trên ci 1.124.0) — chỉ đọc lại hai bảng: ams_required_fields 1.39.0 (năm dòng SR-16.1: mã shop, tên shop, account shop, password theo nhãn, ảnh QR OTP; sheet v02 Bước 4 «phải có đủ») và ams_use_case_fields 1.57.0 (VADS · SR-16.1 monitor_only). Không đổi bước nào.",
     "#3039 (2026-12-10, sheet AMS INC-09.1): wf_ams_w1_01 1.123.0, ams_required_fields 1.37.0 — INC-09.1 bắt buộc mã đơn 20–25 chữ số và ảnh/clip lỗi (hai dòng như INC-08.1), không đổi bước nào.",
@@ -1789,7 +1790,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.125.1",
+      "version": "1.126.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

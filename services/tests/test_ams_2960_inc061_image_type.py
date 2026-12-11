@@ -66,6 +66,42 @@ def _img(n):
     return [{"filename": f"img{i}.png"} for i in range(n)]
 
 
+def _source(attachments):
+    src = _steps(_pack())["s03i_req_image_source"]
+    col = {"attachments": attachments, "summary": "", "description": "", "comments": []}
+    for de in src["params"]["derivations"]:
+        col[de["as"]] = evaluate(de["expr"], {"col": col})
+    return col
+
+
+# ── TADS-68703 (chị Ngân, 2026-12-11): ảnh bị bỏ sót vì attachment Jira không có mime_type ──
+def test_attachments_without_mime_type_are_recognized_by_extension():
+    """Dữ liệu Jira thật (jira_get_issue) chỉ trả id/filename/url, KHÔNG có mime_type.
+    Trước đây bộ lọc bắt buộc mime_type khớp image/* ⇒ rớt hết ⇒ ticket đủ ảnh vẫn báo «thiếu ảnh»
+    (TADS-68690/68696/68703, kẹt cả phiếu duyệt lẫn hỏi đáp). Nay nhận ảnh theo đuôi file."""
+    atts = [{"id": "1", "filename": "screenshot-1.png", "url": "u"},
+            {"id": "2", "filename": "trang-thai-van-don-nvc.png", "url": "u"}]
+    assert _source(atts)["image_count"] == 2
+
+
+def test_mime_type_still_recognized_when_present():
+    assert _source([{"id": "1", "filename": "a.png", "mime_type": "image/png"}])["image_count"] == 1
+
+
+def test_non_image_extension_excluded():
+    atts = [{"id": "1", "filename": "report.pdf"}, {"id": "2", "filename": "a.jpeg"}]
+    assert _source(atts)["image_count"] == 1
+
+
+def test_run_screenshot_still_excluded_by_filename():
+    assert _source([{"id": "1", "filename": "board-run_0123456789abcdef.png"}])["image_count"] == 0
+
+
+def test_oversize_image_still_excluded_when_size_known():
+    atts = [{"id": "1", "filename": "big.png", "size": 4000000}]
+    assert _source(atts)["image_count"] == 0
+
+
 def test_two_rsa_images_still_block():
     """Đúng ca chị Ngân báo: thêm ảnh RSA thứ 2 ⇒ vẫn thiếu ảnh NVC ⇒ không qua cổng."""
     c = _classify(_img(2), [_doc(RSA_TXT), _doc(RSA_TXT)], 0)
@@ -113,7 +149,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.37.0"  # #3018: + max_values / ask_over
+    assert _table(_pack())["version"] == "1.39.0"  # #3018: + max_values / ask_over; #3012: SR-16.1 rows (1.39.0 on ci)
 
 
 def test_ocr_steps_present_and_wired():
@@ -126,4 +162,4 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.125.1"
+    assert _wf(_pack())["version"] == "1.126.0"

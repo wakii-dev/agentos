@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — INC-06.1 bỏ sót ảnh vì attachment Jira không có mime_type. jira_get_issue trả attachment chỉ gồm id/filename/url (không có mime_type), mà s03i_req_image_source lọc BẮT BUỘC mime_type khớp image/(png|jpeg) ⇒ rớt hết ảnh ⇒ ticket đủ ảnh vẫn báo «thiếu ảnh» (kẹt cả phiếu duyệt lẫn luồng hỏi đáp). Sửa: nhận ảnh khi mime_type khớp HOẶC filename có đuôi .png/.jpg/.jpeg; giữ nguyên loại trừ ảnh run_<hash>.png và chặn >3MB. Không đổi logic phân loại RSA/NVC, không thêm bước/skill/connection.",
     "#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — ticket open thiếu thông tin/ảnh, W1-01 gắn Monitor qua W1-02 (lượt fields_only): quy trình chuẩn của chị Ngân là «duyệt phiếu → gắn assignee = Monitor → cmt yêu cầu bổ sung». Trước đây lượt fields_only bỏ qua s06b_jira_add_comment nên câu hỏi lại (ask_text, chuyển vào W1-02 qua input `ticket_note`) bị rớt — chỉ gắn Monitor mà không comment. Sửa: làn s06qa_ack_text/s06qb (làn duy nhất chạy ở lượt fields_only sau khi phiếu được duyệt) nay cũng dùng `ticket_note` làm nội dung comment (ưu tiên hơn câu ghi nhận use case `ack_comment` của #2841). PHÂN BIỆT với ticket_note của chuyển giao W2 (ghi kết quả kiểm tra vào comment nhóm): chỉ coi là câu hỏi-lại khi KHÔNG phải team_handover — thêm cờ ngắn `s00_run_inputs.ask_note_present` = (có ticket_note) và (không team_handover); guard đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (dùng cờ ngắn, KHÔNG nhét ticket_note thô vào guard vì note >4000 ký tự sẽ làm biểu thức guard vượt giới hạn và fail-closed). Trống cả hai ⇒ như cũ. Không thêm bước, không MCP/connection mới (vẫn jira-write item_actor_pat).",
     "#3012 (2026-12-10, spec ams-sr-16-1): wf_ams_w1_01 1.125.0 (trên ci 1.124.0) — chỉ đọc lại hai bảng: ams_required_fields 1.39.0 (năm dòng SR-16.1: mã shop, tên shop, account shop, password theo nhãn, ảnh QR OTP; sheet v02 Bước 4 «phải có đủ») và ams_use_case_fields 1.57.0 (VADS · SR-16.1 monitor_only). Không đổi bước nào.",
     "#2954 (spec ams-sr-09-1 RW-7, 2026-12-09): W1-01 1.124.0 (trên ci 1.123.0), ams_required_fields 1.38.0 (trên ci 1.37.0) — cột ask của năm dòng SR-09.1 đổi sang dạng «thiếu …» như SR-06.1 (W1-01 ghép câu «nhờ anh/chị bổ sung/làm rõ: …»), bỏ câu nguyên «Anh/chị gửi giúp em…» làm lặp chủ ngữ (FADS-53341). Mẫu, nhóm any_of, nhãn không đổi; không đổi bước nào.",
@@ -8421,7 +8422,7 @@
               "derivations": [
                 {
                   "as": "image_readable",
-                  "expr": "[x for x in (col['attachments'] or []) if x and regex_match(cell_text(map_value('mime_type', x, '')), '(?i)^image/(png|jpe?g)$') and not regex_match(cell_text(map_value('filename', x, '')), '(?i)-run_[0-9a-f]{16}[.]png$') and num(map_value('size', x, 0)) <= 3000000]"
+                  "expr": "[x for x in (col['attachments'] or []) if x and (regex_match(cell_text(map_value('mime_type', x, '')), '(?i)^image/(png|jpe?g)$') or regex_match(cell_text(map_value('filename', x, '')), '(?i)[.](png|jpe?g)$')) and not regex_match(cell_text(map_value('filename', x, '')), '(?i)-run_[0-9a-f]{16}[.]png$') and num(map_value('size', x, 0)) <= 3000000]"
                 },
                 {
                   "as": "image_items",
@@ -9994,7 +9995,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.125.1"
+      "version": "1.126.0"
     },
     {
       "data_classes": [
