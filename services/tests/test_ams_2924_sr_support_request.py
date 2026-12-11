@@ -29,7 +29,7 @@ W5, W6 = "ams-w5-customer-vaccination-data", "ams-w6-access-config-admin"
 CASES = [
     (W6, "wf_ams_sr_05_1", "1.11.2", {"s08b_handoff": "s07d_ticket_text"}),  # 1.10.1: #2928
     # 3.0.0: #2954 (khuôn SR-06.1) — one W1-02 hand-off; the 2.4 question goes to W1-04
-    (W6, "wf_ams_sr_09_1", "3.1.0", {"s06_handoff": "s05d_ticket_text"}),
+    (W6, "wf_ams_sr_09_1", "3.2.0", {"s06_handoff": "s05d_ticket_text"}),
     (W5, "wf_ams_sr_18_1", "2.10.0", {"s02e_handoff": "s02d_ticket_text"}),
 ]
 HANDS = [(stem, wf, hand, text) for stem, wf, _, hands in CASES for hand, text in hands.items()]

@@ -117,7 +117,7 @@ def test_overlay_holds_the_draft_back_and_the_reminder_is_gone():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
     assert ov["include_workflows"] == [WF]
-    assert _wf(WF)["version"] == "3.1.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0 = #3076
+    assert _wf(WF)["version"] == "3.2.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076
     pack = _pack()
     assert REMIND not in {w["id"] for w in pack["workflows"]}
     assert f"workflow:{REMIND}" not in pack["intent_labels"] and REMIND not in pack["deployment"]["workflow_tenants"]
@@ -139,7 +139,8 @@ def test_the_ticket_is_read_once_through_the_block_on_the_jira_server():
     assert reads == ["ib_ticket"] and steps["ib_ticket"]["skill_ref"] == {"skill_id": "mcp_jira_jira_get_issue", "version": "1.2.0"}
     assert _wf(WF)["definition"]["mcp_server_strategies"] == {
         "iam-catalog": "item_actor_sso", "iam-user-access": "item_actor_sso",
-        "ict-employee-title": "item_actor_sso", "lc-employee-title": "item_actor_sso"}
+        "ict-employee-title": "item_actor_sso", "lc-employee-title": "item_actor_sso",
+        "jira-files": "skill_owner_secret"}  # #3076 C: the picture download reads with the owner connection
 
 
 def test_monitor_comes_from_w1_and_is_never_chosen_or_written():
@@ -237,9 +238,14 @@ def _who(account):
     ({"confirm_images": [{"file": "zalo.png"}]}, "image"),                                     # a confirm picture, no person check
     ({"confirmers": [_who("tn.mau")], "people": [_person("nv.tao", "no"), _person("tn.mau", "no")]}, "confirm-missing"),
     ({}, "confirm-missing"),
-    ({"people": []}, "title-missing"),
-    ({"people": [_person("nv.tao", "unknown")]}, "title-unknown"),
-    ({"people": [_person("nv.tao", "read-failed")]}, "title-read-failed"),
+    # #3076 A (B 11/12): a reporter without a title is only «not exempt» — never stops before the confirm check
+    ({"people": []}, "confirm-missing"),
+    ({"people": [_person("nv.tao", "unknown")]}, "confirm-missing"),
+    ({"people": [], "confirm_images": [{"file": "zalo.png"}]}, "image"),                     # TADS-68709: picture of the confirm
+    ({"people": [_person("nv.tao", "unknown")], "confirm_images": [{"file": "zalo.png"}]}, "image"),
+    ({"people": [], "confirmers": [_who("pp.mau")], "image_failed": []}, "confirm-missing"),  # pp.mau not found on Inside
+    ({"people": [_person("nv.tao", "read-failed")]}, "title-read-failed"),                  # a system error: rerun, no question
+    ({"people": [_person("nv.tao", "read-failed")], "confirm_images": [{"file": "zalo.png"}]}, "image"),
     ({"image_failed": ["shot.png"]}, "image-read-failed"),                                    # fail loud: never «no confirm»
     ({"long_comments": ["x"], "confirmers": [_who("HuyTN20")]}, "comment-too-long"),
 ])
@@ -247,7 +253,7 @@ def test_who_may_confirm_is_sr_06_1_plus_the_owner(over, state):
     rec = _derive("s02a_confirm", _confirm_row(**over))
     assert rec["state"] == state
     assert rec["confirmed"] == (1 if state in ("none-owner", "owner", "none-title", "title", "image") else 0)
-    assert rec["to_w104"] == (1 if state in ("confirm-missing", "title-missing") else 0)
+    assert rec["to_w104"] == (1 if state == "confirm-missing" else 0)
 
 
 def test_the_owner_counts_only_for_the_system_of_the_ticket():
@@ -264,8 +270,10 @@ def test_the_w1_04_question_names_the_owner_and_says_why():
     assert rec["reply_text"].startswith("Dear anh/chị [~nv.tao], " + why)
     no_owner = _derive("s02a_confirm", _confirm_row(pics=[], pic_line=""))
     assert "hoặc owner hệ thống." in no_owner["reply_cause"] and "()" not in no_owner["reply_text"]
-    missing = _derive("s02a_confirm", _confirm_row(people=[]))
-    assert "cập nhật chức danh, hoặc bổ sung confirm của owner hệ thống (HuyTN20)" in missing["reply_text"]
+    missing = _derive("s02a_confirm", _confirm_row(people=[]))  # #3076 A: asks the confirm, never «update your title»
+    assert missing["reply_cause"] == ("Chưa tra được chức danh của người tạo ticket trên Inside (FPT Shop và Long Châu) nên "
+                                      "cần confirm của trưởng bộ phận (từ Phó phòng trở lên) hoặc owner hệ thống (HuyTN20).")
+    assert "cập nhật chức danh" not in missing["reply_text"] and missing["reply_text"].startswith("Dear anh/chị [~nv.tao], Chưa tra")
 
 
 # ── hand-offs: one per path, both sides of the contract ──────────────────────────────────────────────
@@ -428,3 +436,14 @@ def test_the_golden_covers_every_case_of_the_e2e_list():
             "project_commented_card_grant_reread_granted", "waiting_no_comment_of_the_project"} <= ids
 
 # the golden itself runs in test_s1_w6_pack.test_golden_passes_and_the_broken_set_exits_non_zero (through run_golden_with_ocr)
+
+
+def test_the_picture_download_uses_the_owner_connection():
+    """#3076 C: ib_image_fetch reads jira-files; W6 declares it runner_pat, so without this override the Portal lists no
+    connection for the step (SR-18.1 / SR-06.1 bind the owner's Jira connection the same way)."""
+    strategies = _wf(WF)["definition"]["mcp_server_strategies"]
+    assert strategies["jira-files"] == "skill_owner_secret"
+    assert {k: v for k, v in strategies.items() if k != "jira-files"} == {
+        "iam-catalog": "item_actor_sso", "iam-user-access": "item_actor_sso",
+        "ict-employee-title": "item_actor_sso", "lc-employee-title": "item_actor_sso"}
+    assert any(s["id"] == "ib_image_fetch" for s in _wf(WF)["definition"]["steps"])
