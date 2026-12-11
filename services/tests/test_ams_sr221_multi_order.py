@@ -77,7 +77,7 @@ def _s01b(codes: list[str], hist: list[dict | None], report: list[dict]) -> dict
         "source": "mock",
         "status": first_h.get("orderStatus"),
         "status_name": first_h.get("orderStatusName"),
-        "status_vi": {"Completed": "Hoàn tất"},
+        "status_vi": {"Completed": "Hoàn tất", "Cancelled": "Đơn hủy"},
         "steps": [{"step": 1, "label": "tạo đơn"}, {"step": 2, "label": "xác nhận thu tiền"}],
         "timeline": first_h.get("timeline"),
         "modified": first_h.get("modifiedDate"),
@@ -282,3 +282,64 @@ def test_w1_01_accepts_multi_order_sr221_and_checks_subset_mismatch():
     bad = _eval(f"Check đơn {CODE_X}", f"Mã đơn {CODE_A}, {CODE_B}\nNhờ kiểm tra log")
     assert bad["order_mismatch"] == 1
     assert bad["sr221_order_code"] == ""
+
+
+def test_multi_order_evidence_header_lists_every_order_separately():
+    hist = [
+        {
+            "orderCode": CODE_A,
+            "orderStatusName": "Cancelled",
+            "createdDate": "2026-12-10T16:39:00",
+            "createdBy": "05895",
+            "modifiedDate": "2026-12-10T16:41:00",
+            "modifiedBy": "05895",
+            "employees": [{"step": 1, "employeeCode": "05895", "createdDate": "2026-12-10T16:40:00"}],
+            "timeline": [],
+            "payment": None,
+            "shipment": None,
+        },
+        {
+            "orderCode": CODE_B,
+            "orderStatusName": "Completed",
+            "createdDate": "2026-12-01T22:20:00",
+            "createdBy": "00017",
+            "modifiedDate": "2026-12-01T22:21:00",
+            "modifiedBy": "00017",
+            "employees": [{"step": 2, "employeeCode": "00017", "createdDate": "2026-12-01T22:21:00"}],
+            "timeline": [{"status": 4, "originTime": "2026-12-01T22:22:00"}],
+            "payment": {"methods": [{"details": [{"paymentDate": "2026-12-01T22:21:00"}]}]},
+            "shipment": {"deliveryTargetAt": "2026-12-02T17:00:00"},
+        },
+    ]
+    report = [{"status": "succeeded"}, {"status": "succeeded"}]
+    facts = _s01b([CODE_A, CODE_B], hist, report)
+    assert facts["status_text"] == f"{CODE_A}: Đơn hủy | {CODE_B}: Hoàn tất"
+    assert facts["created_text"] == f"{CODE_A}: 10/12/2026 16:39 | {CODE_B}: 01/12/2026 22:20"
+    assert facts["created_by_text"] == f"{CODE_A}: 05895 | {CODE_B}: 00017"
+    assert facts["pay_details_text"] == f"{CODE_A}: chưa có | {CODE_B}: 01/12/2026 22:21"
+    assert facts["completed_text"] == f"{CODE_A}: hệ thống không trả giờ hoàn tất | {CODE_B}: 01/12/2026 22:22"
+    assert facts["modified_image_multi"] == (
+        f"{CODE_A}: 05895 lúc 10/12/2026 16:41 | {CODE_B}: 00017 lúc 01/12/2026 22:21 (không rõ trường được sửa)"
+    )
+    assert facts["delivery_target_text"] == f"{CODE_A}: chưa có | {CODE_B}: 02/12/2026 17:00"
+
+
+def test_sr221_user_field_is_optional_not_required():
+    from services.tests._ams_required_check import required_check
+
+    tbl = next(t for t in _load(W1_PACK)["tables"] if t["name"] == "ams_required_fields")
+    sr221_fields = [r["field"] for r in tbl["rows"] if r.get("use_case") == "SR-22.1"]
+    assert sr221_fields == ["order_code", "action", "goal"]
+
+    got = required_check([{
+        "use_case": "SR-22.1",
+        "required": tbl["rows"],
+        "summary": f"Check log thao tác đơn {CODE_A}",
+        "description": f"Mã đơn {CODE_A}. Nhờ kiểm tra log đã thu tiền và hoàn tất đơn.",
+        "comments": [],
+        "attachments": [],
+        "provided": {},
+        "agent_comment_times": [],
+    }])[0]
+    assert got["missing_list"] == []
+

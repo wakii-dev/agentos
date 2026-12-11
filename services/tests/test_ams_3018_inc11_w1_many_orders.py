@@ -150,7 +150,7 @@ def test_every_target_of_the_exam_hand_off_declares_every_key_it_hands_on(lib):
 
 def test_only_inc_11_1_and_sr_02_1_vac_order_code_have_a_cap_every_other_row_is_one_code_as_before():
     table = next(t for t in _load(__import__("services.tests.test_ams_2333_required_data", fromlist=["W1"]).W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.41.0" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
+    assert table["version"] == "1.41.1" and [c["name"] for c in table["columns"]][-3:] == ["max_values", "ask_over", "tier"]  # tier stays last (#2086)
     capped = [(r["use_case"], r["field"], r["max_values"], r["ask_over"]) for r in table["rows"] if r["max_values"] or r["ask_over"]]
     assert [c[:3] for c in capped] == [(UC, "order_code", "5"), (VAC21, "order_code", "10")]  # #3069: SR-02.1 VAC up to 10 orders
     assert all("tách ticket" in c[3] and c[2] in c[3] for c in capped)
