@@ -23,6 +23,13 @@ sign-in of a tenant member, keeps the refresh token per (tenant, person) in the 
 (``mcp_actor_token_refresh.store_refresh_token``) so an ``item_actor_sso`` step can keep
 that person's bearer fresh for as long as their SSO session lives. 204 either way (a
 password sign-in stores nothing); a token value is never logged.
+
+#3070 — the handoff is also the ONE moment a NEW company sign-in is known to core, so once
+the refresh token IS stored it resumes that person's steps parked because the gateway could
+not use their company sign-in (``wait_cause = broker_token``;
+``routes_sessions_resume.resume_company_sign_in_waits``). Store first, resume after: the
+resumed step mints its bearer from this sign-in. ``GET /auth/me`` no longer resumes those
+waits (a Portal reload presents a bearer of the SAME session and only burned a login wait).
 """
 from __future__ import annotations
 
@@ -110,9 +117,21 @@ async def bff_session_refresh_token(body: RefreshTokenHandoffBody, request: Requ
     except McpCallError as exc:  # the directory could not answer (an email-shaped username)
         raise HTTPException(503, "directory unavailable") from exc
     try:
-        store_refresh_token(_get_vault(), tenant_id=principal.tenant_id, person=person,
-                            refresh_token=body.refresh_token)
+        stored = store_refresh_token(_get_vault(), tenant_id=principal.tenant_id,
+                                     person=person, refresh_token=body.refresh_token)
     except ValueError as exc:
         raise HTTPException(422, "refresh token not storable") from exc
+    if not stored:  # already expired: nothing kept, so nothing to resume with
+        return Response(status_code=204)
     logger.info("refresh token kept for item_actor_sso (tenant=%s)", principal.tenant_id)
+    # #3070: a new company sign-in is what a ``broker_token`` wait waits for. Best-effort —
+    # the sign-in and the stored token stand whatever happens to the resume.
+    from .routes_auth import _get_store
+    from .routes_sessions_resume import resume_company_sign_in_waits
+    try:
+        await resume_company_sign_in_waits(
+            _get_store(), tenant_id=principal.tenant_id, actor=person,
+            token=body.access_token, refresh_token=body.refresh_token)
+    except Exception as exc:  # noqa: BLE001 - never fail the handoff (the sign-in stands)
+        logger.warning("company sign-in resume skipped (%s)", type(exc).__name__)
     return Response(status_code=204)

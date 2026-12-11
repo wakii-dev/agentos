@@ -32,7 +32,7 @@ from typing import Any
 from prometheus_client import Counter
 
 from .mcp_client_hub import CallIdentity, McpCallError
-from .mcp_person_session import PersonSessionExpired, bearer_expired
+from .mcp_person_session import BROKER_TOKEN_CAUSE, PersonSessionExpired, bearer_expired
 
 APPROVER_SSO = "approver_sso"
 #: The tool-contract code of the system's OWN 403 (``mcp_aegis_result.STATUS_REASONS``).
@@ -147,7 +147,9 @@ def refused_for_approver_sso(exc: McpCallError, conn: Any, policy: Any,
     system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
     label = system_label(conn, tenant_id=policy.tenant_id, system=system)
     if exc.code == GATEWAY_FORBIDDEN and gateway_cannot_use_sign_in(exc):
-        return PersonSessionExpired(person, approval_id=approval_id, message=(
+        # #3070: same root as item_actor_sso — only a new company sign-in clears it.
+        return PersonSessionExpired(person, approval_id=approval_id,
+                                    cause=BROKER_TOKEN_CAUSE, message=(
             f"{label} chưa nhận được phiên đăng nhập công ty hiện tại của người duyệt "
             f"{person}. Anh/chị {person} đăng nhập lại bằng SSO công ty để quy trình chạy "
             "tiếp từ bước này."))

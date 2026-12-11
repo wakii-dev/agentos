@@ -85,16 +85,23 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-17</td><td>Initial draft. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
       <tr><td>2026-11-17</td><td>Approved (phương án A). T-0 xong: realm <code>ain-dev</code> Revoke Refresh Token = Disabled. Chốt OQ-1, OQ-2, OQ-3; thêm §Design "Autonomous Decisions"; T-1…T-5 đang làm (issue #2207).</td></tr>
+      <tr><td>2026-12-11</td><td>#3070: lượt chờ đăng nhập ghi <b>nguyên nhân</b> (<code>human_tasks.wait_cause</code>). <code>GET /auth/me</code> (tải lại Portal) không còn chạy tiếp lượt chờ do cổng không dùng được phiên công ty; lần đăng nhập công ty mới (route nhận refresh token) lưu token xong mới chạy tiếp, cho cả tenant người đó có quyền làm thay. Thêm R-8, AD-10, T-7; sửa §Context: nêu rõ phần đã đo và phần chưa đo.</td></tr>
     </table>
   </section>
 
   <h2>Context</h2>
   <section class="card">
     <p><b>Hiện tượng.</b> Lượt chạy dùng <code>token_strategy: item_actor_sso</code> (INC-03.1 → <code>lc-rsa-order-read</code>, <code>lc-payment-read</code>; INC-15.1; SR-22.x) báo "phiên hết hạn" và bắt Monitor đăng xuất rồi đăng nhập lại, trong khi Monitor vẫn đang đăng nhập AgentOS.</p>
-    <p><b>Hai nguyên nhân độc lập</b> (đã đọc code, chưa đo trên EKS):</p>
+    <p><b>Hai nguyên nhân độc lập.</b> Phần nào đã đo, phần nào chưa đo ghi ngay ở từng mục (cập nhật 2026-12-11, #3070):</p>
     <ol>
       <li><b>Token AgentOS (spec này).</b> Vault chỉ giữ <b>bản chụp access token</b> Keycloak của người đứng tên (<code>mcp_user_token.store_actor_token</code>), nạp lúc <code>GET /auth/me</code> (<code>mcp_person_session.refill_waits</code>) và không bao giờ làm mới. Access token sống <code>accessTokenLifespan</code> (realm template 300 s) ⇒ sau ~5 phút <code>bearer_expired</code> chặn trước khi gọi, hoặc aegis trả 401 ⇒ <code>awaiting_login</code>. BFF làm mới phiên web bằng refresh token (<code>services/bff/src/refresh.ts</code>) nhưng worker không có refresh token.</li>
-      <li><b>Token SSO công ty (ngoài phạm vi, aegis#310).</b> aegis <code>lc-sso-user</code> đổi JWT AgentOS sang broker token Keycloak lưu lúc đăng nhập; token cũ ⇒ 403 <code>token exchange failed</code> (#2082). Keycloak không làm mới broker token ⇒ hiện phải đăng xuất hẳn. Việc làm mới thuộc aegis + DevOps.</li>
+      <li><b>Token SSO công ty (aegis#310; phần AgentOS: R-8).</b> Theo mô tả của aegis (mã aegis và Keycloak nằm ngoài repo này), <code>lc-sso-user</code> đổi JWT AgentOS sang token công ty (broker token) gắn với phiên Keycloak của người đó; không đổi được ⇒ 403 <code>token exchange failed</code> (#2082).
+        <ul>
+          <li><b>Đã đo</b> (dev EKS 2026-12-11, <code>audit_events</code> của lượt <code>wf_ams_inc_24_1</code>, #3070): lượt chờ ở tool <code>getOrderHistory</code> / server <code>lc-rsa-order-read</code> lúc 09:00 với lý do của cổng <code>token exchange failed</code>; <code>run.login_resolved</code> lúc 09:05:05, 09:17:31, 09:18:03, 09:18:08, mỗi lần thử lại hỏng y như cũ; lượt chạy hỏng lúc 09:18:09 (hết <code>MAX_LOGIN_WAITS</code> = 3). Lượt kế chờ lúc 09:31 và qua lúc 09:45:29.</li>
+          <li><b>Đã đọc trong code repo này:</b> mọi <code>GET /auth/me</code> có bearer sống (kể cả tải lại Portal) chạy tiếp lượt chờ của người đó; bước chạy lại đọc access token cache hoặc token đổi từ refresh token của <b>cùng</b> phiên Keycloak cũ. Chỉ lượt đăng nhập SSO qua BFF mới đưa refresh token của phiên mới về core, và việc đó xảy ra <b>sau</b> <code>/auth/me</code>.</li>
+          <li><b>Chưa đo:</b> Keycloak có làm mới broker token khi người dùng đăng nhập lại mà trang công ty không hỏi lại mật khẩu (SSO im lặng) hay không; điều gì ở phía aegis / Keycloak làm lượt 09:45:29 qua. Hai hệ đó nằm ngoài repo này; việc làm mới broker token thuộc aegis + DevOps.</li>
+        </ul>
+      </li>
     </ol>
     <p><b>Harness component:</b> Security (danh tính lời gọi) + Governance (chờ đăng nhập giao đúng người). Outcome đo được: số lượt <code>item_actor_sso</code> phải chờ đăng nhập trong khi người đứng tên vẫn còn phiên SSO → 0 (<code>agentos_wait_login_total</code> trước/sau).</p>
   </section>
@@ -110,6 +117,7 @@
       <tr><td>R-5</td><td><b>Giữ rào chắn ADR-0103.</b> Chỉ tool đọc L0, chỉ server khai trong pack, không bao giờ dùng token người khác; token không vào log / <code>runs.inputs_json</code>.</td><td>Test hiện có của <code>test_mcp_item_actor_sso.py</code> vẫn xanh; thêm test token người A không phục vụ người B.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-6</td><td><b>Đo được.</b> Metric <code>agentos_item_actor_token_refresh_total{outcome}</code> (cache_hit / refreshed / invalid_grant / error) + latency; lỗi mạng khi refresh ⇒ retry có jitter qua gateway, hết retry ⇒ lỗi tạm, không phải chờ đăng nhập.</td><td>Test metric; <code>/metrics</code> có series mới.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-7</td><td><b>Đọc lý do mới của aegis khi có.</b> aegis#310 trả lý do riêng cho "phải đăng nhập lại SSO công ty" ⇒ map sang R-3 (link <code>prompt=login</code>). Khi aegis chưa đổi, <code>token exchange failed</code> giữ hành vi #2082 nhưng câu thông báo dùng link thay vì "đăng xuất".</td><td>Test map lý do; không hồi quy hành vi #2082.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><b>Chỉ lần đăng nhập công ty mới chạy tiếp lượt chờ do phiên công ty (#3070).</b> Lượt chờ ghi nguyên nhân: <code>bearer</code> (401, bearer AgentOS hết hạn) hoặc <code>broker_token</code> (403 có lý do nằm trong <code>UNUSABLE_SIGN_IN_REASONS</code>). <code>GET /auth/me</code> chỉ chạy tiếp lượt <code>bearer</code>; lượt <code>broker_token</code> giữ nguyên (không nạp token, không signal, không tốn lần chờ). Route nhận refresh token của BFF, sau khi lưu được token, thay kho refresh token ở mọi tenant người đó có quyền làm thay rồi mới chạy tiếp lượt <code>broker_token</code>. Câu thông báo không đổi; BFF không đổi; không tự chạy lại lượt đã hỏng (#3080).</td><td>Test: tải lại không signal, không đổi slot; lượt <code>bearer</code> như cũ; route lưu xong mới chạy tiếp đúng một lần; tenant khác chỉ khi còn quyền; nhánh không lưu thì không chạy tiếp.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -176,6 +184,7 @@
       <tr><td>AD-7</td><td><b>R-1 / R-4 điều chỉnh:</b> giữ slot access token theo run làm đường dự phòng (chưa có refresh token ⇒ đọc slot run như cũ) để không hồi quy. Đăng xuất không xoá vault: Keycloak kết thúc phiên ⇒ lần đổi token sau nhận <code>invalid_grant</code> ⇒ xoá kho, chờ đăng nhập.</td><td>Hướng dẫn thiết kế của B cho #2207. Rủi ro còn lại ghi trong ADR-0103.</td></tr>
       <tr><td>AD-8</td><td><b>Phân loại lỗi:</b> <code>invalid_grant</code> ⇒ xoá kho, trả None; mạng / 5xx hết 3 lần thử (jitter) ⇒ <code>McpCallError(reason="timeout", retryable=True)</code>, nếu slot run còn token sống thì dùng slot đó; Keycloak từ chối client của nền tảng (vd <code>invalid_client</code>) ⇒ <code>reason="auth"</code>, giữ refresh token.</td><td>Sự cố hạ tầng không bao giờ biến thành "đăng nhập lại"; lỗi cấu hình không bị đổ cho người dùng.</td></tr>
       <tr><td>AD-9</td><td><b>Câu thông báo:</b> bỏ "đăng xuất", nói đăng nhập lại bằng tài khoản công ty tại trang đăng nhập (<code>LOGIN_PATH</code> = <code>/login</code>). Không thêm tham số <code>prompt</code> vào link: trang <code>/login</code> của ui-v2 không đọc tham số đó; BFF luôn gửi <code>prompt=login</code> cho SSO (<code>oidc.ts</code>).</td><td>G4: không bịa tham số.</td></tr>
+      <tr><td>AD-10</td><td><b>#3070 — nguyên nhân chờ là một cột riêng.</b> <code>PersonSessionExpired.cause</code> (<code>bearer</code> mặc định / <code>broker_token</code>) → <code>park_if_person_wait</code> → <code>park_and_raise_awaiting_login</code> → <code>human_inbox.create_task</code> ghi <code>human_tasks.wait_cause</code> (NULL = <code>bearer</code>; migration <code>run_awaiting_login</code>, <code>ADD COLUMN IF NOT EXISTS</code>). <code>refill_waits(cause=…)</code> chỉ nạp lượt cùng nguyên nhân; <code>resume_shifts_awaiting_login(wait_cause=…)</code> chỉ chạy tiếp lượt cùng nguyên nhân (hai bước có thể chờ cùng một slot). Một vòng lặp chung <code>routes_sessions_resume._resume_session_waits</code> cho cả <code>/auth/me</code> (<code>bearer</code>) và route nhận refresh token (<code>broker_token</code>); tenant khác đi qua đúng cổng cũ: <code>_tenants_of</code> + <code>cross_tenant_staff.access(...).active</code>. <code>store_refresh_token</code> trả <code>bool</code> (token đã hết hạn ⇒ không lưu ⇒ không chạy tiếp). Áp cho cả <code>approver_sso</code> (cùng lý do 403, cùng đường đổi token). Metric <code>agentos_person_session_wait_refill_total{cause,outcome}</code> (<code>refilled</code> / <code>deferred</code>). Cùng một bước chờ lại khi việc trong hộp còn mở: giữ nguyên việc đó, nhưng nguyên nhân và câu thông báo theo lần từ chối mới nhất (<code>human_inbox.restate_task</code>).</td><td>Không nhồi nguyên nhân vào <code>source_system</code>: cột đó là khoá slot mà hai phía chờ / chạy tiếp cùng so. Route nhận refresh token là thời điểm duy nhất core biết có phiên Keycloak mới; chạy tiếp sau khi lưu đóng lỗ thứ tự (<code>/auth/me</code> chạy trước khi token mới được lưu). Route cũng nạp access token của lượt đăng nhập mới vào slot theo run (đường dự phòng AD-7) qua đúng phép kiểm quyền của <code>_refill_one</code>.</td></tr>
     </table>
   </section>
 
@@ -190,6 +199,7 @@
       <tr><td>T-4</td><td>Chờ đăng nhập: refill ghi refresh token, link <code>prompt=login</code>, map lý do aegis (R-3, R-7).</td><td>M</td><td>T-2</td><td>🔄 câu thông báo đã đổi (AD-9); map lý do mới của aegis chờ aegis#310</td></tr>
       <tr><td>T-5</td><td>Cập nhật <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> (câu thông báo đăng nhập).</td><td>M</td><td>T-4</td><td>🔄</td></tr>
       <tr><td>T-6</td><td>E2E trên dev EKS qua ingress: INC-03.1 chạy &gt; 5 phút sau khi Monitor đăng nhập; đăng xuất ⇒ chờ đăng nhập.</td><td>M</td><td>T-2…T-4</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>#3070 (R-8, AD-10): cột <code>wait_cause</code> + nguyên nhân trên <code>PersonSessionExpired</code>; <code>/auth/me</code> bỏ qua lượt <code>broker_token</code>; route nhận refresh token lưu (mọi tenant có quyền) rồi chạy tiếp; test; hai trang hướng dẫn.</td><td>M</td><td>T-2, T-3</td><td>🔄 code + test viết xong, chờ pytest EKS + rà độc lập</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -201,6 +211,7 @@
       <li>R-3, R-7: test <code>invalid_grant</code>, map lý do aegis, câu thông báo.</li>
       <li>R-4: vitest BFF (logout, refresh xoay vòng) + pytest route API.</li>
       <li>R-6: test metric + <code>/metrics</code>.</li>
+      <li>R-8 (#3070): pytest <code>test_mcp_item_actor_sso.py</code> (ghi nguyên nhân qua đường park thật với đúng dạng 401 / 403 <code>x-authz-reason</code> của cổng; tải lại không chạy tiếp; lượt <code>bearer</code> như cũ; hai bước cùng slot khác nguyên nhân; đăng nhập công ty chạy tiếp đúng một lần), <code>test_auth_bff_login_guard.py</code> (route: lưu trước, chạy tiếp sau; tenant khác theo quyền; nhánh không lưu), <code>test_byot_runner_session_resume.py</code> (migration chạy hai lần). Chờ chạy qua <code>scripts/test-eks.sh</code>.</li>
       <li>E2E (T-6): lượt INC-03.1 thật; so <code>agentos_wait_login_total</code> trước/sau.</li>
     </ul>
   </section>
@@ -230,6 +241,16 @@
   <section class="card">
     <h3>Pass 1 — chưa review</h3>
     <p class="muted">—</p>
+    <h3>Pass 2 — 2026-12-11</h3>
+    <p>Rà độc lập thay đổi #3070 (R-8, AD-10, T-7) trước khi chạy pytest trên EKS. Bên rà không viết thay đổi.</p>
+    <ul>
+      <li><b>P2, đã sửa</b> — <code>session_resume.park_login_wait</code>: cùng (lượt chạy, bước) chờ lại khi việc còn mở thì giữ nguyên nhân đầu tiên. Lượt <code>bearer</code> sau đó bị cổng trả 403 vẫn chạy tiếp khi tải lại (tốn một lần chờ); chiều ngược lại đòi đăng nhập công ty dù tải lại là đủ. Sửa: <code>human_inbox.restate_task</code> cập nhật <code>wait_cause</code> + câu thông báo của việc còn mở. Test <code>test_byot_runner_session_resume.py::test_a_repark_of_the_same_step_restates_the_cause</code> (PG, chưa chạy ở máy rà).</li>
+      <li><b>P2, đã sửa</b> — nhánh 403 của <code>approver_sso</code> ghi <code>broker_token</code> nhưng không có test đỏ khi gỡ. Thêm khẳng định nguyên nhân vào hai test 401 / 403 có sẵn của <code>test_mcp_approver_sso.py</code> (23 test xanh ở máy rà).</li>
+      <li><b>P3, đã sửa</b> — một dòng quá 100 ký tự trong <code>mcp_approver_sso.py</code>.</li>
+      <li><b>Bảo mật, không có phát hiện</b> — route chỉ nhận token nội bộ của BFF (<code>verify_bff_token</code>); người được chạy tiếp lấy từ access token đã kiểm (<code>current_principal</code>), không lấy từ body; tenant khác kiểm quyền ngay lúc ghi (<code>_replace_refresh_slot</code>) và lần nữa trong <code>refill_waits</code>; không log giá trị token.</li>
+      <li><b>Điểm mở (chưa sửa, cần issue)</b> — (a) một lượt chạy có hai việc chờ khác nguyên nhân của cùng một người: <code>/auth/me</code> rồi route nhận refresh token gửi hai signal cách nhau vài chục ms; signal thứ hai tới khi workflow đang chạy lại thì không được tính, bước chờ tới hết <code>LOGIN_WAIT_TIMEOUT</code> hoặc lần đăng nhập kế. Lớp lỗi "signal tới lúc không chờ" có từ trước. (b) Route không so người của refresh token với người của access token (có từ #2207; BFF là bên gọi duy nhất). (c) <code>routes_sessions.session_capture</code> với phiên không có <code>source_system</code> chạy tiếp mọi lượt chờ của người đó, kể cả <code>broker_token</code> (có từ trước). Triển khai cuốn chiếu: mọi tiến trình (api, worker) tự áp schema lúc khởi động (<code>Store.__init__</code> → <code>migrations.ensure_schema</code>) và api còn có initContainer migrate, nên cột có trước khi code mới đọc / ghi nó; api cũ + worker mới: api cũ không đọc cột, giữ hành vi cũ tới khi được thay; dòng NULL có từ trước = <code>bearer</code>.</li>
+      <li><b>Đã chạy ở máy rà</b>: <code>ruff check</code> trên mọi file đổi (sạch); <code>test_mcp_approver_sso.py</code> 23 xanh; <code>test_auth_bff_login_guard.py</code> 28 xanh, 1 đỏ (<code>test_resumed_step_mints_from_the_new_sign_in</code>: venv ở máy thiếu <code>defusedxml</code>, không do thay đổi). Test PG chưa chạy.</li>
+    </ul>
   </section>
 </div>
 </body>

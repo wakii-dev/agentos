@@ -133,6 +133,7 @@ async def park_login_wait(
     on_behalf_of: str | None, source_system: str | None, target_url: str | None,
     session_key: str | None = None, worker_id: str | None = None,
     workflow_id: str | None = None, message: str = "", title: str | None = None,
+    wait_cause: str | None = None,
 ) -> str | None:
     """Park ``run_id``: one inbox task + the ``awaiting_login`` run status.
 
@@ -144,6 +145,10 @@ async def park_login_wait(
     Idempotent per (run, step): a Temporal activity retry of the same step must not
     pile up identical "please log in" notices, so an existing PENDING task is
     returned instead of inserting a second one.
+
+    ``wait_cause`` (#3070) = which sign-in clears the wait, in its OWN column
+    (``human_tasks.wait_cause``; NULL = any live bearer — ``mcp_person_session``); a re-park
+    with another cause restates the pending task (``human_inbox.restate_task``).
     """
     if not run_id:
         return None
@@ -167,15 +172,19 @@ async def park_login_wait(
                 step_id=step_id,
                 assignee=on_behalf_of,
                 source_system=source_system,
+                wait_cause=wait_cause,
                 store=store,
             )
+        else:  # #3070: parked again while pending — the newest refusal names the cause
+            from .human_inbox import restate_task
+            restate_task(store, task_id, description=message or "", wait_cause=wait_cause)
         # Non-terminal by design (migrations/run_awaiting_login): the run keeps the
         # awaiting_login → running → succeeded transitions it needs.
         store.set_run_status(run_id, AWAITING_LOGIN_STATUS, None, message or None)
         store.audit(run_id=run_id, event_type="run.awaiting_login",
                     payload={"task_id": task_id, "step_id": step_id,
                              "on_behalf_of": on_behalf_of,
-                             "source_system": source_system})
+                             "source_system": source_system, "wait_cause": wait_cause})
         # #2327 H-27: no username in the log — the task id names the person's inbox item.
         logger.info("run %s parked awaiting_login (step=%s system=%s task=%s)",
                     run_id, step_id, source_system, task_id)
@@ -233,7 +242,7 @@ async def park_and_raise_awaiting_login(
     target_url: str | None = None, session_key: str | None = None,
     worker_id: str | None = None, recording_id: str | None = None,
     op_id: str | None = None, workflow_id: str | None = None,
-    message: str | None = None, title: str | None = None,
+    message: str | None = None, title: str | None = None, wait_cause: str | None = None,
 ) -> None:
     """The ONE call an activity makes when the person it acts for must act first.
 
@@ -252,7 +261,7 @@ async def park_and_raise_awaiting_login(
         store, run_id=run_id, tenant_id=tenant_id, step_id=step_id,
         on_behalf_of=on_behalf_of, source_system=source_system, target_url=target_url,
         session_key=session_key, worker_id=worker_id, workflow_id=workflow_id,
-        message=message, title=title,
+        message=message, title=title, wait_cause=wait_cause,
     )
     raise_awaiting_login(
         on_behalf_of=on_behalf_of, source_system=source_system, target_url=target_url,
@@ -416,7 +425,7 @@ def pending_login_waits(
         return []
     # A wait whose run already ended is no wait (#1616): rows left pending before
     # ``close_login_waits`` existed must never "resume" — i.e. re-start — a finished run.
-    sql = ("SELECT id, run_id, step_id, source_system, worker_id, assignee "
+    sql = ("SELECT id, run_id, step_id, source_system, worker_id, assignee, wait_cause "
            "FROM human_tasks WHERE tenant_id=? AND assignee=? AND task_type=? "
            "AND status='pending' AND NOT EXISTS (SELECT 1 FROM runs r WHERE "
            "r.run_id = human_tasks.run_id AND r.status = ANY(?))")

@@ -182,6 +182,7 @@ def test_gateway_401_is_a_wait_for_the_approver(seams, labels):
         McpCallError("401", reason="auth", code=GATEWAY_UNAUTHENTICATED), object(), Policy(),
         APPROVER, dict(USAGE))
     assert isinstance(out, PersonSessionExpired) and out.approval_id == APPROVAL
+    assert (out.cause, out.wait_cause) == ("bearer", None)  # #3070: any live bearer clears it
 
 
 def test_token_exchange_failed_is_a_relogin_wait_for_the_approver(seams, labels):
@@ -190,6 +191,8 @@ def test_token_exchange_failed_is_a_relogin_wait_for_the_approver(seams, labels)
     out = refused_for_approver_sso(exc, object(), Policy(), APPROVER, dict(USAGE))
     assert isinstance(out, PersonSessionExpired) and out.person == "ams.approver"
     assert "SSO" in str(out) and out.source == wait_source(APPROVAL)
+    # #3070: same root as item_actor_sso — only a new company sign-in resumes this wait
+    assert (out.cause, out.wait_cause) == ("broker_token", "broker_token")
 
 
 def test_the_systems_own_403_is_final_naming_the_approver(seams, labels):

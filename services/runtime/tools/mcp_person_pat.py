@@ -438,8 +438,8 @@ async def park_if_person_wait(exc: BaseException, store: Any, *, run_id: str | N
         return refusal  # the caller raises it as the step's FINAL error (no wait, no retry)
     await park_and_raise_awaiting_login(
         store, run_id=str(run_id or ""), tenant_id=tenant_id, step_id=step_id,
-        on_behalf_of=exc.person, source_system=source, target_url=target,
-        worker_id=worker_id, message=str(exc), title=title)
+        on_behalf_of=exc.person, source_system=source, target_url=target, title=title,
+        worker_id=worker_id, message=str(exc), wait_cause=getattr(exc, "wait_cause", None))
 
 
 def gates_approver_step(conn, *, run_id: str, approval_id: str) -> dict | None:
