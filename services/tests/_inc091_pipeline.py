@@ -129,9 +129,9 @@ class Pipeline:
                "k_trans": self.k["k_trans"]}
         return derive(self.st["s03b_contracts"], [row])[0]
 
-    def package_rows(self, gate: str, pkgs: list[dict], lookup: str, returns: Any) -> list[dict]:
+    def package_rows(self, gate: str, pkgs: list[dict], lookup: str, returns: Any, w_read: str = "ok") -> list[dict]:
         k = self.k
-        row = {"gate1": gate, "pkgs": pkgs, "lookup": lookup, "r_items": answer(returns),
+        row = {"gate1": gate, "pkgs": pkgs, "lookup": lookup, "r_items": answer(returns), "w_read": w_read,
                **{c: k[c] for c in ("k_split", "k_trans", "k_active", "k_cancel", "k_done", "k_ret_cancel",
                                     "k_pending")}}
         return derive(self.st["s05b_package_rows"], [row])[0]["pkg_rows"]
@@ -158,7 +158,7 @@ def pkg_row(k: dict, rs_values: tuple, hd, hpc, tt="3", code="00925035") -> dict
     rf, tr, inc, dm, tot, found, pst, a13 = rs_values
     return {"code": code, "name": "BH", "gate": "", "hd": hd, "status_name": "", "tt": tt, "hpc": hpc,
             "read_failed": rf, "truncated": tr, "incomplete": inc, "details_missing": dm, "total_raw": tot,
-            "pkg_found": found, "pkg_status": pst, "all_13": a13, "return_text": "",
+            "pkg_found": found, "pkg_status": pst, "all_13": a13, "return_text": "", "unread": 0,
             **{c: k[c] for c in ("k_trans", "k_active", "k_cancel", "k_done", "k_pending")}}
 
 
@@ -192,14 +192,14 @@ def warranty_answer(order_code: str, contracts: list[dict], state: str = "ok") -
 
 
 def return_answer(order_code: str, docs: list[dict], state: str = "ok") -> dict:
-    """aegis passthrough (nháp 12): ``{items: bản ghi OrderReturnIndex thô {orderCode, Return{…}}}`` — KHÔNG
-    envelope/cờ. ``docs``: mỗi phần tử là thân ``Return`` (khoá PascalCase + Details[].warrantyDetails[]).
+    """aegis passthrough: ``{items: bản ghi PHẲNG theo response.select}`` (orderCode, orderReturnId,
+    orderReturnCode, status, orderReturnStatusName, createdDate, shopName, details) — KHÔNG envelope/cờ.
+    ``docs``: mỗi phần tử là phần phiếu trả của một bản ghi ({} = đơn chưa có phiếu trả).
     ``state``: foreign thêm một bản ghi mã khác; truncated = 51 dòng đúng mã (sau lọc > 50)."""
-    items = [{"orderCode": order_code, "Return": r} for r in docs]
+    items = [{"orderCode": order_code, **r} for r in docs]
     if state == "foreign":
-        items.append({"orderCode": "999900000000000000000999",
-                      "Return": docs[0] if docs else {"Status": 4}})
+        items.append({**(items[0] if items else {"status": 4}), "orderCode": "999900000000000000000999"})
     if state == "truncated":
-        proto = items[0] if items else {"orderCode": order_code, "Return": {"Status": 4}}
+        proto = items[0] if items else {"orderCode": order_code, "status": 4}
         items += [dict(proto) for _ in range(51 - len(items))]
     return {"items": items}

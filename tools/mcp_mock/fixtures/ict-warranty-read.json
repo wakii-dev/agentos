@@ -2373,6 +2373,12 @@
               "contractNumberProvider": "CNP-MOCK-0021"
             }
           ]
+        },
+        "['119100000000000000000073']": {
+          "$tool_error": "call failed, status: 500, response: {\"error\":{\"code\":\"-32603\",\"message\":\"internal error (mock)\"}}"
+        },
+        "['119100000000000000000074']": {
+          "$tool_error": "call failed, status: 500, response: {\"error\":{\"code\":\"-32603\",\"message\":\"internal error (mock)\"}}"
         }
       }
     }

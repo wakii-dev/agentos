@@ -68,10 +68,10 @@ def check_orders(pack: dict | None = None) -> list[str]:
 
 # ── s05b on RAW OrderReturnIndex docs (nháp 12: no envelope — flags computed in the expression) ────────────────
 def ret_doc(code="RT-1", status=4, created="2026-11-17T12:00:00", shop="Shop mẫu", pkgs=("00925035",), **kw):
-    """Một bản ghi ``Return`` (PascalCase + Details[].warrantyDetails[] camelCase — casing theo spec 12.C)."""
-    doc = {"OrderReturnId": "796f2e57-0000-0000-0000-000000000001", "OrderReturnCode": code, "Status": status,
-           "StatusName": kw.get("status_name", "Hoàn thành"), "CreatedDate": created, "ShopName": shop,
-           "Details": [{"warrantyDetails": [{"itemCode": c, "itemCodeRoot": "SKU-X"} for c in pkgs]}]}
+    """Phần phiếu trả của một bản ghi (phẳng, camelCase — response.select của aegis ict-return-read)."""
+    doc = {"orderReturnId": "796f2e57-0000-0000-0000-000000000001", "orderReturnCode": code, "status": status,
+           "orderReturnStatusName": kw.get("status_name", "Hoàn thành"), "createdDate": created, "shopName": shop,
+           "details": [{"warrantyDetails": [{"itemCode": c, "itemCodeRoot": "SKU-X"} for c in pkgs]}]}
     for k, v in kw.items():
         if k != "status_name":
             if v == "__del__":
@@ -83,8 +83,9 @@ def ret_doc(code="RT-1", status=4, created="2026-11-17T12:00:00", shop="Shop m�
 
 def _s05b(pl: P.Pipeline, returns, pkgs=None, gate="") -> dict:
     k = pl.k
-    row = {"gate1": gate, "pkgs": pkgs if pkgs is not None
-           else [{"code": "00925035", "name": "BH", "hd": 2, "status_name": "", "tt": "3", "hpc": True}],
+    row = {"gate1": gate, "w_read": "ok", "pkgs": pkgs if pkgs is not None
+           else [{"code": "00925035", "name": "BH", "hd": 2, "status_name": "", "tt": "3", "hpc": True,
+                  "unread": 0}],
            "lookup": O.A, "r_items": P.answer(returns),
            **{c: k[c] for c in ("k_split", "k_trans", "k_active", "k_cancel", "k_done", "k_ret_cancel",
                                 "k_pending")}}
@@ -120,11 +121,21 @@ def check_s05b(pack: dict | None = None) -> list[str]:
     want("tool_error: read_failed", r["r_failed"] == 1 and r["pkg_rows"][0]["read_failed"] == 1
          and "đọc đơn trả" in r["r_err"], r["r_err"])
 
-    r = _s05b(pl, P.return_answer(O.A, ["__no_return__"]))
-    want("vắng Return: incomplete", r["r_incomplete"] == 1 and r["pkg_rows"][0]["incomplete"] is True,
+    r = _s05b(pl, P.return_answer(O.A, [{}]))
+    want("không khoá phiếu trả = chưa có phiếu", r["r_incomplete"] == 0 and r["r_missing"] == 0
+         and r["r_foreign"] == 0 and r["all_13"] is False and r["pkg_rows"][0]["pkg_found"] is False,
          r["pkg_rows"][0])
 
-    r = _s05b(pl, P.return_answer(O.A, [ret_doc() | {"Details": "__del__"}]))
+    for key in ("status", "orderReturnCode"):
+        doc = ret_doc()
+        del doc[key]
+        r = _s05b(pl, P.return_answer(O.A, [doc]))
+        want(f"có phiếu mà thiếu {key}: incomplete", r["r_incomplete"] == 1
+             and r["pkg_rows"][0]["incomplete"] is True, r["pkg_rows"][0])
+
+    doc = ret_doc()
+    del doc["details"]
+    r = _s05b(pl, P.return_answer(O.A, [doc]))
     want("vắng Details: details_missing", r["r_missing"] == 1
          and r["pkg_rows"][0]["details_missing"] is True, r["pkg_rows"][0])
 
@@ -350,12 +361,11 @@ MUTATIONS = {
     "một gói đạt thay vì mọi gói": (set_prio("resolved", 1), ORDERS),
     "đi tiếp sang đơn thứ ba": (patch("s01b_trace", "need_b", "col['a_base_kind'] == 'ok'",
                                       "col['a_base_kind'] in ['ok', 'bad']"), ORDERS),
-    "bỏ kiểm dòng hàng": (many(patch("s03b_contracts", "gate", "col['w_set'] == col['k_set'] == col['l_set']",
-                                     "col['w_set'] == col['k_set']"),
+    "bỏ kiểm dòng hàng": (many(patch("s03b_contracts", "gate", "col['w_set'] != col['l_set'] or ", ""),
                                patch("s03b_contracts", "counts_ok", " and col['w_cnt'][c] == col['q_sum'][c]", "")),
                           ORDERS),
-    "bỏ kiểm warrantyDetails": (many(patch("s03b_contracts", "gate", "col['w_set'] == col['k_set'] == col['l_set']",
-                                           "col['k_set'] == col['l_set']"),
+    "bỏ kiểm warrantyDetails": (many(patch("s03b_contracts", "gate", "col['w_set'] != col['l_set'] or (col['w_read'] == 'ok' and col['w_set'] != col['k_set'])",
+                                           "col['k_set'] != col['l_set']"),
                                      patch("s03b_contracts", "gate", "len(col['wl']) == 0 or ", ""),
                                      patch("s03b_contracts", "w_set",
                                            "sorted(set([map_value('itemCode', d, '') for d in col['wl']])) if "
@@ -369,7 +379,7 @@ MUTATIONS = {
     "C6 / C7 hợp đồng 2 thành 1": (set_const("contract_cancelled", 1), PACKAGES),
     "đơn trả xong 4 thành 3": (set_const("return_done", 3), PACKAGES),
     "bỏ cổng B5 (100 dòng)": (patch("s03b_contracts", "w_state", "'truncated' if", "'ok' if"), ORDERS),
-    "bỏ cổng B6 (bảo hành rỗng)": (patch("s03b_contracts", "gate", "'B6' if len(col['contracts']) == 0 else",
+    "bỏ cổng B6 (bảo hành rỗng)": (patch("s03b_contracts", "gate", "'B6' if col['w_read'] == 'ok' and len(col['contracts']) == 0 else",
                                          "'B6' if False else"), ORDERS),
     # nháp 12 / R-51: cờ tính trên dòng thô trong biểu thức (không envelope)
     "bỏ lọc khớp khít orderCode (bảo hành)": (patch("s03b_contracts", "contracts",
@@ -379,7 +389,7 @@ MUTATIONS = {
     "bỏ lọc khớp khít orderCode (đơn trả)": (patch("s05b_package_rows", "rets",
         "cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])", "True"), S05B),
     "đo truncated trên 50 dòng đã cắt": (patch("s05b_package_rows", "r_trunc",
-        "len(col['rets']) > 50", "len(col['rets50']) > 50"), S05B),
+        "len(col['docs']) > 50", "len(col['rets50']) > 50"), S05B),
     "bỏ cờ thiếu Return (incomplete)": (patch("s05b_package_rows", "r_incomplete",
         "1 if len(", "0 if len("), S05B),
     # 11d / 11e (kiểu + hằng)

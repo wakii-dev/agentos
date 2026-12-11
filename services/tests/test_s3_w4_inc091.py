@@ -60,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.10.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.11.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -81,7 +81,7 @@ def test_no_log_step_server_table_or_variable():
     assert "ams_w4_log_sources" not in {t["name"] for t in pack["tables"]}
 
 
-def test_every_ict_read_runs_as_the_ticket_monitor_and_only_the_return_read_is_soft():
+def test_every_ict_read_runs_as_the_ticket_monitor_and_the_secondary_reads_are_soft():
     from services.tests._golden_fake_engine import compiled_definition
 
     st = P.steps(_pack())
@@ -93,7 +93,8 @@ def test_every_ict_read_runs_as_the_ticket_monitor_and_only_the_return_read_is_s
     for sid, (server, tool) in READS.items():
         inputs = compiled[sid]["inputs"]
         assert (inputs["server"], inputs["tool"], inputs["compiled_effects"]) == (server, tool, "read"), sid
-        assert ("on_tool_error" in inputs) == (sid == "s05a_get_return_orders_by_order_code"), sid
+        assert ("on_tool_error" in inputs) == (sid in ("s03a_get_transactions_by_order_code",
+                                                       "s05a_get_return_orders_by_order_code")), sid
     assert "on_tool_error" not in compiled["s00a_jira_get_issue"]["inputs"]  # A1: hard ticket read
 
 
@@ -230,7 +231,9 @@ def test_the_texts_say_chua_tra_log_and_name_no_forbidden_phrase_or_jira_status(
             assert frt in low, r["code"]
         assert all(len(str(v)) <= 500 for v in r.values())
     st = P.steps(_pack())
-    assert "chưa tra log" in st["s06d_evidence"]["inputs"]["source_note"]
+    assert st["s06d_evidence"]["inputs"]["source_note"] == "${s06b_pick.rows_derived.0.source_note}"
+    note = next(d for d in st["s06b_pick"]["params"]["derivations"] if d["as"] == "source_note")["expr"]
+    assert note.count("chưa tra log") == 2 and "chưa đọc được hợp đồng bảo hành" in note
 
 
 def test_every_regex_is_at_most_200_characters():
