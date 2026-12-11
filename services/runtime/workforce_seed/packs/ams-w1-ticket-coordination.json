@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3099 (2026-12-11, FADS-53609): W1-02 1.71.0 — lượt use case KHÔNG ra kết luận (no_conclusion, vd INC-02.3 AI «chưa rõ») báo một câu dễ hiểu: «Chưa kiểm được tự động: <lý do của use case> AMS (Monitor) kiểm tra tay trên ticket. · Ticket giữ nguyên Assignee và trạng thái.» thay cho «Không có trường nào để ghi lên Jira (priority ngoài luật hạn, …)» + «Kết luận không cần chuyển đội dự án…». Chỉ đổi chữ, không đổi hành vi. (1.70.0 đang chạy trên EKS từ nhánh !1440, chưa vào ci.)",
     "#3069 (2026-12-11, VADS-35393 / VADS-35380): W1-01 1.129.0 (trên ci 1.128.0), ams_required_fields 1.41.0 (trên ci 1.40.0), ams_line_evidence 1.1.0 (+2 dòng SR-02.1-VAC đính chính), bảng mới ams_form_labels 1.0.0 — (1) s07a ghim ams_use_case_route@1.5.0 + input form_labels: none_of bỏ đúng các NHÃN mẫu form liệt kê trong bảng (nguyên nhãn giữa hai dấu |, có/không định dạng), không bao giờ bỏ nội dung ô hay tiêu đề. (2) SR-02.1-VAC order_code: một dòng bắt mọi mã 58+21 chữ số, max_values 10 / ask_over «tách ticket» (cùng khuôn INC-11.1); danh sách mã do s03g_order_guard (cột mới order_list, dùng ams_line_evidence) cấp cho s03r_required_values — phiếu có đính chính («số đơn đúng», «mã X ghi nhầm») không thành «tra cả hai»: còn đúng một mã thì dùng mã đó, còn lại hỏi lại như cũ.",
     "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0, ams_required_fields 1.40.0 — INC-06.1 ảnh cổng NVC SAI HÃNG (vd ảnh Xanh SM trong khi đơn Ahamove) nay báo «ảnh không khớp nhà vận chuyển» thay vì cho qua. s03i_req_classify trích hãng từ ticket (summary/description) + từ OCR của ảnh phân loại 'nvc' (danh sách hãng + alias, so trên fold_text); cờ carrier_ok_flag='' khi hãng đọc trong ảnh KHÁC hãng của đơn; thêm trường yêu cầu image_carrier (INC-06.1) với câu hỏi riêng. FAIL-SAFE: không rõ hãng của đơn HOẶC không đọc được hãng trong ảnh ⇒ không gắn cờ ⇒ không chặn nhầm. Không đổi image_ok_flag, không thêm bước/skill/connection.",
     "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — INC-06.1 bỏ sót ảnh vì attachment Jira không có mime_type. jira_get_issue trả attachment chỉ gồm id/filename/url (không có mime_type), mà s03i_req_image_source lọc BẮT BUỘC mime_type khớp image/(png|jpeg) ⇒ rớt hết ảnh ⇒ ticket đủ ảnh vẫn báo «thiếu ảnh» (kẹt cả phiếu duyệt lẫn luồng hỏi đáp). Sửa: nhận ảnh khi mime_type khớp HOẶC filename có đuôi .png/.jpg/.jpeg; giữ nguyên loại trừ ảnh run_<hash>.png và chặn >3MB. Không đổi logic phân loại RSA/NVC, không thêm bước/skill/connection.",
@@ -13662,7 +13663,13 @@
           {
             "degrade_when_skipped": {
               "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or s00_run_inputs.rows_derived.0.final_assign_manual"
+              "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or s00_run_inputs.rows_derived.0.final_assign_manual",
+              "cases": [
+                {
+                  "when": "s00_run_inputs.rows_derived.0.no_conclusion_run",
+                  "reason": "Chưa kiểm được tự động: ${no_conclusion_reason?} AMS (Monitor) kiểm tra tay trên ticket."
+                }
+              ]
             },
             "depends_on": [
               "s06kb_jira_add_comment"
@@ -13727,6 +13734,10 @@
           {
             "degrade_when_skipped": {
               "cases": [
+                {
+                  "when": "s00_run_inputs.rows_derived.0.no_conclusion_run",
+                  "reason": "Ticket giữ nguyên Assignee và trạng thái."
+                },
                 {
                   "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
                   "when": "not s02h_ticket_state.rows_derived.0.status_open"
@@ -13855,6 +13866,10 @@
               "unless": "(not s02h_ticket_state.rows_derived.0.conclusion_lane) or not s00_run_inputs.rows_derived.0.final_assign_manual",
               "cases": [
                 {
+                  "when": "s00_run_inputs.rows_derived.0.no_conclusion_run",
+                  "reason": "Chưa kiểm được tự động: ${no_conclusion_reason?} AMS (Monitor) kiểm tra tay trên ticket."
+                },
+                {
                   "when": "not s05cr_final_assignee.rows_derived.0.assignee_ok",
                   "reason": "${s05cr_final_assignee.rows_derived.0.problem}"
                 }
@@ -13948,6 +13963,10 @@
           {
             "degrade_when_skipped": {
               "cases": [
+                {
+                  "when": "s00_run_inputs.rows_derived.0.no_conclusion_run",
+                  "reason": "Ticket giữ nguyên Assignee và trạng thái."
+                },
                 {
                   "when": "not s05cr_final_assignee.rows_derived.0.assignee_ok",
                   "reason": "${s05cr_final_assignee.rows_derived.0.problem}"
@@ -14089,7 +14108,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.69.0"
+      "version": "1.71.0"
     },
     {
       "data_classes": [
