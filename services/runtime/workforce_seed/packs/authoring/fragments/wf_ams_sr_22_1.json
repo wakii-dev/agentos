@@ -29,7 +29,8 @@
     "1.4.13 (TADS-68479): s00b_ticket_facts uu tien ma don 23 so da khop o Tieu de & Description (hoac 1 ben duy nhat), bo qua ma don cu trong comment; neu ca Tieu de & Description khong co ma don thi lay ma don duy nhat trong comment nguoi dung moi nhat (phuong an 4b).",
     "1.4.14 (intent.examples): bo sung 2 cau mau ngan chua cum 'hỗ trợ kiểm tra thông tin đơn hàng' de khi user go 'Hỗ trợ kiểm tra thông tin đơn hàng' tren chat thi SR-22.1 lot top-3 goi y.",
     "1.5.0 (multi-order): ho tro toi da 10 don hang/ticket (khu trung lap, >10 don xu ly 10 don dau va ghi chu bo qua phan du); lech Tieu de vs Description chi bao khi ma tren Tieu de khong nam trong Description; co >= 1 don khong ton tai dung Buoc 8 liet ke dung cac ma khong ton tai; ho tro ca Edit Description va comment ma moi thay the cac ma da bi bot bao khong ton tai (tranh vong lap).",
-    "1.5.1 (multi-order header + optional user): (1) khi co >= 2 don hang, 7 dong khung tren cua anh bang chung (trang thai, gio tao, ma NV tao, tung lan thu tien, gio hoan tat, sua don lan cuoi, hen giao) hien thi tach ro theo tung ma don thay vi chi lay don dau tien (items.0); (2) bo bat buoc 'User thao tac' (ams_required_fields 1.40.1)."
+    "1.5.1 (multi-order header + optional user): (1) khi co >= 2 don hang, 7 dong khung tren cua anh bang chung (trang thai, gio tao, ma NV tao, tung lan thu tien, gio hoan tat, sua don lan cuoi, hen giao) hien thi tach ro theo tung ma don thay vi chi lay don dau tien (items.0); (2) bo bat buoc 'User thao tac' (ams_required_fields 1.40.1).",
+    "1.5.2 (TADS-68791): doi cau comment nhanh order_not_found thanh 'Dear [~reporter] check thấy đơn hàng <mã đơn> không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em'."
   ],
   "workflow": {
     "data_classes": [
@@ -1668,7 +1669,7 @@
               },
               {
                 "as": "handoff_reply_text",
-                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_items']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + col['missing_order_text'] + ' không tồn tại, nhờ anh/ chị check lại giúp em' + col['skipped_note']) if col['check_id'] == 'order_not_found' else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else ''))"
+                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_items']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + col['missing_order_text'] + ' không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em' + col['skipped_note']) if col['check_id'] == 'order_not_found' else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else ''))"
               },
               {
                 "as": "issue_type_to",
@@ -1742,7 +1743,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.5.1"
+      "version": "1.5.2"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1778,7 +1779,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.5.1"
+    "version": "1.5.2"
   },
   "external_tables": [
     "ams_required_fields",

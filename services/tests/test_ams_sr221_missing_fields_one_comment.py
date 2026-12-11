@@ -113,7 +113,7 @@ def test_tads_68446_commented_order_code_checks_rsa_before_asking_missing_user()
     )
     assert not_found["handoff_reply_only"] is True
     assert not_found["handoff_reply_text"] == (
-        f"Dear [~baobtg] check thấy đơn hàng {fake_code} không tồn tại, nhờ anh/ chị check lại giúp em"
+        f"Dear [~baobtg] check thấy đơn hàng {fake_code} không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
     )
 
     incomplete = _step5(

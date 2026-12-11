@@ -152,7 +152,7 @@ def test_summary_subset_of_multi_order_description_has_no_mismatch_and_foreign_c
 
 def test_comment_replacement_after_bot_not_found_drops_old_bad_code_without_loop():
     comments = [
-        {"body": f"Dear [~baobtg] check thấy đơn hàng {CODE_B} không tồn tại, nhờ anh/ chị check lại giúp em"},
+        {"body": f"Dear [~baobtg] check thấy đơn hàng {CODE_B} không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"},
         {"body": f"Mình gửi lại mã đúng: {CODE_C}"},
     ]
     got = _s00b(
@@ -167,7 +167,7 @@ def test_comment_replacement_after_bot_not_found_drops_old_bad_code_without_loop
 
 def test_edit_description_without_new_comment_uses_updated_description():
     comments = [
-        {"body": f"Dear [~baobtg] check thấy đơn hàng {CODE_B} không tồn tại, nhờ anh/ chị check lại giúp em"},
+        {"body": f"Dear [~baobtg] check thấy đơn hàng {CODE_B} không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"},
     ]
     got = _s00b(
         summary="SR-22.1 check log nhiều đơn",
@@ -211,7 +211,7 @@ def test_mixed_found_and_not_found_stops_at_step8_listing_only_missing_orders():
 
     text = _s03d("order_not_found", [CODE_A, CODE_B], not_found_text=facts["not_found_text"])
     assert text["handoff_reply_only"] is True
-    assert text["handoff_reply_text"] == f"Dear [~baobtg] check thấy đơn hàng {CODE_B} không tồn tại, nhờ anh/ chị check lại giúp em"
+    assert text["handoff_reply_text"] == f"Dear [~baobtg] check thấy đơn hàng {CODE_B} không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
 
 
 def test_all_multi_orders_found_builds_prefixed_people_rows_and_step5_note():
