@@ -1,0 +1,158 @@
+"""#3039 — INC-09.1 theo sheet AMS (spec ams-inc-09-1-aegis, Changelog 10/12/2026). Chạy biểu thức / bảng của PACK
+THÀNH PHẨM qua engine thật (``_inc091_pipeline``): ảnh lỗi bắt buộc hỏi một lần, mã đơn đọc cả bình luận mới nhất
+của requester, PL ICT1 ở cột riêng của bảng guidance, thao tác lại ⇒ q2 (3. Testing), dữ liệu lệch ⇒ Monitor, và
+biên giao WF-W1-02. Thuần (không PG): ``pytest --noconftest``."""
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+from services.tests import _inc091_pipeline as P
+
+A, B = "000000000000000000000011", "000000000000000000000022"
+W1_PACK = P.ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
+GUIDE = "ams_w4_inc_09_1_guidance"
+
+
+@pytest.fixture(scope="module")
+def pack() -> dict:
+    return P.load_pack()
+
+
+def _w1() -> dict:
+    return json.loads(W1_PACK.read_text(encoding="utf-8"))
+
+
+# ── mã đơn: tiêu đề + mô tả, rồi bình luận mới nhất có mã của requester ──────────────────────────────────────
+def _comment(body: str, author_name: str = "nv.mau", author: str = "Nguyễn Văn Mẫu") -> dict:
+    return {"author": author, "author_name": author_name, "body": body}
+
+
+def _code(pack: dict, comments: list, description: str = "Trả hàng lỗi", single=None, **over) -> dict:
+    row = {"issue_key": "FADS-1", "single": single, "summary": "Hủy hợp đồng boltech thất bại",
+           "description": description, "comments": comments, "reporter": "Nguyễn Văn Mẫu", "reporter_name": "nv.mau",
+           **over}
+    return P.derive(P.steps(pack)["s00c_order_code"], [row])[0]
+
+
+@pytest.mark.parametrize(("comments", "description", "codes"), [
+    ([_comment(f"đơn {A}")], "Trả hàng lỗi", [A]),  # W1 asked, the requester answered with a comment
+    ([_comment(f"đơn {B}")], f"Đơn {A}", [A]),  # exactly one code on the ticket wins over a comment
+    ([_comment(f"đơn bán {A}, đơn trả {B}")], "Trả hàng lỗi", [A, B]),
+    ([_comment(f"đơn bán {A}, đơn trả {B}"), _comment(f"kiểm tra giúp đơn {A}"), _comment("em cảm ơn")],
+     "Trả hàng lỗi", [A]),  # the NEWEST comment holding a code answers the A5 question
+    ([_comment(f"đơn {A}", author_name="nv.khac")], "Trả hàng lỗi", []),  # same display name, another account
+    ([_comment(f"đơn {A}", author_name="nv.khac", author="Người Khác")], "Trả hàng lỗi", []),
+    ([_comment(f"đơn {B}")], f"Đơn {A} và {B}", [B]),
+    ([_comment("em cảm ơn")], f"Đơn {A} và {B}", [A, B]),
+], ids=["mã trong bình luận", "mô tả thắng", "hai mã ⇒ A5", "bình luận mới nhất", "trùng tên hiển thị",
+        "người khác", "mô tả 2 mã", "bình luận không mã"])
+def test_the_order_code_is_read_from_the_requesters_newest_comment(pack, comments, description, codes):
+    got = _code(pack, comments, description)
+    assert got["count"] == len(codes)
+    assert got["code"] == (codes[0] if len(codes) == 1 else "")
+    for key in ("comments", "reporter", "reporter_name"):
+        assert got[key] is None, key
+
+
+def test_a_code_handed_by_w1_still_wins_and_no_reporter_reads_no_comment(pack):
+    assert _code(pack, [_comment(f"đơn {B}")], single=A)["code"] == A
+    got = _code(pack, [{"author": "", "author_name": "", "body": f"đơn {A}"}], reporter=None, reporter_name=None)
+    assert got["count"] == 0
+    # a ticket too long to read still takes the code the requester wrote in a comment (not A6)
+    assert _code(pack, [_comment(f"đơn {A}")], description="x" * 10001)["code"] == A
+
+
+def test_dropping_the_comment_read_loses_the_answer(pack):
+    broken = copy.deepcopy(pack)
+    d = next(d for d in P.steps(broken)["s00c_order_code"]["params"]["derivations"] if d["as"] == "comment_codes")
+    d["expr"] = "[]"
+    assert _code(broken, [_comment(f"đơn {A}")])["count"] == 0
+
+
+# ── ảnh/clip lỗi bắt buộc, hỏi một lần ───────────────────────────────────────────────────────────────────────
+def _media(pack: dict, filenames: list[str]) -> bool:
+    row = {"handoff_from": "wf_ams_w1_01", "monitor_email": "mon@mock.example",
+           "ticket_attachments": [{"filename": f} for f in filenames]}
+    return P.derive(P.steps(pack)["s00b_media_check"], [row])[0]["has_media"]
+
+
+def _gate(pack: dict, count: int, has_media: bool, **over) -> dict:
+    row = {"code": A if count == 1 else "", "count": count, "from_w1": 1, "has_media": has_media, "has_monitor": 1,
+           "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, **over}
+    return P.derive(P.steps(pack)["s00e_scope"], [row])[0]
+
+
+@pytest.mark.parametrize(("count", "has_media", "gate"), [
+    (1, True, ""), (1, False, "A7"), (0, True, "A4"), (0, False, "A4m"), (2, True, "A5"), (2, False, "A5m")])
+def test_no_media_asks_once_and_calls_no_ict_system(pack, count, has_media, gate):
+    got = _gate(pack, count, has_media)
+    assert (got["gate"], got["go"]) == (gate, 0 if gate else 1)
+    assert bool(got["scope_items"]) is (gate == "")
+
+
+def test_an_agentos_evidence_image_is_not_the_requesters_media(pack):
+    assert _media(pack, ["boltech-evidence-run_0123456789abcdef.png"]) is False
+    assert _media(pack, ["boltech-evidence-run_0123456789abcdef.png", "loi.mp4"]) is True
+
+
+@pytest.mark.parametrize("verdict", ["A7", "A4m", "A5m"])
+def test_the_media_questions_go_to_the_requester_with_one_text(pack, verdict):
+    pl = P.Pipeline(copy.deepcopy(pack))
+    decided = pl.decide([{"code": "", "verdict": verdict}])
+    got = pl.pick([{**d, "code": ""} for d in decided], codes_text=f"{A}, {B}")
+    assert (got["route"], got["greeting"], got["handoff_pl"]) == ("requester", True, "")
+    assert "ảnh/clip màn hình lỗi" in got["reply_action"] and "{codes}" not in got["reply_cause"]
+    if verdict != "A7":
+        assert "mã đơn hàng" in got["reply_action"]  # code and image in the SAME question
+
+
+# ── bảng guidance: định tuyến, PL, chữ ───────────────────────────────────────────────────────────────────────
+def test_the_guidance_rows_carry_the_route_the_pl_and_every_text(pack):
+    rows = P.table(pack, GUIDE)
+    assert not [r["conclusion"] for r in rows if r["route"] == "ict5" or "ICT5" in json.dumps(r, ensure_ascii=False)]
+    for r in rows:
+        replies = [r["reply_result"], r["reply_cause"], r["reply_action"]]
+        if r["route"] == "q2":
+            assert (r["team"], r["pl"], r["greeting"]) == ("", "ICT1", True), r["conclusion"]
+            assert all(replies) and r["guidance"], r["conclusion"]
+            blob = " ".join([r["reason"], r["guidance"], *replies]).lower()
+            assert "chưa kết luận" not in blob, r["conclusion"]
+        elif r["route"] == "monitor":
+            assert (r["team"], r["pl"], r["greeting"]) == ("", "", False), r["conclusion"]
+            assert all(replies), r["conclusion"]
+        else:
+            assert (r["team"], r["pl"]) == ("", ""), r["conclusion"]
+
+
+def test_a_monitor_conclusion_beats_the_redo_on_an_order_with_many_packages(pack):
+    pl = P.Pipeline(copy.deepcopy(pack))
+    decided = [{"code": "00925035", "check_id": "contract_cancelled_return_pending"},
+               {"code": "00925036", "check_id": "unclassified"}]
+    got = pl.pick(decided)
+    assert (got["final"], got["route"], got["handoff_pl"]) == ("unclassified", "monitor", "")
+
+
+def test_the_pl_of_a_redo_is_ict1_from_the_guidance_table_and_a_typed_pl_does_not_override_it(pack):
+    pl = P.Pipeline(copy.deepcopy(pack))
+    got = pl.pick([{"code": "00925035", "check_id": "contract_active_cause_unknown"}], pl_in="ICT5")
+    assert (got["route"], got["team"], got["conclusion_pl"], got["handoff_pl"]) == ("q2", "", "ICT1", "ICT1")
+    wf = next(w for w in pack["workflows"] if w["id"] == P.WF)
+    assert "${table.ams_w4_conclusions}" not in json.dumps(wf, ensure_ascii=False)
+    for name in ("ams_pl_tenant", "ams_assignee_by_pl"):
+        assert any("ICT1" in r.values() for r in P.table(_w1(), name)), name
+
+
+def test_w1_02_takes_the_redo_as_classify_only_and_keeps_the_ticket_with_the_monitor():
+    """W4 → W1-02 boundary: what s06g hands on a q2 conclusion (team '', pl ICT1, classify only)."""
+    w1 = _w1()
+    wf = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
+    step = wf["definition"]["steps"][0]
+    row = {k: None for k in step["inputs"]["rows"][0]}
+    row.update(issue_key="FADS-1", monitor="mon", assignee="", handoff_parent="run_1", pl="ICT1",
+               assignee_team="", pl_classify_only=True, reply_to_testing=True, reply_text="x",
+               pl_hold_cfg=copy.deepcopy(P.table(w1, "ams_pl_placeholders")))
+    got = P.derive(step, [row])[0]
+    assert (got["team_handover"], got["pl_classify_run"], got["uc_unassigned"]) == (False, True, True)

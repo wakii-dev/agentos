@@ -1,4 +1,4 @@
-"""INC-09.1 1.8.0 on aegis (spec ams-inc-09-1-aegis bản nháp 12, #2176 — spec CHƯA được duyệt) — the shipped W4
+"""INC-09.1 1.8.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -7,7 +7,7 @@ Pinned (red when the property is broken):
     contracts and the return orders of the ORIGIN order (R-45, 11.E); the soft read is only the return read;
   * every rule constant comes from ams_w4_inc_09_1_constants through ONE step (no '7' / '3' literal in a rule,
     AD-76); the table installs (pack_tables) and "7" / "3" stay strings;
-  * exactly ONE hand-off per conclusion route — WF-W1-02 (ICT5 / C12 classify-only) or WF-W1-04 (Monitor /
+  * exactly ONE hand-off per conclusion route — WF-W1-02 (q2: PL ICT1 classify-only, 3. Testing) or WF-W1-04 (Monitor /
     requester, keep_status) — never both, and the no_handback tail never adds a second (no_handback.tail_handoff);
   * the texts of 11.D: «chưa tra log», «hệ thống bảo hành FRT ghi hợp đồng đã hủy», no forbidden phrase, no Jira
     status name; ticket_note ≤ 3 900 on long data and still ends with «Kết luận … Hướng xử lý»; ICT text cleaned of
@@ -60,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.8.1", "published")
+    assert (wf["version"], wf["status"]) == ("1.10.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -179,9 +179,10 @@ def test_the_routes_of_every_conclusion_are_a_known_route():
     assert {r["route"] for r in rows} <= set(ROUTES)
     by = {r["code"]: r["route"] for r in rows}
     assert by["C12"] == "q2"
-    assert {by[c] for c in ("C5", "C6", "C7", "C9", "C16")} == {"ict5"}
-    assert {by[c] for c in ("C14", "C17", "C18", "C19", "B7", "B8", "B9", "B4a", "B4b", "B5", "B6", "B2")} == {"monitor"}
-    assert {by[c] for c in ("A4", "A5", "B3a")} == {"requester"}
+    assert {by[c] for c in ("C6", "C16", "C17", "C12")} == {"q2"}
+    assert {by[c] for c in ("C5", "C7", "C9", "C14", "C18", "C19", "B7", "B8", "B9", "B4a", "B4b", "B5", "B6",
+                            "B2")} == {"monitor"}
+    assert {by[c] for c in ("A4", "A5", "A7", "A4m", "A5m", "B3a")} == {"requester"}
 
 
 def test_the_no_handback_tail_never_adds_a_second_hand_off():
@@ -208,8 +209,8 @@ def test_the_w1_02_hand_off_follows_the_no_error_pattern_and_the_w1_04_one_keeps
     f = st["s06f_reply_handoff"]["params"]
     assert (f["target_workflow"], f["handoff_inputs"]["keep_status"], f["item_key"]) == (
         "wf_ams_w1_04", True, "${issue_key}:reply")
-    concl = {r["conclusion"]: r for r in P.table(_pack(), "ams_w4_conclusions") if r["use_case"] == "INC-09.1"}
-    assert concl["resolved"]["pl"] == "ICT5"
+    guide = {r["conclusion"]: r for r in P.table(_pack(), "ams_w4_inc_09_1_guidance")}
+    assert guide["resolved"]["pl"] == "ICT1"
     team = {r["conclusion"]: r["team"] for r in P.table(_pack(), "ams_w4_inc_09_1_guidance")}
     assert team["resolved"] == ""  # Q2: the assignee only when empty (W1-02), no person named here
 
@@ -241,10 +242,10 @@ def test_every_regex_is_at_most_200_characters():
 def _note(details, **over) -> dict:
     st = P.steps(_pack())
     row = {k: "" for k in st["s06e_ticket_text"]["inputs"]["rows"][0]}
-    row.update({"route": "ict5", "reason": "Lý do [~x] {code}|y", "guidance": "Hướng xử lý mẫu.", "greeting": False,
+    row.update({"route": "q2", "reason": "Lý do [~x] {code}|y", "guidance": "Hướng xử lý mẫu.", "greeting": False,
                 "details": details, "order_code": P.load_pack() and "000000000000000000000011",
                 "orig_code": "000000000000000000000011", "split_code": "000000000000000000000022",
-                "order_status": "Hoàn tất " * 20, "pay": "Tiền mặt, " * 40, "has_media": True,
+                "order_status": "Hoàn tất " * 20, "pay": "Tiền mặt, " * 40,
                 "evidence_ref": "minio://x", "evidence_filename": "boltech-evidence-run_0000000000000000.png",
                 "typed_note": "", "reporter": "nv.mau", "reporter_name": "nv.mau", **over})
     return P.derive(st["s06e_ticket_text"], [row])[0]
@@ -269,9 +270,9 @@ def test_the_requester_reply_of_c12_has_no_markup_and_a_greeting():
 
 
 # ── the rest of the pack is unchanged ─────────────────────────────────────────────────────────────────────────
-#: origin/ci merged into the INC-09.1 branch (#2176). A fixed commit, not HEAD / origin/ci: once the change
-#: is committed (or merged) those refs already hold it and the diff below would be empty.
-BASE_SHA = "0aeeeb1bae277c860043ce83b28805164746dc1b"
+#: origin/ci under #3039. A fixed commit, not HEAD / origin/ci: once the change is committed (or merged) those refs
+#: already hold it and the diff below would be empty.
+BASE_SHA = "cb812741cb49fb26aba840747aeff78207861f8a"
 
 
 def _base() -> dict:
@@ -284,28 +285,18 @@ def _h(obj) -> str:
     return hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def test_the_other_six_workflows_and_tables_are_unchanged():
+def test_only_the_inc_09_1_workflow_and_its_guidance_table_changed():
     base, new = _base(), _pack()
     assert [w["id"] for w in base["workflows"]] == [w["id"] for w in new["workflows"]]
     for b, n in zip(base["workflows"], new["workflows"]):
         if b["id"] != WF:
             assert _h(b) == _h(n), b["id"]
     bt, nt = {t["name"]: t for t in base["tables"]}, {t["name"]: t for t in new["tables"]}
-    assert bt["ams_w4_inc_02_3_conclusions"] == nt["ams_w4_inc_02_3_conclusions"]
-    c = nt["ams_w4_conclusions"]
-    assert c["columns"] == bt["ams_w4_conclusions"]["columns"] and len(c["columns"]) == 6
-    assert c["rows"][:len(bt["ams_w4_conclusions"]["rows"])] == bt["ams_w4_conclusions"]["rows"]
-    assert {k: v for k, v in base.items() if k not in ("workflows", "tables", "mcp_servers", "_comment")} == \
-        {k: v for k, v in new.items() if k not in ("workflows", "tables", "mcp_servers", "_comment")}
-    assert new["_comment"][:len(base["_comment"])] == base["_comment"]
-    bs, ns = {s["server_key"]: s for s in base["mcp_servers"]}, {s["server_key"]: s for s in new["mcp_servers"]}
-    assert {k for k in bs if bs[k] != ns.get(k)} == {"ict-order-read", "rsa-by-project", "rsa-ict"}
-    # ict-warranty-read / ict-return-read are NEW servers — pinned in test_version_status… above
-    assert bs.get("ict-warranty-read") is None and ns["ict-warranty-read"]["allow_tools"] == \
-        ["getWarrantyTransactionsByOrderCode"]
-    assert "rsa-by-project" not in ns and "rsa-ict" not in ns  # no workflow calls them any more
-    assert {k: v for k, v in ns["ict-order-read"].items() if k != "allow_tools"} == \
-        {k: v for k, v in bs["ict-order-read"].items() if k != "allow_tools"}
+    assert set(bt) == set(nt)
+    assert [k for k in bt if bt[k] != nt[k]] == ["ams_w4_inc_09_1_guidance"]
+    assert {k: v for k, v in base.items() if k not in ("workflows", "tables", "_comment")} == \
+        {k: v for k, v in new.items() if k not in ("workflows", "tables", "_comment")}
+    assert new["_comment"][-len(base["_comment"]):] == base["_comment"]
 
 
 # ── tool contracts ───────────────────────────────────────────────────────────────────────────────────────────

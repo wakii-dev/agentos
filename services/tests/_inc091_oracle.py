@@ -1,5 +1,5 @@
 """INC-09.1 1.8.0 — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 12.B / 12.C /
-11.B / 11.H / 11.N, CHƯA được duyệt). Chép từ mô phỏng nháp 11 (tmp/inc091-ctx/out/sim-nhap11, -11b, -11d, -11e:
+11.B / 11.H / 11.N, đã duyệt 10/12, #3039). Chép từ mô phỏng nháp 11 (tmp/inc091-ctx/out/sim-nhap11, -11b, -11d, -11e:
 ``oracle11``, ``oracle_order``, ``scenarios``, ``F1_CASES``, ``HELD``) — Python thuần, KHÔNG có biểu thức nào của
 pack: test chạy biểu thức lấy từ pack thành phẩm (``_inc091_pipeline``) rồi so với các hàm ở đây. Nháp 12: aegis
 passthrough — ``contract()`` vẫn mang ``hasProviderContract`` như MÔ HÌNH oracle; ``_inc091_pipeline.warranty_answer``
@@ -41,9 +41,9 @@ CODE = {"returned_contract_active": "C5", "contract_cancelled_return_pending": "
         "contract_cancelled_no_return": "C7", "contract_active_cause_unknown": "C16", "unclassified": "C9",
         "return_data_incomplete": "C14", "contract_active_returns_cancelled": "C17", "resolved": "C12",
         "cancel_evidence_incomplete": "C19", "package_duplicate_conflict": "C18"}
-PRIORITY = {"returned_contract_active": 5, "contract_cancelled_return_pending": 6, "contract_cancelled_no_return": 7,
-            "contract_active_cause_unknown": 8, "unclassified": 9, "return_data_incomplete": 10,
-            "contract_active_returns_cancelled": 12, "cancel_evidence_incomplete": 13, "resolved": 15}
+PRIORITY = {"returned_contract_active": 5, "contract_cancelled_no_return": 6, "unclassified": 7,
+            "return_data_incomplete": 8, "cancel_evidence_incomplete": 9, "contract_cancelled_return_pending": 11,
+            "contract_active_cause_unknown": 12, "contract_active_returns_cancelled": 13, "resolved": 15}
 
 
 def oracle11(rs: str, hd) -> str:
@@ -278,7 +278,7 @@ def scenarios() -> list[dict]:
            contracts_by={A: [contract(), contract(code=P2)]}, returns={P1: "done_4", P2: "pending_1"}, exp="C6"))
     add(sc("2 gói: một gói thiếu dữ liệu đơn trả", order(A, lines=ml, wd=mw),
            contracts_by={A: [contract(), contract(code=P2, st=1)]}, returns={P1: "read_error", P2: "pending_1"},
-           exp="C16"))
+           exp="C14"))
     add(sc("C6 qua cổng mới", order(A), returns={P1: "pending_1"}, exp="C6"))
     add(sc("C7 qua cổng mới", order(A), returns={P1: "only_13"}, exp="C7"))
     add(sc("C9 qua cổng mới (rỗng thật + HĐ2)", order(A), returns={P1: "true_empty"}, exp="C9"))

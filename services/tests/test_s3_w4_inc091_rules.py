@@ -1,4 +1,4 @@
-"""INC-09.1 1.8.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176; spec CHƯA được duyệt) — bảng chân trị chạy
+"""INC-09.1 1.8.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176 / #3039) — bảng chân trị chạy
 BIỂU THỨC CỦA PACK THÀNH PHẨM qua engine thật (derive_column, rule_table_decision, pandas — None đi qua pandas), so với
 kỳ vọng VIẾT TAY của mô phỏng nháp 11 (``_inc091_oracle``): 316 kịch bản cả đơn, 375 tổ hợp gói, 43 + 6 ca sai kiểu
 qua cổng output thật của hub (contract_view + drop_undeclared + validate_schema) với output_schema của fixture. Mỗi
@@ -330,8 +330,8 @@ MUTATIONS = {
         "'none_active' if col['r_state'] in ['only_13', 'pending'] else 'active_other'"), PACKAGES),
     "(b) mọi đơn trả 13 + HĐ1 ⇒ không ra C17": (rule_values("contract_active_returns_cancelled", ["nobody"]),
                                                 PACKAGES),
-    "(c) thiếu đơn trả ⇒ ICT5": (patch("s05d_cells", "cell", "'q1_ams' if col['rri'] == 1 else ", ""), PACKAGES),
-    "(g) C14 trước mã ICT5": (set_prio("return_data_incomplete", 0), ORDERS),
+    "(c) thiếu đơn trả ⇒ thao tác lại": (patch("s05d_cells", "cell", "'q1_ams' if col['rri'] == 1 else ", ""), PACKAGES),
+    "(g) C14 sau mã thao tác lại": (set_prio("return_data_incomplete", 14), ORDERS),
     # e2627
     "bỏ kiểm hai chiều": (patch("s01d_origin", "trace", " or col['b_base'] != col['a_code']", ""), ORDERS),
     "tra hợp đồng bằng mã đơn tách": (patch("s01d_origin", "orig",
