@@ -16,6 +16,35 @@ from .errors import workflow_problem
 
 logger = logging.getLogger("agentos.api.chat_dispatch")
 
+#: ``reason`` of a confirm refused because the plan's MCP tool no longer admits the
+#: caller (its server's ``allowed_roles``, R-11) — re-judged at confirm time (#3038).
+TOOL_REFUSED_REASON = "tool_not_allowed"
+
+
+def assert_tool_still_allowed(conn: Any, principal: Principal, stored: Mapping[str, Any],
+                              tenant_id: str, decision: str = "approve") -> None:
+    """R-11 on the confirm doors, BEFORE the confirmation is consumed (a refusal must
+    not burn it): a tool plan is re-judged by ``mcp_chat_plan.recheck_tool_plan`` (THE
+    gate ``compile_tool_plan`` used when parking). A cancel, or a plan that is not a
+    tool plan, passes untouched. Refusal ⇒ 403 ``PERMISSION_DENIED``, reason
+    :data:`TOOL_REFUSED_REASON`, the ``ERR_MCP_TOOL_*`` code in ``tool_error``."""
+    from services.runtime.ai.mcp_chat_plan import recheck_tool_plan, tool_refusal_text
+    from services.runtime.ai.mcp_tool_choice import ToolChoiceError
+
+    if decision == "cancel":
+        return
+    try:
+        recheck_tool_plan(conn, kind=str(stored.get("kind") or ""),
+                          target=str(stored.get("target") or ""), principal=principal,
+                          tenant_id=tenant_id)
+    except ToolChoiceError as exc:
+        logger.warning("tool confirm refused (actor=%s target=%s): %s",
+                       principal.username, stored.get("target"), exc.code)
+        raise workflow_problem(
+            "PERMISSION_DENIED", detail=tool_refusal_text(exc),
+            detail_en="This tool is not open to you.", scope="chat_gateway", phase="chat",
+            extensions={"reason": TOOL_REFUSED_REASON, "tool_error": exc.code}) from exc
+
 
 async def start_confirmed_plan(
     principal: Principal, tenant_id: str, prepared: Mapping[str, Any],
@@ -362,5 +391,6 @@ def remember_run(prepared: Mapping[str, Any]) -> None:
                                     workflow_id=str(prepared.get("workflow_id") or "") or None)
 
 
-__all__ = ["await_tool_reply", "chip_turn_stream", "remember_run", "run_context",
-           "sheet_run_stream", "start_confirmed_plan", "tool_reply_now"]
+__all__ = ["TOOL_REFUSED_REASON", "assert_tool_still_allowed", "await_tool_reply",
+           "chip_turn_stream", "remember_run", "run_context", "sheet_run_stream",
+           "start_confirmed_plan", "tool_reply_now"]

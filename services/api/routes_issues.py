@@ -191,7 +191,7 @@ async def list_regressions(
     # caller must be able to see the workflow itself. Reuses the ONE tenant check.
     from ._workflows_lifecycle_state import WorkflowNotFound, version_rows
     try:
-        version_rows(store, workflow_id, tenant_id, is_admin=bool(p.is_admin))
+        version_rows(store, workflow_id, tenant_id, is_admin=bool(p.is_admin), principal=p)
     except WorkflowNotFound as exc:
         raise HTTPException(404, str(exc)) from exc
     suite = golden.regression_suite(store, tenant_id, workflow_id)

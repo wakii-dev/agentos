@@ -59,8 +59,10 @@ PolicyResolver = Callable[[str, str], Any]
 class ToolChoiceError(ValueError):
     """A proposed tool that may not become a step. ``code`` ∈ the ``ERR_MCP_TOOL_*`` set."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, roles: Iterable[str] = ()) -> None:
         self.code = code
+        #: ``ERR_MCP_TOOL_ROLE``: the roles the server is limited to (the refusal names them).
+        self.roles = tuple(roles)
         super().__init__(f"{code}: {message}")
 
 
@@ -240,7 +242,7 @@ def check_tool_choice(
         raise ToolChoiceError(
             ERR_TOOL_ROLE,
             f"{view.name} chỉ dành cho người giữ một trong các vai trò "
-            f"{', '.join(view.allowed_roles or ())}")
+            f"{', '.join(view.allowed_roles or ())}", roles=view.allowed_roles or ())
     if side == "read" and view.effects != "read":
         raise ToolChoiceError(
             ERR_TOOL_SIDE, f"{view.name} là công cụ GHI — không dùng làm nguồn đọc dữ liệu")

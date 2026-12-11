@@ -202,20 +202,20 @@ def assert_terminal(run: dict) -> None:
 
 def can_rerun(store, run: dict, principal) -> bool:
     """The server's ``can_rerun`` (D-5) for a run the caller already sees: ended ∧ the
-    caller holds ``runs.trigger`` ∧ the run names a workflow ∧ that workflow is still
-    runnable by the caller (its tenant + worker assignment, ``resolve_workflow_for_run``).
-    The Portal shows the buttons only on this flag."""
+    run names a workflow ∧ the caller may START that workflow now — its tenant + THE run
+    rule (``resolve_workflow_for_run`` → ``membership_access.may_trigger``:
+    ``runs.trigger`` ∧ assignment, or an explicit runner row of its worker — spec
+    kb-chat-intent-access R-9 / OQ-7, B 2026-12-11). No separate ``runs.trigger`` check
+    here: re-run follows exactly the rule of run. The Portal shows the buttons only on
+    this flag."""
     from fastapi import HTTPException
 
     from .auth import tenant_of
-    from .authz_evaluator import authorize
     from .errors import AppException
     from . import _run_start_service as start_service
 
     workflow_id = run.get("workflow_id")
     if run.get("status") not in TERMINAL_STATUSES or not workflow_id:
-        return False
-    if not authorize(principal, "runs.trigger", _telemetry=False).allow:
         return False
     try:
         start_service.resolve_workflow_for_run(store, workflow_id, tenant_of(principal),

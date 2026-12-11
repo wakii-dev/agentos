@@ -48,7 +48,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.runtime.ai.chat_attachment_turn import AttachmentMessage, open_turn
 from services.runtime.intent.dispatch import may_start_plan
 
-from ._chat_dispatch import remember_run, run_context, start_confirmed_plan, tool_reply_now
+from ._chat_dispatch import (assert_tool_still_allowed, remember_run, run_context,
+                             start_confirmed_plan, tool_reply_now)
 from ._cowork_transcript import record_turn
 from ._intent_chat import teach_opener
 from .auth import Principal, bearer, require_permission, tenant_of
@@ -204,6 +205,7 @@ def _prepare_confirm(
                 tenant_id=tenant_id):
             raise _problem("PERMISSION_DENIED", "Anh chị chưa có quyền khởi chạy việc này.",
                            reason=RUN_DENIED_REASON)
+        assert_tool_still_allowed(conn, principal, stored, tenant_id, message.decision)  # R-11
         if replay is not None:
             return {**run_context(conn, chat_confirm.rebuild_plan(
                         replay, turn_id=message.of_turn), message.of_turn, tenant_id,
@@ -215,10 +217,9 @@ def _prepare_confirm(
                 plan_hash=message.plan_hash,
                 principal_sub=principal.username, idempotency_key=key or None)
         except chat_confirm.ConfirmationError as exc:
-            # BOTH decisions share this mapping. A cancel used to call consume
-            # outside the try, so a stale/forged ``plan_hash`` on "Thôi" reached
-            # the generic Exception handler as a 500 — there is no handler for
-            # ConfirmationError — where the contract (plan §2.1) says 409/404.
+            # BOTH decisions share this mapping. A cancel used to call consume outside
+            # the try, so a stale/forged ``plan_hash`` on "Thôi" was a 500 (no handler
+            # for ConfirmationError) where the contract (plan §2.1) says 409/404.
             raise _problem(_CONFIRM_PROBLEM.get(exc.reason, "RESOURCE_CONFLICT"),
                            exc.message_vi,
                            reason=f"confirmation_{exc.reason}"

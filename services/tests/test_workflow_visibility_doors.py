@@ -219,6 +219,81 @@ class _PastGuard(Exception):
     """Raised by the guard spy once the row was resolved."""
 
 
+# ── Rev 3 (#3038, OQ-6): the other read doors of ONE workflow ────────────────
+# versions (list / diff / one), stored templates (list / download link), param sets,
+# the regression suite (``GET /issues/regressions``) — all through
+# ``_workflows_lifecycle_state._load(principal=…)``; ``v2 input-options`` composes
+# ``GET /workflows/{id}`` (already R-7).
+
+@pytest.fixture
+def hidden_lc(hidden, monkeypatch):
+    """``hidden`` + the lifecycle reader's own ``workflow_visible`` + every door's store."""
+    from services.api import _workflows_lifecycle_state as st
+    from services.api import routes_issues, routes_workflow_param_sets
+    from services.api import routes_workflow_templates
+    from services.api import routes_workflows as rw
+
+    def fake_visible(_target, principal, workflow_id, *, tenant_id):
+        hidden.append((principal.username, workflow_id, tenant_id))
+        return False
+
+    store = rw._get_store()
+    monkeypatch.setattr(st, "workflow_visible", fake_visible)
+    for mod in (routes_workflow_param_sets, routes_workflow_templates):
+        monkeypatch.setattr(mod, "_store", lambda: store)
+    monkeypatch.setattr(routes_issues, "_get_store", lambda: store)
+    return hidden
+
+
+def _read_doors():
+    from services.api import _workflows_lifecycle_routes as lr
+    from services.api import routes_issues as ri
+    from services.api import routes_workflow_param_sets as ps
+    from services.api import routes_workflow_templates as tp
+
+    return {
+        "versions": lambda p: lr.list_workflow_versions(WF, p),
+        "versions_diff": lambda p: lr.diff_workflow_versions(WF, "1.0.0", "1.1.0", p),
+        "version": lambda p: lr.get_workflow_version(WF, "1.0.0", p),
+        "templates": lambda p: tp.list_stored_templates(WF, "stored", p),
+        "template_link": lambda p: tp.stored_template_download_url(WF, "mau", 1, "stored", p),
+        "param_set": lambda p: ps.get_workflow_param_set(WF, "loop", p),
+        "regressions": lambda p: ri.list_regressions(WF, p),
+    }
+
+
+@pytest.mark.parametrize("door", sorted(_read_doors()))
+def test_pure_read_door_404_when_hidden(hidden_lc, door):
+    """RED when the door reads the row by tenant only (OQ-6 before Rev 3)."""
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(_read_doors()[door](_principal("plain.x")))
+    assert exc.value.status_code == 404
+    assert hidden_lc and hidden_lc[0] == ("plain.x", WF, TENANT)
+
+
+def test_pure_v2_input_options_404_when_hidden(hidden):
+    from services.api import routes_v2_workflows as v2
+
+    _assert_404(lambda: v2.v2_workflow_input_options(WF, _principal("plain.x"), None))
+    assert hidden == [("plain.x", WF, TENANT)]
+
+
+def test_pure_lifecycle_load_keeps_admin_and_internal_callers(hidden_lc):
+    """Admin and callers without a principal (teach activation) are unchanged."""
+    from services.api import _workflows_lifecycle_state as st
+    from services.api import routes_workflows as rw
+
+    store = rw._get_store()
+    assert st._load(store, TENANT, WF)["id"] == WF
+    admin = _principal("admin.x", roles=("platform.admin",))
+    assert st._load(store, TENANT, WF, is_admin=True, principal=admin)["id"] == WF
+    assert hidden_lc == []
+    with pytest.raises(st.WorkflowNotFound):
+        st._load(store, TENANT, WF, principal=_principal("plain.x"))
+
+
 # ── PG lane (runs on EKS; rules G13) ─────────────────────────────────────────
 
 from services.tests.test_workflow_visibility_rev2 import world  # noqa: E402,F401 — fixture
@@ -291,3 +366,20 @@ def test_pg_clone_and_archive_404_for_a_non_member(pg_routes):
     p = _principal("plain.x")
     _assert_404(lambda: lr.clone_workflow(HR_WF, {"name": "x"}, p))
     _assert_404(lambda: lc.archive_workflow(HR_WF, tenant_id=TENANT, principal=p))
+
+
+def test_pg_version_history_404_for_a_non_member(pg_routes):
+    from fastapi import HTTPException
+
+    from services.api import _workflows_lifecycle_routes as lr
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(lr.list_workflow_versions(HR_WF, _principal("plain.x")))
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.parametrize("name", list(VISIBLE_TO))
+def test_pg_version_history_normal_for_member_owner_admin(pg_routes, name):
+    from services.api import _workflows_lifecycle_routes as lr
+
+    assert isinstance(asyncio.run(lr.list_workflow_versions(HR_WF, _who(name))), list)
