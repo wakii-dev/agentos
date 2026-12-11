@@ -122,10 +122,16 @@ class FakeResponse:
 
 
 class FakePage:
-    def __init__(self, *, status=200, shots=(b"PNG-FULL",), goto_error=None, title="Mock title"):
+    def __init__(self, *, status=200, shots=(b"PNG-FULL",), goto_error=None, title="Mock title",
+                 images=(10, 0)):
         self.status, self.shots, self.goto_error, self._title = status, list(shots), goto_error, title
+        self.images = images
         self.taken: list[bool] = []
         self.routed = None
+
+    async def evaluate(self, script):
+        assert "naturalWidth" in script
+        return list(self.images)
 
     async def route(self, pattern, handler):
         self.routed = (pattern, handler)
@@ -234,6 +240,22 @@ def test_oversize_even_clipped_fails():
     with pytest.raises(wps.PageShotError) as err:
         call(FakePage(shots=(big, big)))
     assert err.value.outcome == "too_large"
+
+
+def test_a_page_whose_pictures_did_not_load_fails_loud_and_takes_no_shot():
+    """#3014 (FADS-53464): cdn2.fptshop.com.vn did not resolve in the cluster, every picture was a
+    grey box, and the AI 'found' a missing icon on that capture. Such a shot must never reach it."""
+    page = FakePage(images=(40, 31))
+    with pytest.raises(wps.PageShotError) as err:
+        call(page)
+    assert err.value.outcome == "incomplete" and "31/40" in str(err.value)
+    assert page.taken == []
+
+
+@pytest.mark.parametrize(("total", "broken", "ok"), [
+    (40, 31, False), (40, 12, True), (40, 13, False), (4, 4, True), (0, 0, True)])
+def test_images_ok_threshold(total, broken, ok):
+    assert wps.images_ok(total, broken) is ok
 
 
 def _noisy_png(w: int, h: int) -> bytes:
