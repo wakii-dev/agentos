@@ -68,6 +68,41 @@ keeps its previous state.
 To undo a table edit: save another version with the previous rows (history is kept in
 `versions`), then re-publish again.
 
+## (e) Edit the display wording of a published workflow
+
+Only display fields can change: a step's title, an input's label and note, and the title,
+summary and approver hint of an approval card. Logic, columns and check reasons cannot.
+
+```bash
+$A GET /workflows/<wf_id>/texts
+#   → {workflow_id, version, texts:[{path: "steps.<step_id>.title", text}, {path: "inputs.<name>.label", text}, ...]}
+```
+
+**Write** the edits; the workflow is published as the next minor version:
+
+```bash
+cat > /tmp/edits.json <<'JSON'
+{"base_version": "<version read just now>",
+ "edits": [{"path": "steps.<step_id>.title", "text": "<new wording>"}],
+ "changelog": "<optional, one line>"}
+JSON
+$A POST /workflows/<wf_id>/text-edits --write --data /tmp/edits.json
+#   → {workflow_id, status: "published", version, version_id, definition_hash, changed:[{path, before, after}]}
+```
+
+- Use only paths the read returned. Keep every placeholder (`${...}`, `{{...}}`) exactly as it
+  was; a missing, extra or altered one answers 422, which lists every problem. Nothing is saved.
+- `base_version` must be the running version; a stale one, or edits that change nothing,
+  answers 409. Read again and redo. A draft answers 409: edit it with `PUT /workflows/<wf_id>`.
+- Needs the rights to edit and to publish that workflow. A 409 from the publish gate names the
+  reason; the workflow keeps its previous version.
+- An input's label is also the cue the chat uses to put a spoken value into that input. Keep
+  the meaning of a label when rewording it, and try one chat-started run afterwards.
+- A schedule pinned to an older version keeps that version and its wording.
+- The edit lives in the database. When the pack in the repo later ships a higher version of
+  this workflow, the pack's wording replaces it: copy wording worth keeping into the pack
+  (`changed` in the answer, and the audit event `workflow.text_edited`, hold before and after).
+
 ## (c) Add and check a system connection
 
 ```bash

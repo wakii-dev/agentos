@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sửa câu chữ hiển thị của quy trình đang xuất bản — workflow-text-edit</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sửa câu chữ hiển thị của quy trình đang xuất bản</h1>
+  <div class="sub">Spec slug <code>workflow-text-edit</code> · Owner B (Builder) · Born 2026-12-10 · GitLab #3053</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-11</td><td>Chạy lại test trên EKS sau review Pass 1: 90 test mới xanh, danh sách đỏ không đổi so với <code>cb812741c</code>. Sửa câu của AD-14 về ký tự không lưu được (chỉ NUL và surrogate lẻ làm lỗi lệnh chèn).</td></tr>
+      <tr><td>2026-12-10</td><td>Stage 1 xong: T-1, T-2 (code, contracts, test thuần + test PG trên EKS). Ghi 13 quyết định ở "Autonomous Decisions". Handoff <code>docs/_handoff/workflow-text-edit-stage-1-done.md</code>.</td></tr>
+      <tr><td>2026-12-10</td><td>B duyệt spec và trả lời OQ-1, OQ-2. <span class="lock">APPROVED</span></td></tr>
+      <tr><td>2026-12-10</td><td>Bản nháp đầu.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Mục tiêu của B (2026-12-10).</strong> Dùng skill <code>agentos-api</code> sửa được vài câu chữ hiển thị trên quy trình HR-12a mà không sửa pack, không deploy lại cho mỗi lần sửa.</p>
+    <p><strong>Vì sao hôm nay chưa làm được.</strong> Câu chữ hiển thị nằm trong định nghĩa của quy trình. <code>PUT /workflows/{wf_id}</code> từ chối sửa định nghĩa khi quy trình đang <code>published</code> (409, <code>_dataset_read_access.assert_workflow_definition_mutable</code>): sửa tại chỗ sẽ đổi nghĩa của một quy trình đang chạy. Các đường ra version mới hiện có đều không nhận nội dung sửa: xuất bản lại theo bảng, khôi phục một version cũ, cài pack.</p>
+    <p><strong>Câu chữ của HR-12a nằm ở đâu</strong> (đọc định nghĩa <code>wf_hr_12a.long_chau</code> 2.6.0 trên CI): tiêu đề 14 bước (<code>steps[].title</code>), nhãn và ghi chú của 4 ô nhập (<code>inputs[].label</code>, <code>inputs[].note</code>), câu tóm tắt và gợi ý cho người duyệt trên thẻ duyệt (<code>steps[].payload.summary</code>, <code>steps[].payload.approver_hint</code>). Các chuỗi khác trong định nghĩa (tên cột, biểu thức, lý do kiểm tra) là dữ liệu và logic, không thuộc spec này.</p>
+    <p><strong>Hướng.</strong> Một động từ mới: áp một danh sách sửa câu chữ lên bản đang chạy và xuất bản thành version mới. Server tự dựng định nghĩa mới từ bản hiện tại, nên người gọi không thể đổi gì ngoài các trường hiển thị cho phép.</p>
+    <p><strong>Harness (G0).</strong> Validation: danh sách trường cho phép là dữ liệu, kiểm tất định, từ chối rõ. Governance: cùng quyền và cùng cổng xuất bản như nút Publish. Observability: audit ghi từng câu trước và sau.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Liệt kê câu chữ sửa được.</strong> <code>GET /workflows/{wf_id}/texts</code> trả version đang chạy và danh sách <code>{path, text}</code>.</td><td>Với HR-12a: 14 tiêu đề bước, nhãn và ghi chú ô nhập, hai câu trên thẻ duyệt, đúng nội dung đang chạy. Đường dẫn dùng id bước và tên ô nhập, ví dụ <code>steps.s09_approval.payload.summary</code>, <code>inputs.from_date.label</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Sửa và xuất bản thành version mới.</strong> <code>POST /workflows/{wf_id}/text-edits</code> nhận <code>{base_version, edits:[{path, text}], changelog?}</code>.</td><td>Quy trình lên version MINOR kế tiếp, trạng thái <code>published</code>; định nghĩa mới chỉ khác bản trước đúng ở các đường dẫn đã sửa (so toàn bộ JSON). Version cũ còn nguyên trong lịch sử. Run mới dùng câu chữ mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Chỉ trường hiển thị trong danh sách cho phép.</strong> Danh sách là dữ liệu.</td><td>Đường dẫn ngoài danh sách, bước hoặc ô nhập không tồn tại, trường chưa có sẵn trong định nghĩa: 422 nêu từng đường dẫn, không ghi gì.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Không làm hỏng chỗ điền giá trị.</strong></td><td>Tập các chỗ điền (<code>${...}</code>, <code>{{...}}</code>) trong câu mới phải bằng tập trong câu cũ; khác thì 422 nêu chỗ thiếu hoặc thừa. Câu rỗng, chỉ có khoảng trắng, hoặc dài quá giới hạn: 422.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Không ghi đè bản người khác vừa xuất bản.</strong></td><td><code>base_version</code> khác version đang chạy: 409, không ghi gì. Mọi câu sửa giống hệt câu cũ: 409 "không có gì thay đổi", không tạo version.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Cùng quyền, cùng cổng như Publish.</strong></td><td>Cần <code>workflow.edit</code> và <code>workflow.publish</code>; phạm vi rộng cần thêm <code>workflow.publish_wide</code>; chỉ chủ quy trình hoặc quản trị (<code>load_for_write</code>). Đi qua <code>publish_version</code> và <code>set_published</code>; cổng từ chối thì 409 kèm lý do, quy trình giữ nguyên version cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Giữ nguồn gốc.</strong></td><td>Version mới mang cùng <code>skill_refs</code> với version nền. Changelog mặc định "sửa câu chữ: N chỗ". Audit <code>workflow.text_edited</code> ghi version cũ, version mới và từng đường dẫn với câu trước, câu sau.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><strong>Skill dùng được.</strong> Hai route vào danh sách cho phép của skill <code>agentos-api</code>, kèm một công thức.</td><td>Trên CI, bằng skill: đọc câu chữ HR-12a, sửa một tiêu đề bước, một nhãn ô nhập và câu gợi ý người duyệt, HR-12a lên version mới; đọc lại thấy câu mới.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>Sửa logic, bước, tool, bảng, ô nhập (thêm, bớt, đổi kiểu). Sửa chuỗi là dữ liệu (tên cột, lý do kiểm tra trong file kết quả).</li>
+      <li>Màn hình Portal. Spec này không đổi <code>services/ui-v2</code>.</li>
+      <li>Tên và mô tả của quy trình: đã có ở <code>PUT /workflows/{wf_id}</code>.</li>
+      <li>Đồng bộ ngược câu đã sửa về pack trong repo (xem bảng điểm lệch).</li>
+    </ul>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Skill / agent</span><span class="d">GET texts → sửa → POST text-edits</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">_workflows_text_edit.py</span><span class="d">quyền, chủ quy trình, base_version</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">workflow_text_edit.py</span><span class="d">danh sách cho phép, chỗ điền, dựng định nghĩa mới</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">publish_version → set_published</span><span class="d">đường chèn version duy nhất, cổng xuất bản</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Postgres</span><span class="d">version mới, audit</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>File</h3>
+    <table>
+      <tr><th>File</th><th>Nội dung</th></tr>
+      <tr><td><code>services/runtime/workflow_text_fields.json</code> (mới)</td><td>Danh sách trường cho phép, v1: <code>steps.*.title</code> · <code>steps.*.payload.summary</code> · <code>steps.*.payload.approver_hint</code> · <code>steps.*.payload.title</code> · <code>inputs.*.label</code> · <code>inputs.*.note</code>. Thêm trường sau này là thêm một dòng.</td></tr>
+      <tr><td><code>services/runtime/workflow_text_edit.py</code> (mới, thuần, không DB)</td><td><code>list_texts(definition)</code> → <code>[{path, text}]</code> (chỉ trường có sẵn và là chuỗi). <code>apply_edits(definition, edits)</code> → <code>(definition mới, [{path, before, after}])</code> hoặc raise <code>TextEditError(problems)</code>. Bước tìm theo <code>id</code>, ô nhập theo <code>name</code>. Giới hạn dài: 2 000 ký tự mỗi câu, 100 câu mỗi lần.</td></tr>
+      <tr><td><code>services/api/_workflows_text_edit.py</code> (mới)</td><td>Hai route, gắn vào <code>routes_workflows.router</code> như <code>_workflows_publish</code> / <code>_workflows_update</code> (không thêm dòng vào <code>app.py</code>). Khuôn mẫu: <code>restore_workflow_version</code> trong <code>_workflows_lifecycle_routes.py</code> (đọc version nền bằng <code>version_row</code>, <code>publish_version(..., skill_refs=…)</code>, <code>set_published(source="text_edit")</code>, <code>refresh_published_examples</code>, audit). Khóa hàng quy trình trong transaction khi so <code>base_version</code>.</td></tr>
+      <tr><td><code>services/api/routes_workflows.py</code></td><td>Một dòng <code>include_router</code> (file đang 441 dòng, trần ratchet của nó: kiểm baseline trước khi thêm; không vừa thì gắn qua <code>_workflows_lifecycle_routes</code>).</td></tr>
+      <tr><td><code>contracts/</code></td><td>Hai route vào OpenAPI + <code>make contracts-gen</code>.</td></tr>
+      <tr><td><code>services/tests/test_workflow_text_edit.py</code> (thuần) · <code>test_workflow_text_edit_route_pg.py</code></td><td>Theo kiểu test của restore / publish hiện có.</td></tr>
+      <tr><td><code>.claude/skills/agentos-api/{routes.json,recipes.md}</code> + test của skill</td><td>Thêm hai route (POST là lời gọi ghi) và công thức (e) "Sửa câu chữ hiển thị".</td></tr>
+    </table>
+    <h3>Hợp đồng</h3>
+    <pre>GET /workflows/{wf_id}/texts
+→ {"workflow_id", "version", "texts": [{"path": "steps.s09_approval.payload.summary", "text": "…"}]}
+
+POST /workflows/{wf_id}/text-edits
+{"base_version": "2.6.0",
+ "edits": [{"path": "steps.s01_list_resigned.title", "text": "…"}],
+ "changelog": "…"}            // tùy chọn
+→ {"workflow_id", "status": "published", "version", "version_id", "definition_hash",
+   "changed": [{"path", "before", "after"}]}</pre>
+    <p>Lỗi theo <code>docs/conventions/api-contract.md</code>: 404 không thấy quy trình · 403 thiếu quyền · 409 <code>base_version</code> lệch, không có gì đổi, hoặc cổng xuất bản từ chối · 422 đường dẫn hoặc câu chữ không hợp lệ (nêu từng mục). Quy trình không ở trạng thái <code>published</code>: 409, hướng người gọi sang <code>PUT</code> (bản nháp sửa được tại chỗ).</p>
+
+    <h3>Bảng điểm lệch so với hành vi hôm nay</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Hôm nay</th><th>Sau spec</th><th>Căn cứ</th></tr>
+      <tr><td>Sửa câu chữ của quy trình đang xuất bản</td><td>Sửa pack + MR + deploy</td><td>Một lời gọi API, version mới</td><td>Mục tiêu của B 2026-12-10</td></tr>
+      <tr><td>Câu chữ trên DB khác pack trong repo</td><td>Không xảy ra</td><td>Có. Khi pack trong repo nâng version quy trình đó, bản của pack thành bản đang chạy và câu đã sửa trên DB mất, trừ khi đã chép vào pack</td><td>B 2026-12-10: DB là nguồn sự thật, repo là migration. Xem OQ-1</td></tr>
+      <tr><td>Bước dùng kỹ năng thư viện (<code>skill_ref</code>) có tiêu đề khác thư viện</td><td>Không xảy ra</td><td>Có thể; <code>skill_refs</code> vẫn trỏ đúng bản thư viện, phần lệch chỉ là câu hiển thị và có trong audit</td><td>Hệ quả của R-2, R-7</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Bản nền để liệt kê và sửa là hàng <code>workflow_versions</code> mà một ca làm mới được ghim vào (<code>workflow_versions.resolve_pin</code>: bản publish thật có semver lớn nhất), không phải <code>workflows.definition_json</code>. <code>base_version</code> so với version của hàng đó.</td><td>Ca làm của quy trình published chạy bản đã ghim (<code>ensure_pin</code> → <code>load_pinned_definition</code>). Hàng sống có thể lệch bản publish (heal khi đọc ở <code>GET /workflows/{id}</code>, route lịch đóng lại grant). Sau khi sửa, <code>set_published</code> ghi định nghĩa mới lên hàng sống, giống restore; phần lệch chỉ có trên hàng sống không được mang sang.</td></tr>
+      <tr><td>AD-2</td><td>Grant đọc dataset thô trong định nghĩa (<code>_authorization_grants</code>) được giữ nguyên văn từ bản nền; không gọi <code>stamp_raw_dataset_grant</code>.</td><td>Sửa câu chữ không đổi dữ liệu quy trình đọc. Đóng lại grant sẽ đổi người chịu trách nhiệm sang người sửa câu chữ (hoặc 403 nếu họ không có <code>datasets.raw_read</code>); bỏ grant thì ca làm theo lịch bị từ chối. Cùng cách với restore.</td></tr>
+      <tr><td>AD-3</td><td>Đường dẫn không tách bằng dấu chấm: module duyệt định nghĩa theo danh sách cho phép và sinh đường dẫn cho từng trường tìm thấy; câu sửa hợp lệ khi đường dẫn của nó nằm trong tập đó. Id bước hoặc tên ô nhập có dấu chấm vẫn dùng được. Đường dẫn do hai chỗ cùng sinh ra (hai bước trùng id, …) là <code>ambiguous_path</code>: không liệt kê, không nhận sửa.</td><td>Không bao giờ sửa nhầm chỗ người gọi không định sửa.</td></tr>
+      <tr><td>AD-4</td><td>Bước không có <code>id</code>, ô nhập không có <code>name</code> (thiếu, rỗng, không phải chuỗi): <code>list_texts</code> bỏ qua. Trường không phải chuỗi cũng bỏ qua.</td><td>Không có tên thì không có đường dẫn ổn định; câu sửa không tạo trường mới.</td></tr>
+      <tr><td>AD-5</td><td>File danh sách cho phép có thêm <code>collections</code> (<code>steps → id</code>, <code>inputs → name</code>) bên cạnh <code>fields</code>. File hỏng thì raise khi nạp.</td><td>Khoá đặt tên của từng danh sách cũng là dữ liệu; không có đường "cho phép tất cả" khi file sai.</td></tr>
+      <tr><td>AD-6</td><td>Chỗ điền giá trị so bằng đa tập các lần xuất hiện, đúng từng ký tự (<code>{{ky}}</code> khác <code>{{ ky }}</code>); được đổi vị trí trong câu. Mẫu một ngoặc <code>{ten}</code> không tính.</td><td>R-4 chỉ nêu <code>${...}</code> và <code>{{...}}</code>; so nguyên văn là mức chặt nhất, không cần hiểu cú pháp bên trong.</td></tr>
+      <tr><td>AD-7</td><td>Câu sửa giống hệt câu cũ là hợp lệ và không nằm trong <code>changed</code>; 409 "không có gì thay đổi" chỉ khi không câu nào khác. Changelog mặc định đếm số câu thực sự đổi.</td><td>R-5; người gọi được gửi lại cả danh sách đã đọc mà không bị từ chối.</td></tr>
+      <tr><td>AD-8</td><td>Quy trình không ở trạng thái <code>published</code> (hoặc chưa có bản publish thật): cả <code>GET …/texts</code> lẫn <code>POST …/text-edits</code> trả 409, chỉ sang <code>PUT /workflows/{wf_id}</code>.</td><td>"Version đang chạy" chỉ có nghĩa với quy trình published; GET và POST cùng một luật.</td></tr>
+      <tr><td>AD-9</td><td>Quy trình chưa có nhân viên số phụ trách (<code>missing_owner_reason</code>): 409 <code>RESOURCE_CONFLICT</code> kèm lý do (route Publish trả 422 cho cùng kiểm tra).</td><td>R-6 "cùng cổng như Publish"; ở route này 422 dành cho đường dẫn và câu chữ sai, cổng từ chối là 409 theo §Hợp đồng.</td></tr>
+      <tr><td>AD-10</td><td>422 của câu sửa là problem chuẩn <code>VALIDATION_ERROR</code>, mỗi mục trong <code>errors[]</code>: <code>code</code> (<code>PATH_NOT_ALLOWED</code>, <code>UNKNOWN_ITEM</code>, <code>FIELD_MISSING</code>, <code>AMBIGUOUS_PATH</code>, <code>DUPLICATE_PATH</code>, <code>EMPTY_TEXT</code>, <code>TEXT_TOO_LONG</code>, <code>PLACEHOLDERS_CHANGED</code>, <code>INVALID_EDIT</code>), <code>detail</code>, <code>pointer</code> = đường dẫn. Giới hạn ở biên (pydantic): <code>path</code> ≤ 300, <code>text</code> ≤ 4 000, <code>edits</code> 1–100, <code>changelog</code> ≤ 500, <code>base_version</code> ≤ 64, không nhận trường lạ.</td><td>Câu dài 2 001–4 000 ký tự nhận 422 nêu đúng đường dẫn cùng các lỗi khác; thân lớn hơn bị cắt ngay ở biên.</td></tr>
+      <tr><td>AD-11</td><td>Không thêm tham số <code>tenant</code> (thao tác thay tenant cho worker HO-shared). Quản trị nền tảng sửa được quy trình của mọi tenant qua <code>load_for_write(is_admin)</code>, như restore; audit ghi vào tenant của quy trình.</td><td>Ngoài phạm vi spec; không có helper dùng lại được mà không thêm luồng mới.</td></tr>
+      <tr><td>AD-12</td><td>Gắn router bằng một dòng <code>include_router</code> trong <code>routes_workflows.py</code> (445 dòng, trần ratchet 532).</td><td>Trần cho phép, không cần gắn qua <code>_workflows_lifecycle_routes</code>.</td></tr>
+      <tr><td>AD-13</td><td>Lịch ghim cứng một version (<code>workflow_schedules.pin_policy='pinned'</code>) tiếp tục chạy version đã ghim sau khi sửa câu chữ; route không đổi lịch.</td><td>Hành vi ghim của lịch thuộc <code>resolve_pin_for_schedule</code>, ngoài phạm vi spec này. Muốn lịch đó dùng câu mới thì đổi bản ghim của lịch.</td></tr>
+      <tr><td>AD-14</td><td>(Review Pass 1) Hàng sống giữ nguyên grant của chính nó sau khi sửa câu chữ: <code>set_published</code> nhận định nghĩa mới với khối <code>_authorization_grants</code> đang có trên hàng sống (hàng sống không có thì không có). Hàng version vẫn mang grant của bản nền (AD-2). Sửa lại câu cuối của AD-1 cho riêng khối grant. Câu chữ có ký tự điều khiển (trừ tab, xuống dòng) hoặc surrogate lẻ: 422 <code>INVALID_CHARACTERS</code>.</td><td>Ca làm theo lịch kiểm grant trên hàng sống (<code>services/runtime/workflow.py</code>, lúc lịch kích hoạt), và route lịch chỉ đóng grant lên hàng sống. Chép grant của bản version lên hàng sống sẽ trả quyền đọc về người duyệt cũ, hoặc làm mất grant của quy trình cài từ pack (bản version không có grant) khiến mọi ca theo lịch bị từ chối. NUL và surrogate lẻ làm lệnh chèn JSONB lỗi (trước đây là 500; kiểm trên PG 17 ngày 2026-12-11). Các ký tự điều khiển khác (BEL, ESC, DEL…) lưu được nhưng không thuộc về câu hiển thị nên từ chối cùng luật.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm hay nâng thư viện. Dùng các hàm nội bộ đã đọc ngày 2026-12-10: <code>workflow_versions.publish_version</code>, <code>set_published</code>, <code>refresh_published_examples</code>, <code>_workflows_lifecycle_state.load_for_write</code>, <code>version_row</code>.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><code>workflow_text_fields.json</code> + <code>workflow_text_edit.py</code> + test thuần (R-1, R-3, R-4).</td><td>M</td><td>—</td><td>✅ 2026-12-10. <code>services/tests/test_workflow_text_edit.py</code>: 58 passed sau review Pass 1 (Job EKS <code>text-edit-test-2a05c4</code>, 2026-12-11).</td></tr>
+      <tr><td>T-2</td><td><code>_workflows_text_edit.py</code>, gắn router, contracts, test route PG (R-2, R-5, R-6, R-7).</td><td>M</td><td>T-1</td><td>✅ 2026-12-10. <code>test_workflow_text_edit_route_pg.py</code>: 32 passed trên EKS (chạy lại sau review Pass 1, 2026-12-11); cùng 20 file test có sẵn: head 378 passed / 2 failed, <code>origin/ci</code> 288 passed / 2 failed, hai test đỏ giống nhau (do pod không có <code>.git</code>; chạy trong checkout: 16 passed). <code>make contracts-check</code> OK. Chưa deploy; dùng thật ở T-5.</td></tr>
+      <tr><td>T-3</td><td>Skill: <code>routes.json</code>, công thức (e), test của skill (R-8). Làm sau khi MR của #3049 vào <code>ci</code>.</td><td>M</td><td>T-2</td><td>✅ 2026-12-11. Hai route vào <code>routes.json</code>, công thức (e) trong <code>recipes.md</code> (kèm lưu ý nhãn ô nhập là gợi ý cho chat, lịch ghim version, pack thay câu chữ), test skill 42 passed.</td></tr>
+      <tr><td>T-4</td><td>Test PG trên EKS; so danh sách đỏ với baseline <code>ci</code>. Review (G8), scan (G9), MR.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Sau khi merge và auto-deploy lên CI: E2E bằng skill trên HR-12a theo R-8; ghi bằng chứng (version trước, sau, câu trước, sau).</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+    <p><strong>DAG.</strong> Tuần tự T-1 → T-2 → T-3 → T-4 → T-5 (T-2 dùng module của T-1; T-3 chạm file của skill đang chờ merge).</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1, R-3, R-4.</strong> Test thuần trên một định nghĩa tổng hợp (không tên use case): liệt kê; đường dẫn lạ; bước không có; chỗ điền thiếu, thừa; câu rỗng, quá dài; định nghĩa mới chỉ khác ở đường dẫn đã sửa.</li>
+      <li><strong>R-2, R-5, R-6, R-7.</strong> Test PG trên EKS: version mới và trạng thái; <code>base_version</code> lệch; không đổi gì; thiếu từng quyền; không phải chủ; <code>skill_refs</code> giữ nguyên; hàng audit.</li>
+      <li><strong>R-8.</strong> Trên CI qua ingress, bằng skill, tài khoản thử: kịch bản ở R-8 trên <code>wf_hr_12a.long_chau</code>.</li>
+      <li><strong>Tĩnh.</strong> ruff; <code>make contracts-check</code>; <code>scripts/lint-guardrails.sh</code> (route ≤ 400 dòng).</li>
+    </ul>
+    <h3>Outcome đo được</h3>
+    <table>
+      <tr><th>Số đo</th><th>Trước</th><th>Mục tiêu</th></tr>
+      <tr><td>Thời gian sửa một câu chữ hiển thị của quy trình đang xuất bản trên CI</td><td>sửa pack + MR + merge + deploy</td><td>dưới 2 phút, không deploy</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Câu chữ sửa trên DB sẽ mất khi pack trong repo nâng version quy trình đó mà chưa mang câu mới. Đề xuất v1: chấp nhận, công thức của skill dặn chép câu đã sửa vào pack khi muốn giữ lâu dài; audit giữ đủ câu trước và sau để chép lại. Lựa chọn khác (làm sau, cần spec riêng): pack_sync giữ lại các câu đã sửa khi cài version mới.</td><td><strong>B:</strong> version mới hơn thì giữ. Pack có version cao hơn DB thay bản trên DB; DB cao hơn thì giữ bản DB. Không làm cơ chế giữ câu.</td><td>2026-12-10</td></tr>
+      <tr><td>OQ-2</td><td>Danh sách trường v1 có đủ không: tiêu đề bước, nhãn và ghi chú ô nhập, ba trường của thẻ duyệt (<code>title</code>, <code>summary</code>, <code>approver_hint</code>)? Lý do kiểm tra hiện trong file kết quả (ví dụ "Thiếu số sổ BHXH") đang để ngoài vì là dữ liệu đầu ra.</td><td><strong>B:</strong> đủ: tiêu đề bước, ô nhập, thẻ duyệt.</td><td>2026-12-10</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab #3053 · #3049 (skill) · #3048 (MCP, tạm gác) · #3050 (pack_sync)</li>
+      <li>Code: <code>services/api/{_workflows_lifecycle_routes,_workflows_publish,_workflows_update,_dataset_read_access,_workflows_lifecycle_state,routes_workflows}.py</code> · <code>services/runtime/workflow_versions/publish.py</code> · <code>.claude/skills/agentos-api/</code></li>
+      <li>Rules: G0, G4, G5, P1.2, P3.3 · <code>docs/conventions/api-contract.md</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-10</h3>
+    <p>Phạm vi: T-1, T-2 (chưa commit). Đã đọc spec, handoff stage 1, mọi file đổi, và các khuôn mẫu restore, publish, update, <code>publish_version</code>, <code>set_published</code>, <code>ensure_pin</code>. Test PG chưa chạy lại sau khi vá.</p>
+    <table>
+      <tr><th>Mức</th><th>Chỗ</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td><code>services/api/_workflows_text_edit.py</code> (lời gọi <code>set_published</code>)</td><td>Hàng sống bị ghi đè bằng grant của bản version. Lịch kiểm grant trên hàng sống, nên một lần sửa câu chữ có thể làm mất grant (quy trình cài từ pack: mọi ca theo lịch bị từ chối) hoặc trả grant về người duyệt cũ dù người sửa không có <code>datasets.raw_read</code>.</td><td>Đã vá: <code>_keeping_live_grants</code>, AD-14. Test mới <code>test_the_live_row_keeps_its_own_grant</code> (2 ca), chưa chạy.</td></tr>
+      <tr><td>P2</td><td><code>services/runtime/workflow_text_edit.py</code> (<code>_text_problem</code>)</td><td>Câu chữ có NUL, ký tự điều khiển hoặc surrogate lẻ qua được kiểm tra rồi lỗi 500 ở lệnh chèn JSONB (không ghi gì, nhưng không phải 422).</td><td>Đã vá: mã <code>INVALID_CHARACTERS</code>. Test thuần mới, chưa chạy trong harness; đã thử trực tiếp hàm.</td></tr>
+      <tr><td>P2</td><td><code>services/runtime/intent/slot_cues.py</code></td><td><code>inputs[].label</code> không chỉ là chữ hiển thị: nó là gợi ý để chat gán giá trị vào ô nhập. Đổi nhãn có thể đổi ô nhận giá trị khi chạy từ chat. Quyền và cổng vẫn như Publish, nên không phải leo quyền.</td><td>Chưa xử lý. Cần B quyết: chấp nhận và ghi vào công thức của skill (T-3), hay bỏ <code>inputs.*.label</code> khỏi danh sách.</td></tr>
+      <tr><td>P3</td><td><code>restore_workflow_version</code></td><td>Restore có cùng lỗi ghi đè grant hàng sống, và không kiểm <code>workflow.publish</code>, <code>publish_wide</code>, nhân viên số phụ trách. Có từ trước, ngoài phạm vi.</td><td>Chưa mở issue; cần một issue <code>kind::tech-debt</code>.</td></tr>
+      <tr><td>P3</td><td><code>_workflows_text_edit.py</code> (audit sau commit)</td><td>Audit ghi sau khi transaction đã commit, như restore và publish: audit lỗi thì version đã có mà không có dòng audit.</td><td>Giữ theo khuôn mẫu.</td></tr>
+    </table>
+    <p>Không có phát hiện: phân tích đường dẫn (id có dấu chấm, trùng id, chỉ số, <code>__proto__</code>, ký tự giống nhau, đoạn rỗng đều bị từ chối hoặc trỏ đúng một chỗ); chỗ điền so nguyên văn nội dung, khớp bộ máy <code>${...}</code> của runtime; quyền và phạm vi tenant của GET và POST; khóa hàng trước khi so <code>base_version</code>, một transaction, cổng từ chối thì không ghi gì; AD-1 đúng với <code>ensure_pin</code>; OpenAPI khớp model và phản hồi; kích thước file; không tên use case; route không có tiền tố <code>/api</code>.</p>
+    <p>Kết luận: chưa APPROVED. Còn chờ chạy lại hai file test trên EKS và quyết định của B về nhãn ô nhập.</p>
+  </section>
+
+</div>
+</body>
+</html>

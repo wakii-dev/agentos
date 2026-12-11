@@ -1077,6 +1077,68 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /workflows/{wf_id}/texts:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      operationId: list_workflow_texts
+      summary: The editable display texts of the version that runs.
+      description: |
+        Requires `workflow.read`; visibility as `GET /workflows/{wf_id}`. Lists the
+        allowlisted text fields that exist in the running published version (step
+        titles, input labels and notes, the title / summary / approver hint of an
+        approval card), each with the path `POST …/text-edits` accepts. A workflow
+        that is not `published` answers 409.
+      tags: [workflows]
+      responses:
+        '200':
+          description: The running version and its editable texts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowTexts'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+
+  /workflows/{wf_id}/text-edits:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: edit_workflow_texts
+      summary: Change display texts and publish the result as the next version.
+      description: |
+        Requires `workflow.edit` AND `workflow.publish` AND ownership (or a platform
+        admin); a `department` or wider visibility additionally requires
+        `workflow.publish_wide`. The server builds the new definition from the
+        running version, so only allowlisted text fields can change. The fill-in
+        placeholders (`${...}`, `{{...}}`) of a text must stay the same.
+
+        409: `base_version` is not the running version, no text differs, the
+        workflow is not `published`, or the publish gate refused (the workflow keeps
+        its version). 422: `errors[]` names every refused edit (`pointer` = its path).
+        Nothing is written unless the whole request passes.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowTextEdits'
+      responses:
+        '200':
+          description: The newly published version and what changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowTextEdited'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
   /workflows/{wf_id}/deprecate:
     parameters:
       - $ref: '#/components/parameters/WorkflowId'
@@ -11928,6 +11990,74 @@ components:
           description: A NEW version — the old row is immutable and stays as it was.
         version: { type: string }
         definition_hash: { type: string }
+      additionalProperties: false
+    WorkflowText:
+      type: object
+      required: [path, text]
+      properties:
+        path:
+          type: string
+          description: "`steps.<step id>.title`, `steps.<step id>.payload.summary`, `inputs.<name>.label`, …"
+        text: { type: string }
+      additionalProperties: false
+    WorkflowTexts:
+      type: object
+      required: [workflow_id, version, texts]
+      properties:
+        workflow_id: { type: string }
+        version:
+          type: string
+          description: The running version — send it back as `base_version`.
+        texts:
+          type: array
+          items: { $ref: '#/components/schemas/WorkflowText' }
+      additionalProperties: false
+    WorkflowTextEdit:
+      type: object
+      required: [path, text]
+      properties:
+        path: { type: string, minLength: 1, maxLength: 300 }
+        text:
+          type: string
+          maxLength: 4000
+          description: At most 2000 characters, not blank; a longer text is a 422 naming the path.
+      additionalProperties: false
+    WorkflowTextEdits:
+      type: object
+      required: [base_version, edits]
+      properties:
+        base_version: { type: string, minLength: 1, maxLength: 64 }
+        edits:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/WorkflowTextEdit' }
+        changelog:
+          type: string
+          maxLength: 500
+          description: "Defaults to `sửa câu chữ: N chỗ`."
+      additionalProperties: false
+    WorkflowTextChange:
+      type: object
+      required: [path, before, after]
+      properties:
+        path: { type: string }
+        before: { type: string }
+        after: { type: string }
+      additionalProperties: false
+    WorkflowTextEdited:
+      type: object
+      required: [workflow_id, status, version, version_id, definition_hash, changed]
+      properties:
+        workflow_id: { type: string }
+        status: { type: string, enum: [published] }
+        version: { type: string }
+        version_id: { type: string }
+        definition_hash: { type: string }
+        changed:
+          type: array
+          description: Only the edits whose text differs from the base version.
+          items: { $ref: '#/components/schemas/WorkflowTextChange' }
       additionalProperties: false
     WorkflowDeprecate:
       type: object

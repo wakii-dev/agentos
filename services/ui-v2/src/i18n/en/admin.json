@@ -1362,6 +1362,7 @@
   "admin.audit.event.workflow-ocr": "Workflow image reading (OCR)",
   "admin.audit.event.workflow-publish-refused": "Workflow publish refused",
   "admin.audit.event.workflow-published": "Workflow published",
+  "admin.audit.event.workflow-text-edited": "Workflow wording edited",
   "admin.audit.event.workflow-republished-latest-tables": "Workflow republished with latest lookup tables",
   "admin.audit.event.workflow-transferred": "Workflow owner changed",
   "admin.audit.event.workflow-unarchived": "Workflow unarchived",

@@ -432,6 +432,10 @@ from ._workflows_update import (  # noqa: E402
 )
 router.include_router(_update_router)
 
+# Spec workflow-text-edit: GET /{wf_id}/texts + POST /{wf_id}/text-edits.
+from ._workflows_text_edit import router as _text_edit_router  # noqa: E402
+router.include_router(_text_edit_router)
+
 
 from .routes_workflows_schedule import (  # noqa: F401,E402 — re-exported after the TD-0041 schedule split so services.api.routes_workflows.<symbol> keeps resolving
     create_schedule, preview_schedule_dates, get_schedule, update_schedule, delete_schedule,

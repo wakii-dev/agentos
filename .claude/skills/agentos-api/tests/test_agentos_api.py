@@ -485,3 +485,15 @@ def test_mask_unit():
     assert masked == {"refresh_token": "***", "tokens": 5, "x-api-key": "***",
                       "secret_ref": "***", "password": "", "items": [{"Cookie": "***",
                                                                       "name": "n"}]}
+
+
+def test_text_edit_routes_read_freely_and_write_only_with_the_flag(home, fake):
+    write_profile(home, fake.url)
+    assert cli(home, "GET", "/workflows/wf_1/texts").returncode == 0
+    refused = cli(home, "POST", "/workflows/wf_1/text-edits", "--data", "-", stdin="{}")
+    assert refused.returncode == 2
+    assert fake.paths("POST").count("/api/workflows/wf_1/text-edits") == 0
+    sent = cli(home, "POST", "/workflows/wf_1/text-edits", "--write", "--data", "-",
+               stdin='{"base_version": "1.0.0", "edits": []}')
+    assert sent.returncode == 0, sent.stderr
+    assert fake.paths("POST").count("/api/workflows/wf_1/text-edits") == 1
