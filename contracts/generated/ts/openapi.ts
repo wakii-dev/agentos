@@ -6827,6 +6827,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{wf_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The authoring source of the version that runs (pack workflows).
+         * @description Requires `workflow.read`; visibility as `GET /workflows/{wf_id}`. Returns the
+         *     `definition` as its author wrote it (`skill_ref` + `params`, `${table.*}`), as
+         *     this tenant's instance of the pack sees it: the pack's own, or the one stored
+         *     by the newest `POST …/source-edits`. `stale` is true when the running version
+         *     is newer than the source (a text edit, a table republish or a Publish came
+         *     after it). 409: the workflow is not `published`, or it is not a workflow of an
+         *     installed pack.
+         */
+        get: operations["get_workflow_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/source-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compile an edited source and publish it as the next version.
+         * @description Requires `workflow.edit` AND `workflow.publish` AND ownership (or a platform
+         *     admin); a `department` or wider visibility additionally requires
+         *     `workflow.publish_wide`. The server compiles and checks the source with the
+         *     functions the pack install runs, so only capabilities the tenant already has
+         *     (published library skills, installed tables, the servers and tools of the
+         *     workflow's pack) can be wired in. `definition._pack_ref` and
+         *     `definition.workflow_id` cannot change. `dry_run` compiles, checks and returns
+         *     the diff without writing; the publish gate itself runs on a real request only.
+         *
+         *     409: `base_version` is not the running version, the source is stale and
+         *     `allow_stale_source` is not set, the source compiles to the running version,
+         *     there is no source, or the publish gate refused (the workflow keeps its
+         *     version). 422: the source fails a pack check; the detail names the step.
+         */
+        post: operations["edit_workflow_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{wf_id}/text-edits": {
         parameters: {
             query?: never;
@@ -13607,6 +13679,55 @@ export interface components {
         WorkflowRestore: {
             changelog?: string;
         };
+        WorkflowSource: {
+            definition: {
+                [key: string]: unknown;
+            };
+            pack_id: string;
+            /** @enum {string} */
+            source_origin: "pack" | "api";
+            /** @description The version this source produced. */
+            source_version: string;
+            stale: boolean;
+            /** @description The running version. */
+            version: string;
+            workflow_id: string;
+        };
+        WorkflowSourceEdit: {
+            /** @default false */
+            allow_stale_source: boolean;
+            base_version: string;
+            changelog?: string;
+            /** @description The whole source definition, at most 1 MiB as JSON. */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** @default false */
+            dry_run: boolean;
+        };
+        WorkflowSourceEdited: {
+            base_version: string;
+            /** @description Absent on a dry run. */
+            definition_hash?: string;
+            /** @description The step and input diff against the running version, as `GET …/versions/diff`. */
+            diff: {
+                [key: string]: unknown;
+            };
+            source_version: string;
+            stale: boolean;
+            /** @enum {string} */
+            status: "published" | "dry_run";
+            /** @description The table versions the compiled definition is bound to. */
+            tables: {
+                name: string;
+                version: string;
+            }[];
+            /** @description The new version (dry run - the one it would get). */
+            version: string;
+            /** @description Absent on a dry run. */
+            version_id?: string;
+            workflow_id: string;
+        };
         /**
          * @description Lifecycle vocabulary (migrations `_status_vocab.workflows.status`).
          * @enum {string}
@@ -14584,6 +14705,9 @@ export type SchemaWorkflowPendingRecording = components['schemas']['WorkflowPend
 export type SchemaWorkflowPublished = components['schemas']['WorkflowPublished'];
 export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
 export type SchemaWorkflowRestore = components['schemas']['WorkflowRestore'];
+export type SchemaWorkflowSource = components['schemas']['WorkflowSource'];
+export type SchemaWorkflowSourceEdit = components['schemas']['WorkflowSourceEdit'];
+export type SchemaWorkflowSourceEdited = components['schemas']['WorkflowSourceEdited'];
 export type SchemaWorkflowStatus = components['schemas']['WorkflowStatus'];
 export type SchemaWorkflowSummary = components['schemas']['WorkflowSummary'];
 export type SchemaWorkflowText = components['schemas']['WorkflowText'];
@@ -23695,6 +23819,73 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_workflow_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The running version and its source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSource"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+        };
+    };
+    edit_workflow_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSourceEdit"];
+            };
+        };
+        responses: {
+            /** @description The published version (or the dry-run preview) and the diff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSourceEdited"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
         };
     };
     edit_workflow_texts: {

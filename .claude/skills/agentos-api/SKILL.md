@@ -1,6 +1,6 @@
 ---
 name: agentos-api
-description: Call the existing AgentOS API as a password test account kept in a profile file outside the repo. Use when the user asks to look at or change things on an AgentOS environment (CI by default) without clicking through the Portal - list or read workflows, their version history and diffs; read or edit a pack reference table and re-publish the workflows bound to it; list, add, edit or verify system connections (MCP servers and their per-environment addresses); start a test run on CI and read runs, steps and artifacts. Not for editing the steps of a published workflow and not for entering credentials.
+description: Call the existing AgentOS API as a password test account kept in a profile file outside the repo. Use when the user asks to look at or change things on an AgentOS environment (CI by default) without clicking through the Portal - list or read workflows, their version history and diffs; read or edit a pack reference table and re-publish the workflows bound to it; list, add, edit or verify system connections (MCP servers and their per-environment addresses); start a test run on CI and read runs, steps and artifacts. Also edit the steps of a published pack workflow from its source (add, change or copy steps that use skills, tables and tools the tenant already has). Not for entering credentials.
 ---
 
 # AgentOS API (dev skill)
@@ -66,10 +66,11 @@ conversation.
 
 ## What this skill cannot do (no workaround)
 
-- **Edit the steps of a published or scheduled workflow.** The API refuses it
-  (`PUT /workflows/{id}` answers 409 `RESOURCE_CONFLICT`), and the route is not in the
-  allowlist. Step changes still go through the pack in the repo (edit the pack, MR, deploy).
-  Cloning to a new workflow id is not an edit of the original and is not offered here.
+- **Edit the steps of a workflow that no installed pack ships**, or wire in something the
+  tenant does not have yet (a new library skill, a new table, a new server or tool). Steps of
+  a pack workflow are edited from its source (recipe (f)); everything else still goes through
+  the pack in the repo (edit the pack, MR, deploy). `PUT /workflows/{id}` is not in the
+  allowlist, and cloning to a new workflow id is not an edit of the original.
 - **Enter or read credentials** (owner secrets, tokens of a connection). That is done by the
   owner in the Portal. No credential route is in the allowlist.
 - Upload input files for a run (JSON inputs only), cancel or rerun a run, delete anything,

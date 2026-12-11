@@ -378,9 +378,26 @@ def _read_body(source: str | None) -> bytes | None:
     except OSError as exc:
         raise Refused(f"--data file cannot be read: {exc}") from None
     try:
-        return json.dumps(json.loads(text)).encode("utf-8")
+        data = json.loads(text)
     except ValueError as exc:
         raise Refused(f"--data is not valid JSON: {exc}") from None
+    hidden = _masked_paths(data)
+    if hidden:
+        raise Refused(f"--data carries the masked value {MASK!r} at {', '.join(hidden[:5])}: "
+                      "this script hid the real value when it printed the answer, so sending "
+                      "it back would overwrite the value — put the real value back")
+    return json.dumps(data).encode("utf-8")
+
+
+def _masked_paths(value, path: str = "") -> list[str]:
+    """Paths whose value is exactly the mask :func:`mask` prints."""
+    if value == MASK:
+        return [path or "(body)"]
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in _masked_paths(v, f"{path}.{k}" if path else str(k))]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _masked_paths(v, f"{path}[{i}]")]
+    return []
 
 
 def _parse_query(pairs: list[str]) -> list[tuple[str, str]]:

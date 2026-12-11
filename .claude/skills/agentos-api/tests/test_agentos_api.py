@@ -497,3 +497,28 @@ def test_text_edit_routes_read_freely_and_write_only_with_the_flag(home, fake):
                stdin='{"base_version": "1.0.0", "edits": []}')
     assert sent.returncode == 0, sent.stderr
     assert fake.paths("POST").count("/api/workflows/wf_1/text-edits") == 1
+
+
+def test_source_edit_routes_read_freely_and_write_only_with_the_flag(home, fake):
+    write_profile(home, fake.url)
+    assert cli(home, "GET", "/workflows/wf_1/source").returncode == 0
+    body = '{"base_version": "1.0.0", "definition": {"steps": []}, "dry_run": true}'
+    refused = cli(home, "POST", "/workflows/wf_1/source-edits", "--data", "-", stdin=body)
+    assert refused.returncode == 2
+    assert fake.paths("POST").count("/api/workflows/wf_1/source-edits") == 0
+    sent = cli(home, "POST", "/workflows/wf_1/source-edits", "--write", "--data", "-", stdin=body)
+    assert sent.returncode == 0, sent.stderr
+    assert fake.paths("POST").count("/api/workflows/wf_1/source-edits") == 1
+
+
+def test_a_body_that_carries_a_masked_value_is_not_sent(home, fake):
+    """What the script printed as *** is not the real value: sending it back would save it."""
+    write_profile(home, fake.url)
+    body = ('{"base_version": "1.0.0", "definition": {"steps": [{"id": "a", "params": '
+            '{"page_token": "***"}}]}}')
+    refused = cli(home, "POST", "/workflows/wf_1/source-edits", "--write", "--data", "-",
+                  stdin=body)
+    assert refused.returncode == 2
+    assert "definition.steps[0].params.page_token" in refused.stderr
+    assert fake.paths("POST").count("/api/workflows/wf_1/source-edits") == 0
+
