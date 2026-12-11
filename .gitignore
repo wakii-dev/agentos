@@ -191,3 +191,4 @@ member-doc/
 
 # CI job-local tool binaries (scripts/ci/ci-tools.sh)
 /.ci-tools/
+.venv
