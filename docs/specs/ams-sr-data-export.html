@@ -82,6 +82,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-11</td><td><b>#3065</b> (FADS-53578, B 2026-12-11): W1-02 1.69.0 — Assignee cuối của phiếu duyệt tay tra trên Jira (account, không có thì mã Inside); ghi trường trước comment; không tìm thấy ⇒ không ghi gì. AD-48, T-15.</td></tr>
       <tr><td>2026-12-10</td><td><b>#3047</b> (B 2026-12-10): bước gắn cuối sau mail đồng ý — W1-02 tra PL / Epic / nhãn từ
         <code>ams_use_case_fields</code> theo (project · use case), phiếu duyệt tay cho AMS nhập Assignee (account + mã Inside) bật bằng cột
         <code>final_assign_manual</code>; chữ comment W7 / mail (R-24…R-27); ô PL / Epic ẩn trên phiếu lượt chỉ gắn Monitor (R-28). AD-43…AD-47, T-10…T-14.</td></tr>
@@ -802,6 +803,7 @@
         đã đọc, cắt 1.000 ký tự, là dữ liệu không phải lệnh.</li>
       <li><b>AD-47 — Ẩn ô PL / Epic lượt chỉ gắn Monitor (#3047):</b> dùng <code>show_when</code> có sẵn (<code>approval_show_when.py</code>, #2610) trên
         <code>editable_inputs</code> của phiếu W1-02; không đổi engine.</li>
+      <li><b>AD-48 — Assignee cuối: account hay mã Inside (#3065, B 2026-12-11):</b> FADS-53578: AMS nhập account <code>dieppnn</code> + mã Inside <code>110199</code>; Jira không có user <code>dieppnn</code> (username Jira = mã Inside) ⇒ ghi trường 400, comment đã đăng trước đó tag sai. Sau phiếu <code>s05cm</code>: <code>s05ca</code> / <code>s05cb</code> tra hai giá trị bằng <code>mcp_jira_jira_get_user_access</code> (404 ⇒ vắng); <code>s05cr_final_assignee</code> chọn account nếu có, không thì mã Inside, thay <code>assignee</code> trong fields và tag trong comment. Không có cả hai ⇒ mọi bước ghi của nhánh phiếu duyệt tay bỏ qua, lượt degraded với lý do nêu cả hai giá trị. Thứ tự ghi: đính kèm → trường (<code>s06kmc</code>) → comment (<code>s06kmb</code>) → chuyển trạng thái, để comment không bao giờ đi trước khi Assignee đã gắn. Chỉ nhánh phiếu duyệt tay đổi; nhánh tự duyệt <code>s05c</code> giữ nguyên.</li>
     </ol>
   </section>
 
@@ -820,6 +822,7 @@
         <td><code>activities/mail_flows.py</code>, <code>mail-worker.json</code>, pack W7</td><td>test mail_flows + golden mail_result</td><td>R-27</td><td>✅ test_ams_3047_w7_comments + test_mail_flows</td></tr>
       <tr><td>T-13</td><td>#3047</td><td><code>show_when</code> ô PL / Epic + tiêu đề phiếu lượt monitor_only.</td><td>pack W1</td><td>test W1-02</td><td>R-28</td><td>✅ test_ams_3047_w1_02_final_assign</td></tr>
       <tr><td>T-14</td><td>#3047</td><td>Version, test EKS, deploy + E2E, review, scan.</td><td>—</td><td><code>scripts/test-eks.sh</code></td><td>R-19, R-20</td><td>✅ EKS: 0 đỏ mới so với a8c618510 (tmp/test-eks/20261210-191239-1564394 vs 20261210-203611-1616605); RAI W7 1.5.0</td></tr>
+      <tr><td>T-15</td><td>#3065</td><td>W1-02 1.69.0: tra Assignee trên Jira (account → mã Inside), ghi trường trước comment, không tìm thấy thì không ghi.</td><td>pack W1</td><td><code>test_ams_3065_w1_02_final_assignee_fallback.py</code></td><td>R-25</td><td>✅ test W1 trên EKS: 0 đỏ mới so với <code>ci</code>; E2E sau deploy</td></tr>
       <tr><td>T-1</td><td>1</td><td>Tool tra chức danh: 2 skill, dòng catalog, fixture + mock pod (không còn việc mail).</td>
         <td><code>services/runtime/workforce_seed/packs/library-inside.json</code>, <code>tools/mcp_mock/fixtures/ict-employee-title.json</code> <span class="new">(mới)</span>,
           <code>tools/mcp_mock/fixtures/lc-employee-title.json</code> <span class="new">(mới)</span>, <code>infra/eks/mcp-mocks.yaml</code>,
