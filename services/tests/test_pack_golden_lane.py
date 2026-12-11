@@ -161,7 +161,7 @@ def test_sr233_lane_includes_both_approved_destinations_and_sso_servers():
     row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_23_3")
     plan = LANE.plan_row(row)
     assert plan.tenant == "fptshop"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.3.0")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.3.1")
     assert set(plan.needed) == {
         plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop",
     }
