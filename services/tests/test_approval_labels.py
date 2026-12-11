@@ -150,15 +150,16 @@ def test_timeout_returns_within_bound_and_no_labels(monkeypatch) -> None:
     assert _count("timeout") == before + 1
 
 
-def test_more_than_fifty_lookups_only_first_fifty_run(monkeypatch) -> None:
+def test_more_than_the_cap_lookups_only_the_first_ones_run(monkeypatch) -> None:
     calls: list = []
-    table = {("g", f"v{i}"): _items((f"v{i}", f"Name {i}", None)) for i in range(60)}
+    over = al.MAX_LOOKUPS + 10
+    table = {("g", f"v{i}"): _items((f"v{i}", f"Name {i}", None)) for i in range(over)}
     _fake_choices(monkeypatch, table, calls)
-    value = "\n".join(f"v{i}" for i in range(60))
+    value = "\n".join(f"v{i}" for i in range(over))
     out = _run([_row(_input(name="g", value=value, multiple=True))])
-    assert len(calls) == al.MAX_LOOKUPS == 50
+    assert len(calls) == al.MAX_LOOKUPS
     labels = out[0]["editable_inputs"][0]["labels"]
-    assert len(labels) == 50 and "v0" in labels and "v59" not in labels
+    assert len(labels) == al.MAX_LOOKUPS and "v0" in labels and f"v{over - 1}" not in labels
 
 
 def test_cache_hit_does_not_call_the_source_twice(monkeypatch, _fresh) -> None:
@@ -251,38 +252,104 @@ def test_cache_is_per_approver(monkeypatch) -> None:
 
 def test_cached_reads_do_not_use_cap_slots_and_skipped_is_counted(monkeypatch) -> None:
     calls: list = []
-    table = {("g", f"v{i}"): _items((f"v{i}", f"Name {i}", None)) for i in range(60)}
+    over = al.MAX_LOOKUPS + 10
+    table = {("g", f"v{i}"): _items((f"v{i}", f"Name {i}", None)) for i in range(over)}
     _fake_choices(monkeypatch, table, calls)
     _run([_row(_input(name="g", value="v0\nv1", multiple=True))])  # 2 cached
     before = _count("skipped")
-    value = "\n".join(f"v{i}" for i in range(60))
+    value = "\n".join(f"v{i}" for i in range(over))
     out = _run([_row(_input(name="g", value=value, multiple=True))])
-    assert len(calls) == 2 + 50  # the 2 cached did not take slots
-    assert _count("skipped") == before + 8
+    assert len(calls) == 2 + al.MAX_LOOKUPS  # the 2 cached did not take slots
+    assert _count("skipped") == before + (over - 2 - al.MAX_LOOKUPS)
     assert {"v0", "v1"} <= set(out[0]["editable_inputs"][0]["labels"])
 
-# ---- route level -----------------------------------------------------------------------
+# ---- route level (#3081) ---------------------------------------------------------------
+
+def test_the_list_does_not_look_names_up(monkeypatch) -> None:
+    """#3081: names are read for the ONE approval the approver opens. A list-wide budget starved
+    the later pickers of a many-shop card, so ``GET /approvals`` must not spend it at all."""
+    from services.api import _approval_actor_ready, _approval_visibility
+    from services.api import _approval_list as lst
+
+    rows = [_row(_input(value="p1"))]
+    monkeypatch.setattr(_approval_visibility, "with_scan_labels", lambda store, p, r: r)
+    monkeypatch.setattr(ao, "with_editable_inputs", lambda store, r: r)
+    monkeypatch.setattr(_approval_actor_ready, "with_actor_readiness", lambda store, r: r)
+
+    async def boom(*_a, **_k):
+        raise AssertionError("GET /approvals read the names of the codes")
+
+    monkeypatch.setattr(al, "attach_labels", boom)
+    monkeypatch.setattr(ao, "choices", boom)
+    out = asyncio.run(lst.enrich(None, SimpleNamespace(username="alice"), rows))
+    assert out and "labels" not in out[0]["editable_inputs"][0]
+
+
+def test_card_labels_names_the_codes_of_one_approval(monkeypatch) -> None:
+    seen: list = []
+    approval = _row(_input(name="group", value="p1"), _input(name="role", value="R"))["approval_id"]
+    row = _row(_input(name="group", value="p1"), _input(name="role", value="R"))
+    monkeypatch.setattr(ao, "with_editable_inputs", lambda store, r: r)
+
+    async def fake(store, appr, name, *, query, token, sub, limit=20, edits=""):
+        seen.append((name, token, sub))
+        return {"group": _items(("p1", "Project One", None)),
+                "role": _items(("R", "Role R", None))}[name]
+
+    monkeypatch.setattr(ao, "choices", fake)
+    out = asyncio.run(al.card_labels(None, row, token="tok", sub="alice"))
+    assert out == {"group": {"p1": "Project One"}, "role": {"R": "Role R"}}
+    assert sorted(seen) == [("group", "tok", "alice"), ("role", "tok", "alice")] and approval
+
+
+def test_card_labels_leaves_out_an_input_with_no_name(monkeypatch) -> None:
+    row = _row(_input(name="group", value="p1"), _input(name="role", value="R"))
+    monkeypatch.setattr(ao, "with_editable_inputs", lambda store, r: r)
+
+    async def fake(store, appr, name, *, query, token, sub, limit=20, edits=""):
+        if name == "role":
+            raise McpCallError("down")
+        return _items(("p1", "Project One", None))
+
+    monkeypatch.setattr(ao, "choices", fake)
+    out = asyncio.run(al.card_labels(None, row, token="tok", sub="alice"))
+    assert out == {"group": {"p1": "Project One"}}  # the dead source leaves its codes: still an answer
+
+
+def test_card_labels_of_a_settled_approval_is_empty(monkeypatch) -> None:
+    calls: list = []
+    _fake_choices(monkeypatch, {}, calls)
+    row = _row(_input(value="p1"), status="approved")
+    monkeypatch.setattr(ao, "with_editable_inputs", lambda store, r: r)
+    assert asyncio.run(al.card_labels(None, row, token="tok", sub="alice")) == {} and calls == []
+
 
 @pytest.fixture
 def route(monkeypatch):
-    from services.api import (
-        _approval_actor_ready, _approval_cross_tenant, authz_evaluator, routes_approvals)
+    from services.api import routes_approval_labels as rl
+    from services.api import routes_approvals
 
-    rows = [_row(_input(value="p1"))]
-    monkeypatch.setattr(routes_approvals, "_get_store", lambda: object())
-    monkeypatch.setattr(routes_approvals, "_visible_rows", lambda store, p, status: rows)
-    monkeypatch.setattr(_approval_cross_tenant, "assigned_elsewhere", lambda *a, **k: [])
-    monkeypatch.setattr(ao, "with_editable_inputs", lambda store, r: r)
-    monkeypatch.setattr(_approval_actor_ready, "with_actor_readiness", lambda store, r: r)
-    allow = {"v": True}
-    monkeypatch.setattr(authz_evaluator, "authorize", lambda p, perm, **k: SimpleNamespace(
-        allow=allow["v"] and perm == "approvals.decide"))
-    return SimpleNamespace(call=lambda: asyncio.run(routes_approvals.list_approvals(
-        None, SimpleNamespace(username="alice", tenant_id="t1", roles=[], is_admin=True),
-        creds=SimpleNamespace(credentials="tok"))), allow=allow, rows=rows)
+    state = {"row": _row(_input(value="p1")), "gate": None}
+    store = object()
+    monkeypatch.setattr(routes_approvals, "_get_store", lambda: store)
+
+    def decidable(s, approval_id, p):
+        if state["gate"] is not None:
+            raise state["gate"]
+        assert s is store and approval_id == "ap-r1"
+        return state["row"]
+
+    monkeypatch.setattr(routes_approvals, "_decidable", decidable)
+    monkeypatch.setattr(ao, "with_editable_inputs", lambda s, r: r)
+    return SimpleNamespace(
+        state=state,
+        call=lambda: asyncio.run(rl.approval_labels(
+            "ap-r1", SimpleNamespace(username="alice"), creds=SimpleNamespace(credentials="tok"))))
 
 
-def test_route_attaches_labels_for_a_decider(route, monkeypatch) -> None:
+def test_route_returns_the_names_of_the_opened_approval_as_the_ui_reads_them(route, monkeypatch) -> None:
+    import json
+
     seen: list = []
 
     async def fake(store, appr, name, *, query, token, sub, limit=20, edits=""):
@@ -290,38 +357,44 @@ def test_route_attaches_labels_for_a_decider(route, monkeypatch) -> None:
         return _items(("p1", "Project One", None))
 
     monkeypatch.setattr(ao, "choices", fake)
-    out = route.call()
-    assert out[0]["editable_inputs"][0]["labels"] == {"p1": "Project One"}
-    assert seen == [("tok", "alice")]
-
-
-def test_route_row_json_carries_labels_exactly_as_the_ui_reads_them(route, monkeypatch) -> None:
-    import json
-
-    async def fake(store, appr, name, *, query, token, sub, limit=20, edits=""):
-        return _items(("p1", "Project One", None))
-
-    monkeypatch.setattr(ao, "choices", fake)
     wire = json.loads(json.dumps(route.call()))
-    # the UI (lib/approvalAmendments.ts `labelsOf`) reads exactly this shape: {value: name}
-    assert wire[0]["editable_inputs"][0]["labels"] == {"p1": "Project One"}
+    # lib/approvalAmendments.ts reads exactly this: {labels: {<input name>: {<value>: <name>}}}
+    assert wire == {"labels": {"group": {"p1": "Project One"}}}
+    assert seen == [("tok", "alice")]  # read AS the approver
 
 
-def test_route_is_200_when_the_lookup_raises(route, monkeypatch) -> None:
+def test_route_is_200_with_codes_when_the_lookup_raises(route, monkeypatch) -> None:
     async def boom(*_a, **_k):
         raise OSError("down")
 
     monkeypatch.setattr(ao, "choices", boom)
-    out = route.call()
-    assert out and "labels" not in out[0]["editable_inputs"][0]
+    assert route.call() == {"labels": {}}
 
 
-def test_route_skips_lookup_without_decide_permission(route, monkeypatch) -> None:
+def test_route_refuses_whoever_may_not_decide_this_approval(route, monkeypatch) -> None:
+    from fastapi import HTTPException
+
     calls: list = []
     _fake_choices(monkeypatch, {}, calls)
-    route.allow["v"] = False
-    out = route.call()
-    assert out and calls == [] and "labels" not in out[0]["editable_inputs"][0]
+    route.state["gate"] = HTTPException(403, "not yours")
+    with pytest.raises(HTTPException) as err:
+        route.call()
+    assert err.value.status_code == 403 and calls == []  # no source is read for a refused caller
+
+
+def test_route_is_mounted_and_needs_the_decide_permission(monkeypatch) -> None:
+    from services.api import authz_evaluator, routes_approvals
+
+    route = next(r for r in routes_approvals.router.routes
+                 if getattr(r, "path", "") == "/approvals/{approval_id}/labels")
+    assert route.methods == {"GET"}
+    asked: list = []
+    monkeypatch.setattr(authz_evaluator, "authorize",
+                        lambda p, key, **k: asked.append(key) or SimpleNamespace(allow=True))
+    gate = next(d.call for d in route.dependant.dependencies
+                if d.call.__qualname__.startswith("require_permission."))
+    gate(SimpleNamespace(username="alice"))
+    assert asked == ["approvals.decide"]  # the permission of deciding, as the /options route
 
 
 def test_a_prefilled_suggestion_is_named_by_the_suggestions_read_only(monkeypatch) -> None:

@@ -12,7 +12,7 @@ import type { Approval } from "@/lib/approvalsApi";
 
 vi.mock("@/lib/approvalAmendments", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalAmendments")>();
-  return { ...actual, approvalAmendmentsApi: { options: vi.fn() } };
+  return { ...actual, approvalAmendmentsApi: { options: vi.fn(), labels: vi.fn() } };
 });
 
 const BASE: Approval = {
@@ -49,6 +49,7 @@ function fillReason() {
 describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(approvalAmendmentsApi.labels).mockResolvedValue({});
     vi.mocked(approvalAmendmentsApi.options).mockResolvedValue({
       items: [{ value: "bo-longchau", label: "bo-longchau" }, { value: "bo-ketoan-qa", label: "bo-ketoan-qa" }],
     });
@@ -330,5 +331,42 @@ describe("Hộp duyệt — tóm tắt nhiều dòng (#2672)", () => {
     renderDialog({ ...BASE, payload: { ...BASE.payload, summary } } as Approval);
     const box = screen.getByText((_c, el) => el?.tagName === "P" && (el.textContent ?? "") === summary);
     expect(box.className).toContain("whitespace-pre-line");
+  });
+});
+
+describe("Hộp duyệt - tên của mã trên phiếu đang mở (#3081)", () => {
+  const MULTI_SHOP: Approval = {
+    ...BASE,
+    editable_inputs: [
+      { name: "region", type: "text", label: "Vùng Miền", required: false, value: "00570", has_options: true },
+      { name: "region_2", type: "text", label: "Vùng Miền 2", required: false, value: "00912", has_options: true },
+    ],
+  } as Approval;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(approvalAmendmentsApi.labels).mockResolvedValue({});
+  });
+
+  it("hỏi tên theo đúng phiếu đang mở và hiện tên ở ô của shop sau", async () => {
+    vi.mocked(approvalAmendmentsApi.labels).mockResolvedValue({
+      region: { "00570": "Miền Trung" }, region_2: { "00912": "Miền Nam" } });
+    renderDialog(MULTI_SHOP);
+    await waitFor(() => expect(approvalAmendmentsApi.labels).toHaveBeenCalledWith("ap_9"));
+    expect(approvalAmendmentsApi.labels).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByText(/Miền Nam/)).not.toHaveLength(0);
+  });
+
+  it("tra tên lỗi ⇒ vẫn mở được, ô hiện mã", async () => {
+    vi.mocked(approvalAmendmentsApi.labels).mockRejectedValue(new Error("down"));
+    renderDialog(MULTI_SHOP);
+    await waitFor(() => expect(approvalAmendmentsApi.labels).toHaveBeenCalled());
+    expect(screen.getAllByText(/00912/).length).toBeGreaterThan(0);
+  });
+
+  it("phiếu đã xử lý, hoặc không có ô chọn, không gọi tra tên", () => {
+    renderDialog({ ...MULTI_SHOP, status: "approved" } as Approval);
+    renderDialog(BASE);
+    expect(approvalAmendmentsApi.labels).not.toHaveBeenCalled();
   });
 });

@@ -34,10 +34,12 @@ import { isRejectBlocked, isWaitingForActor } from "@/lib/approvalActorReadiness
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { useApprovalLabels } from "@/components/approvals/useApprovalLabels";
 import { Linkify } from "@/components/kb/Linkify";
 import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
 import {
   amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, keptPrefilled, unpickedTermError,
+  withCardLabels,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
 import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
@@ -79,6 +81,7 @@ export function ApprovalDecisionDialog({
   const [terms, setTerms] = useState<Record<string, string>>({});
   const [termErrors, setTermErrors] = useState<Record<string, string>>({});
   const title = useApprovalTitle(approval);
+  const cardLabels = useApprovalLabels(approval);
 
   // Mở phiếu khác ⇒ xoá form cũ: giữ lý do của phiếu trước là một đường ghi sai
   // lý do cho phiếu sau.
@@ -100,7 +103,7 @@ export function ApprovalDecisionDialog({
   const readOnly = approval.can_decide === false;
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
-  const editable = editableInputsOf(approval);
+  const editable = withCardLabels(editableInputsOf(approval), cardLabels);
   const amendmentProblem = amendmentProblemOf(approval);
   // #2156/#2259: Monitor chưa có PAT ⇒ Đồng ý khoá tới khi đã sửa ô; Từ chối khoá ĐÚNG theo
   // quyết định server (`reject_blocked`: bước từ chối có ghi đứng tên người đó — P2-4).

@@ -136,6 +136,28 @@ function labelsOf(raw: unknown): Record<string, string> | undefined {
   return pairs.length > 0 ? Object.fromEntries(pairs) : undefined;
 }
 
+/** Tên của mã theo từng ô của MỘT phiếu: `GET /approvals/{id}/labels` → `labels`. */
+export type ApprovalCardLabels = Record<string, Record<string, string>>;
+
+/** `labels` của phiếu, đọc phòng thủ: chỉ nhận `{ô: {giá trị: tên}}` toàn chuỗi; sai hình ⇒ bỏ. */
+export function cardLabelsOf(raw: unknown): ApprovalCardLabels {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: ApprovalCardLabels = {};
+  for (const [name, names] of Object.entries(raw as Record<string, unknown>)) {
+    const own = labelsOf(names);
+    if (own) out[name] = own;
+  }
+  return out;
+}
+
+/** Các ô sửa được kèm tên của mã (server tra theo phiếu đang mở); chưa có / lỗi ⇒ giữ nguyên. */
+export function withCardLabels(
+  fields: ApprovalEditableField[], cardLabels: ApprovalCardLabels | undefined,
+): ApprovalEditableField[] {
+  if (!cardLabels || Object.keys(cardLabels).length === 0) return fields;
+  return fields.map((f) => (cardLabels[f.name] ? { ...f, labels: { ...f.labels, ...cardLabels[f.name] } } : f));
+}
+
 /** Ô sửa được của phiếu (A1), đọc phòng thủ: phần tử sai hình bị bỏ, không làm vỡ hộp duyệt. */
 export function editableInputsOf(approval: Approval | null | undefined): ApprovalEditableField[] {
   const own = (approval as { editable_inputs?: unknown } | null | undefined)?.editable_inputs;
@@ -214,6 +236,12 @@ export function amendmentFieldErrors(error: unknown): Record<string, string> {
 }
 
 export const approvalAmendmentsApi = {
+  /** Tên của mã trên MỘT phiếu (spec approval-picker-dropdown R-7, #3081): `{tên ô: {giá trị: tên}}`.
+   *  Tra khi người duyệt mở phiếu, không theo cả danh sách; lỗi / chậm ⇒ thiếu khoá, hiện mã. */
+  async labels(approvalId: string): Promise<ApprovalCardLabels> {
+    const body = await call<{ labels?: unknown }>(`/approvals/${encodeURIComponent(approvalId)}/labels`);
+    return cardLabelsOf(body?.labels);
+  },
   /** A2 — lựa chọn của một ô sửa được, tìm theo `q`. `values` = các ô đang sửa trên phiếu
    *  (chưa lưu): danh sách phụ thuộc ô khác (vai trò CỦA project đang chọn, #1831) đọc theo đó. */
   options(approvalId: string, inputName: string, q: string,
