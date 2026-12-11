@@ -50,9 +50,10 @@ NVC_TXT = ("Thong tin ma van don Xanh SM Nha van chuyen Da tao van don Da huy va
            "Thoi gian dat hang Thong tin dat hang")
 
 
-def _classify(images, ocr, n_inline):
+def _classify(images, ocr, n_inline, summary="", description=""):
     cls = _steps(_pack())["s03i_req_classify"]
-    col = {"images": images, "ocr": ocr, "n_inline": n_inline}
+    col = {"images": images, "ocr": ocr, "n_inline": n_inline,
+           "summary": summary, "description": description}
     for de in cls["params"]["derivations"]:
         col[de["as"]] = evaluate(de["expr"], {"col": col})
     return col
@@ -102,6 +103,53 @@ def test_oversize_image_still_excluded_when_size_known():
     assert _source(atts)["image_count"] == 0
 
 
+# ── TADS-68687 (chị Ngân, 2026-12-11): ảnh cổng NVC sai hãng → «ảnh không khớp» ───────────
+NVC_AHA = ("Thong tin ma van don Ahamove Nha van chuyen Da tao van don Da huy van don "
+           "Thoi gian dat hang Thong tin dat hang")
+NVC_NO_CARRIER = ("Thong tin ma van don Nha van chuyen Da tao van don Da huy van don "
+                  "Thoi gian dat hang Thong tin dat hang")
+
+
+def test_carrier_mismatch_is_flagged_and_blocks_via_image_carrier():
+    """Ticket Ahamove nhưng ảnh cổng là Xanh SM ⇒ carrier_ok_flag='' (trường image_carrier chặn),
+    trong khi image_ok_flag vẫn '1' (đủ 1 RSA + 1 NVC) — đúng ý chị Ngân: báo «không khớp», không «thiếu ảnh»."""
+    c = _classify(_img(2), [_doc(RSA_TXT), _doc(NVC_TXT)], 0,
+                  summary="Lệch trạng thái giao hàng (Ahamove)", description="80006130321795590616525 (Ahamove)")
+    assert c["ticket_carrier"] == "ahamove"
+    assert c["nvc_bad"] == ["xanh sm"]
+    assert c["carrier_mismatch"] == 1 and c["carrier_ok_flag"] == ""
+    assert c["image_ok_flag"] == "1"
+
+
+def test_carrier_match_passes():
+    c = _classify(_img(2), [_doc(RSA_TXT), _doc(NVC_AHA)], 0, summary="(Ahamove)")
+    assert c["carrier_mismatch"] == 0 and c["carrier_ok_flag"] == "1"
+
+
+def test_unknown_ticket_carrier_is_failsafe():
+    """Không nhận ra hãng của đơn ⇒ không bao giờ báo không khớp (tránh chặn nhầm)."""
+    c = _classify(_img(2), [_doc(RSA_TXT), _doc(NVC_TXT)], 0, summary="Lệch trạng thái giao hàng")
+    assert c["ticket_carrier"] == "" and c["carrier_ok_flag"] == "1"
+
+
+def test_unreadable_image_carrier_is_failsafe():
+    """Ảnh cổng NVC không đọc được tên hãng ⇒ không báo không khớp."""
+    c = _classify(_img(2), [_doc(RSA_TXT), _doc(NVC_NO_CARRIER)], 0, summary="(Ahamove)")
+    assert c["carrier_ok_flag"] == "1"
+
+
+def test_image_carrier_required_row_and_wiring():
+    t = _table(_pack())
+    row = next(r for r in t["rows"] if r["use_case"] == "INC-06.1" and r["field"] == "image_carrier")
+    assert "không khớp" in row["ask"] and row["source"] == "" and row["pattern"] == ""
+    prov = _steps(_pack())["s03r_required"]["inputs"]["rows"][0]["provided"]
+    assert prov["image_carrier"] == "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}"
+
+
+def test_w1_01_version_bumped_for_carrier():
+    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.127.0"
+
+
 def test_two_rsa_images_still_block():
     """Đúng ca chị Ngân báo: thêm ảnh RSA thứ 2 ⇒ vẫn thiếu ảnh NVC ⇒ không qua cổng."""
     c = _classify(_img(2), [_doc(RSA_TXT), _doc(RSA_TXT)], 0)
@@ -149,7 +197,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.39.0"  # #3018: + max_values / ask_over; #3012: SR-16.1 rows (1.39.0 on ci)
+    assert _table(_pack())["version"] == "1.40.0"  # #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
 
 
 def test_ocr_steps_present_and_wired():
@@ -162,4 +210,4 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.126.0"
+    assert _wf(_pack())["version"] == "1.127.0"
