@@ -1,4 +1,4 @@
-"""#3074 (VADS-35405, VADS-35406): one «SO:» label, then one order code per line ⇒ every code is an order (W1-01 1.128.0).
+"""#3074 (VADS-35405, VADS-35406): one «SO:» label, then one order code per line ⇒ every code is an order (W1-01 1.129.0).
 
 Real tickets (Jira table cell, CRLF): ``|SO: \\r\\n<code 1>\\r\\n<code 2>|``.
 * VADS-35405 (W1-01 1.124.0, run_1ff75e82371a4d90): ``found`` = ["SO: \\r\\n<code 1>"] ⇒ only code 1 handed to INC-11.1.

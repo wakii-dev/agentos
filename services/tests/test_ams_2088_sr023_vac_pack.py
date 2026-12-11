@@ -177,11 +177,13 @@ def test_w1_routes_the_use_case_and_only_the_vads_exam_lane_takes_it():
     req = [{k: v for k, v in r.items() if k != "use_case"} for r in _table(w1, "ams_required_fields")["rows"]]
     rows = _table(w1, "ams_required_fields")["rows"]
     mine = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == UC]
-    sr021 = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == "SR-02.1-VAC"]
-    assert mine == sr021 and req
+    from services.tests.test_ams_2087_sr022_vac_required import _expected_rows22
+    # #3069: SR-02.1 VAC reads many codes; SR-02.3 keeps the one-code grammar (labelled, fallback, description) of SR-02.2 minus its added first-code row
+    one_code = [{k: v for k, v in r.items() if k != "use_case"} for r in _expected_rows22(rows) if not r["pattern"].startswith("(?s)\\A")]
+    assert mine == one_code and len(mine) == 3 and req
     w101 = _wf(w1, "wf_ams_w1_01")
     st = {s["id"]: s for s in w101["definition"]["steps"]}
     assert WF in st["s07c_exam_action"]["params"]["allowed_targets"]
     assert WF not in st["s07c_action"]["params"]["allowed_targets"]
     assert f"!= '{WF}'" in st["s07c_action"]["guard"] and f"== '{WF}'" in st["s07c_exam_action"]["guard"]
-    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.128.0"
+    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.129.0"

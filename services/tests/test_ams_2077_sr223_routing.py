@@ -41,7 +41,7 @@ def _steps(pack: dict | None = None) -> dict[str, dict]:
 
 
 def _derived(key: str, text: str, rules: list[dict] | None = None,
-             step: dict | None = None) -> dict:
+             step: dict | None = None, **ticket_fields) -> dict:
     """``s07a_project_key`` on one synthetic ticket — the pack's derivations, real op."""
     import pandas as pd
 
@@ -52,7 +52,8 @@ def _derived(key: str, text: str, rules: list[dict] | None = None,
     step = step or _steps()["s07a_project_key"]
     rules = _table("ams_use_case_keywords")["rows"] if rules is None else rules
     row = {"key": key, "text": text, "use_case_code": "", "target_user": "",
-           "comments": None, "attachments": None, "kw_rules": rules}
+           "comments": None, "attachments": None, "kw_rules": rules,
+           "form_labels": _table("ams_form_labels")["rows"], **ticket_fields}
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()

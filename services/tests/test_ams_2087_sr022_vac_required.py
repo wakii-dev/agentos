@@ -27,21 +27,27 @@ def _rows(use_case, rows=None):
     return [r for r in (_table("ams_required_fields")["rows"] if rows is None else rows) if r["use_case"] == use_case]
 
 
+#: the labelled-SO grammar of SR-02.2 VAC (#2087): one code on a SO / «mã đơn» line, a second code on the same line makes it ambiguous
+LABELLED22 = '(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})'
+
+
 def _expected_rows22(rows):
-    """#2558: the SR-02.1-VAC rows with the use case swapped, plus EXACTLY ONE added row right after the list (fallback) row:
-    the same pattern anchored at the start of the text, i.e. the FIRST code. One grammar (the table's), no second regex."""
-    base = _rows(VAC21, rows)
-    fb = next(i for i, r in enumerate(base) if r["tier"] == "fallback")
-    added = dict(base[fb], pattern="(?s)\\A.*?" + base[fb]["pattern"])
-    return [dict(r, use_case=VAC22) for r in base[:fb + 1] + [added] + base[fb + 1:]]
+    """#2558 / #3069: SR-02.1 VAC reads every code (one capped row + the description row, #3069); SR-02.2 VAC keeps ONE code: the labelled
+    row, the SR-02.1 code grammar as a fallback (cap and question removed), plus EXACTLY ONE added row right after it: the same grammar
+    anchored at the start of the text, i.e. the FIRST code. Whole-row equality: label, source, ask, tier, order."""
+    code, description = _rows(VAC21, rows)
+    fallback = dict(code, use_case=VAC22, max_values="", ask_over="", tier="fallback")
+    labelled = dict(fallback, pattern=LABELLED22, tier="")
+    first = dict(fallback, pattern="(?s)\\A.*?" + fallback["pattern"])
+    return [labelled, fallback, first, dict(description, use_case=VAC22)]
 
 
 def _same_modulo_use_case(rows):
     return _rows(VAC22, rows) == _expected_rows22(rows)
 
 
-def test_the_rows_of_sr022_are_the_rows_of_sr021_only_the_use_case_differs():
-    assert len(_rows(VAC22)) == len(_rows(VAC21)) + 1 == 4 and _same_modulo_use_case(None)
+def test_the_rows_of_sr022_are_the_rows_of_sr021_with_one_code_and_one_added_row():
+    assert len(_rows(VAC22)) == len(_rows(VAC21)) + 2 == 4 and _same_modulo_use_case(None)
 
 
 def test_a_drifting_row_is_caught_so_the_two_sets_cannot_fork_into_a_second_source():
