@@ -390,11 +390,11 @@ def list_faq(
     category_id: int | None = None, search: str | None = None, limit: int = 100,
     approval_stage_ids: Sequence[int] = (), pending: bool | None = None,
     needs_dup_review: bool | None = None, departments: Sequence[str] | None = None,
-    statuses: Sequence[str] | None = None, offset: int = 0,
+    extra: tuple[str, dict[str, Any]] | None = None, offset: int = 0,
 ) -> list[dict[str, Any]]:
     """Admin listing, filters parameterized; ``departments`` (R-4) filters before LIMIT.
-    ``statuses`` (any of) + ``offset`` page through the rows of a ``review_state`` filter
-    (#3102, ``faq_review_state.statuses_for``).
+    ``extra`` = more ANDed SQL + its params, from ``faq_list_filter.LifecycleFilter.where``
+    ONLY (constant text, #3112); ``offset`` pages through what that filter rechecks.
     A row whose department is unknown is READ by every department (OQ-15) but is never
     WORK: the queue read (``pending=True``) leaves it out, like the badge
     (``department_access.pending_counts``) — nobody may act on it (R-25 / D-17).
@@ -416,9 +416,8 @@ def list_faq(
     keeps its behaviour and a numeric question like "12" still matches its text too."""
     raw = (search or "").strip()
     search_id = int(raw) if raw.isdigit() and len(raw) <= 18 else None
-    sql = _LIST_SQL + (
+    sql = _LIST_SQL + (extra[0] if extra else "") + (
         "   AND (%(status)s::text IS NULL OR f.status = %(status)s)"
-        "   AND (%(statuses)s::text[] IS NULL OR f.status = ANY(%(statuses)s::text[]))"
         "   AND (%(origin)s::text IS NULL OR f.origin = %(origin)s)"
         "   AND (%(review)s::boolean IS NULL OR f.needs_review = %(review)s)"
         "   AND (%(dup)s::boolean IS NULL OR f.needs_dup_review = %(dup)s)"
@@ -445,7 +444,7 @@ def list_faq(
             "pending_statuses": [STATUS_CANDIDATE, STATUS_CHANGES_REQUESTED],
             "q": f"%{raw}%" if raw else None, "q_id": search_id,
             "limit": max(1, min(int(limit), 500)), "offset": max(0, int(offset)),
-            "statuses": None if statuses is None else list(statuses),
+            **(extra[1] if extra else {}),
         })
         return [with_section_label(r) for r in cur.fetchall()]
 

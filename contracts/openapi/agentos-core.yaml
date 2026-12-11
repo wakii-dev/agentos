@@ -6104,6 +6104,38 @@ paths:
             items:
               type: string
               enum: [open, pending, approved, cancelled, removed, blocked]
+        - name: origin_kind
+          in: query
+          required: false
+          description: Who produced the FAQ. Applied before `limit`; 422 for an unknown value.
+          schema: { type: string, enum: [AI, LEAD, MANUAL_AUTHOR, MANUAL_LEAD] }
+        - name: cancel_by
+          in: query
+          required: false
+          description: Who cancelled the FAQ. Applied before `limit`; 422 for an unknown value.
+          schema: { type: string, enum: [AUTHOR, LEAD] }
+        - name: cancel_reason_code
+          in: query
+          required: false
+          description: The cancel reason code (tenant data; an unknown code returns an empty list).
+          schema: { type: string }
+        - name: gate_overridden
+          in: query
+          required: false
+          description: "`true` = only FAQ released with a gate override."
+          schema: { type: boolean }
+        - name: proposed_cancel
+          in: query
+          required: false
+          description: "`true` = only FAQ the gate proposes to cancel, waiting for a human decision."
+          schema: { type: boolean }
+        - name: display_code
+          in: query
+          required: false
+          description: >-
+            A display-code term (`VB-2026-00015`, `VB-2026-00015-F001`, possibly partial):
+            keeps the FAQ of the documents whose display code contains the document part.
+          schema: { type: string }
         - name: origin
           in: query
           required: false
@@ -16077,6 +16109,11 @@ components:
         faq:
           type: array
           items: { $ref: '#/components/schemas/KbFaqListItem' }
+        truncated:
+          type: boolean
+          description: >-
+            More rows may match than were returned (the list was cut at `limit`, or a
+            lifecycle filter stopped reading at its page budget). Narrow the filters to see all.
         retract_threshold: { type: integer, description: 👎 count that auto-retracts an FAQ. }
         retract_window_days: { type: integer }
         statuses:

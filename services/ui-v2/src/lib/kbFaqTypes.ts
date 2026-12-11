@@ -282,6 +282,8 @@ export interface KbFaqDetail extends KbFaq {
 
 export interface KbFaqListResponse {
   faq: KbFaq[];
+  /** Có thể còn hàng khớp ngoài phần trả về (cắt ở `limit` hoặc hết ngân sách quét, #3106). */
+  truncated?: boolean;
   retract_threshold: number;
   retract_window_days: number;
   /**

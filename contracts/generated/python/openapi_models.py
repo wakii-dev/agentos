@@ -10067,6 +10067,10 @@ class KbFaqListItem(KbFaq):
 
 class KbFaqList(BaseModel):
     faq: list[KbFaqListItem]
+    truncated: bool | None = None
+    """
+    More rows may match than were returned (the list was cut at `limit`, or a lifecycle filter stopped reading at its page budget). Narrow the filters to see all.
+    """
     retract_threshold: int
     """
     👎 count that auto-retracts an FAQ.

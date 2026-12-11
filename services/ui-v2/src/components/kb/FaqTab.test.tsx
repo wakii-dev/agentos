@@ -56,9 +56,9 @@ function perms(over: Partial<KbMyPermissions> = {}): KbMyPermissions {
   return { source: "groups", departments: [], admin_read_only: false, notice: "", ...over };
 }
 
-function renderTab(rows: KbFaq[]) {
+function renderTab(rows: KbFaq[], truncated?: boolean) {
   vi.mocked(kbFaqApi.listFaq).mockResolvedValue({
-    faq: rows, retract_threshold: 3, retract_window_days: 30,
+    faq: rows, truncated, retract_threshold: 3, retract_window_days: 30,
     statuses: ["candidate", "published", "rejected", "retracted", "archived", "changes_requested"],
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -391,6 +391,17 @@ describe("Trần 500 dòng của danh sách FAQ (review S12)", () => {
 
   it("dưới trần ⇒ không có ghi chú", async () => {
     renderTab([faq({ id: 1 })]);
+    await table();
+    expect(screen.queryByTestId("faq-list-capped")).toBeNull();
+  });
+
+  it("server báo `truncated` ⇒ theo server, không đếm hàng (#3106)", async () => {
+    renderTab([faq({ id: 1 })], true);
+    expect((await screen.findByTestId("faq-list-capped")).textContent).toContain("1 FAQ");
+  });
+
+  it("server báo đủ (`truncated: false`) ⇒ không ghi chú dù đúng 500 hàng", async () => {
+    renderTab(Array.from({ length: 500 }, (_, i) => faq({ id: i + 1 })), false);
     await table();
     expect(screen.queryByTestId("faq-list-capped")).toBeNull();
   });

@@ -10250,6 +10250,8 @@ export interface components {
             retract_window_days: number;
             /** @description The filterable status vocabulary (`FAQ_STATUSES`, excludes `deleted`). */
             statuses: string[];
+            /** @description More rows may match than were returned (the list was cut at `limit`, or a lifecycle filter stopped reading at its page budget). Narrow the filters to see all. */
+            truncated?: boolean;
         };
         KbFaqListItem: components["schemas"]["KbFaq"] & {
             /** @description Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`). */
@@ -19120,13 +19122,25 @@ export interface operations {
     kb_list_faq: {
         parameters: {
             query?: {
+                /** @description Who cancelled the FAQ. Applied before `limit`; 422 for an unknown value. */
+                cancel_by?: "AUTHOR" | "LEAD";
+                /** @description The cancel reason code (tenant data; an unknown code returns an empty list). */
+                cancel_reason_code?: string;
                 category_id?: number;
+                /** @description A display-code term (`VB-2026-00015`, `VB-2026-00015-F001`, possibly partial): keeps the FAQ of the documents whose display code contains the document part. */
+                display_code?: string;
                 document_id?: number;
+                /** @description `true` = only FAQ released with a gate override. */
+                gate_overridden?: boolean;
                 limit?: number;
                 needs_dup_review?: boolean;
                 needs_review?: boolean;
                 /** @description Not validated against the vocabulary; an unknown value returns an empty list. */
                 origin?: string;
+                /** @description Who produced the FAQ. Applied before `limit`; 422 for an unknown value. */
+                origin_kind?: "AI" | "LEAD" | "MANUAL_AUTHOR" | "MANUAL_LEAD";
+                /** @description `true` = only FAQ the gate proposes to cancel, waiting for a human decision. */
+                proposed_cancel?: boolean;
                 q?: string;
                 /** @description The states the Portal shows (any of; repeat the parameter). Applied before `limit`. 422 `VALIDATION_ERROR` (`fields.review_state`) for an unknown value. */
                 review_state?: ("open" | "pending" | "approved" | "cancelled" | "removed" | "blocked")[];
