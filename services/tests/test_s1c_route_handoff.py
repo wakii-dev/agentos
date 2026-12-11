@@ -32,8 +32,10 @@ from services.tests.test_s1c_route_support import (
 
 #: The W3 / W6 pilots are Long Châu use cases (template Project, S1d G-c); W1 runs in both.
 TENANT = "long_chau"
+#: in the sync manifest order: W7 before W6 (#2954 AD-20 — SR-09.1 binds W7's ams_data_export_words /
+#: ams_title_rank BY NAME at install)
 PACKS = ("ams-w1-ticket-coordination", "ams-w3-finance-reconciliation",
-         "ams-w6-access-config-admin", "ams-w7-data-export")
+         "ams-w7-data-export", "ams-w6-access-config-admin")
 #: One target per other worker → (its pack, what W1's extraction found on the ticket,
 #: the inputs the target must receive). W1-01's INSTALLED hand-off maps the ticket +
 #: extraction onto the dispatcher contract (S1d) — synthetic values.
