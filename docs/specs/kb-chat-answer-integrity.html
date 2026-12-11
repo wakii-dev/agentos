@@ -84,6 +84,7 @@
     <li>2026-12-10 — Rev 1: hai lỗi đo được trên dev EKS ngày 10/12 (văn bản #414, #291).</li>
     <li>2026-12-10 — Rev 1.1 (sau review Pass 1): R-3 thu hẹp — luật vị trí chỉ áp cho <code>xin</code> và <code>hộ</code>; <code>giúp/giùm/nhờ</code> giữ như cũ (xem Autonomous Decisions).</li>
     <li>2026-12-11 — Rev 1.2 (sau E2E T-5): R-1 phủ thêm nhóm còn sót — model chép câu trích đã tự nối dòng bằng dấu cách nên <code>find</code> chính xác trượt; <code>expand_to_sentence</code> định vị không phân biệt khoảng trắng (như cổng điều kiện 1) và trả về nguyên văn của nguồn; "…"/"." giữa dòng theo sau là chữ thường không phải hết câu.</li>
+    <li>2026-12-11 — Rev 2: OQ-1 quyết (B 11/12) → R-5 (#3107).</li>
   </ul></section>
 
   <h2>Context</h2>
@@ -109,6 +110,7 @@
     <tr><td>R-2</td><td>Câu trả lời phục vụ cho nhân viên (T1 <code>_answer_text</code> và cột <code>answer</code>) nối các chỗ xuống dòng mềm bằng một dấu cách; <code>answer_spans</code> lưu nguyên văn như cũ.</td></tr>
     <tr><td>R-3</td><td>Hai dấu hiệu nhờ việc vừa là âm tiết của danh từ (<code>xin</code> trong <i>vắc xin, đơn xin</i>; <code>hộ</code> trong <i>thu hộ, bảo hộ</i>) chỉ tính khi ở <b>vị trí nhờ việc</b>: <code>xin</code> ở đầu mệnh đề (sau lời chào), ngay sau đại từ người nói / động từ muốn-cần, hoặc sau mã ẩn danh («NAME_n»); <code>hộ</code> khi theo sau là người được nhờ (em, anh, chị, mình, tôi, tui, tớ, t, e, c…) hoặc tiểu từ cuối câu (nhé, đi, với). <code>giúp/giùm/nhờ/làm ơn</code> giữ như cũ. Không còn danh sách ngoại lệ theo từng danh từ.</td></tr>
     <tr><td>R-4</td><td>Không hồi quy: mọi yêu cầu thật trong test hiện có ("rà hộ em…", "xin nghỉ phép…", "nhờ chị duyệt…", "đẩy lại giúp em đi", "thu hộ em khoản này") vẫn là yêu cầu; bộ golden ý định R-8 và router không đỏ thêm.</td></tr>
+    <tr><td>R-5</td><td>Lưới an toàn cho câu hỏi (OQ-1, B 11/12, #3107): lượt chat <b>dạng hỏi</b> (kết thúc bằng "?", hoặc <code>asks_about</code> đọc là câu hỏi — từ hỏi nằm trong lời nhờ như "rà hộ em xem hoá đơn nào sai" không tính) mà nhãn <code>kb:*</code> đứng đầu bảng điểm Stage A <b>trước</b> khi hạ nhãn theo lời nhờ và dẫn <b>mọi</b> nhãn hành động (<code>workflow:</code>/<code>skill:</code>/<code>action:</code>) ít nhất <code>effectful_margin</code> (cùng ngưỡng một quy trình cần để thắng kho) thì về kho văn bản (<code>_to_kb</code>), không hỏi lại, không chạy quy trình, kể cả khi bật tầng quyết định. Không đổi: lời nhờ không có "?" ("em muốn xin nghỉ phép 2 ngày", "rà hộ em xem hóa đơn tháng 9…"), kho dẫn dưới ngưỡng, hoặc quy trình dẫn kho.</td></tr>
   </table></section>
 
   <h2>Design</h2>
@@ -120,14 +122,17 @@
       <tr><td>R-1</td><td><code>services/runtime/knowledge/faq_gen.py</code></td><td><code>expand_to_sentence</code>: ranh giới dòng chỉ khi <code>not is_soft_break</code>.</td></tr>
       <tr><td>R-2</td><td><code>knowledge/faq_store.py::answer_from_spans</code>, <code>ai/kb_answer_router.py::_answer_text</code></td><td>Nối span rồi <code>unwrap</code>; hai hàm vẫn cho cùng một chuỗi (R-24 §1).</td></tr>
       <tr><td>R-3</td><td><code>services/runtime/intent/mood.py</code></td><td>Thay so khớp từ đơn bằng luật vị trí; bỏ <code>_HO_NOUN_RE</code>.</td></tr>
+      <tr><td>R-5</td><td><code>services/runtime/intent/stage_a_decide.py</code></td><td>Hàm mới <code>kb_lead(question, ranked, margin)</code> — đối xứng của <code>effectful_rival</code>, đọc điểm trước khi hạ nhãn; <code>resolve()</code> gọi sau <code>_mood_label</code>/<code>_command_target</code>, chỉ khi nhãn tốt nhất sau khi hạ không phải nhãn kho đó, rồi <code>_to_kb(..., "kb_lead_question")</code>. Dùng lại <code>IntentSettings.effectful_margin</code> (không thêm khoá cấu hình). Test: 5 test mới cuối <code>test_intent_r8_kb_golden.py</code>.</td></tr>
       <tr><td>Test</td><td><code>services/tests/test_kb_faq_soft_wrap.py</code> (mới), <code>test_intent_r8_kb_golden.py</code> hoặc test mood hiện có</td><td>Ca thật #414, #291; đỏ trên <code>origin/ci</code>.</td></tr>
     </table>
     <p><b>Luật xuống dòng mềm (R-1):</b> dòng trước kết thúc bằng chữ thường hoặc dấu phẩy, dòng sau bắt đầu bằng chữ thường, và cả hai không phải dòng bảng (<code>|</code>), không phải mục danh sách. Bảo thủ có chủ ý: "Ban điều hành / Công ty" (chữ hoa) không nối — bỏ sót còn hơn nối sai bảng.</p>
     <p><b>Vì sao hợp lệ với cổng nguyên văn:</b> <code>grounding.verify_span</code> so khớp sau khi chuẩn hoá khoảng trắng, nên câu đã nối vẫn là lời của văn bản. Các hàm khác tìm span chính xác (<code>faq_gen_context.span_lead_in</code>) vẫn nhận span nguyên văn vì span lưu không đổi.</p>
+    <p><b>R-5 — loại trừ lời nhờ lịch sự:</b> câu có dấu hiệu nhờ việc đúng vị trí (<code>mood.has_request_marker</code>: "cho em xin …", "… giúp em được không?") là lời nhờ, không phải câu hỏi, nên R-5 không áp và luật R-7 giữ nguyên (yêu cầu nghỉ phép vẫn ra quy trình). R-5 nhắm câu hỏi cách làm có động từ việc nhưng không nhờ, ví dụ "Làm sao để đăng ký nghỉ phép năm?". Ca test: <code>test_a_polite_request_ending_with_a_question_mark_keeps_the_demotion</code>.</p>
     <p><b>Freshness (G3):</b> không thêm thư viện; chỉ <code>re</code> chuẩn của Python 3.12.</p>
     <h3>Autonomous Decisions</h3>
     <ul>
       <li><b>R-3 thu hẹp về <code>xin</code>/<code>hộ</code></b> (review Pass 1, P1): áp luật vị trí cho cả năm từ làm 22/1173 câu golden (vd "rà hộ t xem hóa đơn…", "Chiều mai em xin off nửa ngày…") bị đọc thành câu hỏi — vi phạm R-4. Chỉ hai từ có nghĩa danh từ mới cần luật vị trí; sau khi thu hẹp còn 4/1173 câu đổi cách đọc (2 câu đổi đúng về kho văn bản, vd "mẫu đơn xin nghỉ phép để ở đâu vậy"). Chọn phương án an toàn hơn, không mở rộng phạm vi.</li>
+      <li><b>R-5 chỉ áp khi nhãn kho đứng đầu trước khi hạ</b> (không chỉ "dẫn mọi nhãn hành động"): nếu <code>out_of_scope</code>/<code>smalltalk</code> đứng đầu thì luật cũ quyết, để R-5 không biến câu trả lời kết thúc lượt thành câu trả lời từ kho. Khi nhãn kho vẫn đứng đầu sau khi hạ, các nhánh cũ đã cho kết quả kho nên R-5 bỏ qua (giữ nguyên <code>reason</code> cũ).</li>
       <li>FAQ đã lưu không được sinh lại tự động; R-2 sửa phần hiển thị nên các FAQ đang phục vụ có span xuyên dòng cũng đọc liền mạch ngay sau deploy. FAQ đã cụt sẵn (span chỉ một dòng) cần sinh lại — xem OQ-2.</li>
     </ul>
   </section>
@@ -140,6 +145,7 @@
     <tr><td>T-3</td><td>Luật vị trí cho dấu hiệu nhờ việc trong <code>mood.py</code> (R-3)</td><td>✅ code + test (test_intent_r8_kb_golden.py), review Pass 1 đã vá</td></tr>
     <tr><td>T-4</td><td>Test hồi quy + golden ý định R-8/router trên EKS (R-4)</td><td>✅ EKS 11/12: 392 file test liên quan (intent/kb/faq/chat + mọi file import module đã sửa) — ci: 11 đỏ / 9861 xanh; nhánh gộp: cùng 11 đỏ / 9895 xanh, 0 đỏ mới</td></tr>
     <tr><td>T-5</td><td>Deploy dev EKS, E2E qua <code>/bff/api/kb/chat</code>: câu #291 trả lời từ văn bản; tải lại một PDF thử, FAQ mới không cụt</td><td>✅ 11/12 dev EKS (<code>dev-b0078703e403</code>): câu #291 → T1_faq có trích dẫn; \"xin nghỉ phép\", \"rà hộ em…\" vẫn ra quy trình. PDF thử (#416, đã gỡ): Gemma 8/24 cụt (trước) → 3/26 (Rev 1.1) → 0/26 khi đo lại với Rev 1.2 trên chính các câu trích đó</td></tr>
+    <tr><td>T-6</td><td>Lưới an toàn câu hỏi trong <code>stage_a_decide.resolve</code> (R-5, #3107)</td><td>⬜ code + 5 test xanh cục bộ (test_intent_r8_kb_golden.py, đỏ khi gỡ luật); chờ pytest EKS (golden router/chat) + E2E</td></tr>
   </table></section>
 
   <h2>Verification</h2>
@@ -153,7 +159,7 @@
   <h2>Open Questions</h2>
   <section class="card"><table>
     <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th></tr>
-    <tr><td>OQ-1</td><td>Thêm lưới an toàn ở <code>stage_a_decide.resolve</code>: câu dạng hỏi mà nhãn <code>kb:*</code> dẫn mọi nhãn hành động ≥ <code>effectful_margin</code> thì về kho văn bản? (nới luật R-7 "kho 2000 dòng không được thắng quy trình")</td><td>Chưa làm trong spec này; cần B quyết.</td></tr>
+    <tr><td>OQ-1</td><td>Thêm lưới an toàn ở <code>stage_a_decide.resolve</code>: câu dạng hỏi mà nhãn <code>kb:*</code> dẫn mọi nhãn hành động ≥ <code>effectful_margin</code> thì về kho văn bản? (nới luật R-7 "kho 2000 dòng không được thắng quy trình")</td><td>B 11/12: làm — R-5, #3107.</td></tr>
     <tr><td>OQ-2</td><td>Sinh lại các FAQ Gemma đã cụt sẵn ở văn bản khác (ngoài 16 văn bản đã thay tay 10/12)?</td><td>Issue riêng sau khi deploy.</td></tr>
     <tr><td>OQ-3</td><td>Lượt trả lời dạng thẻ ý định không ghi vào <code>kb_message</code> (cố ý theo <code>_intent_chat.py</code>); có cần đổi?</td><td>Giữ nguyên; issue riêng nếu B muốn.</td></tr>
   </table></section>
