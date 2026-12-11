@@ -113,27 +113,27 @@ def _count_feedback_negative(conn: Any, tenant_id: str, depts: frozenset[str] | 
 
 def _count_documents_ocr_review(conn: Any, tenant_id: str,
                                 depts: frozenset[str] | None) -> int:
-    """Documents waiting at Chờ duyệt OCR — the 'documents' tab badge.
+    """Documents waiting at Chờ duyệt OCR in the reader's departments — the
+    'documents' tab badge.
 
-    The predicate is the document list's own ``lifecycle_status`` filter
-    (``_kb_doc_list.lifecycle_clauses``), which is also the state the OCR approve /
-    reject buttons are offered on (``doc_lifecycle_actions.rule_ocr``), so every counted
-    document is one that filter lists. The count is narrowed to the reader's
-    departments; the list is not (it shows other departments' documents read-only), so
-    it can hold more rows. A pre-lifecycle document (``lifecycle_status IS NULL``)
-    parked on the processing status alone gets no OCR button, so it is not counted (#3123).
+    The WHERE is the document list's own (``_kb_doc_list.lifecycle_clauses``: the
+    ``lifecycle_status`` filter + the ``my_departments`` scope), so the badge equals
+    the ``total`` of ``GET /kb/documents?lifecycle_status=ocr_review&my_departments=true``
+    (#3125). That state is also the one the OCR buttons are offered on
+    (``doc_lifecycle_actions.rule_ocr``); a pre-lifecycle document
+    (``lifecycle_status IS NULL``) gets no OCR button and is not counted (#3123).
     """
     from ._kb_doc_list import lifecycle_clauses
 
-    clauses, params = lifecycle_clauses({"states": [LIFECYCLE_OCR_REVIEW]})
+    clauses, params = lifecycle_clauses(
+        {"states": [LIFECYCLE_OCR_REVIEW], "scoped": True, "read_depts": depts})
     with conn.cursor() as cur:
         cur.execute(
             "SELECT count(*) AS n FROM kb_document d "
             "JOIN kb_collection c ON c.id = d.collection_id "
             "LEFT JOIN kb_category cat ON cat.id = d.category_id "
-            f"WHERE c.tenant_id = %(tenant)s AND {' AND '.join(clauses)} AND "
-            f"{read_scope.predicate('cat.owner_department_slug')}",
-            {**params, "tenant": tenant_id, "depts": read_scope.bind(depts)})
+            f"WHERE c.tenant_id = %(tenant)s AND {' AND '.join(clauses)}",
+            {**params, "tenant": tenant_id})
         return _scalar(cur.fetchone())
 
 

@@ -32,7 +32,7 @@ import {
   UPLOAD_FIELD_ORDER, uploadFieldErrors, uploadProblem,
   type UploadField, type UploadFieldErrors,
 } from "@/lib/kbDocLabels";
-import { Button, ErrorNote, Field, TextInput, fieldErrorProps } from "@/components/ui";
+import { Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { AUDIENCE_ALL, AudienceEditor } from "@/components/kb/AudienceEditor";
 import { DocumentIngestOutcome } from "@/components/kb/DocumentIngestOutcome";
@@ -40,6 +40,7 @@ import { DocReplacementPicker } from "@/components/kb/DocReplacementPicker";
 import { DocumentSourceFields, type KbDocSource } from "@/components/kb/DocumentSourceFields";
 import { DocDuplicateNotice, useDocDuplicateGate } from "@/components/kb/DocUploadDuplicates";
 import { DocUploadDialogFooter } from "@/components/kb/DocUploadDialogFooter";
+import { DocUploadMetaFields, UploadSection, type UploadMeta } from "@/components/kb/DocUploadMetaFields";
 import { ScopeMultiSelect } from "@/components/kb/ScopeMultiSelect";
 import { UploadCategoryPicker } from "@/components/kb/UploadCategoryPicker";
 import { defineMessages, t } from "@/lib/i18n";
@@ -47,16 +48,8 @@ import { defineMessages, t } from "@/lib/i18n";
 const MSG = defineMessages({
   linkError: { id: "kb.document-upload-form.link-error", defaultMessage: "Không tạo được văn bản từ liên kết — vui lòng thử lại.", description: "Lỗi" },
   title: { id: "kb.document-upload-form.title", defaultMessage: "Thêm văn bản", description: "Tiêu đề" },
-  docTitle: { id: "kb.document-upload-form.doc-title", defaultMessage: "Tiêu đề", description: "Nhãn" },
-  docTitleHint: { id: "kb.document-upload-form.doc-title-hint", defaultMessage: "Để trống sẽ dùng tên tệp hoặc tên suy từ liên kết.", description: "Gợi ý" },
-  code: { id: "kb.document-upload-form.code", defaultMessage: "Mã văn bản *", description: "Nhãn" },
-  codeHint: { id: "kb.document-upload-form.code-hint", defaultMessage: "Bắt buộc. Ví dụ: QĐ-2026-015. Trùng mã với văn bản đang mở thì hệ thống gợi ý dùng văn bản mới này để thay văn bản cũ.", description: "Gợi ý" },
-  from: { id: "kb.document-upload-form.from", defaultMessage: "Hiệu lực từ *", description: "Nhãn" },
-  fromHint: { id: "kb.document-upload-form.from-hint", defaultMessage: "Bắt buộc. Được chọn ngày quá khứ, hôm nay hoặc tương lai.", description: "Gợi ý" },
-  to: { id: "kb.document-upload-form.to", defaultMessage: "Hết hiệu lực", description: "Nhãn" },
-  toHint: { id: "kb.document-upload-form.to-hint", defaultMessage: "Để trống nếu còn hiệu lực vô hạn. Nếu có: phải sau hôm nay và sau ngày hiệu lực.", description: "Gợi ý" },
-  owner: { id: "kb.document-upload-form.owner", defaultMessage: "Đầu mối liên hệ", description: "Nhãn" },
-  ownerHint: { id: "kb.document-upload-form.owner-hint", defaultMessage: "Hiện trong lời từ chối khi thiếu căn cứ.", description: "Gợi ý" },
+  secInfo: { id: "kb.document-upload-form.sec-info", defaultMessage: "Thông tin văn bản", description: "Tiêu đề nhóm ô trong hộp thoại" },
+  secAccess: { id: "kb.document-upload-form.sec-access", defaultMessage: "Phạm vi và quyền xem", description: "Tiêu đề nhóm ô trong hộp thoại" },
 });
 
 const POLL_MS = 2000;
@@ -222,7 +215,12 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
   };
   const uploadMessage = upload.isError ? uploadProblem(upload.error).message : "";
   const linkMessage = createFromLink.isError ? uploadProblem(createFromLink.error, t(MSG.linkError)).message : "";
-  const err = (k: UploadField) => fieldErrorProps(FOCUS_ID[k], fieldErrors[k]);
+  /** Một ô chữ / ngày đổi ⇒ ghi state + bỏ lỗi của ô đó (đổi "Hiệu lực từ" bỏ cả lỗi "Hết hiệu lực"). */
+  const setMeta = (key: keyof UploadMeta, next: string) => {
+    ({ title: setTitle, docCode: setDocCode, effectiveFrom: setEffectiveFrom, effectiveTo: setEffectiveTo,
+      ownerContact: setOwnerContact })[key](next);
+    clear(key as UploadField, ...(key === "effectiveFrom" ? ["effectiveTo" as const] : []));
+  };
 
   return (
     <>
@@ -245,37 +243,21 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
           url={url} onUrl={(v) => { setUrl(v); clear("url"); }}
           fileError={fieldErrors.file} urlError={fieldErrors.url} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t(MSG.docTitle)} id="kb-title" hint={t(MSG.docTitleHint)}>
-            <TextInput id="kb-title" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </Field>
-          <Field label={t(MSG.code)} id="kb-doc-code" hint={t(MSG.codeHint)} error={fieldErrors.docCode}>
-            <TextInput id="kb-doc-code" value={docCode} aria-required="true" {...err("docCode")}
-              onChange={(e) => { setDocCode(e.target.value); clear("docCode"); }} />
-          </Field>
-          <Field label={t(MSG.from)} id="kb-eff-from" hint={t(MSG.fromHint)} error={fieldErrors.effectiveFrom}>
-            <TextInput id="kb-eff-from" type="date" value={effectiveFrom} aria-required="true"
-              {...err("effectiveFrom")}
-              onChange={(e) => { setEffectiveFrom(e.target.value); clear("effectiveFrom", "effectiveTo"); }} />
-          </Field>
-          <Field label={t(MSG.to)} id="kb-eff-to" hint={t(MSG.toHint)} error={fieldErrors.effectiveTo}>
-            <TextInput id="kb-eff-to" type="date" value={effectiveTo} {...err("effectiveTo")}
-              onChange={(e) => { setEffectiveTo(e.target.value); clear("effectiveTo"); }} />
-          </Field>
-          <Field label={t(MSG.owner)} id="kb-owner" hint={t(MSG.ownerHint)}>
-            <TextInput id="kb-owner" value={ownerContact} onChange={(e) => setOwnerContact(e.target.value)} />
-          </Field>
-          <UploadCategoryPicker key={`category-${resetKey}`} title={title} categories={categories} categoryId={categoryId}
-            error={fieldErrors.category}
-            onCategoryId={(v) => { setCategoryId(v); clear("category"); }} />
-        </div>
+        <UploadSection title={t(MSG.secInfo)}>
+          <DocUploadMetaFields errors={fieldErrors} focusId={FOCUS_ID} onChange={setMeta}
+            value={{ title, docCode, effectiveFrom, effectiveTo, ownerContact }}>
+            <UploadCategoryPicker key={`category-${resetKey}`} title={title} categories={categories}
+              categoryId={categoryId} error={fieldErrors.category}
+              onCategoryId={(v) => { setCategoryId(v); clear("category"); }} />
+          </DocUploadMetaFields>
+          {/* UC8: chọn văn bản cũ bằng tìm kiếm; Cấp 2 xác nhận sau. Chỉ đường tệp. */}
+          {source === "file" && (
+            <DocReplacementPicker key={`replaces-${resetKey}`} value={supersedes.id} label={supersedes.label}
+              onChange={(id, label) => setSupersedes({ id, label })} />
+          )}
+        </UploadSection>
 
-        {/* UC8: chọn văn bản cũ bằng tìm kiếm; Cấp 2 xác nhận sau. Chỉ đường tệp. */}
-        {source === "file" && (
-          <DocReplacementPicker key={`replaces-${resetKey}`} value={supersedes.id} label={supersedes.label}
-            onChange={(id, label) => setSupersedes({ id, label })} />
-        )}
-
+        <UploadSection title={t(MSG.secAccess)}>
         <ScopeMultiSelect scopes={scopes} value={scopeIds} error={fieldErrors.scopes}
           onChange={(ids) => { setScopeIds(ids); clear("scopes"); }} />
         {/* Lỗi quyền xem nằm ngay dưới khối; `AudienceEditor` thuộc spec kb-audience-directory-picker. */}
@@ -283,6 +265,7 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
           <AudienceEditor value={audience} onChange={(rows) => { setAudience(rows); clear("audience"); }} />
           {fieldErrors.audience && <ErrorNote message={fieldErrors.audience} />}
         </div>
+        </UploadSection>
 
         {uploadMessage && <ErrorNote message={uploadMessage} />}
         {linkMessage && <ErrorNote message={linkMessage} />}

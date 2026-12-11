@@ -3059,7 +3059,8 @@ export interface paths {
          *     Lifecycle filters (spec kb-doc-faq-lifecycle R-20) combine with the rest:
          *     `lifecycle_status` (comma list), `serving`, `department` (owner department slug of
          *     the category), `needs_my_review` (documents holding an FAQ THIS caller may approve
-         *     now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b). Every row
+         *     now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b),
+         *     `my_departments` (the departments this caller reads). Every row
          *     carries `allowed_actions` (the caller's document buttons, computed by the rules the
          *     write endpoints run) and `faq_counts` (FAQ per review state, ONE grouped query
          *     per page).
@@ -18565,6 +18566,8 @@ export interface operations {
                 lifecycle_status?: string | null;
                 /** @description Page size; clamped into 1..500 (never rejected). */
                 limit?: number;
+                /** @description Only documents of the departments this caller reads (the scope the `documents` worklist badge counts in). */
+                my_departments?: boolean | null;
                 /** @description Only documents with ≥ 1 FAQ whose `allowed_actions` for this caller contain `approve`. */
                 needs_my_review?: boolean | null;
                 /** @description Rows to skip; negative → 0, values above 100000 are capped at 100000 in the query. */

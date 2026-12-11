@@ -286,10 +286,25 @@ describe("#3123 — chip “Chờ duyệt OCR · n” = badge của tab", () => 
     expect(chip.textContent).toBe("Chờ duyệt OCR · 3");
     expect(chip.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(chip);
-    await waitFor(() => expect(lastFilters()).toMatchObject({ lifecycle_status: "ocr_review", offset: 0 }));
+    // #3125: chip gửi đúng điều kiện badge đếm — trạng thái + phòng ban của người xem.
+    await waitFor(() => expect(lastFilters()).toMatchObject({ lifecycle_status: "ocr_review", my_departments: true, offset: 0 }));
     expect(screen.getByTestId("doc-ocr-review-chip").getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByTestId("doc-ocr-review-chip"));
     await waitFor(() => expect(lastFilters()?.lifecycle_status).toBeUndefined());
+    expect(lastFilters()?.my_departments).toBeUndefined();
+  });
+
+  it("#3125: chip đang bật — lọc khác (danh mục) giữ phạm vi của chip; đổi Trạng thái ⇒ bỏ phạm vi", async () => {
+    vi.mocked(kbWorklistApi.counts).mockResolvedValue({ documents: 3 });
+    renderTab();
+    fireEvent.click(await screen.findByTestId("doc-ocr-review-chip"));
+    await waitFor(() => expect(lastFilters()?.my_departments).toBe(true));
+    fireEvent.change(screen.getByLabelText("Danh mục"), { target: { value: "1" } });
+    await waitFor(() => expect(lastFilters()).toMatchObject({ category_id: 1, lifecycle_status: "ocr_review", my_departments: true }));
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "effective" } });
+    await waitFor(() => expect(lastFilters()).toMatchObject({ lifecycle_status: "effective" }));
+    expect(lastFilters()?.my_departments).toBeUndefined();
+    expect(screen.getByTestId("doc-ocr-review-chip").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("badge không có việc ⇒ không có chip", async () => {
@@ -324,7 +339,7 @@ describe("Biểu mẫu tải lên theo vai", () => {
   it("R-4: ô danh mục chỉ có danh mục của phòng ban người xem có cấp", async () => {
     renderTab();
     fireEvent.click(await screen.findByRole("button", { name: "Thêm văn bản" }));
-    const picker = await screen.findByLabelText("Danh mục nghiệp vụ *");
+    const picker = await screen.findByLabelText(/^Danh mục nghiệp vụ/);
     await waitFor(() => expect(within(picker).queryByRole("option", { name: "Nhân sự" })).toBeTruthy());
     expect(within(picker).queryByRole("option", { name: "Kế toán" })).toBeNull();
     expect(within(picker).queryByRole("option", { name: "Cũ" })).toBeNull();

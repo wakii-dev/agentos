@@ -20,7 +20,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   search: { id: "kb.document-filters.search", defaultMessage: "Tìm văn bản", description: "Nhãn" },
-  searchPh: { id: "kb.document-filters.search-ph", defaultMessage: "ID, mã hiệu hoặc tên (gõ không dấu cũng được)…", description: "Placeholder" },
+  searchPh: { id: "kb.document-filters.search-ph", defaultMessage: "ID, mã hiệu hoặc tên, không cần dấu", description: "Placeholder" },
   status: { id: "kb.document-filters.status", defaultMessage: "Trạng thái", description: "Nhãn ô lọc" },
   scope: { id: "kb.document-filters.scope", defaultMessage: "Phạm vi áp dụng", description: "Nhãn ô lọc" },
   category: { id: "kb.document-filters.category", defaultMessage: "Danh mục", description: "Nhãn ô lọc" },
@@ -57,11 +57,9 @@ export function DocumentFilters({
 
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-60 flex-1">
-        <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">
-          {t(MSG.search)}
-        </label>
-        <div className="relative mt-1">
+      <div className="flex min-w-60 flex-1 flex-col gap-1 sm:min-w-80">
+        <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">{t(MSG.search)}</label>
+        <div className="relative">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
             aria-hidden="true"

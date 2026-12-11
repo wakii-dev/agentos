@@ -15,7 +15,7 @@ import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
-  label: { id: "kb.upload-category-picker.label", defaultMessage: "Danh mục nghiệp vụ *", description: "Nhãn" },
+  label: { id: "kb.upload-category-picker.label", defaultMessage: "Danh mục nghiệp vụ", description: "Nhãn" },
   hint: { id: "kb.upload-category-picker.hint", defaultMessage: "Bắt buộc. FAQ sinh từ văn bản kế thừa danh mục; phòng ban sở hữu lấy theo danh mục.", description: "Gợi ý" },
   pick: { id: "kb.upload-category-picker.pick", defaultMessage: "Chọn danh mục…", description: "Lựa chọn rỗng" },
   why: { id: "kb.upload-category-picker.why", defaultMessage: "Danh sách chỉ gồm danh mục của phòng ban anh chị có cấp Nhân viên soạn / Trưởng bộ phận. Cần danh mục khác thì liên hệ quản trị KB.", description: "Giải thích vì sao danh mục bị giới hạn" },
@@ -39,6 +39,7 @@ export function UploadCategoryPicker({
   return (
     <Field
       label={t(MSG.label)}
+      required
       id="kb-category"
       hint={t(MSG.hint)}
       error={error}

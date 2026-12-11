@@ -9568,7 +9568,7 @@
     "description": "Nhãn"
   },
   "kb.document-filters.search-ph": {
-    "defaultMessage": "ID, mã hiệu hoặc tên (gõ không dấu cũng được)…",
+    "defaultMessage": "ID, mã hiệu hoặc tên, không cần dấu",
     "description": "Placeholder"
   },
   "kb.document-filters.status": {
@@ -9860,7 +9860,7 @@
     "description": "Đang chạy"
   },
   "kb.document-upload-form.code": {
-    "defaultMessage": "Mã văn bản *",
+    "defaultMessage": "Mã văn bản",
     "description": "Nhãn"
   },
   "kb.document-upload-form.code-hint": {
@@ -9876,7 +9876,7 @@
     "description": "Gợi ý"
   },
   "kb.document-upload-form.from": {
-    "defaultMessage": "Hiệu lực từ *",
+    "defaultMessage": "Hiệu lực từ",
     "description": "Nhãn"
   },
   "kb.document-upload-form.from-hint": {
@@ -9898,6 +9898,14 @@
   "kb.document-upload-form.reading-link": {
     "defaultMessage": "Đang đọc liên kết…",
     "description": "Đang chạy"
+  },
+  "kb.document-upload-form.sec-access": {
+    "defaultMessage": "Phạm vi và quyền xem",
+    "description": "Tiêu đề nhóm ô trong hộp thoại"
+  },
+  "kb.document-upload-form.sec-info": {
+    "defaultMessage": "Thông tin văn bản",
+    "description": "Tiêu đề nhóm ô trong hộp thoại"
   },
   "kb.document-upload-form.title": {
     "defaultMessage": "Thêm văn bản",
@@ -15400,7 +15408,7 @@
     "description": "Gợi ý"
   },
   "kb.upload-category-picker.label": {
-    "defaultMessage": "Danh mục nghiệp vụ *",
+    "defaultMessage": "Danh mục nghiệp vụ",
     "description": "Nhãn"
   },
   "kb.upload-category-picker.none": {

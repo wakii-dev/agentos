@@ -7451,7 +7451,8 @@ paths:
         Lifecycle filters (spec kb-doc-faq-lifecycle R-20) combine with the rest:
         `lifecycle_status` (comma list), `serving`, `department` (owner department slug of
         the category), `needs_my_review` (documents holding an FAQ THIS caller may approve
-        now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b). Every row
+        now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b),
+        `my_departments` (the departments this caller reads). Every row
         carries `allowed_actions` (the caller's document buttons, computed by the rules the
         write endpoints run) and `faq_counts` (FAQ per review state, ONE grouped query
         per page).
@@ -7480,6 +7481,11 @@ paths:
           in: query
           required: false
           description: Only documents with ≥ 1 FAQ whose `allowed_actions` for this caller contain `approve`.
+          schema: { type: [boolean, 'null'] }
+        - name: my_departments
+          in: query
+          required: false
+          description: Only documents of the departments this caller reads (the scope the `documents` worklist badge counts in).
           schema: { type: [boolean, 'null'] }
         - name: empty_faq_warning
           in: query
