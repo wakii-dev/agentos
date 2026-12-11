@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — ticket open thiếu thông tin/ảnh, W1-01 gắn Monitor qua W1-02 (lượt fields_only): quy trình chuẩn của chị Ngân là «duyệt phiếu → gắn assignee = Monitor → cmt yêu cầu bổ sung». Trước đây lượt fields_only bỏ qua s06b_jira_add_comment nên câu hỏi lại (ask_text, chuyển vào W1-02 qua input `ticket_note`) bị rớt — chỉ gắn Monitor mà không comment. Sửa: làn s06qa_ack_text/s06qb (làn duy nhất chạy ở lượt fields_only sau khi phiếu được duyệt) nay cũng dùng `ticket_note` làm nội dung comment (ưu tiên hơn câu ghi nhận use case `ack_comment` của #2841). PHÂN BIỆT với ticket_note của chuyển giao W2 (ghi kết quả kiểm tra vào comment nhóm): chỉ coi là câu hỏi-lại khi KHÔNG phải team_handover — thêm cờ ngắn `s00_run_inputs.ask_note_present` = (có ticket_note) và (không team_handover); guard đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (dùng cờ ngắn, KHÔNG nhét ticket_note thô vào guard vì note >4000 ký tự sẽ làm biểu thức guard vượt giới hạn và fail-closed). Trống cả hai ⇒ như cũ. Không thêm bước, không MCP/connection mới (vẫn jira-write item_actor_pat).",
     "#3012 (2026-12-10, spec ams-sr-16-1): wf_ams_w1_01 1.125.0 (trên ci 1.124.0) — chỉ đọc lại hai bảng: ams_required_fields 1.39.0 (năm dòng SR-16.1: mã shop, tên shop, account shop, password theo nhãn, ảnh QR OTP; sheet v02 Bước 4 «phải có đủ») và ams_use_case_fields 1.57.0 (VADS · SR-16.1 monitor_only). Không đổi bước nào.",
     "#2954 (spec ams-sr-09-1 RW-7, 2026-12-09): W1-01 1.124.0 (trên ci 1.123.0), ams_required_fields 1.38.0 (trên ci 1.37.0) — cột ask của năm dòng SR-09.1 đổi sang dạng «thiếu …» như SR-06.1 (W1-01 ghép câu «nhờ anh/chị bổ sung/làm rõ: …»), bỏ câu nguyên «Anh/chị gửi giúp em…» làm lặp chủ ngữ (FADS-53341). Mẫu, nhóm any_of, nhãn không đổi; không đổi bước nào.",
     "#3039 (2026-12-10, sheet AMS INC-09.1): wf_ams_w1_01 1.123.0, ams_required_fields 1.37.0 — INC-09.1 bắt buộc mã đơn 20–25 chữ số và ảnh/clip lỗi (hai dòng như INC-08.1), không đổi bước nào.",
@@ -10098,7 +10099,7 @@
             "advanced": true,
             "label": "Tóm tắt kết quả kiểm tra",
             "name": "ticket_note",
-            "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ.",
+            "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ. #3068: ở lượt gắn Monitor (fields_only, s06b không chạy), W1-01 chuyển câu hỏi lại/yêu cầu bổ sung (ask_text) qua đây; sau khi AMS duyệt phiếu, W1-02 comment đúng câu này (ưu tiên hơn ack_comment).",
             "required": false,
             "type": "string"
           },
@@ -10414,7 +10415,8 @@
                   "use_case": "${use_case?}",
                   "project_key": "${project_key?}",
                   "uc_cfg": "${table.ams_use_case_fields}",
-                  "final_assignee": "${final_assignee?}"
+                  "final_assignee": "${final_assignee?}",
+                  "ticket_note": "${ticket_note?}"
                 }
               ]
             },
@@ -10516,6 +10518,10 @@
                 {
                   "as": "team_handover",
                   "expr": "(bool(col['pl_list']) and not col['pl_classify_run']) or bool(cell_text(map_value('assignee_team', col, '')))"
+                },
+                {
+                  "as": "ask_note_present",
+                  "expr": "bool(cell_text(map_value('ticket_note', col, ''))) and not col['team_handover']"
                 },
                 {
                   "as": "conclusion_run",
@@ -11744,12 +11750,14 @@
               "s02a_jira_get_issue",
               "s02h_ticket_state"
             ],
-            "guard": "ack_comment and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
+            "guard": "(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present) and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
             "id": "s06qa_ack_text",
             "inputs": {
               "rows": [
                 {
                   "ack_comment": "${ack_comment?}",
+                  "ticket_note": "${ticket_note?}",
+                  "team_handover": "${s00_run_inputs.rows_derived.0.team_handover}",
                   "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run}",
                   "approval_status": "${s05_approval.status || ''}",
                   "existing_comments": "${s02a_jira_get_issue.comments?}",
@@ -11761,8 +11769,12 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "ask_note",
+                  "expr": "'' if cell_text(map_value('team_handover', col, '')) in ['True', 'true', '1'] else cell_text(map_value('ticket_note', col, ''))"
+                },
+                {
                   "as": "body",
-                  "expr": "regex_extract(cell_text(col['ack_comment']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                  "expr": "regex_extract(col['ask_note'], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or regex_extract(cell_text(map_value('ack_comment', col, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
                 },
                 {
                   "as": "body_key",
@@ -11799,7 +11811,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6qa",
-            "title": "#2841: câu ghi nhận của use case (ack_comment) sau khi AMS duyệt phiếu gắn Monitor: chỉ lượt fields_only, phiếu đã duyệt, ticket chưa có comment trùng; chuyển «1. Confirm» chỉ khi ticket đang Open / Re-Open",
+            "title": "#3068 (TADS-68634, chị Ngân): sau khi AMS duyệt phiếu gắn Monitor (lượt fields_only, phiếu đã duyệt), comment lên ticket — ưu tiên câu yêu cầu bổ sung thông tin/ảnh (ticket_note) khi thiếu, nếu không có thì dùng câu ghi nhận use case (ack_comment); bỏ qua nếu ticket đã có comment trùng; chuyển «1. Confirm» chỉ khi ticket đang Open / Re-Open",
             "type": "ai_generated"
           },
           {
@@ -13879,7 +13891,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.67.0"
+      "version": "1.68.0"
     },
     {
       "data_classes": [
