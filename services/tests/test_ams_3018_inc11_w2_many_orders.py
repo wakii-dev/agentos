@@ -127,10 +127,9 @@ def test_several_orders_make_one_dear_comment_grouped_by_conclusion():
     assert out["all_concluded"] == 1 and out["issue_type_to"] == "Incident" and out["top_pl"] == "Vaccine"
     assert out["team_comment"].split("\n") == [
         "Dear anh/chị {assignee},", "Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS các đơn này ạ.",
-        "Vấn đề: [AI TEST] Pay_Core",
-        "Kết quả: R1", "Nguyên nhân: C1",
+        "Kết quả: R1",
         f"Đơn: {A} (mã thanh toán PM-A, trạng thái Completed); {C} (mã thanh toán PM-C, trạng thái Completed)",
-        "Kết quả: R2", "Nguyên nhân: C2", f"Đơn: {B} (mã thanh toán PM-B, trạng thái Completed)"]
+        "Kết quả: R2", f"Đơn: {B} (mã thanh toán PM-B, trạng thái Completed)"]
 
 
 def test_one_order_keeps_the_2_7_0_comment_byte_for_byte_and_an_unconcluded_order_stops_the_ticket():

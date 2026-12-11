@@ -90,6 +90,7 @@
   ],
   "pack": {
     "_comment": [
+      "INC-11.1 comment gọn (2026-12-11, VADS-35401, AMS): wf_ams_inc_11_1 2.10.0 (pack 0.7.68) — s03e_ticket_text/s03e2_ticket_comment bỏ dòng «Vấn đề: …» và «Nguyên nhân: …»; giữ đơn, mã thanh toán, trạng thái, Kết quả.",
       "INC-11.1 ảnh mới nhất (2026-12-11, VADS-35432/35437): wf_ams_inc_11_1 2.9.0 (pack 0.7.66) — s00c_image_candidates: ask_at = comment hỏi lại ảnh mới nhất của Monitor (mẫu «upload lại hình ảnh đính kèm» / «cung cấp thêm giúp AMS hình ảnh»); có ảnh gửi sau đó (đính kèm bởi người khác Monitor, hoặc nhúng !tệp! trong comment không phải của Monitor) ⇒ cổng ảnh chỉ đọc các ảnh đó, ảnh sai đơn cũ không còn chặn mãi; không có ⇒ đọc mọi ảnh như cũ.",
       "#3069 (VADS-35380): wf_ams_sr_02_1_vac 1.1.0 (pack 0.7.65) — kiểm từng mã đơn theo giới hạn và lời hỏi của ams_required_fields; đối chiếu tập mã khi nhận handoff, tra dưới tên Monitor, gộp một kết luận và một ảnh. Lỗi tra cứu dừng cả phiếu; kết quả không tìm thấy chỉ nhắc các mã mà hệ thống xác nhận không có.",
       "#3018 (2026-12-10, VADS-35361): wf_ams_inc_11_1 2.8.0 (pack 0.7.59) — một ticket INC-11.1 có NHIỀU mã đơn (tối đa 5, W1-01 1.116.0 chuyển `order_codes`) được kiểm TỪNG ĐƠN và chỉ đẩy MỘT lần: s00b dựng danh sách `codes` (MỘT nguồn; quá 5 ⇒ dừng, không cắt), s00d0 một hàng ảnh / đơn (90 biểu thức của s00d giữ nguyên) + s00d1 / s00d2 gộp cổng ảnh (một ảnh đúng một trong các đơn đủ để tra cả N đơn; ảnh là đơn khác với MỌI đơn ⇒ hỏi), s01a3 ghép kết quả tra từng đơn, s01b / s02b một hàng mỗi đơn (mã thanh toán nhập tay áp cho đơn CÓ mã đó), s02a0 / s02b0 / s02c nối chỉ số + cờ cả phiếu, s03e2 dựng MỘT team_comment gom theo kết luận (1 đơn ⇒ chuỗi cũ), s03f một ảnh bằng chứng nhiều dòng, s03c một lần (hàng ưu tiên đầu). Một đơn dừng ⇒ dừng cả phiếu (D5), không có kết luận «đơn ổn ⇒ không đẩy» (D6). Ticket 1 đơn: mọi đầu ra y hệt 2.7.0; có mã phiếu khám chỉ dùng khi đúng 1 đơn (D2).",
@@ -264,7 +265,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.67",
+    "pack_version": "0.7.68",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -14048,7 +14049,7 @@
               },
               {
                 "as": "team_comment",
-                "expr": "join_text(['Dear anh/chị {assignee},', 'Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.'] + [l + v for l, v in [['Vấn đề: ', col['summary_line']]] if v != ''] + ['Đơn ' + cell_text(col['order_code']) + ', mã thanh toán ' + cell_text(col['payment_code']) + ', trạng thái đơn: ' + cell_text(col['status_text']) + '.'] + [l + cell_text(v) for l, v in [['Kết quả: ', col['reply_result']], ['Nguyên nhân: ', col['reply_cause']]] if cell_text(v) != ''], '\\n')"
+                "expr": "join_text(['Dear anh/chị {assignee},', 'Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.'] + ['Đơn ' + cell_text(col['order_code']) + ', mã thanh toán ' + cell_text(col['payment_code']) + ', trạng thái đơn: ' + cell_text(col['status_text']) + '.'] + [l + cell_text(v) for l, v in [['Kết quả: ', col['reply_result']]] if cell_text(v) != ''], '\\n')"
               },
               {
                 "as": "issue_type_to",
@@ -14119,7 +14120,7 @@
               },
               {
                 "as": "team_comment",
-                "expr": "col['row_comment'] if col['n'] == 1 else join_text(['Dear anh/chị {assignee},', 'Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS các đơn này ạ.'] + [l + v for l, v in [['Vấn đề: ', col['summary_line']]] if v != ''] + [line for g in col['groups'] for gf in [[f for f in col['facts'] if f['check_id'] == g]] for line in ((['Kết quả: ' + gf[0]['reply_result']] if gf[0]['reply_result'] != '' else []) + (['Nguyên nhân: ' + gf[0]['reply_cause']] if gf[0]['reply_cause'] != '' else []) + ['Đơn: ' + join_text([f['order_code'] + ' (mã thanh toán ' + f['payment_code'] + ', trạng thái ' + f['status_text'] + ')' for f in gf], '; ')])], '\\n')"
+                "expr": "col['row_comment'] if col['n'] == 1 else join_text(['Dear anh/chị {assignee},', 'Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS các đơn này ạ.'] + [line for g in col['groups'] for gf in [[f for f in col['facts'] if f['check_id'] == g]] for line in ((['Kết quả: ' + gf[0]['reply_result']] if gf[0]['reply_result'] != '' else []) + ['Đơn: ' + join_text([f['order_code'] + ' (mã thanh toán ' + f['payment_code'] + ', trạng thái ' + f['status_text'] + ')' for f in gf], '; ')])], '\\n')"
               },
               {
                 "as": "issue_type_to",
@@ -14243,7 +14244,7 @@
           }
         }
       },
-      "version": "2.9.0",
+      "version": "2.10.0",
       "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {
