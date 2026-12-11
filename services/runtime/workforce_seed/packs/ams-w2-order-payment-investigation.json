@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "INC-11.1 ảnh mới nhất (2026-12-11, VADS-35432/35437): wf_ams_inc_11_1 2.9.0 (pack 0.7.66) — s00c_image_candidates: ask_at = comment hỏi lại ảnh mới nhất của Monitor (mẫu «upload lại hình ảnh đính kèm» / «cung cấp thêm giúp AMS hình ảnh»); có ảnh gửi sau đó (đính kèm bởi người khác Monitor, hoặc nhúng !tệp! trong comment không phải của Monitor) ⇒ cổng ảnh chỉ đọc các ảnh đó, ảnh sai đơn cũ không còn chặn mãi; không có ⇒ đọc mọi ảnh như cũ.",
     "#3069 (VADS-35380, rà lại 2026-12-11): pack 0.7.65 (trên ci 0.7.64) — wf_ams_sr_02_1_vac 1.1.0: kiểm TỪNG mã đơn (tối đa max_values của ams_required_fields), một kết luận, một ảnh; danh sách mã lấy từ s00g_order_guard (ams_line_evidence): «số đơn đúng», «mã X ghi nhầm» thay mã cũ, không tra cả hai; ảnh nhiều đơn chỉ giữ lần cuối của mỗi bước nên 10 đơn vẫn nằm trong giới hạn trang ảnh.",
     "#3069 (VADS-35380): wf_ams_sr_02_1_vac 1.1.0 (pack 0.7.65) — kiểm từng mã đơn theo giới hạn và lời hỏi của ams_required_fields; đối chiếu tập mã khi nhận handoff, tra dưới tên Monitor, gộp một kết luận và một ảnh. Lỗi tra cứu dừng cả phiếu; kết quả không tìm thấy chỉ nhắc các mã mà hệ thống xác nhận không có.",
     "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): pack 0.7.61 — thêm wf_ams_sr_02_3_vac 1.0.0 (fragment wf_ams_sr_02_3_vac.json: đọc đơn vac-order-check-read rồi hoá đơn điện tử lc-rsa-order-invoice-read bằng SSO Monitor; chính thức / nháp / chưa có ⇒ WF-W1-02 PL Vaccine với comment theo câu mẫu AMS + ảnh; không tìm thấy đơn ⇒ WF-W1-04 câu mẫu AMS; đọc hoá đơn lỗi (kể cả 404) hoặc không xác định ⇒ dừng trung tính). ams_w2_conclusions 1.60.0: bốn dòng SR-02.3-VAC; không đổi dòng nào khác.",
@@ -739,7 +740,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.65",
+  "pack_version": "0.7.66",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -16713,7 +16714,9 @@
               "rows": [
                 {
                   "attachments": "${s00a_jira_get_issue.attachments?}",
-                  "go_in": "${s00b_ticket_facts.rows_derived.0.go}"
+                  "go_in": "${s00b_ticket_facts.rows_derived.0.go}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}"
                 }
               ]
             },
@@ -16745,8 +16748,36 @@
                   "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
                 },
                 {
-                  "as": "images_all",
+                  "as": "monitor_key",
+                  "expr": "cell_text(col['monitor_name'])"
+                },
+                {
+                  "as": "image_ask_re",
+                  "expr": "'upload lai hinh anh dinh kem|cung cap them giup ams hinh anh'"
+                },
+                {
+                  "as": "ask_at",
+                  "expr": "([''] + sorted([cell_text(map_value('created', c, '')) for c in (col['comments'] or []) if c and col['monitor_key'] != '' and cell_text(map_value('author_name', c, '')) == col['monitor_key'] and regex_match(fold_text(cell_text(map_value('body', c, ''))[:5000]), col['image_ask_re'])]))[-1]"
+                },
+                {
+                  "as": "later_refs",
+                  "expr": "[n for c in (col['comments'] or []) if c and col['ask_at'] != '' and cell_text(map_value('author_name', c, '')) != col['monitor_key'] and cell_text(map_value('created', c, '')) > col['ask_at'] for n in regex_findall(cell_text(map_value('body', c, ''))[:5000], '(?<![^\\\\s])![^!|\\\\s][^!|\\n]{0,199}?[.](?i:png|jpe?g|gif|bmp|webp|heic|heif)(?:[|][^!\\n]{0,200})?!')]"
+                },
+                {
+                  "as": "fresh_ids",
+                  "expr": "[cell_text(map_value('id', a, '')) for a in (col['attachments'] or []) if a and col['ask_at'] != '' and ((cell_text(map_value('author_name', a, '')) not in ['', col['monitor_key']] and cell_text(map_value('created', a, '')) > col['ask_at']) or '!' + cell_text(map_value('filename', a, '')) + '!' in col['later_refs'] or len([r for r in col['later_refs'] if r[:len(cell_text(map_value('filename', a, ''))) + 2] == '!' + cell_text(map_value('filename', a, '')) + '|']) > 0)]"
+                },
+                {
+                  "as": "images_every",
                   "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                },
+                {
+                  "as": "images_new",
+                  "expr": "[i for i in col['images_every'] if i['id'] in col['fresh_ids']]"
+                },
+                {
+                  "as": "images_all",
+                  "expr": "col['images_new'] if len(col['images_new']) > 0 else col['images_every']"
                 },
                 {
                   "as": "image_count",
@@ -18560,7 +18591,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.0"
+      "version": "2.9.0"
     },
     {
       "data_classes": [

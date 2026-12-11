@@ -488,7 +488,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.8.0" and pack["pack_version"] == "0.7.65"  # 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
+    assert _wf(pack, INC11)["version"] == "2.9.0" and pack["pack_version"] == "0.7.66"  # 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
