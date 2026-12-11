@@ -261,8 +261,11 @@ def test_the_guard_chain():
     assert s["s03b_conclusion"]["guard"] == "s03a_detect.decisions.0.check_id"
     # ...and a conclusion with no row in the table (other project, deleted row) must not hand over a blank reply
     row = "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result"
-    for step in ("s03c_ticket_text", "s03d_evidence_web", "s03d_evidence_files", "s03e_handoff"):
+    for step in ("s03c_ticket_text", "s03d_evidence_files", "s03e_handoff"):
         assert s[step]["guard"] == row, step
+    # #3113: the product table only when there is product data, or «not found» is itself the conclusion
+    assert s["s03d_evidence_web"]["guard"] == row + (" and (s02b_facts.rows_derived.0.found == 'yes'"
+                                                     " or s03a_detect.decisions.0.check_id == 'product_unresolved')")
     # sheet 4.4: the CMS image only exists when the product was found (the CMS was read)
     assert s["s03d_evidence_cms"]["guard"] == row + " and s02b_facts.rows_derived.0.found == 'yes'"
     assert "ams_w4_inc_02_3_conclusions" in s["s03e_handoff"]["degrade_when_skipped"]["cases"][0]["reason"]
@@ -446,6 +449,17 @@ def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product
     assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c and "no_monitor" not in c}
     # #3105: the AI not confirming the error is a conclusion (Bước 8) and its page shot is attached
     assert files["inc023_ui_unclear_goes_to_step_8"] == ["web", "page", "cms"]
+    # #3113 (FADS-53672): a ticket with only a page link names no product — no product table, the page shot only
+    assert files["inc023_homepage_ui_unclear_goes_to_step_8"] == ["page"]
+
+
+def test_the_product_table_image_is_made_only_when_there_is_product_data_to_show():
+    """#3113 (FADS-53672, link /gio-hang): the table read «ticket chưa ghi sản phẩm / Không / Chưa kiểm» and AMS
+    took it for «product not found». It is made when the product was read, or when «not found» IS the
+    conclusion (product_unresolved: the table is the evidence)."""
+    guard = _steps(load_pack(PACK_ID))["s03d_evidence_web"]["guard"]
+    assert guard.endswith(" and (s02b_facts.rows_derived.0.found == 'yes'"
+                          " or s03a_detect.decisions.0.check_id == 'product_unresolved')")
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
