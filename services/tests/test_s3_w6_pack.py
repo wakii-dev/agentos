@@ -17,7 +17,8 @@ from services.tests._golden_fake_engine import (
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
 from services.runtime.tools.mcp_gate import enforced_approval_upstream
-from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
+from services.tests._dwf_finish_support import (
+    omitted_steps, without_block_steps, without_notice_gates)
 from services.runtime.workforce_seed.loader import _tool_index
 
 PACK_ID = "ams-w6-access-config-admin"
@@ -160,7 +161,8 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
 @pytest.mark.parametrize("wf_id", NEW)
 def test_only_author_data_differs_from_the_generator_draft(wf_id):
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    got = {s["id"]: s for s in without_notice_gates(list(_steps(_pack(), wf_id).values()))}
+    got = {s["id"]: s for s in without_block_steps(  # #3103: ib_conf_page is the block's
+        without_notice_gates(list(_steps(_pack(), wf_id).values())))}
     dropped = omitted_steps(PACK_ID).get(wf_id, set())
     src = {sid: s for sid, s in _steps(draft, wf_id).items() if sid not in dropped}
     assert list(got) == list(src)

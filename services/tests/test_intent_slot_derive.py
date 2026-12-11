@@ -754,3 +754,21 @@ def test_opt_in_confluence_tiny_binding(code, page):
                           'args': {'page_id': '{query.pageId}'}, 'take': '/space'}]}
     assert slot_derive.link_bindings(f'https://{WIKI}/x/{code}', slot_derive.parse(raw),
                                      HOSTS['confluence']) == {'query.pageId': page}
+
+@pytest.mark.parametrize('code,page', [('TBhZF', '341383244'), ('FjLqBg', '116011542')])
+def test_tiny_link_page_id_becomes_the_value_of_a_query_input(code, page):
+    """#3103: an input declaring ``query: "pageId"`` (no from_tool) is filled with the page id
+    decoded from ``/x/<code>`` — the query fallback runs AFTER the decoder."""
+    derive = slot_derive.parse({'from_url': {'hosts_config': 'confluence',
+                                             'decoder': 'confluence_tiny', 'query': 'pageId'}})
+    bound = slot_derive.link_bindings(f'https://{WIKI}/x/{code}', derive, HOSTS['confluence'])
+    assert bound == {'query.pageId': page, 'value': page}
+    plain = f'https://{WIKI}/pages/viewpage.action?pageId=900101'
+    assert slot_derive.link_bindings(plain, derive, HOSTS['confluence'])['value'] == '900101'
+
+@pytest.mark.parametrize('path', ['/x/TBhZFA', '/x/!', '/x/TBhZF/extra'])
+def test_tiny_link_noncanonical_code_still_binds_nothing(path):
+    derive = slot_derive.parse({'from_url': {'hosts_config': 'confluence',
+                                             'decoder': 'confluence_tiny', 'query': 'pageId'}})
+    assert slot_derive.link_bindings(f'https://{WIKI}{path}', derive,
+                                     HOSTS['confluence']) is None

@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.16.0",
+  "pack_version": "1.17.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -22,6 +22,7 @@
     "1.14.0 (#2420, aegis#311 MR !316): mcp_jira_files_jira_get_attachment@1.1.0 APPENDED = 1.0.0 + optional integer inputs max_px (64–8192) / max_bytes (10000–3000000) bound to the tool's own arguments (an absent one is left out of the call, skill_library.apply_params) and outputs resized / original_size_bytes: a PNG/JPEG/WebP picture comes back shrunk (JPEG) so a 1,57 MB photo no longer hits the gateway's size cut (aegis#269, TADS-67492). The published 1.0.0 is untouched (W1-01 s01c reads text attachments with it). New tool errors read by status (mcp_aegis_result.CALL_STATUS_REASONS): 422 image_* ⇒ code invalid_arguments, 503 image_busy ⇒ code upstream_unavailable.",
     "1.15.0 (#2830, spec ams-w7-mail-send): mcp_jira_jira_get_issue@1.2.0 APPENDED = 1.1.0 + ONE optional output self (the issue's REST URL, aegis MR !514) so W7 builds the ticket link; an absent self is left blank. 1.0.3 / 1.1.0 are untouched for every other usage.",
     "1.16.0 (aegis#546): mcp_confluence_admin_confluence_add_user_to_group left this pack — aegis no longer serves confluence_add_user_to_group (groups sync from AD: the API answers 204 and changes nothing, aegis 17/11/2026) and SR-10.1 stopped using it (spec ams-sr10-access-split D-9). No workflow binds it; rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
+    "1.17.0 (#3103, SR-10.1 TADS-68693): + mcp_confluence_confluence_get_page@1.0.0 (read, tool confluence_get_page: id, title, space, version, body) with op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): wf_ams_sr_10_1 reads the space of a pasted tiny link /x/<code> with the workflow owner's saved PAT; a page that cannot be read (session expired, no PAT, no permission, 5xx, timeout) ends the step with {tool_error, degraded} and no space, so the run falls back to the s01 card instead of failing. Nothing published is touched.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
   ],
   "deployment": {
@@ -2567,6 +2568,82 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-files.jira_get_attachment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_page",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_page"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "page_id",
+          "description": "Id trang Confluence",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_page",
+        "name": "Đọc một trang Confluence (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một trang Confluence theo id qua aegis, chỉ đọc: tiêu đề, mã space, số version và nội dung. Đọc mềm (bản 1.0.0, on_tool_error = degrade): trang không đọc được (phiên hết hạn, thiếu PAT, không quyền, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự suy ra space từ link bằng đường khác hoặc hỏi người duyệt.",
+        "inputs": [
+          {
+            "name": "page_id",
+            "type": "string",
+            "required": true,
+            "description": "Id trang Confluence"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "name": "space",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "integer"
+          },
+          {
+            "name": "body",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_page",
+            "kind": "fetch",
+            "description": "Đọc một trang Confluence theo id qua aegis, chỉ đọc: tiêu đề, mã space, số version và nội dung. Đọc mềm (bản 1.0.0, on_tool_error = degrade): trang không đọc được (phiên hết hạn, thiếu PAT, không quyền, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự suy ra space từ link bằng đường khác hoặc hỏi người duyệt.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_page",
+              "idempotency": "none",
+              "arguments": {
+                "page_id": "${page_id}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_page"
         }
       }
     }

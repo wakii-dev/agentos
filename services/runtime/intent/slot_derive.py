@@ -82,9 +82,10 @@ def link_bindings(link: str, derive: Derive, hosts: frozenset[str]) -> dict[str,
         if match:
             bound.update({k: unquote(v) for k, v in match.groupdict().items()})
             break
-    if "value" not in bound and derive.query and bound.get(f"query.{derive.query}"):
+    bound = decode_url(parts, derive, bound)  # first: /x/<code> binds query.pageId (#3103)
+    if bound and "value" not in bound and derive.query and bound.get(f"query.{derive.query}"):
         bound["value"] = bound[f"query.{derive.query}"]
-    return decode_url(parts, derive, bound)
+    return bound
 
 
 async def call_read_tool(conn: Any, step: ToolStep, args: dict[str, str], *,
