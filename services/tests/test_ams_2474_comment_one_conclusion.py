@@ -53,7 +53,6 @@ REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_sr_23_1", "s03e_handoff"), (W2, "wf_ams_sr_23_3", "s03e_handoff"),  # #2554
     (W2, "wf_ams_inc_14_1", "s03e_handoff"),  # INC-14.1 2.1.0 (#2171, merged 2026-11-26)
     (W2, "wf_ams_inc_06_1", "s03d_handoff"),  # INC-06.1 2.3.0 carrier_match ⇒ phản hồi người báo (#2499)
-    (W2, "wf_ams_sr_24_1", "s03d_handoff"),  # SR-24.01 1.4.0 Phương án 1: no_book / book_has_transactions (match) ⇒ reply_only
     (W2, "wf_ams_inc_24_1", "s03e_handoff"),  # INC-24.1 1.0.0 phân công sau giờ đẩy đơn (#2536)
     (W4, "wf_ams_inc_02_2", "s03f_handoff"), (W4, "wf_ams_inc_02_3", "s03e_handoff"), (W5, "wf_ams_sr_04_2", "s07a_handoff_w102"),
     (W5, "wf_ams_sr_15_1", "s06_handoff"), (W5, "wf_ams_sr_18_1", "s02e_handoff"),
