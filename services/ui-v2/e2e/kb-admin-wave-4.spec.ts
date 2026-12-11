@@ -70,6 +70,7 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
     const doc = syntheticDoc(marker);
 
     await openKbAdmin(page);
+    await page.getByRole("button", { name: "Thêm văn bản" }).click();
     await page.getByLabel("Tệp văn bản").setInputFiles(doc.file);
     await page.getByLabel("Tiêu đề").fill(`E2E ${marker}`);
     await page.getByLabel("Mã văn bản").fill(`QD-${marker}`);
@@ -385,8 +386,7 @@ test.describe("Danh mục — gợi ý AI trong form Thêm văn bản (R-30)", (
     test.setTimeout(5 * 60_000);
     await openTab(page, "Văn bản");
     // Mở form Thêm văn bản.
-    const addBtn = page.getByRole("button", { name: /Thêm văn bản/ });
-    if (await addBtn.count()) await addBtn.first().click();
+    await page.getByRole("button", { name: "Thêm văn bản" }).click();
     await page.getByLabel("Tiêu đề").fill(`Quy dinh cong tac phi ${w4Marker()}`);
 
     const suggestBtn = page.getByRole("button", { name: /Gợi ý danh mục/ });

@@ -9423,6 +9423,22 @@
     "defaultMessage": "Gỡ · {reason}",
     "description": "Thông tin gỡ"
   },
+  "kb.doc-upload-dialog-footer.ask": {
+    "defaultMessage": "Bỏ thông tin đã nhập?",
+    "description": "Câu hỏi khi đóng hộp thoại đang nhập dở"
+  },
+  "kb.doc-upload-dialog-footer.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút đóng hộp thoại"
+  },
+  "kb.doc-upload-dialog-footer.discard": {
+    "defaultMessage": "Bỏ và đóng",
+    "description": "Nút bỏ dữ liệu đã nhập"
+  },
+  "kb.doc-upload-dialog-footer.keep": {
+    "defaultMessage": "Nhập tiếp",
+    "description": "Nút ở lại hộp thoại"
+  },
   "kb.doc-upload-duplicates.ack": {
     "defaultMessage": "Vẫn tải lên như văn bản mới",
     "description": "Ô chọn"
