@@ -7605,6 +7605,28 @@
                       "value": ""
                     },
                     {
+                      "column": "noi_sinh",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_placeOfBirth",
+                  "reason": "Thiếu nơi sinh (placeOfBirth) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
                       "column": "idCardNumber",
                       "op": "==",
                       "value": ""
@@ -10266,7 +10288,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.1"
+      "version": "1.8.0"
     }
   ]
 }
