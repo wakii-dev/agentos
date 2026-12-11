@@ -47,4 +47,4 @@ def test_the_plain_lists_keep_the_name_and_a_repeated_name_still_fails_loud_ther
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow()["version"] == "1.11.1"  # 1.10.0: #2924 issue_type_to; 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow()["version"] == "1.11.2"  # 1.10.0: #2924 issue_type_to; 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

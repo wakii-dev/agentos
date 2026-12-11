@@ -59,7 +59,8 @@
     "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province.",
     "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên).",
     "#3036 (2026-12-11, AMS anh Khải phản hồi 10/12 TADS-68643, spec ams-sr-05-1-go-live R-22, sau aegis#554 / !537): wf_ams_sr_05_1 1.11.0 — chỉ s02_approval. Bốn ô chọn trên phiếu duyệt lọc theo ô cha đang chọn trên phiếu (cùng cách ward ← district): Tỉnh/thành phân cấp (province_inside) ← Khu vực (area) qua dsms-master-data.findDsmsMasterDataByArea (ProvinceInside?area=, bỏ mã 10000 Default bằng exclude; đề xuất suggested_from cùng nguồn nên đổi khu vực thì đề xuất tính lại); Khu vực (area) ← Vùng (region) qua findDsmsMasterDataByRegion (Area?region=); Tỉnh Thành (province) và Tỉnh/Thành hành chính (regulated_province) ← Vùng (region) qua findDsmsMasterDataByCode (Region?code=, danh sách province / regulatedProvince của dòng vùng). Nguồn tỉnh nội bộ theo khu vực là ProvinceInside?area= (đối chiếu 24 shop DSMS CI 10/12: 24 / 24, Area.provinceInside chỉ 10 / 24). Điền sẵn lúc chạy (pi_codes, AD-20) không đổi.",
-    "#3073 (2026-12-11, AMS anh Khải, TADS-68701, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.11.1 — chỉ s07d_ticket_text (pending_codes, skipped_codes mới, partial_text). Comment cho requester khi nhiều shop xong một phần: shop AMS chủ động bỏ qua (shop_state = skipped) ghi «Shop <mã> em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ.» (không nêu lý do nội bộ); shop chưa xong vì lý do khác giữ «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.»; có cả hai loại thì hai dòng riêng, dòng «đang kiểm tra thêm» đứng trước. Không đổi cờ reply_only / reply_to_testing, không đổi W1-01 / W1-02 / W1-04."
+    "#3073 (2026-12-11, AMS anh Khải, TADS-68701, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.11.1 — chỉ s07d_ticket_text (pending_codes, skipped_codes mới, partial_text). Comment cho requester khi nhiều shop xong một phần: shop AMS chủ động bỏ qua (shop_state = skipped) ghi «Shop <mã> em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ.» (không nêu lý do nội bộ); shop chưa xong vì lý do khác giữ «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.»; có cả hai loại thì hai dòng riêng, dòng «đang kiểm tra thêm» đứng trước. Không đổi cờ reply_only / reply_to_testing, không đổi W1-01 / W1-02 / W1-04.",
+    "#3104 (2026-12-11, AMS anh Khải TADS-68734, spec ams-sr-05-1-go-live R-23): wf_ams_sr_05_1 1.11.2 — chỉ đổi thứ tự editable_inputs của s02_approval (không đổi ô, nguồn, đề xuất): ô cha luôn đứng trước ô con, gom theo 6 nhóm: Shop (bỏ qua shop, tên, tên viết tắt, loại, tình trạng, phạm vi, đặc điểm kinh doanh, tên in Bill, pháp nhân) · Vùng - khu vực (vùng, khu vực, tỉnh/thành phân cấp) · Địa chỉ cũ (tỉnh thành, quận huyện, phường xã, địa chỉ, địa chỉ viết tắt) · Địa chỉ hành chính (tỉnh/thành, phường/xã, địa chỉ, địa chỉ viết tắt) · Kho (kho tổng, MRP, vaccine, mã kết nối kho) · Tài khoản và bảo hiểm. Luật pack_lint mới chặn ô lọc theo ô khác đứng trước ô đó."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2918,6 +2919,30 @@
                 "suggested": "${s01c_lookup.rows_derived.0.codes}"
               },
               {
+                "name": "shop_name",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_name}",
+                "repeat": {
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
+                },
+                "prefill": true
+              },
+              {
+                "name": "short_name",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_name}",
+                "repeat": {
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
+                },
+                "prefill": true
+              },
+              {
                 "name": "shop_type",
                 "required": true,
                 "x-agentos-options-from": {
@@ -2942,15 +2967,72 @@
                 "multiple": true
               },
               {
-                "name": "connector_code",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sugConnector}",
+                "name": "shop_status",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_status}",
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
                   "start": 1,
                   "max": 200,
                   "into": "shop_edits"
+                },
+                "x-agentos-options-from": {
+                  "table": "dsms_shop_status",
+                  "value": "code",
+                  "label": "name"
+                },
+                "prefill": true
+              },
+              {
+                "name": "shop_scope",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_scope}",
+                "repeat": {
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
+                },
+                "x-agentos-options-from": {
+                  "table": "dsms_shop_scope",
+                  "value": "code",
+                  "label": "name"
+                },
+                "prefill": true
+              },
+              {
+                "multiple": true,
+                "name": "shop_features",
+                "repeat": {
+                  "into": "shop_edits",
+                  "key": "code",
+                  "max": 200,
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "start": 1
+                },
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_features}",
+                "x-agentos-options-from": {
+                  "label": "name",
+                  "table": "dsms_shop_features",
+                  "value": "code"
                 }
+              },
+              {
+                "name": "name_on_bill",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_name_on_bill}",
+                "x-agentos-options-from": {
+                  "table": "dsms_name_on_bill",
+                  "value": "code",
+                  "label": "name"
+                },
+                "repeat": {
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
+                },
+                "prefill": true
               },
               {
                 "name": "legal_entity",
@@ -2976,8 +3058,19 @@
                 "prefill": true
               },
               {
-                "name": "old_address",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_old_address}",
+                "name": "region",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region}",
+                "x-agentos-options-from": {
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "arguments": {
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}"
+                  },
+                  "items": "/items",
+                  "value": "code",
+                  "label": "name"
+                },
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
@@ -2988,8 +3081,70 @@
                 "prefill": true
               },
               {
-                "name": "short_address",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_address}",
+                "name": "area",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_area}",
+                "x-agentos-options-from": {
+                  "server": "dsms-master-data",
+                  "tool": "findDsmsMasterDataByRegion",
+                  "arguments": {
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}",
+                    "region": "${region{s}}"
+                  },
+                  "items": "/items",
+                  "value": "code",
+                  "label": "name"
+                },
+                "repeat": {
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
+                },
+                "prefill": true
+              },
+              {
+                "name": "province_inside",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_province_inside}",
+                "suggested_from": {
+                  "server": "dsms-master-data",
+                  "tool": "findDsmsMasterDataByArea",
+                  "arguments": {
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                    "area": "${area{s}}"
+                  },
+                  "items": "/items",
+                  "value": "code",
+                  "label": "name",
+                  "label_fields": [
+                    "name",
+                    "code"
+                  ],
+                  "exclude": [
+                    "^10000$"
+                  ]
+                },
+                "x-agentos-options-from": {
+                  "server": "dsms-master-data",
+                  "tool": "findDsmsMasterDataByArea",
+                  "arguments": {
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                    "area": "${area{s}}"
+                  },
+                  "items": "/items",
+                  "value": "code",
+                  "label": "name",
+                  "label_fields": [
+                    "name",
+                    "code"
+                  ],
+                  "exclude": [
+                    "^10000$"
+                  ]
+                },
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
@@ -3134,19 +3289,8 @@
                 "prefill": true
               },
               {
-                "name": "region",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region}",
-                "x-agentos-options-from": {
-                  "server": "dsms-master-data",
-                  "tool": "getDsmsMasterData",
-                  "arguments": {
-                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}"
-                  },
-                  "items": "/items",
-                  "value": "code",
-                  "label": "name"
-                },
+                "name": "old_address",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_old_address}",
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
@@ -3157,94 +3301,8 @@
                 "prefill": true
               },
               {
-                "name": "area",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_area}",
-                "x-agentos-options-from": {
-                  "server": "dsms-master-data",
-                  "tool": "findDsmsMasterDataByRegion",
-                  "arguments": {
-                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}",
-                    "region": "${region{s}}"
-                  },
-                  "items": "/items",
-                  "value": "code",
-                  "label": "name"
-                },
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
-                "prefill": true
-              },
-              {
-                "name": "province_inside",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_province_inside}",
-                "suggested_from": {
-                  "server": "dsms-master-data",
-                  "tool": "findDsmsMasterDataByArea",
-                  "arguments": {
-                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
-                    "area": "${area{s}}"
-                  },
-                  "items": "/items",
-                  "value": "code",
-                  "label": "name",
-                  "label_fields": [
-                    "name",
-                    "code"
-                  ],
-                  "exclude": [
-                    "^10000$"
-                  ]
-                },
-                "x-agentos-options-from": {
-                  "server": "dsms-master-data",
-                  "tool": "findDsmsMasterDataByArea",
-                  "arguments": {
-                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
-                    "area": "${area{s}}"
-                  },
-                  "items": "/items",
-                  "value": "code",
-                  "label": "name",
-                  "label_fields": [
-                    "name",
-                    "code"
-                  ],
-                  "exclude": [
-                    "^10000$"
-                  ]
-                },
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
-                "prefill": true
-              },
-              {
-                "name": "regulated_address",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_address}",
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
-                "prefill": true
-              },
-              {
-                "name": "regulated_short_address",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_short_address}",
+                "name": "short_address",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_address}",
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
@@ -3311,13 +3369,20 @@
                 "prefill": true
               },
               {
-                "name": "region_insurance",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region_insurance}",
-                "x-agentos-options-from": {
-                  "table": "dsms_region_insurance",
-                  "value": "code",
-                  "label": "name"
+                "name": "regulated_address",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_address}",
+                "repeat": {
+                  "over": "${s01c_lookup.rows_derived.0.shops}",
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
                 },
+                "prefill": true
+              },
+              {
+                "name": "regulated_short_address",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_short_address}",
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
@@ -3379,20 +3444,14 @@
                 "prefill": true
               },
               {
-                "multiple": true,
-                "name": "shop_features",
+                "name": "connector_code",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sugConnector}",
                 "repeat": {
-                  "into": "shop_edits",
-                  "key": "code",
-                  "max": 200,
                   "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "start": 1
-                },
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_features}",
-                "x-agentos-options-from": {
-                  "label": "name",
-                  "table": "dsms_shop_features",
-                  "value": "code"
+                  "key": "code",
+                  "start": 1,
+                  "max": 200,
+                  "into": "shop_edits"
                 }
               },
               {
@@ -3420,71 +3479,13 @@
                 "prefill": true
               },
               {
-                "name": "shop_scope",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_scope}",
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
+                "name": "region_insurance",
+                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region_insurance}",
                 "x-agentos-options-from": {
-                  "table": "dsms_shop_scope",
+                  "table": "dsms_region_insurance",
                   "value": "code",
                   "label": "name"
                 },
-                "prefill": true
-              },
-              {
-                "name": "shop_status",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_status}",
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
-                "x-agentos-options-from": {
-                  "table": "dsms_shop_status",
-                  "value": "code",
-                  "label": "name"
-                },
-                "prefill": true
-              },
-              {
-                "name": "shop_name",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_name}",
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
-                "prefill": true
-              },
-              {
-                "name": "name_on_bill",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_name_on_bill}",
-                "x-agentos-options-from": {
-                  "table": "dsms_name_on_bill",
-                  "value": "code",
-                  "label": "name"
-                },
-                "repeat": {
-                  "over": "${s01c_lookup.rows_derived.0.shops}",
-                  "key": "code",
-                  "start": 1,
-                  "max": 200,
-                  "into": "shop_edits"
-                },
-                "prefill": true
-              },
-              {
-                "name": "short_name",
-                "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_name}",
                 "repeat": {
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "key": "code",
@@ -4492,7 +4493,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.1"
+      "version": "1.11.2"
     },
     {
       "id": "wf_ams_sr_09_1",

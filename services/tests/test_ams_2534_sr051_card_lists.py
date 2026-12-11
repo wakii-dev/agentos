@@ -84,4 +84,4 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.11.1"  # 1.10.0: #2924 issue_type_to; 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow()["version"] == "1.11.2"  # 1.10.0: #2924 issue_type_to; 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

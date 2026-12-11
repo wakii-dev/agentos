@@ -46,7 +46,7 @@ def _text(recs: list[dict], rbs: list[dict] | None = None, reporter: str = "huon
 
 
 def test_the_version_is_1_9_6():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.11.1"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.11.2"
 
 
 @pytest.mark.parametrize("state,wh,want", [
