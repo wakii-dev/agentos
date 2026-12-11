@@ -13704,9 +13704,26 @@ export interface components {
             };
             /** @default false */
             dry_run: boolean;
+            /** @description New step id to a step of the running version whose active owner connection (same server) the new step reuses. Needs `mcp.credential.manage`. */
+            reuse_credentials?: {
+                [key: string]: string;
+            };
         };
         WorkflowSourceEdited: {
             base_version: string;
+            /** @description Dry run - the system calls the publish gate would still refuse for lack of an owner connection. Empty on a published edit. */
+            credentials_missing?: {
+                message: string | null;
+                reason: string | null;
+                server_key: string | null;
+                usage_id: string | null;
+            }[];
+            /** @description The connections bound (dry run - that would be bound) from `reuse_credentials`. */
+            credentials_reused?: {
+                from_usage: string;
+                server_key: string;
+                usage_id: string;
+            }[];
             /** @description Absent on a dry run. */
             definition_hash?: string;
             /** @description The step and input diff against the running version, as `GET …/versions/diff`. */

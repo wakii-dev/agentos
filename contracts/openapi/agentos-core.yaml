@@ -12150,6 +12150,13 @@ components:
         changelog: { type: string, maxLength: 500 }
         dry_run: { type: boolean, default: false }
         allow_stale_source: { type: boolean, default: false }
+        reuse_credentials:
+          type: object
+          maxProperties: 64
+          additionalProperties: { type: string }
+          description: >-
+            New step id to a step of the running version whose active owner connection
+            (same server) the new step reuses. Needs `mcp.credential.manage`.
       additionalProperties: false
     WorkflowSourceEdited:
       type: object
@@ -12177,6 +12184,31 @@ components:
           type: object
           additionalProperties: true
           description: The step and input diff against the running version, as `GET …/versions/diff`.
+        credentials_reused:
+          type: array
+          description: The connections bound (dry run - that would be bound) from `reuse_credentials`.
+          items:
+            type: object
+            required: [usage_id, server_key, from_usage]
+            properties:
+              usage_id: { type: string }
+              server_key: { type: string }
+              from_usage: { type: string }
+            additionalProperties: false
+        credentials_missing:
+          type: array
+          description: >-
+            Dry run - the system calls the publish gate would still refuse for lack of an
+            owner connection. Empty on a published edit.
+          items:
+            type: object
+            required: [usage_id, server_key, reason, message]
+            properties:
+              usage_id: { type: [string, 'null'] }
+              server_key: { type: [string, 'null'] }
+              reason: { type: [string, 'null'] }
+              message: { type: [string, 'null'] }
+            additionalProperties: false
       additionalProperties: false
     WorkflowDeprecate:
       type: object

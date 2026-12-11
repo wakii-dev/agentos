@@ -2258,6 +2258,10 @@ class WorkflowSourceEdit(BaseModel):
     changelog: Annotated[str | None, Field(max_length=500)] = None
     dry_run: bool | None = False
     allow_stale_source: bool | None = False
+    reuse_credentials: Annotated[dict[str, str] | None, Field(max_length=64)] = None
+    """
+    New step id to a step of the running version whose active owner connection (same server) the new step reuses. Needs `mcp.credential.manage`.
+    """
 
 
 class Status8(StrEnum):
@@ -2271,6 +2275,25 @@ class Table(BaseModel):
     )
     name: str
     version: str
+
+
+class CredentialsReusedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    usage_id: str
+    server_key: str
+    from_usage: str
+
+
+class CredentialsMissingItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    usage_id: str | None
+    server_key: str | None
+    reason: str | None
+    message: str | None
 
 
 class WorkflowSourceEdited(BaseModel):
@@ -2301,6 +2324,14 @@ class WorkflowSourceEdited(BaseModel):
     diff: dict[str, Any]
     """
     The step and input diff against the running version, as `GET …/versions/diff`.
+    """
+    credentials_reused: list[CredentialsReusedItem] | None = None
+    """
+    The connections bound (dry run - that would be bound) from `reuse_credentials`.
+    """
+    credentials_missing: list[CredentialsMissingItem] | None = None
+    """
+    Dry run - the system calls the publish gate would still refuse for lack of an owner connection. Empty on a published edit.
     """
 
 

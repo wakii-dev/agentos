@@ -53,6 +53,8 @@ class SourceEditBody(BaseModel):
     changelog: str = Field(default="", max_length=MAX_CHANGELOG_LENGTH)
     dry_run: bool = False
     allow_stale_source: bool = False
+    #: New step id -> a running step whose owner connection it reuses (spec AD-11).
+    reuse_credentials: dict[str, str] = Field(default_factory=dict)
 
 
 def _no_source(wf_id: str, exc: Exception) -> AppException:
@@ -138,6 +140,8 @@ async def edit_workflow_source(
     from services.runtime.workforce_seed.workflow_source import (
         SourceError, bound_tables, compile_source, find_source, locate_pack)
     from services.runtime.workforce_seed.writers import _seed_usage_strategies
+
+    from ._workflows_source_credentials import apply_reuse, missing_after, plan_reuse
 
     if len(json.dumps(body.definition, ensure_ascii=False).encode("utf-8")) > MAX_SOURCE_BYTES:
         raise workflow_problem(
@@ -232,11 +236,19 @@ async def edit_workflow_source(
                         "Nothing changed: the source compiles to the running version.",
                         "Chỉ gửi khi bản nguồn thực sự khác.",
                         "Send a source that differs.", field="definition")
+                plan = plan_reuse(cur, p, tenant_id=tenant_id, wf_id=wf_id, running=running,
+                                  compiled=compiled, mapping=body.reuse_credentials)
+                reused = [{k: i[k] for k in ("usage_id", "server_key", "from_usage")}
+                          for i in plan]
                 summary = {"workflow_id": wf_id, "base_version": base["version"],
                            "source_version": source["source_version"],
-                           "stale": stale, "tables": bound_tables(compiled), "diff": diff}
+                           "stale": stale, "tables": bound_tables(compiled), "diff": diff,
+                           "credentials_reused": reused}
                 if body.dry_run:
-                    return {**summary, "status": "dry_run", "version": version}
+                    return {**summary, "status": "dry_run", "version": version,
+                            "credentials_missing": missing_after(
+                                store, c, cur, pack=source["pack"], tenant_id=tenant_id,
+                                wf_id=wf_id, compiled=compiled, plan=plan)}
                 # As POST /publish: a grant is stamped from the caller's HOME tenant and
                 # the runtime refuses one whose tenant is not the workflow's.
                 if tenant_of(p) != tenant_id and \
@@ -258,6 +270,8 @@ async def edit_workflow_source(
                 if cur.rowcount != 1:  # a version without its source cannot be edited again
                     raise RuntimeError(f"source of {out['version_id']} was not stored")
                 _seed_usage_strategies(store, c, source["pack"], tenant_id, wf_id, definition)
+                apply_reuse(c, cur, p, tenant_id=tenant_id, wf_id=wf_id,
+                            version_id=out["version_id"], plan=plan)
                 published = set_published(  # registry R-2: the ONE door to 'published'
                     cur, wf_id, tenant_id=tenant_id, version_id=out["version_id"],
                     version=out["version"], actor=actor, source="source_edit",
@@ -265,17 +279,23 @@ async def edit_workflow_source(
     except PublishRefused as exc:
         raise _conflict(wf_id, f"Publish bị từ chối ({exc.reason}): {exc}",
                         f"Publish refused ({exc.reason}).",
-                        "Xử lý lý do nêu trên rồi thử lại; quy trình giữ nguyên version cũ.",
+                        "Xử lý lý do nêu trên rồi thử lại; quy trình giữ nguyên version cũ. "
+                        "Bước mới thiếu kết nối: gửi lại kèm reuse_credentials "
+                        "(dry_run liệt kê ở credentials_missing).",
                         "Resolve the stated reason and retry; the workflow keeps its "
-                        "version.") from exc
+                        "version. A new step without a connection: resend with "
+                        "reuse_credentials (a dry run lists them in "
+                        "credentials_missing).") from exc
     refresh_published_examples(published, store._conn)
     store.audit(event_type="workflow.source_edited", actor=actor, tenant_id=tenant_id or "",
                 payload={"workflow_id": wf_id, "base_version_id": base["id"],
                          "base_version": base["version"],
                          "source_version": source["source_version"],
                          "new_version_id": out["version_id"], "new_version": out["version"],
-                         "pack_id": source["pack"]["pack_id"], "diff": diff})
-    return {**summary, "status": "published", "version": out["version"],
+                         "pack_id": source["pack"]["pack_id"], "diff": diff,
+                         "credentials_reused": reused})
+    return {**summary, "status": "published", "credentials_missing": [],
+            "version": out["version"],
             "version_id": out["version_id"], "definition_hash": out["definition_hash"]}
 
 
