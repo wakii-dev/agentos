@@ -109,7 +109,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
     assert tuple(r["field"] for r in rows) == FIELDS
     assert {r["source"] for r in rows} == {"text"}
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    assert (digest, _wf(_load(W2))["version"]) == ("95c081615078fba9", "1.3.0")  # #2922: + empty columns ask_alt / ask_alt_when (was 0649738d70e2f354); #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
+    assert (digest, _wf(_load(W2))["version"]) == ("bb31c5d7fb3dcb74", "1.3.1")  # #3109: sentence user/goal and individual asks (was 95c081615078fba9); #2922: + empty columns ask_alt / ask_alt_when (was 0649738d70e2f354); #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
 
 
 def test_neighbouring_use_cases_keep_their_required_rows_and_versions():
@@ -449,7 +449,7 @@ def test_required_check_accepts_the_ams_template_and_review_vectors():
              "2. Mã user thao tác: VanLTB8"],
         "00001": [
             GOAL, "- Mong muốn: check HĐĐT ạ", "Đề nghị: kiểm tra giúp thời gian xuất HĐĐT",
-            "Mong muốn: cảm ơn", "Mong muốn: chưa rõ", "Mong muốn: kiểm tra giúp",
+            "Mong muốn: chưa rõ",
         ],
         "11111": [TEMPLATE, TEMPLATE.replace(sample[2], f"{INVOICE} 0000123"),
                   *(("\n".join(prefix + line for line in sample)) for prefix in ("• ", "1. ", "- ", "* ")),
@@ -459,6 +459,7 @@ def test_required_check_accepts_the_ams_template_and_review_vectors():
         "01111": ["\n".join(("Số đơn hàng:", *sample[1:]))],
         "10100": [f"{sample[0]}\nSố hóa đơn: {ORDER[:-1]}2"],
         "00000": [
+            "Mong muốn: cảm ơn", "Mong muốn: kiểm tra giúp",  # #3109: a courtesy alone supplies no goal
             f"Số đơn hàng:\n{TIME}\n{INVOICE}\n{USER}\nMong muốn:",
             "Mã đơn 31/12", "Số hóa đơn:\nNgày hóa đơn:", f"{USER} {ORDER}",
             f"{USER} 2024-11-02", "Liên hệ nv 0912345678", f"{USER} VanLTB",

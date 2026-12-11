@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3109 (2026-12-11, FADS-53622, chủ dự án chốt): wf_ams_w1_01 1.131.0, ams_required_fields 1.43.0 — SR-23.3 nhận mã người thực hiện và yêu cầu kiểm tra trong câu mô tả. Mỗi mục có câu hỏi riêng. Phiếu FADS-53622 chỉ được hỏi thời gian tạo, hoàn tất đơn và tình trạng hóa đơn điện tử. Giữ câu hỏi cũ trong lịch sử để nhận diện bình luận đã gửi.",
     "#3076 B (2026-12-11, spec ams-sr-09-1 RW-13): ams_required_fields 1.43.0, W1-01 1.132.0 (chỉ đọc lại bảng) — SR-09.1 / system dòng chữ chỉ nhận đường dẫn http(s)://; ảnh hệ thống phải là file đính kèm thật (dòng image_attachment, gồm ảnh dán trong comment). Bỏ tên file ảnh và các cụm «ảnh chụp / ảnh màn hình / đính kèm / clip / video / screenshot» (TADS-68709: mô tả ghi «ảnh chụp màn hình đính kèm», 0 file, vẫn qua 2.1). Dòng của UC khác không đổi.",
     "#3093 (2026-12-11, VADS-35423 «Hỗ trợ MTCQG ra khỏi profile» route nhầm SR-16.1, spec ams-w1-01-keyword-fix): W1-01 1.131.0 (trên ci 1.130.0), ams_use_case_keywords 1.46.0 (trên ci 1.45.0) — dòng VADS · SR-18.1 «gỡ … khỏi» nhận thêm MTCQG / MTCQ (cùng nghĩa mã TCQG) và nhiều dấu cách; THÊM một dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] LP/LCV<số> [ra] khỏi» (ticket viết «Gỡ LP… ra khỏi <15 số>», LP/LCV đứng ngay sau «gỡ»). Trước đó ticket chỉ khớp «TCQG» 0,25 của SR-16.1 ⇒ vào SR-16.1. Không đổi dòng UC khác, không đổi bước nào của W1-01.",
     "#3096 (2026-12-11, FADS-53618, chủ dự án chốt): wf_ams_w1_01 1.130.0 (trên ci 1.129.1), ams_required_fields 1.42.0 (trên ci 1.41.1) — SR-23.1 phiếu đủ bốn mục vẫn bị hỏi lại cả bốn. (1) Pattern goal nhận thêm dòng có nhãn kết thúc bằng «check:» (vd «Mô tả hành động cần check: kiểm tra user đã chỉnh sửa gì trên đơn hàng»): dòng hành động đã nêu rõ việc cần kiểm tra ⇒ có mong muốn; nhãn trống / chỉ «kiểm tra giúp cảm ơn» vẫn thiếu như cũ. (2) Bốn dòng SR-23.1 thôi dùng chung một câu ask: mỗi dòng câu «thiếu …» riêng (như SR-06.1, SR-09.1) ⇒ comment chỉ xin đúng mục còn thiếu. Không đổi bước nào.",
@@ -5856,7 +5857,7 @@
           "pattern": "\\b(?<!khong phai )(?:(?:ma|so) (?:don(?: hang)?|so)|don hang so)\\b(?: (?:giao dich|dung|moi|cua em|a|\\(so\\)))?(?:[ \\t\\u00a0:*#|=–—-]|\\{color(?::[#\\w]+)?\\})+(?P<line_value>[0-9]{20,25})(?![\\w-])",
           "source": "text",
           "use_case": "SR-23.3",
-          "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask": "thiếu số đơn hàng (ghi đúng một số đơn, bỏ số ghi nhầm)",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -5869,7 +5870,7 @@
           "pattern": "(?m)(?:^|:)[^a-z\\n:]*thoi gian (?:tao|hoan tat)(?:[^\\n:]{0,60}: *|[a-z ,]{0,40} {2,}(?![a-z ,]*:))(?! *(?:thoi gian|thong tin|ma user|mong muon)[^\\n:]{0,40}:)[^\\s:]",
           "source": "text",
           "use_case": "SR-23.3",
-          "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask": "thiếu thời gian tạo, hoàn tất đơn hàng",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -5882,7 +5883,7 @@
           "pattern": "(?m)^[^\\w\\n]*(?:\\d+[.)] *)?(?:thong tin |so |ma |ngay )?h(?:oa don|d)(?:dt| dien tu)?(?: *: *|  +| (?=\\d|chua|da co\\b|bi loi\\b))(?!(?:thoi gian|ma user)\\b)(?!ky hieu: *$)(\\S.*)$",
           "source": "text",
           "use_case": "SR-23.3",
-          "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask": "thiếu tình trạng hóa đơn điện tử",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -5892,10 +5893,10 @@
         {
           "field": "user",
           "label": "mã user thao tác tạo / hoàn tất đơn",
-          "pattern": "(?m)^[^a-z\\n:]*(?:ma )?(?:user|nv|nhan vien)(?: thao tac(?: tao ?/ ?hoan tat don)?)?(?: *\\(\\w+\\)?)?[ :#-]*(?!\\d{15}|\\d{4}-|0\\d{9}\\b)(?=[\\w.-]*\\d)[a-z0-9][\\w.-]{2,23}(?: *(?:[(,;/-]|va ).*)?[ .!?]*$",
+          "pattern": "(?m)(^[^a-z\\n:]*(ma )?|\\b)(user|nv|nhan vien)( thao tac( tao ?/ ?hoan tat don)?)?( *\\(\\w+)?([ .):#-]+)?+(?!\\d{15}|\\d{4}-|0\\d{9}\\b|\\d+h\\d*\\b)(?=[\\w.-]*\\d)[\\w.-]{3,24}(?=[ .!?]*$| *[(,;/-]| +(?(7)|va ))",
           "source": "text",
           "use_case": "SR-23.3",
-          "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask": "thiếu mã người thực hiện",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -5905,10 +5906,10 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?m)^[^a-z\\n:]*(?:mong muon|de nghi)(?: *: *|[ -]+)(?!thoi gian tao[^\\n:]{0,40}:)(?!(?:xin chao|chao|hello|hi|dear)\\b[^\\n]{0,20}$)[^\\s:]",
+          "pattern": "(?m)^[^a-z\\n:]*(?>(nho|can|de nghi) .*?\\b(kiem tra|xac nhan|doi chieu|lam ro)\\b *|(mong muon|de nghi)[ :-]+)(?!thoi gian tao.{,40}:|((xin )?chao|hello|hi|dear)\\b|(\\W|giup|em|a|voi|lai|ho|cam on)*$)\\S",
           "source": "text",
           "use_case": "SR-23.3",
-          "ask": "bổ sung giờ bắt đầu và kết thúc, tình trạng chứng từ, mã người thực hiện và nội dung cần làm rõ. Vui lòng ghi một số đơn duy nhất, bỏ số ghi nhầm nếu có",
+          "ask": "thiếu kết quả cần làm rõ",
           "ask_alt": "",
           "ask_alt_when": "",
           "max_values": "",
@@ -7242,7 +7243,7 @@
           "tier": ""
         }
       ],
-      "version": "1.43.0"
+      "version": "1.44.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10093,7 +10094,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.132.0"
+      "version": "1.133.0"
     },
     {
       "data_classes": [
