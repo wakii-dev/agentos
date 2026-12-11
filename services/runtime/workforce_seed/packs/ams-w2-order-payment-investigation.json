@@ -39992,39 +39992,103 @@
                 },
                 {
                   "as": "code_in",
-                  "expr": "regex_extract(cell_text(col['order_code']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                  "expr": "regex_extract(cell_text(col['order_code']), '^\\s*(.*?)\\s*$', 1)"
+                },
+                {
+                  "as": "raw_text_codes",
+                  "expr": "regex_findall(cell_text(col['text']), '(?<![0-9])[0-9]{23}(?![0-9])')"
                 },
                 {
                   "as": "text_order_codes",
-                  "expr": "sorted(set(regex_findall(cell_text(col['text']), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+                  "expr": "[c for i, c in enumerate(col['raw_text_codes']) if c not in col['raw_text_codes'][:i]]"
+                },
+                {
+                  "as": "raw_summary_codes",
+                  "expr": "regex_findall(cell_text(map_value('summary', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')"
                 },
                 {
                   "as": "summary_order_codes",
-                  "expr": "sorted(set(regex_findall(cell_text(map_value('summary', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+                  "expr": "[c for i, c in enumerate(col['raw_summary_codes']) if c not in col['raw_summary_codes'][:i]]"
+                },
+                {
+                  "as": "raw_desc_codes",
+                  "expr": "regex_findall(cell_text(map_value('description', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')"
                 },
                 {
                   "as": "desc_order_codes",
-                  "expr": "sorted(set(regex_findall(cell_text(map_value('description', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+                  "expr": "[c for i, c in enumerate(col['raw_desc_codes']) if c not in col['raw_desc_codes'][:i]]"
                 },
                 {
                   "as": "order_mismatch",
-                  "expr": "1 if len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+                  "expr": "1 if len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and any([c not in col['desc_order_codes'] for c in col['summary_order_codes']]) else 0"
                 },
                 {
-                  "as": "human_comment_code_groups",
-                  "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+                  "as": "excluded_list",
+                  "expr": "split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')"
                 },
                 {
-                  "as": "latest_comment_code",
-                  "expr": "(col['human_comment_code_groups'][-1][0] if len(col['human_comment_code_groups'][-1]) == 1 else '') if len(col['human_comment_code_groups']) > 0 else ''"
+                  "as": "not_found_bot_idxs",
+                  "expr": "[i for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) in col['excluded_list'] and 'khong ton tai' in fold_text(cell_text(map_value('body', c, '')))]"
                 },
                 {
-                  "as": "header_order_code",
-                  "expr": "'' if col['order_mismatch'] == 1 else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 1 and col['summary_order_codes'] == col['desc_order_codes'] else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 0 else (col['desc_order_codes'][0] if len(col['desc_order_codes']) == 1 and len(col['summary_order_codes']) == 0 else '')))"
+                  "as": "last_not_found_idx",
+                  "expr": "col['not_found_bot_idxs'][-1] if len(col['not_found_bot_idxs']) > 0 else -1"
+                },
+                {
+                  "as": "bot_not_found_codes",
+                  "expr": "[m for i in col['not_found_bot_idxs'] for m in regex_findall(cell_text(map_value('body', (map_value('comments', col, []) or [])[i], '')), '(?<![0-9])[0-9]{23}(?![0-9])')]"
+                },
+                {
+                  "as": "human_comment_entries",
+                  "expr": "[{'idx': i, 'codes': regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])')} for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in col['excluded_list'] and len(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])')) > 0]"
+                },
+                {
+                  "as": "post_not_found_raw",
+                  "expr": "[m for e in col['human_comment_entries'] if col['last_not_found_idx'] >= 0 and e['idx'] > col['last_not_found_idx'] for m in e['codes']]"
+                },
+                {
+                  "as": "post_not_found_codes",
+                  "expr": "[m for i, m in enumerate(col['post_not_found_raw']) if m not in col['post_not_found_raw'][:i]]"
+                },
+                {
+                  "as": "base_header_codes",
+                  "expr": "[] if col['order_mismatch'] == 1 else (col['desc_order_codes'] if len(col['desc_order_codes']) > 0 else col['summary_order_codes'])"
+                },
+                {
+                  "as": "merged_header_codes",
+                  "expr": "([c for c in col['base_header_codes'] if c not in col['bot_not_found_codes']] + [c for c in col['post_not_found_codes'] if c not in col['base_header_codes'] or c in col['bot_not_found_codes']]) if (len(col['base_header_codes']) > 0 and len(col['post_not_found_codes']) > 0) else col['base_header_codes']"
+                },
+                {
+                  "as": "raw_all_codes",
+                  "expr": "[] if col['order_mismatch'] == 1 else (col['merged_header_codes'] if len(col['merged_header_codes']) > 0 else ([col['code_in']] if regex_match(col['code_in'], '^\\\\d{23}$') else (col['human_comment_entries'][-1]['codes'] if len(col['human_comment_entries']) > 0 else (col['text_order_codes'] if len(col['text_order_codes']) > 0 and len(map_value('comments', col, []) or []) == 0 else []))))"
+                },
+                {
+                  "as": "all_order_codes",
+                  "expr": "[c for i, c in enumerate(col['raw_all_codes']) if c not in col['raw_all_codes'][:i]]"
+                },
+                {
+                  "as": "order_codes",
+                  "expr": "col['all_order_codes'][:10]"
+                },
+                {
+                  "as": "skipped_order_codes",
+                  "expr": "col['all_order_codes'][10:]"
+                },
+                {
+                  "as": "n_orders",
+                  "expr": "len(col['order_codes'])"
+                },
+                {
+                  "as": "n_skipped",
+                  "expr": "len(col['skipped_order_codes'])"
+                },
+                {
+                  "as": "order_codes_text",
+                  "expr": "join_text(col['order_codes'], ', ')"
                 },
                 {
                   "as": "code",
-                  "expr": "'' if col['order_mismatch'] == 1 else (col['header_order_code'] if col['header_order_code'] != '' else (col['code_in'] if regex_match(col['code_in'], '^\\\\d{23}$') else (col['latest_comment_code'] if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and col['latest_comment_code'] != '' else (col['text_order_codes'][0] if len(col['text_order_codes']) == 1 and len(map_value('comments', col, []) or []) == 0 else col['code_in']))))"
+                  "expr": "col['order_codes'][0] if col['n_orders'] > 0 else ('' if col['order_mismatch'] == 1 else col['code_in'])"
                 },
                 {
                   "as": "code_valid",
@@ -40092,7 +40156,7 @@
                 },
                 {
                   "as": "lookup",
-                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['code_valid'] == 1 else []"
+                  "expr": "[{'order_code': c, 'monitor_email': col['monitor_email']} for c in col['order_codes']] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['code_valid'] == 1 else []"
                 }
               ]
             },
@@ -40111,7 +40175,7 @@
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
-              "max_items": 1,
+              "max_items": 10,
               "on_item_error": "continue",
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
@@ -40149,12 +40213,14 @@
             "inputs": {
               "rows": [
                 {
+                  "codes": "${s00b_ticket_facts.rows_derived.0.order_codes}",
                   "commit": "${s01a_get_order_history.items.0.commitTime?}",
                   "created": "${s01a_get_order_history.items.0.createdDate?}",
                   "created_by": "${s01a_get_order_history.items.0.createdBy?}",
                   "delivery_target": "${s01a_get_order_history.items.0.shipment.deliveryTargetAt?}",
                   "employees": "${s01a_get_order_history.items.0.employees?}",
                   "found_code": "${s01a_get_order_history.items.0.orderCode?}",
+                  "hist": "${s01a_get_order_history.items?}",
                   "item_code": "${s01a_get_order_history.report.0.code?}",
                   "item_reason": "${s01a_get_order_history.report.0.reason?}",
                   "item_status": "${s01a_get_order_history.report.0.status?}",
@@ -40164,6 +40230,7 @@
                   "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                   "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
                   "payment": "${s01a_get_order_history.items.0.payment?}",
+                  "report": "${s01a_get_order_history.report?}",
                   "source": "Nguồn: hệ thống Long Châu (Lịch sử đơn hàng), đọc bằng phiên đăng nhập của Monitor đã chọn; giờ Việt Nam; không phải ảnh chụp màn hình",
                   "status": "${s01a_get_order_history.items.0.orderStatus?}",
                   "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
@@ -40190,24 +40257,44 @@
                   "expr": "1 if len(col['lookup'] or []) > 0 else 0"
                 },
                 {
+                  "as": "multi_mode",
+                  "expr": "1 if len(map_value('codes', col, []) or []) > 1 else 0"
+                },
+                {
+                  "as": "orders",
+                  "expr": "[{'order_code': c, 'read_failed': 1 if cell_text(map_value('status', rep)) != 'succeeded' else 0, 'rsa_refused': 1 if cell_text(map_value('status', rep)) != 'succeeded' and cell_text(map_value('reason', rep)) == 'not_permitted' and cell_text(map_value('code', rep)) == 'upstream_forbidden' else 0, 'lookup_failed': 1 if cell_text(map_value('status', rep)) != 'succeeded' and not (cell_text(map_value('reason', rep)) == 'not_permitted' and cell_text(map_value('code', rep)) == 'upstream_forbidden') else 0, 'failure_reason': cell_text(map_value('reason', rep)), 'order_found': 1 if cell_text(map_value('status', rep)) == 'succeeded' and not_null(h) and cell_text(map_value('orderCode', h)) != '' else 0, 'employees': (map_value('employees', h, []) or []) if (cell_text(map_value('status', rep)) == 'succeeded' and not_null(h) and cell_text(map_value('orderCode', h)) != '') else []} for i, c in enumerate(map_value('codes', col, []) or []) for h in [(map_value('hist', col, []) or [])[i] if i < len(map_value('hist', col, []) or []) else None] for rep in [(map_value('report', col, []) or [])[i] if i < len(map_value('report', col, []) or []) else None]]"
+                },
+                {
+                  "as": "not_found_codes",
+                  "expr": "sorted([o['order_code'] for o in col['orders'] if o['lookup_failed'] == 0 and o['order_found'] == 0])"
+                },
+                {
+                  "as": "not_found_text",
+                  "expr": "join_text(col['not_found_codes'], ', ')"
+                },
+                {
+                  "as": "first_fail_reason",
+                  "expr": "([o['failure_reason'] for o in col['orders'] if o['lookup_failed'] == 1] + [cell_text(col['item_reason'])])[0]"
+                },
+                {
                   "as": "read_failed",
-                  "expr": "1 if col['looked'] == 1 and cell_text(col['item_status']) != 'succeeded' else 0"
+                  "expr": "(1 if any([o['read_failed'] == 1 for o in col['orders']]) else 0) if col['multi_mode'] == 1 else (1 if col['looked'] == 1 and cell_text(col['item_status']) != 'succeeded' else 0)"
                 },
                 {
                   "as": "rsa_refused",
-                  "expr": "1 if col['read_failed'] == 1 and cell_text(col['item_reason']) == 'not_permitted' and cell_text(col['item_code']) == 'upstream_forbidden' else 0"
+                  "expr": "(1 if any([o['rsa_refused'] == 1 for o in col['orders']]) else 0) if col['multi_mode'] == 1 else (1 if col['read_failed'] == 1 and cell_text(col['item_reason']) == 'not_permitted' and cell_text(col['item_code']) == 'upstream_forbidden' else 0)"
                 },
                 {
                   "as": "lookup_failed",
-                  "expr": "1 if col['read_failed'] == 1 and col['rsa_refused'] == 0 else 0"
+                  "expr": "(1 if any([o['lookup_failed'] == 1 for o in col['orders']]) else 0) if col['multi_mode'] == 1 else (1 if col['read_failed'] == 1 and col['rsa_refused'] == 0 else 0)"
                 },
                 {
                   "as": "failure_text",
-                  "expr": "('hết thời gian chờ' if cell_text(col['item_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['item_reason']) == 'http' else ('bị từ chối' if cell_text(col['item_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['lookup_failed'] == 1 else ''"
+                  "expr": "('hết thời gian chờ' if col['first_fail_reason'] == 'timeout' else ('lỗi kết nối' if col['first_fail_reason'] == 'http' else ('bị từ chối' if col['first_fail_reason'] in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['lookup_failed'] == 1 else ''"
                 },
                 {
                   "as": "order_found",
-                  "expr": "1 if col['read_failed'] == 0 and cell_text(col['found_code']) != '' else 0"
+                  "expr": "(1 if len(col['orders']) > 0 and col['lookup_failed'] == 0 and len(col['not_found_codes']) == 0 else 0) if col['multi_mode'] == 1 else (1 if col['read_failed'] == 0 and cell_text(col['found_code']) != '' else 0)"
                 },
                 {
                   "as": "done_steps",
@@ -40279,7 +40366,7 @@
                 },
                 {
                   "as": "order_sentence",
-                  "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa tra được đơn trên hệ thống Long Châu (' + col['failure_text'] + ') — chưa kết luận; chạy lại sau.') if col['lookup_failed'] == 1 else (('Hệ thống Long Châu không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được thao tác của user trên đơn.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên hệ thống Long Châu (giờ VN): trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_text'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ thu tiền (xác nhận thu tiền): ' + col['pay_step_text'] + ', từng lần thu: ' + col['pay_details_text'] + ((' (' + col['paid_text'] + ')') if col['paid_text'] != 'chưa có' else '') + ', giờ hoàn tất: ' + col['completed_text'] + ', giờ chốt đơn ' + col['commit_text'] + '.')))"
+                  "expr": "(('Chưa tra được đầy đủ ' + str(len(col['orders'])) + ' đơn trên hệ thống Long Châu (' + col['failure_text'] + ') — chưa kết luận; chạy lại sau.') if col['lookup_failed'] == 1 else (('Hệ thống Long Châu không trả đơn ' + col['not_found_text'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được thao tác của user trên đơn.') if col['order_found'] == 0 else ('Đã đọc ' + str(len(col['orders'])) + ' đơn trên hệ thống Long Châu: ' + join_text([o['order_code'] for o in col['orders']], ', ') + '.'))) if col['multi_mode'] == 1 else ('' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa tra được đơn trên hệ thống Long Châu (' + col['failure_text'] + ') — chưa kết luận; chạy lại sau.') if col['lookup_failed'] == 1 else (('Hệ thống Long Châu không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được thao tác của user trên đơn.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên hệ thống Long Châu (giờ VN): trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_text'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ thu tiền (xác nhận thu tiền): ' + col['pay_step_text'] + ', từng lần thu: ' + col['pay_details_text'] + ((' (' + col['paid_text'] + ')') if col['paid_text'] != 'chưa có' else '') + ', giờ hoàn tất: ' + col['completed_text'] + ', giờ chốt đơn ' + col['commit_text'] + '.'))))"
                 },
                 {
                   "as": "modified_sentence",
@@ -40287,7 +40374,7 @@
                 },
                 {
                   "as": "people_rows",
-                  "expr": "[{'step_label': ([cell_text(map_value('label', r, '')) for r in (col['steps'] or []) if r and cell_text(map_value('step', r, '')) == cell_text(map_value('step', e, ''))] + [('bước ' + cell_text(map_value('step', e, '')) + ' chưa có nghĩa') if cell_text(map_value('step', e, '')) != '' else 'chưa có bước'])[0], 'employee_code': cell_text(map_value('employeeCode', e, '')), 'ts_vn': ((regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 3) + '/' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 2) + '/' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 1) + ' ' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 4) + ':' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 5)) if regex_match(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$') else cell_text(map_value('createdDate', e, ''))) if cell_text(map_value('createdDate', e, '')) != '' else 'chưa có'} for e in (col['employees'] or []) if e] if col['order_found'] == 1 else []"
+                  "expr": "([{'step_label': o['order_code'] + ' · ' + ([cell_text(map_value('label', r, '')) for r in (col['steps'] or []) if r and cell_text(map_value('step', r, '')) == cell_text(map_value('step', e, ''))] + [('bước ' + cell_text(map_value('step', e, '')) + ' chưa có nghĩa') if cell_text(map_value('step', e, '')) != '' else 'chưa có bước'])[0], 'employee_code': cell_text(map_value('employeeCode', e, '')), 'ts_vn': ((regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 3) + '/' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 2) + '/' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 1) + ' ' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 4) + ':' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 5)) if regex_match(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$') else cell_text(map_value('createdDate', e, ''))) if cell_text(map_value('createdDate', e, '')) != '' else 'chưa có'} for o in col['orders'] if o['order_found'] == 1 for e in (o['employees'] or []) if e]) if (col['multi_mode'] == 1 and col['order_found'] == 1) else ([{'step_label': ([cell_text(map_value('label', r, '')) for r in (col['steps'] or []) if r and cell_text(map_value('step', r, '')) == cell_text(map_value('step', e, ''))] + [('bước ' + cell_text(map_value('step', e, '')) + ' chưa có nghĩa') if cell_text(map_value('step', e, '')) != '' else 'chưa có bước'])[0], 'employee_code': cell_text(map_value('employeeCode', e, '')), 'ts_vn': ((regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 3) + '/' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 2) + '/' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 1) + ' ' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 4) + ':' + regex_extract(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$', 5)) if regex_match(cell_text(map_value('createdDate', e, '')), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})(:\\\\d{2}(\\\\.\\\\d+)?)?(\\\\+07:00)?$') else cell_text(map_value('createdDate', e, ''))) if cell_text(map_value('createdDate', e, '')) != '' else 'chưa có'} for e in (col['employees'] or []) if e] if col['order_found'] == 1 else [])"
                 }
               ]
             },
@@ -40430,7 +40517,7 @@
                   "delivery_target_text": "${s01b_order_facts.rows_derived.0.delivery_target_text?}",
                   "modified_by_text": "${s01b_order_facts.rows_derived.0.modified_by_text?}",
                   "modified_text": "${s01b_order_facts.rows_derived.0.modified_text?}",
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.order_codes_text}",
                   "order_found": "${s01b_order_facts.rows_derived.0.order_found}",
                   "pay_details_text": "${s01b_order_facts.rows_derived.0.pay_details_text?}",
                   "pay_step_text": "${s01b_order_facts.rows_derived.0.pay_step_text?}",
@@ -40652,7 +40739,7 @@
               "header": "${s02b_check.rows_derived}",
               "rows": "${s02a_people_table.rows_templated || s02b_check.rows_derived.0.no_people_rows}",
               "source_note": "",
-              "title": "Thao tác của user trên đơn ${s00b_ticket_facts.rows_derived.0.code}"
+              "title": "Thao tác của user trên đơn ${s00b_ticket_facts.rows_derived.0.order_codes_text}"
             },
             "params": {
               "column_map": [
@@ -40744,7 +40831,10 @@
                   "missing": "${s00b_ticket_facts.rows_derived.0.missing}",
                   "modified_sentence": "${s01b_order_facts.rows_derived.0.modified_sentence?}",
                   "monitor": "${monitor}",
+                  "n_skipped": "${s00b_ticket_facts.rows_derived.0.n_skipped}",
+                  "not_found_text": "${s01b_order_facts.rows_derived.0.not_found_text}",
                   "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "order_codes_text": "${s00b_ticket_facts.rows_derived.0.order_codes_text}",
                   "order_found": "${s02b_check.rows_derived.0.order_found}",
                   "order_mismatch": "${s00b_ticket_facts.rows_derived.0.order_mismatch || 0}",
                   "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
@@ -40765,6 +40855,18 @@
             "params": {
               "column_formats": {},
               "derivations": [
+                {
+                  "as": "skipped_note",
+                  "expr": "(' (chỉ xử lý 10 đơn đầu, bỏ qua ' + cell_text(map_value('n_skipped', col, 0)) + ' đơn vượt giới hạn)') if num(map_value('n_skipped', col, 0)) > 0 else ''"
+                },
+                {
+                  "as": "display_order_code",
+                  "expr": "cell_text(map_value('order_codes_text', col, '')) or cell_text(col['order_code'])"
+                },
+                {
+                  "as": "missing_order_text",
+                  "expr": "cell_text(map_value('not_found_text', col, '')) or cell_text(col['order_code'])"
+                },
                 {
                   "as": "ticket_sentence",
                   "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm log thao tác của user trên đơn Long Châu ' + (cell_text(col['order_code']) if cell_text(col['order_code']) != '' else '(ticket chưa có mã đơn)') + '.'"
@@ -40811,7 +40913,7 @@
                 },
                 {
                   "as": "step5_note",
-                  "expr": "join_text(['Dear [~' + (cell_text(col['assignee_username']) or cell_text(col['assignee_row']) or cell_text(col['monitor'])) + '], Reporter cần kiểm tra thông tin như sau:', 'User cần kiểm tra: ' + (cell_text(col['asked_raw']) or 'ticket không nêu'), 'Mã đơn hàng: ' + cell_text(col['order_code']), 'Thời gian: ' + (cell_text(col['time_text']) or 'ticket không nêu'), 'Mong muốn: ' + (cell_text(col['goal_text']) or 'ticket không nêu')], '\\n') if col['check_id'] == 'order_read' else ''"
+                  "expr": "join_text(['Dear [~' + (cell_text(col['assignee_username']) or cell_text(col['assignee_row']) or cell_text(col['monitor'])) + '], Reporter cần kiểm tra thông tin như sau:', 'User cần kiểm tra: ' + (cell_text(col['asked_raw']) or 'ticket không nêu'), 'Mã đơn hàng: ' + col['display_order_code'] + col['skipped_note'], 'Thời gian: ' + (cell_text(col['time_text']) or 'ticket không nêu'), 'Mong muốn: ' + (cell_text(col['goal_text']) or 'ticket không nêu')], '\\n') if col['check_id'] == 'order_read' else ''"
                 },
                 {
                   "as": "ticket_note",
@@ -40855,7 +40957,7 @@
                 },
                 {
                   "as": "handoff_reply_text",
-                  "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_items']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['check_id'] == 'order_not_found' else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else ''))"
+                  "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_items']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + col['missing_order_text'] + ' không tồn tại, nhờ anh/ chị check lại giúp em' + col['skipped_note']) if col['check_id'] == 'order_not_found' else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else ''))"
                 },
                 {
                   "as": "issue_type_to",
@@ -40935,7 +41037,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "version": "1.4.14",
+        "version": "1.5.0",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -40972,7 +41074,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.14"
+      "version": "1.5.0"
     },
     {
       "data_classes": [

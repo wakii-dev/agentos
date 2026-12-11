@@ -257,7 +257,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
         "INC-26.1",  # #2681: SĐT khách, giống dòng SR-13.1 (ticket Incident OTP)
         "SR-22.3", "INC-02.3",  # #2451: SR-22.3 W1 rows (67c0d141); INC-02.3 (#2437, 2bbb2b4b)
         "INC-24.1", "SR-01.1", "SR-01.2", "SR-14.1", "SR-15.1", "SR-18.1", "SR-20.1",
-        "SR-03.1", "INC-09.1"}  # #3039: mã đơn + ảnh/clip lỗi (hai dòng như INC-08.1)  # #2837: SR-03.1 VADS rows; #2536: ảnh lỗi + mã đơn ecom 23 số; #2756: SR-20.1 mã đơn, mã SP, số lượng key, xác nhận
+        "SR-03.1", "INC-09.1", "SR-16.1"}  # #3012: SR-16.1 five rows  # #3039: mã đơn + ảnh/clip lỗi (hai dòng như INC-08.1)  # #2837: SR-03.1 VADS rows; #2536: ảnh lỗi + mã đơn ecom 23 số; #2756: SR-20.1 mã đơn, mã SP, số lượng key, xác nhận
     for sid in ("s00r_required",):  # #2333: the shared gate reads the table (s00b no longer)
         for wf_id in (SR231, SR232, SR233):
             assert "${table.ams_required_fields}" in json.dumps(_steps(wf_id)["s00l_line_values" if wf_id == SR233 else sid]["inputs"])

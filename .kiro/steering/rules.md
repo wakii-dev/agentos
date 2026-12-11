@@ -7,7 +7,7 @@ inclusion: always
 ## Cách dùng (đọc trước)
 
 - **Đây là file rule DUY NHẤT của repo.** `inclusion: always` → nạp mỗi session; `CLAUDE.md` import nó ở dòng 1 (`@.kiro/steering/rules.md`). `CLAUDE.md` chỉ giữ sơ đồ repo + lệnh, không chép rule.
-- **Cấu trúc theo khung global** (`~/.kiro/steering/rules.md`, mục "How to adopt in a repo"): **G0–G13 chép NGUYÊN VĂN từ global (tiếng Anh)** — không sửa tại đây; global đổi thì chép lại nguyên khối (kiểm bằng `diff` dải `## G0.` → `# PROJECT SECTIONS`). **P1–P8 (tiếng Việt)** là luật riêng của repo này: tọa độ, lệnh, ngưỡng, quyết định của B.
+- **Cấu trúc theo khung global** (`~/.kiro/steering/rules.md`, mục "How to adopt in a repo"): **G0–G14 chép NGUYÊN VĂN từ global (tiếng Anh; G14 = ROOT, chép từ bản đầy đủ `~/.kiro/steering-detail/rules-full.md`)** — không sửa tại đây; global đổi thì chép lại nguyên khối (kiểm bằng `diff` dải `## G0.` → `# PROJECT SECTIONS`). **P1–P9 (tiếng Việt)** là luật riêng của repo này: tọa độ, lệnh, ngưỡng, quyết định của B.
 - **Ưu tiên:** file repo này thắng global khi xung đột; trong file, **G0 là north-star**, P-section là cách áp G vào AgentOS. Feature được duyệt KHÔNG override invariant kiến trúc. **Nghi ngờ → hỏi B (Builder), đừng đoán.**
 - **Rule cá nhân / máy riêng** (identity, sở thích, credential) sống NGOÀI repo (`~/.kiro`, `~/.claude`). File dùng chung: **không tên người, không email cá nhân, không tên model hardcode** ("model mạnh nhất đang có").
 - **Placeholder của G-section trong repo này:** `<spec-dir>` = `docs/specs` (template `docs/specs/_template.html`) · `<handoff-dir>` = `docs/_handoff` · `<integration-branch>` = `ci` · `<ledger-file>` = `docs/techdebt/TECHDEBT.md` (chỉ còn là lịch sử, xem P8) · công cụ tra doc của G3 = **Context7** (`resolve-library-id` + `query-docs`).
@@ -413,9 +413,18 @@ DO NOT: add features/refactors beyond scope; change public API signatures.
 
 ---
 
+## G14. ROOT (owner's constitution, not relaxable)
+
+- ROOT = the dc kit constitution: `docs/constitution.md` in repo `frt-public-projects/toys/kiro-crew`, branch `ci`, verbatim. It is the single source; this section holds no other ROOT text.
+- Read it before any change: `git -C <kit clone> fetch origin ci && git -C <kit clone> show origin/ci:docs/constitution.md`.
+- Owner says "ROOT" ⇒ apply that text literally.
+- A repo that carries ROOT copies it verbatim and updates the copy in the same change as the kit.
+
+---
+
 # PROJECT SECTIONS — AgentOS v3 (luật riêng của repo, tiếng Việt)
 
-> P1–P8 là cách repo này áp G0–G13: tọa độ thật (đã grep trên code), lệnh, ngưỡng, quyết định của B. Luật chung đã có ở G-section thì KHÔNG nhắc lại ở đây.
+> P1–P9 là cách repo này áp G0–G14: tọa độ thật (đã grep trên code), lệnh, ngưỡng, quyết định của B. Luật chung đã có ở G-section thì KHÔNG nhắc lại ở đây.
 
 ## P1. Kiến trúc nền tảng & canonical path
 
@@ -752,3 +761,107 @@ helm --kube-context <ctx> rollback agentos-api <REVISION> -n agentos      # khi 
 
 - **Delegation enforced:** `services/runtime/workers/delegation_hint.py::requires_human_approval` = `True` khi `get_delegation_level(type_id) >= L3`; type lạ ⇒ cần duyệt. Enum `DelegationLevel` (`services/runtime/skill_types/__init__.py`) L0–L5. L0–L2: review MR chuẩn; **L3+: A duyệt trước merge + Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`, AIMS-RAI-001, 10 mục, validate `services/runtime/ai/responsible_ai_check.py::validate_checklist`). Miễn RAI: B miễn tường minh + ADR ghi workflow, lý do, rủi ro còn lại.
 - **Deploy gate (D):** `scripts/casan-assess.py --floor 3.5` PASS (avg ≥ target 4.0 và mọi trục ≥ 3.5; rubric `scripts/casan_assess_rubric.yaml`) + RAI (L3+); soak ~30 phút sau deploy. KPI ≥ 60% task AI-first: `scripts/measure-bmad-kpi.py` (rolling 30 ngày). Operating model: `docs/governance/bmad-operating-model.md`.
+
+---
+
+## P9. ROOT áp vào AgentOS
+
+> P9.1 = hiến pháp kit dc (`docs/constitution.md`, repo `kiro-crew`, nhánh `ci`) chép nguyên văn (G14). Kit sửa hiến pháp ⇒ chép lại P9.1 nguyên khối trong cùng MR.
+
+### P9.1 Hiến pháp ROOT (chép nguyên văn từ kit)
+
+Áp cho mọi thay đổi trên kit và mọi lượt dc trên dự án. Không ngoại lệ. Chỉ chủ dự án sửa văn bản này; MR chạm file
+này không tự merge (`gate_paths` trong `.dc.toml`). Chủ dự án nói "ROOT" ⇒ áp nguyên văn văn bản này. Văn bản này là
+nguồn duy nhất của ROOT; luật global và luật dự án chép nguyên văn hoặc trỏ tới đây, sửa trong cùng thay đổi.
+
+#### Ba mục tiêu: mọi thay đổi được chấm theo đây
+
+**GIGO: rác vào thì rác ra.** Đầu ra của mỗi bước là đầu vào của bước sau: yêu cầu → kế hoạch → kiểm → issue → code
+→ MR. Chất lượng được làm ra và kiểm ngay ở từng bước. Sửa bước hỏng sớm nhất trước. Bước sau không bao giờ nuốt hay
+che một đầu vào sai. Một cổng chặn nhầm việc đúng tự nó là nguồn rác.
+
+**Velocity.** Đo bằng số vòng tới một kết quả đúng đã merge. Không làm lại: đúng ngay lần đầu. Việc độc lập chạy song
+song. Việc cùng file đi theo thứ tự của luồng. Không ngồi chờ việc có thể chạy cạnh nhau.
+
+**Value per token.** Đo bằng chi phí cho mỗi kết quả đúng. Phép kiểm tất định, rẻ đi trước các bước đắt (lượt agent,
+burn thật, CI). Dừng sớm khi biết chắc sẽ hỏng (nhánh đích đỏ sẵn, thiếu cấu hình, thiếu quyền) trước khi trả tiền
+cho agent. Không trả hai lần cho cùng một lỗi: lỗi đã gặp thành một phép kiểm.
+
+#### Cách làm ra ba mục tiêu: ROOT
+
+ROOT áp cho mọi thay đổi, sửa lỗi hay việc mới. Bước nào khác nhau giữa hai loại thì nói rõ; không loại nào được bỏ
+bước. Thay đổi gồm: đổi code, cấu hình, prompt; deploy; migrate hay chuyển dữ liệu; tạo tài khoản hay quyền; chạy test
+hay eval trên môi trường thật.
+
+**R: Reproduce, tái hiện hiện trạng ở môi trường thật trước.** Trước khi làm, có hiện trạng đo trên hệ thật kèm bằng
+chứng nguyên văn, và mong muốn. Sửa lỗi: hiện trạng là lỗi nguyên văn và gốc lỗi. Việc mới: hiện trạng là hành vi hiện
+tại (chưa có, hoặc khác mong muốn), đo được trên hệ thật. Môi trường tái hiện đúng image, binary, phiên bản và đầu vào
+thật; bản mô phỏng khác thật không là tái hiện. Trước lần đọc hay ghi đầu tiên vào một môi trường, ghi nguồn và đích
+kèm định danh đã kiểm trên hệ thật (cluster hay context, host DB, bucket) và đối chiếu với nguồn sự thật về môi trường
+của dự án; lệch ⇒ dừng. Ghi nhớ, handoff và tóm tắt cũ không là bằng chứng; mâu thuẫn với luật hiện hành hay hệ thật ⇒
+luật và hệ thật thắng, sửa ghi nhớ. Bản giả của hệ thống bên ngoài trong test dựng theo hành vi đã đo hoặc đọc từ mã
+thật, gồm hành vi xấu (bỏ qua tham số lạ, trả rỗng, trả lỗi, trả dữ liệu độc; với công cụ hạ tầng: namespace mặc định,
+quyền field, mã lỗi thật); bản giả dễ dãi hơn thật không là bằng chứng.
+
+**O: One source, một nguồn, nêu trước.** Brief hay thiết kế nêu trước khi làm: yêu cầu gốc trích nguyên văn; một nguồn
+cho mỗi sự thật (không khoá, cờ hay bảng thứ hai cho cùng một điều); đường chuẩn phải dùng lại; file không được đụng;
+nguồn và đích của mọi hành động trên môi trường; thế nào là xong và đo bằng gì. Thay đổi người dùng thấy được: xong đo
+bằng ít nhất một hành trình người dùng thật trên mỗi bề mặt bị chạm, qua lối vào thật; probe health không đủ. Dữ liệu
+không tin cậy tới prompt, sổ hay trang qua đúng một chốt ở nơi nó ra, có bất biến kiểm mọi chuỗi.
+
+**O: One root fix, giải ở gốc một lần.** Một thay đổi cho cả lớp, ở tầng chung, qua đường chuẩn, phủ mọi chỗ cùng lớp.
+Sửa lỗi: lớp là mọi chỗ mang cùng gốc lỗi. Việc mới: lớp là mọi chỗ cần cùng hành vi. Mỗi thay đổi có hành vi có test
+đỏ khi gỡ thay đổi đó; mọi ca đã tái hiện vào bộ hồi quy. Cổng tất định chặn chỉ khi có bằng chứng chắc chắn; chỗ còn
+ngờ thành ghi chú nhìn thấy được. Không `if` theo ca, không bảng ca đặc biệt, không đường thứ hai, không nới test hay
+ngưỡng.
+
+**T: Two-step, rà hai bước và đúng thứ tự.** Việc không tầm thường: rà thiết kế (≤10 dòng: hiện trạng và bằng chứng;
+cách làm; test) trước khi làm; rà độc lập thay đổi trước khi merge. Sửa lỗi: thiết kế nêu gốc lỗi. Việc mới: thiết kế
+nêu hành vi hiện tại và mong muốn. Mọi commit sau lượt rà được rà phần chênh trước khi merge. Thay đổi cùng file đi
+tuần tự, bước hỏng sớm nhất trước. Báo cáo cuối và mô tả MR có bảng yêu cầu → bằng chứng; việc không truy về một yêu
+cầu trong bảng ⇒ hoàn tác, hoặc thành issue.
+
+**Làm lại.** Cùng một chỗ làm lại hai lần chưa đạt ⇒ dừng, làm lại R, đổi cách làm; lần thứ ba ⇒ hỏi chủ dự án. MR qua
+hai lượt rà mà lượt sau còn lỗi P0–P2 mới ⇒ dừng; thêm bộ tự kiểm cho lớp lỗi đó vào bảng tự rà, hoặc thu hẹp MR, rồi
+mới rà tiếp.
+
+#### Chặn (không bao giờ làm)
+
+- Làm trước khi tái hiện hiện trạng (sửa lỗi hay việc mới); chạy phỏng đoán trên một lượt chạy thật tốn tiền.
+- Chọn môi trường theo ghi nhớ hay ghi chép cũ.
+- Brief để người làm tự chọn nguồn chuẩn.
+- Cổng heuristic chặn vì nghi ngờ.
+- Merge commit sau lượt rà mà chưa rà.
+- Nhiều MR đổi cùng file song song mà không có thứ tự đã chốt.
+- Làm việc không truy về yêu cầu.
+
+#### Cổng tuân thủ (mỗi MR)
+
+Áp cho mọi MR, sửa lỗi hay việc mới. Mỗi mục theo định dạng `N. **Tên**:`; đây là nguồn duy nhất của tên các mục ROOT
+trong mô tả MR (#808) và `rootrules` (#809). Mọi mục được trả lời; mục không hợp ghi "không áp dụng" kèm lý do một
+dòng.
+
+1. **Hiện trạng và bằng chứng**: hiện trạng tái hiện ở môi trường thật, có bằng chứng nguyên văn, và mong muốn? Sửa
+   lỗi: lỗi nguyên văn và gốc lỗi. Việc mới: hành vi hiện tại đo trên hệ thật.
+2. **Bất biến của brief**: brief nêu yêu cầu gốc, một nguồn, đường chuẩn, file không đụng, nguồn và đích môi trường,
+   xong đo thế nào?
+3. **Lớp vấn đề và mọi chỗ bị ảnh hưởng**: một thay đổi cho cả lớp ở tầng chung, phủ mọi chỗ cùng lớp, không `if`
+   theo ca, không đường thứ hai?
+4. **Đỏ khi gỡ**: mỗi thay đổi có hành vi có test đỏ khi gỡ, và ca đã tái hiện vào bộ hồi quy?
+5. **Cổng chỉ chặn khi chắc**: cổng thêm hay sửa chỉ chặn khi có bằng chứng chắc chắn, chỗ còn ngờ thành ghi chú?
+6. **Rà hai bước**: thiết kế rà trước khi làm; thay đổi và mọi phần chênh rà trước khi merge; cùng file đi tuần tự?
+7. **Bản giả đúng hành vi thật**: bản giả trong test đúng hành vi thật, kể cả hành vi xấu?
+8. **Một chốt cho dữ liệu không tin cậy**: dữ liệu không tin cậy qua một chốt có bất biến?
+9. **Truy về yêu cầu**: mọi thay đổi và hành động truy về một yêu cầu trong bảng yêu cầu → bằng chứng; phần còn lại đã
+   hoàn tác hoặc thành issue?
+
+### P9.2 Cách áp ở AgentOS
+
+- Phạm vi: mọi việc không tầm thường, gồm deploy, migrate/relay dữ liệu, tạo tài khoản/role, chạy E2E hay golden trên môi trường thật, đổi cấu hình cluster. Việc tầm thường (một file < ~20 dòng, chỉ tài liệu) miễn thẻ, không miễn R.
+- Trước khi làm có thẻ ROOT đủ các mục của P9.1 "Cổng tuân thủ"; mục 6 có dòng `Rà thiết kế: ĐẠT` sau lượt rà độc lập; mục không hợp ghi "không áp dụng: <lý do>". Thẻ có host/IP nội bộ để ngoài repo (`tmp/<topic>/root-card-*.md`, P7).
+- Lane Kiro chạy qua `kiro-lane.sh`; brief viết code thiếu dòng `ROOT-CARD:` bị từ chối.
+- Mô tả MR trả lời đủ các mục của P9.1 "Cổng tuân thủ"; thiếu mục ⇒ MR chưa sẵn sàng.
+- Nguồn sự thật về môi trường = P3. Trước lần đọc hay ghi đầu tiên vào một môi trường, ghi nguồn và đích kèm định danh đã kiểm (context/cluster, host DB, bucket) và đối chiếu P3; lệch ⇒ dừng.
+- Xong của deploy/migrate = một hành trình người dùng thật trên mỗi bề mặt bị chạm, qua lối vào thật (đăng nhập, một câu hỏi KB có trích dẫn, một lượt chạy quy trình); probe health không đủ.
+- Bản giả kubectl/helm trong test script hạ tầng mô phỏng namespace mặc định khi manifest không ghi namespace, quyền field của server-side apply, mã lỗi thật.
+- Brief trích yêu cầu gốc nguyên văn; báo cáo cuối có bảng yêu cầu → bằng chứng; việc ngoài bảng ⇒ hoàn tác hoặc issue.

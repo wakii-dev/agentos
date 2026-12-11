@@ -152,7 +152,7 @@ ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02_list_messages	mã quy trình
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02_list_messages	tên tool / trường
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02c_list_calls	mã quy trình
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02c_list_calls	tên tool / trường
-ams-w5-customer-vaccination-data	wf_ams_sr_16_1	s02a_jira_add_comment_notice_approval	mã quy trình
+ams-w5-customer-vaccination-data	wf_ams_sr_16_1	s02e_handoff	tên tool / trường
 ams-w5-customer-vaccination-data	wf_ams_sr_18_1	s02e_handoff	tên tool / trường
 ams-w5-customer-vaccination-data	wf_ams_sr_18_2	s02a_jira_add_comment_notice_approval	mã quy trình
 ams-w6-access-config-admin	wf_ams_sr_05_1	s08b_handoff	tên tool / trường
