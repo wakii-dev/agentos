@@ -34,6 +34,7 @@ from typing import Any, Callable, Iterable, Mapping
 from ._skill_factory import op_to_skill
 from .mcp_tool_choice import (
     CATALOG_PREFIX,
+    ERR_TOOL_ROLE,
     McpToolView,
     bind_arguments,
     check_tool_choice,
@@ -136,6 +137,31 @@ def compile_tool_plan(conn: Any, *, plan: Any, principal: Any, tenant_id: str,
                               name=name, definition=definition)
     return {"workflow_id": workflow_id, "name": name, "worker_id": None,
             "definition": definition}
+
+
+def recheck_tool_plan(conn: Any, *, kind: str, target: str, principal: Any,
+                      tenant_id: str) -> None:
+    """R-11 AGAIN when the person confirms (spec kb-chat-intent-access Rev 3, #3038).
+
+    :func:`compile_tool_plan` judged the tool when the card was parked; a confirmation
+    lives up to its TTL, so a role removed (or a tool withdrawn from the tenant) in
+    between must not still run. Same gate, same data: ``check_tool_choice`` over THIS
+    tenant's allowed set with the person → ``mcp_access.principal_may_use``. Raises
+    ``ToolChoiceError`` (fail-closed); a plan that is not a tool plan passes untouched."""
+    ref = tool_ref(kind, target)
+    if ref is not None:
+        check_tool_choice(ref, tenant_mcp_tools(conn, tenant_id), principal=principal)
+
+
+def tool_refusal_text(exc: Exception) -> str:
+    """The held-card copy for a refused tool plan — its REAL reason (#3038): a role the
+    person does not hold names the roles to ask for; anything else is "not open here"."""
+    if getattr(exc, "code", "") != ERR_TOOL_ROLE:
+        return "Công cụ này chưa được mở cho đơn vị — em chưa làm được."
+    roles = ", ".join(f"«{r}»" for r in getattr(exc, "roles", ()) or ())
+    needed = f"người giữ vai {roles}" if roles else "một số vai trò anh chị chưa có"
+    return (f"Công cụ này chỉ mở cho {needed}. Anh chị nhờ quản trị hệ thống gán vai "
+            "rồi hỏi lại giúp em nhé.")
 
 
 #: Step input carrying the reply's field labels (read back by :func:`tool_reply` from the
@@ -318,6 +344,6 @@ async def await_tool_reply(
 
 __all__ = [
     "MAX_REPLY_FIELDS", "STEP_APPROVAL", "STEP_READ", "STEP_WRITE", "ToolPlanError",
-    "await_tool_reply", "compile_tool_plan", "is_tool_plan", "reply_text",
-    "tool_graph", "tool_output", "tool_ref", "tool_reply",
+    "await_tool_reply", "compile_tool_plan", "is_tool_plan", "recheck_tool_plan",
+    "reply_text", "tool_graph", "tool_output", "tool_ref", "tool_refusal_text", "tool_reply",
 ]

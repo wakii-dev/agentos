@@ -165,7 +165,7 @@ async def list_workflow_versions(
     """
     tenant_id, _actor_sub, is_admin = _actor(p)
     with _errors():
-        return version_rows(_store(), wf_id, tenant_id, is_admin=is_admin)
+        return version_rows(_store(), wf_id, tenant_id, is_admin=is_admin, principal=p)
 
 
 @router.get("/{wf_id}/versions/diff")
@@ -184,8 +184,10 @@ async def diff_workflow_versions(
     tenant_id, _actor_sub, is_admin = _actor(p)
     store = _store()
     with _errors():
-        before = version_row(store, wf_id, tenant_id, from_version, is_admin=is_admin)
-        after = version_row(store, wf_id, tenant_id, to_version, is_admin=is_admin)
+        before = version_row(store, wf_id, tenant_id, from_version, is_admin=is_admin,
+                             principal=p)
+        after = version_row(store, wf_id, tenant_id, to_version, is_admin=is_admin,
+                            principal=p)
     return {
         "workflow_id": wf_id,
         "from": {"version_id": before["id"], "version": before["version"]},
@@ -203,7 +205,8 @@ async def get_workflow_version(
     the semver string, so a human-written link resolves too."""
     tenant_id, _actor_sub, is_admin = _actor(p)
     with _errors():
-        return version_row(_store(), wf_id, tenant_id, version_ref, is_admin=is_admin)
+        return version_row(_store(), wf_id, tenant_id, version_ref, is_admin=is_admin,
+                           principal=p)
 
 
 @router.post("/{wf_id}/versions/{version_ref}/restore")

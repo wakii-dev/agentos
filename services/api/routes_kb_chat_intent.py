@@ -96,9 +96,16 @@ class KbRecheckBody(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=64)
 
 
-def _run_refused(exc: AppException) -> bool:
-    """The confirm door's run-rule refusal (R-9) — answered with R-15's held card."""
-    return exc.extensions.get("reason") == RUN_DENIED_REASON
+def _held_hint(exc: AppException) -> str | None:
+    """The held card's copy for a confirm-door refusal, or ``None`` (re-raise it): the run
+    rule (R-9) → R-15's roles hint; a tool whose server no longer admits the caller
+    (R-11, re-judged at confirm — #3038) → that refusal's own copy, never the run hint."""
+    from ._chat_dispatch import TOOL_REFUSED_REASON
+
+    reason = exc.extensions.get("reason")
+    if reason == RUN_DENIED_REASON:
+        return run_role_hint()
+    return exc.safe_detail if reason == TOOL_REFUSED_REASON else None
 
 
 def _sse(stream) -> StreamingResponse:
@@ -167,9 +174,9 @@ async def kb_chat_confirm(
     try:  # the run rule is checked inside, BEFORE the confirmation is consumed
         prepared = dict(await asyncio.to_thread(_prepare_confirm, p, tenant_id, message, key))
     except AppException as exc:
-        if not _run_refused(exc):
+        hint = _held_hint(exc)  # R-15: guidance, not a raw 403
+        if hint is None:
             raise
-        hint = run_role_hint()  # R-15: guidance, not a raw 403
         if body.follow:
             return _sse(answer_stream(hint, turn_id=body.turn_id,
                                       conversation_id=body.conversation_id,
@@ -237,9 +244,9 @@ async def kb_chat_recheck(
     try:  # the run rule (R-9) via the same confirm door, as on Đồng ý
         prepared = dict(await asyncio.to_thread(prepare_recheck, p, tenant_id, source, key))
     except AppException as exc:
-        if not _run_refused(exc):
+        hint = _held_hint(exc)  # R-15
+        if hint is None:
             raise
-        hint = run_role_hint()  # R-15
         return _sse(answer_stream(hint, turn_id=body.chip_id,
                                   conversation_id=body.conversation_id,
                                   cards=[cards.held("policy_denied", hint)]))

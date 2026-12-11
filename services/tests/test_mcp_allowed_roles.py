@@ -111,6 +111,81 @@ def test_compile_tool_plan_refuses_the_hr_tool_for_a_member(monkeypatch):
     assert ctx["definition"]["steps"]
 
 
+# ── #3038: judged AGAIN at confirm; the held card names the role ─────────────
+
+def _tenant_tools(monkeypatch):
+    monkeypatch.setattr(mcp_chat_plan, "tenant_mcp_tools", lambda conn, tenant_id: ALLOWED)
+
+
+def test_recheck_tool_plan_refuses_a_role_removed_after_parking(monkeypatch):
+    """RED when the confirm side trusts the check made when the card was parked."""
+    _tenant_tools(monkeypatch)
+    target = f"action:{HR_TOOL.name}"
+    with pytest.raises(ToolChoiceError) as exc:
+        mcp_chat_plan.recheck_tool_plan(None, kind="action", target=target,
+                                        principal=MEMBER, tenant_id=TENANT)
+    assert exc.value.code == ERR_TOOL_ROLE and exc.value.roles == HR_ROLES
+    mcp_chat_plan.recheck_tool_plan(None, kind="action", target=target, principal=HR,
+                                    tenant_id=TENANT)
+
+
+def test_recheck_tool_plan_leaves_a_workflow_plan_alone(monkeypatch):
+    def _boom(*_a, **_k):
+        raise AssertionError("no tool lookup for a workflow plan")
+
+    monkeypatch.setattr(mcp_chat_plan, "tenant_mcp_tools", _boom)
+    mcp_chat_plan.recheck_tool_plan(None, kind="run_workflow", target="workflow:wf_x",
+                                    principal=MEMBER, tenant_id=TENANT)
+
+
+def test_confirm_refusal_is_a_403_carrying_the_tool_error(monkeypatch):
+    from services.api._chat_dispatch import TOOL_REFUSED_REASON, assert_tool_still_allowed
+    from services.api.errors import AppException
+
+    _tenant_tools(monkeypatch)
+    stored = {"kind": "action", "target": f"action:{HR_TOOL.name}"}
+    with pytest.raises(AppException) as exc:
+        assert_tool_still_allowed(None, MEMBER, stored, TENANT)
+    assert exc.value.definition.status == 403
+    assert exc.value.extensions["reason"] == TOOL_REFUSED_REASON
+    assert exc.value.extensions["tool_error"] == ERR_TOOL_ROLE
+    assert "«hr.operator»" in exc.value.safe_detail
+    assert_tool_still_allowed(None, MEMBER, stored, TENANT, "cancel")  # never judged
+    assert_tool_still_allowed(None, HR, stored, TENANT)
+
+
+def test_confirm_refuses_a_tool_withdrawn_from_the_tenant_after_parking(monkeypatch):
+    """Fail-closed (review Pass 3): the tool left the tenant's allowed set while the card
+    waited ⇒ 403 with the "not open here" code and copy, never the role one."""
+    from services.api._chat_dispatch import TOOL_REFUSED_REASON, assert_tool_still_allowed
+    from services.api.errors import AppException
+    from services.runtime.ai.mcp_tool_choice import ERR_TOOL_NOT_ALLOWED
+
+    monkeypatch.setattr(mcp_chat_plan, "tenant_mcp_tools", lambda conn, tenant_id: {})
+    stored = {"kind": "action", "target": f"action:{HR_TOOL.name}"}
+    with pytest.raises(AppException) as exc:
+        assert_tool_still_allowed(None, HR, stored, TENANT)
+    assert exc.value.definition.status == 403
+    assert exc.value.extensions == {"reason": TOOL_REFUSED_REASON,
+                                    "tool_error": ERR_TOOL_NOT_ALLOWED}
+    assert "chưa được mở cho đơn vị" in exc.value.safe_detail
+
+
+def test_held_card_gives_the_role_reason_not_the_tenant_one(monkeypatch):
+    """RED when a role refusal is told as "chưa được mở cho đơn vị" (the old copy)."""
+    from services.runtime.ai import surface_cowork
+    from services.runtime.ai.mcp_tool_choice import ERR_TOOL_NOT_ALLOWED
+
+    _tenant_tools(monkeypatch)
+    plan = SimpleNamespace(kind="action", target=f"action:{HR_TOOL.name}", params={})
+    task_id, card = surface_cowork.park_confirmation(None, plan=plan, principal=MEMBER,
+                                                     tenant_id=TENANT)
+    assert task_id is None and card["card"] == "held"
+    assert "«hr.operator»" in card["text"] and "đơn vị" not in card["text"]
+    other = mcp_chat_plan.tool_refusal_text(ToolChoiceError(ERR_TOOL_NOT_ALLOWED, "x"))
+    assert "chưa được mở cho đơn vị" in other
+
+
 # ── the tenant source carries each server's roles ────────────────────────────
 
 class _Cursor:

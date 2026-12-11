@@ -39,6 +39,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from services.runtime.workers.membership_access import workflow_visible
+
 logger = logging.getLogger("agentos.api.workflows_lifecycle_state")
 
 # Grace window + archive blockers live in ``_workflows_lifecycle_grace`` (split at the
@@ -84,12 +86,15 @@ class WorkflowApprovalRequired(WorkflowLifecycleError):
 
 # ── Reads ────────────────────────────────────────────────────────────────────
 
-def _load(store, tenant_id: str, wf_id: str, *, is_admin: bool = False) -> dict:
+def _load(store, tenant_id: str, wf_id: str, *, is_admin: bool = False,
+          principal: Any = None) -> dict:
     """The workflow row, or raise :class:`WorkflowNotFound`.
 
     Tenant-hard-scoped. ``is_admin`` drops the predicate for platform oversight,
     the same posture ``routes_workflows._load_owned_workflow`` already takes on the
-    read endpoints.
+    read endpoints. ``principal`` (a READ door, spec kb-chat-intent-access OQ-6) ⇒
+    also not found when the row is not VISIBLE to it (``membership_access.
+    workflow_visible``, R-7) — the same 404 as another tenant's, as ``GET /workflows/{id}``.
     """
     with store._conn() as c:
         if is_admin:
@@ -99,6 +104,9 @@ def _load(store, tenant_id: str, wf_id: str, *, is_admin: bool = False) -> dict:
                 c, "SELECT * FROM workflows WHERE id=%s AND tenant_id=%s",
                 (wf_id, tenant_id))
     data = store._row(row, json_cols=["definition_json"])
+    if data and principal is not None and not is_admin and not workflow_visible(
+            store, principal, wf_id, tenant_id=tenant_id):
+        data = None
     if not data:
         raise WorkflowNotFound(f"Không tìm thấy quy trình {wf_id}")
     return data
@@ -139,15 +147,15 @@ _VERSION_COLUMNS = ("id, workflow_id, version, definition_json AS definition, de
 _VERSION_JSON_COLS = ["definition", "skill_refs"]  # TD-0450: contract keys, no tenant_id
 
 
-def version_rows(store, wf_id: str, tenant_id: str, *, is_admin: bool = False
-                 ) -> list[dict]:
+def version_rows(store, wf_id: str, tenant_id: str, *, is_admin: bool = False,
+                 principal: Any = None) -> list[dict]:
     """Every published version of a workflow, newest first.
 
     Reads ``workflow_versions`` — the append-only table the version-pin task (T-26)
     owns — so the history shown here is exactly what a run can be pinned to. No
-    second version list.
+    second version list. ``principal``: see :func:`_load` (R-7 on a read door).
     """
-    _load(store, tenant_id, wf_id, is_admin=is_admin)
+    _load(store, tenant_id, wf_id, is_admin=is_admin, principal=principal)
     with store._conn() as c:
         rows = store._fetchall(
             c,
@@ -158,13 +166,14 @@ def version_rows(store, wf_id: str, tenant_id: str, *, is_admin: bool = False
 
 
 def version_row(store, wf_id: str, tenant_id: str, version_ref: str, *,
-                is_admin: bool = False) -> dict:
+                is_admin: bool = False, principal: Any = None) -> dict:
     """One version by ``id`` **or** by semver string (both are stable handles).
 
     Accepting the semver too means a human-written link (``…/versions/1.3.0``)
     resolves, instead of forcing every caller to carry the opaque row id.
+    ``principal``: see :func:`_load` (R-7 on a read door).
     """
-    _load(store, tenant_id, wf_id, is_admin=is_admin)
+    _load(store, tenant_id, wf_id, is_admin=is_admin, principal=principal)
     with store._conn() as c:
         row = store._fetchone(
             c,

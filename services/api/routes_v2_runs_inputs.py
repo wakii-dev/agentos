@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from .auth import Principal, require_permission, tenant_of
+from .auth import Principal, current_principal, tenant_of
 from .errors import canonical_errors
 
 router = APIRouter(prefix="/v2", tags=["portal-v2"])
@@ -21,11 +21,13 @@ router = APIRouter(prefix="/v2", tags=["portal-v2"])
 @canonical_errors("RESOURCE_CONFLICT", "WORKFLOW_NOT_FOUND", "PERMISSION_DENIED")
 async def v2_run_inputs(
     run_id: str,
-    p: Principal = Depends(require_permission("runs.trigger")),
+    p: Principal = Depends(current_principal),
 ) -> dict:
-    """The re-runnable inputs of ``run_id``. Gates: ``runs.trigger`` + the run access gate
-    (``require_run_access``: 404 unknown / 403 not the caller's) + the workflow is runnable
-    by the caller (``resolve_workflow_for_run``); a run not yet ended ⇒ 409."""
+    """The re-runnable inputs of ``run_id``. Gates: the run access gate
+    (``require_run_access``: 404 unknown / 403 not the caller's) + the caller may START the
+    workflow (``resolve_workflow_for_run`` → ``membership_access.may_trigger``, the SAME
+    rule as ``POST /runs``: no ``runs.trigger`` gate up here, so an explicit roster member
+    reads what it may re-run — spec kb-chat-intent-access OQ-7); a run not yet ended ⇒ 409."""
     from . import _run_rerun_service as rerun
     from . import _run_start_service as start_service
     from .routes_runs import _get_store

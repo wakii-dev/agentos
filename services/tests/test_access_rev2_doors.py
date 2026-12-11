@@ -370,6 +370,94 @@ def test_pure_kb_recheck_rule_refusal_is_the_held_card(kb, monkeypatch):
     assert '"held"' in response.text and started == []
 
 
+# ── Rev 3 (#3038): the tool's role again at confirm · re-run follows run (OQ-7) ──
+
+def test_pure_cowork_confirm_rejudges_the_tool_role_before_consuming(cowork, monkeypatch):
+    """RED when the confirm door trusts the role check made when the card was parked."""
+    from services.runtime.ai import chat_confirm, mcp_chat_plan
+
+    routes, client, taken, started = cowork
+    tool = _view("mcp:inside.list_employee_changes", ("hr.operator",))
+    stored = {**_STORED, "kind": "action", "target": f"action:{tool.name}"}
+    monkeypatch.setattr(chat_confirm, "peek_confirmation", lambda conn, **kw: stored)
+    monkeypatch.setattr(routes, "may_start_plan", lambda conn, principal, **kw: mb.Decision(
+        True, "runs_trigger"))
+    monkeypatch.setattr(mcp_chat_plan, "tenant_mcp_tools", lambda conn, tenant_id: {
+        tool.name: tool})
+    response = _cowork_confirm(client)
+    assert response.status_code == 403, response.text
+    body = response.json()
+    assert body["reason"] == "tool_not_allowed" and body["tool_error"] == "ERR_MCP_TOOL_ROLE"
+    assert taken == [] and started == []
+
+
+def test_pure_cowork_confirm_replay_is_rejudged_too(cowork, monkeypatch):
+    """RED when an ``Idempotency-Key`` replay answers before the tool role is judged."""
+    from services.runtime.ai import chat_confirm, mcp_chat_plan
+
+    routes, client, taken, started = cowork
+    tool = _view("mcp:inside.list_employee_changes", ("hr.operator",))
+    replay = {**_STORED, "kind": "action", "target": f"action:{tool.name}", "run_id": "run_0"}
+    monkeypatch.setattr(chat_confirm, "find_replay", lambda conn, **kw: replay)
+    monkeypatch.setattr(routes, "may_start_plan", lambda conn, principal, **kw: mb.Decision(
+        True, "runs_trigger"))
+    monkeypatch.setattr(mcp_chat_plan, "tenant_mcp_tools", lambda conn, tenant_id: {
+        tool.name: tool})
+    response = _cowork_confirm(client)
+    assert response.status_code == 403 and response.json()["tool_error"] == "ERR_MCP_TOOL_ROLE"
+    assert taken == [] and started == []
+
+
+def test_pure_kb_confirm_tool_refusal_is_a_held_card_with_its_own_reason(kb, monkeypatch):
+    """RED when a tool refusal is re-raised as a 403 or answered with the run-role hint."""
+    from services.api._chat_dispatch import TOOL_REFUSED_REASON
+    from services.api.routes_chat_gateway import _problem
+
+    kbr, client, started = kb
+
+    def _refuse(p, tenant_id, message, key):
+        raise _problem("PERMISSION_DENIED", "Công cụ này chỉ mở cho người giữ vai «hr.lead».",
+                       reason=TOOL_REFUSED_REASON)
+
+    monkeypatch.setattr(kbr, "_prepare_confirm", _refuse)
+    response = _kb_confirm(client)
+    assert response.status_code == 200, response.text
+    card = response.json()["data"]["card"]
+    assert card["card"] == "held" and "«hr.lead»" in card["text"] and started == []
+
+
+def test_pure_v2_run_inputs_door_has_no_runs_trigger_gate():
+    """RED when ``GET /v2/runs/{id}/inputs`` gets its ``runs.trigger`` decorator back."""
+    from services.api import routes_v2_runs_inputs
+
+    deps = _dep_names(routes_v2_runs_inputs.router, "/v2/runs/{run_id}/inputs", "GET")
+    assert "dep(runs.trigger)" not in deps and "current_principal" in deps
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_pure_can_rerun_is_the_run_rule(monkeypatch, allowed):
+    """RED when ``can_rerun`` keeps its own ``runs.trigger`` check: a person without it whom
+    the run rule admits (explicit roster member) must see the re-run buttons."""
+    from services.api import _run_rerun_service as rerun
+    from services.api import _run_start_service as start_service
+    from services.api.errors import workflow_problem
+
+    seen: list = []
+
+    def _resolve(store, workflow_id, tenant_id, principal=None):
+        seen.append((workflow_id, tenant_id, principal.username))
+        if not allowed:
+            raise workflow_problem("PERMISSION_DENIED", detail="no", detail_en="no",
+                                   scope="run", extensions={"reason": "no_permission"})
+        return {"id": workflow_id}
+
+    monkeypatch.setattr(mb, "has_permission", lambda p, key=mb.PERMISSION_RUN_TRIGGER: False)
+    monkeypatch.setattr(start_service, "resolve_workflow_for_run", _resolve)
+    run = {"status": "succeeded", "workflow_id": "wf_x"}
+    assert rerun.can_rerun(object(), run, _member()) is allowed
+    assert seen == [("wf_x", TENANT, MEMBER)]
+
+
 # ── intent/context: the suggestion layer ──────────────────────────────────────
 
 class _CaptureConn:
@@ -682,3 +770,25 @@ def test_pg_v2_run_door(app_client, name):
     _as(app, make())
     resp = client.post(f"/v2/workflows/{wf_id}/run", json={"inputs": {}})
     assert resp.status_code == V2_STATUS[name], resp.text
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_pg_rerun_doors_follow_the_run_rule(app_client, name):
+    """OQ-7 (B 2026-12-11): who may re-run = who may run. RED when ``can_rerun`` or
+    ``GET /v2/runs/{id}/inputs`` keep a ``runs.trigger`` gate of their own."""
+    from services.api._run_rerun_service import can_rerun
+
+    app, client, store = app_client
+    make, roster, allowed = SCENARIOS[name]
+    wf_id = f"wf_rerun_{name}"
+    with store._conn() as c:  # noqa: SLF001
+        _seed(c, wf_id, roster)
+    principal = make()
+    run_id = store.create_run(workflow_id=wf_id, workflow_version="", inputs={"chain": TENANT},
+                              workspace="/tmp", initiator=principal.username)
+    with store._conn() as c:  # noqa: SLF001
+        store._exec(c, "UPDATE runs SET status='succeeded' WHERE run_id=%s", (run_id,))
+    assert can_rerun(store, store.get_run(run_id), principal) is allowed
+    _as(app, principal)
+    resp = client.get(f"/v2/runs/{run_id}/inputs")
+    assert resp.status_code == (200 if allowed else 403), resp.text
