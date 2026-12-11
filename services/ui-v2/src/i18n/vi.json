@@ -9568,7 +9568,7 @@
     "description": "Nhãn"
   },
   "kb.document-filters.search-ph": {
-    "defaultMessage": "ID, mã hiệu hoặc tên, không cần dấu",
+    "defaultMessage": "ID, mã, tên (không cần dấu)",
     "description": "Placeholder"
   },
   "kb.document-filters.status": {
