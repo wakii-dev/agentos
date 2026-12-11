@@ -78,6 +78,23 @@ def images_ok(total: int, broken: int) -> bool:
     """The page's pictures loaded well enough to stand for what the user sees."""
     return total < IMAGE_HEALTH_MIN_IMAGES or broken <= total * IMAGE_HEALTH_MAX_BROKEN_SHARE
 
+
+#: #3063 (FADS-53565 / 53566): the site's own location / cookie / promo popups and their dim
+#: backdrop covered the page and the AI judged the popup. Every ``position: fixed`` box is
+#: hidden before the shot except a full-width bar at the very top (the site header) — the
+#: user closes those popups too. ``sticky`` is kept: product columns are sticky and hiding
+#: them removed the specs block. Returns how many were hidden.
+_HIDE_OVERLAYS_JS = (
+    "() => { let n = 0; const vw = innerWidth, vh = innerHeight;"
+    " for (const el of document.querySelectorAll('body *')) {"
+    "   if (getComputedStyle(el).position !== 'fixed') continue;"
+    "   const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;"
+    "   if (r.top <= 1 && r.height < vh * 0.25 && r.width > vw * 0.9) continue;"
+    "   el.style.setProperty('display', 'none', 'important'); n++; }"
+    " for (const el of [document.documentElement, document.body])"
+    "   el.style.setProperty('overflow', 'auto', 'important');"
+    " return n; }")
+
 PAGE_SHOT_TOTAL = Counter(
     "agentos_page_shot_total",
     "Public web-page screenshots (web_page_screenshot), by outcome",
@@ -300,6 +317,9 @@ async def _capture(browser: Any, url: str, host: str, allowed: tuple[str, ...],
             raise PageShotError("incomplete", f"{host}: {broken}/{total} ảnh trên trang không tải được "
                                 "(máy chủ chưa tới được kho ảnh của trang), ảnh chụp không đúng như "
                                 "người dùng thấy nên không dùng để so lỗi.")
+        hidden = await page.evaluate(_HIDE_OVERLAYS_JS)
+        if hidden:
+            logger.info("%s: %s hid %s fixed overlay(s) before the shot", ACCESS_METHOD, host, hidden)
         body, clipped = await take_png(page)
         if not body:
             raise PageShotError("empty", f"{host}: không chụp được ảnh.")

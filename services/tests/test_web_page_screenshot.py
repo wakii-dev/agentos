@@ -126,12 +126,16 @@ class FakePage:
                  images=(10, 0)):
         self.status, self.shots, self.goto_error, self._title = status, list(shots), goto_error, title
         self.images = images
+        self.hid_overlays = False
         self.taken: list[bool] = []
         self.routed = None
 
     async def evaluate(self, script):
-        assert "naturalWidth" in script
-        return list(self.images)
+        if "naturalWidth" in script:
+            return list(self.images)
+        assert "position" in script and "fixed" in script and "display" in script
+        self.hid_overlays = True
+        return 3
 
     async def route(self, pattern, handler):
         self.routed = (pattern, handler)
@@ -222,6 +226,7 @@ def test_success_row_and_context_policy():
     assert (row["url"], row["status"], row["title"], row["clipped"]) == (PAGE, 200, "Mock title", False)
     assert set(TABLE_COLUMNS) <= set(row)
     assert page.taken == [True] and page.routed[0] == "**/*"
+    assert page.hid_overlays  # #3063: the site's popups are hidden before the shot
     assert browser.kwargs["viewport"] == {"width": 1366, "height": 900}
     assert writer.calls == [("product-page.png", 8, "image/png")]
     assert state["closed"] and browser.contexts[0].closed
