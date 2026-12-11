@@ -148,10 +148,10 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     2.0.0 = the hand-written fragment of spec ams-sr-09-1 (#2757): the ticket trigger hands over
     only ``ticket``, so no input is required (the target derives issue_key / project_key / issue_type);
     3.0.0 = khuôn SR-06.1 (#2954): no ticket trigger any more — W1-01 / chat hand over ``issue_key``;
-    3.1.0 = the IAM application of the ticket tenant only (#3076)."""
+    3.1.0 = the IAM application of the ticket tenant only (#3076); 3.2.0 = reporter title + jira-files owner (#3076)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "3.1.0"  # #2920: 2.0.1; #2926: 2.2.0; #2984: 2.2.1; #2954: 3.0.0; #3076: 3.1.0
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "3.2.0"  # #2920: 2.0.1; #2926: 2.2.0; #2984: 2.2.1; #2954: 3.0.0; #3076: 3.1.0, 3.2.0
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key"}
     names = {i["name"] for i in wf["definition"]["inputs"]}

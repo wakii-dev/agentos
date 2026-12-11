@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3076 A, C (2026-12-11, spec ams-sr-09-1 RW-12, RW-14): wf_ams_sr_09_1 3.2.0 — reporter không tra được chức danh (missing / không nhận ra) chỉ là không được miễn: vẫn xét confirm của owner / người được miễn và ảnh xác nhận; chưa có ⇒ W1-04 hỏi confirm (bỏ trạng thái title-missing / title-unknown). Lỗi tra chức danh mà chưa có confirm hợp lệ ⇒ title-read-failed (dừng, chạy lại sau). Bước tải ảnh ib_image_fetch (jira-files) dùng kết nối của chủ sở hữu: mcp_server_strategies jira-files = skill_owner_secret (như SR-18.1).",
     "#3076 (2026-12-11, spec ams-sr-09-1 RW-10, RW-11): wf_ams_sr_09_1 3.1.0 — chọn ứng dụng IAM: chỉ xét ứng dụng của tenant IAM theo tenant (input iam_tenant ← tenant_params ams_iam_tenant: fptshop ICT, long_chau FLC); ứng dụng tên đúng chữ nhận diện UC («IAM», tham số uc_name) không bao giờ khớp từ chữ ticket; khớp tên đầy đủ trước, tên nằm gọn trong tên khác cũng khớp thì giữ tên dài; luật match của bảng owner chỉ khi không có tên khớp đầy đủ. Phiếu s01c như SR-05.1: suggested = ứng dụng run tìm thấy (pick_ids), danh sách đầy đủ gõ để tìm, nhãn «tên (applicationTenantId)» + hint tenant (hai ứng dụng trùng tên không còn làm hỏng danh sách); chọn ứng dụng của tenant khác ⇒ không chốt được (no_app).",
     "#2954 (2026-12-09, spec ams-sr-09-1 RW-1…RW-9): 3.0.0 — viết lại 2.1–2.4 theo khuôn SR-06.1: khối dùng chung ams_confirm_evidence (ib_start Monitor, ib_ticket = mcp_jira_jira_get_issue, ams_reply_opinion, chức danh ict/lc + ams_title_policy_*, OCR ảnh xác nhận); luật confirm như SR-06.1 + owner hệ thống (s02a_confirm); thiếu confirm / chức danh ⇒ WF-W1-04 (keep_status); bỏ hai phiếu 2.3, comment 2.4 tự soạn, nhãn chờ, trigger ticket riêng và workflow nhắc wf_ams_sr_09_1_remind (gỡ khỏi pack). Pha 6.1: «1. Confirm» thuộc nhóm To Do nên W1-01 quét lại khi dự án comment (OQ-15).",
     "#2984 (2026-12-10): wf_ams_sr_09_1 2.2.1 — s00b_ticket_facts không còn gắn cả bảng ams_required_fields (workflow không gọi ams_ticket_required_check, cổng thông tin bắt buộc đã chạy ở W1-01 s03r; test_ams_2403 chặn «gắn bảng mà không có caller»). Mẫu mã Inside thành tham số riêng inside_pattern của bước, nội dung giữ nguyên dòng SR-09.1/inside_code của bảng; bỏ ams_required_fields khỏi external_tables.",
@@ -4497,7 +4498,7 @@
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
@@ -5038,7 +5039,8 @@
           "iam-catalog": "item_actor_sso",
           "iam-user-access": "item_actor_sso",
           "ict-employee-title": "item_actor_sso",
-          "lc-employee-title": "item_actor_sso"
+          "lc-employee-title": "item_actor_sso",
+          "jira-files": "skill_owner_secret"
         },
         "name": "SR-09.1 - Phân quyền IAM",
         "result_steps": [
@@ -6245,7 +6247,7 @@
                 },
                 {
                   "as": "need",
-                  "expr": "'none-title' if col['reporter_verdict'] == 'yes' else map_value(col['reporter_verdict'], {'no': 'tbp', 'missing': 'title-missing', 'read-failed': 'title-read-failed'}, 'title-unknown')"
+                  "expr": "'none-title' if col['reporter_verdict'] == 'yes' else map_value(col['reporter_verdict'], {'read-failed': 'title-read-failed'}, 'tbp')"
                 },
                 {
                   "as": "reporter_owner",
@@ -6273,7 +6275,7 @@
                 },
                 {
                   "as": "state",
-                  "expr": "col['stage'] if col['stage'] != 'ready' else ('comment-too-long' if len(col['long_comments'] or []) > 0 else ('none-owner' if col['reporter_owner'] == 1 else ('owner' if len(col['owner_ok']) > 0 else ('title' if len(col['title_ok']) > 0 else ('none-title' if col['need'] == 'none-title' else (col['need'] if col['need'] in ['title-unknown', 'title-missing', 'title-read-failed'] else ('image' if not is_null(col['confirm_image']) else ('title-read-failed' if col['pending_read'] == 1 else ('image-read-failed' if len(col['image_failed'] or []) > 0 else 'confirm-missing')))))))))"
+                  "expr": "col['stage'] if col['stage'] != 'ready' else ('comment-too-long' if len(col['long_comments'] or []) > 0 else ('none-owner' if col['reporter_owner'] == 1 else ('owner' if len(col['owner_ok']) > 0 else ('title' if len(col['title_ok']) > 0 else ('none-title' if col['need'] == 'none-title' else ('image' if not is_null(col['confirm_image']) else ('title-read-failed' if col['reporter_verdict'] == 'read-failed' or col['pending_read'] == 1 else ('image-read-failed' if len(col['image_failed'] or []) > 0 else 'confirm-missing'))))))))"
                 },
                 {
                   "as": "confirmed",
@@ -6281,7 +6283,7 @@
                 },
                 {
                   "as": "to_w104",
-                  "expr": "1 if col['state'] in ['confirm-missing', 'title-missing'] else 0"
+                  "expr": "1 if col['state'] == 'confirm-missing' else 0"
                 },
                 {
                   "as": "confirmer",
@@ -6305,7 +6307,7 @@
                 },
                 {
                   "as": "why_need",
-                  "expr": "('Người tạo ticket có chức danh ' + col['reporter_title'] + ' (chưa được miễn confirm) nên cần confirm của trưởng bộ phận (từ Phó phòng trở lên) hoặc ' + col['owner_text'] + '.') if col['state'] == 'confirm-missing' else ''"
+                  "expr": "(('Người tạo ticket có chức danh ' + col['reporter_title'] + ' (chưa được miễn confirm)') if col['reporter_title'] != '' else 'Chưa tra được chức danh của người tạo ticket trên Inside (FPT Shop và Long Châu)') + ' nên cần confirm của trưởng bộ phận (từ Phó phòng trở lên) hoặc ' + col['owner_text'] + '.' if col['state'] == 'confirm-missing' else ''"
                 },
                 {
                   "as": "wrong_line",
@@ -6317,19 +6319,19 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['state'], {'title-missing': 'Chưa chuyển được yêu cầu phân quyền vì không lấy được chức danh của người tạo ticket trên Inside.', 'confirm-missing': 'Yêu cầu phân quyền chưa có confirm hợp lệ nên chưa chuyển xử lý.'}, '')"
+                  "expr": "map_value(col['state'], {'confirm-missing': 'Yêu cầu phân quyền chưa có confirm hợp lệ nên chưa chuyển xử lý.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "('Inside FPT Shop và Inside Long Châu đều chưa có chức danh của tài khoản ' + cell_text(col['reporter_name']) + '.') if col['state'] == 'title-missing' else (join_text([x for x in [col['why_need'], col['wrong_line']] if x != ''], ' ') if col['state'] == 'confirm-missing' else '')"
+                  "expr": "join_text([x for x in [col['why_need'], col['wrong_line']] if x != ''], ' ') if col['state'] == 'confirm-missing' else ''"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['state'], {'title-missing': 'Nhờ anh/chị liên hệ đội Inside cập nhật chức danh, hoặc bổ sung confirm của ' + col['owner_text'] + ' trên ticket.', 'confirm-missing': 'Nhờ anh/chị bổ sung confirm trên ticket: bình luận xác nhận của trưởng bộ phận (từ Phó phòng trở lên) hoặc ' + col['owner_text'] + ', hoặc ảnh chụp email/chat xác nhận.'}, '')"
+                  "expr": "map_value(col['state'], {'confirm-missing': 'Nhờ anh/chị bổ sung confirm trên ticket: bình luận xác nhận của trưởng bộ phận (từ Phó phòng trở lên) hoặc ' + col['owner_text'] + ', hoặc ảnh chụp email/chat xác nhận.'}, '')"
                 },
                 {
                   "as": "reply_text",
-                  "expr": "(col['dear'] + 'AMS không lấy được chức danh của anh/chị trên Inside (FPT Shop và Long Châu) nên chưa chuyển yêu cầu phân quyền. Nhờ anh/chị liên hệ đội Inside cập nhật chức danh, hoặc bổ sung confirm của ' + col['owner_text'] + ' trên ticket giúp em.') if col['state'] == 'title-missing' else ((col['dear'] + join_text([x for x in [col['why_need'], col['wrong_line']] if x != ''], ' ') + ' Nhờ anh/chị bổ sung confirm trên ticket (bình luận xác nhận của người có thẩm quyền, hoặc ảnh chụp email/chat xác nhận) giúp em.') if col['state'] == 'confirm-missing' else '')"
+                  "expr": "(col['dear'] + join_text([x for x in [col['why_need'], col['wrong_line']] if x != ''], ' ') + ' Nhờ anh/chị bổ sung confirm trên ticket (bình luận xác nhận của người có thẩm quyền, hoặc ảnh chụp email/chat xác nhận) giúp em.') if col['state'] == 'confirm-missing' else ''"
                 },
                 {
                   "as": "failed_line",
@@ -6337,7 +6339,7 @@
                 },
                 {
                   "as": "review_reason",
-                  "expr": "map_value(col['state'], {'title-unknown': 'Kết quả tra chức danh của người tạo ticket không nhận ra (' + col['reporter_verdict'] + '). AMS kiểm tay.', 'title-read-failed': 'Chưa tra được chức danh trên Inside (lỗi hệ thống: ' + col['failed_line'] + '). Chạy lại sau.', 'comment-too-long': 'Bình luận của ' + join_text(col['long_comments'] or [], ', ') + ' dài quá 10.000 ký tự nên hệ thống không tự đọc ý kiến xác nhận / từ chối trong đó. AMS đọc bình luận, quyết định và xử lý tay.', 'image-read-failed': 'Chưa tải / đọc được ảnh đính kèm (lỗi hệ thống: ' + join_text(col['image_failed'] or [], ', ') + ') nên chưa biết ticket có ảnh xác nhận hay không. Chạy lại sau.', 'reporter-missing': 'Ticket không có reporter (tài khoản Jira) nên không tra được ai phải confirm. AMS kiểm ticket và xử lý tay.'}, '')"
+                  "expr": "map_value(col['state'], {'title-read-failed': 'Chưa tra được chức danh trên Inside (lỗi hệ thống: ' + col['failed_line'] + '). Chạy lại sau.', 'comment-too-long': 'Bình luận của ' + join_text(col['long_comments'] or [], ', ') + ' dài quá 10.000 ký tự nên hệ thống không tự đọc ý kiến xác nhận / từ chối trong đó. AMS đọc bình luận, quyết định và xử lý tay.', 'image-read-failed': 'Chưa tải / đọc được ảnh đính kèm (lỗi hệ thống: ' + join_text(col['image_failed'] or [], ', ') + ') nên chưa biết ticket có ảnh xác nhận hay không. Chạy lại sau.', 'reporter-missing': 'Ticket không có reporter (tài khoản Jira) nên không tra được ai phải confirm. AMS kiểm ticket và xử lý tay.'}, '')"
                 },
                 {
                   "as": "grant_due",
