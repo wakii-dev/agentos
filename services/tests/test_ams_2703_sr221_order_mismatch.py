@@ -167,7 +167,7 @@ def test_tads_68404_order_not_found_sends_reply_only_tagging_reporter():
     )
     assert not_found["handoff_reply_only"] is True
     assert not_found["handoff_reply_text"] == (
-        "Dear [~baobtg] check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
+        "Dear [~baobtg] check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
     )
 
     no_reporter = _step5(
@@ -176,7 +176,7 @@ def test_tads_68404_order_not_found_sends_reply_only_tagging_reporter():
     )
     assert no_reporter["handoff_reply_only"] is True
     assert no_reporter["handoff_reply_text"] == (
-        "Dear anh/chị check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
+        "Dear anh/chị check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
     )
 
 
