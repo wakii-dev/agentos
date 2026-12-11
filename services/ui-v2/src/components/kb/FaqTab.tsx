@@ -133,9 +133,9 @@ export function FaqTab() {
       </div>
 
       <FaqSubTabs value={sub} onChange={setPicked} counts={counts} labels={viewerLabels} />
-      {(list.data?.faq.length ?? 0) >= FAQ_PAGE_LIMIT && (
+      {(list.data?.truncated ?? (list.data?.faq.length ?? 0) >= FAQ_PAGE_LIMIT) && (
         <p className="text-xs text-status-warn" role="status" data-testid="faq-list-capped">
-          {t(MSG.capped, { n: FAQ_PAGE_LIMIT })}
+          {t(MSG.capped, { n: list.data?.faq.length ?? 0 })}
         </p>
       )}
 

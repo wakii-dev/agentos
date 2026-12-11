@@ -38,6 +38,14 @@ export interface KbFaqFilters {
   status?: string;
   /** Trạng thái hiển thị R-2 (một trong các giá trị); server lọc TRƯỚC khi cắt `limit` (#3102). */
   review_state?: readonly string[];
+  /** Các bộ lọc R-50 còn lại — server lọc trước khi cắt `limit` (#3112). */
+  origin_kind?: string;
+  cancel_by?: string;
+  cancel_reason_code?: string;
+  gate_overridden?: boolean;
+  proposed_cancel?: boolean;
+  /** Mã hiển thị `VB-…` (có thể gõ dở): server giữ FAQ của các văn bản có mã khớp. */
+  display_code?: string;
   origin?: string;
   needs_review?: boolean;
   document_id?: number;
