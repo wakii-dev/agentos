@@ -361,6 +361,9 @@ def test_only_log_trace_references_a_soft_read_definition():
                  for d in ("", "drafts/") for w in ("wf_ams_inc_09_1", "wf_ams_inc_18_1")}
     reviewed |= {"ams-w5-customer-vaccination-data.json:wf_ams_sr_14_1", "ams-w6-access-config-admin.json:wf_ams_sr_09_1",
                  "ams-w7-data-export.json:wf_ams_sr_data_export_mail_result"}
+    # #2954: SR-09.1 reads its ticket in the shared block ams_confirm_evidence (ib_ticket, as SR-06.1's block); the host's
+    # s00b_ticket_facts reads ib_ticket.tool_error into ticket_unread and the run stops with that reason
+    reviewed |= {"authoring/blocks/ams_confirm_evidence.json"}
     assert users == {f"ams-log-trace.json:{WF}"} | reviewed, users
     assert not [w for sid, ver, w in found if sid in soft_ids and not ver]
 

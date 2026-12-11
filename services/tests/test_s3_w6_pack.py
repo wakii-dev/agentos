@@ -145,13 +145,15 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9);
     1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939);
     2.0.0 = the hand-written fragment of spec ams-sr-09-1 (#2757): the ticket trigger hands over
-    only ``ticket``, so no input is required (the target derives issue_key / project_key / issue_type)."""
+    only ``ticket``, so no input is required (the target derives issue_key / project_key / issue_type);
+    3.0.0 = khuôn SR-06.1 (#2954): no ticket trigger any more — W1-01 / chat hand over ``issue_key``."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "2.2.1"  # #2920: 2.0.1; #2926: 2.2.0; #2984: 2.2.1
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "3.0.0"  # #2920: 2.0.1; #2926: 2.2.0; #2984: 2.2.1; #2954: 3.0.0
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
-    assert required == set()
-    assert {"issue_key", "project_key", "issue_type", "ticket"} <= {i["name"] for i in wf["definition"]["inputs"]}
+    assert required == {"issue_key"}
+    names = {i["name"] for i in wf["definition"]["inputs"]}
+    assert {"issue_key", "project_key", "issue_type"} <= names and "ticket" not in names
 
 
 @pytest.mark.parametrize("wf_id", NEW)
@@ -175,11 +177,10 @@ def test_only_author_data_differs_from_the_generator_draft(wf_id):
 def test_all_eight_workflows_ship_in_their_template_tenants():
     pack = _pack()
     # #2167 D-9 (b): the grant child is appended by the scoped splice (byte-preserving order);
-    # #2757: SR-09.1 2.0.0 brings its 24 h reminder wf_ams_sr_09_1_remind (9 in all)
-    assert sorted(w["id"] for w in pack["workflows"]) == sorted(
-        [*NEW, "wf_ams_sr_09_1", "wf_ams_sr_09_1_remind"])
+    # #2757: SR-09.1 2.0.0 brought its 24 h reminder wf_ams_sr_09_1_remind; #2954 retires it (8 in all)
+    assert sorted(w["id"] for w in pack["workflows"]) == sorted([*NEW, "wf_ams_sr_09_1"])
     sr09 = {k: v for k, v in pack["deployment"]["workflow_tenants"].items() if k.startswith("wf_ams_sr_09_1")}
-    assert sr09 == {"wf_ams_sr_09_1": ["fptshop", "long_chau"], "wf_ams_sr_09_1_remind": ["fptshop", "long_chau"]}
+    assert sr09 == {"wf_ams_sr_09_1": ["fptshop", "long_chau"]}
     # the child runs ONLY by hand-off from SR-10.1: it has no intent label (top-level keys
     # change only in allow_tools/pack_version), every other workflow keeps its own
     assert pack["intent_labels"] == [f"workflow:{w['id']}" for w in pack["workflows"]
@@ -349,8 +350,12 @@ def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
                        "library-outside", "library-mrp",
-                       "library-atlassian-aegis", "library-table"))
+                       "library-atlassian-aegis", "library-table",
+                       "library-ams-intake", "library-report", "library-inside", "library-text"))  # SR-09.1 (#2954)
     owner = _pack()["worker"]["owner_sub"]
+    from services.tests.test_s1_w6_pack import install_tables_installed_before
+
+    install_tables_installed_before(db, pg_conn)  # #2954 AD-20: W7's tables come first (manifest order)
     assert seed_cli(["--pack", PACK_ID]) == 0
     for tenant in ("fptshop", "long_chau"):
         set_header_names(pg_conn, tenant, SERVERS)

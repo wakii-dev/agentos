@@ -53,6 +53,8 @@ W7 = "ams-w7-data-export.json"
 #: inputs whose default is ``${tenant.<name>}``, bound per instance at install; ib_facts reads them.
 W7_IMAGE_FETCHES = [(W7, wf, "ib_image_fetch", "ib_facts")
                     for wf in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")]
+#: #2954: SR-09.1 (W6) reads confirm pictures through the shared block ams_confirm_evidence — same rule
+W7_IMAGE_FETCHES.append(("ams-w6-access-config-admin.json", "wf_ams_sr_09_1", "ib_image_fetch", "ib_facts"))
 #: #2613: for_each downloads of SPREADSHEET templates (ib_sheet_fetch): not pictures, so no shrink
 #: limits — the tool applies max_px / max_bytes to PNG/JPEG/WebP only.
 SHEET_FETCHES = [(W7, wf, "ib_sheet_fetch")
