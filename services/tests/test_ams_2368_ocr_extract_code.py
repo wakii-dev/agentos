@@ -148,8 +148,11 @@ def test_the_rule_is_data_and_reads_only_the_ocr_text_and_the_ticket_codes(pack)
     data = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
     # #2383 (R-15): no label list any more — the shape rule
     assert "order_code_labels" not in data and "label_value" not in data
-    assert data["ocr_extract"] == ("[{'field': 'order_code', 'kinds': ['transfer'], "
-                                   "'pattern': col['code_pattern']}]")
+    # #3089 (R-24): + the short-code row, tried only when the 23-digit row filled nothing
+    assert data["ocr_extract"] == (
+        "[{'field': 'order_code', 'kinds': ['transfer'], 'pattern': col['code_pattern']}, "
+        "{'field': 'order_code', 'kinds': ['transfer'], 'pattern': col['short_pattern'], "
+        "'tail': 1}]")
     assert "order_number" not in data["ocr_extract"]      # no label on the detail screen
     assert data["code_pattern"] == "'(?<![0-9])[0-9]{23}(?![0-9])'"
     # the step's inputs: the OCR texts, the image reads and the ticket's codes — no RSA read;

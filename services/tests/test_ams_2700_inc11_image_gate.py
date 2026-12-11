@@ -38,7 +38,7 @@ OWNER_SENTENCE = "Ảnh đính kèm chưa thấy thông báo lỗi của đơn {
 SO_NOERR_SENTENCE = "Ảnh đính kèm đúng đơn {so} nhưng chưa thấy thông báo lỗi. " + ASK
 REAL = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_35243_scrubbed.json").read_text("utf-8"))
 SO_LINE = f"\nMã đơn {SO}\n"  # a line that prints the ticket's full SO
-INC03_SHA = "f49174c6cc3bd27f52049ab0fdcae879ce96cb9dabddc323a025c73b13e0d7df"  # #2823 R-5b source: INC-03.1 2.19.1; T-13 2.19.0: 4e3b0aa5… (2.18.0: 2f71ff2c…)
+INC03_SHA = "208a9b016bdb00ec594faab55d54072c9717cf7dd7148f9e9782c5fa5d940c0a"  # #3089 R-24 (mã ngắn 5+7): INC-03.1 2.20.0; #2823 R-5b source 2.19.1: f49174c6…; T-13 2.19.0: 4e3b0aa5… (2.18.0: 2f71ff2c…)
 # #2915: the scrubbed M1 list screen prints ANOTHER order's 23-digit code in its search box ⇒ for a ticket with a numeric SO it
 # is now `other_order`. M1 below is the same screen with that run cut to 19 digits (not an order code): the plain «clear» list
 # screen every older test is about.
@@ -488,7 +488,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.10.0" and pack["pack_version"] == "0.7.69"  # 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
+    assert _wf(pack, INC11)["version"] == "2.10.0" and pack["pack_version"] == "0.7.70"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
