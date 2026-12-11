@@ -4,7 +4,8 @@
   "_comment": [
     "aegis dsms-shop-read (spec ams-dsms-aegis R-1 / R-2 / R-5, T-1; aegis MR !106): three read tools of lc-master-data-be (kong-routes/apis/lc-master-data-be). findDsmsShop and findDsmsWarehouse = GET /api/TemplateValue/template-value-list with TemplateId (Shop / Warehouse), TenantId, PageIndex=1, PageSize=10 fixed and SearchText as the argument; getDsmsShop = GET /api/Shop/shop-detail/{shopId}. aegis MR not delivered: no tools/list probe; verified_against null.",
     "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). SearchText matches PART of the code or the name, so the caller must take the row whose code EQUALS the shop code (AD-2); the fixtures include a partial match (89904 -> 189904) and two matches (89905) for that guard. Empty items = no such shop / warehouse (not an error). Shape read from CI on 2026-11-08.",
-    "getDsmsShop answers an allowlist (response.select over templateComponents[propertyName].value): reference fields hold the referenced record's CODE. pwDQG, accDQG, cashAccount, codeDQG and contact fields are never in the output (R-5). Data is SYNTHETIC: shops 89901 (has a warehouse) and 89902 (none), province codes 901 / 903; 89906 has an empty province (a shop whose province is not set). getDsmsShop of 5e0a…c0c1 (the id createDsmsShop's mock answers) reads the shop 89903 back, so the SR-05.1 read-after-write evidence (spec ams-sr-05-1-go-live R-4) sees the shop it just created."
+    "getDsmsShop answers an allowlist (response.select over templateComponents[propertyName].value): reference fields hold the referenced record's CODE. pwDQG, accDQG, cashAccount, codeDQG and contact fields are never in the output (R-5). Data is SYNTHETIC: shops 89901 (has a warehouse) and 89902 (none), province codes 901 / 903; 89906 has an empty province (a shop whose province is not set). getDsmsShop of 5e0a…c0c1 (the id createDsmsShop's mock answers) reads the shop 89903 back, so the SR-05.1 read-after-write evidence (spec ams-sr-05-1-go-live R-4) sees the shop it just created.",
+    "SR-16.1 (#3012, spec ams-sr-16-1): synthetic vaccine shops 58911 and 58912 (name = the «Tên cửa hàng» the ticket must equal), 58914 found only as 158914 (partial match ⇒ no shop), 58913 has no shop."
   ],
   "tools": [
     {
@@ -141,6 +142,39 @@
               "id": "5e0a0000-0000-4000-8000-bbba1c89905b",
               "code": "89905B",
               "name": "SHOP MOCK 89905B",
+              "status": true
+            }
+          ]
+        },
+        "58911": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c58911",
+              "code": "58911",
+              "name": "VX MOCK 11 Đường Mẫu, P. Mẫu",
+              "status": true
+            }
+          ]
+        },
+        "58912": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c58912",
+              "code": "58912",
+              "name": "VX MOCK 12 Đường Mẫu, X. Mẫu",
+              "status": true
+            }
+          ]
+        },
+        "58914": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c158914",
+              "code": "158914",
+              "name": "VX MOCK 14 Đường Mẫu, P. Mẫu",
               "status": true
             }
           ]

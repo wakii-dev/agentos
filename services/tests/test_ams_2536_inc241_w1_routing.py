@@ -99,7 +99,7 @@ def test_the_three_tables_carry_exactly_the_design_rows():
     tables = {t["name"]: t for t in _w1()["tables"]}
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_keywords",
                                                "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.23.0", "ams_use_case_keywords": "1.45.0", "ams_use_case_fields": "1.56.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); INC-12.4 Nháp 12; #2579 INC-12.2
+        "ams_use_case_routes": "1.23.0", "ams_use_case_keywords": "1.45.0", "ams_use_case_fields": "1.57.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); INC-12.4 Nháp 12; #2579 INC-12.2
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
     assert [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == UC] == KEYWORDS
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS]

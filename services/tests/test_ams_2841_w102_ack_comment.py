@@ -72,14 +72,14 @@ def _derive(step_id: str, row: dict, wf_id: str = "wf_ams_w1_02") -> dict:
 
 def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     t = _table("ams_use_case_fields")
-    assert t["version"] == "1.56.0" and "ack_comment" in t["description"]
+    assert t["version"] == "1.57.0" and "ack_comment" in t["description"]
     assert {"name": "ack_comment", "type": "string"} in t["columns"]
     filled = {(r["project"], r["use_case"]): r["ack_comment"] for r in t["rows"] if r["ack_comment"]}
     assert filled == {("TADS", "SR-05.1"): ACK}
     assert all(isinstance(r["ack_comment"], str) for r in t["rows"])
     rows = {(r["project"], r["use_case"]): r for r in t["rows"]}
     assert rows[("VADS", "SR-05.1")]["ack_comment"] == ""        # VADS · SR-05.1 is unchanged
-    assert len(t["rows"]) == 47                                    # + SR-02.3-VAC (#2088); 46 on ci (#2681)
+    assert len(t["rows"]) == 48                                    # + VADS · SR-16.1 (#3012); + SR-02.3-VAC (#2088); 46 on ci (#2681)
 
 
 def test_every_other_column_of_every_row_is_the_one_of_before():

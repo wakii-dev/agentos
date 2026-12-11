@@ -11,7 +11,8 @@
     "wf_ams_sr_15_1",
     "wf_ams_sr_18_1",
     "wf_ams_sr_01_1",
-    "wf_ams_sr_01_2"
+    "wf_ams_sr_01_2",
+    "wf_ams_sr_16_1"
   ],
   "pack": {
     "_comment": [
@@ -25,7 +26,8 @@
       "#2652 (spec ams-sr-18-1 R-1…R-5): wf_ams_sr_18_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / #2655): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (four rows: ảnh, mã LCV, mã TCQG, mã shop), Bước 4.1 = RSA VAC read-only by the Monitor SSO (aegis vac-person-lookup.getVaccinePersonByLcvId by mã LCV, item_actor_sso; spec ams-sr-18-1 bản 6), Bước 4.2 evidence image, ONE WF-W1-02 card (matched ⇒ PL Vaccine; mismatch / no_customer ⇒ reply_only). No jira-confluence step, no W1-04 hand-off, no own approval. The 1.2.7 authored values (customer_code + dose_info inputs, s01_get_customer, s02a comment, s02b hand-off) are removed. pack_version stays 1.0.0.",
       "#2731 (spec ams-sr-14-1): wf_ams_sr_14_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / #2652): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (one row: mã LC), each customer on the ticket (mã LC + vaccine + ngày hẹn, at most 10) read only by the Monitor SSO through aegis vac-rsa-be-v2-health (vac-person-lookup.getVaccinePersonByLcvId, vac-injection-history-read.getInjectionSchedules + listInjectionHistory, item_actor_sso), deterministic verdict per customer, ONE WF-W1-02 card (a customer with no open appointment and no dose since the ticket date ⇒ Bước 6 PL Vaccine for the operation log; otherwise reply_only, Bước 8). The 1.1.6 authored values (customer_code input, s01a/s01b rsa-vaccine reads, s02 human task, s03a comment, s03b hand-off) are removed. pack_version stays 1.0.0.",
       "#2724 (spec ams-sr-01-1 Draft 4): wf_ams_sr_01_1 2.2.0 replaces the 2.0.0 / 2.1.0 body (the fragment still REPLACES the draft workflow of the same id: deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / SR-18.1 / SR-01.2): a READ-ONLY check on the SR-01.2 pattern — ticket read with the runner's account, the gate = ams_required_fields SR-01.1 (customer_code = LC Vaccine LP code or 15-digit TCQG code, full_name), ONE RSA VAC read through aegis vac-person-search.searchVaccinePersonByCode (Monitor SSO, item_actor_sso), deterministic compare of the code (profile or family member) and the normalised name, W5 table ams_w5_tcqg_conclusions 2.0.0 (matched / mismatch / not_found / need_info; ambiguous and read_failed stop for a human with no hand-off), evidence image (code, found yes/no, conclusion; no name), ONE WF-W1-02 card. No approval, no rsa-by-project / rsa-vaccine call, no jira-confluence step, no W1-04 hand-off. The RSA name never reaches a note, reply, image or hand-off. pack_version stays 1.0.0.",
-      "#2746 (spec ams-sr-01-2 R-1…R-9): wf_ams_sr_01_2 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / SR-01.1): read-only «Inactive Khách hàng» check — ticket read with the runner's account, W1 ams_required_fields SR-01.2 rows (customer_code = LP code or phone, at least one; image), ONE aegis read vac-person-lookup.getVaccinePersonByLcvId as the ticket Monitor (lcvId + isActive only, no name / phone / birth date), rule table (missing_info, no_monitor, read_failed, no_customer, already_inactive, matched), evidence image (LP code + state only), ONE WF-W1-02 card (matched ⇒ PL Vaccine; already_inactive / no_customer ⇒ reply_only; the ticket's own written name goes verbatim to the card's proof_note, never to an LLM or a Jira comment). No write to RSA, no approval, no jira_add_comment. pack_version stays 1.0.0."
+      "#2746 (spec ams-sr-01-2 R-1…R-9): wf_ams_sr_01_2 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / SR-01.1): read-only «Inactive Khách hàng» check — ticket read with the runner's account, W1 ams_required_fields SR-01.2 rows (customer_code = LP code or phone, at least one; image), ONE aegis read vac-person-lookup.getVaccinePersonByLcvId as the ticket Monitor (lcvId + isActive only, no name / phone / birth date), rule table (missing_info, no_monitor, read_failed, no_customer, already_inactive, matched), evidence image (LP code + state only), ONE WF-W1-02 card (matched ⇒ PL Vaccine; already_inactive / no_customer ⇒ reply_only; the ticket's own written name goes verbatim to the card's proof_note, never to an LLM or a Jira comment). No write to RSA, no approval, no jira_add_comment. pack_version stays 1.0.0.",
+      "#3012 (spec ams-sr-16-1): wf_ams_sr_16_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-14.1 / #2731): «Cập nhật Account tiêm chủng quốc gia» for a NEW shop (shop lưu động = SR-16.2), sheet v02 Bước 4 / 4.1 — ticket read with the runner's account, the Bước 4 gate = W1 ams_required_fields SR-16.1 (mã shop, tên shop, account shop, password by LABEL only, QR OTP = an image attachment), Bước 4.1 = DSMS dsms-shop-read.findDsmsShop by the Monitor SSO (item_actor_sso), exact code + name compare, ONE WF-W1-02 card (matched ⇒ PL Vaccine, Epic VADS-3400, team rsa_vaccine; shop_not_found / name_mismatch ⇒ reply_only, a fixed sentence without any DSMS value). The 1.2.7 authored values (shop_code / shop_address / shop_account inputs, rsa-vaccine get_shop, s02a comment, s02b W1-04 hand-off) are removed. Password / OTP values never reach a column, comment, card or image. pack_version stays 1.0.0."
     ],
     "pack_version": "1.0.0",
     "requested_by": "khoipd",
@@ -197,86 +199,7 @@
       "deploy": false
     },
     "wf_ams_sr_16_1": {
-      "data_classes": [
-        "user_account",
-        "ticket"
-      ],
-      "data_purpose": "Đối chiếu mã shop, địa chỉ và account shop tiêm chủng quốc gia trên RSA Vaccine với thông tin trên ticket; không có dữ liệu khách hàng.",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_16_1.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "Mã shop",
-          "max_length": 64,
-          "name": "shop_code",
-          "note": "Mã shop tiêm chủng trên RSA Vaccine.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Địa chỉ (theo ticket)",
-          "max_length": 256,
-          "name": "shop_address",
-          "note": "Địa chỉ shop user báo.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Account shop (theo ticket)",
-          "max_length": 128,
-          "name": "shop_account",
-          "note": "Account TCQG của shop user báo.",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "cập nhật account tiêm chủng quốc gia cho shop",
-          "kiểm tra account TCQG của shop tiêm",
-          "verify mã shop và địa chỉ shop tiêm chủng",
-          "account shop trên cổng tiêm chủng quốc gia bị sai",
-          "nhờ AMS kiểm account shop TCQG",
-          "shop tiêm chủng đổi địa chỉ, kiểm tra account TCQG",
-          "hỗ trợ account tiêm chủng quốc gia của trung tâm",
-          "thông tin account shop trên RSA Vaccine không khớp"
-        ],
-        "negative_examples": [
-          "cập nhật mã TCQG sang đúng profile khách hàng",
-          "phân quyền IAM cho user mới",
-          "lỗi đẩy tiêm TCQG",
-          "kiểm tra lịch hẹn tiêm của KH"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_get_shop": {
-          "params": {
-            "shop_code": "${shop_code}"
-          }
-        },
-        "s02a_jira_add_comment": {
-          "params": {
-            "comment_body": "Shop ${shop_code} trên RSA Vaccine: địa chỉ \"${s01_get_shop.address}\" (ticket: \"${shop_address}\"); account: ${s01_get_shop.accounts} (ticket: ${shop_account}). AMS đối chiếu và cập nhật account. (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7",
-      "approver_role": "ams.approver"
+      "deploy": false
     },
     "wf_ams_sr_18_1": {
       "deploy": false

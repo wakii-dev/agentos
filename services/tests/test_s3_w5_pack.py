@@ -96,7 +96,9 @@ def test_only_author_data_differs_from_the_generator_draft():
     # #2724: so is SR-01.1 2.0.0 (test_ams_2724_sr011_pack.py)
     # #2746: so is SR-01.2 2.0.0 (test_ams_2746_sr012_pack.py)
     # #2731: and SR-14.1 2.0.0 (2.0.1 #2773) (test_ams_2731_sr141_pack.py)
-    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2", "wf_ams_sr_14_1"}
+    # #3012: and SR-16.1 2.0.0 (test_ams_3012_sr161_pack.py)
+    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2", "wf_ams_sr_14_1",
+                "wf_ams_sr_16_1"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
@@ -150,6 +152,7 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
             if s["token_strategy"] != "skill_owner_secret"} == {
         "jira-files": "runner_pat",  # #2952 SR-18.1 2.8.0: the reporter's images
             "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
+            "dsms-shop-read": "user",  # #3012 SR-16.1 2.0.0: shop read on DSMS as the Monitor (item_actor_sso)
         "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user",  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
         "vac-person-search": "user",  # #2724 SR-01.1 2.2.0: same, search by LP / TCQG code
         "vac-injection-history-read": "user"}  # #2731 SR-14.1: same, open appointments + doses
