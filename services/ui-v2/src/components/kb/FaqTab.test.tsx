@@ -312,6 +312,19 @@ describe("R-50 — bộ lọc mới", () => {
     await waitFor(() => expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
       expect.objectContaining({ q: "nghỉ phép", limit: 500 })));
   });
+
+  it("trạng thái gửi lên server (#3102): mặc định Mở + Chờ duyệt; đổi ô lọc ⇒ tải lại theo trạng thái mới", async () => {
+    renderTab(rows);
+    await table();
+    expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
+      expect.objectContaining({ review_state: ["open", "pending"] }));
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "blocked" } });
+    await waitFor(() => expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
+      expect.objectContaining({ review_state: ["blocked"] })));
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "" } });
+    await waitFor(() => expect(vi.mocked(kbFaqApi.listFaq).mock.calls.at(-1)?.[0]?.review_state)
+      .toBeUndefined());
+  });
 });
 
 describe("R-34 / R-50 — duyệt nhanh trên danh sách, không còn nút cũ", () => {
