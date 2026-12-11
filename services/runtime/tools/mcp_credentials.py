@@ -286,6 +286,43 @@ def may_bind_credential(credential_owner: str, *, workflow_owner: str, actor: st
     return bool(is_admin and (actor or "").strip() and credential_owner == actor)
 
 
+def _bindable(conn, cur, wf: dict, *, tenant_id: str, server_key: str, credential_id: str,
+              actor: str, is_admin: bool) -> dict:
+    """The credential row, once every rule a binding of it to ``server_key`` in workflow
+    ``wf`` must pass holds (the ONE set of rules; reads only)."""
+    cred = _owned_live(cur, tenant_id=tenant_id, credential_id=credential_id)
+    if not may_bind_credential(cred["owner_sub"], workflow_owner=wf["owner"],
+                               actor=actor, is_admin=is_admin):
+        raise CredentialRefused("not_owner_credential",
+                                "Chỉ gắn được kết nối của chính chủ sở hữu quy trình "
+                                "(quản trị: kết nối của chính mình).")
+    if not credential_serves(conn, tenant_id=tenant_id, credential_server=cred["server_key"],
+                             server_key=server_key):
+        raise CredentialRefused("server_mismatch", "Kết nối không thuộc máy chủ này.")
+    if cred["status"] != "active" or cred["expired"]:
+        raise CredentialRefused("credential_not_active",
+                                "Kết nối đã hết hạn hoặc bị thu hồi.")
+    if cred.get("consent_text_version") == PERSONAL_PAT_CONSENT_VERSION:
+        # TD-2089: the person consented to "only when I run or approve a step" — a
+        # binding would let the worker present it on the owner's behalf.
+        raise CredentialRefused(
+            "consent_scope", "Mã này được đồng ý chỉ để dùng khi chính anh/chị chạy hoặc "
+            "duyệt bước — hãy đăng ký lại mã với văn bản ủy quyền cho nhân viên số.")
+    return cred
+
+
+def assert_bindable(conn, *, tenant_id: str, workflow_id: str, server_key: str,
+                    credential_id: str, actor: str, is_admin: bool = False) -> None:
+    """Raise :class:`CredentialRefused` unless ``actor`` may bind this credential to a
+    usage of ``server_key`` in the workflow: what :func:`bind_credential` checks, without
+    the usage lookup and without writing (a preview of a version not yet current)."""
+    with conn.cursor() as cur:
+        wf = _workflow(cur, tenant_id=tenant_id, workflow_id=workflow_id)
+        _require_actor(actor, wf["owner"], is_admin=is_admin)
+        _bindable(conn, cur, wf, tenant_id=tenant_id, server_key=server_key,
+                  credential_id=credential_id, actor=actor, is_admin=is_admin)
+
+
 def bind_credential(
     conn, vault: Any, *, tenant_id: str, workflow_id: str, usage_id: str, server_key: str,
     credential_id: str, actor: str, is_admin: bool = False,
@@ -301,24 +338,8 @@ def bind_credential(
         if usage is None:
             raise CredentialRefused(
                 "unknown_usage", f"Quy trình không có bước {usage_id!r} gọi {server_key!r}.")
-        cred = _owned_live(cur, tenant_id=tenant_id, credential_id=credential_id)
-        if not may_bind_credential(cred["owner_sub"], workflow_owner=wf["owner"],
-                                   actor=actor, is_admin=is_admin):
-            raise CredentialRefused("not_owner_credential",
-                                    "Chỉ gắn được kết nối của chính chủ sở hữu quy trình "
-                                    "(quản trị: kết nối của chính mình).")
-        if not credential_serves(conn, tenant_id=tenant_id, credential_server=cred["server_key"],
-                                 server_key=server_key):
-            raise CredentialRefused("server_mismatch", "Kết nối không thuộc máy chủ này.")
-        if cred["status"] != "active" or cred["expired"]:
-            raise CredentialRefused("credential_not_active",
-                                    "Kết nối đã hết hạn hoặc bị thu hồi.")
-        if cred.get("consent_text_version") == PERSONAL_PAT_CONSENT_VERSION:
-            # TD-2089: the person consented to "only when I run or approve a step" — a
-            # binding would let the worker present it on the owner's behalf.
-            raise CredentialRefused(
-                "consent_scope", "Mã này được đồng ý chỉ để dùng khi chính anh/chị chạy hoặc "
-                "duyệt bước — hãy đăng ký lại mã với văn bản ủy quyền cho nhân viên số.")
+        cred = _bindable(conn, cur, wf, tenant_id=tenant_id, server_key=server_key,
+                         credential_id=credential_id, actor=actor, is_admin=is_admin)
         cur.execute(
             f"INSERT INTO {TABLE_BINDINGS} (tenant_id, workflow_id, usage_id, server_key, "
             " credential_id, worker_id, owner_sub, skill_id, skill_version, bound_by) "

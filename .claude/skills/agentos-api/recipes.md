@@ -131,7 +131,8 @@ json.dump({"base_version": src["version"], "definition": definition, "dry_run": 
 PY
 $A POST /workflows/<wf_id>/source-edits --write --data /tmp/edit.json
 #   → {status: "dry_run", version: "<next>", stale, tables:[{name, version}],
-#      diff:{steps_added, steps_removed, steps_changed:[{step_id, changed_keys}], inputs_added, inputs_removed}}
+#      diff:{steps_added, steps_removed, steps_changed:[{step_id, changed_keys}], inputs_added, inputs_removed},
+#      credentials_missing:[{usage_id, server_key, reason, message}], credentials_reused:[...]}
 ```
 
 Show the user the diff. **Write** for real after their yes: the same body with `"dry_run": false`
@@ -147,6 +148,13 @@ and a one-line `changelog`. The workflow is published as the next minor version.
   republish or a Publish came after it). The real request then answers 409 unless the body has
   `"allow_stale_source": true`; the diff of the dry run shows what would be replaced. Wording
   edits made with recipe (e) after the source are lost: apply them again afterwards.
+- `credentials_missing` in the dry run lists the new steps that call a system with the
+  workflow owner's connection and have none yet; the real request would answer 409 for them.
+  Add `"reuse_credentials": {"<new step id>": "<running step id>"}` to the body: the new step
+  then uses the connection that running step already has for the same server. Run the dry run
+  again until `credentials_missing` is empty. It only reuses a connection the workflow already
+  has (it never takes a secret), needs the right to manage connections, and names new steps
+  only; a step the running version already has is bound in the Portal as usual.
 - Every `${table.<name>}` is bound to the newest version of that table (`tables` in the answer).
 - `base_version` must be the running version (409 otherwise: read again). A source that compiles
   to the running version answers 409.

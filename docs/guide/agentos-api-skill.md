@@ -98,6 +98,10 @@ Cần biết trước khi sửa:
   tool chưa có thì bị từ chối, nêu tên bước; thứ đó phải thêm bằng pack trước.
 - Luôn chạy xem trước (`dry_run`) và đọc diff rồi mới ghi thật. Cổng xuất bản (ví dụ thiếu
   credential của chủ quy trình) chỉ chạy ở lần ghi thật.
+- Bước mới gọi một hệ thống bằng kết nối của chủ quy trình (ví dụ Jira) thì chưa có kết nối.
+  Lần xem trước liệt kê các bước đó ở `credentials_missing`. Claude gửi kèm
+  `reuse_credentials` để bước mới dùng lại kết nối mà một bước đang chạy đã gắn cho cùng hệ
+  thống. Cách này không nhập bí mật nào và không đưa kết nối mới vào quy trình.
 - Khối dùng chung (`include_blocks`) chỉ có trong file dựng pack. Qua API thì chép các bước đã
   bung (id `ib_*`) từ một quy trình đang có khối đó.
 - Mỗi bảng được gắn version mới nhất của bảng tại lúc ghi.

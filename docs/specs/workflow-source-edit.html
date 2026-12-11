@@ -84,6 +84,7 @@
     <table>
       <tr><th>Ngày</th><th>Thay đổi</th></tr>
       <tr><td>2026-12-11</td><td>Bản đầu. B giao làm ngay trong phiên ("Làm đi. Khi nào build xong ci thì báo phiên kia thử"); các quyết định tự chọn ghi ở §Design "Autonomous Decisions".</td></tr>
+      <tr><td>2026-12-11</td><td>#3095: bước MCP mới dùng kết nối của chủ sở hữu không xuất bản được (gặp ở #3075). Thêm AD-11, T-8, T-9.</td></tr>
     </table>
   </section>
 
@@ -199,6 +200,7 @@ body {base_version, definition, changelog?, dry_run?: false, allow_stale_source?
       <tr><td>AD-8</td><td>Khoá <code>triggers</code> và <code>mcp_server_strategies</code> không sửa được qua API.</td><td>Trigger được hook xuất bản gắn lịch và chạy bằng danh nghĩa chủ nhân viên số; chiến lược credential là quyết định của pack đã qua review. (Lượt rà 1, F1 + F2.)</td></tr>
       <tr><td>AD-9</td><td>Người sửa khác tenant của quy trình (quản trị nền tảng) bị từ chối khi bản biên dịch đọc dataset thô.</td><td>Như <code>POST /publish</code>: grant mang tenant của người gọi, runtime sẽ từ chối mọi lượt chạy theo lịch. (F3.)</td></tr>
       <tr><td>AD-10</td><td>File pack được tìm trước khi khoá hàng; chỉ phân tích file có nhắc id quy trình; khớp thêm nhân viên số phụ trách.</td><td>Không giữ khoá trong lúc đọc file; hai pack trùng id không lẫn nhau. (F5, F11.)</td></tr>
+      <tr><td>AD-11</td><td>Thân request nhận <code>reuse_credentials</code>: <code>{id bước mới: id bước đang chạy}</code>. Bước mới dùng lại kết nối đang gắn của bước đang chạy cho cùng hệ thống. Ghi bằng đúng hàm <code>bind_credential</code>, trong cùng transaction, trước <code>set_published</code>; cần quyền <code>mcp.credential.manage</code>. <code>dry_run</code> trả <code>credentials_missing</code>.</td><td>Hiện trạng đo trên CI (#3095): thêm <code>s00m_monitor_email</code> vào SR 22.3 trả 409 <code>mcp_credential</code>, vì binding chỉ gắn được cho bước của version hiện hành còn source-edits hoàn tác cả version. Không chọn cách giữ quy trình ở <code>tested</code> như đường pack: quy trình đang chạy sẽ ngừng nhận ca cho tới khi có người gắn. Chỉ dùng lại kết nối quy trình đã có, nên không mở thêm quyền nào so với màn Kết nối. Giới hạn: (1) chỉ dùng lại trên cùng máy chủ kết nối (<code>server_key</code>); (2) kết nối do một quản trị gắn bằng kết nối của chính họ thì chỉ người đó dùng lại được (luật <code>may_bind_credential</code>), người khác nhận lỗi ngay ở <code>dry_run</code>; (3) <code>vault.bind_worker</code> ghi ngoài transaction, nhưng cặp kết nối và nhân viên số đã có sẵn nên một lần xuất bản bị từ chối không để lại quyền mới.</td></tr>
       <tr><td>AD-7</td><td>Giới hạn <code>definition</code> 1 MiB (JSON).</td><td>Chặn body quá lớn ở mép.</td></tr>
     </table>
 
@@ -215,8 +217,10 @@ body {base_version, definition, changelog?, dry_run?: false, allow_stale_source?
       <tr><td>T-3</td><td>Test PG chạy trên EKS; so danh sách đỏ với <code>ci</code> sạch</td><td>✅ 19 test mới xanh; 7 phép gỡ chốt đều làm test đỏ</td></tr>
       <tr><td>T-4</td><td>Nhãn audit UI + i18n</td><td>✅ <code>check:i18n</code>, <code>tsc</code> sạch</td></tr>
       <tr><td>T-5</td><td>Skill: route, recipe, test, hướng dẫn</td><td>✅ 44 test skill xanh</td></tr>
-      <tr><td>T-6</td><td>Review độc lập, vá, scan, MR, merge</td><td>⬜</td></tr>
-      <tr><td>T-7</td><td>Sau deploy CI: gọi thật qua ingress (GET source, dry_run) và báo phiên #3075</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Review độc lập, vá, scan, MR, merge</td><td>✅ MR !1435 (#3078)</td></tr>
+      <tr><td>T-7</td><td>Sau deploy CI: gọi thật qua ingress (GET source, dry_run) và báo phiên #3075</td><td>✅ ghi chú trên #3078: đọc nguồn và dry_run của <code>wf_ams_sr_22_3.long_chau</code></td></tr>
+      <tr><td>T-8</td><td>#3095: <code>reuse_credentials</code> + <code>credentials_missing</code> (AD-11), contract, skill, hướng dẫn</td><td>✅ 9 test PG mới, 28 test source-edit xanh trên EKS; gỡ từng chốt trong 7 chốt đều đỏ</td></tr>
+      <tr><td>T-9</td><td>Sau deploy CI: dry_run có <code>credentials_missing</code> qua ingress, báo phiên #3075 ghi thật</td><td>⬜</td></tr>
     </table>
   </section>
 
@@ -268,6 +272,17 @@ body {base_version, definition, changelog?, dry_run?: false, allow_stale_source?
       <tr><td>F11</td><td>P3</td><td>Luật kỹ năng ngừng dùng lỏng hơn pack; hai pack trùng id; recipe thiếu ý.</td><td>Đã vá cả ba.</td></tr>
     </table>
     <p>Chưa có test riêng: tool chưa khai, tool L3 thiếu bước duyệt, giới hạn 1 MiB, pack dùng chung nhiều tenant (<code>wf.&lt;tenant&gt;</code>). Ba mục đầu là hàm của đường pack đã có test ở đó; mục cuối được kiểm ở T-7 trên CI.</p>
+    <h3>Pass 2 — 2026-12-11 (#3095, AD-11)</h3>
+    <p>Rà độc lập trên diff của nhánh <code>fix/3095-workflow-source-edit</code>. Không có P0, P1.</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>G1</td><td>P2</td><td><code>dry_run</code> báo không thiếu kết nối dù lần ghi thật sẽ bị <code>bind_credential</code> từ chối (kết nối hết hạn, không phải của chủ sở hữu).</td><td>Tách luật gắn thành <code>assert_bindable</code> dùng chung; <code>dry_run</code> trả đúng lỗi đó. Có test.</td></tr>
+      <tr><td>G2</td><td>P2</td><td>Kết nối do quản trị gắn bằng kết nối của chính họ thì người khác không dùng lại được.</td><td>Giữ luật hiện hành; lỗi hiện ngay ở <code>dry_run</code>; ghi giới hạn ở AD-11.</td></tr>
+      <tr><td>G3</td><td>P2</td><td>Bước chọn máy chủ lúc chạy, có máy chủ không dùng kết nối chủ sở hữu, không dùng lại được.</td><td>Gắn cho các máy chủ mà bước nguồn có kết nối; cổng xuất bản quyết phần còn lại.</td></tr>
+      <tr><td>G4</td><td>P2</td><td>Thiếu test hoàn tác sau khi đã gắn một phần; thiếu test cho quyền, cho lỗi gắn, cho phần đọc chiến lược của <code>dry_run</code>.</td><td>Thêm 4 test; gỡ từng chốt đều đỏ.</td></tr>
+      <tr><td>G5</td><td>P3</td><td>Bước nguồn không được kiểm là bước của bản đang chạy; chữ "cùng hệ thống" thực ra là cùng máy chủ; lỗi 403 khác dạng route gắn kết nối.</td><td>Đã vá cả ba.</td></tr>
+    </table>
+    <p>Test lân cận trên EKS (684 test): 2 đỏ, cả 2 cũng đỏ khi gỡ phần sửa này.</p>
   </section>
 </div>
 </body>
