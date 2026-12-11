@@ -56,7 +56,7 @@ const TOOL_KEYS: Record<keyof McpTool, true> = {
 };
 const SERVER_KEYS: Record<keyof McpServer, true> = {
   server_key: true, display_name: true, enabled: true, source: true, base_url: true, timeout_s: true,
-  token_strategy: true, credential_headers: true, allow_tools: true, tools: true, transport: true,
+  token_strategy: true, credential_headers: true, allow_tools: true, tools: true, transport: true, allowed_roles: true,
 };
 const SERVER_LIST_KEYS: Record<keyof McpServerList, true> = {
   tenant_id: true, gateway: true, credential_header_rules: true, servers: true,
@@ -74,7 +74,7 @@ const CREATE_KEYS: Record<keyof McpServerCreate, true> = {
 };
 const UPDATE_KEYS: Record<keyof McpServerUpdate, true> = {
   tenant_id: true, display_name: true, base_url: true, token_strategy: true, timeout_s: true,
-  enabled: true, credential_headers: true, reason: true,
+  enabled: true, credential_headers: true, allowed_roles: true, reason: true,
 };
 const LABEL_KEYS: Record<keyof McpToolLabelUpdate, true> = {
   tenant_id: true, effects: true, delegation_level: true, reason: true, clear: true,

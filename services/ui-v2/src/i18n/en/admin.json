@@ -1301,6 +1301,7 @@
   "admin.audit.event.recording-params-updated": "Recording parameters updated",
   "admin.audit.event.recording-rerecord": "Recording redone",
   "admin.audit.event.recording-rollback": "Recording rolled back",
+  "admin.audit.event.page-shot-capture": "Web page screenshot",
   "admin.audit.event.recording-session-captured": "Login session captured while recording",
   "admin.audit.event.recording-started": "Recording started",
   "admin.audit.event.recording-steps-saved": "Recorded steps saved",

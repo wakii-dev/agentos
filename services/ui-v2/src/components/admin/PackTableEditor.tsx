@@ -5,6 +5,7 @@
  * nó: chữ / số → ô nhập, đúng/sai → ô chọn, danh sách (vd Label Jira) → các giá trị cách nhau
  * bằng dấu phẩy. Lưu ⇒ một PHIÊN BẢN MỚI (không ghi đè); server là cổng kiểm duy nhất.
  */
+import { SearchBox } from "@/components/SearchBox";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Field, TextInput } from "@/components/ui";
 import { AdminTable, SelectInput } from "@/components/admin/adminUi";
@@ -150,10 +151,7 @@ export function PackTableEditor({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
         {textColumns.length > 0 && (
-          <Field label={t(MSG.search)} id={`${controlId}-search`}>
-            <TextInput id={`${controlId}-search`} type="search" value={search}
-              onChange={(e) => setSearch(e.target.value)} />
-          </Field>
+          <SearchBox label={t(MSG.search)} value={search} onChange={setSearch} />
         )}
         {booleanColumns.map(({ name }) => {
           const id = `${controlId}-filter-${name}`;

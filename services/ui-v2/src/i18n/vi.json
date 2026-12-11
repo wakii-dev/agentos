@@ -975,6 +975,10 @@
     "defaultMessage": "Gói nhân viên số chờ thư viện kỹ năng",
     "description": "Nhãn loại sự kiện nhật ký `pack.waiting_library`"
   },
+  "admin.audit.event.page-shot-capture": {
+    "defaultMessage": "Chụp ảnh trang web",
+    "description": "Nhãn loại sự kiện nhật ký `page_shot.capture`"
+  },
   "admin.audit.event.param-set-updated": {
     "defaultMessage": "Sửa bộ tham số chạy",
     "description": "Nhãn loại sự kiện nhật ký `param_set.updated`"
