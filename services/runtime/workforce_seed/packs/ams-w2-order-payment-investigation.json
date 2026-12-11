@@ -52329,7 +52329,7 @@
             "value_labels": {
               "check_id": {
                 "assigned_after_push": "Phân công sau giờ đẩy đơn",
-                "assignment_not_found": "Không thấy phiếu phân công của đơn",
+                "assignment_not_found": "Không có phiếu phân công của đơn — không lỗi",
                 "assignment_unresolved": "Chưa xem hết phiếu phân công",
                 "not_an_error": "Không lỗi",
                 "order_fields_missing": "Đơn thiếu trạng thái / kênh bán",
@@ -53519,7 +53519,7 @@
                     }
                   ],
                   "id": "assignment_not_found",
-                  "reason": "Bước 4.2: tra mã đơn trên màn Phân công không thấy phiếu phân công nào của đơn — chưa kết luận được, chuyển Monitor kiểm tay (giữ Monitor, không đổi loại ticket)",
+                  "reason": "Bước 4.2: đơn đã thanh toán / đẩy đơn, tra mã đơn trên màn Phân công không có phiếu phân công nào của đơn — không lỗi (đổi loại Support Request, phản hồi Requester theo mẫu hỗ trợ hoàn tất)",
                   "severity": "info"
                 },
                 {
@@ -53847,7 +53847,7 @@
                 },
                 {
                   "as": "conclusion_sentence",
-                  "expr": "'Kết luận: ' + ('chưa xem được đơn trên hệ thống bán hàng ecom (hệ thống từ chối hoặc không có đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('chưa kết luận được vì không thấy phiếu phân công của đơn, cần kiểm tay trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
+                  "expr": "'Kết luận: ' + ('đơn không có trên hệ thống bán hàng ecom (hệ thống bán hàng từ chối hoặc không trả đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('không lỗi phân công: đơn đã thanh toán / đẩy đơn và không có phiếu phân công nào của đơn trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
                 },
                 {
                   "as": "ticket_note",
@@ -53867,7 +53867,7 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('AMS chưa xem được đơn ' + cell_text(col['order_code']) + ' trên RSA Ecom.') if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', ' + cell_text(col['pay_phrase']) + '.') if col['cid'] == 'not_an_error' else '')"
+                  "expr": "('Đơn ' + cell_text(col['order_code']) + ' không có trên hệ thống bán hàng ecom.') if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', ' + cell_text(col['pay_phrase']) + '.') if col['cid'] == 'not_an_error' else '')"
                 },
                 {
                   "as": "reply_cause",
@@ -53878,12 +53878,16 @@
                   "expr": "'Nhờ anh/chị kiểm tra lại mã đơn trên ticket. Nếu mã đơn đúng, anh/chị phản hồi lại để AMS tiếp tục kiểm tra ạ.' if col['cid'] == 'order_not_found' else ('Nếu vẫn tiếp tục có nhu cầu kiểm tra, anh/chị vui lòng cập nhật lại mô tả lỗi/hình ảnh đính kèm cho chính xác ạ.' if col['cid'] == 'not_an_error' else '')"
                 },
                 {
+                  "as": "reporter_tag",
+                  "expr": "('[~' + regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) + ']') if regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) else 'anh/chị'"
+                },
+                {
                   "as": "reply_text",
-                  "expr": "('AMS đang chuyển team kiểm tra đơn ' + cell_text(col['order_code']) + ', có kết quả AMS sẽ cập nhật trên ticket ạ.') if col['cid'] == 'assignment_not_found' else ''"
+                  "expr": "('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else ''"
                 },
                 {
                   "as": "issue_type_to",
-                  "expr": "'Support Request' if col['cid'] == 'not_an_error' else ''"
+                  "expr": "'Support Request' if col['cid'] in ['not_an_error', 'assignment_not_found'] else ''"
                 },
                 {
                   "as": "requester_user",
@@ -54005,7 +54009,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "data_classes": [

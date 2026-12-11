@@ -10,8 +10,8 @@ ticket's Monitor → ONE rule table → ONE hand-off to WF-W1-02 for every concl
 * R-5 — only tickets whose refCode equals the order code and whose type is in the step's set; up to 5 pages;
 * R-6 / R-7 / AD-13 — the rule rows are mutually exclusive (every golden case fires exactly one row) and each row is
   reached by a case (red when removed); the push time is Vietnam time, +07:00 bound before comparing (c_tz_trap);
-* R-8 / R-9 — the hand-off payload of each conclusion against W1-02's declared inputs; not_an_error turns the
-  ticket into a Support Request (OQ-7); the stops do not hand off.
+* R-8 / R-9 — the hand-off payload of each conclusion against W1-02's declared inputs; not_an_error and
+  assignment_not_found (1.3.0) turn the ticket into a Support Request (OQ-7); the stops do not hand off.
 
 Offline: the shipped pack, the real ``derive_column`` op, the fake golden engine, no DB.
 """
@@ -39,10 +39,10 @@ SERVERS = ("lc-rsa-order-read", "lc-rsa-ecom-assignment-read")
 W1_ROWS = [
     {"use_case": UC, "field": "image", "label": "ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)", "pattern": "",
      "source": "image_attachment", "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
-     "ask_alt": "", "ask_alt_when": "", "max_values": "", "ask_over": "", "tier": ""},  # #3018: + max_values / ask_over  # #2922: ams_required_fields + ask_alt / ask_alt_when
+     "ask_alt": "", "ask_alt_when": "", "image_row": "", "max_values": "", "ask_over": "", "tier": ""},  # #3018: + max_values / ask_over  # #2922: ams_required_fields + ask_alt / ask_alt_when
     {"use_case": UC, "field": "order_code", "label": "mã đơn hàng ecom (23 chữ số)",
      "pattern": "(?<![0-9])[0-9]{23}(?![0-9])", "source": "text", "ask": "thiếu mã đơn hàng ecom (23 chữ số)",
-     "ask_alt": "", "ask_alt_when": "", "max_values": "", "ask_over": "", "tier": ""},
+     "ask_alt": "", "ask_alt_when": "", "image_row": "", "max_values": "", "ask_over": "", "tier": ""},
 ]
 
 
@@ -231,10 +231,11 @@ def test_the_real_hand_off_matches_w1_02(golden):
             assert hand["issue_type_to"] == "Support Request", cid
             assert hand["reply_result"] and hand["reply_cause"] and hand["reply_action"], cid
             assert "ảnh màn Phân công" not in hand["reply_action"], cid  # 1.2.0: no request for that image
-        elif conclusion == "assignment_not_found":  # 1.2.0: no ticket of the order ⇒ Monitor checks by hand
+        elif conclusion == "assignment_not_found":  # 1.3.0: paid, pushed, no ticket of the order ⇒ not an error
             assert (hand["pl"], hand["assignee_team"], hand["assignee"], hand["issue_type_to"]) == (
-                None, None, None, ""), cid  # keeps the Monitor, never a Support Request / giữ Monitor, không đổi loại
-            assert hand["reply_text"].startswith("AMS đang chuyển team kiểm tra đơn "), cid
+                None, None, None, "Support Request"), cid  # owner 11/12: answered with AMS template 11
+            assert hand["reply_text"].startswith("Yêu cầu đã được hỗ trợ hoàn tất. Nhờ "), cid
+            assert hand["reply_text"].endswith(" kiểm tra lại giúp em nhé."), cid
             assert (hand["reply_result"], hand["reply_cause"], hand["reply_action"]) == ("", "", ""), cid
             assert "không thấy phiếu phân công nào của đơn" in hand["ticket_note"], cid
             assert [f["filename"].split("-run_")[0] for f in hand["evidence_files"]] == [

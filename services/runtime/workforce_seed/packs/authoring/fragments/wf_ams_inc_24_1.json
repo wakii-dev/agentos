@@ -3,7 +3,8 @@
     "#2536 (2026-11-30, spec ams-inc-24-1-aegis T-3): wf_ams_inc_24_1 1.0.0 «Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom» (TADS, tenant long_chau) — hand-written on the INC-14.1 2.2.1 frame (s00r_required = the W1 gate's own order_code row, Monitor SSO, one hand-off to WF-W1-02). Bước 4.1 getOrderHistory@1.1.0 (pushedShopAt / ecomDisplay, aegis !448); Bước 4.2 getOrderTickets page 1, then pages 2…5 when total > 10 (AD-7 / AD-12, aegis !449); s02c compares the latest assignedAt (UTC) with pushedShopAt + '+07:00' (AD-4). The rule table rows are mutually exclusive (rule_table_decision fires every matching row). 0 timed ticket ⇒ not_an_error (AD-5, owner 30/11) — no assignment_time_unknown rule. not_an_error ⇒ Support Request (OQ-7).",
     "#2536 (2026-12-02): wf_ams_inc_24_1 1.0.1 — NO definition change; a version bump only so the publish rebinds ${table.ams_required_fields} to the NEWEST installed table. 1.0.0 was published on dev-ci at 2026-12-02 04:49Z while the table installed there was a foreign 1.5.0 (content_hash 9c96471c: 86 rows, 0 rows of INC-24.1, from the #2613 branch commit 58c7e4fe) instead of the repo 1.5.0 of c992c760 (88 rows). A published workflow version keeps the table version it was bound to (immutable, skill_library._bind_step_tables), so s00b_ticket_facts raised KeyError (order_rules empty) on every run (run_2fa4650676344c86). The W1 pack on ci already ships the table as 1.6.0 (88 rows, both INC-24.1 rows); this version binds it.",
     "#2536 (2026-12-10, như INC-14.1 #3028 / TADS-68624: lượt KB Chat chọn thẳng UC trên ticket chưa có Monitor dừng hẳn, không mở phiếu chọn Monitor): wf_ams_inc_24_1 1.1.0 — include_blocks ams_ticket_fields (khuôn INC-12.1, params use_case INC-24.1 / workflow_id wf_ams_inc_24_1, before s00b_ticket_facts): lượt MANUAL (không _handoff.parent_run_id) trên ticket Open chưa có Monitor AMS ⇒ ib_fields_handoff mở phiếu WF-W1-02 fields_only (AMS chọn Monitor; W1-02 s09 chạy tiếp WF-W1-01). s00b: Monitor ngoài đội AMS trên ticket Open chỉ coi là chưa có Monitor khi phiếu đã mở (reassign = monitor_reassign và fields_card), để không tra RSA Ecom bằng người ngoài đội. s01b: câu dừng nêu phiếu đã mở / gắn lại Monitor; không có phiếu (ticket không Open, lượt AUTO) ⇒ câu cũ. Lượt AUTO không đổi (mọi bước ib_* bị guard bỏ qua). Không đổi khối, W1 hay UC khác.",
-    "#2536 (2026-12-10, E2E TADS-68666 run_28c5553b61014d53, gốc tmp/inc2401-root-cause.md; chủ chốt luật total == 0): wf_ams_inc_24_1 1.2.0 — (1) s01b push_at_iso / created_at_iso giữ offset hệ thống trả (aegis thật: pushedShopAt «…+00:00» UTC, createdDate giờ VN không offset), chỉ gắn +07:00 khi không có offset; bước mới s01c_order_times đổi sang giờ VN dd/MM/yyyy HH:mm (dt_in_zone run_zone) cho ghi chú, ảnh đơn và câu kết luận; trước đây chuỗi có offset không khớp regex ⇒ push_at_iso rỗng ⇒ mọi ca có phiếu dừng push_time_missing. (2) isCOD «Y»/«N» (aegis thật trả chuỗi) đọc như true/false (cod_flag) ⇒ hết «AMS chưa kiểm được tình trạng thanh toán» khi isPayment = true. (3) Ghi chú ticket bỏ câu nội bộ «Ticket … (Incident): …» và «mã trạng thái / ecomDisplay»; câu phản hồi Requester theo câu mẫu AMS (không «Dear», không xin ảnh màn Phân công). (4) Dòng luật mới assignment_not_found (has_tickets == 0: tra mã đơn không thấy phiếu nào của đơn) đứng trước not_an_error «có phiếu, không giờ» (thêm has_tickets == 1): chưa kết luận, W1-02 giữ Monitor (không PL, không đội, không đổi loại ticket), ghi chú cho team «không thấy phiếu, cần kiểm tay» + ảnh đơn và ảnh màn Phân công, Requester nhận reply_text «AMS đang chuyển team kiểm tra …». Không đổi W1, bảng hay UC khác."
+    "#2536 (2026-12-10, E2E TADS-68666 run_28c5553b61014d53, gốc tmp/inc2401-root-cause.md; chủ chốt luật total == 0): wf_ams_inc_24_1 1.2.0 — (1) s01b push_at_iso / created_at_iso giữ offset hệ thống trả (aegis thật: pushedShopAt «…+00:00» UTC, createdDate giờ VN không offset), chỉ gắn +07:00 khi không có offset; bước mới s01c_order_times đổi sang giờ VN dd/MM/yyyy HH:mm (dt_in_zone run_zone) cho ghi chú, ảnh đơn và câu kết luận; trước đây chuỗi có offset không khớp regex ⇒ push_at_iso rỗng ⇒ mọi ca có phiếu dừng push_time_missing. (2) isCOD «Y»/«N» (aegis thật trả chuỗi) đọc như true/false (cod_flag) ⇒ hết «AMS chưa kiểm được tình trạng thanh toán» khi isPayment = true. (3) Ghi chú ticket bỏ câu nội bộ «Ticket … (Incident): …» và «mã trạng thái / ecomDisplay»; câu phản hồi Requester theo câu mẫu AMS (không «Dear», không xin ảnh màn Phân công). (4) Dòng luật mới assignment_not_found (has_tickets == 0: tra mã đơn không thấy phiếu nào của đơn) đứng trước not_an_error «có phiếu, không giờ» (thêm has_tickets == 1): chưa kết luận, W1-02 giữ Monitor (không PL, không đội, không đổi loại ticket), ghi chú cho team «không thấy phiếu, cần kiểm tay» + ảnh đơn và ảnh màn Phân công, Requester nhận reply_text «AMS đang chuyển team kiểm tra …». Không đổi W1, bảng hay UC khác.",
+    "#2536 (2026-12-11, chủ dự án chốt theo tester): wf_ams_inc_24_1 1.3.0 — order_not_found (gồm RSA trả 403 OMSAPI:00602) phản hồi Requester «Đơn <mã> không có trên hệ thống bán hàng ecom.» và ghi chú «đơn không có trên hệ thống bán hàng ecom», không coi là lỗi hệ thống. assignment_not_found (đơn đã thanh toán / đẩy đơn, không có phiếu phân công) = không lỗi: đổi loại Support Request, phản hồi Requester mẫu «Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.». Đơn còn phiếu giữ nguyên logic cũ."
   ],
   "workflow": {
     "data_classes": [
@@ -483,7 +484,7 @@
               "order_fields_missing": "Đơn thiếu trạng thái / kênh bán",
               "assignment_unresolved": "Chưa xem hết phiếu phân công",
               "push_time_missing": "Không so được giờ đẩy đơn",
-              "assignment_not_found": "Không thấy phiếu phân công của đơn"
+              "assignment_not_found": "Không có phiếu phân công của đơn — không lỗi"
             }
           }
         },
@@ -1485,7 +1486,7 @@
               {
                 "id": "assignment_not_found",
                 "severity": "info",
-                "reason": "Bước 4.2: tra mã đơn trên màn Phân công không thấy phiếu phân công nào của đơn — chưa kết luận được, chuyển Monitor kiểm tay (giữ Monitor, không đổi loại ticket)",
+                "reason": "Bước 4.2: đơn đã thanh toán / đẩy đơn, tra mã đơn trên màn Phân công không có phiếu phân công nào của đơn — không lỗi (đổi loại Support Request, phản hồi Requester theo mẫu hỗ trợ hoàn tất)",
                 "conditions": [
                   {
                     "column": "order_found",
@@ -1839,7 +1840,7 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + ('chưa xem được đơn trên hệ thống bán hàng ecom (hệ thống từ chối hoặc không có đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('chưa kết luận được vì không thấy phiếu phân công của đơn, cần kiểm tay trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
+                "expr": "'Kết luận: ' + ('đơn không có trên hệ thống bán hàng ecom (hệ thống bán hàng từ chối hoặc không trả đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('không lỗi phân công: đơn đã thanh toán / đẩy đơn và không có phiếu phân công nào của đơn trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
               },
               {
                 "as": "ticket_note",
@@ -1859,7 +1860,7 @@
               },
               {
                 "as": "reply_result",
-                "expr": "('AMS chưa xem được đơn ' + cell_text(col['order_code']) + ' trên RSA Ecom.') if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', ' + cell_text(col['pay_phrase']) + '.') if col['cid'] == 'not_an_error' else '')"
+                "expr": "('Đơn ' + cell_text(col['order_code']) + ' không có trên hệ thống bán hàng ecom.') if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', ' + cell_text(col['pay_phrase']) + '.') if col['cid'] == 'not_an_error' else '')"
               },
               {
                 "as": "reply_cause",
@@ -1870,12 +1871,16 @@
                 "expr": "'Nhờ anh/chị kiểm tra lại mã đơn trên ticket. Nếu mã đơn đúng, anh/chị phản hồi lại để AMS tiếp tục kiểm tra ạ.' if col['cid'] == 'order_not_found' else ('Nếu vẫn tiếp tục có nhu cầu kiểm tra, anh/chị vui lòng cập nhật lại mô tả lỗi/hình ảnh đính kèm cho chính xác ạ.' if col['cid'] == 'not_an_error' else '')"
               },
               {
+                "as": "reporter_tag",
+                "expr": "('[~' + regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) + ']') if regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) else 'anh/chị'"
+              },
+              {
                 "as": "reply_text",
-                "expr": "('AMS đang chuyển team kiểm tra đơn ' + cell_text(col['order_code']) + ', có kết quả AMS sẽ cập nhật trên ticket ạ.') if col['cid'] == 'assignment_not_found' else ''"
+                "expr": "('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else ''"
               },
               {
                 "as": "issue_type_to",
-                "expr": "'Support Request' if col['cid'] == 'not_an_error' else ''"
+                "expr": "'Support Request' if col['cid'] in ['not_an_error', 'assignment_not_found'] else ''"
               },
               {
                 "as": "requester_user",
@@ -1997,7 +2002,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "include_blocks": [
     {
