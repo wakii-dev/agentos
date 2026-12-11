@@ -59,12 +59,13 @@ def _with(path, wf: str, sid: str, name: str, old: str, new: str) -> dict:
 
 # ── 1. s00b: the description is the only source of codes; reporter confirmations ──────
 
-def _ticket(wf: str, description: str, comments: list[dict], step: dict | None = None) -> dict:
+def _ticket(wf: str, description: str, comments: list[dict], step: dict | None = None,
+            excluded: str = "") -> dict:
     return _derive(step or _steps(W2, wf)["s00b_ticket_facts"], {
         "attachments": [{"id": "1", "filename": "a.png", "mime_type": "image/png",
                          "size": 2048}],
         "comments": comments, "description": description, "monitor_email": "m@mock.example",
-        "reporter": REPORTER, "single": None, "typed": None})
+        "reporter": REPORTER, "single": None, "typed": None, "excluded_indexes": excluded})
 
 
 def _comment(author: str, body: str) -> dict:
@@ -82,16 +83,21 @@ def test_a_code_only_in_a_comment_is_no_order_code(wf):
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_only_the_reporters_comments_confirm_in_any_order_without_repeats(wf):
+def test_every_non_bot_comment_confirms_in_any_order_without_repeats(wf):
+    """#3087 (owner A): comments of EVERYONE confirm; only the ones the bot posted (the ledger
+    ``excluded_indexes``, never the author name) are left out."""
     comments = [_comment("monitor.mau01", f"Nhờ xác nhận đơn {B}"),
                 _comment(REPORTER, f"Ảnh x.png là của đơn {A}"),
                 _comment("nv.khac", f"Đơn {B}"),
                 _comment(REPORTER, f"Xác nhận lại {A} và {B}")]
     got = _ticket(wf, f"Đơn {A}, {B}.", comments)
-    assert got["confirmations"] == [[A], [A, B]]
-    assert got["confirmed_codes"] == [A, B]
-    assert _ticket(wf, f"Đơn {A}.", [_comment("nv.khac", f"Đơn {A}")])["confirmed_codes"] == []
-
+    assert got["confirmations"] == [[B], [A], [B], [A, B]]
+    assert got["confirmed_codes"] == [B, A]
+    bot = _ticket(wf, f"Đơn {A}, {B}.", comments, excluded="0\n2")      # the bot's own comments
+    assert bot["confirmations"] == [[A], [A, B]] and bot["confirmed_codes"] == [A, B]
+    assert _ticket(wf, f"Đơn {A}.", [_comment("nv.khac", f"Đơn {A}")])["confirmed_codes"] == [A]
+    assert _ticket(wf, f"Đơn {A}.", [_comment(REPORTER, f"Đơn {A}")],
+                   excluded="0")["confirmed_codes"] == []
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_description_rule_is_red_when_comments_are_read_again(wf):

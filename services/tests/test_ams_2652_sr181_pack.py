@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.10.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.11.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -516,7 +516,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.10.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.11.0"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
@@ -570,9 +570,9 @@ def test_the_newest_requester_comment_with_a_code_wins():
 
 
 def test_an_agentos_comment_with_a_code_is_ignored():
-    by_author = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", BOT)]
+    by_author = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", BOT)]  # #3087: the author name no longer decides, only the ledger
     got = _facts(f"khách {LCV}, mã {T1}", by_author)
-    assert (got["tcqg_pick"], got["lcv_pick"]) == (T1, LCV.lower())
+    assert got["tcqg_pick"] == WRONG_T
     by_ledger = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", REQ)]  # the ledger (#2403) flags the comment as AgentOS's
     got = _facts(f"khách {LCV}, mã {T1}", by_ledger, excluded="0")
     assert (got["tcqg_pick"], got["lcv_pick"]) == (T1, LCV.lower())

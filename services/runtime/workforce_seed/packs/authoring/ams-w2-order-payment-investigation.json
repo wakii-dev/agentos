@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Pack 0.7.71.",
     "#3109: SR-23.3 1.3.1 nhận các dòng mới của bảng ams_required_fields 1.44.0 (W1). Nhận mã người thực hiện và yêu cầu kiểm tra trong câu, hỏi riêng từng mục.",
     "#3096: SR-23.1 1.1.2 chỉ nâng phiên bản để nhận các dòng SR-23.1 mới của bảng mục bắt buộc 1.42.0 (W1).",
     "#3069 (VADS-35380, rà lại 2026-12-11): pack 0.7.65 (trên ci 0.7.64) — wf_ams_sr_02_1_vac 1.1.0: kiểm TỪNG mã đơn (tối đa max_values của ams_required_fields), một kết luận, một ảnh; danh sách mã lấy từ s00g_order_guard (ams_line_evidence): «số đơn đúng», «mã X ghi nhầm» thay mã cũ, không tra cả hai; ảnh nhiều đơn chỉ giữ lần cuối của mỗi bước nên 10 đơn vẫn nằm trong giới hạn trang ảnh.",
@@ -91,6 +92,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Pack 0.7.71.",
       "#3089 (2026-12-11, spec document-image-read R-24, Lane B1): pack 0.7.70 — INC-03.1 2.20.0 + INC-03.2 2.19.0: s02e ocr_extract thêm dòng mã ngắn (short_pattern: 5 chữ số + một khoảng trắng + 7 chữ số đứng riêng, 'tail': 1): chỉ xét khi luật 23 số không điền, chỉ nhận khi mọi cụm trong chữ OCR có đuôi trùng đuôi của ĐÚNG MỘT mã đơn trên ticket (suffix_min..suffix_max, t[-len(v):] == v), giá trị điền = mã đơn ticket đó, evidence source / code_source = ocr_short; s04i usable_all nhận thêm ocr_short. Field và các bước đọc ảnh không đổi.",
       "INC-11.1 comment gọn (2026-12-11, VADS-35401, AMS): wf_ams_inc_11_1 2.10.0 (pack 0.7.68) — s03e_ticket_text/s03e2_ticket_comment bỏ dòng «Vấn đề: …» và «Nguyên nhân: …»; giữ đơn, mã thanh toán, trạng thái, Kết quả.",
       "INC-11.1 ảnh mới nhất (2026-12-11, VADS-35432/35437): wf_ams_inc_11_1 2.9.0 (pack 0.7.66) — s00c_image_candidates: ask_at = comment hỏi lại ảnh mới nhất của Monitor (mẫu «upload lại hình ảnh đính kèm» / «cung cấp thêm giúp AMS hình ảnh»); có ảnh gửi sau đó (đính kèm bởi người khác Monitor, hoặc nhúng !tệp! trong comment không phải của Monitor) ⇒ cổng ảnh chỉ đọc các ảnh đó, ảnh sai đơn cũ không còn chặn mãi; không có ⇒ đọc mọi ảnh như cũ.",
@@ -267,7 +269,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.70",
+    "pack_version": "0.7.71",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -4638,7 +4640,8 @@
                 "attachments": "${s00a_jira_get_issue.attachments?}",
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "typed": "${order_codes?}",
-                "single": "${order_code?}"
+                "single": "${order_code?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -4679,7 +4682,7 @@
               },
               {
                 "as": "requester_comments",
-                "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
+                "expr": "[cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')]"
               },
               {
                 "as": "typed_all",
@@ -7024,7 +7027,7 @@
           }
         }
       },
-      "version": "2.20.0",
+      "version": "2.21.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -7127,10 +7130,25 @@
               "no_result": "Chưa có kết quả"
             }
           }
+        },
+        {
+          "step": "ib_comment_history",
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          }
         }
       ],
       "approver_role": "ams.approver",
-      "name": "INC-03.1 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn"
+      "name": "INC-03.1 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
+        }
+      ]
     },
     "wf_ams_inc_03_2": {
       "data_classes": [
@@ -7235,7 +7253,8 @@
                 "attachments": "${s00a_jira_get_issue.attachments?}",
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "typed": "${order_codes?}",
-                "single": "${order_code?}"
+                "single": "${order_code?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -7276,7 +7295,7 @@
               },
               {
                 "as": "requester_comments",
-                "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
+                "expr": "[cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')]"
               },
               {
                 "as": "typed_all",
@@ -9885,7 +9904,7 @@
           }
         }
       },
-      "version": "2.19.0",
+      "version": "2.20.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -10009,10 +10028,25 @@
               "no_result": "Chưa có kết quả"
             }
           }
+        },
+        {
+          "step": "ib_comment_history",
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          }
         }
       ],
       "approver_role": "ams.approver",
-      "name": "INC-03.2 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng"
+      "name": "INC-03.2 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
+        }
+      ]
     },
     "wf_ams_inc_07_1": {
       "data_classes": [

@@ -193,7 +193,7 @@ def test_the_library_keeps_1_0_0_and_adds_1_1_0_with_a_user_cross_text():
 def test_the_pack_pins_the_image_read_and_bumps_both_workflows():
     overlay = _load(W2_OVERLAY)["workflows"]
     assert (overlay["wf_ams_inc_03_1"]["version"], overlay["wf_ams_inc_03_2"]["version"]) \
-        == ("2.20.0", "2.19.0")  # #3089 R-24 (mã ngắn 5+7); #2823 R-5b source; #2823 T-13; #2823 T-5c; #2823; #2500; #2489; #2426 (detail re-read, partial); #2420, #2415, #2383, #2368, #2360, #2354 bumped both again on top of #2323's 2.7.1 / 2.6.1
+        == ("2.21.0", "2.20.0")  # #3089 R-24 (mã ngắn 5+7); #2823 R-5b source; #2823 T-13; #2823 T-5c; #2823; #2500; #2489; #2426 (detail re-read, partial); #2420, #2415, #2383, #2368, #2360, #2354 bumped both again on top of #2323's 2.7.1 / 2.6.1
     for wf in WORKFLOWS:
         assert _wf_steps(W2_OVERLAY, wf)["s02d_image_fields"]["skill_ref"] == {
             "skill_id": "document_image_extract", "version": "1.2.0"}  # #2823 T-5c; #2323: 1.1.0

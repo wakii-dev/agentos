@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. W1-01 1.136.0 (ci 1.135.0), không đổi bảng.",
     "#3109 (2026-12-11, FADS-53622, chủ dự án chốt): wf_ams_w1_01 1.131.0, ams_required_fields 1.43.0 — SR-23.3 nhận mã người thực hiện và yêu cầu kiểm tra trong câu mô tả. Mỗi mục có câu hỏi riêng. Phiếu FADS-53622 chỉ được hỏi thời gian tạo, hoàn tất đơn và tình trạng hóa đơn điện tử. Giữ câu hỏi cũ trong lịch sử để nhận diện bình luận đã gửi.",
     "#3076 B (2026-12-11, spec ams-sr-09-1 RW-13): ams_required_fields 1.43.0, W1-01 1.132.0 (chỉ đọc lại bảng) — SR-09.1 / system dòng chữ chỉ nhận đường dẫn http(s)://; ảnh hệ thống phải là file đính kèm thật (dòng image_attachment, gồm ảnh dán trong comment). Bỏ tên file ảnh và các cụm «ảnh chụp / ảnh màn hình / đính kèm / clip / video / screenshot» (TADS-68709: mô tả ghi «ảnh chụp màn hình đính kèm», 0 file, vẫn qua 2.1). Dòng của UC khác không đổi.",
     "#3093 (2026-12-11, VADS-35423 «Hỗ trợ MTCQG ra khỏi profile» route nhầm SR-16.1, spec ams-w1-01-keyword-fix): W1-01 1.131.0 (trên ci 1.130.0), ams_use_case_keywords 1.46.0 (trên ci 1.45.0) — dòng VADS · SR-18.1 «gỡ … khỏi» nhận thêm MTCQG / MTCQ (cùng nghĩa mã TCQG) và nhiều dấu cách; THÊM một dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] LP/LCV<số> [ra] khỏi» (ticket viết «Gỡ LP… ra khỏi <15 số>», LP/LCV đứng ngay sau «gỡ»). Trước đó ticket chỉ khớp «TCQG» 0,25 của SR-16.1 ⇒ vào SR-16.1. Không đổi dòng UC khác, không đổi bước nào của W1-01.",
@@ -8469,12 +8470,28 @@
                   "expr": "[r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and '(?P<line_value>' in r['pattern']]"
                 },
                 {
-                  "as": "authors",
-                  "expr": "[cell_text(a) for a in [col['reporter'], col['reporter_name']] if cell_text(a)]"
+                  "as": "thread",
+                  "expr": "[[-1, fold_text(join_text([col['summary'], col['description']], '\\n')), 0]] + [[i, fold_text(cell_text(map_value('body', c, ''))), 1 if str(i) in split_text(cell_text(col['excluded_indexes']), '\\n') else 0] for i, c in enumerate(col['comments'] or []) if c]"
+                },
+                {
+                  "as": "bot_tokens",
+                  "expr": "sorted(set([m for t in col['thread'] if t[2] == 1 and len(t[1]) <= 10000 for m in regex_findall(t[1], '(?<![a-z0-9-])(?=[a-z0-9-]{8,30}(?![a-z0-9-]))(?=[a-z-]*[0-9])[a-z0-9-]+')]))[:8]"
+                },
+                {
+                  "as": "shape_rx",
+                  "expr": "dict([[m, '(?<![a-z0-9-])' + join_text(['[0-9]' if ch in '0123456789' else ('[a-z]' if ch in 'abcdefghijklmnopqrstuvwxyz' else '-') for ch in m], '') + '(?![a-z0-9-])'] for m in col['bot_tokens']])"
+                },
+                {
+                  "as": "superseded",
+                  "expr": "[m for m in col['bot_tokens'] if [b for b in col['thread'] if b[2] == 1 and regex_match(b[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])') and [s for s in col['thread'] if s[2] == 0 and s[0] < b[0] and regex_match(s[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])')] and [h for h in col['thread'] if h[2] == 0 and h[0] > b[0] and len(h[1]) <= 10000 and [u for u in regex_findall(h[1], map_value(m, col['shape_rx'])) if u != m]] and not [h for h in col['thread'] if h[2] == 0 and h[0] > b[0] and regex_match(h[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])')]]]"
+                },
+                {
+                  "as": "line_text_all",
+                  "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
                 },
                 {
                   "as": "line_text",
-                  "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if cell_text(map_value('author', c)) in col['authors'] and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(col['line_text_all'], (col['superseded'] + ['', '', '', ''])[0], ''), (col['superseded'] + ['', '', '', ''])[1], ''), (col['superseded'] + ['', '', '', ''])[2], ''), (col['superseded'] + ['', '', '', ''])[3], '')"
                 },
                 {
                   "as": "line_matches",
@@ -10220,7 +10237,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.135.0"
+      "version": "1.136.0"
     },
     {
       "data_classes": [
