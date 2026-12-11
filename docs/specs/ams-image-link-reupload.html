@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS ảnh dán dạng link</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS W1-01: ảnh dán dạng link không tính là ảnh, nhắc reporter upload lại</h1>
+  <div class="sub">Spec slug <code>ams-image-link-reupload</code> · Issue #3100 (theo dõi phía anh Chiến: #3101) · Born 2026-12-11</div>
+
+  <section class="card"><h2>Changelog</h2>
+    <table><tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-11</td><td>Bản nháp đầu từ luật owner chốt trong phiên (anh Khôi duyệt hướng).</td></tr>
+      <tr><td>2026-12-11</td><td>Owner duyệt («làm đi»); OQ-1 theo đề xuất (áp cả ảnh/clip). Code xong: skill 1.5.0, W1-01 1.134.0, <code>ams_required_fields</code> 1.45.0 (cột <code>image_row</code>), <code>s03i_req_classify</code> bỏ <code>n_inline</code>. AD-1 sửa: bỏ qua bình luận AgentOS tự ghi khi tìm bình luận mới nhất.</td></tr>
+    </table>
+  </section>
+
+  <section class="card"><h2>Context</h2>
+    <p><b>Hiện trạng (đo trên dev EKS + Jira thật, 2026-12-11).</b></p>
+    <ul>
+      <li>Copy ảnh trong FPT Chat rồi dán vào ô comment Jira ⇒ Jira chỉ ghi <code>!https://cvx-prod.s3-han02.fptcloud.com/…?X-Amz-Expires=3600…!</code>, không tạo file đính kèm. Clipboard (Windows) có cả <code>PNG</code>/<code>Bitmap</code> lẫn <code>HTML Format</code>; Jira lấy phần HTML. Link hết hạn sau 1 giờ.</li>
+      <li>Ảnh kéo thả / chụp màn hình rồi Ctrl+V ⇒ thành file đính kèm (TADS-68708, comment 12:37 <code>!image-2026-12-11-12-37-41-967.png!</code>).</li>
+      <li><code>ams_ticket_required_check@1.4.0</code> (W1-01 1.129.1, bước <code>s03r_required</code>) tính <code>n_images + n_inline_images</code>; <code>n_inline_images = len(regex_findall(ticket_raw, '(?i)!https?://[^\s!|]+'))</code> ⇒ ticket chỉ có link vẫn "đủ ảnh". Thêm bởi <code>f81e50761</code> (09/12, TADS-68559).</li>
+      <li>Hệ quả: TADS-68708 — comment link 11:10, INC-06.1 <code>run_90512b10b838482b</code> vẫn chạy và kết luận lúc 11:12; không ai hỏi lại ảnh. Bước đọc ảnh các quy trình chỉ đọc file đính kèm.</li>
+    </ul>
+    <p><b>Mong muốn (owner chốt 2026-12-11):</b> “nếu ticket đã đủ thông tin để chạy rồi thì k cần quan tâm, còn nếu ticket chưa đủ thông tin để chạy mà ticket có update lần cuối là cmt nhưng cmt link thì mình sẽ cmt đáp lại”; “reporter mà dán lại link thì vẫn cmt tiếp”; “ai cmt cũng được”; câu comment: “Dear anh/chị @reporter, nhờ anh/chị đính kèm hình ảnh lên description bằng cách "Drop files to attach, or browse" giúp em. Em cảm ơn nhé.”; skill chung cho Jira, không riêng INC-03; không tải ảnh từ link (sếp chốt).</p>
+    <p><b>Harness:</b> Validation (đếm ảnh đọc được, tất định) + Governance (hỏi lại requester qua đường comment sẵn có của W1-01).</p>
+  </section>
+
+  <section class="card"><h2>Requirements</h2>
+    <table><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td>Ảnh dạng link <code>!http(s)://…!</code> không tính là ảnh đọc được ở dòng <code>image_attachment</code>.</td><td>Ticket chỉ có link, 0 file ảnh ⇒ dòng ảnh <code>present = 0</code>. Ticket có đủ file ảnh + link ⇒ <code>present = 1</code>, không phụ thuộc link.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Cờ <code>image_link_only</code>: còn thiếu ít nhất một dòng <code>image_attachment</code>/<code>media_attachment</code> VÀ comment mới nhất (bất kỳ ai) có ảnh dạng link, kể cả link kèm chữ; chưa có comment nào ⇒ xét mô tả.</td><td>Test: link ở comment cuối ⇒ 1; link ở comment cũ, comment cuối là chữ ⇒ 0; không comment, link ở mô tả ⇒ 1; ticket đủ ⇒ 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><code>image_link_only = 1</code> ⇒ W1-01 comment đúng câu owner chốt (tag <code>[~reporter]</code>), thay câu “thiếu ảnh” thường. Còn lại giữ câu hiện tại.</td><td>Golden W1-01: ticket TADS-68708 dạng (link-only) ⇒ body = câu mẫu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Reporter dán link lần nữa ⇒ nhắc lại; ticket chưa đổi ⇒ không comment trùng.</td><td>Test <code>ams_requester_ask_text</code>: comment mới của reporter có link sau câu nhắc ⇒ đăng; không có gì mới ⇒ <code>posted_before = 1</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Áp chung mọi use case có dòng ảnh/clip trong <code>ams_required_fields</code>; không sửa riêng từng quy trình.</td><td>Một thay đổi ở skill + W1-01; không bảng/if theo use case.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <section class="card"><h2>Design</h2>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">s01a_jira_get_issue</span><span class="d">comments, attachments</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">ams_ticket_required_check 1.5.0</span><span class="d">bỏ n_inline_images; thêm image_link_only</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s03b_ask_reasons</span><span class="d">image_link_only ⇒ câu nhắc upload</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">s05a_ask_text → s05 comment</span><span class="d">reask_after_reply = 1 khi link</span></div>
+    </div><div class="legend"><span class="l-accent">Changed</span></div></div>
+    <h3>Thay đổi</h3>
+    <ol>
+      <li><b>Skill <code>ams_ticket_required_check@1.5.0</code></b> (<code>library-ams-intake.json</code> + bản <code>trials/</code>; 1.4.0 giữ nguyên cho bên còn ghim):
+        <ul><li><code>present</code> của <code>image_attachment</code> chỉ dùng <code>n_images</code> (file đính kèm, đã loại ảnh AgentOS <code>-run_&lt;16 hex&gt;.png</code>). Giữ luật số ảnh tối thiểu của <code>f81e50761</code>.</li>
+        <li>Cột mới <code>last_has_image_link</code>: lấy comment cuối của <code>comments</code> (thứ tự Jira); rỗng ⇒ mô tả; khớp <code>(?i)!https?://[^\s!|]+!?</code>.</li>
+        <li>Cột mới <code>image_link_only = 1</code> khi có dòng <code>image_attachment</code>/<code>media_attachment</code> thiếu VÀ <code>last_has_image_link = 1</code>.</li></ul></li>
+      <li><b>W1-01 1.134.0</b> (<code>ams-w1-ticket-coordination.json</code> + <code>authoring/</code>): ghim skill 1.5.0 ở <code>s03r_required</code> và <code>s03l_comment_history</code>; <code>s03b_ask_reasons</code> nhận <code>image_link_only</code> + input hằng <code>image_link_ask</code> (câu mẫu, dữ liệu); <code>ask_body = 'Dear ' + dear_who + ', ' + image_link_ask</code> khi cờ = 1; <code>reask_after_reply = 1</code> khi cờ = 1.</li>
+    </ol>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: “comment mới nhất” tính mọi tác giả người (owner: “ai cmt cũng được”), <b>trừ bình luận AgentOS tự ghi</b> (sổ <code>agent_comment_times</code> mà skill đã dùng, #2403). Lý do (đo ở test): sau câu nhắc của bot, lượt quét kế tiếp thấy câu nhắc là bình luận mới nhất ⇒ cờ tắt ⇒ hỏi câu “thiếu ảnh” thường. Bỏ bình luận của bot thì link trước đó vẫn quyết định, và luật chống trùng có sẵn chặn đăng lại.</li>
+      <li>AD-5: INC-06.1 kiểm ảnh ở <code>s03i_req_classify</code> (dòng bảng <code>source</code> trống) ⇒ thêm cột dữ liệu <code>image_row</code> (= '1' cho 2 dòng ảnh INC-06.1) để skill nhận ra dòng ảnh; <code>s03i_req_classify</code> bỏ cộng ảnh dán link (<code>n_inline</code>). Không <code>if</code> theo use case.</li>
+      <li>AD-2: <code>reask_after_reply = 1</code> khi link: luật (b) của <code>ams_requester_ask_text@1.2.0</code> (“danh sách thiếu vẫn chứa đủ mục đã hỏi ⇒ không hỏi lại”) sẽ chặn lần nhắc thứ hai, trái R-4.</li>
+      <li>AD-3: dòng <code>media_attachment</code> (ảnh/clip) cũng bật cờ — clip dạng link cũng không đọc được.</li>
+      <li>AD-4: câu mẫu là input hằng (dữ liệu), không chuỗi trong biểu thức (tiền lệ AD-6 của <code>ams-inc-03-overlay-detail-partial</code>).</li>
+    </ul>
+    <h3>Bảng điểm lệch so với hành vi hiện tại</h3>
+    <table><tr><th>Hành vi</th><th>Hiện tại (1.4.0)</th><th>Mới</th><th>Căn cứ</th></tr>
+      <tr><td>Ticket chỉ có ảnh dạng link</td><td>đủ ảnh, chạy tiếp</td><td>thiếu ảnh; nhắc upload nếu comment cuối là link</td><td>Owner 2026-12-11, anh Khôi duyệt; #3101</td></tr>
+    </table>
+    <h3>Technology verification</h3><p>Không thêm thư viện; dùng hàm biểu thức có sẵn (<code>regex_findall</code>, <code>regex_match</code>). N/A.</p>
+  </section>
+
+  <section class="card"><h2>Tasks</h2>
+    <table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Skill 1.5.0 (R-1, R-2) + bảng 1.42.0 <code>image_row</code> + <code>s03i_req_classify</code></td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>W1-01 1.134.0: ghim skill, câu nhắc, reask (R-3, R-4)</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Test mới <code>services/tests/test_ams_3100_image_link_reupload.py</code>; sửa <code>test_ams_2333_required_data.py::test_inc_06_1_images_pasted_into_comments_count</code> khẳng định link không tính; cập nhật các test ghim 1.4.0</td><td>M</td><td>T-1, T-2</td><td>✅ 9 ca mới; đảo test TADS-68559; ghim phiên bản ở 36 file</td></tr>
+      <tr><td>T-4</td><td>pytest trên EKS, so danh sách đỏ với <code>ci</code></td><td>M</td><td>T-3</td><td>✅ 37 file liên quan: nhánh 25 đỏ ⊆ <code>ci</code> 26 đỏ (<code>c2cb96be8</code>), 0 đỏ mới</td></tr>
+      <tr><td>T-5</td><td>Sau merge + deploy: E2E TADS-68708 (ticket test) — link-only ⇒ comment nhắc; upload ảnh thật ⇒ chạy tiếp</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <section class="card"><h2>Verification</h2>
+    <ul><li>R-1/R-2: test skill các ca trong bảng Requirements (đỏ khi gỡ thay đổi).</li>
+    <li>R-3/R-4: test W1-01 + <code>ams_requester_ask_text</code>; E2E TADS-68708 trên ci-agentos.</li>
+    <li>Pytest EKS: danh sách đỏ của nhánh ⊆ <code>ci</code>.</li></ul>
+  </section>
+
+  <section class="card"><h2>Open Questions</h2>
+    <table><tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Tính link cho dòng clip (<code>media_attachment</code>)?</td><td>Có (AD-3), owner duyệt</td><td>2026-12-11</td></tr>
+    </table>
+  </section>
+
+  <section class="card"><h2>References</h2>
+    <ul><li>#3100, #3101; commit <code>f81e50761</code> (TADS-68538, TADS-68559); #2190 (chống trùng phiên bản); #2938 (<code>ams_requester_ask_text@1.2.0</code>).</li></ul>
+  </section>
+
+  <section class="card"><h2>Reviewer Log</h2>
+    <p><b>Pass 1 — 2026-12-11</b>: bản nháp, chờ duyệt.</p>
+    <p><b>Pass 2 — 2026-12-11</b>: owner duyệt. Code + test. Test đỏ ở lượt đầu dẫn tới AD-1 sửa và AD-5; lỗi bộ nạp pack (dòng thiếu cột <code>image_row</code>) đã điền <code>''</code> cho 116 dòng. E2E T-5 chờ merge + deploy.</p>
+  </section>
+</div>
+</body></html>
