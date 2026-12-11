@@ -22,6 +22,8 @@ import logging
 import re
 from typing import Any, Sequence
 
+from .soft_wrap import unwrap
+
 logger = logging.getLogger(__name__)
 
 #: The row vocabularies come from the migration that OWNS the CHECK constraints
@@ -88,8 +90,9 @@ def answer_from_spans(spans: Sequence[str]) -> str:
     """The DISPLAYED answer of a generated FAQ: the verified extracts, joined.
 
     Mirrors ``kb_answer_router._answer_text`` so what the gate proves is exactly
-    what a user is shown — no model prose can enter between the two (R-24 §1)."""
-    return "\n".join(str(s).strip() for s in spans if str(s).strip())
+    what a user is shown — no model prose can enter between the two (R-24 §1).
+    PDF soft line breaks inside a span read as one sentence (``soft_wrap.unwrap``, #3051)."""
+    return "\n".join(unwrap(str(s).strip()) for s in spans if str(s).strip())
 
 
 def embed_question(question: str) -> list[float] | None:

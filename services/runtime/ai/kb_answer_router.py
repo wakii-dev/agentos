@@ -42,6 +42,7 @@ from .kb_faq_gate import (  # noqa: F401  (re-export)
     matched_formulation,
 )
 from services.runtime.knowledge import tenant_scope
+from services.runtime.knowledge.soft_wrap import unwrap
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer_router")
 
@@ -435,7 +436,8 @@ def _answer_text(row: dict[str, Any]) -> str:
     ``answer_spans`` is a JSONB array of either strings or ``{"text": …}`` objects
     (the publish gate records the exact extract). Anything else is ignored rather
     than coerced — a malformed row degrades to ``answer``, which the same gate
-    already proved verbatim.
+    already proved verbatim. PDF soft line breaks inside a span are joined
+    (``soft_wrap.unwrap``, #3051), as ``faq_store.answer_from_spans`` does.
     """
     spans = row.get("answer_spans")
     parts: list[str] = []
@@ -448,7 +450,7 @@ def _answer_text(row: dict[str, Any]) -> str:
                 if text:
                     parts.append(text)
     if parts:
-        return "\n".join(parts)
+        return "\n".join(unwrap(p) for p in parts)
     return str(row.get("answer") or "").strip()
 
 
