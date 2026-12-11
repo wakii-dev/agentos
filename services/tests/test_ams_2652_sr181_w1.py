@@ -180,7 +180,8 @@ def test_the_vads_sr181_keyword_rows_are_the_two_sheet_phrases_plus_four_specifi
     vads = _vads_rows()
     # #2583 (keywords 1.40.0): «đẩy … LSTC lên» w3 moved to SR-11.1 (spec OQ-14);
     # generic «cập nhật mũi tiêm» w1 dropped → 5 VADS rows left; «khỏi» row is #2806's LCV-aware form.
-    assert len(vads) == 5 and all(r["weight"] == 3 for r in vads)
+    # #3093 (keywords 1.46.0): + «gỡ [mã] LP|LCV<số> [ra] khỏi» (VADS-35423) → 6 rows.
+    assert len(vads) == 6 and all(r["weight"] == 3 for r in vads)
     assert sum(1 for r in vads if r["none_of"]) == 1  # only the «active lại» row carries none_of
     shown = [" ".join(r["all_of"]) for r in vads]
     for part in ("trên\\ profile", "cập\\ nhật\\ thông\\ tin", "thông\\ tin\\ giám\\ hộ", "active\\ lại", "khỏi"):
@@ -276,7 +277,7 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.37.0", "1.45.0", "1.57.0")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.37.0", "1.46.0", "1.57.0")
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.123.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
