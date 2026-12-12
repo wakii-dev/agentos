@@ -186,4 +186,4 @@ def test_w1_routes_the_use_case_and_only_the_vads_exam_lane_takes_it():
     assert WF in st["s07c_exam_action"]["params"]["allowed_targets"]
     assert WF not in st["s07c_action"]["params"]["allowed_targets"]
     assert f"!= '{WF}'" in st["s07c_action"]["guard"] and f"== '{WF}'" in st["s07c_exam_action"]["guard"]
-    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.137.0"
+    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.138.0"
