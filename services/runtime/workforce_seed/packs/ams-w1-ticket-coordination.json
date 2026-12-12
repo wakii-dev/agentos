@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3129 (2026-12-12, TADS-68795/68802, chị Ngân «bổ sung ảnh xong OS im lặng»): W1-01 1.138.0 — s03b_ask_reasons thêm image_diag. Trước đây câu hỏi lần 2 trùng KHÍT câu lần 1 nên bị luật chống comment trùng (s04e_comment_text.dup_comment, guard s06b_jira_add_comment) chặn ⇒ requester bổ sung ảnh xong không nhận được phản hồi nào. Nay khi INC-06.1 ĐÃ có ảnh đọc được mà vẫn thiếu loại ảnh, câu hỏi nêu rõ «em đã đọc N ảnh … chưa nhận ra ảnh …» ⇒ nội dung đổi theo trạng thái ticket nên qua được chống trùng, còn ticket không đổi thì chuỗi không đổi nên vẫn KHÔNG spam. Không sửa luật chống trùng.",
     "#3128 (2026-12-12, TADS-68795 + TADS-68802, chị Ngân): W1-01 1.137.0 — s03i_req_classify xếp lại nhãn ảnh INC-06.1. 5 từ khoá «thong tin ma van don / thong tin dat hang / nvc da nhan / da tao van don / da huy van don» vốn là tiêu đề trên popup «Trạng thái giao hàng» CỦA RSA nhưng bị để ở nhóm NVC, nên ảnh RSA ăn nv=8 rs=0 và bị gán nvc ⇒ rsa_count=0 ⇒ báo «thiếu ảnh» giả. Chuyển 5 từ đó sang nhóm RSA, thêm dấu hiệu RSA (ghi chu cua khach, trang thai giao hang, thoi gian du kien giao hang, thoi gian doi tac hen giao, dia chi nhan hang, ten san pham, dat hang thanh cong) và dấu hiệu cổng hãng (tai nvc, trang thai tai nvc, moc thoi gian tai nvc, trang thai van don tai nvc).",
     "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. W1-01 1.136.0 (ci 1.135.0), không đổi bảng.",
     "#3109 (2026-12-11, FADS-53622, chủ dự án chốt): wf_ams_w1_01 1.131.0, ams_required_fields 1.43.0 — SR-23.3 nhận mã người thực hiện và yêu cầu kiểm tra trong câu mô tả. Mỗi mục có câu hỏi riêng. Phiếu FADS-53622 chỉ được hỏi thời gian tạo, hoàn tất đơn và tình trạng hóa đơn điện tử. Giữ câu hỏi cũ trong lịch sử để nhận diện bình luận đã gửi.",
@@ -9345,7 +9346,10 @@
                   "description": "${s01a_jira_get_issue.description || ''}",
                   "over_cap": "${s03r_required_values.rows_derived.0.over_cap?}",
                   "image_link_only": "${s03r_required.rows_derived.0.image_link_only || 0}",
-                  "image_link_ask": "nhờ anh/chị đính kèm hình ảnh lên description bằng cách \"Drop files to attach, or browse\" giúp em. Em cảm ơn nhé."
+                  "image_link_ask": "nhờ anh/chị đính kèm hình ảnh lên description bằng cách \"Drop files to attach, or browse\" giúp em. Em cảm ơn nhé.",
+                  "img_n": "${s03i_req_classify.rows_derived.0.n_attach || 0}",
+                  "img_rsa": "${s03i_req_classify.rows_derived.0.rsa_count || 0}",
+                  "img_nvc": "${s03i_req_classify.rows_derived.0.nvc_count || 0}"
                 }
               ]
             },
@@ -9373,8 +9377,12 @@
                   "expr": "[cell_text(x) for x in (col['reasons'] or [])][1:] if num(col['missing_hit']) > 0 else [cell_text(x) for x in (col['reasons'] or [])]"
                 },
                 {
+                  "as": "image_diag",
+                  "expr": "('' if cell_text(col['use_case']) != 'INC-06.1' or num(map_value('img_n', col, 0)) < 1 or (num(map_value('img_rsa', col, 0)) >= 1 and num(map_value('img_nvc', col, 0)) >= 1) else 'em đã đọc ' + cell_text(map_value('img_n', col, 0)) + ' ảnh đính kèm nhưng chưa nhận ra ' + join_text([x for x in [('ảnh trạng thái đơn trên RSA (nhờ chụp màn chi tiết đơn có kênh bán hàng / loại đơn hàng / trạng thái đơn hàng)' if num(map_value('img_rsa', col, 0)) < 1 else ''), ('ảnh trạng thái trên portal nhà vận chuyển' if num(map_value('img_nvc', col, 0)) < 1 else '')] if x != ''], ' và '))"
+                },
+                {
                   "as": "ask_text",
-                  "expr": "join_text([x for x in [cell_text(map_value('unlisted_note', col, ''))] if x != ''] + col['other_reasons'] + col['unique_asks'], '; ')"
+                  "expr": "join_text([x for x in [cell_text(map_value('unlisted_note', col, ''))] if x != ''] + col['other_reasons'] + col['unique_asks'] + [x for x in [cell_text(col['image_diag'])] if x != ''], '; ')"
                 },
                 {
                   "as": "ask_style",
@@ -10238,7 +10246,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.137.0"
+      "version": "1.138.0"
     },
     {
       "data_classes": [
