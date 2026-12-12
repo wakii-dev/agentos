@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3131 (2026-12-12, TADS-68795 + TADS-68802, chị Ngân): W1-01 1.137.0 — s03i_req_classify xếp lại nhãn ảnh INC-06.1. 5 từ khoá «thong tin ma van don / thong tin dat hang / nvc da nhan / da tao van don / da huy van don» vốn là tiêu đề trên popup «Trạng thái giao hàng» CỦA RSA nhưng bị để ở nhóm NVC, nên ảnh RSA ăn nv=8 rs=0 và bị gán nvc ⇒ rsa_count=0 ⇒ báo «thiếu ảnh» giả. Chuyển 5 từ đó sang nhóm RSA, thêm dấu hiệu RSA (ghi chu cua khach, trang thai giao hang, thoi gian du kien giao hang, thoi gian doi tac hen giao, dia chi nhan hang, ten san pham, dat hang thanh cong) và dấu hiệu cổng hãng (tai nvc, trang thai tai nvc, moc thoi gian tai nvc, trang thai van don tai nvc).",
     "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. W1-01 1.136.0 (ci 1.135.0), không đổi bảng.",
     "#3109 (2026-12-11, FADS-53622, chủ dự án chốt): wf_ams_w1_01 1.131.0, ams_required_fields 1.43.0 — SR-23.3 nhận mã người thực hiện và yêu cầu kiểm tra trong câu mô tả. Mỗi mục có câu hỏi riêng. Phiếu FADS-53622 chỉ được hỏi thời gian tạo, hoàn tất đơn và tình trạng hóa đơn điện tử. Giữ câu hỏi cũ trong lịch sử để nhận diện bình luận đã gửi.",
     "#3076 B (2026-12-11, spec ams-sr-09-1 RW-13): ams_required_fields 1.43.0, W1-01 1.132.0 (chỉ đọc lại bảng) — SR-09.1 / system dòng chữ chỉ nhận đường dẫn http(s)://; ảnh hệ thống phải là file đính kèm thật (dòng image_attachment, gồm ảnh dán trong comment). Bỏ tên file ảnh và các cụm «ảnh chụp / ảnh màn hình / đính kèm / clip / video / screenshot» (TADS-68709: mô tả ghi «ảnh chụp màn hình đính kèm», 0 file, vẫn qua 2.1). Dòng của UC khác không đổi.",
@@ -8732,7 +8733,7 @@
                 },
                 {
                   "as": "labels",
-                  "expr": "[('rsa' if rs > nv and rs > 0 else ('nvc' if nv > rs and nv > 0 else 'unknown')) for t in col['image_texts'] for rs in [len([k for k in [\"kenh ban hang\", \"loai don hang\", \"nv tao\", \"nv hoan tat\", \"diem f-sell\", \"tien ban dau\", \"giam gia truc tiep\", \"trang thai don hang\"] if k in (map_value('text', t) or '')])] for nv in [len([k for k in [\"thong tin ma van don\", \"ma van don\", \"nha van chuyen\", \"thoi gian dat hang\", \"thong tin dat hang\", \"nvc da nhan\", \"da tao van don\", \"da huy van don\"] if k in (map_value('text', t) or '')])]]"
+                  "expr": "[('rsa' if rs > nv and rs > 0 else ('nvc' if nv > rs and nv > 0 else 'unknown')) for t in col['image_texts'] for rs in [len([k for k in [\"kenh ban hang\", \"loai don hang\", \"nv tao\", \"nv hoan tat\", \"diem f-sell\", \"tien ban dau\", \"giam gia truc tiep\", \"trang thai don hang\", \"thong tin ma van don\", \"thong tin dat hang\", \"ghi chu cua khach\", \"trang thai giao hang\", \"thoi gian du kien giao hang\", \"thoi gian doi tac hen giao\", \"dia chi nhan hang\", \"ten san pham\", \"dat hang thanh cong\", \"nvc da nhan\", \"da tao van don\", \"da huy van don\"] if k in (map_value('text', t) or '')])] for nv in [len([k for k in [\"ma van don\", \"nha van chuyen\", \"thoi gian dat hang\", \"tai nvc\", \"trang thai tai nvc\", \"moc thoi gian tai nvc\", \"trang thai van don tai nvc\"] if k in (map_value('text', t) or '')])]]"
                 },
                 {
                   "as": "rsa_count",
@@ -10237,7 +10238,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.136.0"
+      "version": "1.137.0"
     },
     {
       "data_classes": [

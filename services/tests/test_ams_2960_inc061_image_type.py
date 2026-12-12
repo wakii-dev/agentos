@@ -46,8 +46,11 @@ def _table(d):
 # ── logic phân loại ──────────────────────────────────────────────────────────
 RSA_TXT = ("Trang thai don hang Hoan tat Kenh ban hang Web ban hang RSA NV tao 00017 "
            "Loai don hang Diem F-Sell Tien ban dau")
-NVC_TXT = ("Thong tin ma van don Xanh SM Nha van chuyen Da tao van don Da huy van don "
-           "Thoi gian dat hang Thong tin dat hang")
+# Chữ thật trên cổng hãng vận chuyển (ảnh chị Ngân gửi ở TADS-68795/68802).
+# TRƯỚC #3131 fixture này chép nhầm chữ của popup «Trạng thái giao hàng» TRÊN RSA.
+NVC_TXT = ("Trang thai van don tai NVC Xanh SM Ma don hang 80006130321795590616525 "
+           "NVC XANH SM Ma van don (NVC) 26WEYXNX Trang thai tai NVC Dang giao "
+           "Moc thoi gian tai NVC Tao don Lay hang")
 
 
 def _classify(images, ocr, n_inline, summary="", description=""):
@@ -106,8 +109,8 @@ def test_oversize_image_still_excluded_when_size_known():
 # ── TADS-68687 (chị Ngân, 2026-12-11): ảnh cổng NVC sai hãng → «ảnh không khớp» ───────────
 NVC_AHA = ("Thong tin ma van don Ahamove Nha van chuyen Da tao van don Da huy van don "
            "Thoi gian dat hang Thong tin dat hang")
-NVC_NO_CARRIER = ("Thong tin ma van don Nha van chuyen Da tao van don Da huy van don "
-                  "Thoi gian dat hang Thong tin dat hang")
+NVC_NO_CARRIER = ("Trang thai van don tai NVC Ma don hang 80006130321795590616525 "
+                  "Ma van don (NVC) 26WEYXNX Trang thai tai NVC Dang giao Moc thoi gian tai NVC")
 
 
 def test_carrier_mismatch_is_flagged_and_blocks_via_image_carrier():
@@ -147,7 +150,7 @@ def test_image_carrier_required_row_and_wiring():
 
 
 def test_w1_01_version_bumped_for_carrier():
-    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.136.0"
+    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.137.0"
 
 
 def test_two_rsa_images_still_block():
@@ -198,7 +201,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.45.0"  # #3096: SR-23.1 goal pattern + own asks; #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
+    assert _table(_pack())["version"] == "1.46.0"  # #3131: cập nhật cho khớp bảng trên ci (đã là 1.46.0 trước MR này); #3096: SR-23.1 goal pattern + own asks; #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
 
 
 def test_ocr_steps_present_and_wired():
@@ -211,4 +214,43 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.136.0"
+    assert _wf(_pack())["version"] == "1.137.0"
+
+
+# --- #3131 (TADS-68795, TADS-68802) ---------------------------------------
+# Popup «Trạng thái giao hàng» TRÊN RSA: nội dung toàn chữ vận đơn, nhưng vẫn là
+# ảnh RSA. Trước #3131 nó bị gán 'nvc' ⇒ rsa_count=0 ⇒ báo «thiếu ảnh» giả.
+RSA_DELIVERY_POPUP = (
+    "Trang thai giao hang Thong tin ma van don Ma van don 6WEYXNX Nha van chuyen AHAMOVE "
+    "Thoi gian dat hang 25/11/2026 14:10 Thoi gian du kien giao hang Thoi gian doi tac hen giao "
+    "Thong tin dat hang Nguoi nhan Testing Ghi chu cua khach Dia chi nhan hang Ten san pham GAZGO "
+    "Dat hang thanh cong Dang xu ly Da huy van don AHAMOVE NVC da nhan van don Da tao van don"
+)
+
+
+def test_3131_rsa_delivery_popup_is_rsa_not_nvc():
+    """Popup «Trạng thái giao hàng» của RSA phải nhận là ảnh RSA."""
+    c = _classify(_img(1), [_doc(RSA_DELIVERY_POPUP)], 0)
+    assert c["labels"] == ["rsa"]
+
+
+def test_3131_real_ticket_pair_passes_gate():
+    """Đúng bộ ảnh TADS-68795: popup RSA + bảng cổng NVC ⇒ qua cổng ảnh."""
+    c = _classify(_img(2), [_doc(RSA_DELIVERY_POPUP), _doc(NVC_TXT)], 0)
+    assert sorted(c["labels"]) == ["nvc", "rsa"]
+    assert c["rsa_count"] == 1 and c["nvc_count"] == 1
+    assert c["image_ok_flag"] == "1"
+
+
+def test_3131_two_rsa_popups_still_block():
+    """Nới nhận diện nhưng KHÔNG được nới cổng: 2 ảnh RSA vẫn phải chặn."""
+    c = _classify(_img(2), [_doc(RSA_DELIVERY_POPUP), _doc(RSA_DELIVERY_POPUP)], 0)
+    assert c["labels"] == ["rsa", "rsa"] and c["image_ok_flag"] == ""
+
+
+def test_3131_popup_rsa_plus_wrong_carrier_still_mismatch():
+    """Ảnh cổng sai hãng vẫn phải báo không khớp (giữ nguyên #3073)."""
+    c = _classify(_img(2), [_doc(RSA_DELIVERY_POPUP), _doc(NVC_TXT)], 0,
+                  summary="Lech trang thai giao hang (Ahamove)")
+    assert c["ticket_carrier"] == "ahamove"
+    assert c["carrier_mismatch"] == 1 and c["carrier_ok_flag"] == ""
