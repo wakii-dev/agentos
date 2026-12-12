@@ -37,12 +37,16 @@ def _com(body: str, at: str, who: str) -> dict:
     return {"body": body, "author_name": who, "created": f"2026-12-11T{at}.000+0700"}
 
 
-def _read(attachments, comments, monitor=MON) -> list[str]:
-    col = {"attachments": attachments, "go_in": 1, "comments": comments, "monitor_name": monitor}
+def _s00c(attachments, comments, monitor=MON, n_orders=None) -> dict:
+    col = {"attachments": attachments, "go_in": 1, "comments": comments, "monitor_name": monitor, "n_orders": n_orders}
     for d in _steps(_pack())["s00c_image_candidates"]["params"]["derivations"]:
         expr = d["expr"].replace("${tenant.image_max_bytes}", "").replace("${tenant.image_max_px}", "")
         col[d["as"]] = _ENGINE.evaluate(expr, {"col": col})
-    return [i["filename"] for i in col["image_items"]]
+    return col
+
+
+def _read(attachments, comments, monitor=MON) -> list[str]:
+    return [i["filename"] for i in _s00c(attachments, comments, monitor)["image_items"]]
 
 
 OLD = [_att(1, "screenshot-1.png", "13:58:35"), _att(2, "screenshot-2.png", "13:58:44")]
@@ -89,6 +93,19 @@ def test_the_latest_ask_wins_and_a_monitor_upload_is_never_the_requester_s_image
     assert _read(nobody, com) == ["screenshot-1.png", "screenshot-2.png", "khong-ro.png"]  # no author ⇒ not fresh (INC-19.1)
 
 
+def test_with_several_orders_every_image_is_read_and_the_new_ones_are_marked():
+    # #3127: an order's old error image must still count after the ask for the other order's image
+    att = OLD + [_att(3, "screenshot-3.png", "14:06:27")]
+    com = [_com(ASK_NOERR, "14:05:37", MON)]
+    two = _s00c(att, com, n_orders=2)
+    assert [i["filename"] for i in two["image_items"]] == ["screenshot-1.png", "screenshot-2.png", "screenshot-3.png"]
+    assert two["new_files"] == ["screenshot-3.png"]
+    # the marks use the same names the gate's per-image rows carry (s02c image_texts file = image_items filename)
+    assert set(two["new_files"]) <= {i["filename"] for i in two["image_items"]}
+    one = _s00c(att, com, n_orders=1)
+    assert [i["filename"] for i in one["image_items"]] == ["screenshot-3.png"]  # one order: #3097 unchanged
+
+
 def test_the_workflow_version_is_bumped():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_inc_11_1")
-    assert wf["version"] == "2.10.0"
+    assert wf["version"] == "2.11.0"

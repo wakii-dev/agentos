@@ -111,11 +111,11 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_and_nothing_e
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.71" and _wf(pack)["version"] == "1.2.0"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); #3069: SR-02.1 VAC
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.72" and _wf(pack)["version"] == "1.2.0"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); #3069: SR-02.1 VAC
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.2" and _wf(pack)["golden"].endswith("wf_ams_sr_02_2_vac.jsonl")
     # the workflows whose content this change did not touch keep their version (no rerun of concluded tickets)
     assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"] in ("wf_ams_sr_02_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_22_2", "wf_ams_sr_23_3", "wf_ams_inc_11_1", "wf_ams_inc_15_1")} == {
-        "wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.2.0", "wf_ams_sr_22_2": "1.4.0", "wf_ams_sr_23_3": "1.4.0", "wf_ams_inc_11_1": "2.10.0", "wf_ams_inc_15_1": "1.11.7"}
+        "wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.2.0", "wf_ams_sr_22_2": "1.4.0", "wf_ams_sr_23_3": "1.4.0", "wf_ams_inc_11_1": "2.11.0", "wf_ams_inc_15_1": "1.11.7"}
     assert _table(pack, "ams_w2_conclusions")["version"] == "1.60.0"
     assert _wf(pack, "wf_ams_sr_22_2")["id"] and pack["deployment"]["workflow_tenants"]["wf_ams_sr_22_2"] == ["long_chau"]
 
