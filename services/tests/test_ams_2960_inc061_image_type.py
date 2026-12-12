@@ -47,7 +47,7 @@ def _table(d):
 RSA_TXT = ("Trang thai don hang Hoan tat Kenh ban hang Web ban hang RSA NV tao 00017 "
            "Loai don hang Diem F-Sell Tien ban dau")
 # Chữ thật trên cổng hãng vận chuyển (ảnh chị Ngân gửi ở TADS-68795/68802).
-# TRƯỚC #3131 fixture này chép nhầm chữ của popup «Trạng thái giao hàng» TRÊN RSA.
+# TRƯỚC #3128 fixture này chép nhầm chữ của popup «Trạng thái giao hàng» TRÊN RSA.
 NVC_TXT = ("Trang thai van don tai NVC Xanh SM Ma don hang 80006130321795590616525 "
            "NVC XANH SM Ma van don (NVC) 26WEYXNX Trang thai tai NVC Dang giao "
            "Moc thoi gian tai NVC Tao don Lay hang")
@@ -201,7 +201,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.46.0"  # #3131: cập nhật cho khớp bảng trên ci (đã là 1.46.0 trước MR này); #3096: SR-23.1 goal pattern + own asks; #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
+    assert _table(_pack())["version"] == "1.46.0"  # #3128: cập nhật cho khớp bảng trên ci (đã là 1.46.0 trước MR này); #3096: SR-23.1 goal pattern + own asks; #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
 
 
 def test_ocr_steps_present_and_wired():
@@ -217,9 +217,9 @@ def test_ocr_steps_present_and_wired():
     assert _wf(_pack())["version"] == "1.137.0"
 
 
-# --- #3131 (TADS-68795, TADS-68802) ---------------------------------------
+# --- #3128 (TADS-68795, TADS-68802) ---------------------------------------
 # Popup «Trạng thái giao hàng» TRÊN RSA: nội dung toàn chữ vận đơn, nhưng vẫn là
-# ảnh RSA. Trước #3131 nó bị gán 'nvc' ⇒ rsa_count=0 ⇒ báo «thiếu ảnh» giả.
+# ảnh RSA. Trước #3128 nó bị gán 'nvc' ⇒ rsa_count=0 ⇒ báo «thiếu ảnh» giả.
 RSA_DELIVERY_POPUP = (
     "Trang thai giao hang Thong tin ma van don Ma van don 6WEYXNX Nha van chuyen AHAMOVE "
     "Thoi gian dat hang 25/11/2026 14:10 Thoi gian du kien giao hang Thoi gian doi tac hen giao "
