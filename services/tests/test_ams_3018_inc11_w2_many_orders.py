@@ -1,7 +1,7 @@
 """#3018 — wf_ams_inc_11_1 2.8.0: a ticket with several order codes is checked order by order (owner 2026-12-10, VADS-35361).
 
-Owner decisions (design-3018.md «Rà design»): cap 5 orders; ≥1 error image of ANY listed order is enough (D3 b); an image that is
-another order for EVERY listed order asks again; one order not found ⇒ the whole ticket stops; ONE team comment grouped by conclusion.
+Owner decisions (design-3018.md «Rà design»): cap 5 orders; an image that is another order for EVERY listed order asks again;
+#3127 (2.11.0, VADS-35477/35472) replaced D3 b: EVERY listed order needs ≥1 error image, else W1-04 asks for the missing orders' images; one order not found ⇒ the whole ticket stops; ONE team comment grouped by conclusion.
 Runs the REAL expression engine on the derivations of the shipped packs (finished AND overlay)."""
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from services.tests.test_ams_2700_inc11_image_gate import _ENGINE, _PACKS, _pack, _steps
+from services.tests.test_ams_2700_inc11_image_gate import _ENGINE, _PACKS, FIX, _pack, _steps, run_gate
 
 A, B, C = "57000000000000000000011", "57000000000000000000022", "57000000000000000000033"
 _OVERLAY = _PACKS / "authoring" / "ams-w2-order-payment-investigation.json"
@@ -39,10 +39,10 @@ def _gate_fact(code: str, classes: list[str], **kw) -> dict:
     return fact
 
 
-def _gate_all(facts: list[dict], codes: list[str]) -> dict:
+def _gate_all(facts: list[dict], codes: list[str], new_files: list[str] | None = None) -> dict:
     lk = [{"order_code": c, "monitor_email": "m"} for c in codes]
     return _run("s00d2_gate_all", {"go": 1, "orders_label": "các đơn " + ", ".join(codes), "in_lookup": [],
-                                   "in_lookup_code": lk, "facts": facts})
+                                   "in_lookup_code": lk, "facts": facts, "new_files": new_files})
 
 
 # ── s00b: one list of codes ────────────────────────────────────────────────────────────────────────
@@ -63,15 +63,66 @@ def test_with_several_orders_the_exam_code_is_not_used_and_more_than_five_stops(
     assert over["over_cap"] == 1 and over["go"] == 0 and over["lookup_code"] == [] and over["stop_reason"] != ""
 
 
-# ── s00d2: the gate over every order (D3 b) ─────────────────────────────────────────────────────────
+# ── s00d2: the gate over every order (#3127: every order needs its own error image) ─────────────────
 
 
-def test_one_error_image_of_one_listed_order_is_enough_for_the_ticket_and_every_order_is_looked_up():
-    # img0 shows order A with the error: err for A, other_order for B and C (it names A)
-    facts = [_gate_fact(A, ["err"]), _gate_fact(B, ["other_order"]), _gate_fact(C, ["other_order"])]
+def test_vads_35477_an_error_image_of_one_order_asks_for_the_other_order_and_looks_nothing_up():
+    # img0 shows order A with the error: err for A, other_order for B (it names A); img1 is A without error
+    facts = [_gate_fact(A, ["err", "so_noerr"]), _gate_fact(B, ["other_order", "other_order"])]
+    out = _gate_all(facts, [A, B])
+    assert out["kinds"] == ["err", "so_noerr"] and out["missing"] == [B] and out["verdict"] == "clear"
+    assert out["lookup_code"] == [] and out["lookup"] == []
+    assert out["image_check"] == f"Chưa thấy ảnh thông báo lỗi của đơn {B}"
+    assert out["reply_body"].startswith(f"Dear anh/chị [~req], Ảnh đính kèm chưa thấy thông báo lỗi của đơn {B}. Nhờ anh/chị cung cấp")
+
+
+def test_vads_35472_two_error_images_of_the_same_order_ask_for_every_missing_order():
+    facts = [_gate_fact(A, ["other_order", "other_order"]), _gate_fact(B, ["err", "err"]), _gate_fact(C, ["other_order", "other_order"])]
     out = _gate_all(facts, [A, B, C])
-    assert out["kinds"] == ["err"] and out["verdict"] == "pass"
-    assert [x["order_code"] for x in out["lookup_code"]] == [A, B, C]
+    assert out["verdict"] == "clear" and out["has_other"] == 0 and out["lookup_code"] == []
+    assert f"chưa thấy thông báo lỗi của các đơn {A}, {C}." in out["reply_body"]
+
+
+def test_every_order_with_its_own_error_image_passes_and_every_order_is_looked_up():
+    facts = [_gate_fact(A, ["err", "other_order"]), _gate_fact(B, ["other_order", "err"])]
+    out = _gate_all(facts, [A, B])
+    assert out["missing"] == [] and out["verdict"] == "pass" and out["image_check"] == "Tiếp tục tra RSA VAC"
+    assert [x["order_code"] for x in out["lookup_code"]] == [A, B]
+
+
+def test_an_error_image_without_an_order_code_counts_for_every_order():
+    # no code on the image ⇒ the one-order gate calls it err for each order
+    out = _gate_all([_gate_fact(A, ["err"]), _gate_fact(B, ["err"])], [A, B])
+    assert out["verdict"] == "pass" and out["missing"] == []
+
+
+def test_after_the_ask_the_new_image_of_the_missing_order_and_the_old_error_image_pass_the_ticket():
+    # no ask loop: old img0 = A's error (other_order for B), new img1 = B's error (other_order for A)
+    files = ["screenshot-1.png", "screenshot-2.png"]
+    facts = [_gate_fact(A, ["err", "other_order"], files=files), _gate_fact(B, ["other_order", "err"], files=files)]
+    out = _gate_all(facts, [A, B], new_files=["screenshot-2.png"])
+    assert out["idx_new"] == [1] and out["verdict"] == "pass"
+
+
+def test_old_images_of_another_order_do_not_ask_again_once_the_new_images_are_right():
+    files = ["old-1.png", "new-1.png", "new-2.png"]
+    facts = [_gate_fact(A, ["other_order", "err", "other_order"], files=files),
+             _gate_fact(B, ["other_order", "other_order", "err"], files=files)]
+    assert _gate_all(facts, [A, B], new_files=["new-1.png", "new-2.png"])["verdict"] == "pass"
+    # no image after the ask ⇒ every image is in scope, the other-order image asks again (as before)
+    assert _gate_all(facts, [A, B], new_files=[])["verdict"] == "clear"
+    # new_files that match no read file (names differ) ⇒ fall back to every image, never a silent pass
+    assert _gate_all(facts, [A, B], new_files=["unknown.png"])["has_other"] == 1
+
+
+def test_a_new_image_of_an_order_not_on_the_ticket_still_asks_with_the_other_order_text():
+    other = "57000000000000000000099"
+    files = ["a.png", "b.png"]
+    facts = [_gate_fact(A, ["err", "other_order"], files=files, other_code=other),
+             _gate_fact(B, ["other_order", "other_order"], files=files, other_code=other)]
+    out = _gate_all(facts, [A, B], new_files=["b.png"])
+    assert out["verdict"] == "clear" and out["has_other"] == 1 and out["image_check"] == "Ảnh là của đơn khác ticket"
+    assert f"Ảnh đính kèm đang là đơn {other}" in out["reply_body"]
 
 
 def test_an_image_of_an_order_not_on_the_ticket_asks_again_and_looks_nothing_up():
@@ -95,6 +146,12 @@ def test_one_order_takes_every_text_of_the_one_order_gate_unchanged():
     out = _gate_all([f], [A])
     assert (out["reply_body"], out["class_summary"], out["image_check"], out["note"]) == (
         "one-order body", "one-order summary", "one-order check", "")
+
+
+def test_a_code_repeated_on_the_ticket_is_named_once_in_the_note():
+    """#3127 (VADS-35472): «(PAY_CORE.00907, PAY_CORE.00907)» when summary and description both carry the code."""
+    out = run_gate([FIX["m2_popup_error"]], summary="Pay_Core.00901", description="Lỗi Pay_Core.00901 khi thanh toán")
+    assert "(PAY_CORE.00901)" in out["note"] and "PAY_CORE.00901, PAY_CORE.00901" not in out["note"]
 
 
 # ── s01a3: lookups stay with their order ───────────────────────────────────────────────────────────

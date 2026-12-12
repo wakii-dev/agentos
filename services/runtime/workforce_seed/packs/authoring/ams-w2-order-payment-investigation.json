@@ -92,6 +92,7 @@
   ],
   "pack": {
     "_comment": [
+      "INC-11.1 ảnh lỗi từng đơn (2026-12-12, #3127, VADS-35477/35472, AMS): wf_ams_inc_11_1 2.11.0 (pack 0.7.72) — ticket nhiều đơn chỉ qua cổng ảnh khi MỌI đơn có ≥1 ảnh thông báo lỗi (ảnh lỗi không ghi mã đơn tính cho mọi đơn); thiếu ⇒ W1-04 xin ảnh lỗi của đúng các đơn còn thiếu (bỏ quyết định D3 b của #3018). Nhiều đơn: s00c đọc MỌI ảnh kể cả sau lời xin (new_files đánh dấu ảnh mới), s00d2 chỉ xét 'ảnh là đơn khác' trên ảnh mới; 1 đơn giữ nguyên #3097. s00d khử trùng mã lỗi trong ghi chú.",
       "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Pack 0.7.71.",
       "#3089 (2026-12-11, spec document-image-read R-24, Lane B1): pack 0.7.70 — INC-03.1 2.20.0 + INC-03.2 2.19.0: s02e ocr_extract thêm dòng mã ngắn (short_pattern: 5 chữ số + một khoảng trắng + 7 chữ số đứng riêng, 'tail': 1): chỉ xét khi luật 23 số không điền, chỉ nhận khi mọi cụm trong chữ OCR có đuôi trùng đuôi của ĐÚNG MỘT mã đơn trên ticket (suffix_min..suffix_max, t[-len(v):] == v), giá trị điền = mã đơn ticket đó, evidence source / code_source = ocr_short; s04i usable_all nhận thêm ocr_short. Field và các bước đọc ảnh không đổi.",
       "INC-11.1 comment gọn (2026-12-11, VADS-35401, AMS): wf_ams_inc_11_1 2.10.0 (pack 0.7.68) — s03e_ticket_text/s03e2_ticket_comment bỏ dòng «Vấn đề: …» và «Nguyên nhân: …»; giữ đơn, mã thanh toán, trạng thái, Kết quả.",
@@ -269,7 +270,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.71",
+    "pack_version": "0.7.72",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -12694,7 +12695,8 @@
                 "attachments": "${s00a_jira_get_issue.attachments?}",
                 "go_in": "${s00b_ticket_facts.rows_derived.0.go}",
                 "comments": "${s00a_jira_get_issue.comments?}",
-                "monitor_name": "${s00a_jira_get_issue.monitor_name?}"
+                "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
+                "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}"
               }
             ]
           },
@@ -12755,7 +12757,11 @@
               },
               {
                 "as": "images_all",
-                "expr": "col['images_new'] if len(col['images_new']) > 0 else col['images_every']"
+                "expr": "col['images_new'] if len(col['images_new']) > 0 and num(col['n_orders'] or 0) <= 1 else col['images_every']"
+              },
+              {
+                "as": "new_files",
+                "expr": "[i['filename'] for i in col['images_new']]"
               },
               {
                 "as": "image_count",
@@ -13267,7 +13273,7 @@
               },
               {
                 "as": "ticket_pay_codes",
-                "expr": "[upper_text(c) for c in regex_findall(col['ticket_text'], col['code_shape_re'])]"
+                "expr": "[c for pl in [[upper_text(x) for x in regex_findall(col['ticket_text'], col['code_shape_re'])]] for i, c in enumerate(pl) if c not in pl[:i]]"
               },
               {
                 "as": "code_differs",
@@ -13390,7 +13396,8 @@
                 "orders_label": "${s00b_ticket_facts.rows_derived.0.orders_label}",
                 "in_lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
                 "in_lookup_code": "${s00b_ticket_facts.rows_derived.0.lookup_code}",
-                "facts": "${s00d1_gate_facts.rows_derived.*.fact}"
+                "facts": "${s00d1_gate_facts.rows_derived.*.fact}",
+                "new_files": "${s00c_image_candidates.rows_derived.0.new_files?}"
               }
             ]
           },
@@ -13414,12 +13421,28 @@
                 "expr": "[('err' if any([f['classes'][k] == 'err' for f in col['facts']]) else 'other_order' if all([f['classes'][k] == 'other_order' for f in col['facts']]) else [x for x in [f['classes'][k] for f in col['facts']] if x != 'other_order'][0]) for k in range(len(col['f0']['classes']))]"
               },
               {
+                "as": "missing",
+                "expr": "[f['order_code'] for f in col['facts'] if 'err' not in f['classes']]"
+              },
+              {
+                "as": "idx_new",
+                "expr": "[k for k, fn in enumerate(col['f0']['files']) if fn in (col['new_files'] or [])]"
+              },
+              {
+                "as": "idx_scope",
+                "expr": "col['idx_new'] if len(col['idx_new']) > 0 else list(range(len(col['kinds'])))"
+              },
+              {
                 "as": "has_pass",
-                "expr": "1 if 'err' in col['kinds'] else 0"
+                "expr": "1 if 'err' in col['kinds'] and len(col['missing']) == 0 else 0"
               },
               {
                 "as": "has_other",
-                "expr": "1 if 'other_order' in col['kinds'] else 0"
+                "expr": "1 if 'other_order' in [col['kinds'][k] for k in col['idx_scope']] else 0"
+              },
+              {
+                "as": "missing_label",
+                "expr": "cell_text(col['orders_label']) if 'err' not in col['kinds'] or len(col['missing']) == 0 else ('đơn ' + col['missing'][0]) if len(col['missing']) == 1 else ('các đơn ' + join_text(col['missing'], ', '))"
               },
               {
                 "as": "verdict",
@@ -13447,7 +13470,7 @@
               },
               {
                 "as": "image_check",
-                "expr": "col['f0']['image_check'] if col['one'] == 1 else ('Ảnh là của đơn khác ticket' if col['verdict'] == 'clear' and col['has_other'] == 1 else map_value(col['verdict'], {'clear': 'Chưa có ảnh nào thấy thông báo lỗi của các đơn', 'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, ''))"
+                "expr": "col['f0']['image_check'] if col['one'] == 1 else ('Ảnh là của đơn khác ticket' if col['verdict'] == 'clear' and col['has_other'] == 1 else (('Chưa thấy ảnh thông báo lỗi của ' + col['missing_label']) if col['verdict'] == 'clear' else map_value(col['verdict'], {'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')))"
               },
               {
                 "as": "parts_all",
@@ -13463,14 +13486,15 @@
               },
               {
                 "as": "fact_text",
-                "expr": "join_text([x for x in ['Ảnh đính kèm chưa thấy thông báo lỗi của ' + cell_text(col['orders_label']) + '.' if col['readable'] > 0 else '', 'Ảnh ' + join_text(col['f0']['unread_names'], ', ') + ' chưa đọc được nội dung.' if len(col['f0']['unread_names']) > 0 else '', 'Clip ' + join_text([cell_text(c) for c in col['f0']['clips']], ', ') + ' chưa xem được.' if len(col['f0']['clips'] or []) > 0 else ''] if x != ''], ' ') or ('Ảnh đính kèm chưa thấy thông báo lỗi của ' + cell_text(col['orders_label']) + '.')"
+                "expr": "join_text([x for x in ['Ảnh đính kèm chưa thấy thông báo lỗi của ' + col['missing_label'] + '.' if col['readable'] > 0 else '', 'Ảnh ' + join_text(col['f0']['unread_names'], ', ') + ' chưa đọc được nội dung.' if len(col['f0']['unread_names']) > 0 else '', 'Clip ' + join_text([cell_text(c) for c in col['f0']['clips']], ', ') + ' chưa xem được.' if len(col['f0']['clips'] or []) > 0 else ''] if x != ''], ' ') or ('Ảnh đính kèm chưa thấy thông báo lỗi của ' + col['missing_label'] + '.')"
               },
               {
                 "as": "reply_body",
                 "expr": "col['f0']['reply_body'] if col['one'] == 1 else col['f0']['greeting'] + ' ' + ((('Ảnh đính kèm đang là đơn ' + col['other_code'] + ', không phải ' + cell_text(col['orders_label']) + ' ghi trên ticket.' if col['other_code'] != '' else 'Ảnh đính kèm không phải của ' + cell_text(col['orders_label']) + ' ghi trên ticket.') + ' Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.') if col['has_other'] == 1 else col['fact_text'] + ' Nhờ anh/chị cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.')"
               }
             ]
-          }
+          },
+          "title": "Cổng ảnh cả phiếu: nhiều đơn chỉ đủ khi MỌI đơn có ≥1 ảnh lỗi (ảnh không mã đơn tính cho mọi đơn); thiếu ⇒ xin ảnh của đơn còn thiếu; 'ảnh là đơn khác' chỉ xét ảnh mới sau lời xin; 1 đơn ⇒ y hệt s00d"
         },
         "s00e_image_reply": {
           "guard": "s00d2_gate_all.rows_derived.0.verdict == 'clear'",
@@ -14288,7 +14312,7 @@
           }
         }
       },
-      "version": "2.10.0",
+      "version": "2.11.0",
       "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {
