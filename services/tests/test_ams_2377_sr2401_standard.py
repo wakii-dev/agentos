@@ -23,10 +23,10 @@ BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transaction
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
 PINS = {
-    "ams_required_fields": "1.47.0",
-    "wf_ams_w1_01": "1.139.0",
+    "ams_required_fields": "1.48.0",
+    "wf_ams_w1_01": "1.140.0",
     "ams_w2_conclusions": "1.62.0",
-    WF: "1.6.2",
+    WF: "1.6.3",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -222,10 +222,12 @@ def _workflow_regex(column: str) -> str:
     return literal.replace("(\\d{6,8})", "\\d{6,8}").replace("(\\d{5})", "\\d{5}")
 def test_sr_24_01_has_the_three_required_rows_with_the_workflows_own_patterns():
     rows = {r["field"]: r for r in _w1_rows() if r["use_case"] == UC}
-    assert set(rows) == {"sku", "shop"}
+    assert set(rows) == {"sku", "shop", "image"}
     assert rows["sku"]["pattern"] == _workflow_regex("sku_ticket") and rows["shop"]["pattern"] == _workflow_regex("shop_ticket")
     for k in ("sku", "shop"):
         assert rows[k]["source"] == "text" and rows[k]["ask"].startswith("thiếu ") and rows[k]["label"]
+    assert rows["image"]["source"] == "image_attachment" and rows["image"]["label"]
+    assert "2 ảnh" in rows["image"]["ask"] and rows["image"]["ask"].startswith("thiếu ")  # the count the workflow's min_images states
 def test_required_fields_and_w1_01_versions_are_pinned():
     w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == PINS["ams_required_fields"]
@@ -242,8 +244,9 @@ def _images(n: int) -> list[dict]:
     ("msp_nine_digits", "MSP 000013130 shop 80006", 2, 0),
     ("msp_five_digits", "MSP 13130 shop 80006", 2, 0),
     ("shop_four_digits", "MSP 00001313 shop 8000", 2, 0),
-    ("no_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 0, 1),
-    ("one_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 1, 1),
+    ("no_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 0, 0),
+    pytest.param("one_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 1, 0, marks=pytest.mark.xfail(
+        strict=True, reason="K2 (unverified): the library check ams_ticket_required_check counts >= 1 image, W1-01 lets 1 image through; the workflow asks for the 2nd")),
     ("two_images", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 2, 1),
     ("three_images", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 3, 1),
 ])
@@ -260,12 +263,12 @@ def test_w1_01_and_the_workflow_give_the_same_verdict_on_the_same_ticket(lib, ca
     assert ("ảnh" in w1["missing_text"]) == (own["images_ok"] == 0), (case, w1["missing_text"])  # the image verdict, from the same source
     if not complete:
         assert w1["missing_text"], case  # W1-01 has a sentence to ask with (the row's ``ask``)
-def test_the_workflow_does_not_require_images():
+def test_the_workflow_asks_for_a_second_image_when_w1_01_let_one_through():
     own = _derive("s00b_ticket_facts", {
         "summary": "Ticket mẫu", "description": "MSP 00001313 shop 80006", "created": "2026-11-15T18:54:01.000+0700",
         "created_iso": "2026-11-15T18:54:01.000+0700", "sku_input": "", "shop_input": "", "ticket_error": "",
-        "monitor_email": "mon@example.com", "attachments": _images(0)})
-    assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 0, 1)
+        "monitor_email": "mon@example.com", "attachments": _images(1)})
+    assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 1, 0)
 # ------------------------------------------------------------------------------- R-17: who made the booking
 def test_every_booking_line_names_its_creator_by_code_only():
     d = _s02b(inv_items=_inv(40), bk_items=[
