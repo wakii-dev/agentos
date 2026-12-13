@@ -270,7 +270,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.72",
+    "pack_version": "0.7.73",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -373,7 +373,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.60.0",
+        "version": "1.61.0",
         "columns": [
           {
             "name": "team",
@@ -1378,7 +1378,7 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "",
+            "assignee": "105671",
             "epic": "",
             "requester_reply_result": "",
             "requester_reply_cause": "",

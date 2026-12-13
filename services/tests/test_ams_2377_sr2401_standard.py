@@ -25,8 +25,8 @@ FALLBACK = "105671"
 PINS = {
     "ams_required_fields": "1.46.0",
     "wf_ams_w1_01": "1.138.0",
-    "ams_w2_conclusions": "1.60.0",
-    WF: "1.6.0",
+    "ams_w2_conclusions": "1.61.0",
+    WF: "1.6.1",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -285,8 +285,8 @@ def test_a_line_without_a_creator_does_not_invent_one():
 def test_the_conclusion_table_sends_both_book_conclusions_to_pl5_2_with_nobody_in_the_data():
     """Phương án 1: orphan_book + book_qty_mismatch → PL5.2 (in_masterdata=True, W1-02 resolves PIC); book_has_transactions (match) → no PL."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
-    for cid in ("orphan_book", "book_qty_mismatch"):
-        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("PL5.2", "", True), cid
+    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"], rows["orphan_book"]["in_masterdata"]) == ("PL5.2", FALLBACK, True)
+    assert (rows["book_qty_mismatch"]["pl"], rows["book_qty_mismatch"]["assignee"], rows["book_qty_mismatch"]["in_masterdata"]) == ("PL5.2", "", True)
     for cid in ("book_has_transactions", "no_book", "read_failed", "missing_info"):
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("", "", True), cid
     assert _table("ams_w2_conclusions")["version"] == PINS["ams_w2_conclusions"]

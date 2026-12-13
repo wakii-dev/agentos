@@ -746,7 +746,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.72",
+  "pack_version": "0.7.73",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1796,7 +1796,7 @@
           "use_case": "SR-24.01"
         },
         {
-          "assignee": "",
+          "assignee": "105671",
           "conclusion": "orphan_book",
           "epic": "",
           "in_masterdata": true,
@@ -2351,7 +2351,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.60.0"
+      "version": "1.61.0"
     },
     {
       "columns": [
@@ -45309,7 +45309,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
