@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_24_1",
-    "version": "1.6.1",
+    "version": "1.6.2",
     "status": "published",
     "domain": "ams",
     "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -318,7 +318,7 @@
               },
               {
                 "as": "min_images",
-                "expr": "2"
+                "expr": "0"
               },
               {
                 "as": "images_known",
@@ -959,6 +959,8 @@
                 "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                 "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                 "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}",
+                "pl_classify_only_row": "${s03b_conclusion.rows_mapped.0.pl_classify_only?}",
                 "reporter": "${s00a_jira_get_issue.reporter?}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                 "qty_sentence": "${s02b_check.rows_derived.0.qty_sentence?}",
@@ -1007,6 +1009,14 @@
               {
                 "as": "handoff_assignee",
                 "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+              },
+              {
+                "as": "handoff_epic",
+                "expr": "col['epic_row'] if col['has_pl'] == 1 and cell_text(col['epic_row']) != '' else None"
+              },
+              {
+                "as": "handoff_pl_classify_only",
+                "expr": "True if cell_text(col['pl_classify_only_row']) in ['True', 'true', '1'] else False"
               },
               {
                 "as": "conclusion_sentence",
@@ -1110,7 +1120,9 @@
             ],
             "business_keys": [
               "assignee",
+              "epic",
               "pl",
+              "pl_classify_only",
               "monitor",
               "reply_only",
               "reply_result",
@@ -1121,11 +1133,13 @@
             ],
             "handoff_inputs": {
               "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
+              "epic": "${s03c_ticket_text.rows_derived.0.handoff_epic?}",
               "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "monitor": "${monitor}",
               "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
+              "pl_classify_only": "${s03c_ticket_text.rows_derived.0.handoff_pl_classify_only}",
               "project_key": "${project_key}",
               "reply_action": "${s03c_ticket_text.rows_derived.0.reply_action}",
               "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause}",

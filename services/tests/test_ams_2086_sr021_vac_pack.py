@@ -98,7 +98,7 @@ def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
 def test_conclusion_rows_say_it_in_business_words_and_route_to_the_vaccine_team():
     pack = _load(W2)
     rows = {r["conclusion"]: r for r in _table(pack, "ams_w2_conclusions")["rows"] if r["use_case"] == VAC}
-    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.61.0"
+    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.62.0"
     assert (rows["order_read"]["pl"], rows["order_read"]["team"], rows["order_read"]["project"]) == ("Vaccine", "rsa_vaccine", "VADS")
     assert rows["order_not_found"]["pl"] == "" and not rows["order_not_found"]["in_masterdata"]
     for r in rows.values():
