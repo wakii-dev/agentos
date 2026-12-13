@@ -551,7 +551,7 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.60.0"  # no new conclusion row: check_id still follows isPayment
+    assert table["version"] == "1.61.0"  # no new conclusion row: check_id still follows isPayment
     w1_pack = json.loads(w1.W1.read_text("utf-8"))
     assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.138.0"
     assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.41.0"

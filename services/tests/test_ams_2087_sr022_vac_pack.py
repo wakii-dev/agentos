@@ -116,7 +116,7 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_and_nothing_e
     # the workflows whose content this change did not touch keep their version (no rerun of concluded tickets)
     assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"] in ("wf_ams_sr_02_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_22_2", "wf_ams_sr_23_3", "wf_ams_inc_11_1", "wf_ams_inc_15_1")} == {
         "wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.2.0", "wf_ams_sr_22_2": "1.4.0", "wf_ams_sr_23_3": "1.4.0", "wf_ams_inc_11_1": "2.11.0", "wf_ams_inc_15_1": "1.11.7"}
-    assert _table(pack, "ams_w2_conclusions")["version"] == "1.60.0"
+    assert _table(pack, "ams_w2_conclusions")["version"] == "1.61.0"
     assert _wf(pack, "wf_ams_sr_22_2")["id"] and pack["deployment"]["workflow_tenants"]["wf_ams_sr_22_2"] == ["long_chau"]
 
 
