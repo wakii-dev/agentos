@@ -746,7 +746,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.73",
+  "pack_version": "0.7.74",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1783,11 +1783,11 @@
         {
           "assignee": "",
           "conclusion": "no_book",
-          "epic": "",
+          "epic": "TADS-29776",
           "in_masterdata": true,
           "labels": [],
-          "pl": "",
-          "pl_classify_only": false,
+          "pl": "PL5.2",
+          "pl_classify_only": true,
           "priority": null,
           "project": "TADS",
           "requester_reply_cause": "",
@@ -1798,7 +1798,7 @@
         {
           "assignee": "105671",
           "conclusion": "orphan_book",
-          "epic": "",
+          "epic": "TADS-8763",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL5.2",
@@ -1813,7 +1813,7 @@
         {
           "assignee": "",
           "conclusion": "book_qty_mismatch",
-          "epic": "",
+          "epic": "TADS-29776",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL5.2",
@@ -1828,11 +1828,11 @@
         {
           "assignee": "",
           "conclusion": "book_has_transactions",
-          "epic": "",
+          "epic": "TADS-29776",
           "in_masterdata": true,
           "labels": [],
-          "pl": "",
-          "pl_classify_only": false,
+          "pl": "PL5.2",
+          "pl_classify_only": true,
           "priority": null,
           "project": "TADS",
           "requester_reply_cause": "",
@@ -2351,7 +2351,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.61.0"
+      "version": "1.62.0"
     },
     {
       "columns": [
@@ -45309,7 +45309,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.6.1",
+      "version": "1.6.2",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -45455,339 +45455,6 @@
             "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã đơn hàng",
-            "name": "order_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Hình thức thanh toán",
-            "name": "payment_method",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
-            "name": "attachment_id",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
-            "name": "return_order_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mục đích xuất dữ liệu",
-            "name": "export_purpose",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Kỳ cần xuất (YYYY-MM)",
-            "name": "period",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Thư công ty của người yêu cầu (nhận link)",
-            "name": "requester_email",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Tài khoản cần phân quyền",
-            "name": "username",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Vai trò IAM cần cấp",
-            "name": "role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Phạm vi cấp quyền",
-            "name": "scope",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "SĐT khách hàng",
-            "name": "customer_phone",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã chương trình khuyến mãi voucher ORCA",
-            "name": "promotion_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Từ ngày kiểm tra tin PTT",
-            "name": "date_from",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "date"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Đến ngày kiểm tra tin PTT",
-            "name": "date_to",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "date"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã sản phẩm",
-            "name": "sku",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã KH đúng (nhận mã TCQG)",
-            "name": "customer_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
-            "name": "customer_code_other",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã TCQG cần chuyển",
-            "name": "tcqg_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Ngày nhận tin (YYYY-MM-DD)",
-            "name": "message_date",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Kênh nhận tin",
-            "name": "channel",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Nội dung tin",
-            "name": "message_content",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Địa chỉ (theo ticket)",
-            "name": "shop_address",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Account shop (theo ticket)",
-            "name": "shop_account",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã mũi tiêm cần xoá",
-            "name": "dose_id",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Phòng ban",
-            "name": "department",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Email user",
-            "name": "user_email",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Group mail phân quyền phê duyệt (FLC@…)",
-            "name": "approval_group_mail",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Giá trị shop đã mã hoá (DSMS)",
-            "name": "shop_value",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Link/space/project cần phân quyền",
-            "name": "access_request",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
-            "name": "request_reason",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Group cần add (Confluence)",
-            "name": "group",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Account NCC",
-            "name": "supplier_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã PO",
-            "name": "po_no",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Khu vực mới",
-            "name": "new_region",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Project Jira cần cấp quyền",
-            "name": "jira_project",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Vai trò trong project Jira (vd: Users, Developers)",
-            "name": "jira_role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -45956,7 +45623,7 @@
                 },
                 {
                   "as": "min_images",
-                  "expr": "2"
+                  "expr": "0"
                 },
                 {
                   "as": "images_known",
@@ -46597,6 +46264,8 @@
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                  "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}",
+                  "pl_classify_only_row": "${s03b_conclusion.rows_mapped.0.pl_classify_only?}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "qty_sentence": "${s02b_check.rows_derived.0.qty_sentence?}",
@@ -46645,6 +46314,14 @@
                 {
                   "as": "handoff_assignee",
                   "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                },
+                {
+                  "as": "handoff_epic",
+                  "expr": "col['epic_row'] if col['has_pl'] == 1 and cell_text(col['epic_row']) != '' else None"
+                },
+                {
+                  "as": "handoff_pl_classify_only",
+                  "expr": "True if cell_text(col['pl_classify_only_row']) in ['True', 'true', '1'] else False"
                 },
                 {
                   "as": "conclusion_sentence",
@@ -46748,7 +46425,9 @@
               ],
               "business_keys": [
                 "assignee",
+                "epic",
                 "pl",
+                "pl_classify_only",
                 "monitor",
                 "reply_only",
                 "reply_result",
@@ -46759,11 +46438,13 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "epic": "${s03c_ticket_text.rows_derived.0.handoff_epic?}",
                 "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "monitor": "${monitor}",
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
+                "pl_classify_only": "${s03c_ticket_text.rows_derived.0.handoff_pl_classify_only}",
                 "project_key": "${project_key}",
                 "reply_action": "${s03c_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause}",

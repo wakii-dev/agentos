@@ -6726,20 +6726,6 @@
           "tier": ""
         },
         {
-          "use_case": "SR-24.01",
-          "field": "image",
-          "label": "ảnh đính kèm",
-          "pattern": "",
-          "source": "image_attachment",
-          "ask": "thiếu ảnh đính kèm (cần tối thiểu 2 ảnh)",
-          "ask_alt": "",
-          "ask_alt_when": "",
-          "image_row": "",
-          "max_values": "",
-          "ask_over": "",
-          "tier": ""
-        },
-        {
           "use_case": "INC-02.3",
           "field": "media",
           "label": "ảnh/clip lỗi đính kèm",
@@ -7370,7 +7356,7 @@
           "tier": ""
         }
       ],
-      "version": "1.46.0"
+      "version": "1.47.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10246,7 +10232,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.138.0"
+      "version": "1.139.0"
     },
     {
       "data_classes": [

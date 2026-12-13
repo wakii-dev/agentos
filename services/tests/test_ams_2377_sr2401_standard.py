@@ -23,10 +23,10 @@ BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transaction
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
 PINS = {
-    "ams_required_fields": "1.46.0",
-    "wf_ams_w1_01": "1.138.0",
-    "ams_w2_conclusions": "1.61.0",
-    WF: "1.6.1",
+    "ams_required_fields": "1.47.0",
+    "wf_ams_w1_01": "1.139.0",
+    "ams_w2_conclusions": "1.62.0",
+    WF: "1.6.2",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -39,7 +39,7 @@ def _s03c(**over) -> dict:
     row = {"issue_key": "TADS-1", "issue_type": "Support Request", "sku": "00001313", "shop": "80006",
            "sku_valid": 1, "shop_valid": 1, "ticket_unread": 0, "ticket_unread_text": "", "stock_sentence": "",
            "booking_sentence": "", "failure_text": "", "check_id": "no_book", "reason": "r", "pl_row": "",
-           "assignee_row": "", "reporter": "nv.mau24", "reporter_name": "nvmau02",
+           "assignee_row": "", "epic_row": "", "pl_classify_only_row": False, "reporter": "nv.mau24", "reporter_name": "nvmau02",
            "images_known": 1, "images_ok": 1, "image_count": 2, "min_images": 2, "qty_sentence": "", "has_book": 0,
            "ready": 1, "evidence_ref": "", "evidence_filename": "book-grid-r1.png"}
     row.update(over)
@@ -222,12 +222,10 @@ def _workflow_regex(column: str) -> str:
     return literal.replace("(\\d{6,8})", "\\d{6,8}").replace("(\\d{5})", "\\d{5}")
 def test_sr_24_01_has_the_three_required_rows_with_the_workflows_own_patterns():
     rows = {r["field"]: r for r in _w1_rows() if r["use_case"] == UC}
-    assert set(rows) == {"sku", "shop", "image"}
+    assert set(rows) == {"sku", "shop"}
     assert rows["sku"]["pattern"] == _workflow_regex("sku_ticket") and rows["shop"]["pattern"] == _workflow_regex("shop_ticket")
     for k in ("sku", "shop"):
         assert rows[k]["source"] == "text" and rows[k]["ask"].startswith("thiếu ") and rows[k]["label"]
-    assert rows["image"]["source"] == "image_attachment" and rows["image"]["label"]
-    assert "2 ảnh" in rows["image"]["ask"] and rows["image"]["ask"].startswith("thiếu ")  # the count the workflow's min_images states
 def test_required_fields_and_w1_01_versions_are_pinned():
     w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == PINS["ams_required_fields"]
@@ -244,9 +242,8 @@ def _images(n: int) -> list[dict]:
     ("msp_nine_digits", "MSP 000013130 shop 80006", 2, 0),
     ("msp_five_digits", "MSP 13130 shop 80006", 2, 0),
     ("shop_four_digits", "MSP 00001313 shop 8000", 2, 0),
-    ("no_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 0, 0),
-    pytest.param("one_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 1, 0, marks=pytest.mark.xfail(
-        strict=True, reason="K2 (unverified): the library check ams_ticket_required_check counts >= 1 image, W1-01 lets 1 image through; the workflow asks for the 2nd")),
+    ("no_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 0, 1),
+    ("one_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 1, 1),
     ("two_images", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 2, 1),
     ("three_images", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 3, 1),
 ])
@@ -263,12 +260,12 @@ def test_w1_01_and_the_workflow_give_the_same_verdict_on_the_same_ticket(lib, ca
     assert ("ảnh" in w1["missing_text"]) == (own["images_ok"] == 0), (case, w1["missing_text"])  # the image verdict, from the same source
     if not complete:
         assert w1["missing_text"], case  # W1-01 has a sentence to ask with (the row's ``ask``)
-def test_the_workflow_asks_for_a_second_image_when_w1_01_let_one_through():
+def test_the_workflow_does_not_require_images():
     own = _derive("s00b_ticket_facts", {
         "summary": "Ticket mẫu", "description": "MSP 00001313 shop 80006", "created": "2026-11-15T18:54:01.000+0700",
         "created_iso": "2026-11-15T18:54:01.000+0700", "sku_input": "", "shop_input": "", "ticket_error": "",
-        "monitor_email": "mon@example.com", "attachments": _images(1)})
-    assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 1, 0)
+        "monitor_email": "mon@example.com", "attachments": _images(0)})
+    assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 0, 1)
 # ------------------------------------------------------------------------------- R-17: who made the booking
 def test_every_booking_line_names_its_creator_by_code_only():
     d = _s02b(inv_items=_inv(40), bk_items=[
@@ -285,10 +282,12 @@ def test_a_line_without_a_creator_does_not_invent_one():
 def test_the_conclusion_table_sends_both_book_conclusions_to_pl5_2_with_nobody_in_the_data():
     """Phương án 1: orphan_book + book_qty_mismatch → PL5.2 (in_masterdata=True, W1-02 resolves PIC); book_has_transactions (match) → no PL."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
-    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"], rows["orphan_book"]["in_masterdata"]) == ("PL5.2", FALLBACK, True)
-    assert (rows["book_qty_mismatch"]["pl"], rows["book_qty_mismatch"]["assignee"], rows["book_qty_mismatch"]["in_masterdata"]) == ("PL5.2", "", True)
-    for cid in ("book_has_transactions", "no_book", "read_failed", "missing_info"):
-        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("", "", True), cid
+    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"], rows["orphan_book"]["epic"], rows["orphan_book"]["pl_classify_only"], rows["orphan_book"]["in_masterdata"]) == ("PL5.2", FALLBACK, "TADS-8763", False, True)
+    assert (rows["book_qty_mismatch"]["pl"], rows["book_qty_mismatch"]["assignee"], rows["book_qty_mismatch"]["epic"], rows["book_qty_mismatch"]["pl_classify_only"], rows["book_qty_mismatch"]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", False, True)
+    for cid in ("book_has_transactions", "no_book"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["pl_classify_only"], rows[cid]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", True, True), cid
+    for cid in ("read_failed", "missing_info"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["in_masterdata"]) == ("", "", "", True), cid
     assert _table("ams_w2_conclusions")["version"] == PINS["ams_w2_conclusions"]
 @pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
 def test_handoff_assignee_is_none_for_pl52_so_w102_resolves_pic_from_masterdata(check_id):
