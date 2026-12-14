@@ -1,8 +1,8 @@
 """#3100 (spec ams-image-link-reupload): an image pasted as a LINK (Jira markup ``!https://…!``,
 e.g. copied from FPT Chat — a signed URL that expires in 1 hour) is not an attachment, so no
 image step can read it. Owner 2026-12-11: the link does not count as an image; when the ticket
-still lacks an image and its LATEST comment (anyone's; no comment ⇒ the description) carries an
-image link, W1-01 asks the reporter to attach the image with "Drop files to attach, or browse".
+still lacks an image and a human comment after the bot's last one (#3157; no bot comment ⇒ every
+human comment; no comment ⇒ the description) carries an image link, W1-01 asks the reporter to attach the image with "Drop files to attach, or browse".
 A ticket that has enough attached images goes on whatever links it also carries.
 
 Reproduced on TADS-68708 (INC-06.1 ``run_90512b10b838482b``): a link-only comment counted as an
@@ -55,12 +55,13 @@ def test_attached_images_win_over_links(lib):
     assert "ảnh" not in _req(v)["missing_text"]
 
 
-def test_only_the_latest_comment_decides(lib):
-    """R-2: a link in an OLDER comment, the latest one is text ⇒ ordinary ask, not the link ask."""
+def test_link_then_text_reply_still_counts(lib):
+    """R-2 (#3157): no bot comment yet, a link then a text reply ⇒ the link ask (every human
+    comment counts, not only the latest)."""
     v = _run(lib, "INC-24.1", text=TEXT, comments=[_link("a"), _text("em gửi rồi ạ")])
     assert _req(v)["complete"] == 0
-    assert _req(v)["image_link_only"] == 0
-    assert ASK not in _ask(v)["body"]
+    assert _req(v)["image_link_only"] == 1
+    assert _ask(v)["body"].endswith(ASK)
 
 
 def test_link_with_text_in_the_latest_comment_counts(lib):
@@ -105,3 +106,34 @@ def test_nothing_new_after_the_ask_is_not_posted_twice(lib):
                  agent_comment_times=LEDGER)
     assert _req(again)["image_link_only"] == 1
     assert _ask(again)["posted_before"] == 1
+
+
+def _bot_ask() -> dict:
+    return {"id": "c-ask", "body": "AMS đã tiếp nhận ticket. … thiếu ảnh", "created": ASK_AT,
+            "author": "106123"}
+
+
+def test_tads_68884_links_then_text_after_the_bot_ask(lib):
+    """#3157 / TADS-68884 (INC-06.1): the bot asked for images, the reporter pasted two links
+    then wrote «Đã bổ sung…» ⇒ still link-only ⇒ the upload ask. Red on 1.5.0 (latest only)."""
+    after = [dict(_link("a"), created="2026-12-11T04:12:00.000+0000"),
+             dict(_link("a"), created="2026-12-11T04:13:00.000+0000"),
+             dict(_text("Đã bổ sung, nhờ team xem còn thiếu gì không nhé"),
+                  created="2026-12-11T04:14:00.000+0000")]
+    v = _run(lib, "INC-06.1", text=TEXT, comments=[_bot_ask(), *after],
+             agent_comment_times=LEDGER)
+    assert _req(v)["complete"] == 0
+    assert _req(v)["image_link_only"] == 1
+    assert _ask(v)["body"] == "Dear anh/chị [~nvmau02], " + ASK, _ask(v)["body"]
+
+
+def test_link_only_before_the_bot_ask_does_not_count(lib):
+    """#3157 R-2: the link came BEFORE the bot's last comment and only text after it ⇒ the
+    ordinary ask (old links were already answered by that comment)."""
+    before = dict(_link("a"), created="2026-12-11T04:05:00.000+0000")
+    reply = dict(_text("em gửi rồi ạ"), created="2026-12-11T04:20:00.000+0000")
+    v = _run(lib, "INC-24.1", text=TEXT, comments=[before, _bot_ask(), reply],
+             agent_comment_times=LEDGER)
+    assert _req(v)["complete"] == 0
+    assert _req(v)["image_link_only"] == 0
+    assert ASK not in _ask(v)["body"]

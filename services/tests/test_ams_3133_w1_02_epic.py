@@ -89,7 +89,7 @@ def test_versions():
 
     pack = json.loads(W1.read_text("utf-8"))
     ver = {w["id"]: w["version"] for w in pack["workflows"]}
-    assert (ver["wf_ams_w1_01"], ver["wf_ams_w1_02"]) == ("1.143.0", "1.75.0")
+    assert (ver["wf_ams_w1_01"], ver["wf_ams_w1_02"]) == ("1.144.0", "1.75.0")
     assert next(t for t in pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.49.0"
     assert len(_period_rows()[0]["pattern"]) <= 200
     assert _wf()["version"] == "1.75.0"
