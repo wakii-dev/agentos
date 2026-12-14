@@ -221,7 +221,7 @@
       <tr><td>T-4</td><td>Blocker theo người (R-4) + phần hệ thống (R-5).</td><td>M</td><td>T-3</td><td>✅ cùng file; 7 blocker + hệ thống</td></tr>
       <tr><td>T-5</td><td>Route + đăng ký + test PG (R-1…R-5) chạy trên EKS, so danh sách đỏ với baseline <code>ci</code>.</td><td>M</td><td>T-2, T-4</td><td>✅ <code>routes_skill_catalog.py</code>; 20 test PG xanh trên EKS; 4 luật gỡ ⇒ test đỏ; bộ liên quan 718 qua, 4 đỏ sẵn trên ci (#3150)</td></tr>
       <tr><td>T-6</td><td><code>agentos-api</code> allowlist + skill <code>agentos-process-design</code> dùng API (R-6, R-7).</td><td>M</td><td>T-2</td><td>✅ allowlist <code>agentos-api</code> (45 test); phần skill (R-7) chuyển #3134 theo B</td></tr>
-      <tr><td>T-7</td><td>Rà độc lập, scan, MR (hỏi trước), deploy CI, gọi thật qua ingress (§Design "xong đo bằng gì").</td><td>M + B</td><td>T-5, T-6</td><td>🔄 rà ✅ (Pass 2); MR + deploy + gọi thật qua ingress</td></tr>
+      <tr><td>T-7</td><td>Rà độc lập, scan, MR (hỏi trước), deploy CI, gọi thật qua ingress (§Design "xong đo bằng gì").</td><td>M + B</td><td>T-5, T-6</td><td>✅ MR !1504 merge (<code>08ce46298</code>), auto-deploy <code>dev-08ce46298873</code>, gọi thật qua ingress CI (§Verification)</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -240,6 +240,7 @@
       <li><code>services/tests/test_skill_catalog_api.py</code>: 25 passed sau lượt rà (20 trước đó) (pod EKS ns <code>agentos-test</code>, PG sidecar). Gỡ từng luật role / PAT / allow_tools / endpoint ⇒ đúng test tương ứng đỏ.</li>
       <li>R-1 so với <code>skills_store.list_skills(status=published)</code> (đường của <code>GET /skills</code>): cùng tập; ẩn personal của người khác, tenant khác, draft.</li>
       <li>Hợp đồng: câu trả lời qua <code>SkillCatalog.model_validate</code> (client Python sinh ra).</li>
+      <li><b>E2E trên CI</b> (<code>GET /api/skill-catalog</code> qua ingress, tài khoản test của <code>agentos-api</code>, tenant <code>long_chau</code>, môi trường <code>ci</code>): trả lời ~1 giây; 286 kỹ năng, 5 nhóm (Thu thập 199 · Chuẩn hoá 31 · Đánh giá 13 · Quyết định 37 · Kết xuất 6); nguồn aegis 143 · MCP nội bộ 80 · chung 61 · MCP ngoài 1 · không rõ 1; 275 dùng được; blocker <code>tool_missing</code> 7 · <code>tool_not_allowed</code> 3 · <code>system_not_in_tenant</code> 1; 108 hệ thống. Đối chiếu với <code>GET /admin/mcp/servers</code>: <code>get_employee_relations</code> có trên server Inside nhưng ngoài <code>allow_tools</code> ⇒ <code>tool_not_allowed</code> đúng; <code>listIamTenants</code> không có trong tool của server IAM ⇒ <code>tool_missing</code> đúng; <code>lc-order-read</code> không có hàng ở tenant ⇒ <code>system_not_in_tenant</code> đúng. So tập với <code>GET /skills</code> qua API chưa làm được (route đó chưa vào allowlist trên <code>ci</code>, ở #3134); R-1 đã có test PG.</li>
       <li>Bộ liên quan (42 file: capability, skill, route prefix, endpoint auth, rbac, contract…): 718 passed, 4 failed — cả 4 đỏ y hệt trên cây <code>origin/ci</code> sạch (#3150).</li>
     </ul>
   </section>
@@ -250,7 +251,7 @@
       <tr><th>ID</th><th>Question</th><th>Đề xuất mặc định</th><th>Decision</th></tr>
       <tr><td>OQ-1</td><td>Kỹ năng thư viện mất <code>parameters</code> (tham số một bước được điền) khi cài; có lưu lại không?</td><td>Không trong spec này; danh mục dùng <code>spec.inputs</code>. Mở issue riêng nếu skill cần phân biệt.</td><td>—</td></tr>
       <tr><td>OQ-2</td><td>Kỹ năng ở trạng thái <code>draft</code> (chưa có chữ ký gate) có hiện không?</td><td>Không: chỉ <code>published</code>, vì chỉ bản đó workflow dùng được.</td><td>—</td></tr>
-      <tr><td>OQ-3</td><td>Có cần cache không?</td><td>Không: vài trăm kỹ năng, đo thời gian trả lời ở T-7; quá 1 giây thì mở issue.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Có cần cache không?</td><td>Không: vài trăm kỹ năng, đo thời gian trả lời ở T-7; quá 1 giây thì mở issue.</td><td>Đo trên CI: ~1 giây cho 286 kỹ năng, 108 hệ thống ⇒ chưa cần cache. 2026-12-14</td></tr>
       <tr><td>OQ-4</td><td>Trang Portal "Thư viện kỹ năng" dùng API này?</td><td>Spec sau (B chọn đợt đầu chỉ agent/skill).</td><td>—</td></tr>
     </table>
   </section>
