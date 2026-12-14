@@ -110,7 +110,7 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
             if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
     assert refs == {"s04_narrative": "1.1.0", "s04k_conclusion_narrative": "1.1.0"}
     assert _w1_02()["steps"] and next(w for w in base._pack()["workflows"]
-                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.73.0"  # #2934: W1-02 1.65.0
+                                      if w["id"] == "wf_ams_w1_02")["version"] == "2.0.0"  # #2934: W1-02 1.65.0
 
 
 def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3179 + #3180 (2026-12-14, spec ams-sr-data-export R-39 / R-40, AD-59 / AD-60, owner chọn A «SOT»): ib_facts của hai block ams_data_export (W7) và ams_confirm_evidence (W6 SR-09.1) giữ GIỐNG HỆT — ams_accounts chỉ còn Monitor của ticket (monitor, monitor_name), bỏ danh sách ams_monitors ⇒ AMS khác Monitor được tính là người confirm (TADS-68938: duytt37 «Anh cf nha»); said bỏ thêm comment hệ thống theo NỘI DUNG — kind mới system-line của ams_data_export_words (mỗi câu ams_data_export_asks, {mention}/{ask} = .*, và các dạng câu hỏi W1-01). ams_pii_column_aliases 1.1.0: PII chỉ của khách hàng — «họ tên» bỏ nhân viên / nv / người, mọi lớp không khớp cột về shop / cửa hàng / nhân viên / nv / asm / nhà cung cấp (TADS-68934). SR-06.1 4.0.0, SR-07.1 / 08.1 3.0.0, mail_result 2.0.0 (không đổi hành vi, vượt bản Portal trên dev), ams_data_export_words 1.4.0, pack 1.10.0.",
     "#3160 (2026-12-14): wf_ams_sr_06_1 2.10.0 → 3.0.0, không đổi hành vi — Portal publish lại khi sửa bảng đã tạo 2.10.0 / 2.11.0 trên dev nên bản pack 2.10.0 bị sync bỏ qua (#3050); 3.0.0 vượt hẳn dải 2.x.",
     "W7 'Xuất dữ liệu' — FINISHED pack = draft + this overlay + fragments wf_ams_sr_06_1 / 07_1 / 08_1 (scripts/pack_from_template.py --finish). 1.1.0 (#2613, spec ams-sr-data-export Phase 1): điều phối, không tự xuất dữ liệu (bỏ data-warehouse, export_by_template, link có hạn — R-17).",
     "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (danh sách chức danh theo mã, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
@@ -123,7 +124,7 @@
     }
   ],
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.9.0",
+  "pack_version": "1.10.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -5526,43 +5527,43 @@
       "name": "ams_pii_column_aliases",
       "rows": [
         {
-          "pattern": "\\bho (va )?ten\\b|\\bten (khach hang|kh|nhan vien|nv|nguoi)\\b|full ?name|customer name",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:\\bho (va )?ten\\b|\\bten (khach hang|kh)\\b|full ?name|customer name)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "họ tên"
         },
         {
-          "pattern": "cccd|cmnd|can cuoc|chung minh|ho chieu|passport",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:cccd|cmnd|can cuoc|chung minh|ho chieu|passport)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "giấy tờ tùy thân"
         },
         {
-          "pattern": "chan dung|anh the|khuon mat|\\bvideo\\b|portrait|\\bphoto\\b|selfie",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:chan dung|anh the|khuon mat|\\bvideo\\b|portrait|\\bphoto\\b|selfie)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "ảnh chân dung / video"
         },
         {
-          "pattern": "\\bsdt\\b|so dt\\b|dien thoai|\\bphone\\b|\\bmobile\\b|di dong",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:\\bsdt\\b|so dt\\b|dien thoai|\\bphone\\b|\\bmobile\\b|di dong)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "số điện thoại"
         },
         {
-          "pattern": "e-?mail|thu dien tu",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:e-?mail|thu dien tu)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "email cá nhân"
         },
         {
-          "pattern": "van tay|fingerprint|sinh trac",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:van tay|fingerprint|sinh trac)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "vân tay"
         },
         {
-          "pattern": "dia chi|\\baddress\\b|noi o\\b|cu tru|thuong tru|tam tru",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:dia chi|\\baddress\\b|noi o\\b|cu tru|thuong tru|tam tru)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "địa chỉ cư trú"
         },
         {
-          "pattern": "facebook|zalo|mang xa hoi|\\bmxh\\b|social|tiktok|instagram",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:facebook|zalo|mang xa hoi|\\bmxh\\b|social|tiktok|instagram)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "tài khoản mạng xã hội"
         },
         {
-          "pattern": "so tai khoan|\\bstk\\b|tai khoan ngan hang|bank account|\\bso tk\\b",
+          "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:so tai khoan|\\bstk\\b|tai khoan ngan hang|bank account|\\bso tk\\b)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)",
           "pii_class": "tài khoản ngân hàng"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -5801,9 +5802,49 @@
         {
           "kind": "header-line",
           "pattern": "\\S {2,}\\S.*\\S {2,}\\S"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "nho anh/chi.* cung cap them confirm cua truong bo phan cho yeu cau nay"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "nho anh/chi.* cung cap them confirm cua bod vi yeu cau xuat data nay co du lieu ca nhan cua khach hang"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "nho anh/chi.* lien he doi inside cap nhat chuc danh truoc khi thuc hien yeu cau tren he thong"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "nho anh/chi.* cho yeu cau nay"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "dinh kem template \\(file excel/csv hoac anh danh sach cot can xuat\\)"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "nho anh/chi.* lam ro thoi gian bat dau can xuat du lieu cho yeu cau nay"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "dear .*nho anh/ ?chi cung cap them .* cho yeu cau nay truoc khi thuc hien tren he thong"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "chua du co so de kiem tra, nho anh/ ?chi bo sung them thong tin"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "ams da tiep nhan ticket .*nho anh/ ?chi bo sung"
+        },
+        {
+          "kind": "system-line",
+          "pattern": "dear .*thong tin ma don hang chua khop o tieu de"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "columns": [
@@ -6466,7 +6507,8 @@
                   "reporter_name": "${ib_ticket.reporter_name?}",
                   "rule_given": "${export_rule?}",
                   "summary": "${ib_ticket.summary?}",
-                  "ticket_error": "${ib_ticket.tool_error?}"
+                  "ticket_error": "${ib_ticket.tool_error?}",
+                  "words": "${table.ams_data_export_words}"
                 }
               ]
             },
@@ -6543,11 +6585,15 @@
                 },
                 {
                   "as": "ams_accounts",
-                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
+                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] if x != '']"
+                },
+                {
+                  "as": "system_lines",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'system-line' and cell_text(map_value('pattern', r, '')) != '']"
                 },
                 {
                   "as": "said",
-                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
+                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts'] and not any([regex_match(fold_text(cell_text(map_value('body', c, ''))), p) for p in col['system_lines']])] if col['ready'] == 1 else []"
                 },
                 {
                   "as": "max_comment_chars",
@@ -7825,7 +7871,7 @@
           "kind": "chat"
         }
       ],
-      "version": "3.0.0"
+      "version": "4.0.0"
     },
     {
       "data_classes": [
@@ -8434,7 +8480,8 @@
                   "reporter_name": "${ib_ticket.reporter_name?}",
                   "rule_given": "${export_rule?}",
                   "summary": "${ib_ticket.summary?}",
-                  "ticket_error": "${ib_ticket.tool_error?}"
+                  "ticket_error": "${ib_ticket.tool_error?}",
+                  "words": "${table.ams_data_export_words}"
                 }
               ]
             },
@@ -8511,11 +8558,15 @@
                 },
                 {
                   "as": "ams_accounts",
-                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
+                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] if x != '']"
+                },
+                {
+                  "as": "system_lines",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'system-line' and cell_text(map_value('pattern', r, '')) != '']"
                 },
                 {
                   "as": "said",
-                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
+                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts'] and not any([regex_match(fold_text(cell_text(map_value('body', c, ''))), p) for p in col['system_lines']])] if col['ready'] == 1 else []"
                 },
                 {
                   "as": "max_comment_chars",
@@ -9793,7 +9844,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "3.0.0"
     },
     {
       "data_classes": [
@@ -10402,7 +10453,8 @@
                   "reporter_name": "${ib_ticket.reporter_name?}",
                   "rule_given": "${export_rule?}",
                   "summary": "${ib_ticket.summary?}",
-                  "ticket_error": "${ib_ticket.tool_error?}"
+                  "ticket_error": "${ib_ticket.tool_error?}",
+                  "words": "${table.ams_data_export_words}"
                 }
               ]
             },
@@ -10479,11 +10531,15 @@
                 },
                 {
                   "as": "ams_accounts",
-                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
+                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] if x != '']"
+                },
+                {
+                  "as": "system_lines",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'system-line' and cell_text(map_value('pattern', r, '')) != '']"
                 },
                 {
                   "as": "said",
-                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
+                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts'] and not any([regex_match(fold_text(cell_text(map_value('body', c, ''))), p) for p in col['system_lines']])] if col['ready'] == 1 else []"
                 },
                 {
                   "as": "max_comment_chars",
@@ -11760,7 +11816,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "3.0.0"
     },
     {
       "data_classes": [
@@ -12407,7 +12463,7 @@
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
       "status": "published",
       "triggers": [],
-      "version": "1.3.0"
+      "version": "2.0.0"
     }
   ]
 }
