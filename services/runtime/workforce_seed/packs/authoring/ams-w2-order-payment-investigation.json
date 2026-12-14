@@ -4746,6 +4746,18 @@
                 "expr": "col['codes'] if col['codes_over'] == 0 else []"
               },
               {
+                "as": "suffix_min",
+                "expr": "6"
+              },
+              {
+                "as": "suffix_max",
+                "expr": "9"
+              },
+              {
+                "as": "code_candidates",
+                "expr": "col['run_codes'] + [c[-n:] for c in col['run_codes'] for n in range(col['suffix_min'], col['suffix_max'] + 1)]"
+              },
+              {
                 "as": "run_count",
                 "expr": "len(col['run_codes'])"
               },
@@ -4976,7 +4988,7 @@
               "mime": "${img.mime}"
             },
             "cross_text": "${img.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -5145,7 +5157,7 @@
               "mime": "${det.mime}"
             },
             "cross_text": "${det.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -7028,7 +7040,7 @@
           }
         }
       },
-      "version": "2.21.0",
+      "version": "2.22.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -7359,6 +7371,18 @@
                 "expr": "col['codes'] if col['codes_over'] == 0 else []"
               },
               {
+                "as": "suffix_min",
+                "expr": "6"
+              },
+              {
+                "as": "suffix_max",
+                "expr": "9"
+              },
+              {
+                "as": "code_candidates",
+                "expr": "col['run_codes'] + [c[-n:] for c in col['run_codes'] for n in range(col['suffix_min'], col['suffix_max'] + 1)]"
+              },
+              {
                 "as": "run_count",
                 "expr": "len(col['run_codes'])"
               },
@@ -7589,7 +7613,7 @@
               "mime": "${img.mime}"
             },
             "cross_text": "${img.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -7758,7 +7782,7 @@
               "mime": "${det.mime}"
             },
             "cross_text": "${det.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -9905,7 +9929,7 @@
           }
         }
       },
-      "version": "2.20.0",
+      "version": "2.21.0",
       "result_steps": [
         {
           "step": "s06h_result",

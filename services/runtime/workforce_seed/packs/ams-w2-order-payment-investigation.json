@@ -183,7 +183,8 @@
     "#2987: pack 0.7.54 — wf_ams_sr_23_2 1.5.1 uses mcp_ict_log_read_search_rsa_order_logs_scoped (library-log-center 1.2.1); #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0.",
     "#2972: pack 0.7.55 — wf_ams_sr_23_2 1.5.2: #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence.",
     "#3025: pack 0.7.60 — wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845).",
-    "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
+    "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi.",
+    "#3144 (2026-12-14): INC-03.1 2.22.0 / INC-03.2 2.21.0 — s00b_ticket_facts thêm code_candidates = mã 23 số + đuôi 6–9 số của từng mã; s02d_image_fields + s02d4_detail_reread nhận làm code_candidates (nguồn (c) của ocr-core-quality R-5) ⇒ số đơn ảnh chi tiết trùng đuôi mã ticket được xác nhận. s02d2_code_reread giữ mã 23 số."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5727,6 +5728,18 @@
                   "expr": "col['codes'] if col['codes_over'] == 0 else []"
                 },
                 {
+                  "as": "suffix_min",
+                  "expr": "6"
+                },
+                {
+                  "as": "suffix_max",
+                  "expr": "9"
+                },
+                {
+                  "as": "code_candidates",
+                  "expr": "col['run_codes'] + [c[-n:] for c in col['run_codes'] for n in range(col['suffix_min'], col['suffix_max'] + 1)]"
+                },
+                {
                   "as": "run_count",
                   "expr": "len(col['run_codes'])"
                 },
@@ -6001,7 +6014,7 @@
                 "mime": "${img.mime}",
                 "ref": "${img.ref}"
               },
-              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
             },
             "params": {
               "fields": [
@@ -6188,7 +6201,7 @@
                 "mime": "${det.mime}",
                 "ref": "${det.ref}"
               },
-              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
             },
             "params": {
               "fields": [
@@ -8371,7 +8384,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.21.0"
+      "version": "2.22.0"
     },
     {
       "data_classes": [
@@ -9156,6 +9169,18 @@
                   "expr": "col['codes'] if col['codes_over'] == 0 else []"
                 },
                 {
+                  "as": "suffix_min",
+                  "expr": "6"
+                },
+                {
+                  "as": "suffix_max",
+                  "expr": "9"
+                },
+                {
+                  "as": "code_candidates",
+                  "expr": "col['run_codes'] + [c[-n:] for c in col['run_codes'] for n in range(col['suffix_min'], col['suffix_max'] + 1)]"
+                },
+                {
                   "as": "run_count",
                   "expr": "len(col['run_codes'])"
                 },
@@ -9430,7 +9455,7 @@
                 "mime": "${img.mime}",
                 "ref": "${img.ref}"
               },
-              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
             },
             "params": {
               "fields": [
@@ -9617,7 +9642,7 @@
                 "mime": "${det.mime}",
                 "ref": "${det.ref}"
               },
-              "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+              "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
             },
             "params": {
               "fields": [
@@ -12088,7 +12113,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.20.0"
+      "version": "2.21.0"
     },
     {
       "data_classes": [
