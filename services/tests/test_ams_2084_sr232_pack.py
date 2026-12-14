@@ -96,13 +96,16 @@ def test_reads_are_the_aegis_tools_and_nothing_is_written():
     assert tools == {"mcp_jira_jira_get_issue", "mcp_ict_order_read_get_order_check_snapshot",
                      "mcp_ict_promotion_read_get_promotion_by_code",
                      "mcp_ict_promotion_read_get_promotion_rules_by_code",
-                     "mcp_ict_log_read_search_rsa_order_logs_scoped"}  # #2912 R-11: NV chọn / đổi KM
+                     "mcp_ict_log_read_search_rsa_order_logs_scoped",  # #2912 R-11: NV chọn / đổi KM
+                     "mcp_ict_promotion_read_get_promotion_targets_by_code",  # R-13 (#3171): tên thay mã
+                     "mcp_ict_promotion_read_get_promotion_field_configures"}
     for sid in ("s01a_get_order_check_snapshot", "s02a_get_promotion_by_code",
                 "s02b_get_promotion_rules_by_code", "s01e_search_promotion_log"):
         assert steps[sid]["for_each"]["on_item_error"] == "continue"  # degrade-to-resolvable
     assert steps["s02a_get_promotion_by_code"]["for_each"]["max_items"] == 5
     server = next(s for s in _load(W2)["mcp_servers"] if s["server_key"] == "ict-promotion-read")
-    assert server["allow_tools"] == ["getPromotionByCode", "getPromotionRulesByCode"]
+    assert server["allow_tools"] == ["getPromotionByCode", "getPromotionRulesByCode",
+                                     "getPromotionTargetsByCode", "getPromotionFieldConfigures"]  # R-13
     assert server["token_strategy"] == "user"
     assert steps["s03e_handoff"]["params"]["target_workflow"] == "wf_ams_w1_02"
 
@@ -169,11 +172,13 @@ def test_owner_oq4_a_code_not_on_the_order_follows_the_order_status():
 
 def test_a_code_on_the_order_failing_a_condition_concludes_not_met():
     """Kiro P2-8: the not-met verdict for codes that ARE on the order (date, SKU, minimum bill)."""
-    for case, condition in (("m_code_on_order_ended", "Ngày giờ hiệu lực"),
-                            ("m2_code_on_order_other_sku", "Sản phẩm áp dụng / loại trừ"),
-                            ("m3_code_on_order_below_minimum_bill", "Giá trị hoá đơn")):
+    # R-13 (#3171): the image groups the checks into 7 rows per code (time, input…)
+    # m2: KM-MOCK-04 both misses the SKU and excludes MOCK-SKU-001 — two rows since R-13 split them
+    for case, condition in (("m_code_on_order_ended", ["Thời gian hiệu lực"]),
+                            ("m2_code_on_order_other_sku", ["Điều kiện đầu vào", "Loại trừ thuộc tính"]),
+                            ("m3_code_on_order_below_minimum_bill", ["Điều kiện đầu vào"])):
         assert _d(case)[KEY] == "conditions_not_met", case
-        assert [r["condition"] for r in _rows(case) if r["status"] == "không đạt"] == [condition]
+        assert [r["condition"] for r in _rows(case) if r["status"] == "không đạt"] == condition
 
 
 def test_the_requesters_code_comes_from_the_ticket_text_on_the_w1_path():
@@ -216,12 +221,11 @@ def test_an_overlapping_exclusion_is_shown_not_concluded_and_unread_rules_show_t
     on the order is 'không đối chiếu' (both directions on ICT-MOCK-2302); P2-2: the output row is
     there even when the rules tool is not routed."""
     excl = {r["code"]: r["status"] for r in _rows("d_exclusion_on_order_not_concluded_and_step8")
-            if r["condition"] == "Chương trình KM loại trừ"}
+            if r["condition"] == "Cơ cấu loại trừ"}  # R-13 (#3171): the compact image's row
     assert excl == {"KM-MOCK-01": "không đối chiếu", "KM-MOCK-23": "không đối chiếu"}
     unread = {r["condition"]: r["status"] for r in _rows("h_rules_tool_not_routed")
               if r["required"] == "chưa đọc được"}
-    assert unread == dict.fromkeys(("Chương trình KM loại trừ", "Điều kiện đầu ra",
-                                    "Người cập nhật CTKM"), "không đối chiếu")
+    assert unread == {"Điều kiện đầu ra": "không đối chiếu"}  # R-13: 7 rows per code, no updater row
     assert _d("h_rules_tool_not_routed")[KEY] == "conditions_met"
 
 
@@ -266,7 +270,7 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     import tools.mcp_mock as mock
 
     lib = load_pack("library-ict-sales")
-    assert lib["pack_version"] == "1.13.0"  # 1.5.0 SR-23.2 … 1.10.0 (#2307) getPosOrderStatus; 1.11.0 INC-09.1 (#2176); 1.12.0 #3064; 1.13.0 #3151 warranty orderCode
+    assert lib["pack_version"] == "1.14.0"  # 1.14.0 R-13 (#3171); 1.5.0 SR-23.2 … 1.10.0 (#2307) getPosOrderStatus; 1.11.0 INC-09.1 (#2176); 1.12.0 #3064; 1.13.0 #3151 warranty orderCode
     (entry,) = [e for e in lib["skills"]
                 if e["skill_id"] == "mcp_ict_promotion_read_get_promotion_rules_by_code"]
     assert lib["skills"][11] is entry  # appended in 1.5.0, published entries untouched
