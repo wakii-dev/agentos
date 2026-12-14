@@ -47,6 +47,7 @@ def fake_turn(**overrides: Any) -> SimpleNamespace:
     """A KB turn with only the attributes the guard and output paths read."""
     turn = SimpleNamespace(
         turn_id=TURN_ID,
+        question=TEXT,
         clean_question=TEXT,
         search_question=QUESTION,
         tenant_id="tenant-a",
