@@ -262,7 +262,7 @@ def test_inc121_the_log_note_says_what_was_read(tmp_path, monkeypatch):
         text = _records((out.get("s06e_ticket_text") or {}).get("rows_derived"))
         posted = (text[0].get("ticket_note") or text[0].get("reply_body") or "") if text else ""
         assert "chưa tra log" not in posted and "lỗi tra log" not in posted, result["id"]
-        if "Đã kiểm" in posted:
+        if "Đã kiểm" in posted and "||Mã giao dịch FRT||" not in posted:  # #3181: the table note has no log line
             assert (", log gọi nhà cung cấp." in posted) == (
                 logs0[0]["log_checked"] == 1 and logs0[0]["log_unread"] == 0), \
                 result["id"]
