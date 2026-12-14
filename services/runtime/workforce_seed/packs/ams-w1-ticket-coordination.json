@@ -220,7 +220,8 @@
     "#3065 (FADS-53578, B 2026-12-11): W1-02 1.69.0 (trên 1.68.0 TADS-68634) — phiếu duyệt tay: tra account Assignee trên Jira (s05ca), không có thì mã Inside (s05cb); s05cr chọn người gắn, thay assignee trong fields + tag trong comment; không có cả hai ⇒ mọi bước ghi bỏ qua, lượt degraded với lý do. Ghi trường (s06kmc) trước, comment (s06kmb) sau.",
     "#3100 (2026-12-11): W1-01 1.134.0 — ams_ticket_required_check 1.5.0: ảnh dán dạng link (!http…!, vd copy từ FPT Chat) không tính là ảnh; ticket còn thiếu ảnh/clip mà bình luận mới nhất (bỏ bình luận AgentOS; chưa có bình luận ⇒ mô tả) có ảnh dạng link ⇒ s03b_ask_reasons hỏi đúng câu nhờ đính kèm ảnh bằng «Drop files to attach, or browse» (input hằng image_link_ask), reask_after_reply = 1 để dán link lần nữa thì nhắc lại. ams_required_fields 1.45.0 (cột image_row, INC-06.1 image + image_carrier = '1'); s03i_req_classify không cộng ảnh dán link (n_inline). Đảo phần ảnh dán bình luận của TADS-68559 (#3101).",
     "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): W1-01 1.135.0: s02_detect → ams_use_case_detect@1.2.0 (memo). ams_required_fields 1.46.0: export_rule (SR-06.1/07.1/08.1) có mẫu đọc tất định — dòng «Rule / Điều kiện / Tiêu chí / Cách tính / Lọc theo / Lấy theo (lấy data): …» hoặc «lọc theo …»; mẫu khớp HOẶC AI thấy ⇒ có rule.",
-    "#3060 (spec ams-epic-inc181-inc091): wf_ams_w1_01 1.141.0, wf_ams_w1_02 1.73.0 — chỉ nâng version (định nghĩa không đổi) để bản publish nhận ams_use_case_fields 1.58.0 (dòng Epic FADS · INC-18.1 / INC-09.1)."
+    "#3060 (spec ams-epic-inc181-inc091): wf_ams_w1_01 1.141.0, wf_ams_w1_02 1.73.0 — chỉ nâng version (định nghĩa không đổi) để bản publish nhận ams_use_case_fields 1.58.0 (dòng Epic FADS · INC-18.1 / INC-09.1).",
+    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -8472,7 +8473,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.5.0"
+              "version": "1.6.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
             "type": "ai_generated",
@@ -8881,7 +8882,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.5.0"
+              "version": "1.6.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm ticket đã đủ thông tin bắt buộc của use case (bảng ams_required_fields — một nguồn cho mọi use case)",
@@ -10284,7 +10285,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.143.0"
+      "version": "1.144.0"
     },
     {
       "data_classes": [
