@@ -74,7 +74,8 @@ def _verdict(doses: list, *, state: str = "found", h_ok: int = 1, pre: str = "")
         "customers": [{"lcv_id": LP}], "h_items": [{"items": doses}],
         "h_report": [{"status": "succeeded" if h_ok else "failed"}], "issue_key": "VADS-9999",
         "jobs": [{"lcv_id": LP, "person_id": "p1"}],
-        "persons": [{"lcv_id": LP, "person_id": "p1", "state": state}], "pre_stop": pre})
+        "persons": [{"lcv_id": LP, "person_id": "p1", "state": state}], "pre_stop": pre,
+        "error_found": 0, "error_reply": ""})   # 2.1.0 (#3173): không có câu lỗi ⇒ luồng A
 
 
 def _text(verdict: str, lines: list, *, project_masked: str = "", ref: str = "r1",
@@ -83,7 +84,9 @@ def _text(verdict: str, lines: list, *, project_masked: str = "", ref: str = "r1
         "verdict": verdict, "lines": lines, "project_masked": project_masked, "over_limit": 0,
         "reporter_name": "sangpt19", "evidence_ref": ref,
         "evidence_filename": "vac-tcqg-sync-check-run_x.png", "missing_text": missing,
-        "ticket_unread": 0})
+        "ticket_unread": 0, "error_line": "",    # 2.1.0 (#3173)
+        "error_found": 0, "error_cause": "", "error_action": "", "error_team": "",
+        "error_assignee": "", "error_epic": "", "error_reply": "", "error_from_image": 0})
 
 
 # ── đọc mã LC trên ticket ────────────────────────────────────────────────────
@@ -144,7 +147,7 @@ def test_the_portal_error_is_only_extra_detail_never_the_signal():
 
 def test_the_customer_code_is_masked_everywhere_a_person_reads_it():
     col = _verdict([PENDING])
-    assert col["masked"] == [LP[:4] + "…" + LP[-4:]]
+    assert col["masked"] == [LP[:6] + "…" + LP[-6:]]   # #3173: 4+4 làm hai khách trùng nhau
     assert LP not in json.dumps(col["lines"] + col["evidence_rows"], ensure_ascii=False)
 
 
@@ -183,7 +186,8 @@ def test_the_handoff_carries_the_assignee_and_only_fires_on_a_real_outcome():
            "${s02d_ticket_text.rows_derived.0.assignee}"
     assert "assignee" in step["params"]["business_keys"]
     assert step["params"]["allowed_targets"] == ["wf_ams_w1_02"]
-    assert step["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['not_synced', 'answered']"
+    assert step["guard"] == \
+        "s02d_ticket_text.rows_derived.0.verdict in ['not_synced', 'answered', 'portal_error']"
 
 
 # ── phạm vi: chỉ đọc, không ghi ──────────────────────────────────────────────
@@ -191,9 +195,11 @@ def test_the_workflow_only_reads_it_never_writes_to_the_portal():
     """Chị Ngân 14/12: AMS chỉ đưa ticket về dự án, không tự đẩy."""
     tools = [(s.get("skill_ref") or {}).get("skill_id", "") for s in _wf()["definition"]["steps"]]
     mcp = [t for t in tools if t.startswith("mcp_")]
-    assert mcp == ["mcp_jira_requester_read_jira_get_issue",
-                   "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
-                   "mcp_vac_injection_history_read_list_injection_history"]
+    # 2.1.0 (#3173) thêm đọc tệp đính kèm để OCR câu lỗi trong ảnh — vẫn chỉ đọc
+    assert sorted(mcp) == ["mcp_jira_files_jira_get_attachment",
+                           "mcp_jira_requester_read_jira_get_issue",
+                           "mcp_vac_injection_history_read_list_injection_history",
+                           "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id"]
     assert not any("push" in t or "sync" in t or "write" in t for t in mcp)
     route = next(r for t in _w1()["tables"] if t["name"] == "ams_use_case_routes"
                  for r in t["rows"] if r.get("use_case") == "SR-11.1")
@@ -209,9 +215,9 @@ def test_the_required_field_is_the_lc_code_and_no_picture_is_demanded():
 
 def test_versions():
     pack = _w5()
-    assert _wf(pack)["version"] == "2.0.0" and _wf(pack)["status"] == "published"
+    assert _wf(pack)["version"] == "2.1.0" and _wf(pack)["status"] == "published"
     overlay = json.loads((PACKS / "authoring/ams-w5-customer-vaccination-data.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "2.0.0"
+    assert overlay["workflows"][WF]["version"] == "2.1.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
     assert table["version"] == "1.50.0"
