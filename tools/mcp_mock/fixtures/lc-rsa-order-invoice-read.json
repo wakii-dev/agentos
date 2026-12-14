@@ -669,6 +669,9 @@
           "statusCQT": 0,
           "currency": "VND",
           "totalBill": 1850000
+        },
+        "58002999990000000000238": {
+          "$tool_error": "call failed, status: 401, response: {\"status\":401,\"error\":\"Unauthorized\"}"
         }
       },
       "annotations": {
