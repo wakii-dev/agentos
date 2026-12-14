@@ -554,16 +554,17 @@
           "inputs": {
             "rows": [
               {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}",
                 "max_orders": 10,
                 "monitor_email": "${s00m_monitor_email.email?}",
+                "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
                 "order_code": "${order_code?}",
                 "order_codes_in": "${order_codes?}",
-                "summary": "${s00a_jira_get_issue.summary?}",
-                "comments": "${s00a_jira_get_issue.comments?}",
-                "attachments": "${s00a_jira_get_issue.attachments?}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                "monitor_name": "${s00a_jira_get_issue.monitor_name?}"
+                "summary": "${s00a_jira_get_issue.summary?}"
               }
             ]
           },
@@ -580,15 +581,11 @@
               },
               {
                 "as": "raw",
-                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
-              },
-              {
-                "as": "tokens",
-                "expr": "[t for t in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['raw'], '\\n', ' '), '\\t', ' '), ',', ' '), ';', ' '), '/', ' '), ':', ' '), '|', ' '), '*', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '{', ' '), '}', ' '), '.', ' '), '–', ' '), '—', ' '), '+', ' '), '#', ' '), ' ') if t != '']"
+                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']) + ' ' + join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], ' '))[:20000]"
               },
               {
                 "as": "all_codes",
-                "expr": "[t for t in col['tokens'] if regex_match(t, '^(\\\\d{23})$')]"
+                "expr": "regex_findall(col['raw'], '(?<![0-9])[0-9]{23}(?![0-9])')"
               },
               {
                 "as": "unique_codes",
@@ -1585,7 +1582,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.13.0"
+    "version": "2.14.0"
   },
   "external_tables": [
     "ams_team_pic"
@@ -1619,5 +1616,11 @@
   ],
   "tenants": [
     "long_chau"
+  ],
+  "include_blocks": [
+    {
+      "block": "ams_agent_comments",
+      "before": "s00b_ticket_facts"
+    }
   ]
 }

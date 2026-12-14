@@ -92,6 +92,7 @@
   ],
   "pack": {
     "_comment": [
+      "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
       "INC-06.1 đọc mã đơn trong bình luận + bắt mã như cổng W1 (2026-12-14, #3163, TADS-68904, chị Ngân): wf_ams_inc_06_1 2.11.0 (pack 0.7.77) — gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1 (ams_required_fields INC-06.1.order_code), nên hết cảnh cổng W1 bảo đủ mà INC-06.1 bảo «ticket và ô nhập chưa có mã đơn». Đồng thời sửa lỗi \\r: Jira xuống dòng \\r\\n mà danh sách thay thế của cách cắt từ không có \\r, nên mã đơn đứng CUỐI DÒNG (kể cả trong Mô tả) bị dính '\\r' và trượt. Bỏ derivation tokens (hết ai dùng). Mã lấy theo thứ tự xuất hiện, tối đa 10 — giữ nguyên cách mô tả vẫn làm, không thêm luật mới. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
       "INC-11.1 xin ảnh không trùng + lý do đúng đơn (2026-12-14, #3152, VADS-35568/35577, AMS retest): wf_ams_inc_11_1 2.12.0 (pack 0.7.76) — s00c thêm asked_body (nội dung lời xin ảnh mới nhất của bot) và talk_after_ask (số bình luận của người khác bot sau lời xin); s00d2 same_ask = 1 chỉ khi đã có lời xin, sau đó không có tệp mới, không có bình luận mới và lời xin mới trùng lời cũ (so theo từ sau fold_text) ⇒ s00e không bàn giao W1-04 lần nữa, lượt chạy dừng với lý do «đã xin, chờ Requester». Lý do degraded ca 'clear' không còn liệt kê orders_label của cả ticket (sai khi chỉ thiếu ảnh một đơn); đơn còn thiếu nêu trong lời xin ảnh (phiếu W1-04).",
       "INC-11.1 ảnh lỗi từng đơn (2026-12-12, #3127, VADS-35477/35472, AMS): wf_ams_inc_11_1 2.11.0 (pack 0.7.72) — ticket nhiều đơn chỉ qua cổng ảnh khi MỌI đơn có ≥1 ảnh thông báo lỗi (ảnh lỗi không ghi mã đơn tính cho mọi đơn); thiếu ⇒ W1-04 xin ảnh lỗi của đúng các đơn còn thiếu (bỏ quyết định D3 b của #3018). Nhiều đơn: s00c đọc MỌI ảnh kể cả sau lời xin (new_files đánh dấu ảnh mới), s00d2 chỉ xét 'ảnh là đơn khác' trên ảnh mới; 1 đơn giữ nguyên #3097. s00d khử trùng mã lỗi trong ghi chú.",
@@ -272,7 +273,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.76",
+    "pack_version": "0.7.78",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -10186,12 +10187,14 @@
           "inputs": {
             "rows": [
               {
-                "order_code": "${order_code?}",
-                "summary": "${s00a_jira_get_issue.summary?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
-                "monitor_email": "${s00m_monitor_email.email?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}",
                 "max_orders": 10,
-                "order_codes_in": "${order_codes?}"
+                "monitor_email": "${s00m_monitor_email.email?}",
+                "order_code": "${order_code?}",
+                "order_codes_in": "${order_codes?}",
+                "summary": "${s00a_jira_get_issue.summary?}"
               }
             ]
           },
@@ -10208,15 +10211,11 @@
               },
               {
                 "as": "raw",
-                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
-              },
-              {
-                "as": "tokens",
-                "expr": "[t for t in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['raw'], '\\n', ' '), '\\t', ' '), ',', ' '), ';', ' '), '/', ' '), ':', ' '), '|', ' '), '*', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '{', ' '), '}', ' '), '.', ' '), '–', ' '), '—', ' '), '+', ' '), '#', ' '), ' ') if t != '']"
+                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']) + ' ' + join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], ' '))[:20000]"
               },
               {
                 "as": "all_codes",
-                "expr": "[t for t in col['tokens'] if regex_match(t, '^(\\\\d{23})$')]"
+                "expr": "regex_findall(col['raw'], '(?<![0-9])[0-9]{23}(?![0-9])')"
               },
               {
                 "as": "unique_codes",
@@ -10801,7 +10800,7 @@
           }
         }
       },
-      "version": "2.1.6",
+      "version": "2.2.0",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -10840,7 +10839,13 @@
           ]
         }
       ],
-      "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\""
+      "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
+        }
+      ]
     },
     "wf_ams_inc_08_1": {
       "data_classes": [
