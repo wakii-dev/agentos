@@ -36,9 +36,9 @@ def _steps(pack: dict) -> dict:
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
-def _run(tmp_path: Path, monkeypatch, answers: dict) -> dict:
+def _run(tmp_path: Path, monkeypatch, answers: dict, ocr: str = CHAT) -> dict:
     """The long-chat golden case with this chat on its partner image; step outputs."""
-    monkeypatch.setitem(IMAGES, CHAT_LONG, {**_partner(PIS_32), **answers, "ocr": CHAT})
+    monkeypatch.setitem(IMAGES, CHAT_LONG, {**_partner(PIS_32), **answers, "ocr": ocr})
     head, *cases = GOLDEN.read_text(encoding="utf-8").splitlines()
     golden = tmp_path / GOLDEN.name  # the doubles are picked by the golden's file name
     golden.write_text("\n".join([head, *(c for c in cases if json.loads(c)["id"] == CASE)]) + "\n",
@@ -67,13 +67,37 @@ def test_a_joined_answer_is_still_demoted_and_the_other_reply_carries_iii(tmp_pa
 
 
 def test_two_differing_replies_both_reach_the_ticket_note(tmp_path, monkeypatch):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     out = _run(tmp_path, monkeypatch, {"partner_result": NOT_FOUND, "partner_result_other": FOUND})
     facts = _row(out, "s04c_facts")
     assert facts["partner_text"] == f"Đối tác mẫu: {NOT_FOUND}; {FOUND}"
     assert facts["images_ok"] == 1
-    assert f"|Đối tác phản hồi|Đối tác mẫu: {NOT_FOUND}; {FOUND}|" in \
-        _row(out, "s06e_ticket_text")["ticket_note"]
+    assert _row(out, "s06e_ticket_text")["ticket_note"].split("\n\n")[1:] == [  # #3181: 5-column table
+        "||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái đối tác||"
+        "Trạng thái FRT (Đã tạo/ Đang xử lý)||\n"
+        f"|11201-MOCK-ORDER-1210015|Hoàn tất cọc|{PIS_32}|Không ghi nhận|Đang xử lý|",
+        "Dear anh chị Assignee", "Nhờ anh chị kiểm tra các trạng thái giao dịch trên"]
     assert PIS_32 not in json.dumps(out["s02e_image_rows"], ensure_ascii=False)
+
+
+def _partner_cell(tmp_path, monkeypatch, ocr: str) -> list[str]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    out = _run(tmp_path, monkeypatch, {"partner_result": NOT_FOUND, "partner_result_other": FOUND}, ocr)
+    note = _row(out, "s06e_ticket_text")["ticket_note"]
+    return [ln.split("|")[4] for ln in note.split("\n") if ln.startswith("|11201-MOCK")]
+
+
+def test_partner_cell_is_read_from_the_ocr_text_after_the_code(tmp_path, monkeypatch):
+    """#3181: the code is masked for the model, so the status comes from the raw OCR, per code."""
+    for reply, cell in ((NOT_FOUND, "Không ghi nhận"), (FOUND, "Có ghi nhận")):
+        ocr = f"Mã giao dịch: {PIS_32}\n@FRT {reply} 17:13"
+        assert _partner_cell(tmp_path / reply[:2], monkeypatch, ocr) == [cell]
+
+
+def test_partner_cell_without_a_reply_is_not_guessed(tmp_path, monkeypatch):
+    # the only reply is too far from the code to belong to it
+    ocr = f"Mã giao dịch: {PIS_32}\n" + "Thẻ nạp đang xử lý " * 4 + f"\n@FRT {FOUND} 17:13"
+    assert _partner_cell(tmp_path, monkeypatch, ocr) == ["Chưa đọc được phản hồi"]
 
 
 # ── s02e merge rules, on the pack's own expressions ──────────────────────────
@@ -141,3 +165,35 @@ def test_the_reply_fields_say_one_verbatim_bubble_and_the_data_purpose_counts_th
     assert "ngắn gọn" not in fields["partner_result"]
     assert "chỉ giữ 8 trường" in next(w for w in pack["workflows"] if w["id"] == INC121)[
         "data_purpose"]
+
+
+# ── #3181 review: the partner cell on txn_img, on the pack's own expression ──
+CODES = ["1001230007462068", "1001230007457912", "1001230007453900"]
+
+
+def _txn_img(ocr: str, codes: list[str]) -> dict[str, str]:
+    expr = next(d["expr"] for d in _steps(load_pack(PACK_ID))["s04c_facts"]["params"]["derivations"]
+                if d["as"] == "txn_img")
+    col = {"imgs": [{"filename": "a.png"}], "ocr": [{"document": {"text": ocr}}],
+           "part": [{"file": "a.png"}], "pis_digits": codes}
+    return {r["code"]: r["st"] for r in evaluate(expr, {"col": col})}
+
+
+def test_txn_img_reads_the_real_three_code_chat():
+    ocr = (f"Mã giao dịch {CODES[0]}\n@FRT không có ghi nhận ạ 17:13\n"
+           f"Mã giao dịch {CODES[1]}\n@FRT có ghi nhận ạ 17:14\n"
+           f"Mã giao dịch {CODES[2]}\n@FRT có ghi nhận ạ 17:15")
+    assert _txn_img(ocr, CODES) == {CODES[0]: "no", CODES[1]: "yes", CODES[2]: "yes"}
+
+
+def test_txn_img_never_reads_a_negated_or_asked_reply_as_yes():
+    for reply in ("ko có ghi nhận ạ", "hông có ghi nhận", "chưa có ghi nhận", "không có ghi nhận không ạ?",
+                  "có ghi nhận không ạ?", "có ghi nhận chưa ạ?", "có ghi nhận ạ?"):
+        assert _txn_img(f"{CODES[0]} {reply}", CODES[:1])[CODES[0]] != "yes", reply
+    assert _txn_img(f"{CODES[0]} ko có ghi nhận ạ", CODES[:1])[CODES[0]] == "no"
+    assert _txn_img(f"{CODES[0]} có ghi nhận không ạ?", CODES[:1])[CODES[0]] == ""
+
+
+def test_txn_img_survives_a_huge_ocr():
+    ocr = f"{CODES[0]} có ghi nhận ạ\n" + "Thẻ nạp đang xử lý " * 2000
+    assert _txn_img(ocr, CODES[:1])[CODES[0]] == "yes"
