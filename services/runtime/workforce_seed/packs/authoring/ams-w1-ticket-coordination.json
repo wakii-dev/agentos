@@ -106,6 +106,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2993 (2026-12-14, spec ams-use-case-contract R-13): W1-01 1.143.0 s07d_fields → ams_ticket_fields_plan@1.5.0 (Monitor ngoài AMS ở nhóm To Do — bảng ams_todo_statuses — hoặc UC monitor_ams_required ⇒ AMS gắn lại; Monitor AMS mà Assignee khác Monitor ⇒ gắn Assignee = Monitor, mọi use case); W1-02 1.75.0 s02h_ticket_state.monitor_outside đọc cùng bảng To Do.",
       "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
       "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
@@ -1795,7 +1796,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.142.0",
+      "version": "1.143.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2253,7 +2254,7 @@
         }
       },
       "status": "published",
-      "version": "1.74.0"
+      "version": "1.75.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

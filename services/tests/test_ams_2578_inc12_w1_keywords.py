@@ -325,7 +325,8 @@ def test_2578_w1_01_e2e_unrouted_inc12_2_and_12_4_side_effects(tmp_path):
             "outputs.s03_evaluator.verdict.blocked": 0 if routed else 1,
             "steps.s07c_action.status": "succeeded" if routed and monitor else "skipped",
             "steps.s07f_transition_handoff.status": "skipped",
-            "steps.s07e_fields_handoff.status": "skipped" if monitor else "succeeded",
+            # #2993 R-13: AMS Monitor + empty Assignee ⇒ s07e hands W1-02 the Assignee too
+            "steps.s07e_fields_handoff.status": "succeeded",
             "run.status": "succeeded" if routed and monitor else "degraded",
         }
         if not monitor:

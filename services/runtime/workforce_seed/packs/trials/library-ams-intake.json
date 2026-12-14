@@ -1547,6 +1547,313 @@
       }
     },
     {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.5.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": [],
+            "todo_cfg": [
+              {
+                "status": "Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": [],
+            "todo_cfg": [
+              {
+                "status": "Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-103",
+            "project_key": "MOCK",
+            "use_case": "",
+            "route": "",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": [],
+            "todo_cfg": [
+              {
+                "status": "Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-201",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "nv.ams",
+            "ticket_pl": "",
+            "ticket_assignee": "nguoi.khac",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": [],
+            "todo_cfg": [
+              {
+                "status": "Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-202",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "ngoai.ams",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": [],
+            "todo_cfg": [
+              {
+                "status": "Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-203",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "ngoai.ams",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "In Progress",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1",
+                "ack_comment": "Em nhận tin mẫu."
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": [],
+            "todo_cfg": [
+              {
+                "status": "Open"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": true,
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": "",
+            "ack_comment": "Em nhận tin mẫu.",
+            "monitor_reassign": false,
+            "assign_pending": false,
+            "assign_only": false
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": true,
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic",
+            "ack_comment": "",
+            "monitor_reassign": false,
+            "assign_pending": false,
+            "assign_only": false
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": true,
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "",
+            "ack_comment": "",
+            "monitor_reassign": false,
+            "assign_pending": false,
+            "assign_only": false
+          },
+          {
+            "applies": 1,
+            "monitor": "nv.ams",
+            "assignee_from_monitor": true,
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": "",
+            "ack_comment": "Em nhận tin mẫu.",
+            "monitor_reassign": false,
+            "assign_pending": true,
+            "assign_only": true
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": true,
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": "",
+            "ack_comment": "Em nhận tin mẫu.",
+            "monitor_reassign": true,
+            "assign_pending": false,
+            "assign_only": false
+          },
+          {
+            "applies": 1,
+            "monitor": "ngoai.ams",
+            "assignee_from_monitor": true,
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": "",
+            "ack_comment": "Em nhận tin mẫu.",
+            "monitor_reassign": false,
+            "assign_pending": false,
+            "assign_only": false
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_requester_ask_text",
       "version": "1.0.0",
       "params": {},

@@ -61,7 +61,7 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.138.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.143.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
                                          "ams_use_case_fields")] == ["1.46.0", "1.37.0", "1.58.0"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
@@ -217,9 +217,11 @@ def test_the_existing_monitor_gate_runs_for_the_three(use_case):
     assert _guard("s07e_fields_handoff", _vars(none, wf_id)) is True   # W1-02 attaches it
     assert _guard("s07c_action", _vars(none, wf_id)) is False          # W7 waits
     got = _fields(use_case, wf_id, monitor="70480", project=project)
+    # #2993 R-13: Assignee = Monitor for every use case, monitor_only included (was "");
+    # empty Assignee ⇒ W1-02 sets it (s07e was False), the use case still runs (s07c)
     assert (got["monitor"], got["monitor_only"], got["epic"], got["assignee"]) == \
-        ("70480", True, epic, "")
-    assert _guard("s07e_fields_handoff", _vars(got, wf_id)) is False
+        ("70480", True, epic, "70480")
+    assert _guard("s07e_fields_handoff", _vars(got, wf_id)) is True
     assert _guard("s07c_action", _vars(got, wf_id)) is True
 
 
@@ -272,7 +274,10 @@ def _cases() -> list[dict]:
                       "outputs.s03b_ask_reasons.rows_derived.0.ask_text":
                           "thiếu rule lấy data; thiếu template file hoặc ảnh",
                       "steps.s07c_action.status": "skipped",
-                      "steps.s07e_fields_handoff.status": "skipped",
+                      # #2993 R-13 (issue #2993 itself): the ask-back branch also hands W1-02
+                      # Assignee = Monitor when the AMS Monitor is not the Assignee (was skipped)
+                      "steps.s07e_fields_handoff.status": "succeeded",
+                      "outputs.s07e_fields_handoff.inputs.assign_only": True,
                       "calls.jira-write.jira_add_comment": 1, "human_approvals": 1}),
         # a2_monitor_only_scan: no Monitor ⇒ W1-02 attaches only the Monitor (R-18)
         _case("a2_monitor_only_scan", "FADS-96132", "fptshop", monitor=False,
@@ -299,7 +304,10 @@ def _cases() -> list[dict]:
                                  "outputs.s07c_action.inputs.monitor": MONITOR_MAIL,
                                  "outputs.s07c_action.inputs.export_purpose": "đối soát",
                                  "outputs.s07c_action.inputs.period": "2026-10",
-                                 "steps.s07e_fields_handoff.status": "skipped",
+                                 # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 also sets
+                                 # Assignee = Monitor (s07e was skipped); W7 still runs (s07c)
+                                 "steps.s07e_fields_handoff.status": "succeeded",
+                                 "outputs.s07e_fields_handoff.target_workflow": "wf_ams_w1_02",
                                  "calls.jira-write.jira_add_comment": 0, "human_approvals": 0}))
     key = "FADS-96150"
     partial = _case(
