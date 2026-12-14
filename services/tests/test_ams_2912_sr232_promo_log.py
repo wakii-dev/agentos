@@ -227,8 +227,10 @@ def test_r11d_the_order_status_stays_verbatim():
 
 
 def test_the_image_and_the_chat_show_the_log_line():
+    # R-13a (#3171, AMS FADS-53851): the image keeps only the 6 order lines; the log line stays in the chat
+    # and the ticket note.
     info = _steps()["s03c_evidence"]["params"]["info"]
-    assert {"from": "promo_log_text", "label": "NV chọn / đổi KM (theo log)"} in info
+    assert "promo_log_text" not in [i["from"] for i in info]
     result = {r["step"]: r for r in _wf()["definition"]["result_steps"]}
     assert result["s01g_promotion_log"]["columns"] == ["log_text"]
 

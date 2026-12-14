@@ -8,7 +8,8 @@
     "Keyed on promotionCode (fixture_by_argument) — SR-02.1 golden (orders of ict-order-read: ICT-MOCK-0201 created 04/11/2026 10:00 VN, SHOP-MOCK-01, MOCK-SKU-001 + MOCK-SKU-002, totalBill 5680000): KM-MOCK-01 every checked condition met; KM-MOCK-02 ended 03/11/2026 (before the order); KM-MOCK-03 only SHOP-MOCK-09; KM-MOCK-04 only MOCK-SKU-777 (MOCK-SKU-001 excluded); KM-MOCK-05 minimum bill 10000000; KM-MOCK-06 hours 8:00–9:00; KM-MOCK-07 needs 2 × MOCK-SKU-001; KM-MOCK-08 ends 04/11/2026 09:30 VN (Z dates); KM-MOCK-09 ends 04/11/2026 09:59 VN (no offset = UTC 02:59, same day, before the order); KM-MOCK-10 an unreadable fromDate; KM-MOCK-11 region + quota + a category / brand item; KM-MOCK-12 amountCondition {} (gjson on a null source); KM-MOCK-13 ends 2026-11-04T00:00:00 without an offset (= 04/11 07:00 VN, before the order); KM-MOCK-14 ends 04/11 09:59 +07:00; KM-MOCK-15 ends 04/11 10:30 +07:00; KM-MOCK-17 hours 09:00–11:00 UTC (= 16:00–18:00 VN; the order is 10:00 VN = 03:00 UTC ⇒ outside); KM-MOCK-18 ends 04/11 12:00 +07:00 (exact; against the offset-less order time 2026-11-04T10:00:00 = 17:00 VN ⇒ không đạt); KM-MOCK-19 minAmount '1.000.000' (not a number ⇒ không đối chiếu); KM-MOCK-20 ends 2026-11-04T10:00:00 without an offset (UTC ⇒ 17:00 VN); KM-MOCK-21 shop SHOP-MOCK-01 without its own window (⇒ đạt); KM-MOCK-22 bare dates 2026-11-01 – 2026-11-04 (calendar days); KM-MOCK-16 ends 2026-11-04T09:30:00 without an offset (UTC ⇒ 16:30 VN, after the order: đạt; had a +07:00 neighbour leaked into it, 09:30 VN — before the order — #2061 N1); KM-MOCK-98 a 403 tool error; KM-MOCK-99 does not exist. KM-MOCK-01 dates carry Z. Default KM-MOCK-00 carries every field (contract trial).",
     "Sibling tool getPromotionRulesByCode (spec ams-sr-23-ict-order-checks T-1, #2084; aegis MR !218 — same operation GET /api/promotion/{promotionCode}, never a widened select, incident !88): code, updateBy (employee code only), creationTime, promotionExcludes[{code, name, promotionExcludeType}], outputs[{qualifierCode, operatorCode, quantity, minQuantity, maxQuantity, minValue, maxValue, discount, itemCode, categoryCode, brandCode, giftCode, couponCode, paymentMethodCode}] (PromotionDto / PromotionExcludeDto / OutputDto of promotion-portal-api, read through RAI). Records: KM-MOCK-01 excludes KM-MOCK-77 (not on any order), output discount 500000 on MOCK-SKU-001; KM-MOCK-23 excludes KM-MOCK-01 (order ICT-MOCK-2302 carries both ⇒ không đạt); 02–22 no exclusion / output; 98 the same 403; 99 unknown.",
     "SR-23.2 (#2084): getPromotionByCode KM-MOCK-23 / KM-MOCK-24 = copies of KM-MOCK-01 (every condition met on ICT-MOCK-0201 lines); getPromotionRulesByCode KM-MOCK-24 = a 404 (the sibling tool not yet routed at the hub, AD-5 ⇒ the three rule rows 'không đối chiếu', conclusion unchanged).",
-    "Review #2084 F2: KM-MOCK-01 also excludes KM-MOCK-23 BY PRODUCT (on ICT-MOCK-2302 both are applied) ⇒ 'không đối chiếu' (only a ByOrder exclusion concludes 'không đạt'), while KM-MOCK-23's ByOrder exclusion of KM-MOCK-01 stays 'không đạt'."
+    "Review #2084 F2: KM-MOCK-01 also excludes KM-MOCK-23 BY PRODUCT (on ICT-MOCK-2302 both are applied) ⇒ 'không đối chiếu' (only a ByOrder exclusion concludes 'không đạt'), while KM-MOCK-23's ByOrder exclusion of KM-MOCK-01 stays 'không đạt'.",
+    "SR-23.2 R-13 (#3171, aegis !549): getPromotionTargetsByCode (code + customerGroups; keyed on promotionCode, KM-MOCK-01 = CG-MOCK-1, the 403 codes of getPromotionByCode keep their error) and getPromotionFieldConfigures (no argument; a 5-row synthetic code → name table)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-promotion-read",
@@ -1585,6 +1586,266 @@
         },
         "KM-MOCK-24": {
           "$tool_error": "call failed, status: 404, response: {\"message\":\"no Route matched with those values\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getPromotionTargetsByCode",
+      "description": "Đọc đối tượng áp dụng HIỆN TẠI của một CTKM FPTShop theo mã: customerGroups (mã nhóm khách hàng; rỗng = không giới hạn); tên của mã đọc bằng mcp_ict_promotion_read_get_promotion_field_configures (nhóm CustomerGroup). Mã không tồn tại ⇒ code null. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "promotionCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "promotionCode": {
+            "type": "string",
+            "description": "Mã chương trình khuyến mãi"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã CTKM (null / rỗng = không tìm thấy)"
+          },
+          "customerGroups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Mã nhóm khách hàng (FieldConfigure CustomerGroup)",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "code": "KM-MOCK-00",
+          "customerGroups": []
+        }
+      },
+      "fixture_by_argument": "promotionCode",
+      "fixture_overrides": {
+        "KM-MOCK-01": {
+          "code": "KM-MOCK-01",
+          "customerGroups": [
+            "CG-MOCK-1"
+          ]
+        },
+        "KM-MOCK-02": {
+          "code": "KM-MOCK-02",
+          "customerGroups": []
+        },
+        "KM-MOCK-03": {
+          "code": "KM-MOCK-03",
+          "customerGroups": []
+        },
+        "KM-MOCK-04": {
+          "code": "KM-MOCK-04",
+          "customerGroups": []
+        },
+        "KM-MOCK-05": {
+          "code": "KM-MOCK-05",
+          "customerGroups": []
+        },
+        "KM-MOCK-06": {
+          "code": "KM-MOCK-06",
+          "customerGroups": []
+        },
+        "KM-MOCK-07": {
+          "code": "KM-MOCK-07",
+          "customerGroups": []
+        },
+        "KM-MOCK-08": {
+          "code": "KM-MOCK-08",
+          "customerGroups": []
+        },
+        "KM-MOCK-09": {
+          "code": "KM-MOCK-09",
+          "customerGroups": []
+        },
+        "KM-MOCK-10": {
+          "code": "KM-MOCK-10",
+          "customerGroups": []
+        },
+        "KM-MOCK-11": {
+          "code": "KM-MOCK-11",
+          "customerGroups": []
+        },
+        "KM-MOCK-12": {
+          "code": "KM-MOCK-12",
+          "customerGroups": []
+        },
+        "KM-MOCK-13": {
+          "code": "KM-MOCK-13",
+          "customerGroups": []
+        },
+        "KM-MOCK-14": {
+          "code": "KM-MOCK-14",
+          "customerGroups": []
+        },
+        "KM-MOCK-15": {
+          "code": "KM-MOCK-15",
+          "customerGroups": []
+        },
+        "KM-MOCK-16": {
+          "code": "KM-MOCK-16",
+          "customerGroups": []
+        },
+        "KM-MOCK-17": {
+          "code": "KM-MOCK-17",
+          "customerGroups": []
+        },
+        "KM-MOCK-18": {
+          "code": "KM-MOCK-18",
+          "customerGroups": []
+        },
+        "KM-MOCK-19": {
+          "code": "KM-MOCK-19",
+          "customerGroups": []
+        },
+        "KM-MOCK-20": {
+          "code": "KM-MOCK-20",
+          "customerGroups": []
+        },
+        "KM-MOCK-21": {
+          "code": "KM-MOCK-21",
+          "customerGroups": []
+        },
+        "KM-MOCK-22": {
+          "code": "KM-MOCK-22",
+          "customerGroups": []
+        },
+        "KM-MOCK-98": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Promotion.View\",\"message\":\"Mock: not allowed to view promotions\"}}"
+        },
+        "KM-MOCK-99": {
+          "code": null,
+          "customerGroups": []
+        },
+        "KM-MOCK-23": {
+          "code": "KM-MOCK-23",
+          "customerGroups": []
+        },
+        "KM-MOCK-24": {
+          "code": "KM-MOCK-24",
+          "customerGroups": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getPromotionFieldConfigures",
+      "description": "Đọc bảng mã → tên chung của Promotion FPTShop (không theo CTKM): items[{group, code, name}] — group Channel (kênh), CustomerGroup (nhóm khách hàng), Qualifier (loại điều kiện), Operator (phép so), PromotionStatus, OrderType… Mã không có trong bảng ⇒ ghi nguyên mã. Không tham số. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Bảng mã → tên (group, code, name)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "group": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": [
+            {
+              "group": "Channel",
+              "code": "1",
+              "name": "Kênh mẫu 1"
+            },
+            {
+              "group": "CustomerGroup",
+              "code": "CG-MOCK-1",
+              "name": "Khách hàng mẫu 1"
+            },
+            {
+              "group": "Qualifier",
+              "code": "1",
+              "name": "Tặng sản phẩm (mẫu)"
+            },
+            {
+              "group": "Operator",
+              "code": "1",
+              "name": "Bằng (mẫu)"
+            },
+            {
+              "group": "PromotionStatus",
+              "code": "1",
+              "name": "Đang hiệu lực (mẫu)"
+            }
+          ]
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Promotion.View\",\"message\":\"Mock: not allowed to view field configures\"}}"
         }
       },
       "annotations": {

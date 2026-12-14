@@ -1,8 +1,9 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.14.0",
+  "pack_version": "1.15.0",
   "schema": 2,
   "_comment": [
+    "1.15.0 (#2459, spec ams-sr-12-1-aegis D.0.4): two one-tool reads APPENDED — mcp_ict_po_status_read_get_mrp_po_status@1.0.0 + mcp_ict_po_status_read_get_outside_po_status@1.0.0 (tools getMrpPoStatus / getOutsidePoStatus on server ict-po-status-read, aegis !541; select drops data.id and accounts[].email — PII). Read L0, credential lc-sso.",
     "1.13.0 (#3151, spec ams-inc-09-1-aegis; aegis !538 / aegis#558, R-20): NEW definition mcp_ict_warranty_read_get_warranty_transactions_by_order_code @1.0.0 ADDED (a contract move is a new id) and the superseded ..._order_codes @1.1.0 REMOVED from this pack (the tool no longer accepts its orderCodes arg, so its contract trial could only fail; no workflow pins it) — the tool arg orderCodes (array of 1) becomes orderCode (ONE string, ^[0-9]{20,25}$ checked at the arg by aegis; aegis wraps [code] for the upstream), like ict-return-read. Input order_codes (array) → order_code (string). Only wf_ams_inc_09_1 uses the warranty tool; every other definition untouched.",
     "1.12.0 (#3064, spec ams-inc-09-1-aegis): warranty definition 1.1.0 = soft read (on_tool_error = degrade); return definition 1.1.0 = the flat camelCase shape aegis response.select really returns. Both used by INC-09.1 only.",
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
@@ -21,6 +22,7 @@
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-08.1 = fptshop).",
     "Contract test: services/tests/test_ict_sales_library_defs.py.",
     "1.10.0 (#2176, spec ams-inc-09-1-aegis 12.B / 12.C / 11.L / 11.N (bản code trên máy, CHƯA được duyệt; #2176)): THREE definitions @1.0.0 APPENDED, every published one untouched (the two ict-order-read definitions getOrderByOrderCode / getOrderCheckSnapshot that W2 / W3 / W4 use stay byte for byte): mcp_ict_order_read_get_order_trace_by_order_code (NEW aegis tool getOrderTraceByOrderCode on the same API GET /api/v1/order/{orderCode}, the minimal allowlist of the split-order trace — hard read), mcp_ict_warranty_read_get_warranty_transactions_by_order_code (server ict-warranty-read → aegis passthrough Kong CI → POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã; items = dòng THÔ 10 khoá gồm contractNumberProvider — hard read), mcp_ict_return_read_get_return_orders_by_order_code (server ict-return-read → GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>; items = bản ghi OrderReturnIndex thô — soft read, on_tool_error degrade). KHÔNG envelope/cờ: lọc trùng khít orderCode, cắt ≥100/50 và mọi cờ chất lượng do workflow tính trong column_derive (R-51). The fields a rule checks the type of (orderType, orderIdBase, details, warrantyDetails, quantity, transType) are declared wide in the tool contract (tools/mcp_mock/fixtures, the hub's output gate) so a wrong type reaches the workflow's B7 / B8 rule instead of a schema fault (R-49). outputs[].type is not checked at run time (only output_schema is: mcp_client_hub.py:445-448). Not yet on aegis (no MR, waiting for the owner's approval + ICT / aegis / Catalyst): every call runs on the mock.",
+    "1.14.0 (#3171, spec ams-sr-23-ict-order-checks R-13 / AD-24, aegis !549): two one-tool reads APPENDED, the published definitions untouched — mcp_ict_promotion_read_get_promotion_targets_by_code@1.0.0 (tool getPromotionTargetsByCode: code + customerGroups) and mcp_ict_promotion_read_get_promotion_field_configures@1.0.0 (tool getPromotionFieldConfigures, no argument: items[{group, code, name}] = Promotion FieldConfigure). Read L0, credential required (the employee's own lc-sso token, item_actor_sso in SR-23.2).",
     "1.11.0 (#2176, owner 07/12 — KHÔNG sửa engine dùng chung): the warranty definition's INPUT becomes an array (aegis arg orderCodes = mảng đúng 1 mã; call binds the bare token orderCodes: ${order_codes} — the stock run-time substitution keeps the list as the wire array, like library-inside mcp_ict_hr_profile_get_employee_profiles_by_codes) ⇒ NEW skill_id mcp_ict_warranty_read_get_warranty_transactions_by_order_codes @1.0.0 (R-20: a contract move is a new id; the unreleased ..._order_code entry is removed, it never shipped). The tool contract drops the items pattern — aegis frt-guard tool-args enforces the declared schema per ADR-029 and the workflow s00c gate keeps ^[0-9]{20,25}(?!\\n)$ — so the stock example_value synthesis still answers the contract trial (the ict-order-read orderCode precedent). wf_ams_inc_09_1 1.8.0 builds order_codes = [orig_code] inside s01d_origin.lookup_items."
   ],
   "deployment": {
@@ -1831,6 +1833,113 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-warranty-read.getWarrantyTransactionsByOrderCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_promotion_read_get_promotion_targets_by_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-promotion-read",
+      "tools": [
+        "getPromotionTargetsByCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "promotion_code",
+          "description": "Mã chương trình khuyến mãi",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_promotion_read_get_promotion_targets_by_code",
+        "name": "Đọc đối tượng áp dụng (nhóm khách hàng) của CTKM FPTShop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc đối tượng áp dụng HIỆN TẠI của một CTKM FPTShop theo mã: customerGroups (mã nhóm khách hàng; rỗng = không giới hạn); tên của mã đọc bằng mcp_ict_promotion_read_get_promotion_field_configures (nhóm CustomerGroup). Mã không tồn tại ⇒ code null. Chỉ đọc. Qua aegis (ict-promotion-read).",
+        "inputs": [
+          {
+            "name": "promotion_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã chương trình khuyến mãi"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "customerGroups",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_promotion_targets_by_code",
+            "kind": "fetch",
+            "description": "Đọc đối tượng áp dụng HIỆN TẠI của một CTKM FPTShop theo mã: customerGroups (mã nhóm khách hàng; rỗng = không giới hạn); tên của mã đọc bằng mcp_ict_promotion_read_get_promotion_field_configures (nhóm CustomerGroup). Mã không tồn tại ⇒ code null. Chỉ đọc. Qua aegis (ict-promotion-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-promotion-read",
+              "tool": "getPromotionTargetsByCode",
+              "idempotency": "none",
+              "arguments": {
+                "promotionCode": "${promotion_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-promotion-read.getPromotionTargetsByCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_promotion_read_get_promotion_field_configures",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-promotion-read",
+      "tools": [
+        "getPromotionFieldConfigures"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "mcp_ict_promotion_read_get_promotion_field_configures",
+        "name": "Đọc bảng mã → tên của Promotion FPTShop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc bảng mã → tên chung của Promotion FPTShop (không theo CTKM): items[{group, code, name}] — group Channel (kênh), CustomerGroup (nhóm khách hàng), Qualifier (loại điều kiện), Operator (phép so), PromotionStatus, OrderType… Mã không có trong bảng ⇒ ghi nguyên mã. Không tham số. Chỉ đọc. Qua aegis (ict-promotion-read).",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_promotion_field_configures",
+            "kind": "fetch",
+            "description": "Đọc bảng mã → tên chung của Promotion FPTShop (không theo CTKM): items[{group, code, name}] — group Channel (kênh), CustomerGroup (nhóm khách hàng), Qualifier (loại điều kiện), Operator (phép so), PromotionStatus, OrderType… Mã không có trong bảng ⇒ ghi nguyên mã. Không tham số. Chỉ đọc. Qua aegis (ict-promotion-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-promotion-read",
+              "tool": "getPromotionFieldConfigures",
+              "idempotency": "none",
+              "arguments": {}
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-promotion-read.getPromotionFieldConfigures"
         }
       }
     },
