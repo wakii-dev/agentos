@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sổ tool giữ id comment</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sổ tool giữ id comment, hết comment trùng</h1>
+  <div class="sub">Spec slug <code>ledger-comment-id-redaction</code> · GitLab #3143 · Born 2026-12-14</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-14</td><td>Bản nháp đầu. <span class="gate">CHỜ <code>approve spec ledger-comment-id-redaction</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hiện trạng (đo trên dev EKS, context <code>eks-agentos-dev</code>, DB <code>agentos</code>, 2026-12-14):</b>
+      từ 2026-12-09 04:25 UTC, sổ <code>tool_invocations</code> ghi id comment Jira thành <code>«PHONE_NUMBER_1»</code>.
+      Lần ghi đúng cuối cùng lúc 03:59 UTC là id <code>1679941</code>. Từ 10/12, 100% dòng <code>jira_add_comment</code> bị che.</p>
+    <p><b>Gốc lỗi:</b> <code>mcp_call._redact</code> (policy <code>platform/tools.mcp_call</code>) coi một dãy 7 số từ
+      <code>1680000</code> trở lên là số điện thoại. Kiểm trong pod worker: <code>_redact({"id":"1679999"})</code> giữ nguyên,
+      <code>_redact({"id":"1680000"})</code> ra <code>«PHONE_NUMBER_1»</code>. Id comment Jira vượt mốc này đúng sáng 09/12.</p>
+    <p><b>Hậu quả:</b> <code>requester_version.content_version</code> đọc sổ qua
+      <code>_platform_writes.read_platform_writes</code> để bỏ các comment bot đã viết khỏi mã nội dung. Id bị che nên bot
+      không nhận ra comment của mình, mã nội dung đổi, máy quét chạy lại use case và comment thêm. Lỗi này xảy ra ở mọi use case.
+      Bằng chứng: TADS-68804, W1-04 trả lời 2 lần (1696291, 1696397), mã đổi <code>da81…</code> → <code>5466…</code>
+      mà requester không làm gì. VADS-35373 có 4 comment trong 12 phút.</p>
+    <p><b>Vì sao trước đây chưa phát hiện:</b> #2560 chỉ giữ nguyên issue key. Test của <code>_redact</code> chỉ dùng id nhỏ, chưa có id từ 1680000 trở lên.</p>
+    <p class="muted">Ngoài phạm vi: hai lượt W1-01 chạy song song (FADS-53801, <code>s09_continue_w1_01</code> chạy cùng lúc với máy quét) tách thành issue riêng.
+      Cặp comment W1-02 <code>s06kmb</code> + W1-04 do #3047 thêm cũng tách riêng.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Bản lưu vào sổ giữ nguyên id do tool trả về: giá trị toàn chữ số ở khoá <code>id</code> / <code>comment_id</code>, ở mọi độ sâu, gồm <code>attachments[].id</code>.</td>
+        <td><code>_redact({"id":"1680000"})</code> và <code>{"attachments":[{"id":"1696291"}]}</code> giữ nguyên. Test đỏ khi gỡ bản sửa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Vẫn che PII như cũ ở mọi chỗ khác.</td>
+        <td>Số điện thoại trong <code>comment_body</code> và một khoá khác (vd <code>phone</code>) chứa đúng chuỗi số vẫn bị che.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Vá các dòng sổ đã bị che từ 2026-12-09.</td>
+        <td>Sau khi vá, đếm <code>jira_add_comment</code> / <code>jira_add_attachment</code> succeeded còn <code>«…»</code> ở id = 0, trừ các dòng không tìm được id thật (liệt kê rõ). Script chạy hai lần không đổi thêm gì.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Hết comment trùng trên ticket thật.</td>
+        <td>Một ticket «AI TEST» qua W1-01 → UC → W1-02 → W1-04: sau các lần máy quét tiếp theo không có comment bot thứ hai. <code>s03v</code> giữ nguyên mã nội dung.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">mcp_call</span><span class="d">tool trả {id, created}</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">_redact + restore</span><span class="d">giữ id số trơn (mới)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">tool_invocations</span><span class="d">response_redacted</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">read_platform_writes</span><span class="d">comment_ids của bot</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">content_version</span><span class="d">bỏ comment bot ⇒ mã không đổi</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Kết quả</span></div>
+    </div>
+    <h3>Vị trí</h3>
+    <ul>
+      <li>Harness component: <b>Security</b> (che PII trước khi lưu) và <b>Observability</b> (sổ tool). Đường chuẩn là
+        <code>services/runtime/activities/_ledger_keys.py::restore_whole_value_keys</code>, caller duy nhất là
+        <code>mcp_call._redact</code>. Không mở đường thứ hai, không sửa redactor chung, vì KB và chat vẫn cần che số điện thoại.</li>
+      <li>File sửa: <code>services/runtime/activities/_ledger_keys.py</code>, <code>services/tests/test_mcp_call_activity.py</code>,
+        script vá mới <code>scripts/ops/backfill_ledger_comment_ids.py</code>. Không đụng pack, <code>redactor.py</code>, <code>_platform_writes.py</code>.</li>
+    </ul>
+    <h3>Luật giữ id</h3>
+    <p>Khi đi song song hai cây, nếu khoá cha thuộc <code>{"id","comment_id"}</code> và giá trị gốc khớp đúng <code>^[0-9]{1,19}$</code>
+      thì trả lại giá trị gốc. Một id trơn không mang dữ liệu cá nhân. Giới hạn theo tên khoá để một số điện thoại ở khoá khác vẫn bị che (R-2).
+      Luật issue key của #2560 giữ nguyên.</p>
+    <h3>Vá dữ liệu (R-3)</h3>
+    <ul>
+      <li>Nguồn id thật: <code>run_steps.outputs_json</code> của bước <code>*add_comment[n]</code> / <code>*add_attachment[n]</code>,
+        ở đó <code>id</code> không bị che. Nối với dòng sổ theo (tenant, tool, <code>response_redacted.created</code> = <code>outputs_json.output.created</code>).
+        Chỉ cập nhật khi nối được đúng 1 dòng. Không nối được hoặc nối nhiều dòng thì không sửa và in ra danh sách.</li>
+      <li>Có <code>--dry-run</code> (mặc định). Chạy như Job trong cluster qua <code>scripts/lib/eks-job.sh</code>, nguồn và đích ghi trong thẻ ROOT.
+        Cập nhật bằng SQL tham số hoá, chỉ chạm <code>response_redacted</code>. Trước khi vá, sao lưu các dòng bị chạm vào bảng <code>tool_invocations_backup_3143</code>.</li>
+    </ul>
+    <h3>Autonomous Decisions</h3>
+    <ul><li>Chỉ giữ id ở khoá <code>id</code>/<code>comment_id</code>, không giữ mọi chuỗi số: an toàn hơn cho R-2.</li></ul>
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện, chỉ dùng <code>re</code> của Python 3.12 và psycopg sẵn có.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Luật giữ id trong <code>_ledger_keys.py</code> + test R-1/R-2 (đỏ khi gỡ)</td><td>M</td><td>—</td><td>✅ 5 test mới xanh trên EKS, đỏ khi gỡ bản sửa</td></tr>
+      <tr><td>T-2</td><td>Script vá + test trên PG harness (nối 1-1, bỏ qua mơ hồ, chạy hai lần không đổi)</td><td>M</td><td>—</td><td>✅ 4 test xanh trên EKS. Nối theo <code>idempotency_key</code> (chính xác hơn <code>created</code>); dry-run đếm trước: 864 dòng bị che, 861 nối được</td></tr>
+      <tr><td>T-3</td><td>pytest Job EKS, deploy <code>worker</code>, chạy vá dry-run rồi thật trên dev EKS (cần B đồng ý)</td><td>M</td><td>T-1, T-2</td><td>✅ 2026-12-14: deploy worker; dry-run 864/864 nối được, 0 bỏ qua; <code>--apply</code> sửa 864, sao lưu 864; chạy lại 0. Còn che: 0</td></tr>
+      <tr><td>T-4</td><td>E2E R-4 trên một ticket AI TEST, review, scan, MR</td><td>M</td><td>T-3</td><td>🔄 Ticket thật sau deploy: TADS-68882 lần quét 05:12 giữ mã <code>75e2…</code>, không chạy lại UC. Chưa có rà độc lập</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-2: <code>bash scripts/test-eks.sh services/tests/test_mcp_call_activity.py</code>. Gỡ luật mới thì test id đỏ.</li>
+      <li>R-3: SQL đếm id <code>«…»</code> trước và sau khi vá, kèm log dry-run.</li>
+      <li>R-4: hành trình thật qua ingress dev EKS, so comment trên Jira với <code>s03v</code> của các lượt quét sau.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Ngày 01–02/12 cũng có id bị che (51/75, 65/72) dù id khi đó dưới mốc 1680000. Đó có phải cùng luật hay một lớp khác (NER)? T-2 vá cả hai ngày đó nếu nối được.</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>#2560 (giữ issue key trong sổ), #2375 (mã nội dung ticket), spec <code>ams-ticket-content-version</code></li>
+      <li><code>services/runtime/operations/requester_version.py</code>, <code>_platform_writes.py</code>, <code>activities/mcp_call.py</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa rà</h3>
+  </section>
+</div>
+</body>
+</html>
