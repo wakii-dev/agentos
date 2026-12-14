@@ -161,7 +161,7 @@ def _call(llm: LLMService, element: IrElement, system: str, user: str,
 def _ask_once(llm: LLMService, ask: ElementAsk, meta: dict[str, Any]
               ) -> tuple[Any, ExtractOutcome, list[str]]:
     system, user, _ = injection_defense.defended_prompt(
-        prompts.system_prompt(ask.element), ask.user)
+        prompts.system_prompt(ask.element), ask.user, surface="process_ir")
     t0 = time.monotonic()
     try:
         answer = prompts.mint_ids(ask.element, _call(llm, ask.element, system, user, ask.schema, meta))
@@ -293,7 +293,7 @@ class ExtractionRun:
         k = ask.samples
         if self.context_kind is not None:  # the whole first request: system + user + schema
             system, user, _ = injection_defense.defended_prompt(
-                prompts.system_prompt(ask.element), ask.user)
+                prompts.system_prompt(ask.element), ask.user, surface="process_ir")
             lesson_context.check(self.context_kind, lesson_context.estimate_tokens(
                 system, user, json.dumps(ask.schema, ensure_ascii=False)))
         runs = _parallel([lambda i=i: _ask_once(self.llm, ask, self.meta(i if k > 1 else None))
