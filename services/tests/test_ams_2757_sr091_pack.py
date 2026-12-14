@@ -116,8 +116,8 @@ def test_fragment_with_its_block_is_the_shipped_workflow():
 def test_overlay_holds_the_draft_back_and_the_reminder_is_gone():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
-    assert ov["include_workflows"] == [WF]
-    assert _wf(WF)["version"] == "3.2.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076
+    assert ov["include_workflows"] == [WF, "wf_ams_sr_12_1"]  # SR-12.1 fragment (#2459)
+    assert _wf(WF)["version"] == "3.6.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146; 3.5.0 = #3153 (dev did not take it); 3.6.0 = #3162
     pack = _pack()
     assert REMIND not in {w["id"] for w in pack["workflows"]}
     assert f"workflow:{REMIND}" not in pack["intent_labels"] and REMIND not in pack["deployment"]["workflow_tenants"]
@@ -323,10 +323,12 @@ def test_exactly_one_handoff_per_path_at_most(outcome, reason):
 
 def _s01f_row(roles, ticket_text, role_names=("Mock Viewer", "Mock Editor")):
     return {"count": 1, "failed": 0, "status": "succeeded", "tool_error": "",
-            "users": [{"employeeCode": "90001", "roles": list(roles)}], "code": "90001", "codes": ["90001"], "ticket_unread": 0,
+            "users": [{"userId": "u-90001", "employeeCode": "90001"}], "user_found_in": 1, "ucount": 1, "ufailed": 0,
+            "ustatus": "succeeded", "utool_error": "", "user_roles": [{"name": r, "isGroup": False} for r in roles],
+            "code": "90001", "codes": ["90001"], "ticket_unread": 0,
             "has_monitor": 1, "app_ok": 1, "apps_read_ok": 1, "app_name": "Mock Billing",
             "iam_roles": [{"name": n} for n in role_names], "rcount": 1, "rfailed": 0, "rstatus": "succeeded", "rtool_error": "",
-            "req_text": ticket_text, "conclusion_exists": 0}
+            "srcs": [ticket_text], "conclusion_exists": 0}
 
 
 @pytest.mark.parametrize(("roles", "text", "state"), [
@@ -340,6 +342,16 @@ def test_has_role_only_when_the_ticket_names_the_role_and_the_user_holds_it(role
     assert _derive("s01f_iam_state", _s01f_row(roles, text))["iam_state"] == state
 
 
+def test_a_role_through_a_group_counts_and_a_failed_user_roles_read_is_never_no_role():
+    # #3132: the roles of the user come from listIamUserRoles (group roles included); 403 / error => cannot_check
+    group = _s01f_row(["Mock Editor"], "can role mock editor")
+    group["user_roles"] = [{"name": "Mock Editor", "isGroup": True}]
+    assert _derive("s01f_iam_state", group)["iam_state"] == "has_role"
+    for bad in ({"ucount": 0, "ufailed": 1, "ustatus": "failed"}, {"ustatus": "failed"}):
+        out = _derive("s01f_iam_state", {**_s01f_row([], "can role mock editor"), **bad})
+        assert (out["iam_state"], out["reason"]) == ("cannot_check", "user_roles_failed")
+    empty = _derive("s01f_iam_state", _s01f_row([], "can role mock editor"))  # [] = the user has no role
+    assert (empty["iam_state"], empty["reason"]) == ("no_role", "")
 def test_the_roles_read_failing_is_cannot_check_only_when_the_user_has_roles():
     bad = {**_s01f_row(["Mock Editor"], "can role mock editor"), "rcount": 0, "rfailed": 1, "rstatus": "failed"}
     assert _derive("s01f_iam_state", bad)["reason"] == "roles_failed"

@@ -88,7 +88,7 @@ def mock():
 
 def test_the_pack_appends_the_three_reads_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.12.0"  # 1.5.0 SR-23.2, 1.6.0 #2083: reads after these, 1.7.0 #2129, 1.8.0 #2302, 1.9.0 INC-12.2, 1.10.0 INC-09.1, 1.11.0 INC-09.1 warranty array input (R-20); 1.12.0 #3064 soft warranty read
+    assert pack["pack_version"] == "1.14.0"  # 1.5.0 SR-23.2, 1.6.0 #2083: reads after these, 1.7.0 #2129, 1.8.0 #2302, 1.9.0 INC-12.2, 1.10.0 INC-09.1, 1.11.0 INC-09.1 warranty array input (R-20); 1.12.0 #3064 soft warranty read; 1.13.0 #3151 warranty orderCode
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]][8:11] == [
         (sid, "1.0.0") for sid, _p, _a in SKILLS.values()]
 

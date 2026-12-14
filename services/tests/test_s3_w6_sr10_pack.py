@@ -72,8 +72,8 @@ def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     Tailieu step in either workflow."""
     # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0), #3103 (SR-10.1 2.2.0: ib_conf_page),
     # #3114 (SR-10.1 2.3.0: ib_conf_page searches the space, no page body),
-    # ams-sr-12-1-aegis (SR-10.1 2.3.1: shop_value handoff input at the widen_contracts position)
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.3.1", "2.2.0")
+    # ams-sr-12-1-aegis (SR-10.1 2.3.2: shop_value handoff input at the widen_contracts position)
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.3.2", "2.2.0")
     assert list(_steps(S10)) == [
         "ib_conf_page", "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
         "s10_dispatch_jira", "s10_dispatch_confluence", "s11_split_result"]

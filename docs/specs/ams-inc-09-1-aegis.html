@@ -108,6 +108,7 @@
       <tr><td>2026-12-10</td><td><b>#3039 — theo sheet AMS (chủ dự án chốt 10/12, duyệt spec cho đợt này):</b> ảnh/clip lỗi <b>bắt buộc</b> (hỏi một comment); mã đơn requester trả lời bằng bình luận được đọc; PL <b>ICT1</b> ở cột riêng của INC-09.1; mặc định là requester <b>thao tác trả hàng lại → 3. Testing</b>; dữ liệu bảo hành lệch (C5/C7/C9) ⇒ Monitor, không ghi PL. Thay phần định tuyến của R-35 / R-42 và mọi chỗ ghi PL ICT5 của INC-09.1. wf <code>1.10.0</code>, <code>ams_w4_inc_09_1_guidance</code> <code>1.1.0</code>, <code>ams_required_fields</code> <code>1.37.0</code>, <code>wf_ams_w1_01</code> <code>1.123.0</code>. Chi tiết: Design «#3039».</td></tr>
       <tr><td>2026-12-11</td><td><b>#3064 — phương án B (chủ dự án duyệt 11/12):</b> tra hợp đồng bảo hành là nguồn phụ, đọc mềm; không đọc được thì kết luận theo RSA + đơn trả. Sửa hình dạng bản ghi đơn trả theo <code>response.select</code> thật của aegis (phẳng, camelCase). <code>wf_ams_inc_09_1</code> 1.11.0, guidance 1.2.0, <code>library-ict-sales</code> 1.12.0. R-58…R-60.</td></tr>
       <tr><td>2026-12-11</td><td><b>#3064 (sau review, điều phối chọn phương án A):</b> khoá có mặt nhưng <code>status</code> / <code>orderReturnCode</code> là <code>null</code> hoặc rỗng cũng là bản ghi thiếu (<code>C14</code>, Monitor) theo R-60, cả khi đọc được hợp đồng. Không ca golden nào đổi.</td></tr>
+      <tr><td>2026-12-14</td><td><b>#3151 — theo aegis !538 / aegis#558:</b> tool <code>ict-warranty-read.getWarrantyTransactionsByOrderCode</code> nhận <b>một tham số <code>orderCode</code> (chuỗi 20–25 chữ số)</b> thay cho mảng <code>orderCodes</code>; aegis kiểm <code>^[0-9]{20,25}$</code> ở cấp tham số và tự bọc <code>[mã]</code> khi gọi upstream (như <code>ict-return-read</code>). AgentOS: skill mới <code>mcp_ict_warranty_read_get_warranty_transactions_by_order_code</code> 1.0.0 (R-20), <code>wf_ams_inc_09_1</code> 1.13.0, <code>library-ict-sales</code> 1.13.0, bước <code>s03a</code> gửi <code>order_code</code>. Các đoạn cũ ở trên nhắc <code>orderCodes</code> là lịch sử.</td></tr>
 </table>
   </section>
 
@@ -461,7 +462,7 @@
 
 server <b>ict-warranty-read</b> — <code>kong-routes/apis/ict-warranty-app-api/</code> (cùng khai báo)
   tool <b>getWarrantyTransactionsByOrderCode</b>: POST readOnly /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode
-    args:    [ { name: orderCodes, in: body, field: "$", wrap: array, required: true, enforce: true } ]   # gửi ["&lt;mã&gt;"]
+    args:    [ { name: orderCode, in: body, field: "$", wrap: array, single: true, required: true, enforce: true } ]   # model gửi một chuỗi; aegis bọc ["&lt;mã&gt;"] (aegis !538)
     openapi: body { type: array, minItems: 1, maxItems: 1, items: { type: string, pattern: "^[0-9]{20,25}$" } }   # chỉ tài liệu
     response.select: 10 khoá bảo hành (xem 12.C) + giới hạn dòng</pre>
     <ul>

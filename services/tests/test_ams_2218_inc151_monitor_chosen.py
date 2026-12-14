@@ -150,7 +150,8 @@ def test_w1_01_hands_inc_15_1_the_ams_username_whatever_the_status(status):
         True, AMS_USER, AMS_USER)
     vars_ = _w1_01_vars(row, ask_email="nv90005@example.com")
     assert _guard(steps["s07c_action"]["guard"], vars_) is True
-    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is False
+    # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 sets Assignee = Monitor (s07e was False)
+    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is True
     # the username wins over the email the ask-back step knows
     monitor = steps["s07c_action"]["params"]["handoff_inputs"]["monitor"]
     assert _resolve(monitor, vars_) == AMS_USER

@@ -141,13 +141,21 @@ def _subset(golden: Path, keep) -> Path:
                    + "\n", "utf-8")
     return out
 
+def reply_model(vars_: dict, step: dict, spec: dict) -> dict:
+    """#3149: the extract double of r03c_reply_model (reply_approval_classify) — the real
+    op's output shape; the synthetic replies that reach it carry no approval ⇒ unclear."""
+    assert str(step["id"]).startswith("r03c_reply_model"), step["id"]
+    return {"extraction": {"data": {"verdict": "unclear", "evidence": None},
+                           "evidence": {"verdict": {"status": "verified", "source_span": None},
+                                        "evidence": {"status": "empty", "source_span": None}}}}
+
 def _run(golden: Path, wf: str, *, seed: bool = False):
     from services.tests._golden_fake_engine import compile_workflows, run_golden
 
     out = Path(tempfile.mkdtemp())
     tenant = TENANT.get(wf, "fptshop")
     code, scores, engine = run_golden(golden, out, compile_workflows(_pack_with(seed), tenant),
-                                      tenant=tenant)
+                                      tenant=tenant, model=reply_model)
     return code, scores, engine, out
 
 def _views(run_dir: Path) -> dict:
@@ -320,7 +328,7 @@ def test_a_card_outcome_is_one_hand_off_to_wf_mail_send_and_no_w7_approval(runs,
         assert mail["body_ref"].endswith("/body.html")
         if cid == "v_template_from_description":
             assert mail["attachments"] == []
-            assert "Template lấy từ mô tả ticket" in mail["approval_summary"]
+            assert "Template lấy từ mô tả ticket" not in mail["approval_summary"]  # #3133 R-32
         else:
             assert mail["attachments"]
             assert all(a.startswith("minio://") for a in mail["attachments"])

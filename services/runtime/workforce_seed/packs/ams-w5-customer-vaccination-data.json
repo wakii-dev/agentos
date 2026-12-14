@@ -8064,6 +8064,7 @@
               "check_id": {
                 "matched": "Thông tin shop khớp — chuyển dự án",
                 "missing_info": "Ticket thiếu thông tin",
+                "mobile_shop": "Shop tiêm lưu động — thuộc SR-16.2",
                 "name_mismatch": "Tên shop không khớp hệ thống",
                 "no_monitor": "Ticket chưa có Monitor",
                 "read_failed": "Chưa đọc được dữ liệu",
@@ -8407,6 +8408,7 @@
                   "failed": "${s01a_find_shop.failed?}",
                   "finds": "${s01a_find_shop.items?}",
                   "issue_key": "${issue_key}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                   "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
                   "shop_code": "${s00b_ticket_facts.rows_derived.0.shop_code}",
                   "shop_name": "${s00b_ticket_facts.rows_derived.0.shop_name}"
@@ -8447,6 +8449,10 @@
                 {
                   "as": "evidence_job",
                   "expr": "[{'rows': [{'shop_code': col['shop_code'], 'shop_name': col['shop_name'], 'result': 'Khớp'}], 'header': [{'key': col['issue_key'], 'overall': 'Mã shop và tên shop khớp hệ thống'}], 'key': col['issue_key']}] if col['verdict'] == 'matched' else []"
+                },
+                {
+                  "as": "get_job",
+                  "expr": "[{'shop_id': cell_text(map_value('id', col['same_code'][0], '')), 'monitor_email': col['monitor_email']}] if col['verdict'] == 'matched' and cell_text(map_value('id', col['same_code'][0], '')) != '' else []"
                 }
               ]
             },
@@ -8455,16 +8461,89 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
-            "title": "Bước 4.1: shop có mã ĐÚNG bằng mã trên ticket (DSMS tìm khớp một phần) và tên shop trên DSMS bằng tên trên ticket sau khi bỏ khác biệt hoa / thường và khoảng trắng; kết luận matched / shop_not_found / name_mismatch / read_failed + các dừng của phần đọc ticket",
+            "title": "Bước 4.1: shop có mã ĐÚNG bằng mã trên ticket (DSMS tìm khớp một phần) và tên shop trên DSMS bằng tên trên ticket sau khi bỏ khác biệt hoa / thường và khoảng trắng; kết luận matched / shop_not_found / name_mismatch / read_failed + các dừng của phần đọc ticket; chuẩn bị id shop để đọc chi tiết (kiểm điểm tiêm lưu động)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s01b_shop_facts"
             ],
+            "for_each": {
+              "actor_from": "${job.monitor_email}",
+              "as": "job",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01b_shop_facts.rows_derived.0.get_job}"
+            },
+            "guard": "s01b_shop_facts.rows_derived.0.verdict == 'matched'",
+            "id": "s01c_get_shop",
+            "params": {
+              "shop_id": "${job.shop_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
+            "title": "Bước 4.1: đọc chi tiết shop khớp trên DSMS (chỉ đọc) bằng phiên SSO của Monitor để biết có điểm tiêm lưu động hay không",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_shop_facts",
+              "s01c_get_shop"
+            ],
+            "id": "s01d_shop_kind",
+            "inputs": {
+              "rows": [
+                {
+                  "count": "${s01c_get_shop.count?}",
+                  "failed": "${s01c_get_shop.failed?}",
+                  "got": "${s01c_get_shop.items?}",
+                  "prev": "${s01b_shop_facts.rows_derived.0.verdict}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "shop",
+                  "expr": "(col['got'] or [None])[0] if col['prev'] == 'matched' else None"
+                },
+                {
+                  "as": "read_ok",
+                  "expr": "1 if col['prev'] != 'matched' or (num(col['failed']) == 0 and num(col['count']) == 1 and col['shop'] is not None) else 0"
+                },
+                {
+                  "as": "features",
+                  "expr": "(map_value('shopFeatures', col['shop'], []) or []) if col['shop'] is not None else []"
+                },
+                {
+                  "as": "is_mobile",
+                  "expr": "1 if len([f for f in col['features'] if upper_text(cell_text(f)) == 'DTLD']) > 0 else 0"
+                },
+                {
+                  "as": "verdict",
+                  "expr": "'read_failed' if col['prev'] == 'matched' and col['read_ok'] == 0 else 'mobile_shop' if col['prev'] == 'matched' and col['is_mobile'] == 1 else col['prev']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
+            "title": "Bước 4.1: shop khớp mà đặc điểm kinh doanh có DTLD (điểm tiêm lưu động) ⇒ mobile_shop (thuộc SR-16.2, không bàn giao); không đọc được chi tiết shop ⇒ read_failed; còn lại giữ kết luận của bước trước",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_shop_kind"
+            ],
             "id": "s02a_detect",
             "inputs": {
-              "facts": "${s01b_shop_facts.rows_derived}"
+              "facts": "${s01d_shop_kind.rows_derived}"
             },
             "params": {
               "rules": [
@@ -8533,6 +8612,18 @@
                     {
                       "column": "verdict",
                       "op": "==",
+                      "value": "mobile_shop"
+                    }
+                  ],
+                  "id": "mobile_shop",
+                  "reason": "Shop có điểm tiêm lưu động, thuộc quy trình SR-16.2; không chuyển dự án.",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
                       "value": "matched"
                     }
                   ],
@@ -8552,7 +8643,8 @@
           },
           {
             "depends_on": [
-              "s01b_shop_facts"
+              "s01b_shop_facts",
+              "s01d_shop_kind"
             ],
             "for_each": {
               "as": "job",
@@ -8560,7 +8652,7 @@
               "on_item_error": "continue",
               "over": "${s01b_shop_facts.rows_derived.0.evidence_job}"
             },
-            "guard": "s01b_shop_facts.rows_derived.0.verdict == 'matched'",
+            "guard": "s01d_shop_kind.rows_derived.0.verdict == 'matched'",
             "id": "s02c_evidence",
             "inputs": {
               "filename": "vac-shop-check-${run_id}.png",
@@ -8699,7 +8791,7 @@
                 },
                 {
                   "as": "stop_reason",
-                  "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra shop (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra shop trên hệ thống quản lý cửa hàng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được shop trên hệ thống quản lý cửa hàng (lỗi hệ thống hoặc Monitor chưa được cấp quyền đọc). Kiểm tra quyền của Monitor rồi chạy lại.'}, '')"
+                  "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra shop (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra shop trên hệ thống quản lý cửa hàng. Gắn Monitor cho ticket rồi chạy lại.', 'mobile_shop': 'Shop này có điểm tiêm lưu động, thuộc quy trình SR-16.2 (chưa chạy tự động). Người xem xử lý tay trên ticket.', 'read_failed': 'Chưa đọc được shop trên hệ thống quản lý cửa hàng (lỗi hệ thống hoặc Monitor chưa được cấp quyền đọc). Kiểm tra quyền của Monitor rồi chạy lại.'}, '')"
                 },
                 {
                   "as": "issue_type_to",
@@ -8732,6 +8824,11 @@
                   "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
                   "review": "read_failed",
                   "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'"
+                },
+                {
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "mobile_shop",
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'mobile_shop'"
                 }
               ],
               "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem."
@@ -8791,7 +8888,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_16_1"
       },
-      "description": "Bước 4 của quy trình chuẩn AMS (use case «Cập nhật Account tiêm chủng quốc gia», shop mới; shop lưu động là SR-16.2): ticket đã đủ mã shop, tên shop, account shop, password (nhãn «pass:», «mk:»…) và ảnh mã QR OTP (cổng W1-01 ams_required_fields, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 tra shop trên DSMS theo mã shop bằng SSO của Monitor (chỉ đọc), so tên shop. Khớp ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-3400, đội RSA Vaccine, ảnh, ghi chú nhờ dự án cập nhật account (Bước 5–6); không có shop hoặc khác tên ⇒ báo requester kiểm tra lại (Bước 8), không nêu giá trị đọc từ DSMS. Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem.",
+      "description": "Bước 4 của quy trình chuẩn AMS (use case «Cập nhật Account tiêm chủng quốc gia», shop mới; shop lưu động là SR-16.2): ticket đã đủ mã shop, tên shop, account shop, password (nhãn «pass:», «mk:»…) và ảnh mã QR OTP (cổng W1-01 ams_required_fields, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 tra shop trên DSMS theo mã shop bằng SSO của Monitor (chỉ đọc), so tên shop. Khớp ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-3400, đội RSA Vaccine, ảnh, ghi chú nhờ dự án cập nhật account (Bước 5–6); không có shop hoặc khác tên ⇒ báo requester kiểm tra lại (Bước 8), không nêu giá trị đọc từ DSMS. Shop có điểm tiêm lưu động (DTLD trong đặc điểm kinh doanh trên DSMS) thuộc SR-16.2 ⇒ không bàn giao, dừng cho người xem. Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_16_1.jsonl",
       "id": "wf_ams_sr_16_1",
@@ -8821,7 +8918,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     {
       "data_classes": [

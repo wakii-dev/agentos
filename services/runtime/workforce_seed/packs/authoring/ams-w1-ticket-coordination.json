@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
+    "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. Sửa ở finished pack; overlay chỉ nâng version. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
     "#3076 B (2026-12-11, spec ams-sr-09-1 RW-13): ams_required_fields 1.43.0, W1-01 1.132.0 (chỉ đọc lại bảng) — SR-09.1 / system dòng chữ chỉ nhận đường dẫn http(s)://; ảnh hệ thống phải là file đính kèm thật (dòng image_attachment, gồm ảnh dán trong comment). Bỏ tên file ảnh và các cụm «ảnh chụp / ảnh màn hình / đính kèm / clip / video / screenshot» (TADS-68709: mô tả ghi «ảnh chụp màn hình đính kèm», 0 file, vẫn qua 2.1). Dòng của UC khác không đổi.",
     "#3101 (2026-12-11, TADS-68634/68729): W1-02 1.72.0 — REVERT phần bắn câu hỏi của #3068; s06qa_ack_text về #2841 (chỉ ghi ack_comment + chuyển 1.Confirm). Câu hỏi bổ sung do W1-01 đảm nhiệm (có lời chào, không chuyển trạng thái). Không đụng fix đọc ảnh.",
     "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0 — INC-06.1 phát hiện ảnh cổng NVC sai hãng ⇒ trường image_carrier báo «ảnh không khớp nhà vận chuyển» (fail-safe khi không rõ hãng). Không thêm bước/skill/connection.",
@@ -101,10 +103,12 @@
     "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325.",
     "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
     "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual) — tra bảng ở lượt kết luận có use_case, phiếu duyệt tay s05cm_conclusion_manual_approval, show_when ô PL / Epic lượt monitor_only + tiêu đề «Gắn Monitor». Sửa ở finished pack; overlay chỉ nâng version.",
-    "#3065: W1-02 1.69.0 — Assignee cuối của phiếu duyệt tay tra trên Jira, không có thì dùng mã Inside; ghi trường trước comment."
+    "#3065: W1-02 1.69.0 — Assignee cuối của phiếu duyệt tay tra trên Jira, không có thì dùng mã Inside; ghi trường trước comment.",
+    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot)."
   ],
   "pack": {
     "_comment": [
+      "#2993 (2026-12-14, spec ams-use-case-contract R-13): W1-01 1.143.0 s07d_fields → ams_ticket_fields_plan@1.5.0 (Monitor ngoài AMS ở nhóm To Do — bảng ams_todo_statuses — hoặc UC monitor_ams_required ⇒ AMS gắn lại; Monitor AMS mà Assignee khác Monitor ⇒ gắn Assignee = Monitor, mọi use case); W1-02 1.75.0 s02h_ticket_state.monitor_outside đọc cùng bảng To Do.",
       "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
       "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
@@ -1794,7 +1798,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.141.1",
+      "version": "1.145.1",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2252,7 +2256,7 @@
         }
       },
       "status": "published",
-      "version": "1.73.2"
+      "version": "1.75.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [

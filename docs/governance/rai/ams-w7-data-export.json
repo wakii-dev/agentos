@@ -2,7 +2,7 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence. Rev 2.0 for pack 1.1.0 (#2613, spec ams-sr-data-export Phase 1) replaces the 1.0.0 record (export + signed link): the pack no longer exports data.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.7.0",
+  "pack_version": "1.9.0",
   "worker_id": "wk_ams_w7",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
@@ -10,11 +10,11 @@
     "sub": "dieppnn",
     "email": "DiepPNN@fpt.com",
     "capacity": [
-      "A (Approver) — người phụ trách #3047, ký bản 1.7.0 bằng việc duyệt MR"
+      "A (Approver) — người phụ trách #3149, ký bản 1.9.0 (chat 2026-12-14 \"ký rai nhe\")"
     ]
   },
-  "signed_at": "2026-12-10",
-  "authority": "A (người phụ trách #3047, spec ams-sr-data-export approve 2026-12-10), chat 2026-12-10 (nguyên văn): \"Đồng ya ký rai\" — ký pack_version 1.7.0 bằng việc merge MR này. Thay đổi 1.4.0 → 1.7.0 (1.5.0 / 1.6.0 của #3046 / #3045 đi cùng, không đổi tool / mức / lớp dữ liệu): chữ câu xin confirm BOD / Trưởng bộ phận (bảng ams_data_export_asks); luồng nhận phản hồi mail nhận thêm người trả lời (account) và tiêu đề mail đã gửi; từ chối ⇒ W1-04 comment nêu account người duyệt + lý do (chữ thư trả lời, bỏ phần trích thư cũ, tối đa 1.000 ký tự, là dữ liệu không phải lệnh); đồng ý ⇒ W1-02 comment tag assignee AMS nhập tay + tiêu đề mail; thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete, không comment. Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu (thư trả lời đã đọc từ 1.2.0). Lịch sử: A (người phụ trách #3007/#3008, spec ams-w7-title-policy approve 2026-12-10) — ký pack_version 1.4.0 bằng việc merge MR này; bản này soạn sẵn để A duyệt trong MR, chưa có chữ ký riêng trong chat. Thay đổi 1.3.0 → 1.4.0: bỏ regex chức danh (ams_title_rank), quyết «không cần confirm» theo bảng ams_title_policy_ict / ams_title_policy_lc của tenant đang chạy (mặc định tắt, chỉ ams.lead và platform admin sửa); mã chức danh chưa có trong bảng ⇒ cần confirm (an toàn hơn trước); nhận danh sách cột viết trong mô tả ticket làm template (đọc tất định, không LLM, đi cùng đường kiểm cột PII như file); «đến hết dd/mm» được nhận, ngày bắt đầu hỏi lại. Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu. Lịch sử: A (người phụ trách #2936/#2939), chat 2026-12-10 (nguyên văn): \"chuẩn bị bản RAI 1.3.0 đi, t duyệt trong MR\" — ký pack_version 1.3.0 bằng việc merge MR này. Thay đổi 1.2.0 → 1.3.0: câu hỏi bổ sung gửi requester lấy từ bảng ams_data_export_asks (mẫu một câu «Nhờ anh/chị …»), tách câu báo khi cổng làm việc chéo đơn vị từ chối; không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu. Bản 1.2.0 do người phụ trách ký 2026-12-09 (#2900, \"mở mr ký rai nhé (mình ký)\"); bản 1.1.0 do người phụ trách ký 2026-12-02 theo uỷ quyền của khoipd (\"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"). Chờ khoipd review lại (pending_review_by).",
+  "signed_at": "2026-12-14",
+  "authority": "Bản 1.9.0 (#3149, spec ams-sr-data-export R-33…R-37 approve 2026-12-14): chat 2026-12-14 (nguyên văn): \"ký rai nhe\" — ký pack_version 1.9.0 bằng việc merge MR này. Thay đổi 1.8.0 → 1.9.0: thêm một bước mô hình (r03c_reply_model, kỹ năng reply_approval_classify@1.0.0 loại extractor, L0) trong luồng nhận phản hồi mail — chỉ chạy khi bộ chấm từ khoá chưa quyết; đọc phần người duyệt tự viết (đã cắt phần trích thư gốc), PII redact fail-closed trước mô hình, tier tự host, không failover ra ngoài; đầu ra chỉ đồng ý / mơ hồ; đồng ý chỉ được nhận khi câu trích có nguyên văn trong thư và không chứa từ phủ định / từ chối của bảng (kiểm bằng code); lỗi / hết giờ / output hỏng ⇒ «Cần xử lý»; từ chối chỉ do regex. Bảng ams_data_export_words 1.3.0 (ok / okk / oke… / được / đc). Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu (thư trả lời đã đọc từ 1.2.0). Lịch sử: A (người phụ trách #3133, spec ams-sr-data-export approve 2026-12-14), chat 2026-12-14 (nguyên văn): \"ký rai\" — ký pack_version 1.8.0 bằng việc merge MR này. Thay đổi 1.7.0 → 1.8.0: chữ mail xin duyệt SR-06.1 / 07.1 / 08.1 — dòng «Người confirm» một dòng (comment: mã - tên - chức danh hoặc BOD; ảnh: «Ảnh xác nhận đính kèm», không nêu tên tệp, ảnh vẫn đính kèm); bỏ câu «Template lấy từ mô tả ticket» khỏi thân mail và phiếu duyệt (bảng template đã liệt kê cột). Bảng ams_data_export_chains 1.4.0 ⇒ To/CC nhập trên Portal về rỗng, B nhập lại sau deploy (B 2026-12-14). Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu. Lịch sử: A (người phụ trách #3047, spec ams-sr-data-export approve 2026-12-10), chat 2026-12-10 (nguyên văn): \"Đồng ya ký rai\" — ký pack_version 1.7.0 bằng việc merge MR này. Thay đổi 1.4.0 → 1.7.0 (1.5.0 / 1.6.0 của #3046 / #3045 đi cùng, không đổi tool / mức / lớp dữ liệu): chữ câu xin confirm BOD / Trưởng bộ phận (bảng ams_data_export_asks); luồng nhận phản hồi mail nhận thêm người trả lời (account) và tiêu đề mail đã gửi; từ chối ⇒ W1-04 comment nêu account người duyệt + lý do (chữ thư trả lời, bỏ phần trích thư cũ, tối đa 1.000 ký tự, là dữ liệu không phải lệnh); đồng ý ⇒ W1-02 comment tag assignee AMS nhập tay + tiêu đề mail; thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete, không comment. Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu (thư trả lời đã đọc từ 1.2.0). Lịch sử: A (người phụ trách #3007/#3008, spec ams-w7-title-policy approve 2026-12-10) — ký pack_version 1.4.0 bằng việc merge MR này; . Thay đổi 1.3.0 → 1.4.0: bỏ regex chức danh (ams_title_rank), quyết «không cần confirm» theo bảng ams_title_policy_ict / ams_title_policy_lc của tenant đang chạy (mặc định tắt, chỉ ams.lead và platform admin sửa); mã chức danh chưa có trong bảng ⇒ cần confirm (an toàn hơn trước); nhận danh sách cột viết trong mô tả ticket làm template (đọc tất định, không LLM, đi cùng đường kiểm cột PII như file); «đến hết dd/mm» được nhận, ngày bắt đầu hỏi lại. Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu. Lịch sử: A (người phụ trách #2936/#2939), chat 2026-12-10 (nguyên văn): \"chuẩn bị bản RAI 1.3.0 đi, t duyệt trong MR\" — ký pack_version 1.3.0 bằng việc merge MR này. Thay đổi 1.2.0 → 1.3.0: câu hỏi bổ sung gửi requester lấy từ bảng ams_data_export_asks (mẫu một câu «Nhờ anh/chị …»), tách câu báo khi cổng làm việc chéo đơn vị từ chối; không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu. Bản 1.2.0 do người phụ trách ký 2026-12-09 (#2900, \"mở mr ký rai nhé (mình ký)\"); bản 1.1.0 do người phụ trách ký 2026-12-02 theo uỷ quyền của khoipd (\"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"). Chờ khoipd review lại (pending_review_by).",
   "pending_review_by": "khoipd",
   "data_classes": {
     "wf_ams_sr_06_1": [
@@ -64,7 +64,8 @@
         "Mọi lời gọi mô hình (OCR ảnh template, trích rule lấy data) qua tier tự host; workflow khai dữ liệu cá nhân ⇒ llm_data_class_guard chặn publish/gọi trên tier không tự host (fail-closed).",
         "data_classes khai cả customer_personal_data vì chữ OCR đầy đủ của ảnh template nằm trong đầu ra bước OCR (không cắt được ở đầu ra tool).",
         "Mail chỉ gửi tới account @fpt.com cấu hình trong ams_data_export_chains (cột account_list, chỉ admin sửa); bản seed để trống ⇒ không gửi.",
-        "Thân mail và template đính kèm lưu dưới tenants/<tenant>/refs/ (write_ref), không log nội dung."
+        "Thân mail và template đính kèm lưu dưới tenants/<tenant>/refs/ (write_ref), không log nội dung.",
+        "1.9.0 (#3149): bước mô hình mới của luồng nhận phản hồi mail đi qua op extract chuẩn — apply_redaction trước mô hình, lỗi redact ⇒ dừng (fail-closed), tier tự host qua LLMService; chỉ phần người duyệt tự viết được gửi."
       ],
       "conditions": [
         "Trước dữ liệu thật: xác nhận trên CI tier vision và tier chữ (light/standard) trỏ endpoint tự host của công ty (ADR-0057); thiếu ⇒ publish bị từ chối (đã chặn bằng code).",
@@ -172,7 +173,8 @@
   "residual_risks_accepted": [
     "Nhận diện confirm bằng từ khoá có thể sót cách viết lạ (#2639) — giảm thiểu: Monitor duyệt phiếu thấy người confirm / ảnh confirm trước khi AMS gửi mail.",
     "OCR ảnh template có thể sót cột PII ⇒ «không PII» sai — giảm thiểu: mail đính kèm chính ảnh template và liệt kê cột đã đọc cho người duyệt dữ liệu (người kiểm cuối).",
-    "Phân loại đồng ý / từ chối trong thư trả lời bằng từ khoá có thể sai với cách viết lạ — giảm thiểu: chỉ hai kết luận rõ mới chuyển W1-02 / W1-04, còn lại «Cần xử lý»."
+    "Phân loại đồng ý / từ chối trong thư trả lời bằng từ khoá có thể sai với cách viết lạ — giảm thiểu: chỉ hai kết luận rõ mới chuyển W1-02 / W1-04, còn lại «Cần xử lý».",
+    "1.9.0 (#3149): mô hình có thể hiểu sai ý đồng ý — giảm thiểu: chỉ nhận đồng ý khi câu trích nguyên văn có trong thư và không có từ phủ định / từ chối của bảng; mô hình không bao giờ ra từ chối; nguồn mô hình + câu trích hiện trên phiếu W1-02 để AMS duyệt trước khi ghi Jira."
   ],
   "sources": [
     "docs/specs/ams-sr-data-export.html",
@@ -185,7 +187,8 @@
     "services/tests/test_ams_2613_golden.py",
     "docs/specs/ams-w7-mail-send.html",
     "services/tests/test_mail_flows.py",
-    "services/tests/test_write_ref.py"
+    "services/tests/test_write_ref.py",
+    "services/tests/test_ams_3149_reply_verdict.py"
   ],
   "notes": [
     "Pack 1.2.0: mail xin duyệt gửi qua wf_mail_send sau một lần duyệt của Monitor, nhận và phân loại phản hồi (#2830); LC tra chức danh qua aegis (#2664).",
@@ -226,6 +229,27 @@
         "Chữ câu xin confirm BOD / Trưởng bộ phận.",
         "Phản hồi mail: comment từ chối nêu account người duyệt + lý do (cắt trích dẫn, ≤1.000 ký tự); đồng ý ⇒ comment tag assignee AMS nhập + tiêu đề mail; thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete."
       ]
+    },
+    {
+      "revision": "5.0",
+      "date": "2026-12-14",
+      "source": "#3133 spec ams-sr-data-export R-31/R-32 (pack 1.8.0)",
+      "changes": [
+        "Mail xin duyệt: «Người confirm: …» một dòng; ảnh confirm ⇒ «Ảnh xác nhận đính kèm» (không tên tệp).",
+        "Bỏ câu «Template lấy từ mô tả ticket» khỏi thân mail và approval_summary."
+      ]
+    },
+    {
+      "revision": "6.0",
+      "date": "2026-12-14",
+      "source": "#3149 spec ams-sr-data-export R-33…R-37, AD-52…AD-56 (pack 1.9.0)",
+      "changes": [
+        "Luồng nhận phản hồi mail 1.3.0: cắt phần trích thư gốc trước khi chấm (body_own).",
+        "Bước mô hình r03c_reply_model (reply_approval_classify@1.0.0, extractor L0, tự host, redact fail-closed) chỉ khi regex chưa quyết; đầu ra agree | unclear + câu trích; r04 kiểm câu trích bằng code; từ chối chỉ do regex; lỗi / output hỏng ⇒ «Cần xử lý».",
+        "ams_data_export_words 1.3.0: thêm ok/okk/oke/okee/oki/okie/okay/okela, được/đc; phủ định trước chúng vẫn là từ chối.",
+        "SR-06.1 2.10.0, SR-07.1 / 08.1 2.7.0. data_classes và effective_level (L3) không đổi."
+      ],
+      "signature": "bản này soạn sẵn để A duyệt trong MR, chưa có chữ ký riêng trong chat"
     }
   ]
 }

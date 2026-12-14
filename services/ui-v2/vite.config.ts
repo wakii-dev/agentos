@@ -70,6 +70,9 @@ export default defineConfig(({ command }) => ({
     alias: [{ find: /^mammoth$/, replacement: path.resolve(__dirname, "node_modules/mammoth/mammoth.browser.js") }],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     setupFiles: ["./src/test/setup.ts"],
+    // 15s/test thay vì 5s mặc định (#3154): trên runner chung, setup + render của một test nặng
+    // có lúc vượt 5s; nới từng test (#2977) chỉ dời lỗi sang test khác.
+    testTimeout: 15_000,
     css: false,
   },
   server: {

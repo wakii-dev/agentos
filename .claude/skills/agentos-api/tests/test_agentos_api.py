@@ -193,6 +193,13 @@ def test_cannot_edit_a_workflow_definition_through_the_allowlist():
     assert api.match_route(ROUTES, "DELETE", "/workflows/wf_1") is None
 
 
+def test_skill_catalog_is_readable_but_never_writable():
+    # spec skill-catalog-api R-6 (#3147)
+    assert api.match_route(ROUTES, "GET", "/skill-catalog") is not None
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        assert api.match_route(ROUTES, method, "/skill-catalog") is None
+
+
 def test_routes_flag_prints_the_allowlist_without_a_profile(home):
     out = cli(home, "--routes")
     assert out.returncode == 0

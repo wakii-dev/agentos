@@ -202,7 +202,9 @@ def test_w1_01_treats_an_inc_09_1_ticket_the_same_apart_from_the_epic(case_id, t
         assert sent["inputs"]["epic"] == "FADS-27169"
         assert old["vars"]["s07e_fields_handoff"]["inputs"]["epic"] == ""
     else:
-        assert sent["skipped"]  # a ticket with a Monitor gets its Epic from the use case, not here
+        # #2993 R-13: AMS Monitor + empty Assignee ⇒ s07e sends Assignee = Monitor;
+        # the Epic still comes from the use case, not from this hand-off
+        assert not sent.get("skipped") and sent["inputs"]["assignee"] == "70480"
 
 
 def test_the_authoring_overlay_still_builds_what_the_pack_ships():

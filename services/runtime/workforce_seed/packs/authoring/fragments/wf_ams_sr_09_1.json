@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3153 (2026-12-14, spec ams-sr-09-1 R-2; khuôn SR-18.1): wf_ams_sr_09_1 3.6.0 (#3162: 3.5.0 đã được bản publish lại từ Portal trên dev lấy số — 14/12 07:00, sau khi sửa ams_title_policy_ict — nên pack sync bỏ qua 3.5.0 của code; nội dung không đổi so với 3.5.0 của !1511) — thông tin ticket đọc theo thứ tự ưu tiên comment của requester (mới nhất trước, tối đa 8 comment, bỏ comment AgentOS) → mô tả → tiêu đề, thay vì gộp cả ba vào một đoạn. s00b_ticket_facts dựng `srcs` (danh sách nguồn có thứ tự); mỗi loại thông tin lấy từ nguồn đầu tiên có thông tin đó: mã Inside (inside_codes / inside_code: nguồn thắng có đúng một mã thì tra mã đó, có hai mã trở lên thì vẫn dừng no_code như 3.4.0), chức danh (titles / title_text), owner theo bảng owner (owner_hits / owner_rows / owner_match_by_src), ứng dụng IAM (s01b_app_pick, s01d_app_final: tên đầy đủ → tên dài nhất → luật owner, tính trong từng nguồn), role cần xin (s01f_iam_state: req_roles theo nguồn đầu tiên có tên role). req_text bị bỏ. Không đổi mẫu mã Inside, lọc tenant IAM, luật không khớp chữ nhận diện UC. Ví dụ TADS-68905: mã Inside trong mô tả không có trên IAM, requester comment «mã đúng là 12345» ⇒ tra 12345 ở lượt quét sau.",
     "#3076 A, C (2026-12-11, spec ams-sr-09-1 RW-12, RW-14): wf_ams_sr_09_1 3.2.0 — reporter không tra được chức danh (missing / không nhận ra) chỉ là không được miễn: vẫn xét confirm của owner / người được miễn và ảnh xác nhận; chưa có ⇒ W1-04 hỏi confirm (bỏ trạng thái title-missing / title-unknown). Lỗi tra chức danh mà chưa có confirm hợp lệ ⇒ title-read-failed (dừng, chạy lại sau). Bước tải ảnh ib_image_fetch (jira-files) dùng kết nối của chủ sở hữu: mcp_server_strategies jira-files = skill_owner_secret (như SR-18.1).",
     "#3076 (2026-12-11, spec ams-sr-09-1 RW-10, RW-11): wf_ams_sr_09_1 3.1.0 — chọn ứng dụng IAM: chỉ xét ứng dụng của tenant IAM theo tenant (input iam_tenant ← tenant_params ams_iam_tenant: fptshop ICT, long_chau FLC); ứng dụng tên đúng chữ nhận diện UC («IAM», tham số uc_name) không bao giờ khớp từ chữ ticket; khớp tên đầy đủ trước, tên nằm gọn trong tên khác cũng khớp thì giữ tên dài; luật match của bảng owner chỉ khi không có tên khớp đầy đủ. Phiếu s01c như SR-05.1: suggested = ứng dụng run tìm thấy (pick_ids), danh sách đầy đủ gõ để tìm, nhãn «tên (applicationTenantId)» + hint tenant (hai ứng dụng trùng tên không còn làm hỏng danh sách); chọn ứng dụng của tenant khác ⇒ không chốt được (no_app).",
     "#2954 (2026-12-09, spec ams-sr-09-1 RW-1…RW-9): 3.0.0 — viết lại 2.1–2.4 theo khuôn SR-06.1: khối dùng chung ams_confirm_evidence (ib_start Monitor, ib_ticket = mcp_jira_jira_get_issue, ams_reply_opinion, chức danh ict/lc + ams_title_policy_*, OCR ảnh xác nhận); luật confirm như SR-06.1 + owner hệ thống (s02a_confirm); thiếu confirm / chức danh ⇒ WF-W1-04 (keep_status); bỏ hai phiếu 2.3, comment 2.4 tự soạn, nhãn chờ, trigger ticket riêng và workflow nhắc wf_ams_sr_09_1_remind (gỡ khỏi pack). Pha 6.1: «1. Confirm» thuộc nhóm To Do nên W1-01 quét lại khi dự án comment (OQ-15).",
@@ -9,7 +10,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_09_1",
-    "version": "3.2.0",
+    "version": "3.6.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-09.1 - Phân quyền IAM",
@@ -644,7 +645,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#0",
-          "title": "Dữ kiện từ ticket: mã Inside, hệ thống và owner theo bảng owner, comment AgentOS, comment của dự án",
+          "title": "Dữ kiện từ ticket: mã Inside, chức danh, hệ thống và owner theo bảng owner (mỗi loại lấy từ comment mới nhất của requester có thông tin đó, rồi mô tả, rồi tiêu đề), comment AgentOS, comment của dự án",
           "depends_on": [
             "ib_ticket"
           ],
@@ -694,12 +695,24 @@
                 "expr": "1 if cell_text(col['monitor_in']) != '' and regex_match(cell_text(col['monitor_email']), '^[^@\\\\s]+@[^@\\\\s]+$') and regex_match(cell_text(col['monitor_name']), '^[A-Za-z0-9._-]{2,64}$') else 0"
               },
               {
-                "as": "req_text",
-                "expr": "fold_text(join_text([cell_text(col['summary']), cell_text(col['description'])] + [x['body'] for x in col['cm'] if x['bot'] == 0 and x['u'] != '' and x['u'] == cell_text(col['reporter_name'])], '\\n'))[:10000]"
+                "as": "req_cm",
+                "expr": "[h[2] for h in sorted([[x['created'], x['i'], x['f']] for x in col['cm'] if x['bot'] == 0 and x['u'] != '' and x['u'] == cell_text(col['reporter_name'])], reverse=True)][:8]"
+              },
+              {
+                "as": "srcs",
+                "expr": "[s[:10000] for s in col['req_cm']] + [fold_text(cell_text(col['description']))[:10000], fold_text(cell_text(col['summary']))[:10000]]"
+              },
+              {
+                "as": "inside_src",
+                "expr": "[[c for c in [regex_extract(m, '([0-9]{4,6})(?![0-9])', 1) for m in regex_findall(s, col['inside_pattern'])] if c != ''] for s in col['srcs']] if col['inside_pattern'] else []"
+              },
+              {
+                "as": "inside_hit",
+                "expr": "[h for h in col['inside_src'] if len(h) > 0]"
               },
               {
                 "as": "inside_all",
-                "expr": "[regex_extract(m, '([0-9]{4,6})(?![0-9])', 1) for m in regex_findall(col['req_text'], col['inside_pattern'])] if col['inside_pattern'] else []"
+                "expr": "col['inside_hit'][0] if len(col['inside_hit']) > 0 else []"
               },
               {
                 "as": "inside_codes",
@@ -710,8 +723,16 @@
                 "expr": "col['inside_codes'][0] if len(col['inside_codes']) == 1 else ''"
               },
               {
+                "as": "title_src",
+                "expr": "[[regex_extract(m, '([0-9]{5})(?![0-9])', 1) for m in regex_findall(s, 'chuc\\\\s*danh[^0-9\\\\n]{0,24}[0-9]{5}(?![0-9])')] for s in col['srcs']]"
+              },
+              {
+                "as": "title_hit",
+                "expr": "[h for h in col['title_src'] if len(h) > 0]"
+              },
+              {
                 "as": "titles_all",
-                "expr": "[regex_extract(m, '([0-9]{5})(?![0-9])', 1) for m in regex_findall(col['req_text'], 'chuc\\\\s*danh[^0-9\\\\n]{0,24}[0-9]{5}(?![0-9])')]"
+                "expr": "col['title_hit'][0] if len(col['title_hit']) > 0 else []"
               },
               {
                 "as": "titles",
@@ -722,8 +743,28 @@
                 "expr": "('chức danh ' + join_text(col['titles'], ', ')) if len(col['titles']) > 0 else 'chức danh theo ticket'"
               },
               {
+                "as": "owners_ok",
+                "expr": "[r for r in (col['owners'] or []) if r and map_value('active', r, True) not in [False, 0, 'false', '0'] and cell_text(map_value('project', r, '')) == col['project'] and cell_text(map_value('match', r, '')) != '']"
+              },
+              {
+                "as": "owner_by_src",
+                "expr": "[[r for r in col['owners_ok'] if regex_match(s, cell_text(map_value('match', r, '')))] for s in col['srcs']]"
+              },
+              {
+                "as": "owner_rows_by_src",
+                "expr": "[h if len(h) > 0 and len([r for r in h if cell_text(map_value('system', r, '')) != cell_text(map_value('system', h[0], ''))]) == 0 else [] for h in col['owner_by_src']]"
+              },
+              {
+                "as": "owner_match_by_src",
+                "expr": "[cell_text(map_value('match', h[0], '')) if len(h) > 0 else '' for h in col['owner_rows_by_src']]"
+              },
+              {
+                "as": "owner_idx",
+                "expr": "min([i for i, h in enumerate(col['owner_by_src']) if len(h) > 0] + [100000])"
+              },
+              {
                 "as": "owner_hits",
-                "expr": "[r for r in (col['owners'] or []) if r and map_value('active', r, True) not in [False, 0, 'false', '0'] and cell_text(map_value('project', r, '')) == col['project'] and cell_text(map_value('match', r, '')) != '' and regex_match(col['req_text'], cell_text(map_value('match', r, '')))]"
+                "expr": "col['owner_by_src'][col['owner_idx']] if col['owner_idx'] < 100000 else []"
               },
               {
                 "as": "owner_systems",
@@ -843,8 +884,8 @@
                 "failed": "${s01a_apps.failed || 0}",
                 "status": "${s01a_apps.report.0.status || ''}",
                 "tool_error": "",
-                "req_text": "${s00b_ticket_facts.rows_derived.0.req_text}",
-                "owner_match": "${s00b_ticket_facts.rows_derived.0.owner_match}",
+                "srcs": "${s00b_ticket_facts.rows_derived.0.srcs}",
+                "owner_matches": "${s00b_ticket_facts.rows_derived.0.owner_match_by_src}",
                 "picked": "${iam_application || ''}",
                 "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
@@ -870,20 +911,24 @@
                 "expr": "[{'a': x['a'], 'n': x['n'], 'rx': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x['n'], '\\\\', '\\\\\\\\'), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+')} for x in col['named']]"
               },
               {
-                "as": "name_hits",
-                "expr": "[x for x in col['named_rx'] if x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(col['req_text'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]"
+                "as": "name_by_src",
+                "expr": "[[x for x in col['named_rx'] if x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(s, '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')] for s in col['srcs']]"
               },
               {
-                "as": "long_hits",
-                "expr": "[x for x in col['name_hits'] if len([y for y in col['name_hits'] if y['n'] != x['n'] and regex_match(y['n'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]) == 0]"
+                "as": "long_by_src",
+                "expr": "[[x for x in h if len([y for y in h if y['n'] != x['n'] and regex_match(y['n'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]) == 0] for h in col['name_by_src']]"
               },
               {
-                "as": "owner_hits",
-                "expr": "[x for x in col['named_rx'] if col['owner_match'] != '' and x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(x['n'], col['owner_match'])]"
+                "as": "owner_by_src",
+                "expr": "[[x for x in col['named_rx'] if m != '' and x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(x['n'], m)] for m in col['owner_matches']]"
+              },
+              {
+                "as": "hits_by_src",
+                "expr": "[(l if len(l) > 0 else col['owner_by_src'][i]) for i, l in enumerate(col['long_by_src'])]"
               },
               {
                 "as": "hits",
-                "expr": "[x['a'] for x in (col['long_hits'] if len(col['long_hits']) > 0 else col['owner_hits'])]"
+                "expr": "[x['a'] for x in ([h for h in col['hits_by_src'] if len(h) > 0] + [[]])[0]]"
               },
               {
                 "as": "picked_rows",
@@ -998,8 +1043,8 @@
                 "failed": "${s01a_apps.failed || 0}",
                 "status": "${s01a_apps.report.0.status || ''}",
                 "tool_error": "",
-                "req_text": "${s00b_ticket_facts.rows_derived.0.req_text}",
-                "owner_match": "${s00b_ticket_facts.rows_derived.0.owner_match}",
+                "srcs": "${s00b_ticket_facts.rows_derived.0.srcs}",
+                "owner_matches": "${s00b_ticket_facts.rows_derived.0.owner_match_by_src}",
                 "picked": "${iam_application || ''}",
                 "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
@@ -1025,20 +1070,24 @@
                 "expr": "[{'a': x['a'], 'n': x['n'], 'rx': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x['n'], '\\\\', '\\\\\\\\'), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+')} for x in col['named']]"
               },
               {
-                "as": "name_hits",
-                "expr": "[x for x in col['named_rx'] if x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(col['req_text'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]"
+                "as": "name_by_src",
+                "expr": "[[x for x in col['named_rx'] if x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(s, '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')] for s in col['srcs']]"
               },
               {
-                "as": "long_hits",
-                "expr": "[x for x in col['name_hits'] if len([y for y in col['name_hits'] if y['n'] != x['n'] and regex_match(y['n'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]) == 0]"
+                "as": "long_by_src",
+                "expr": "[[x for x in h if len([y for y in h if y['n'] != x['n'] and regex_match(y['n'], '(?<![a-z0-9])' + x['rx'] + '(?![a-z0-9])')]) == 0] for h in col['name_by_src']]"
               },
               {
-                "as": "owner_hits",
-                "expr": "[x for x in col['named_rx'] if col['owner_match'] != '' and x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(x['n'], col['owner_match'])]"
+                "as": "owner_by_src",
+                "expr": "[[x for x in col['named_rx'] if m != '' and x['n'] != '' and not regex_match(x['n'], col['uc_name']) and regex_match(x['n'], m)] for m in col['owner_matches']]"
+              },
+              {
+                "as": "hits_by_src",
+                "expr": "[(l if len(l) > 0 else col['owner_by_src'][i]) for i, l in enumerate(col['long_by_src'])]"
               },
               {
                 "as": "hits",
-                "expr": "[x['a'] for x in (col['long_hits'] if len(col['long_hits']) > 0 else col['owner_hits'])]"
+                "expr": "[x['a'] for x in ([h for h in col['hits_by_src'] if len(h) > 0] + [[]])[0]]"
               },
               {
                 "as": "picked_rows",
@@ -1100,11 +1149,11 @@
           ],
           "guard": "s01d_app_final.rows_derived.0.lookup.0",
           "skill_ref": {
-            "skill_id": "mcp_iam_user_access_find_iam_user_access",
+            "skill_id": "mcp_iam_user_access_find_iam_user",
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
-          "title": "Bước 2.2: role hiện tại của người cần quyền trên ứng dụng IAM (chỉ đọc, tìm theo mã Inside) bằng phiên SSO của Monitor",
+          "title": "Bước 2.2: tìm người cần quyền theo mã Inside (chỉ đọc) bằng phiên SSO của Monitor",
           "for_each": {
             "actor_from": "${cust.monitor_email}",
             "as": "cust",
@@ -1114,9 +1163,86 @@
           },
           "params": {
             "tenant_id": "${cust.tenant_id}",
-            "application_id": "${cust.application_id}",
             "search_text": "${cust.code}",
-            "page_index": 0
+            "page_index": 1
+          }
+        },
+        {
+          "id": "s01e_pick",
+          "type": "ai_generated",
+          "depends_on": [
+            "s01e_user"
+          ],
+          "guard": "s01d_app_final.rows_derived.0.lookup.0",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+          "title": "Bước 2.2: chọn đúng dòng có employeeCode = mã Inside, lấy userId",
+          "inputs": {
+            "rows": [
+              {
+                "count": "${s01e_user.count || 0}",
+                "failed": "${s01e_user.failed || 0}",
+                "status": "${s01e_user.report.0.status || ''}",
+                "tool_error": "",
+                "users": "${s01e_user.items.0.users?}",
+                "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                "monitor_email": "${s01d_app_final.rows_derived.0.lookup.0.monitor_email || ''}",
+                "att_id": "${s01d_app_final.rows_derived.0.lookup.0.att_id || ''}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "lookup_ok",
+                "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+              },
+              {
+                "as": "matched",
+                "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+              },
+              {
+                "as": "user_found",
+                "expr": "1 if col['lookup_ok'] == 1 and len(col['matched']) == 1 else 0"
+              },
+              {
+                "as": "user_id",
+                "expr": "cell_text(map_value('userId', col['matched'][0], '')) if col['user_found'] == 1 else ''"
+              },
+              {
+                "as": "rlookup",
+                "expr": "[{'monitor_email': col['monitor_email'], 'att_id': col['att_id'], 'user_id': col['user_id']}] if col['user_id'] != '' and col['att_id'] != '' else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s01e_uroles",
+          "type": "ai_generated",
+          "depends_on": [
+            "s01e_pick"
+          ],
+          "guard": "s01e_pick.rows_derived.0.rlookup.0",
+          "skill_ref": {
+            "skill_id": "mcp_iam_user_access_list_iam_user_roles",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+          "title": "Bước 2.2 và 6.1: role của người cần quyền trên đúng ứng dụng IAM, kể cả role qua nhóm (chỉ đọc) bằng phiên SSO của Monitor",
+          "for_each": {
+            "actor_from": "${cust.monitor_email}",
+            "as": "cust",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s01e_pick.rows_derived.0.rlookup}"
+          },
+          "params": {
+            "application_tenant_id": "${cust.att_id}",
+            "user_id": "${cust.user_id}"
           }
         },
         {
@@ -1154,6 +1280,8 @@
           "title": "Kết quả 2.2: has_role / no_role / cannot_check; chỉ nhận dòng user có employeeCode đúng mã Inside",
           "depends_on": [
             "s01e_user",
+            "s01e_pick",
+            "s01e_uroles",
             "s03a_roles",
             "s00b_ticket_facts",
             "s01d_app_final"
@@ -1165,7 +1293,7 @@
                 "failed": "${s01e_user.failed || 0}",
                 "status": "${s01e_user.report.0.status || ''}",
                 "tool_error": "",
-                "users": "${s01e_user.items.0.users?}",
+                "users": "${s01e_pick.rows_derived.0.matched?}",
                 "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
                 "codes": "${s00b_ticket_facts.rows_derived.0.inside_codes}",
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
@@ -1178,8 +1306,14 @@
                 "rfailed": "${s03a_roles.failed || 0}",
                 "rstatus": "${s03a_roles.report.0.status || ''}",
                 "rtool_error": "",
-                "req_text": "${s00b_ticket_facts.rows_derived.0.req_text}",
-                "conclusion_exists": "${s00b_ticket_facts.rows_derived.0.conclusion_exists}"
+                "srcs": "${s00b_ticket_facts.rows_derived.0.srcs}",
+                "conclusion_exists": "${s00b_ticket_facts.rows_derived.0.conclusion_exists}",
+                "user_found_in": "${s01e_pick.rows_derived.0.user_found || 0}",
+                "ucount": "${s01e_uroles.count || 0}",
+                "ufailed": "${s01e_uroles.failed || 0}",
+                "ustatus": "${s01e_uroles.report.0.status || ''}",
+                "user_roles": "${s01e_uroles.items.0.items?}",
+                "utool_error": ""
               }
             ]
           },
@@ -1192,15 +1326,19 @@
               },
               {
                 "as": "matched",
-                "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+                "expr": "col['users'] or []"
               },
               {
                 "as": "user_found",
-                "expr": "1 if col['lookup_ok'] == 1 and len(col['matched']) == 1 else 0"
+                "expr": "1 if col['lookup_ok'] == 1 and col['user_found_in'] == 1 else 0"
+              },
+              {
+                "as": "uroles_ok",
+                "expr": "1 if col['ucount'] == 1 and col['ufailed'] == 0 and col['ustatus'] == 'succeeded' and col['utool_error'] == '' else 0"
               },
               {
                 "as": "roles_now",
-                "expr": "[cell_text(r) for r in (map_value('roles', col['matched'][0], []) or []) if cell_text(r) != ''] if col['user_found'] == 1 else []"
+                "expr": "[n for n in [cell_text(map_value('name', r, '')) for r in (col['user_roles'] or []) if r] if n != ''] if col['user_found'] == 1 and col['uroles_ok'] == 1 else []"
               },
               {
                 "as": "roles_ok",
@@ -1211,8 +1349,12 @@
                 "expr": "[cell_text(map_value('name', r, '')) for r in (col['iam_roles'] or []) if r and cell_text(map_value('name', r, '')) != ''] if col['roles_ok'] == 1 else []"
               },
               {
+                "as": "role_by_src",
+                "expr": "[[n for n in col['role_names'] if regex_match(s, '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(n), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+') + '(?![a-z0-9])')] for s in col['srcs']]"
+              },
+              {
                 "as": "req_roles",
-                "expr": "[n for n in col['role_names'] if regex_match(col['req_text'], '(?<![a-z0-9])' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(n), '.', '\\\\.'), '^', '\\\\^'), '$', '\\\\$'), '*', '\\\\*'), '+', '\\\\+'), '?', '\\\\?'), '(', '\\\\('), ')', '\\\\)'), '[', '\\\\['), ']', '\\\\]'), '{', '\\\\{'), '}', '\\\\}'), '|', '\\\\|'), ' ', '\\\\s+') + '(?![a-z0-9])')]"
+                "expr": "([h for h in col['role_by_src'] if len(h) > 0] + [[]])[0]"
               },
               {
                 "as": "have_nospace",
@@ -1224,7 +1366,7 @@
               },
               {
                 "as": "reason",
-                "expr": "'ticket_unread' if col['ticket_unread'] == 1 else ('no_monitor' if col['has_monitor'] == 0 else ('no_code' if col['code'] == '' else ('apps_failed' if col['apps_read_ok'] == 0 else ('no_app' if col['app_ok'] == 0 else ('iam_failed' if col['lookup_ok'] == 0 else ('no_user' if col['user_found'] == 0 else ('roles_failed' if col['conclusion_exists'] == 0 and len(col['roles_now']) > 0 and col['roles_ok'] == 0 else '')))))))"
+                "expr": "'ticket_unread' if col['ticket_unread'] == 1 else ('no_monitor' if col['has_monitor'] == 0 else ('no_code' if col['code'] == '' else ('apps_failed' if col['apps_read_ok'] == 0 else ('no_app' if col['app_ok'] == 0 else ('iam_failed' if col['lookup_ok'] == 0 else ('no_user' if col['user_found'] == 0 else ('user_roles_failed' if col['uroles_ok'] == 0 else ('roles_failed' if col['conclusion_exists'] == 0 and len(col['roles_now']) > 0 and col['roles_ok'] == 0 else ''))))))))"
               },
               {
                 "as": "iam_state",
@@ -1473,11 +1615,11 @@
           ],
           "guard": "s02a_confirm.rows_derived.0.grant_due == 1",
           "skill_ref": {
-            "skill_id": "mcp_iam_user_access_find_iam_user_access",
+            "skill_id": "mcp_iam_user_access_find_iam_user",
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
-          "title": "Đọc lại IAM sau khi AMS cấp (chỉ đọc): role của người cần quyền, bằng phiên SSO của Monitor",
+          "title": "Đọc lại IAM sau khi AMS cấp (chỉ đọc): tìm người cần quyền bằng phiên SSO của Monitor",
           "for_each": {
             "actor_from": "${cust.monitor_email}",
             "as": "cust",
@@ -1487,24 +1629,23 @@
           },
           "params": {
             "tenant_id": "${cust.tenant_id}",
-            "application_id": "${cust.application_id}",
             "search_text": "${cust.code}",
-            "page_index": 0
+            "page_index": 1
           }
         },
         {
-          "id": "s04c_reread_state",
+          "id": "s04b_pick",
           "type": "ai_generated",
+          "depends_on": [
+            "s04b_user_after"
+          ],
+          "guard": "s02a_confirm.rows_derived.0.grant_due == 1",
           "skill_ref": {
             "skill_id": "column_derive",
             "version": "1.0.1"
           },
-          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
-          "title": "Đọc lại sau cấp: granted chỉ khi thấy đủ role AMS đã khai; không thấy hoặc lỗi ⇒ không kết luận đã cấp",
-          "depends_on": [
-            "s04b_user_after",
-            "s00b_ticket_facts"
-          ],
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+          "title": "Đọc lại sau cấp: chọn đúng dòng có employeeCode = mã Inside, lấy userId",
           "inputs": {
             "rows": [
               {
@@ -1514,7 +1655,8 @@
                 "tool_error": "",
                 "users": "${s04b_user_after.items.0.users?}",
                 "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
-                "declared": "${granted_roles || ''}"
+                "monitor_email": "${s01d_app_final.rows_derived.0.lookup.0.monitor_email || ''}",
+                "att_id": "${s01d_app_final.rows_derived.0.lookup.0.att_id || ''}"
               }
             ]
           },
@@ -1534,8 +1676,93 @@
                 "expr": "1 if col['lookup_ok'] == 1 and len(col['matched']) == 1 else 0"
               },
               {
+                "as": "user_id",
+                "expr": "cell_text(map_value('userId', col['matched'][0], '')) if col['user_found'] == 1 else ''"
+              },
+              {
+                "as": "rlookup",
+                "expr": "[{'monitor_email': col['monitor_email'], 'att_id': col['att_id'], 'user_id': col['user_id']}] if col['user_id'] != '' and col['att_id'] != '' else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s04b_uroles",
+          "type": "ai_generated",
+          "depends_on": [
+            "s04b_pick"
+          ],
+          "guard": "s04b_pick.rows_derived.0.rlookup.0",
+          "skill_ref": {
+            "skill_id": "mcp_iam_user_access_list_iam_user_roles",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+          "title": "Đọc lại IAM sau khi AMS cấp (chỉ đọc): role của người cần quyền trên đúng ứng dụng, kể cả role qua nhóm",
+          "for_each": {
+            "actor_from": "${cust.monitor_email}",
+            "as": "cust",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s04b_pick.rows_derived.0.rlookup}"
+          },
+          "params": {
+            "application_tenant_id": "${cust.att_id}",
+            "user_id": "${cust.user_id}"
+          }
+        },
+        {
+          "id": "s04c_reread_state",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#6",
+          "title": "Đọc lại sau cấp: granted chỉ khi thấy đủ role AMS đã khai; không thấy hoặc lỗi ⇒ không kết luận đã cấp",
+          "depends_on": [
+            "s04b_user_after",
+            "s04b_pick",
+            "s04b_uroles",
+            "s00b_ticket_facts"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "count": "${s04b_user_after.count || 0}",
+                "failed": "${s04b_user_after.failed || 0}",
+                "status": "${s04b_user_after.report.0.status || ''}",
+                "tool_error": "",
+                "users": "${s04b_pick.rows_derived.0.matched?}",
+                "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                "declared": "${granted_roles || ''}",
+                "user_found_in": "${s04b_pick.rows_derived.0.user_found || 0}",
+                "ucount": "${s04b_uroles.count || 0}",
+                "ufailed": "${s04b_uroles.failed || 0}",
+                "ustatus": "${s04b_uroles.report.0.status || ''}",
+                "user_roles": "${s04b_uroles.items.0.items?}",
+                "utool_error": ""
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "lookup_ok",
+                "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+              },
+              {
+                "as": "matched",
+                "expr": "col['users'] or []"
+              },
+              {
+                "as": "user_found",
+                "expr": "1 if col['lookup_ok'] == 1 and col['user_found_in'] == 1 and col['ucount'] == 1 and col['ufailed'] == 0 and col['ustatus'] == 'succeeded' and col['utool_error'] == '' else 0"
+              },
+              {
                 "as": "roles_now",
-                "expr": "[cell_text(r) for r in (map_value('roles', col['matched'][0], []) or []) if cell_text(r) != ''] if col['user_found'] == 1 else []"
+                "expr": "[n for n in [cell_text(map_value('name', r, '')) for r in (col['user_roles'] or []) if r] if n != ''] if col['user_found'] == 1 else []"
               },
               {
                 "as": "declared_list",
@@ -2243,7 +2470,8 @@
     },
     {
       "allow_tools": [
-        "findIamUserAccess"
+        "findIamUser",
+        "listIamUserRoles"
       ],
       "base_url": "http://mcp-mock-iam-user-access.agentos.svc.cluster.local:8000/mcp/iam-user-access",
       "delegation_level": "L0",

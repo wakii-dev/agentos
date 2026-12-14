@@ -54,8 +54,8 @@ def test_sr051_rows_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert table["version"] == "1.47.0"
-    assert wf["version"] == "1.138.0" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.138.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert table["version"] == "1.48.0"
+    assert wf["version"] == "1.145.1" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.145.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])

@@ -10,11 +10,12 @@
     "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
     "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
     "#3046: 2.3.0 — mail xin duyệt bố cục mới (block ams_data_export), bảng ams_data_export_chains 1.2.0.",
-    "#3047 (2026-12-10, spec ams-sr-data-export R-26): 2.4.0 — chỉ nâng version vì bảng ams_data_export_asks 1.2.0 đổi câu confirm_bod / confirm_tbp; định nghĩa giữ nguyên."
+    "#3047 (2026-12-10, spec ams-sr-data-export R-26): 2.4.0 — chỉ nâng version vì bảng ams_data_export_asks 1.2.0 đổi câu confirm_bod / confirm_tbp; định nghĩa giữ nguyên.",
+    "#3133 (2026-12-14): 2.6.0 — chỉ nâng version (block ams_data_export: dòng «Người confirm» một dòng, bỏ description_line khỏi mail / phiếu; bảng ams_data_export_chains 1.4.0)."
   ],
   "workflow": {
     "id": "wf_ams_sr_07_1",
-    "version": "2.4.0",
+    "version": "2.7.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi VACCINE",

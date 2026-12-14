@@ -5639,6 +5639,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/skill-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every published skill the caller can see, by functional category.
+         * @description Requires skill.read (the gate and visibility rule of GET /skills). The caller's own
+         *     tenant only. Each skill says what it reads or writes, which systems and tools it
+         *     calls, its source (general engine skill, aegis, internal or external MCP), and
+         *     whether THIS caller can use it; when not, every blocker names who resolves it.
+         *     `systems` lists the systems the visible skills call plus the ones the endpoint
+         *     registry knows for this environment that the tenant has not connected. Read-only,
+         *     not paged.
+         */
+        get: operations["get_skill_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/skill-types": {
         parameters: {
             query?: never;
@@ -7338,6 +7364,10 @@ export interface components {
         CapabilitySuggestionRejectRequest: {
             reason: string;
         };
+        /** @enum {string} */
+        CatalogCredential: "ok" | "missing" | "not_needed";
+        /** @enum {string} */
+        CatalogEndpointStatus: "planned" | "ready" | "verified" | "none";
         /** @description One catalog hit, carrying enough signal to rank by reliability. */
         CatalogEntry: {
             current_version?: string | null;
@@ -7358,6 +7388,18 @@ export interface components {
         CatalogPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["CatalogEntry"][];
         };
+        CatalogSystem: {
+            display_name: string;
+            endpoint_status: components["schemas"]["CatalogEndpointStatus"];
+            reachable: boolean;
+            server_key: string;
+            skills: number;
+            source: components["schemas"]["SkillCatalogSource"];
+            tenant_status: components["schemas"]["CatalogSystemStatus"];
+            your_credential: components["schemas"]["CatalogCredential"];
+        };
+        /** @enum {string} */
+        CatalogSystemStatus: "connected" | "disabled" | "not_in_tenant";
         /**
          * @description A file the caller attached to this conversation (`POST /uploads` with the
          *     same `conversation_id`), plus the optional sentence saying what to do
@@ -12882,6 +12924,67 @@ export interface components {
             force: boolean;
             reason?: string;
         };
+        SkillBlocker: {
+            code: components["schemas"]["SkillBlockerCode"];
+            message: string;
+            owner: components["schemas"]["SkillBlockerOwner"];
+            server_key: string | null;
+        };
+        /** @enum {string} */
+        SkillBlockerCode: "system_not_in_tenant" | "system_disabled" | "endpoint_not_ready" | "tool_missing" | "tool_disabled" | "tool_not_allowed" | "role_denied" | "credential_missing" | "skill_type_unknown";
+        /** @enum {string} */
+        SkillBlockerOwner: "admin" | "mcp_team" | "user" | "agentos";
+        SkillCatalog: {
+            categories: components["schemas"]["SkillCatalogCategory"][];
+            /** @description AGENTOS_PLATFORM_ENVIRONMENT of this deployment; null when not set */
+            environment: string | null;
+            systems: components["schemas"]["CatalogSystem"][];
+            tenant_id: string;
+        };
+        SkillCatalogCategory: {
+            /** @description null = a skill type the registry does not know */
+            category: components["schemas"]["SkillCategory"] | null;
+            label: string;
+            skills: components["schemas"]["SkillCatalogItem"][];
+        };
+        /** @enum {string} */
+        SkillCatalogEffects: "none" | "read" | "write" | "unknown";
+        SkillCatalogItem: {
+            blockers: components["schemas"]["SkillBlocker"][];
+            category: components["schemas"]["SkillCategory"] | null;
+            effects: components["schemas"]["SkillCatalogEffects"];
+            inputs: {
+                description: string;
+                name: string;
+                required: boolean;
+                type: string;
+            }[];
+            /** @description the id a pack skill_ref names */
+            library_id: string;
+            mission: string;
+            name: string;
+            outputs: {
+                name: string;
+                type: string;
+            }[];
+            /** @description the tenant row id (may carry a .<tenant> suffix) */
+            skill_id: string;
+            skill_type: string;
+            source: components["schemas"]["SkillCatalogSource"];
+            tools: {
+                delegation_level: string | null;
+                effects: components["schemas"]["McpEffects"] | null;
+                server_key: string;
+                tool: string;
+            }[];
+            usable: boolean;
+            version: string | null;
+            visibility: string;
+        };
+        /** @enum {string} */
+        SkillCatalogSource: "general" | "aegis" | "internal_mcp" | "external_mcp" | "mixed" | "unknown";
+        /** @enum {string} */
+        SkillCategory: "ingest" | "transform" | "assess" | "decide" | "output" | "govern" | "monitor";
         SkillClone: {
             name?: string | null;
             visibility?: components["schemas"]["Visibility"];
@@ -14173,9 +14276,13 @@ export type SchemaCapabilityRegistryPage = components['schemas']['CapabilityRegi
 export type SchemaCapabilitySuggestionApproval = components['schemas']['CapabilitySuggestionApproval'];
 export type SchemaCapabilitySuggestionRejection = components['schemas']['CapabilitySuggestionRejection'];
 export type SchemaCapabilitySuggestionRejectRequest = components['schemas']['CapabilitySuggestionRejectRequest'];
+export type SchemaCatalogCredential = components['schemas']['CatalogCredential'];
+export type SchemaCatalogEndpointStatus = components['schemas']['CatalogEndpointStatus'];
 export type SchemaCatalogEntry = components['schemas']['CatalogEntry'];
 export type SchemaCatalogEntryKind = components['schemas']['CatalogEntryKind'];
 export type SchemaCatalogPage = components['schemas']['CatalogPage'];
+export type SchemaCatalogSystem = components['schemas']['CatalogSystem'];
+export type SchemaCatalogSystemStatus = components['schemas']['CatalogSystemStatus'];
 export type SchemaChatAttachmentMessage = components['schemas']['ChatAttachmentMessage'];
 export type SchemaChatChipMessage = components['schemas']['ChatChipMessage'];
 export type SchemaChatConfirmMessage = components['schemas']['ChatConfirmMessage'];
@@ -14646,6 +14753,15 @@ export type SchemaSchedulePreviewRequest = components['schemas']['SchedulePrevie
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
 export type SchemaSkill = components['schemas']['Skill'];
 export type SchemaSkillArchive = components['schemas']['SkillArchive'];
+export type SchemaSkillBlocker = components['schemas']['SkillBlocker'];
+export type SchemaSkillBlockerCode = components['schemas']['SkillBlockerCode'];
+export type SchemaSkillBlockerOwner = components['schemas']['SkillBlockerOwner'];
+export type SchemaSkillCatalog = components['schemas']['SkillCatalog'];
+export type SchemaSkillCatalogCategory = components['schemas']['SkillCatalogCategory'];
+export type SchemaSkillCatalogEffects = components['schemas']['SkillCatalogEffects'];
+export type SchemaSkillCatalogItem = components['schemas']['SkillCatalogItem'];
+export type SchemaSkillCatalogSource = components['schemas']['SkillCatalogSource'];
+export type SchemaSkillCategory = components['schemas']['SkillCategory'];
 export type SchemaSkillClone = components['schemas']['SkillClone'];
 export type SchemaSkillCreate = components['schemas']['SkillCreate'];
 export type SchemaSkillDependent = components['schemas']['SkillDependent'];
@@ -21747,6 +21863,35 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    get_skill_catalog: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["SkillCategory"];
+                locale?: "vi" | "en";
+                q?: string;
+                source?: components["schemas"]["SkillCatalogSource"];
+                usable?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillCatalog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_skill_types: {

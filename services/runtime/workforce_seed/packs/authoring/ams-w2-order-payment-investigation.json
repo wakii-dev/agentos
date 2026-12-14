@@ -92,6 +92,9 @@
   ],
   "pack": {
     "_comment": [
+      "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
+      "INC-06.1 đọc mã đơn trong bình luận + bắt mã như cổng W1 (2026-12-14, #3163, TADS-68904, chị Ngân): wf_ams_inc_06_1 2.11.0 (pack 0.7.77) — gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1 (ams_required_fields INC-06.1.order_code), nên hết cảnh cổng W1 bảo đủ mà INC-06.1 bảo «ticket và ô nhập chưa có mã đơn». Đồng thời sửa lỗi \\r: Jira xuống dòng \\r\\n mà danh sách thay thế của cách cắt từ không có \\r, nên mã đơn đứng CUỐI DÒNG (kể cả trong Mô tả) bị dính '\\r' và trượt. Bỏ derivation tokens (hết ai dùng). Mã lấy theo thứ tự xuất hiện, tối đa 10 — giữ nguyên cách mô tả vẫn làm, không thêm luật mới. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
+      "INC-11.1 xin ảnh không trùng + lý do đúng đơn (2026-12-14, #3152, VADS-35568/35577, AMS retest): wf_ams_inc_11_1 2.12.0 (pack 0.7.76) — s00c thêm asked_body (nội dung lời xin ảnh mới nhất của bot) và talk_after_ask (số bình luận của người khác bot sau lời xin); s00d2 same_ask = 1 chỉ khi đã có lời xin, sau đó không có tệp mới, không có bình luận mới và lời xin mới trùng lời cũ (so theo từ sau fold_text) ⇒ s00e không bàn giao W1-04 lần nữa, lượt chạy dừng với lý do «đã xin, chờ Requester». Lý do degraded ca 'clear' không còn liệt kê orders_label của cả ticket (sai khi chỉ thiếu ảnh một đơn); đơn còn thiếu nêu trong lời xin ảnh (phiếu W1-04).",
       "INC-11.1 ảnh lỗi từng đơn (2026-12-12, #3127, VADS-35477/35472, AMS): wf_ams_inc_11_1 2.11.0 (pack 0.7.72) — ticket nhiều đơn chỉ qua cổng ảnh khi MỌI đơn có ≥1 ảnh thông báo lỗi (ảnh lỗi không ghi mã đơn tính cho mọi đơn); thiếu ⇒ W1-04 xin ảnh lỗi của đúng các đơn còn thiếu (bỏ quyết định D3 b của #3018). Nhiều đơn: s00c đọc MỌI ảnh kể cả sau lời xin (new_files đánh dấu ảnh mới), s00d2 chỉ xét 'ảnh là đơn khác' trên ảnh mới; 1 đơn giữ nguyên #3097. s00d khử trùng mã lỗi trong ghi chú.",
       "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Pack 0.7.71.",
       "#3089 (2026-12-11, spec document-image-read R-24, Lane B1): pack 0.7.70 — INC-03.1 2.20.0 + INC-03.2 2.19.0: s02e ocr_extract thêm dòng mã ngắn (short_pattern: 5 chữ số + một khoảng trắng + 7 chữ số đứng riêng, 'tail': 1): chỉ xét khi luật 23 số không điền, chỉ nhận khi mọi cụm trong chữ OCR có đuôi trùng đuôi của ĐÚNG MỘT mã đơn trên ticket (suffix_min..suffix_max, t[-len(v):] == v), giá trị điền = mã đơn ticket đó, evidence source / code_source = ocr_short; s04i usable_all nhận thêm ocr_short. Field và các bước đọc ảnh không đổi.",
@@ -270,7 +273,7 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.75",
+    "pack_version": "0.7.78",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -4746,6 +4749,18 @@
                 "expr": "col['codes'] if col['codes_over'] == 0 else []"
               },
               {
+                "as": "suffix_min",
+                "expr": "6"
+              },
+              {
+                "as": "suffix_max",
+                "expr": "9"
+              },
+              {
+                "as": "code_candidates",
+                "expr": "col['run_codes'] + [c[-n:] for c in col['run_codes'] for n in range(col['suffix_min'], col['suffix_max'] + 1)]"
+              },
+              {
                 "as": "run_count",
                 "expr": "len(col['run_codes'])"
               },
@@ -4976,7 +4991,7 @@
               "mime": "${img.mime}"
             },
             "cross_text": "${img.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -5145,7 +5160,7 @@
               "mime": "${det.mime}"
             },
             "cross_text": "${det.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -7028,7 +7043,7 @@
           }
         }
       },
-      "version": "2.21.0",
+      "version": "2.22.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -7359,6 +7374,18 @@
                 "expr": "col['codes'] if col['codes_over'] == 0 else []"
               },
               {
+                "as": "suffix_min",
+                "expr": "6"
+              },
+              {
+                "as": "suffix_max",
+                "expr": "9"
+              },
+              {
+                "as": "code_candidates",
+                "expr": "col['run_codes'] + [c[-n:] for c in col['run_codes'] for n in range(col['suffix_min'], col['suffix_max'] + 1)]"
+              },
+              {
                 "as": "run_count",
                 "expr": "len(col['run_codes'])"
               },
@@ -7589,7 +7616,7 @@
               "mime": "${img.mime}"
             },
             "cross_text": "${img.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -7758,7 +7785,7 @@
               "mime": "${det.mime}"
             },
             "cross_text": "${det.text}",
-            "code_candidates": "${s00b_ticket_facts.rows_derived.0.run_codes}"
+            "code_candidates": "${s00b_ticket_facts.rows_derived.0.code_candidates}"
           },
           "params": {
             "fields": [
@@ -9905,7 +9932,7 @@
           }
         }
       },
-      "version": "2.20.0",
+      "version": "2.21.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -10160,12 +10187,14 @@
           "inputs": {
             "rows": [
               {
-                "order_code": "${order_code?}",
-                "summary": "${s00a_jira_get_issue.summary?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
-                "monitor_email": "${s00m_monitor_email.email?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}",
                 "max_orders": 10,
-                "order_codes_in": "${order_codes?}"
+                "monitor_email": "${s00m_monitor_email.email?}",
+                "order_code": "${order_code?}",
+                "order_codes_in": "${order_codes?}",
+                "summary": "${s00a_jira_get_issue.summary?}"
               }
             ]
           },
@@ -10182,15 +10211,11 @@
               },
               {
                 "as": "raw",
-                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
-              },
-              {
-                "as": "tokens",
-                "expr": "[t for t in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['raw'], '\\n', ' '), '\\t', ' '), ',', ' '), ';', ' '), '/', ' '), ':', ' '), '|', ' '), '*', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '{', ' '), '}', ' '), '.', ' '), '–', ' '), '—', ' '), '+', ' '), '#', ' '), ' ') if t != '']"
+                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']) + ' ' + join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], ' '))[:20000]"
               },
               {
                 "as": "all_codes",
-                "expr": "[t for t in col['tokens'] if regex_match(t, '^(\\\\d{23})$')]"
+                "expr": "regex_findall(col['raw'], '(?<![0-9])[0-9]{23}(?![0-9])')"
               },
               {
                 "as": "unique_codes",
@@ -10775,7 +10800,7 @@
           }
         }
       },
-      "version": "2.1.6",
+      "version": "2.2.0",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -10814,7 +10839,13 @@
           ]
         }
       ],
-      "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\""
+      "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
+        }
+      ]
     },
     "wf_ams_inc_08_1": {
       "data_classes": [
@@ -12748,6 +12779,14 @@
                 "expr": "[cell_text(map_value('id', a, '')) for a in (col['attachments'] or []) if a and col['ask_at'] != '' and ((cell_text(map_value('author_name', a, '')) not in ['', col['monitor_key']] and cell_text(map_value('created', a, '')) > col['ask_at']) or '!' + cell_text(map_value('filename', a, '')) + '!' in col['later_refs'] or len([r for r in col['later_refs'] if r[:len(cell_text(map_value('filename', a, ''))) + 2] == '!' + cell_text(map_value('filename', a, '')) + '|']) > 0)]"
               },
               {
+                "as": "asked_body",
+                "expr": "([''] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and col['ask_at'] != '' and cell_text(map_value('author_name', c, '')) == col['monitor_key'] and cell_text(map_value('created', c, '')) == col['ask_at']])[-1]"
+              },
+              {
+                "as": "talk_after_ask",
+                "expr": "len([c for c in (col['comments'] or []) if c and col['ask_at'] != '' and col['monitor_key'] != '' and cell_text(map_value('author_name', c, '')) not in ['', col['monitor_key']] and cell_text(map_value('created', c, '')) > col['ask_at']])"
+              },
+              {
                 "as": "images_every",
                 "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
               },
@@ -13397,7 +13436,11 @@
                 "in_lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
                 "in_lookup_code": "${s00b_ticket_facts.rows_derived.0.lookup_code}",
                 "facts": "${s00d1_gate_facts.rows_derived.*.fact}",
-                "new_files": "${s00c_image_candidates.rows_derived.0.new_files?}"
+                "new_files": "${s00c_image_candidates.rows_derived.0.new_files?}",
+                "ask_at": "${s00c_image_candidates.rows_derived.0.ask_at?}",
+                "asked_body": "${s00c_image_candidates.rows_derived.0.asked_body?}",
+                "talk_after_ask": "${s00c_image_candidates.rows_derived.0.talk_after_ask?}",
+                "fresh_ids": "${s00c_image_candidates.rows_derived.0.fresh_ids?}"
               }
             ]
           },
@@ -13491,13 +13534,17 @@
               {
                 "as": "reply_body",
                 "expr": "col['f0']['reply_body'] if col['one'] == 1 else col['f0']['greeting'] + ' ' + ((('Ảnh đính kèm đang là đơn ' + col['other_code'] + ', không phải ' + cell_text(col['orders_label']) + ' ghi trên ticket.' if col['other_code'] != '' else 'Ảnh đính kèm không phải của ' + cell_text(col['orders_label']) + ' ghi trên ticket.') + ' Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.') if col['has_other'] == 1 else col['fact_text'] + ' Nhờ anh/chị cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.')"
+              },
+              {
+                "as": "same_ask",
+                "expr": "1 if col['verdict'] == 'clear' and cell_text(col['ask_at']) != '' and len(col['fresh_ids'] or []) == 0 and num(col['talk_after_ask'] or 0) == 0 and join_text(regex_findall(fold_text(cell_text(col['asked_body'])), '[a-z0-9]+'), ' ') == join_text(regex_findall(fold_text(cell_text(col['reply_body'])), '[a-z0-9]+'), ' ') else 0"
               }
             ]
           },
           "title": "Cổng ảnh cả phiếu: nhiều đơn chỉ đủ khi MỌI đơn có ≥1 ảnh lỗi (ảnh không mã đơn tính cho mọi đơn); thiếu ⇒ xin ảnh của đơn còn thiếu; 'ảnh là đơn khác' chỉ xét ảnh mới sau lời xin; 1 đơn ⇒ y hệt s00d"
         },
         "s00e_image_reply": {
-          "guard": "s00d2_gate_all.rows_derived.0.verdict == 'clear'",
+          "guard": "s00d2_gate_all.rows_derived.0.verdict == 'clear' and s00d2_gate_all.rows_derived.0.same_ask != 1",
           "params": {
             "allowed_targets": [
               "wf_ams_w1_04"
@@ -13605,8 +13652,12 @@
                 "reason": "${s00b_ticket_facts.rows_derived.0.stop_reason}"
               },
               {
-                "when": "s00d2_gate_all.rows_derived.0.verdict == 'clear'",
-                "reason": "Ảnh đính kèm chưa thấy thông báo lỗi của ${s00b_ticket_facts.rows_derived.0.orders_label} — chưa tra RSA VAC, đã nhờ Requester gửi hình ảnh báo lỗi (WF-W1-04, Monitor duyệt)."
+                "when": "s00d2_gate_all.rows_derived.0.verdict == 'clear' and s00d2_gate_all.rows_derived.0.same_ask != 1",
+                "reason": "Ảnh đính kèm chưa đủ hoặc chưa đúng ảnh thông báo lỗi của đơn ghi trên ticket — chưa tra RSA VAC, đã nhờ Requester gửi hình ảnh báo lỗi (WF-W1-04, Monitor duyệt; đơn còn thiếu ghi trong lời xin ảnh)."
+              },
+              {
+                "when": "s00d2_gate_all.rows_derived.0.verdict == 'clear' and s00d2_gate_all.rows_derived.0.same_ask == 1",
+                "reason": "Đã xin Requester ảnh báo lỗi; sau lời xin đó Requester chưa thêm tệp hay bình luận — không xin lại, chờ Requester."
               },
               {
                 "reason": "Chưa đọc được đơn Vaccine từ hệ thống bán hàng. AMS kiểm tra và xử lý tiếp.",
@@ -14312,7 +14363,7 @@
           }
         }
       },
-      "version": "2.11.0",
+      "version": "2.12.0",
       "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {

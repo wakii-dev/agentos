@@ -1,9 +1,10 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.13.0",
+  "pack_version": "1.14.0",
   "schema": 2,
   "_comment": [
-    "1.13.0 (spec ams-sr-12-1-aegis D.0.3/D.0.4, T-5): hai definition mới @1.0.0 APPENDED, mọi bản đã publish giữ nguyên — mcp_ict_po_status_read_get_mrp_po_status / mcp_ict_po_status_read_get_outside_po_status (aegis ict-po-status-read, ci-report-api qua Kong ICT: trạng thái PO trên MRP và Outside cho SR-12.1; allowlist post-select, không accounts[].email; aegis MR !541 chưa merge — contract = tools/mcp_mock/fixtures/ict-po-status-read.json, unverified trên aegis thật).",
+    "1.14.0 (spec ams-sr-12-1-aegis D.0.3/D.0.4, T-5; ghép trên 1.13.0 của !1512): hai definition mới @1.0.0 APPENDED, mọi bản đã publish giữ nguyên — mcp_ict_po_status_read_get_mrp_po_status / mcp_ict_po_status_read_get_outside_po_status (aegis ict-po-status-read, ci-report-api qua Kong ICT: trạng thái PO trên MRP và Outside cho SR-12.1; allowlist post-select, không accounts[].email; hợp đồng khớp aegis !541 đã merge).",
+    "1.13.0 (#3151, spec ams-inc-09-1-aegis; aegis !538 / aegis#558, R-20): NEW definition mcp_ict_warranty_read_get_warranty_transactions_by_order_code @1.0.0 ADDED (a contract move is a new id) and the superseded ..._order_codes @1.1.0 REMOVED from this pack (the tool no longer accepts its orderCodes arg, so its contract trial could only fail; no workflow pins it) — the tool arg orderCodes (array of 1) becomes orderCode (ONE string, ^[0-9]{20,25}$ checked at the arg by aegis; aegis wraps [code] for the upstream), like ict-return-read. Input order_codes (array) → order_code (string). Only wf_ams_inc_09_1 uses the warranty tool; every other definition untouched.",
     "1.12.0 (#3064, spec ams-inc-09-1-aegis): warranty definition 1.1.0 = soft read (on_tool_error = degrade); return definition 1.1.0 = the flat camelCase shape aegis response.select really returns. Both used by INC-09.1 only.",
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase, as mcp_lc_inside_hr_get_resigned_employees); tool contract = tools/mcp_mock/fixtures/<server>.json (the aegis response.select of the spec §Design). The snake-case input maps to the aegis camelCase argument, like library-inside.",
@@ -1624,66 +1625,6 @@
       }
     },
     {
-      "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-      "version": "1.1.0",
-      "status": "published",
-      "mcp_server": "ict-warranty-read",
-      "tools": [
-        "getWarrantyTransactionsByOrderCode"
-      ],
-      "credential": "required",
-      "delegation_level": "L0",
-      "parameters": [
-        {
-          "name": "order_codes",
-          "description": "Mảng đúng 1 mã đơn bán FPTShop (20–25 chữ số)",
-          "required": true
-        }
-      ],
-      "spec": {
-        "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-        "name": "Đọc hợp đồng gói bảo hành của đơn FPTShop theo mã đơn (aegis)",
-        "skill_type": "fetch",
-        "mission": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Bản 1.1.0: đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
-        "inputs": [
-          {
-            "name": "order_codes",
-            "type": "array",
-            "required": true,
-            "description": "Mảng đúng 1 mã đơn bán FPTShop (20–25 chữ số)"
-          }
-        ],
-        "outputs": [
-          {
-            "name": "items",
-            "type": "array"
-          }
-        ],
-        "operations": [
-          {
-            "id": "call_get_warranty_transactions_by_order_code",
-            "kind": "fetch",
-            "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Bản 1.1.0: đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
-            "params": {
-              "source": "mcp",
-              "server": "ict-warranty-read",
-              "tool": "getWarrantyTransactionsByOrderCode",
-              "idempotency": "none",
-              "arguments": {
-                "orderCodes": "${order_codes}"
-              },
-              "on_tool_error": "degrade"
-            }
-          }
-        ],
-        "acceptance_criteria": [],
-        "version": 1,
-        "provenance": {
-          "library_key": "mcp:ict-warranty-read.getWarrantyTransactionsByOrderCode"
-        }
-      }
-    },
-    {
       "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
       "version": "1.1.0",
       "status": "published",
@@ -1831,6 +1772,66 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-order-read.getPosOrderStatus"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-warranty-read",
+      "tools": [
+        "getWarrantyTransactionsByOrderCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Một mã đơn bán FPTShop (chuỗi 20–25 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
+        "name": "Đọc hợp đồng gói bảo hành của đơn FPTShop theo mã đơn (aegis, một mã)",
+        "skill_type": "fetch",
+        "mission": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCode = MỘT mã đơn dạng chuỗi (aegis kiểm ^[0-9]{20,25}$ ở cấp tham số — frt-guard tool-args, ADR-029 — rồi tự bọc thành [mã] khi gọi upstream; aegis !538 / #558)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Thay skill ..._order_codes 1.1.0 (mảng orderCodes) theo aegis !538 / #558 (#3151, R-20: đổi hợp đồng ⇒ skill_id mới). Đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Một mã đơn bán FPTShop (chuỗi 20–25 chữ số)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_warranty_transactions_by_order_code",
+            "kind": "fetch",
+            "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCode = MỘT mã đơn dạng chuỗi (aegis kiểm ^[0-9]{20,25}$ ở cấp tham số — frt-guard tool-args, ADR-029 — rồi tự bọc thành [mã] khi gọi upstream; aegis !538 / #558)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Thay skill ..._order_codes 1.1.0 (mảng orderCodes) theo aegis !538 / #558 (#3151, R-20: đổi hợp đồng ⇒ skill_id mới). Đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-warranty-read",
+              "tool": "getWarrantyTransactionsByOrderCode",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-warranty-read.getWarrantyTransactionsByOrderCode"
         }
       }
     },

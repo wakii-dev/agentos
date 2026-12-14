@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3151 (spec ams-inc-09-1-aegis; aegis !538 / aegis#558): wf_ams_inc_09_1 1.12.0 → 1.13.0 — s03a_get_transactions_by_order_code sends ONE code (order_code, a string) to the NEW skill mcp_ict_warranty_read_get_warranty_transactions_by_order_code 1.0.0 (tool arg orderCode; aegis wraps [code] for the upstream) instead of the array order_codes; s01d_origin.lookup_items carries order_code. No other workflow or table changes.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_inc_18_1 1.4.2 → 1.5.0, wf_ams_inc_09_1 1.11.0 → 1.12.0, ams_w4_inc_18_1_conclusions 1.2.0 + ams_w4_inc_09_1_guidance 1.3.0 — mọi bàn giao mang Epic; nhánh không lỗi / hỏi bổ sung / báo Monitor đi làn «không lỗi» của WF-W1-02 (khuôn #3037) rồi mới tới WF-W1-04.",
     "#3113 (2026-12-11, FADS-53672; spec ams-inc-02-3-aegis AD-42): wf_ams_inc_02_3 1.16.1 — the product table image (s03d_evidence_web, product-web-run_*.png) is made and attached only when there is product data to show (s02b found = yes) or «not found» is the conclusion (product_unresolved); a ticket with only a page link (gio-hang, trang chủ) got a table reading «ticket chưa ghi sản phẩm / Không / Chưa kiểm» that AMS read as «product not found». The page shot (product-page) is unchanged.",
     "#3105 (2026-12-11, sheet INC-02.3 4.2 + AMS 08/12, chủ W1-02 «AI không rõ sao lại báo lỗi», FADS-53609; spec ams-inc-02-3-aegis AD-40): wf_ams_inc_02_3 1.16.0 — bước 4.2 chỉ có hai nhánh theo sheet: AI thấy lỗi đúng như mô tả ⇒ 4.3/4.4; AI KHÔNG xác nhận được lỗi như mô tả (no hoặc unclear) ⇒ kết luận ui_not_seen ⇒ Bước 8 (comment mẫu, Assignee = Monitor, Testing) qua s03e_handoff như mọi kết luận — lượt chạy succeeded, không còn dừng giữa chừng / W1-02 «Không có trường nào để ghi». Lỗi hệ thống (chụp trang thất bại; phiên SSO hết hạn khi AI thấy lỗi) vẫn là lỗi.",
@@ -6888,7 +6889,7 @@
               },
               {
                 "as": "lookup_items",
-                "expr": "[{'order_codes': [col['orig_code']], 'monitor_email': col['monitor']}] if col['gate'] == '' else []"
+                "expr": "[{'order_code': col['orig_code'], 'monitor_email': col['monitor']}] if col['gate'] == '' else []"
               },
               {
                 "as": "a",
@@ -6914,11 +6915,11 @@
             "over": "${s01d_origin.rows_derived.0.lookup_items}"
           },
           "params": {
-            "order_codes": "${item.order_codes}"
+            "order_code": "${item.order_code}"
           },
           "skill_ref": {
-            "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-            "version": "1.1.0"
+            "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
+            "version": "1.0.0"
           }
         },
         "s03b_contracts": {
@@ -8160,7 +8161,7 @@
           }
         }
       },
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",

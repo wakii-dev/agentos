@@ -30,7 +30,8 @@
     "1.4.14 (intent.examples): bo sung 2 cau mau ngan chua cum 'hỗ trợ kiểm tra thông tin đơn hàng' de khi user go 'Hỗ trợ kiểm tra thông tin đơn hàng' tren chat thi SR-22.1 lot top-3 goi y.",
     "1.5.0 (multi-order): ho tro toi da 10 don hang/ticket (khu trung lap, >10 don xu ly 10 don dau va ghi chu bo qua phan du); lech Tieu de vs Description chi bao khi ma tren Tieu de khong nam trong Description; co >= 1 don khong ton tai dung Buoc 8 liet ke dung cac ma khong ton tai; ho tro ca Edit Description va comment ma moi thay the cac ma da bi bot bao khong ton tai (tranh vong lap).",
     "1.5.1 (multi-order header + optional user): (1) khi co >= 2 don hang, 7 dong khung tren cua anh bang chung (trang thai, gio tao, ma NV tao, tung lan thu tien, gio hoan tat, sua don lan cuoi, hen giao) hien thi tach ro theo tung ma don thay vi chi lay don dau tien (items.0); (2) bo bat buoc 'User thao tac' (ams_required_fields 1.40.1).",
-    "1.5.2 (TADS-68791): doi cau comment nhanh order_not_found thanh 'Dear [~reporter] check thấy đơn hàng <mã đơn> không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em'."
+    "1.5.2 (TADS-68791): doi cau comment nhanh order_not_found thanh 'Dear [~reporter] check thấy đơn hàng <mã đơn> không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em'.",
+    "1.5.3 (Epic TADS-36460 o Buoc 5): truyen epic='TADS-36460' (5.29.5.AMS. Ho tro check log don hang) sang WF-W1-02 khi check_id=='order_read' (Buoc 5); cac nhanh Buoc 8 de epic=''."
   ],
   "workflow": {
     "data_classes": [
@@ -1560,7 +1561,8 @@
                 "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes?}",
                 "order_codes_text": "${s00b_ticket_facts.rows_derived.0.order_codes_text}",
                 "n_skipped": "${s00b_ticket_facts.rows_derived.0.n_skipped}",
-                "not_found_text": "${s01b_order_facts.rows_derived.0.not_found_text}"
+                "not_found_text": "${s01b_order_facts.rows_derived.0.not_found_text}",
+                "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}"
               }
             ]
           },
@@ -1674,6 +1676,10 @@
               {
                 "as": "issue_type_to",
                 "expr": "'Support Request'"
+              },
+              {
+                "as": "handoff_epic",
+                "expr": "cell_text(map_value('epic_row', col, '')) or ('TADS-36460' if col['check_id'] == 'order_read' else '')"
               }
             ]
           }
@@ -1704,7 +1710,8 @@
               "reply_cause",
               "reply_result",
               "reply_only",
-              "reply_text"
+              "reply_text",
+              "epic"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -1722,7 +1729,8 @@
               "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
               "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
-              "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}"
+              "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+              "epic": "${s03d_ticket_text.rows_derived.0.handoff_epic?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -1743,7 +1751,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.5.2"
+      "version": "1.5.3"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1779,7 +1787,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.5.2"
+    "version": "1.5.3"
   },
   "external_tables": [
     "ams_required_fields",

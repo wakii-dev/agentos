@@ -328,7 +328,6 @@
       "rows": [
         {
           "assignee": "",
-          "assignee_monitor": true,
           "conclusion": "data_ok",
           "confirmed": false,
           "epic": "FADS-1868",
@@ -340,12 +339,12 @@
           "requester_reply_cause": "Dữ liệu sản phẩm và cấu hình ảnh trên CMS đều đúng nên em nhờ Monitor kiểm tra tiếp phần hiển thị giúp mình ạ.",
           "requester_reply_result": "Em đã vào trang anh/chị báo và thấy lỗi giống như mô tả.",
           "team": "",
+          "use_case": "INC-02.3",
           "to_testing": true,
-          "use_case": "INC-02.3"
+          "assignee_monitor": true
         },
         {
           "assignee": "",
-          "assignee_monitor": true,
           "conclusion": "ui_not_seen",
           "confirmed": false,
           "epic": "FADS-1868",
@@ -357,12 +356,12 @@
           "requester_reply_cause": "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.",
           "requester_reply_result": "Nhờ {reporter} check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống.",
           "team": "",
+          "use_case": "INC-02.3",
           "to_testing": true,
-          "use_case": "INC-02.3"
+          "assignee_monitor": true
         },
         {
           "assignee": "",
-          "assignee_monitor": false,
           "conclusion": "cms_not_published",
           "confirmed": true,
           "epic": "FADS-1868",
@@ -374,12 +373,12 @@
           "requester_reply_cause": "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.",
           "requester_reply_result": "Sản phẩm và ảnh đã có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish.",
           "team": "",
+          "use_case": "INC-02.3",
           "to_testing": false,
-          "use_case": "INC-02.3"
+          "assignee_monitor": false
         },
         {
           "assignee": "",
-          "assignee_monitor": false,
           "conclusion": "web_image_missing",
           "confirmed": true,
           "epic": "FADS-1868",
@@ -391,12 +390,12 @@
           "requester_reply_cause": "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.",
           "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào.",
           "team": "",
+          "use_case": "INC-02.3",
           "to_testing": false,
-          "use_case": "INC-02.3"
+          "assignee_monitor": false
         },
         {
           "assignee": "",
-          "assignee_monitor": false,
           "conclusion": "product_unresolved",
           "confirmed": false,
           "epic": "FADS-1868",
@@ -408,12 +407,12 @@
           "requester_reply_cause": "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.",
           "requester_reply_result": "Nhờ {reporter} check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống.",
           "team": "",
+          "use_case": "INC-02.3",
           "to_testing": false,
-          "use_case": "INC-02.3"
+          "assignee_monitor": false
         },
         {
           "assignee": "",
-          "assignee_monitor": false,
           "conclusion": "ui_page_error",
           "confirmed": true,
           "epic": "FADS-1868",
@@ -425,8 +424,9 @@
           "requester_reply_cause": "Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.",
           "requester_reply_result": "Em đã vào trang anh/chị báo và thấy lỗi giống như mô tả.",
           "team": "",
+          "use_case": "INC-02.3",
           "to_testing": false,
-          "use_case": "INC-02.3"
+          "assignee_monitor": false
         }
       ],
       "version": "1.8.0"
@@ -1542,63 +1542,56 @@
               "s02b_facts"
             ],
             "id": "s02c_get_attachment",
-            "params": {
-              "attachment_id": "TODO_AUTHOR",
-              "max_bytes": "TODO_AUTHOR",
-              "max_px": "TODO_AUTHOR"
-            },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.3",
             "title": "Sheet 4.2: tải ảnh lỗi requester đính kèm (PNG/JPEG ≤ 3 MB, tối đa 3 ảnh) để AI so với trang chụp",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
           },
           {
             "depends_on": [
               "s02c_get_attachment"
             ],
             "id": "s02d_page_shot",
-            "params": {},
             "skill_ref": {
               "skill_id": "web_page_screenshot",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.4",
             "title": "Sheet 4.2: chụp lại trang sản phẩm FPTShop như requester thấy (trình duyệt server)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
           },
           {
             "depends_on": [
               "s02d_page_shot"
             ],
             "id": "s02e_ui_inputs",
-            "params": {
-              "column_formats": {},
-              "derivations": "TODO_AUTHOR"
-            },
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.5",
             "title": "Sheet 4.2: gói ảnh trang đã chụp, ảnh requester gửi và mô tả lỗi cho AI so sánh",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
           },
           {
             "depends_on": [
               "s02e_ui_inputs"
             ],
             "id": "s02f_ui_check",
-            "params": {},
             "skill_ref": {
               "skill_id": "ui_issue_check",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.6",
             "title": "Sheet 4.2: AI so ảnh chụp trang với mô tả lỗi của requester (đúng như mô tả / không / chưa rõ)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "params": "TODO_AUTHOR"
           },
           {
             "depends_on": [
@@ -2484,11 +2477,11 @@
             ],
             "id": "s03a_get_transactions_by_order_code",
             "params": {
-              "order_codes": "TODO_AUTHOR"
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-              "version": "1.1.0"
+              "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.1",
             "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả (3.1)",

@@ -527,6 +527,88 @@ class SkillPage(PageMeta):
     has_more: bool
 
 
+class Input(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: str
+    required: bool
+    description: str
+
+
+class Output(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: str
+
+
+class SkillCategory(StrEnum):
+    ingest = 'ingest'
+    transform = 'transform'
+    assess = 'assess'
+    decide = 'decide'
+    output = 'output'
+    govern = 'govern'
+    monitor = 'monitor'
+
+
+class SkillCatalogSource(StrEnum):
+    general = 'general'
+    aegis = 'aegis'
+    internal_mcp = 'internal_mcp'
+    external_mcp = 'external_mcp'
+    mixed = 'mixed'
+    unknown = 'unknown'
+
+
+class SkillCatalogEffects(StrEnum):
+    none = 'none'
+    read = 'read'
+    write = 'write'
+    unknown = 'unknown'
+
+
+class SkillBlockerCode(StrEnum):
+    system_not_in_tenant = 'system_not_in_tenant'
+    system_disabled = 'system_disabled'
+    endpoint_not_ready = 'endpoint_not_ready'
+    tool_missing = 'tool_missing'
+    tool_disabled = 'tool_disabled'
+    tool_not_allowed = 'tool_not_allowed'
+    role_denied = 'role_denied'
+    credential_missing = 'credential_missing'
+    skill_type_unknown = 'skill_type_unknown'
+
+
+class SkillBlockerOwner(StrEnum):
+    admin = 'admin'
+    mcp_team = 'mcp_team'
+    user = 'user'
+    agentos = 'agentos'
+
+
+class CatalogSystemStatus(StrEnum):
+    connected = 'connected'
+    disabled = 'disabled'
+    not_in_tenant = 'not_in_tenant'
+
+
+class CatalogEndpointStatus(StrEnum):
+    planned = 'planned'
+    ready = 'ready'
+    verified = 'verified'
+    none = 'none'
+
+
+class CatalogCredential(StrEnum):
+    ok = 'ok'
+    missing = 'missing'
+    not_needed = 'not_needed'
+
+
 class SkillLifecycleAck(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -9440,6 +9522,40 @@ class KbErrorEnvelope(RootModel[Error | KbError]):
     """
 
 
+class Tool(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    tool: str
+    effects: McpEffects | None
+    delegation_level: str | None
+
+
+class SkillBlocker(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    code: SkillBlockerCode
+    owner: SkillBlockerOwner
+    server_key: str | None
+    message: str
+
+
+class CatalogSystem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    display_name: str
+    source: SkillCatalogSource
+    tenant_status: CatalogSystemStatus
+    reachable: bool
+    endpoint_status: CatalogEndpointStatus
+    your_credential: CatalogCredential
+    skills: Annotated[int, Field(ge=0)]
+
+
 class Run(BaseModel):
     """
     One shift — a single execution of one pinned workflow version.
@@ -10363,6 +10479,33 @@ class KbShorthandList(BaseModel):
     my_level: KbDictionaryLevel
 
 
+class SkillCatalogItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    skill_id: str
+    """
+    the tenant row id (may carry a .<tenant> suffix)
+    """
+    library_id: str
+    """
+    the id a pack skill_ref names
+    """
+    version: str | None
+    name: str
+    mission: str
+    skill_type: str
+    category: SkillCategory | None
+    source: SkillCatalogSource
+    effects: SkillCatalogEffects
+    visibility: str
+    inputs: list[Input]
+    outputs: list[Output]
+    tools: list[Tool]
+    usable: bool
+    blockers: list[SkillBlocker]
+
+
 class RecordingParamSchema(BaseModel):
     """
     Mirror of `contracts/schemas/recording-param-schema.schema.json`
@@ -10534,6 +10677,18 @@ class KbDocumentProcessingWarning(BaseModel):
     """
 
 
+class SkillCatalogCategory(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    category: SkillCategory | None
+    """
+    null = a skill type the registry does not know
+    """
+    label: str
+    skills: list[SkillCatalogItem]
+
+
 class KbDocument(BaseModel):
     """
     The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
@@ -10683,6 +10838,19 @@ class KbOcrReviewResult(BaseModel):
     """
     Lifecycle-managed document only — the transition (`KbDocumentTransition`).
     """
+
+
+class SkillCatalog(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    environment: str | None
+    """
+    AGENTOS_PLATFORM_ENVIRONMENT of this deployment; null when not set
+    """
+    categories: list[SkillCatalogCategory]
+    systems: list[CatalogSystem]
 
 
 class KbDocumentDatesResult(BaseModel):

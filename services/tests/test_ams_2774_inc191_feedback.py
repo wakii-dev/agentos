@@ -143,14 +143,25 @@ def test_a_reply_to_the_requester_still_lists_every_order():
 
 
 def test_versions():
-    assert _wf()["version"] == "2.13.0"
+    assert _wf()["version"] == "2.14.0"
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.53"  # 0.7.53: SR-23.2 promo log (#2912)
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1") == frag["workflow"]
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.78"  # 0.7.53: SR-23.2 promo log (#2912)
+    # #3165: fragment gắn khối ams_agent_comments ⇒ pack có thêm các bước ib_* do finisher chèn;
+    # phần còn lại phải vẫn khớp nguyên văn fragment.
+    built = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1")
+    assert [b["block"] for b in frag["include_blocks"]] == ["ams_agent_comments"]
+    def _strip_block(step: dict) -> dict:
+        dep = [d for d in step.get("depends_on", []) if not d.startswith("ib_comment")]
+        return dict(step, depends_on=dep) if dep != step.get("depends_on") else step
+    without_blocks = dict(built, definition=dict(
+        built["definition"],
+        steps=[_strip_block(s) for s in built["definition"]["steps"]
+               if not s["id"].startswith("ib_agent_comments") and s["id"] != "ib_comment_history"]))
+    assert without_blocks == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.73.0"  # #2934: W1-02 1.65.0
+    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "1.75.0"  # #2934: W1-02 1.65.0
     assert NOTE not in json.dumps({d["as"]: d["expr"] for d in _w1_02_steps()["s04e_comment_text"]["params"]["derivations"]},
                                   ensure_ascii=False)
 
@@ -212,8 +223,8 @@ def test_an_unreadable_carrier_goes_to_the_project_and_only_an_unread_order_to_t
 def test_inc061_versions_and_table():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_06_1")["version"] == frag["workflow"]["version"] == "2.10.1"
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_06_1")["version"] == frag["workflow"]["version"] == "2.11.0"
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.57.0"
+    assert table["version"] == "1.62.0"
     rule = next(r for r in _inc061_steps()["s03a_detect"]["params"]["rules"] if r["id"] == "carrier_match")
     assert "Bước 5: PL1.1, team Shipment" in rule["reason"] and "Bước 8" not in rule["reason"]

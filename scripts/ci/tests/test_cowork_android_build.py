@@ -64,6 +64,9 @@ if a[:2] == ["target", "list"]:
     for t in ("aarch64-linux-android", "armv7-linux-androideabi", "aarch64-apple-ios"):
         if t != os.environ.get("STUB_NO_TARGET"):
             print(t)
+    # #3156: a long installed list, so whatever reads it after a match has more left to write.
+    for i in range(int(os.environ.get("STUB_EXTRA_TARGETS", "0"))):
+        print("extra-target-%d" % i)
 elif a[:2] == ["which", "cargo"]:
     print(os.environ["STUB_DIR"] + "/toolchain/bin/cargo")
 elif a[:1] == ["--version"]:
@@ -275,6 +278,13 @@ def test_missing_tool_stops_named_before_the_build(env: Env, over: dict, name: s
     assert r.returncode != 0 and f"tool_missing:{name}" in out(r), out(r)
     assert env.calls("npx") == [] and [c for c in env.calls("npm") if c["argv"] != ["--version"]] == []
     assert not any(c["argv"][:2] == ["target", "add"] for c in env.calls("rustup"))
+
+
+def test_an_installed_target_is_found_however_long_the_list_is(env: Env) -> None:
+    # #3156: red while the check is `printf | grep -q` under pipefail — grep stops at the match, printf
+    # gets SIGPIPE writing the rest, the pipeline fails and an installed target reads as tool_missing.
+    r = env.run("--channel", "ci", env={"STUB_EXTRA_TARGETS": "20000"})
+    assert r.returncode == 0 and "tool_missing" not in out(r), out(r)
 
 
 def test_unset_android_home_falls_back_to_the_macos_default_sdk(env: Env) -> None:

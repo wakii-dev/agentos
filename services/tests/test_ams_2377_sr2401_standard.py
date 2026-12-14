@@ -23,8 +23,8 @@ BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transaction
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
 PINS = {
-    "ams_required_fields": "1.48.0",
-    "wf_ams_w1_01": "1.141.1",
+    "ams_required_fields": "1.49.0",
+    "wf_ams_w1_01": "1.145.1",
     "ams_w2_conclusions": "1.62.0",
     WF: "1.6.3",
 }

@@ -83,6 +83,7 @@
     <table><tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-12-11</td><td>Bản nháp đầu từ luật owner chốt trong phiên (anh Khôi duyệt hướng).</td></tr>
       <tr><td>2026-12-11</td><td>Owner duyệt («làm đi»); OQ-1 theo đề xuất (áp cả ảnh/clip). Code xong: skill 1.5.0, W1-01 1.134.0, <code>ams_required_fields</code> 1.45.0 (cột <code>image_row</code>), <code>s03i_req_classify</code> bỏ <code>n_inline</code>. AD-1 sửa: bỏ qua bình luận AgentOS tự ghi khi tìm bình luận mới nhất.</td></tr>
+      <tr><td>2026-12-14</td><td>#3157 (TADS-68884, owner duyệt): R-2 xét MỌI bình luận người sau bình luận bot gần nhất (trước đây chỉ bình luận mới nhất). Skill 1.6.0, W1-01 1.144.0, library pack 1.18.0.</td></tr>
     </table>
   </section>
 
@@ -101,7 +102,7 @@
   <section class="card"><h2>Requirements</h2>
     <table><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Pri</th></tr>
       <tr><td>R-1</td><td>Ảnh dạng link <code>!http(s)://…!</code> không tính là ảnh đọc được ở dòng <code>image_attachment</code>.</td><td>Ticket chỉ có link, 0 file ảnh ⇒ dòng ảnh <code>present = 0</code>. Ticket có đủ file ảnh + link ⇒ <code>present = 1</code>, không phụ thuộc link.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-2</td><td>Cờ <code>image_link_only</code>: còn thiếu ít nhất một dòng <code>image_attachment</code>/<code>media_attachment</code> VÀ comment mới nhất (bất kỳ ai) có ảnh dạng link, kể cả link kèm chữ; chưa có comment nào ⇒ xét mô tả.</td><td>Test: link ở comment cuối ⇒ 1; link ở comment cũ, comment cuối là chữ ⇒ 0; không comment, link ở mô tả ⇒ 1; ticket đủ ⇒ 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Cờ <code>image_link_only</code>: còn thiếu ít nhất một dòng <code>image_attachment</code>/<code>media_attachment</code> VÀ một bình luận người bất kỳ sau bình luận bot gần nhất (chưa có bình luận bot ⇒ mọi bình luận người) có ảnh dạng link, kể cả link kèm chữ; chưa có bình luận người nào sau đó ⇒ xét bình luận mới nhất như cũ, không có bình luận ⇒ xét mô tả. <i>(#3157, 2026-12-14: trước đây chỉ bình luận mới nhất; TADS-68884 dán link rồi ghi «Đã bổ sung…» nên bị bỏ sót.)</i></td><td>Test: link ở comment cuối ⇒ 1; link rồi comment chữ ⇒ 1; TADS-68884 (bot hỏi, link, link, chữ) ⇒ 1; link chỉ ở trước bình luận bot, sau đó chỉ có chữ ⇒ 0; không comment, link ở mô tả ⇒ 1; ticket đủ ⇒ 0.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-3</td><td><code>image_link_only = 1</code> ⇒ W1-01 comment đúng câu owner chốt (tag <code>[~reporter]</code>), thay câu “thiếu ảnh” thường. Còn lại giữ câu hiện tại.</td><td>Golden W1-01: ticket TADS-68708 dạng (link-only) ⇒ body = câu mẫu.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-4</td><td>Reporter dán link lần nữa ⇒ nhắc lại; ticket chưa đổi ⇒ không comment trùng.</td><td>Test <code>ams_requester_ask_text</code>: comment mới của reporter có link sau câu nhắc ⇒ đăng; không có gì mới ⇒ <code>posted_before = 1</code>.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Áp chung mọi use case có dòng ảnh/clip trong <code>ams_required_fields</code>; không sửa riêng từng quy trình.</td><td>Một thay đổi ở skill + W1-01; không bảng/if theo use case.</td><td><span class="pill p1">Must</span></td></tr>
@@ -145,6 +146,10 @@
       <tr><td>T-3</td><td>Test mới <code>services/tests/test_ams_3100_image_link_reupload.py</code>; sửa <code>test_ams_2333_required_data.py::test_inc_06_1_images_pasted_into_comments_count</code> khẳng định link không tính; cập nhật các test ghim 1.4.0</td><td>M</td><td>T-1, T-2</td><td>✅ 9 ca mới; đảo test TADS-68559; ghim phiên bản ở 36 file</td></tr>
       <tr><td>T-4</td><td>pytest trên EKS, so danh sách đỏ với <code>ci</code></td><td>M</td><td>T-3</td><td>✅ 37 file liên quan: nhánh 25 đỏ ⊆ <code>ci</code> 26 đỏ (<code>c2cb96be8</code>), 0 đỏ mới</td></tr>
       <tr><td>T-5</td><td>Sau merge + deploy: E2E TADS-68708 (ticket test) — link-only ⇒ comment nhắc; upload ảnh thật ⇒ chạy tiếp</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>#3157: skill <code>ams_ticket_required_check</code> 1.6.0 (<code>since_bot_bodies</code>, R-2 mới), W1-01 1.144.0 ghim 1.6.0, trials dùng lại ca 1.5.0; 1.5.0 giữ trong <code>KEPT</code></td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>#3157: test TADS-68884 + ca biên (link trước bình luận bot); đảo <code>test_only_the_latest_comment_decides</code> → <code>test_link_then_text_reply_still_counts</code>; ghim version ở 10 file test</td><td>M</td><td>T-6</td><td>✅ 2 ca đỏ khi ghim lại 1.5.0</td></tr>
+      <tr><td>T-8</td><td>#3157: pytest EKS 11 file AMS liên quan</td><td>M</td><td>T-7</td><td>✅ nhánh 7 đỏ = đúng 7 đỏ trên <code>ci</code> <code>7e284f051</code>, 0 đỏ mới</td></tr>
+      <tr><td>T-9</td><td>#3157: sau deploy, chạy lại W1-01 trên TADS-68884 ⇒ bot comment câu «Drop files to attach…»</td><td>M</td><td>T-8</td><td>⬜</td></tr>
     </table>
   </section>
 
@@ -167,6 +172,7 @@
   <section class="card"><h2>Reviewer Log</h2>
     <p><b>Pass 1 — 2026-12-11</b>: bản nháp, chờ duyệt.</p>
     <p><b>Pass 2 — 2026-12-11</b>: owner duyệt. Code + test. Test đỏ ở lượt đầu dẫn tới AD-1 sửa và AD-5; lỗi bộ nạp pack (dòng thiếu cột <code>image_row</code>) đã điền <code>''</code> cho 116 dòng. E2E T-5 chờ merge + deploy.</p>
+    <p><b>Pass 3 — 2026-12-14</b>: #3157, owner duyệt đổi R-2 (tính từ bình luận bot gần nhất). Code + test; 0 đỏ mới so với <code>ci</code>. E2E T-9 chờ deploy.</p>
   </section>
 </div>
 </body></html>
