@@ -1,0 +1,22 @@
+"""Environment-backed settings for the Guard Plane shadow check."""
+from __future__ import annotations
+
+try:
+    from pydantic import Field
+except ImportError:  # pragma: no cover
+    def Field(**kw):  # type: ignore
+        return kw.get("default")
+
+from .dataset_settings import DatasetSettings
+
+
+class GuardPlaneSettings(DatasetSettings):  # type: ignore[misc]
+    """Shadow is off while the URL is empty; keeps these fields off the grandfathered config."""
+
+    guard_plane_url: str = Field(default="", validation_alias="AGENTOS_GUARD_PLANE_URL")
+    guard_plane_token: str = Field(
+        default="", validation_alias="AGENTOS_GUARD_PLANE_TOKEN", repr=False
+    )
+    guard_plane_shadow_allow_rate: float = Field(
+        default=0.0, validation_alias="AGENTOS_GUARD_PLANE_SHADOW_ALLOW_RATE", ge=0.0, le=1.0
+    )

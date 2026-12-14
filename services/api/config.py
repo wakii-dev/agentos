@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-from .dataset_settings import DatasetSettings
+from .guard_plane_settings import GuardPlaneSettings
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,7 +27,7 @@ except ImportError:  # pragma: no cover - allow import without dep
         return _decorator
 
 
-class Settings(DatasetSettings):  # type: ignore[misc]
+class Settings(GuardPlaneSettings):  # type: ignore[misc]
     dev_auth: bool = True
     # TEMPORARY dev-only: master kill-switch for services/api/_dev_full_access.py
     # (cross-tenant recording access for the dev `dev.full_access` role). Default OFF

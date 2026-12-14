@@ -1,0 +1,50 @@
+"""Shadow checks: replay each legacy guard verdict against the Guard Plane."""
+from __future__ import annotations
+
+import logging
+import threading
+
+from . import SURFACE_KB_CHAT
+from .engine import GuardVerdict
+from .guard_plane_client import GuardPlaneClient, Shadow, Verdict
+
+logger = logging.getLogger("agentos.runtime.ai.guard.shadow")
+
+# Above the engine's largest deadline (2000 ms) plus its 50 ms grace; a timeout is no agreement.
+_TIMEOUT_S = 2.1
+
+_lock = threading.Lock()
+_shadow: Shadow | None = None
+
+
+def get_shadow() -> Shadow | None:
+    """Build the shadow once, on first use, and only while a Guard Plane URL is set."""
+    global _shadow
+    from services.api.config import settings
+
+    if not settings.guard_plane_url:
+        return None
+    if _shadow is None:
+        with _lock:
+            if _shadow is None:
+                client = GuardPlaneClient(
+                    settings.guard_plane_url, settings.guard_plane_token, timeout_s=_TIMEOUT_S
+                )
+                _shadow = Shadow(client, allow_rate=settings.guard_plane_shadow_allow_rate)
+    return _shadow
+
+
+def shadow_check(
+    check_id: str, hook: str, text: str, context: str | None, legacy: GuardVerdict
+) -> None:
+    """Submit the legacy verdict and the checked text to the Guard Plane shadow."""
+    try:
+        shadow = get_shadow()
+        if shadow is None:
+            return
+        verdict = Verdict(legacy.action, legacy.category, legacy.direction, legacy.source,
+                          legacy.policy_version, False)
+        shadow.submit(check_id=check_id, surface=SURFACE_KB_CHAT, hook=hook, text=text,
+                      context=context, legacy=verdict)
+    except Exception as exc:
+        logger.warning("guard plane shadow failed: %s", type(exc).__name__)
