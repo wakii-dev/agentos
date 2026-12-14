@@ -42,7 +42,8 @@ def _gate_fact(code: str, classes: list[str], **kw) -> dict:
 def _gate_all(facts: list[dict], codes: list[str], new_files: list[str] | None = None) -> dict:
     lk = [{"order_code": c, "monitor_email": "m"} for c in codes]
     return _run("s00d2_gate_all", {"go": 1, "orders_label": "các đơn " + ", ".join(codes), "in_lookup": [],
-                                   "in_lookup_code": lk, "facts": facts, "new_files": new_files})
+                                   "in_lookup_code": lk, "facts": facts, "new_files": new_files,
+                                   "ask_at": None, "asked_body": None, "talk_after_ask": None, "fresh_ids": None})
 
 
 # ── s00b: one list of codes ────────────────────────────────────────────────────────────────────────

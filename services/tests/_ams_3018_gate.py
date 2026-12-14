@@ -25,11 +25,12 @@ def gate_rows(reads, orders: list[str], *, pack: dict | None = None, **kw) -> li
 
 def aggregate(rows: list[dict], *, go: int = 1, pack: dict | None = None, new_files: list[str] | None = None) -> dict:
     """``s00d2_gate_all`` over the per-order rows (the look-up lists are the ones s00b hands the gate: every order, or none).
-    ``new_files`` is the optional ``${s00c…new_files?}`` input: the runtime always passes the key (None when absent)."""
+    ``new_files`` and the #3152 ask fields are optional ``${s00c…?}`` inputs: the runtime always passes the keys (None when absent)."""
     facts = [_run("s00d1_gate_facts", r, pack)["fact"] for r in rows]
     codes = [r["order_code"] for r in rows]
     label = ("đơn " + codes[0]) if len(codes) == 1 else "các đơn " + ", ".join(codes)
-    return _run(AGG, {"go": go, "orders_label": label, "in_lookup": [{"order_code": c} for c in codes], "in_lookup_code": [], "facts": facts, "new_files": new_files}, pack)
+    return _run(AGG, {"go": go, "orders_label": label, "in_lookup": [{"order_code": c} for c in codes], "in_lookup_code": [], "facts": facts, "new_files": new_files,
+                      "ask_at": None, "asked_body": None, "talk_after_ask": None, "fresh_ids": None}, pack)
 
 
 __all__ = ["AGG", "INC11", "aggregate", "gate_rows"]
