@@ -52,7 +52,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from typing import Any
 
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_calc as calc_mod
@@ -71,6 +70,15 @@ from .gateway import LeftoverSentinelError, stream_unredact
 from .guard import SURFACE_KB_CHAT, check_output
 from .injection_defense import defended_prompt
 from .kb_answer_frames import citation_from_hit, mock_answer
+from .kb_answer_progress import (  # noqa: F401 - re-exported (PROGRESS, STAGE_*, _progress, _delta)
+    PROGRESS,
+    STAGE_CHECKING,
+    STAGE_COMPOSING,
+    STAGE_FOUND,
+    STAGE_SEARCHING,
+    _delta,
+    _progress,
+)
 from .kb_answer_verify import (
     REASON_LEFTOVER_SENTINEL,
     REASON_UNKNOWN_CITATION,
@@ -82,17 +90,6 @@ from .kb_llm_metadata import turn_llm_metadata
 from .llm_service import LLMService
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
-
-#: ``event: progress`` is UI chrome — a neutral status line, NOT the persona's
-#: voice (labelled on the FE in ``kbLabels``). ``searching`` is carried by the
-#: existing ``tool_call`` frame the cascade emits before retrieval; the T2 compute
-#: emits the remaining three (``found`` with the hit count, ``composing`` before
-#: the model call, ``checking`` at the first verify/guard pass).
-PROGRESS = "progress"
-STAGE_SEARCHING = "searching"
-STAGE_FOUND = "found"
-STAGE_COMPOSING = "composing"
-STAGE_CHECKING = "checking"
 
 #: ComposeOutcome reason for the composer's "no evidence" contract token — mirrors
 #: ``kb_answer_stages.REASON_COMPOSER_NO_ANSWER`` (the emitter rebuilds the copy).
@@ -110,16 +107,6 @@ def _batch_size() -> int:
     from services.api.config import settings
 
     return max(1, int(getattr(settings, "stream_guard_batch_sentences", 3)))
-
-
-def _progress(stage: str, **extra: Any) -> dict[str, Any]:
-    data: dict[str, Any] = {"stage": stage}
-    data.update(extra)
-    return {"event": PROGRESS, "data": data}
-
-
-def _delta(text: str) -> dict[str, Any]:
-    return {"event": "delta", "data": {"text": text}}
 
 
 def stream_compose(turn, hits, *, resolution, mock):

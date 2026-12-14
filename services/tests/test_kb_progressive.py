@@ -490,3 +490,16 @@ def test_streamed_display_is_address_normalised_and_matches_done_reply(
     assert "".join(_deltas(events)) == reply
     assert all("Bạn " not in delta and "anh/chị" not in delta
                for delta in _deltas(events))
+
+
+# ── #3135 P1: the progress constants moved to kb_answer_progress ─────────────
+
+
+def test_progress_names_still_import_from_kb_answer_progressive():
+    """After the #3135 split every moved name is the new module's object."""
+    from services.runtime.ai import kb_answer_progress
+    from services.runtime.ai import kb_answer_progressive as progressive
+
+    for name in ("PROGRESS", "STAGE_SEARCHING", "STAGE_FOUND",
+                 "STAGE_COMPOSING", "STAGE_CHECKING", "_progress", "_delta"):
+        assert getattr(progressive, name) is getattr(kb_answer_progress, name), name
