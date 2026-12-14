@@ -113,7 +113,7 @@ def test_no_iam_write_and_the_reread_follows_the_grant_card():
               if s.get("activity") == "mcp_call"}
     iam = {c for c in called if c[0].startswith("iam")}
     assert iam == {("iam-catalog", "listIamApplications"), ("iam-catalog", "listIamRoles"),
-                   ("iam-user-access", "findIamUserAccess")}
+                   ("iam-user-access", "findIamUser"), ("iam-user-access", "listIamUserRoles")}
     assert "s04_grant_approval" in steps["s04b_user_after"]["depends_on"] or any(
         "s04_grant_approval" in steps[d].get("depends_on", []) for d in steps["s04b_user_after"]["depends_on"])
     held = set().union(*realm_roles().values())

@@ -1,5 +1,5 @@
-"""Spec ams-sr-09-1 R-2 / R-6 (#2757) — the IAM reads served by aegis (``library-lc-iam`` 1.0.0, servers ``iam-catalog``
-and ``iam-user-access``; contract: aegis origin/main 7973fe15, kong-routes/apis/lc-iam-service/tools.yaml). Pinned
+"""Spec ams-sr-09-1 R-2 / R-6 (#2757, #3142) — the IAM reads served by aegis (``library-lc-iam`` 1.1.0, servers ``iam-catalog``
+and ``iam-user-access``; contract: aegis main 560cb479, kong-routes/apis/lc-iam-service/tools.yaml). Pinned
 (red when the property breaks):
   * one definition = one tool = one job, read L0, credential required, every input required, passed to the aegis
     camelCase argument unchanged, aegis wire (no annotations, no outputSchema);
@@ -27,10 +27,15 @@ DEFS = {
     "mcp_iam_catalog_list_iam_applications": ("iam-catalog", "listIamApplications", [], [("items", "array")]),
     "mcp_iam_catalog_list_iam_roles": ("iam-catalog", "listIamRoles",
                                        [("application_tenant_id", "applicationTenantId")], [("items", "array")]),
-    "mcp_iam_user_access_find_iam_user_access": (
-        "iam-user-access", "findIamUserAccess",
-        [("tenant_id", "tenantId"), ("application_id", "applicationId"), ("search_text", "searchText"),
-         ("page_index", "pageIndex")], [("total", "integer"), ("users", "array")]),
+    "mcp_iam_user_access_find_iam_user": (
+        "iam-user-access", "findIamUser",
+        [("tenant_id", "tenantId"), ("search_text", "searchText"), ("page_index", "pageIndex")],
+        [("total", "integer"), ("users", "array")]),
+    "mcp_iam_user_access_list_iam_user_applications": (
+        "iam-user-access", "listIamUserApplications", [("user_id", "userId")], [("items", "array")]),
+    "mcp_iam_user_access_list_iam_user_roles": (
+        "iam-user-access", "listIamUserRoles",
+        [("application_tenant_id", "applicationTenantId"), ("user_id", "userId")], [("items", "array")]),
 }
 #: the keys of ``response.select`` per tool on aegis origin/main 7973fe15, restated on purpose
 AEGIS_SELECT_KEYS = {
@@ -38,7 +43,9 @@ AEGIS_SELECT_KEYS = {
     "listIamApplications": {"applicationTenantId", "applicationId", "application", "description", "deleted",
                             "tenantId", "tenant"},
     "listIamRoles": {"roleId", "name", "description", "isDefault"},
-    "findIamUserAccess": {"name", "employeeCode", "title", "roles", "permissions", "functions"},
+    "findIamUser": {"userId", "employeeCode", "titleCode", "title"},
+    "listIamUserApplications": {"applicationTenantId", "applicationId", "application", "tenantId", "tenant"},
+    "listIamUserRoles": {"roleId", "name", "description", "isGroup"},
 }
 #: dropped by aegis (``email`` and ``accountName`` of GetUsersByAppIdResDTO): never in an answer or a schema
 DROPPED = {"email", "accountname"}
@@ -91,8 +98,9 @@ def _ask(mock, server: str, tool: str, args: dict) -> dict:
 
 
 def _find(mock, text: str) -> dict:
-    return _ask(mock, "iam-user-access", "findIamUserAccess",
-                {"tenantId": "ten-0001", "applicationId": "app-0001", "searchText": text, "pageIndex": 0})
+    return _ask(mock, "iam-user-access", "findIamUser", {"tenantId": "ten-0001", "searchText": text, "pageIndex": 1})
+def _roles(mock, user_id: str) -> dict:
+    return _ask(mock, "iam-user-access", "listIamUserRoles", {"applicationTenantId": "att-0001", "userId": user_id})
 
 
 @pytest.mark.parametrize("skill_id", sorted(DEFS))
@@ -123,22 +131,22 @@ def test_each_definition_is_one_aegis_read_with_the_platform_labels(skill_id):
     assert [(o["name"], o["type"]) for o in spec["outputs"]] == outs
 
 
-def test_the_pack_is_the_four_iam_definitions_and_old_iam_is_untouched():
+def test_the_pack_is_the_six_iam_definitions_and_old_iam_is_untouched():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.0.0"
+    assert pack["pack_version"] == "1.1.0"
     assert [s["skill_id"] for s in pack["skills"]] == list(DEFS)
     old = load_pack("library-iam")  # the mock server `iam` of wf_ams_sr_09_1 1.1.7 stays until stage 2
     assert not set(DEFS) & {s["skill_id"] for s in old["skills"]}
 
 
-def test_the_page_index_is_an_integer_input_passed_through_unchanged():
-    e = _entry("mcp_iam_user_access_find_iam_user_access")
+def test_the_page_index_is_an_integer_input_that_starts_at_one():
+    e = _entry("mcp_iam_user_access_find_iam_user")
     (page,) = [i for i in e["spec"]["inputs"] if i["name"] == "page_index"]
-    assert page["type"] == "integer"
-    assert "0 hay 1" in page["description"]  # UNVERIFIED base: tools.yaml says to confirm on the first call
-    assert _tool("iam-user-access", "findIamUserAccess")["input_schema"]["properties"]["pageIndex"]["type"] == "integer"
-
-
+    assert page["type"] == "integer" and "bắt đầu từ 1" in page["description"]  # verified on the IAM web (#3132)
+    assert _tool("iam-user-access", "findIamUser")["input_schema"]["properties"]["pageIndex"]["type"] == "integer"
+def test_the_retired_find_iam_user_access_is_gone():
+    assert "findIamUserAccess" not in {t["name"] for t in _doc("iam-user-access")["tools"]}
+    assert "mcp_iam_user_access_find_iam_user_access" not in {s["skill_id"] for s in load_pack(PACK_ID)["skills"]}
 @pytest.mark.parametrize("skill_id", sorted(DEFS))
 def test_outputs_equal_fixture_keys_equal_the_aegis_select(skill_id):
     server, tool, _, outs = DEFS[skill_id]
@@ -150,9 +158,11 @@ def test_outputs_equal_fixture_keys_equal_the_aegis_select(skill_id):
 
 
 def test_the_user_access_answer_is_optional_and_the_list_answers_are_a_hub_items_view():
-    assert _tool("iam-user-access", "findIamUserAccess")["output_schema"]["required"] == []
-    for tool in ("listIamTenants", "listIamApplications", "listIamRoles"):
-        t = _tool("iam-catalog", tool)
+    assert _tool("iam-user-access", "findIamUser")["output_schema"]["required"] == []
+    for server, tool in (("iam-catalog", "listIamTenants"), ("iam-catalog", "listIamApplications"),
+                         ("iam-catalog", "listIamRoles"), ("iam-user-access", "listIamUserApplications"),
+                         ("iam-user-access", "listIamUserRoles")):
+        t = _tool(server, tool)
         assert t["output_schema"]["required"] == ["items"] and isinstance(t["fixtures"]["default"], list)
 
 
@@ -204,24 +214,16 @@ def test_the_tenants_answer(mock):
 
 
 def test_the_synthetic_search_texts_the_golden_builds_on(mock):
-    assert _tool("iam-user-access", "findIamUserAccess")["fixture_by_argument"] == "searchText"
+    assert _tool("iam-user-access", "findIamUser")["fixture_by_argument"] == "searchText"
+    assert _tool("iam-user-access", "listIamUserRoles")["fixture_by_argument"] == "userId"
     has = _find(mock, "90001")
-    assert has["total"] == 1 and has["users"][0]["employeeCode"] == "90001"
-    assert "Mock Editor" in has["users"][0]["roles"]  # found WITH the requested role
-    without = _find(mock, "90002")
-    assert without["total"] == 1 and without["users"][0]["employeeCode"] == "90002"
-    assert "Mock Editor" not in without["users"][0]["roles"]  # found WITHOUT it
+    assert has["total"] == 1 and has["users"][0]["employeeCode"] == "90001" and has["users"][0]["userId"] == "u-90001"
+    assert [r["name"] for r in _roles(mock, "u-90001")["items"]] == ["Mock Editor"]  # found WITH the requested role
+    assert [r["name"] for r in _roles(mock, "u-90002")["items"]] == ["Mock Viewer"]  # found WITHOUT it
     assert _find(mock, "90003") == {"total": 0, "users": []}
     many = _find(mock, "90004")
     assert many["total"] == 2 and [u["employeeCode"] for u in many["users"]] == ["90004", "90041"]
-    bare = _find(mock, "90006")  # found, no role at all (SR-09.1 2.3 / 2.4 / 5.1 cases)
-    assert bare["total"] == 1 and bare["users"][0]["employeeCode"] == "90006"
-    assert bare["users"][0]["roles"] == [] and bare["users"][0]["permissions"] == []
-    assert _find(mock, "no-such-user") == {"total": 0, "users": []}  # any other text: not found
-
-
-def test_an_upstream_failure_is_a_tool_error_with_status_500(mock):
-    failed = _find(mock, "90005")
-    assert set(failed) == {"$tool_error"} and failed["$tool_error"].startswith("call failed, status: 500")
-    status = upstream_status({"isError": True, "content": [{"type": "text", "text": failed["$tool_error"]}]})
-    assert status == 500
+    assert _roles(mock, "u-90006")["items"] == []  # found, no role at all
+    (group,) = _roles(mock, "u-90007")["items"]  # #3132: a role through a group is a role
+    assert (group["name"], group["isGroup"]) == ("Mock Editor", True)
+    assert "IAMAPI:00212" in _roles(mock, "u-90008")["$tool_error"]  # the 403 of #3132: cannot check, never "no role"
