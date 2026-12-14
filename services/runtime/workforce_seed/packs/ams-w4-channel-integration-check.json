@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
     "#3151 (spec ams-inc-09-1-aegis; aegis !538 / aegis#558): wf_ams_inc_09_1 1.12.0 → 1.13.0 — s03a_get_transactions_by_order_code sends ONE code (order_code, a string) to the NEW skill mcp_ict_warranty_read_get_warranty_transactions_by_order_code 1.0.0 (tool arg orderCode; aegis wraps [code] for the upstream) instead of the array order_codes; s01d_origin.lookup_items carries order_code. No other workflow or table changes.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_inc_18_1 1.4.2 → 1.5.0, wf_ams_inc_09_1 1.11.0 → 1.12.0, ams_w4_inc_18_1_conclusions 1.2.0 + ams_w4_inc_09_1_guidance 1.3.0 — mọi bàn giao mang Epic; nhánh không lỗi / hỏi bổ sung / báo Monitor đi làn «không lỗi» của WF-W1-02 (khuôn #3037) rồi mới tới WF-W1-04.",
     "#3113 (2026-12-11, FADS-53672; spec ams-inc-02-3-aegis AD-42): wf_ams_inc_02_3 1.16.1 — the product table image (s03d_evidence_web, product-web-run_*.png) is made and attached only when there is product data to show (s02b found = yes) or «not found» is the conclusion (product_unresolved); a ticket with only a page link (gio-hang, trang chủ) got a table reading «ticket chưa ghi sản phẩm / Không / Chưa kiểm» that AMS read as «product not found». The page shot (product-page) is unchanged.",
@@ -2236,15 +2237,6 @@
               "s00a_jira_get_issue"
             ],
             "id": "s00b_media_check",
-            "inputs": {
-              "rows": [
-                {
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "ticket_attachments": "${s00a_jira_get_issue.attachments?}",
-                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
-                }
-              ]
-            },
             "params": {
               "column_formats": {},
               "derivations": [
@@ -2288,27 +2280,22 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.2",
             "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "inputs": {
+              "rows": [
+                {
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "ticket_attachments": "${s00a_jira_get_issue.attachments?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+                }
+              ]
+            }
           },
           {
             "depends_on": [
               "s00b_media_check"
             ],
             "id": "s00c_inputs_extract",
-            "inputs": {
-              "rows": [
-                {
-                  "description": "${s00a_jira_get_issue.description?}",
-                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
-                  "log_code": "${order_or_payment_code || order_code || ''}",
-                  "monitor": "${s00b_media_check.rows_derived.0.monitor}",
-                  "promo": "${promotion_code?}",
-                  "ref": "${product_ref || sku || ''}",
-                  "summary": "${s00a_jira_get_issue.summary?}",
-                  "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}"
-                }
-              ]
-            },
             "params": {
               "column_formats": {},
               "derivations": [
@@ -2321,8 +2308,48 @@
                   "expr": "len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars']"
                 },
                 {
+                  "as": "order_path_re",
+                  "expr": "'(?i)^https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/(?:[^?#\\\\s]*/)?[0-9]{20,25}(?:[/?#]|$)'"
+                },
+                {
+                  "as": "non_product_re",
+                  "expr": "'(?i)^(?:gio-hang|thanh-toan|don-hang|tai-khoan|dang-nhap)(?:[/?#]|$)'"
+                },
+                {
+                  "as": "src_text",
+                  "expr": "'' if col['text_too_long'] else cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
+                },
+                {
+                  "as": "ref_raw",
+                  "expr": "cell_text(col['ref'])"
+                },
+                {
+                  "as": "ref_is_fpt_url",
+                  "expr": "regex_match(col['ref_raw'], '(?i)^https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn(?:[/?#]|$)')"
+                },
+                {
+                  "as": "ref_order_code",
+                  "expr": "regex_extract(col['ref_raw'], '[0-9]{20,25}', 0) if regex_match(col['ref_raw'], col['order_path_re']) else (col['ref_raw'] if regex_match(col['ref_raw'], '^[0-9]{20,25}$') else '')"
+                },
+                {
+                  "as": "urls",
+                  "expr": "[col['ref_raw']] if col['ref_is_fpt_url'] else ([] if col['ref_raw'] != '' else regex_findall(col['src_text'], '(?i)https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s|\\\\[\\\\]]*[^\\\\s|\\\\[\\\\].,;:)”’»!?]'))"
+                },
+                {
+                  "as": "order_urls",
+                  "expr": "[u for u in col['urls'] if regex_match(u, col['order_path_re'])]"
+                },
+                {
+                  "as": "product_urls",
+                  "expr": "[u for u in col['urls'] if not regex_match(u, col['order_path_re']) and not regex_match(regex_extract(u, '(?i)^https?://[^/]+/([^?#\\\\s]*)', 1), col['non_product_re'])]"
+                },
+                {
+                  "as": "link_kind",
+                  "expr": "'product' if col['product_urls'] else ('order' if col['order_urls'] else ('non_product' if col['urls'] else ''))"
+                },
+                {
                   "as": "ref_text",
-                  "expr": "cell_text(col['ref']) or ('' if col['text_too_long'] else (regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s|\\\\[\\\\]]*[^\\\\s|\\\\[\\\\].,;:)”’»!?])', 1) or regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,12})\\\\b', 1) or regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '\\\\b([0-9]{8})\\\\b', 1)))"
+                  "expr": "col['product_urls'][0] if col['product_urls'] else ('' if (col['ref_is_fpt_url'] or col['ref_order_code'] != '') else (col['ref_raw'] or (regex_extract(col['src_text'], '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,12})\\\\b', 1) or regex_extract(col['src_text'], '\\\\b([0-9]{8})\\\\b', 1))))"
                 },
                 {
                   "as": "link_slug",
@@ -2358,15 +2385,11 @@
                 },
                 {
                   "as": "order_or_payment_code",
-                  "expr": "upper_text(cell_text(col['log_code']) or ('' if col['text_too_long'] else regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)\\\\b(ICT-[A-Z0-9-]+|TXN-[A-Z0-9-]+|[0-9]{20,25})\\\\b', 1)))"
+                  "expr": "upper_text(cell_text(col['log_code']) or col['ref_order_code'] or ('' if col['text_too_long'] else regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)\\\\b(ICT-[A-Z0-9-]+|TXN-[A-Z0-9-]+|[0-9]{20,25})\\\\b', 1)))"
                 },
                 {
                   "as": "has_promo",
                   "expr": "col['promotion_code'] != ''"
-                },
-                {
-                  "as": "has_any_input",
-                  "expr": "col['has_product'] or col['has_promo']"
                 },
                 {
                   "as": "txn_code_extracted",
@@ -2383,6 +2406,10 @@
                 {
                   "as": "has_txn_code",
                   "expr": "col['txn_code_extracted'] != ''"
+                },
+                {
+                  "as": "has_any_input",
+                  "expr": "col['has_product'] or col['has_promo'] or col['has_order_code']"
                 },
                 {
                   "as": "ready",
@@ -2420,20 +2447,26 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.3",
             "title": "Chuẩn hoá link/SKU sản phẩm, mã CTKM, mã đơn/giao dịch từ đầu vào và ticket",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "inputs": {
+              "rows": [
+                {
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "log_code": "${order_or_payment_code || order_code || ''}",
+                  "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                  "promo": "${promotion_code?}",
+                  "ref": "${product_ref || sku || ''}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}"
+                }
+              ]
+            }
           },
           {
             "depends_on": [
               "s00c_inputs_extract"
             ],
-            "for_each": {
-              "actor_from": "${it.monitor_email}",
-              "as": "it",
-              "max_items": 1,
-              "on_item_error": "continue",
-              "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
-            },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.need_lookup",
             "id": "s04a_get_products_by_skus",
             "params": {
               "sku": "${it.sku}"
@@ -2444,12 +2477,7 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#4.1",
             "title": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay (4.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04a_get_products_by_skus"
-            ],
+            "type": "ai_generated",
             "for_each": {
               "actor_from": "${it.monitor_email}",
               "as": "it",
@@ -2457,7 +2485,12 @@
               "on_item_error": "continue",
               "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
             },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and (s00c_inputs_extract.rows_derived.0.link_slug != '' or (s04a_get_products_by_skus.items.0.items.0.slug or '') != '')",
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.need_lookup"
+          },
+          {
+            "depends_on": [
+              "s04a_get_products_by_skus"
+            ],
             "id": "s04b_get_product_variant",
             "params": {
               "slug": "${it.slug || s04a_get_products_by_skus.items.0.items.0.slug}"
@@ -2468,12 +2501,7 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#4.2",
             "title": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay (4.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04b_get_product_variant"
-            ],
+            "type": "ai_generated",
             "for_each": {
               "actor_from": "${it.monitor_email}",
               "as": "it",
@@ -2481,7 +2509,12 @@
               "on_item_error": "continue",
               "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
             },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_promo",
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and (s00c_inputs_extract.rows_derived.0.link_slug != '' or (s04a_get_products_by_skus.items.0.items.0.slug or '') != '')"
+          },
+          {
+            "depends_on": [
+              "s04b_get_product_variant"
+            ],
             "id": "s05_get_product_promotions",
             "params": {
               "code": "${it.promotion_code}"
@@ -2492,12 +2525,7 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#5",
             "title": "Tra Web/App FPTShop: Danh sách khuyến mãi hiển thị cho sản phẩm",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s05_get_product_promotions"
-            ],
+            "type": "ai_generated",
             "for_each": {
               "actor_from": "${it.monitor_email}",
               "as": "it",
@@ -2505,7 +2533,12 @@
               "on_item_error": "continue",
               "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
             },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_promo",
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_promo"
+          },
+          {
+            "depends_on": [
+              "s05_get_product_promotions"
+            ],
             "id": "s06a_get_promotion_by_code",
             "params": {
               "promotion_code": "${it.promotion_code}"
@@ -2516,12 +2549,7 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#6.1",
             "title": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực (6.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06a_get_promotion_by_code"
-            ],
+            "type": "ai_generated",
             "for_each": {
               "actor_from": "${it.monitor_email}",
               "as": "it",
@@ -2529,7 +2557,12 @@
               "on_item_error": "continue",
               "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
             },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_promo",
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_promo"
+          },
+          {
+            "depends_on": [
+              "s06a_get_promotion_by_code"
+            ],
             "id": "s06b_get_promotion_rules_by_code",
             "params": {
               "promotion_code": "${it.promotion_code}"
@@ -2540,12 +2573,7 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#6.2",
             "title": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực (6.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s00c_inputs_extract"
-            ],
+            "type": "ai_generated",
             "for_each": {
               "actor_from": "${it.monitor_email}",
               "as": "it",
@@ -2553,23 +2581,23 @@
               "on_item_error": "continue",
               "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
             },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code",
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_promo"
+          },
+          {
+            "depends_on": [
+              "s00c_inputs_extract"
+            ],
             "id": "s07a_get_order",
             "params": {
               "order_code": "${it.order_code}"
             },
             "skill_ref": {
               "skill_id": "mcp_ict_order_read_get_order_by_order_code",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7",
             "title": "Đọc đơn hàng & trạng thái thanh toán online (ict-order-read) khi có mã đơn",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s00c_inputs_extract"
-            ],
+            "type": "ai_generated",
             "for_each": {
               "actor_from": "${it.monitor_email}",
               "as": "it",
@@ -2577,7 +2605,12 @@
               "on_item_error": "continue",
               "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
             },
-            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_txn_code",
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code"
+          },
+          {
+            "depends_on": [
+              "s00c_inputs_extract"
+            ],
             "id": "s07b_get_payment",
             "params": {
               "partner_id": 3,
@@ -2589,7 +2622,268 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7",
             "title": "Đọc giao dịch cổng thanh toán (ict-payment-read) khi có mã giao dịch",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "for_each": {
+              "actor_from": "${it.monitor_email}",
+              "as": "it",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00c_inputs_extract.rows_derived.0.lookup_items}"
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_txn_code"
+          },
+          {
+            "id": "ib_order_rows",
+            "type": "ai_generated",
+            "title": "Đơn đã đọc: mã thanh toán phía cổng thanh toán và phía OMS (chỉ khi đơn có cả hai phía)",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.1",
+            "depends_on": [
+              "s07a_get_order"
+            ],
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code",
+            "inputs": {
+              "rows": [
+                {
+                  "order": "${s07a_get_order.items.0?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "resolved",
+                  "expr": "1 if (col['order'] != None and cell_text(map_value('orderCode', col['order'])) != '' and len(map_value('payments', col['order']) or []) > 0) else 0"
+                },
+                {
+                  "as": "oms_known",
+                  "expr": "1 if (col['resolved'] == 1 and len(map_value('omsPayments', col['order']) or []) > 0) else 0"
+                },
+                {
+                  "as": "gw_rows",
+                  "expr": "[{'orderCode': cell_text(map_value('orderCode', col['order'])), 'paymentCode': map_value('paymentCode', p), 'total': map_value('total', p)} for p in map_value('payments', col['order'])] if col['oms_known'] == 1 else []"
+                },
+                {
+                  "as": "oms_rows",
+                  "expr": "[{'orderCode': cell_text(map_value('orderCode', col['order'])), 'paymentCode': map_value('paymentCode', q), 'total': map_value('total', q)} for q in map_value('omsPayments', col['order'])] if col['oms_known'] == 1 else []"
+                },
+                {
+                  "as": "order",
+                  "expr": "None"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ib_gateway_rows",
+            "type": "ai_generated",
+            "title": "Mã thanh toán phía cổng thanh toán của đơn",
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.2",
+            "depends_on": [
+              "ib_order_rows"
+            ],
+            "guard": "ib_order_rows.rows_derived.0.oms_known",
+            "inputs": {
+              "rows": "${ib_order_rows.rows_derived}"
+            },
+            "params": {
+              "column": "gw_rows",
+              "carry": []
+            }
+          },
+          {
+            "id": "ib_oms_rows",
+            "type": "ai_generated",
+            "title": "Mã thanh toán phía OMS của đơn",
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.3",
+            "depends_on": [
+              "ib_gateway_rows"
+            ],
+            "guard": "ib_order_rows.rows_derived.0.oms_known",
+            "inputs": {
+              "rows": "${ib_order_rows.rows_derived}"
+            },
+            "params": {
+              "column": "oms_rows",
+              "carry": []
+            }
+          },
+          {
+            "id": "ib_oms_columns",
+            "type": "ai_generated",
+            "title": "Giữ đủ cột mã đơn, mã thanh toán, số tiền phía OMS",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.4",
+            "depends_on": [
+              "ib_oms_rows"
+            ],
+            "guard": "ib_order_rows.rows_derived.0.oms_known",
+            "inputs": {
+              "rows": "${ib_oms_rows.rows_unnested}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "orderCode",
+                  "expr": "map_value('orderCode', col)"
+                },
+                {
+                  "as": "paymentCode",
+                  "expr": "map_value('paymentCode', col)"
+                },
+                {
+                  "as": "total",
+                  "expr": "map_value('total', col)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ib_reconcile",
+            "type": "ai_generated",
+            "title": "Đối chiếu số tiền cổng thanh toán ↔ OMS theo mã đơn + mã thanh toán (dung sai 0)",
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.5",
+            "depends_on": [
+              "ib_oms_columns"
+            ],
+            "guard": "ib_order_rows.rows_derived.0.oms_known",
+            "inputs": {
+              "left": "${ib_gateway_rows.rows_unnested}",
+              "right": "${ib_oms_columns.rows_derived}"
+            },
+            "params": {
+              "keys": [
+                "orderCode",
+                "paymentCode"
+              ],
+              "compare_fields": [
+                "total"
+              ],
+              "tolerance": 0
+            }
+          },
+          {
+            "id": "ib_reconcile_state",
+            "type": "ai_generated",
+            "title": "Tách mã chưa có số tiền để đối chiếu khỏi mã lệch thật",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.6",
+            "depends_on": [
+              "ib_reconcile"
+            ],
+            "guard": "ib_order_rows.rows_derived.0.oms_known",
+            "inputs": {
+              "rows": "${ib_reconcile.reconciled}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "_match",
+                  "expr": "'amount_unknown' if col['_match'] in ['match', 'mismatch'] and (is_null(col['total_left']) or is_null(col['total_right'])) else col['_match']"
+                },
+                {
+                  "as": "checked_row",
+                  "expr": "1"
+                },
+                {
+                  "as": "amount_mismatch_row",
+                  "expr": "1 if col['_match'] == 'mismatch' else 0"
+                },
+                {
+                  "as": "amount_unknown_row",
+                  "expr": "1 if col['_match'] == 'amount_unknown' else 0"
+                },
+                {
+                  "as": "oms_only_row",
+                  "expr": "1 if col['_match'] == 'missing_left' else 0"
+                },
+                {
+                  "as": "gateway_only_row",
+                  "expr": "1 if col['_match'] == 'missing_right' else 0"
+                },
+                {
+                  "as": "total_left_text",
+                  "expr": "join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(col['total_left'])] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.')"
+                },
+                {
+                  "as": "total_right_text",
+                  "expr": "join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(col['total_right'])] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.')"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ib_reconcile_summary",
+            "type": "ai_generated",
+            "title": "Đếm mã lệch số tiền / chưa có số tiền / chỉ một bên có của đơn",
+            "skill_ref": {
+              "skill_id": "table_group_summary",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7.7",
+            "depends_on": [
+              "ib_reconcile_state"
+            ],
+            "guard": "ib_order_rows.rows_derived.0.oms_known",
+            "inputs": {
+              "rows": "${ib_reconcile_state.rows_derived}"
+            },
+            "params": {
+              "group_by": [
+                "orderCode"
+              ],
+              "aggregations": [
+                {
+                  "field": "checked_row",
+                  "func": "sum",
+                  "as": "n_checked_row"
+                },
+                {
+                  "field": "amount_mismatch_row",
+                  "func": "sum",
+                  "as": "n_amount_mismatch_row"
+                },
+                {
+                  "field": "amount_unknown_row",
+                  "func": "sum",
+                  "as": "n_amount_unknown_row"
+                },
+                {
+                  "field": "oms_only_row",
+                  "func": "sum",
+                  "as": "n_oms_only_row"
+                },
+                {
+                  "field": "gateway_only_row",
+                  "func": "sum",
+                  "as": "n_gateway_only_row"
+                }
+              ]
+            }
           },
           {
             "depends_on": [
@@ -2598,65 +2892,10 @@
               "s06a_get_promotion_by_code",
               "s06b_get_promotion_rules_by_code",
               "s07a_get_order",
-              "s07b_get_payment"
+              "s07b_get_payment",
+              "ib_reconcile_summary"
             ],
             "id": "s07c_facts",
-            "inputs": {
-              "rows": [
-                {
-                  "as_of": "${as_of}",
-                  "has_any_input": "${s00c_inputs_extract.rows_derived.0.has_any_input}",
-                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
-                  "has_monitor": "${s00c_inputs_extract.rows_derived.0.has_monitor}",
-                  "has_order_code": "${s00c_inputs_extract.rows_derived.0.has_order_code}",
-                  "has_product": "${s00c_inputs_extract.rows_derived.0.has_product}",
-                  "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
-                  "has_txn_code": "${s00c_inputs_extract.rows_derived.0.has_txn_code}",
-                  "i_order": "${s07a_get_order.items?}",
-                  "i_pay": "${s07b_get_payment.items?}",
-                  "i_promo": "${s06a_get_promotion_by_code.items?}",
-                  "i_rules": "${s06b_get_promotion_rules_by_code.items?}",
-                  "i_sku": "${s04a_get_products_by_skus.items?}",
-                  "i_variant": "${s04b_get_product_variant.items?}",
-                  "i_web": "${s05_get_product_promotions.items?}",
-                  "need_lookup": "${s00c_inputs_extract.rows_derived.0.need_lookup}",
-                  "order_code": "${s00c_inputs_extract.rows_derived.0.order_code_extracted}",
-                  "order_code_seen": "${s07a_get_order.items.0.orderCode?}",
-                  "order_status": "${s07a_get_order.items.0.orderStatus?}",
-                  "order_status_error": [
-                    "5"
-                  ],
-                  "order_status_ok": [],
-                  "pay_status_error": [
-                    3
-                  ],
-                  "pay_status_ok": [],
-                  "payment_status": "${s07b_get_payment.items.0.status?}",
-                  "promo_code_portal": "${s06a_get_promotion_by_code.items.0.code?}",
-                  "promo_from_date": "${s06a_get_promotion_by_code.items.0.fromDate?}",
-                  "promo_item_excludes": "${s06a_get_promotion_by_code.items.0.itemInputExcludes?}",
-                  "promo_status": "${s06a_get_promotion_by_code.items.0.status?}",
-                  "promo_to_date": "${s06a_get_promotion_by_code.items.0.toDate?}",
-                  "r_order": "${s07a_get_order.report?}",
-                  "r_pay": "${s07b_get_payment.report?}",
-                  "r_promo": "${s06a_get_promotion_by_code.report?}",
-                  "r_rules": "${s06b_get_promotion_rules_by_code.report?}",
-                  "r_sku": "${s04a_get_products_by_skus.report?}",
-                  "r_variant": "${s04b_get_product_variant.report?}",
-                  "r_web": "${s05_get_product_promotions.report?}",
-                  "sku_in": "${s00c_inputs_extract.rows_derived.0.sku}",
-                  "sku_items": "${s04a_get_products_by_skus.items.0.items?}",
-                  "target_promo": "${s00c_inputs_extract.rows_derived.0.promotion_code}",
-                  "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}",
-                  "txn_code": "${s00c_inputs_extract.rows_derived.0.txn_code_extracted}",
-                  "txn_code_seen": "${s07b_get_payment.items.0.paymentTransCode?}",
-                  "variant_code": "${s04b_get_product_variant.items.0.code?}",
-                  "variant_skus": "${s04b_get_product_variant.items.0.skus?}",
-                  "web_promo_code": "${s05_get_product_promotions.items.0.promotionCode?}",
-                  "web_promo_item": "${s05_get_product_promotions.items.0.itemCode?}"
-                }
-              ]
-            },
             "params": {
               "column_formats": {
                 "as_of": "yyyy-MM-dd",
@@ -2669,6 +2908,10 @@
                   "expr": "cell_text(col['sku_in']) or ([cell_text(map_value('code', s, '')) for s in (col['variant_skus'] or []) if s and map_value('isDefaultSku', s, False)] + [cell_text(map_value('code', s, '')) for s in (col['variant_skus'] or []) if s] + [''])[0]"
                 },
                 {
+                  "as": "read_failed",
+                  "expr": "[bool(r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')) for r, i in [[col['r_sku'], col['i_sku']], [col['r_variant'], col['i_variant']], [col['r_web'], col['i_web']], [col['r_promo'], col['i_promo']], [col['r_rules'], col['i_rules']], [col['r_order'], col['i_order']], [col['r_pay'], col['i_pay']]]]"
+                },
+                {
                   "as": "fails",
                   "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']]] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
                 },
@@ -2678,7 +2921,15 @@
                 },
                 {
                   "as": "lookup_failed",
-                  "expr": "len(col['fails']) > 0"
+                  "expr": "len([x for x in col['read_failed'] if x]) > 0"
+                },
+                {
+                  "as": "promo_read_failed",
+                  "expr": "bool(col['read_failed'][3] or col['read_failed'][4])"
+                },
+                {
+                  "as": "other_read_failed",
+                  "expr": "bool(col['read_failed'][0] or col['read_failed'][1] or col['read_failed'][2] or col['read_failed'][3] or col['read_failed'][4] or col['read_failed'][6])"
                 },
                 {
                   "as": "state",
@@ -2745,8 +2996,72 @@
                   "expr": "([('Không tìm thấy sản phẩm trên Web/App FPTShop theo link / mã SKU ' + (cell_text(col['target_sku']) or 'trong ticket') + '.')] if bool(col['has_product']) and not col['product_found'] else []) + ([('Không tìm thấy đơn ' + cell_text(col['order_code']) + ' trên RSA ICT.')] if col['order_missing'] else []) + ([('Không tìm thấy giao dịch ' + cell_text(col['txn_code']) + ' trên cổng thanh toán.')] if col['txn_missing'] else [])"
                 },
                 {
+                  "as": "gw_n",
+                  "expr": "len(map_value('payments', (col['i_order'] or [None])[0]) or [])"
+                },
+                {
+                  "as": "oms_n",
+                  "expr": "len(map_value('omsPayments', (col['i_order'] or [None])[0]) or [])"
+                },
+                {
+                  "as": "n_checked",
+                  "expr": "int(map_value('n_checked_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
+                },
+                {
+                  "as": "n_amount_mismatch",
+                  "expr": "int(map_value('n_amount_mismatch_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
+                },
+                {
+                  "as": "n_amount_unknown",
+                  "expr": "int(map_value('n_amount_unknown_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
+                },
+                {
+                  "as": "n_oms_only",
+                  "expr": "int(map_value('n_oms_only_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
+                },
+                {
+                  "as": "n_gateway_only",
+                  "expr": "int(map_value('n_gateway_only_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
+                },
+                {
+                  "as": "reconciled",
+                  "expr": "col['n_checked'] > 0"
+                },
+                {
+                  "as": "amount_mismatch",
+                  "expr": "bool(col['reconciled'] and col['n_amount_mismatch'] > 0)"
+                },
+                {
+                  "as": "amount_checked_ok",
+                  "expr": "bool(col['reconciled'] and col['n_amount_mismatch'] == 0 and col['n_amount_unknown'] == 0 and col['n_oms_only'] == 0 and col['n_gateway_only'] == 0)"
+                },
+                {
                   "as": "payment_error_found",
-                  "expr": "(bool(col['has_txn_code']) and not col['txn_missing'] and cell_text(col['payment_status']) in [cell_text(x) for x in (col['pay_status_error'] or [])]) or (bool(col['has_order_code']) and not col['order_missing'] and cell_text(col['order_status']) in [cell_text(x) for x in (col['order_status_error'] or [])])"
+                  "expr": "(bool(col['has_txn_code']) and not col['txn_missing'] and cell_text(col['payment_status']) in [cell_text(x) for x in (col['pay_status_error'] or [])]) or (bool(col['has_order_code']) and not col['order_missing'] and cell_text(col['order_status']) in [cell_text(x) for x in (col['order_status_error'] or [])]) or (bool(col['has_order_code']) and not col['order_missing'] and col['amount_mismatch'])"
+                },
+                {
+                  "as": "order_only",
+                  "expr": "bool(col['has_order_code'] and not col['has_product'] and not col['has_promo'])"
+                },
+                {
+                  "as": "positive_payment_error",
+                  "expr": "bool(col['payment_error_found'] and col['state'] in ['checked', 'lookup_error'])"
+                },
+                {
+                  "as": "payment_unverified",
+                  "expr": "bool(col['order_only'] and col['state'] == 'checked' and not col['order_missing'] and not col['payment_error_found'] and not col['amount_checked_ok'])"
+                },
+                {
+                  "as": "mismatch_lines",
+                  "expr": "[('Mã thanh toán ' + cell_text(map_value('paymentCode', r)) + ': cổng thanh toán ' + cell_text(map_value('total_left_text', r)) + 'đ ≠ hệ thống đơn hàng ' + cell_text(map_value('total_right_text', r)) + 'đ.') for r in (map_value('records', col['recon_rows']) or []) if cell_text(map_value('_match', r, '')) == 'mismatch']"
+                },
+                {
+                  "as": "unverified_text",
+                  "expr": "(join_text((['đơn chưa có giao dịch thanh toán nào trên cổng thanh toán'] if col['gw_n'] == 0 else (['hệ thống đơn hàng chưa ghi nhận mã thanh toán nào của đơn'] if col['oms_n'] == 0 else [])) + (['có ' + cell_text(col['n_amount_unknown']) + ' mã thanh toán chưa có số tiền ở cổng thanh toán hoặc hệ thống đơn hàng'] if col['n_amount_unknown'] > 0 else []) + ([cell_text(col['n_gateway_only']) + ' mã thanh toán chỉ có ở cổng thanh toán, hệ thống đơn hàng chưa có'] if col['n_gateway_only'] > 0 else []) + ([cell_text(col['n_oms_only']) + ' mã thanh toán chỉ có ở hệ thống đơn hàng, cổng thanh toán chưa có'] if col['n_oms_only'] > 0 else []), '; ')) if col['payment_unverified'] else ''"
+                },
+                {
+                  "as": "amounts_text",
+                  "expr": "join_text(col['mismatch_lines'], ' ') if col['amount_mismatch'] else (('Khớp ' + cell_text(col['n_checked']) + ' mã thanh toán giữa cổng thanh toán và hệ thống đơn hàng') if col['amount_checked_ok'] else '')"
                 },
                 {
                   "as": "payment_unchecked",
@@ -2762,11 +3077,11 @@
                 },
                 {
                   "as": "status_label",
-                  "expr": "('Có lỗi thanh toán' if col['payment_error_found'] else ('Không xác định được sản phẩm / đơn / giao dịch theo ticket' if col['input_missing'] else ('Không tìm thấy CTKM' if (col['has_promo'] and not col['promo_found']) else ('Khuyến mãi không hiển thị trên Web/App' if (col['has_promo'] and not col['promo_loaded_on_web']) else ('CTKM không đạt điều kiện' if (col['has_promo'] and not col['promo_condition_ok']) else ((('Đúng cấu hình khuyến mãi' if col['has_promo'] else 'Sản phẩm có trên Web/App FPTShop') + ', chưa đối chiếu được trạng thái thanh toán' + (', chưa đối chiếu được SKU hiển thị' if col['sku_unchecked'] else '')) if col['payment_unchecked'] else ('Đúng cấu hình' + (', chưa đối chiếu được SKU hiển thị' if col['sku_unchecked'] else ''))))))))"
+                  "expr": "('Số tiền thanh toán của đơn khớp hệ thống đơn hàng' if (col['order_only'] and col['amount_checked_ok'] and not col['payment_error_found'] and not col['input_missing']) else ('Chưa đối chiếu được số tiền thanh toán của đơn với hệ thống đơn hàng' if col['payment_unverified'] else (('Có lỗi thanh toán' if col['payment_error_found'] else ('Không xác định được sản phẩm / đơn / giao dịch theo ticket' if col['input_missing'] else ('Không tìm thấy CTKM' if (col['has_promo'] and not col['promo_found']) else ('Khuyến mãi không hiển thị trên Web/App' if (col['has_promo'] and not col['promo_loaded_on_web']) else ('CTKM không đạt điều kiện' if (col['has_promo'] and not col['promo_condition_ok']) else ((('Đúng cấu hình khuyến mãi' if col['has_promo'] else 'Sản phẩm có trên Web/App FPTShop') + ', chưa đối chiếu được trạng thái thanh toán' + (', chưa đối chiếu được SKU hiển thị' if col['sku_unchecked'] else '')) if col['payment_unchecked'] else ('Đúng cấu hình' + (', chưa đối chiếu được SKU hiển thị' if col['sku_unchecked'] else '')))))))))))"
                 },
                 {
                   "as": "detail",
-                  "expr": "(('Sản phẩm' + ((' SKU ' + cell_text(col['target_sku'])) if cell_text(col['target_sku']) != '' else '') + ' có trên Web/App FPTShop.') if (col['has_product'] and col['product_found']) else ('Ticket không nêu sản phẩm.' if not col['has_product'] else 'Không tìm thấy sản phẩm theo link / mã SKU của ticket.')) + (((' CTKM ' + cell_text(col['target_promo']) + ' không có trên Portal Promotion.') if not col['promo_found'] else (' CTKM ' + cell_text(col['target_promo']) + ' có trên Portal Promotion' + (', đang hiển thị trên Web/App' if col['promo_loaded_on_web'] else (', không hiển thị trên Web/App' + ((' cho SKU ' + cell_text(col['target_sku'])) if cell_text(col['target_sku']) != '' else ''))) + '.' + ((' CTKM hết hiệu lực từ ' + col['to_vn'] + ' (ngày đối chiếu ' + col['as_of_day'] + ').') if col['promo_expired'] else '') + ((' CTKM bắt đầu từ ' + col['from_vn'] + '.') if col['promo_not_started'] else '') + ((' SKU ' + cell_text(col['target_sku']) + ' nằm trong danh sách loại trừ của CTKM.') if col['sku_excluded'] else '') + ((' CTKM còn hiệu lực (' + col['from_vn'] + ' – ' + col['to_vn'] + ').') if (col['dates_known'] and col['promo_condition_ok']) else '') + (' Chưa đối chiếu được thời gian hiệu lực (Portal Promotion không trả ngày bắt đầu / kết thúc).' if not col['dates_known'] else '') + (' Chưa đối chiếu được SKU hiển thị (Web/App không trả mã SKU).' if col['sku_unchecked'] else '') + ' Chưa đối chiếu (cần thông tin đơn hàng): kênh, khung giờ, sản phẩm áp dụng, điều kiện thanh toán / trả góp, CTKM loại trừ, điều kiện đầu ra.')) if col['has_promo'] else ' Ticket không nêu mã CTKM.') + ((' Đơn ' + cell_text(col['order_code']) + ' trạng thái ' + cell_text(col['order_status']) + '.') if (col['has_order_code'] and not col['order_missing']) else '') + ((' Giao dịch ' + cell_text(col['txn_code']) + ' trạng thái ' + cell_text(col['payment_status']) + '.') if (col['has_txn_code'] and not col['txn_missing']) else '') + (' Chưa đối chiếu được trạng thái thanh toán.' if col['payment_unchecked'] else '')"
+                  "expr": "('Đơn ' + cell_text(col['order_code']) + ((' trạng thái ' + cell_text(col['order_status_name'])) if cell_text(col['order_status_name']) != '' else '') + '.' + ((' Số tiền không khớp giữa cổng thanh toán và hệ thống đơn hàng — ' + join_text(col['mismatch_lines'], ' ')) if col['amount_mismatch'] else ((' Đã đối chiếu ' + cell_text(col['n_checked']) + ' mã thanh toán giữa cổng thanh toán và hệ thống đơn hàng: số tiền khớp.') if col['amount_checked_ok'] else ((' Chưa đối chiếu được số tiền thanh toán với hệ thống đơn hàng: ' + col['unverified_text'] + '.') if col['payment_unverified'] else (' Trạng thái đơn báo lỗi thanh toán.' if col['payment_error_found'] else ''))))) if (col['order_only'] and not col['order_missing']) else ((('Sản phẩm' + ((' SKU ' + cell_text(col['target_sku'])) if cell_text(col['target_sku']) != '' else '') + ' có trên Web/App FPTShop.') if (col['has_product'] and col['product_found']) else ('Ticket không nêu sản phẩm.' if not col['has_product'] else 'Không tìm thấy sản phẩm theo link / mã SKU của ticket.')) + (((' CTKM ' + cell_text(col['target_promo']) + (' chưa tra được trên Portal Promotion.' if col['promo_read_failed'] else ' không có trên Portal Promotion.')) if not col['promo_found'] else (' CTKM ' + cell_text(col['target_promo']) + ' có trên Portal Promotion' + (', đang hiển thị trên Web/App' if col['promo_loaded_on_web'] else (', không hiển thị trên Web/App' + ((' cho SKU ' + cell_text(col['target_sku'])) if cell_text(col['target_sku']) != '' else ''))) + '.' + ((' CTKM hết hiệu lực từ ' + col['to_vn'] + ' (ngày đối chiếu ' + col['as_of_day'] + ').') if col['promo_expired'] else '') + ((' CTKM bắt đầu từ ' + col['from_vn'] + '.') if col['promo_not_started'] else '') + ((' SKU ' + cell_text(col['target_sku']) + ' nằm trong danh sách loại trừ của CTKM.') if col['sku_excluded'] else '') + ((' CTKM còn hiệu lực (' + col['from_vn'] + ' – ' + col['to_vn'] + ').') if (col['dates_known'] and col['promo_condition_ok']) else '') + (' Chưa đối chiếu được thời gian hiệu lực (Portal Promotion không trả ngày bắt đầu / kết thúc).' if not col['dates_known'] else '') + (' Chưa đối chiếu được SKU hiển thị (Web/App không trả mã SKU).' if col['sku_unchecked'] else '') + ' Chưa đối chiếu (cần thông tin đơn hàng): kênh, khung giờ, sản phẩm áp dụng, điều kiện thanh toán / trả góp, CTKM loại trừ, điều kiện đầu ra.')) if col['has_promo'] else ' Ticket không nêu mã CTKM.') + ((' Đơn ' + cell_text(col['order_code']) + ' trạng thái ' + (cell_text(col['order_status_name']) or cell_text(col['order_status'])) + '.') if (col['has_order_code'] and not col['order_missing']) else '') + ((' Giao dịch ' + cell_text(col['txn_code']) + ' trạng thái ' + cell_text(col['payment_status']) + '.') if (col['has_txn_code'] and not col['txn_missing']) else '') + (' Chưa đối chiếu được trạng thái thanh toán.' if col['payment_unchecked'] else '') + ((' Số tiền thanh toán không khớp giữa cổng thanh toán và hệ thống đơn hàng — ' + join_text(col['mismatch_lines'], ' ')) if (col['amount_mismatch'] and not col['order_only']) else ''))"
                 },
                 {
                   "as": "r_sku",
@@ -2851,6 +3166,14 @@
                 {
                   "as": "variant_skus",
                   "expr": "None"
+                },
+                {
+                  "as": "recon_summary",
+                  "expr": "None"
+                },
+                {
+                  "as": "recon_rows",
+                  "expr": "None"
                 }
               ]
             },
@@ -2860,26 +3183,72 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8",
             "title": "Tổng hợp dữ liệu kiểm tra sản phẩm, khuyến mãi và thanh toán",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "inputs": {
+              "rows": [
+                {
+                  "as_of": "${as_of}",
+                  "has_any_input": "${s00c_inputs_extract.rows_derived.0.has_any_input}",
+                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "has_monitor": "${s00c_inputs_extract.rows_derived.0.has_monitor}",
+                  "has_order_code": "${s00c_inputs_extract.rows_derived.0.has_order_code}",
+                  "has_product": "${s00c_inputs_extract.rows_derived.0.has_product}",
+                  "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
+                  "has_txn_code": "${s00c_inputs_extract.rows_derived.0.has_txn_code}",
+                  "i_order": "${s07a_get_order.items?}",
+                  "i_pay": "${s07b_get_payment.items?}",
+                  "i_promo": "${s06a_get_promotion_by_code.items?}",
+                  "i_rules": "${s06b_get_promotion_rules_by_code.items?}",
+                  "i_sku": "${s04a_get_products_by_skus.items?}",
+                  "i_variant": "${s04b_get_product_variant.items?}",
+                  "i_web": "${s05_get_product_promotions.items?}",
+                  "need_lookup": "${s00c_inputs_extract.rows_derived.0.need_lookup}",
+                  "order_code": "${s00c_inputs_extract.rows_derived.0.order_code_extracted}",
+                  "order_code_seen": "${s07a_get_order.items.0.orderCode?}",
+                  "order_status": "${s07a_get_order.items.0.orderStatus?}",
+                  "order_status_error": [
+                    "5"
+                  ],
+                  "order_status_ok": [],
+                  "pay_status_error": [
+                    3
+                  ],
+                  "pay_status_ok": [],
+                  "payment_status": "${s07b_get_payment.items.0.status?}",
+                  "promo_code_portal": "${s06a_get_promotion_by_code.items.0.code?}",
+                  "promo_from_date": "${s06a_get_promotion_by_code.items.0.fromDate?}",
+                  "promo_item_excludes": "${s06a_get_promotion_by_code.items.0.itemInputExcludes?}",
+                  "promo_status": "${s06a_get_promotion_by_code.items.0.status?}",
+                  "promo_to_date": "${s06a_get_promotion_by_code.items.0.toDate?}",
+                  "r_order": "${s07a_get_order.report?}",
+                  "r_pay": "${s07b_get_payment.report?}",
+                  "r_promo": "${s06a_get_promotion_by_code.report?}",
+                  "r_rules": "${s06b_get_promotion_rules_by_code.report?}",
+                  "r_sku": "${s04a_get_products_by_skus.report?}",
+                  "r_variant": "${s04b_get_product_variant.report?}",
+                  "r_web": "${s05_get_product_promotions.report?}",
+                  "sku_in": "${s00c_inputs_extract.rows_derived.0.sku}",
+                  "sku_items": "${s04a_get_products_by_skus.items.0.items?}",
+                  "target_promo": "${s00c_inputs_extract.rows_derived.0.promotion_code}",
+                  "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}",
+                  "txn_code": "${s00c_inputs_extract.rows_derived.0.txn_code_extracted}",
+                  "txn_code_seen": "${s07b_get_payment.items.0.paymentTransCode?}",
+                  "variant_code": "${s04b_get_product_variant.items.0.code?}",
+                  "variant_skus": "${s04b_get_product_variant.items.0.skus?}",
+                  "web_promo_code": "${s05_get_product_promotions.items.0.promotionCode?}",
+                  "web_promo_item": "${s05_get_product_promotions.items.0.itemCode?}",
+                  "recon_summary": "${ib_reconcile_summary.summary?}",
+                  "recon_rows": "${ib_reconcile_state.rows_derived?}",
+                  "order_status_name": "${s07a_get_order.items.0.orderStatusName?}"
+                }
+              ]
+            }
           },
           {
             "depends_on": [
               "s07c_facts"
             ],
             "id": "s08a_detect",
-            "inputs": {
-              "facts": [
-                {
-                  "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
-                  "input_missing": "${s07c_facts.rows_derived.0.input_missing}",
-                  "payment_error_found": "${s07c_facts.rows_derived.0.payment_error_found}",
-                  "promo_condition_ok": "${s07c_facts.rows_derived.0.promo_condition_ok}",
-                  "promo_found": "${s07c_facts.rows_derived.0.promo_found}",
-                  "promo_loaded_on_web": "${s07c_facts.rows_derived.0.promo_loaded_on_web}",
-                  "state": "${s07c_facts.rows_derived.0.state}"
-                }
-              ]
-            },
             "params": {
               "rules": [
                 {
@@ -2915,7 +3284,7 @@
                     }
                   ],
                   "id": "need_input",
-                  "reason": "Thiếu thông tin — ticket chưa có link/mã sản phẩm lẫn mã CTKM; chưa tra, chuyển WF-W1-02 (Epic) → WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — ticket chưa có link/mã sản phẩm, mã đơn lẫn mã CTKM; chưa tra, chuyển WF-W1-02 (Epic) → WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -2936,6 +3305,11 @@
                       "column": "state",
                       "op": "==",
                       "value": "lookup_error"
+                    },
+                    {
+                      "column": "positive_payment_error",
+                      "op": "==",
+                      "value": false
                     }
                   ],
                   "id": "lookup_error",
@@ -2946,11 +3320,14 @@
                   "conditions": [
                     {
                       "column": "state",
-                      "op": "==",
-                      "value": "checked"
+                      "op": "in",
+                      "value": [
+                        "checked",
+                        "lookup_error"
+                      ]
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": true
                     }
@@ -2967,7 +3344,39 @@
                       "value": "checked"
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "input_missing",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "has_promo",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "payment_unverified",
+                      "op": "==",
+                      "value": true
+                    }
+                  ],
+                  "id": "lookup_error",
+                  "reason": "Đã đọc đơn nhưng chưa đối chiếu được số tiền thanh toán với hệ thống đơn hàng (đơn chưa có giao dịch thanh toán, hệ thống đơn hàng chưa ghi nhận mã thanh toán hoặc số tiền, hoặc hai bên lệch mã) — chưa kết luận lỗi thanh toán; chuyển WF-W1-02 (Epic) → WF-W1-04 để Monitor/AMS đối chiếu trên hệ thống đơn hàng",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "checked"
+                    },
+                    {
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": false
                     },
@@ -2989,7 +3398,7 @@
                       "value": "checked"
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": false
                     },
@@ -3021,7 +3430,7 @@
                       "value": "checked"
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": false
                     },
@@ -3058,7 +3467,7 @@
                       "value": "checked"
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": false
                     },
@@ -3100,7 +3509,7 @@
                       "value": "checked"
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": false
                     },
@@ -3111,6 +3520,11 @@
                     },
                     {
                       "column": "has_promo",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "payment_unverified",
                       "op": "==",
                       "value": false
                     }
@@ -3127,7 +3541,7 @@
                       "value": "checked"
                     },
                     {
-                      "column": "payment_error_found",
+                      "column": "positive_payment_error",
                       "op": "==",
                       "value": false
                     },
@@ -3169,17 +3583,27 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.1)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "inputs": {
+              "facts": [
+                {
+                  "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
+                  "input_missing": "${s07c_facts.rows_derived.0.input_missing}",
+                  "promo_condition_ok": "${s07c_facts.rows_derived.0.promo_condition_ok}",
+                  "promo_found": "${s07c_facts.rows_derived.0.promo_found}",
+                  "promo_loaded_on_web": "${s07c_facts.rows_derived.0.promo_loaded_on_web}",
+                  "state": "${s07c_facts.rows_derived.0.state}",
+                  "positive_payment_error": "${s07c_facts.rows_derived.0.positive_payment_error}",
+                  "payment_unverified": "${s07c_facts.rows_derived.0.payment_unverified}"
+                }
+              ]
+            }
           },
           {
             "depends_on": [
               "s08a_detect"
             ],
-            "guard": "s07c_facts.rows_derived.0.state == 'checked'",
             "id": "s08b_result",
-            "inputs": {
-              "rows": "${s07c_facts.rows_derived}"
-            },
             "params": {
               "columns": [
                 {
@@ -3202,21 +3626,17 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2",
             "title": "Chọn cột kết quả gửi W1",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "s07c_facts.rows_derived.0.state == 'checked' or s07c_facts.rows_derived.0.positive_payment_error",
+            "inputs": {
+              "rows": "${s07c_facts.rows_derived}"
+            }
           },
           {
             "depends_on": [
               "s08b_result"
             ],
-            "guard": "s07c_facts.rows_derived.0.state == 'checked'",
             "id": "s08c_evidence",
-            "inputs": {
-              "filename": "inc-02-1-evidence-${run_id}.png",
-              "header": "${s07c_facts.rows_derived}",
-              "rows": "${s08b_result.rows_templated}",
-              "source_note": "Đọc qua aegis lúc chạy (ict-product-search, ict-product-read, ict-promotion-read, ict-order-read, ict-payment-read), không phải ảnh chụp màn hình.",
-              "title": "Kiểm tra khuyến mãi & thanh toán — ${issue_key}"
-            },
             "params": {
               "columns": [
                 "Hạng mục",
@@ -3235,6 +3655,14 @@
                 {
                   "from": "status_label",
                   "label": "Kết luận"
+                },
+                {
+                  "from": "order_code",
+                  "label": "Đơn"
+                },
+                {
+                  "from": "amounts_text",
+                  "label": "Số tiền"
                 }
               ]
             },
@@ -3244,42 +3672,27 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.3",
             "title": "Sinh ảnh bằng chứng kết quả đối chiếu",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "s07c_facts.rows_derived.0.state == 'checked' or s07c_facts.rows_derived.0.positive_payment_error",
+            "inputs": {
+              "filename": "inc-02-1-evidence-${run_id}.png",
+              "header": "${s07c_facts.rows_derived}",
+              "rows": "${s08b_result.rows_templated}",
+              "source_note": "Đọc qua aegis lúc chạy (ict-product-search, ict-product-read, ict-promotion-read, ict-order-read, ict-payment-read), không phải ảnh chụp màn hình.",
+              "title": "Kiểm tra khuyến mãi & thanh toán — ${issue_key}"
+            }
           },
           {
             "depends_on": [
               "s08c_evidence"
             ],
             "id": "s08d_ticket_note",
-            "inputs": {
-              "rows": [
-                {
-                  "check_id": "${s08a_detect.decisions.0.check_id}",
-                  "detail": "${s07c_facts.rows_derived.0.detail?}",
-                  "error_lines": "${s07c_facts.rows_derived.0.error_lines?}",
-                  "evidence_ref": "${s08c_evidence.report.ref?}",
-                  "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
-                  "missing_lines": "${s07c_facts.rows_derived.0.missing_lines?}",
-                  "reason": "${s08a_detect.decisions.0.reason?}",
-                  "sku": "${s07c_facts.rows_derived.0.target_sku?}",
-                  "status_label": "${s07c_facts.rows_derived.0.status_label?}",
-                  "conclusions_cfg": "${table.ams_w4_conclusions}",
-                  "pl_in": "${pl?}",
-                  "project_key": "${project_key}",
-                  "reporter": "${s00a_jira_get_issue.reporter?}",
-                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "summary": "${s00a_jira_get_issue.summary?}",
-                  "description": "${s00a_jira_get_issue.description?}",
-                  "epic_rules": "${table.ams_w4_inc_02_epic_rules}"
-                }
-              ]
-            },
             "params": {
               "column_formats": {},
               "derivations": [
                 {
                   "as": "ticket_note",
-                  "expr": "'Kết quả kiểm tra khuyến mãi / thanh toán trên Web/App FPTShop: ' + cell_text(col['status_label']) + '. ' + cell_text(col['detail'])"
+                  "expr": "'Kết quả kiểm tra khuyến mãi / thanh toán trên Web/App FPTShop: ' + cell_text(col['status_label']) + '. ' + cell_text(col['detail']) + ((' Có lần đọc dữ liệu khác bị lỗi (quyền hoặc phiên đăng nhập của Monitor, hoặc lỗi hệ thống) nên chưa kiểm được các điều kiện còn lại.') if (col['check_id'] == 'payment_error_logged' and col['other_read_failed']) else '')"
                 },
                 {
                   "as": "cause_note",
@@ -3291,15 +3704,15 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Đã kiểm tra trên Web/App FPTShop' + (' và Portal Promotion' if col['has_promo'] else '') + ': ' + cell_text(col['status_label']) + '.') if col['check_id'] == 'config_ok' else ('Quy trình kiểm tra khuyến mãi / thanh toán chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.' if col['check_id'] == 'lookup_error' else 'Chưa kiểm tra được lỗi khuyến mãi / thanh toán trên Web/App FPTShop.')"
+                  "expr": "('Đã kiểm tra trên Web/App FPTShop' + (' và Portal Promotion' if col['has_promo'] else '') + ': ' + cell_text(col['status_label']) + '.') if col['check_id'] == 'config_ok' else (('Đã đọc đơn nhưng chưa đối chiếu được số tiền thanh toán với hệ thống đơn hàng.' if col['payment_unverified'] else 'Quy trình kiểm tra khuyến mãi / thanh toán chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.') if col['check_id'] == 'lookup_error' else 'Chưa kiểm tra được lỗi khuyến mãi / thanh toán trên Web/App FPTShop.')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "cell_text(col['detail']) if col['check_id'] == 'config_ok' else ('Ticket chưa có ảnh hoặc clip chụp lỗi (jpg, jpeg, png, heic, webp, mp4, mov).' if col['check_id'] == 'need_media' else ('Ticket chưa có link hoặc mã SKU sản phẩm, cũng chưa có mã chương trình khuyến mãi.' if col['check_id'] == 'need_input' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'input_unresolved' else join_text(col['error_lines'] or [], ' '))))"
+                  "expr": "cell_text(col['detail']) if col['check_id'] == 'config_ok' else ('Ticket chưa có ảnh hoặc clip chụp lỗi (jpg, jpeg, png, heic, webp, mp4, mov).' if col['check_id'] == 'need_media' else (('Ticket chưa có link hoặc mã SKU sản phẩm, mã đơn hay mã chương trình khuyến mãi.' + (' Link trong ticket là trang đơn hàng / giỏ hàng / thanh toán, không phải trang sản phẩm.' if col['link_kind'] == 'non_product' else '')) if col['check_id'] == 'need_input' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'input_unresolved' else (('Chưa đối chiếu được số tiền thanh toán của đơn với hệ thống đơn hàng: ' + cell_text(col['unverified_text']) + '.') if col['payment_unverified'] else join_text(col['error_lines'] or [], ' ')))))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "'Anh/chị kiểm tra lại thao tác mua trên Web/App; nếu vẫn lỗi, bổ sung ảnh chụp mới và các bước thao tác vào ticket.' if col['check_id'] == 'config_ok' else ('Anh/chị đính kèm ảnh hoặc clip chụp màn hình lỗi vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị bổ sung link hoặc mã SKU sản phẩm, hoặc mã CTKM vào ticket.' if col['check_id'] == 'need_input' else ('Anh/chị kiểm tra và gửi lại link / mã SKU sản phẩm, mã đơn hoặc mã giao dịch đúng.' if col['check_id'] == 'input_unresolved' else 'Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống, rồi chạy lại quy trình.')))"
+                  "expr": "'Anh/chị kiểm tra lại thao tác mua trên Web/App; nếu vẫn lỗi, bổ sung ảnh chụp mới và các bước thao tác vào ticket.' if col['check_id'] == 'config_ok' else ('Anh/chị đính kèm ảnh hoặc clip chụp màn hình lỗi vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị bổ sung link hoặc mã SKU sản phẩm, mã đơn hàng hoặc mã CTKM vào ticket.' if col['check_id'] == 'need_input' else ('Anh/chị kiểm tra và gửi lại link / mã SKU sản phẩm, mã đơn hoặc mã giao dịch đúng.' if col['check_id'] == 'input_unresolved' else ('Monitor đối chiếu số tiền thanh toán của đơn trên hệ thống đơn hàng rồi phản hồi Requester.' if col['payment_unverified'] else 'Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống, rồi chạy lại quy trình.'))))"
                 },
                 {
                   "as": "reporter_clean",
@@ -3365,31 +3778,39 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.4",
             "title": "Dựng ghi chú ticket và danh sách tệp bằng chứng",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "inputs": {
+              "rows": [
+                {
+                  "check_id": "${s08a_detect.decisions.0.check_id}",
+                  "detail": "${s07c_facts.rows_derived.0.detail?}",
+                  "error_lines": "${s07c_facts.rows_derived.0.error_lines?}",
+                  "evidence_ref": "${s08c_evidence.report.ref?}",
+                  "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
+                  "missing_lines": "${s07c_facts.rows_derived.0.missing_lines?}",
+                  "reason": "${s08a_detect.decisions.0.reason?}",
+                  "sku": "${s07c_facts.rows_derived.0.target_sku?}",
+                  "status_label": "${s07c_facts.rows_derived.0.status_label?}",
+                  "conclusions_cfg": "${table.ams_w4_conclusions}",
+                  "pl_in": "${pl?}",
+                  "project_key": "${project_key}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "epic_rules": "${table.ams_w4_inc_02_epic_rules}",
+                  "payment_unverified": "${s07c_facts.rows_derived.0.payment_unverified}",
+                  "unverified_text": "${s07c_facts.rows_derived.0.unverified_text?}",
+                  "link_kind": "${s00c_inputs_extract.rows_derived.0.link_kind}",
+                  "other_read_failed": "${s07c_facts.rows_derived.0.other_read_failed}"
+                }
+              ]
+            }
           },
           {
-            "degrade_when_skipped": {
-              "cases": [
-                {
-                  "reason": "${s08a_detect.decisions.0.reason}. Lý do đọc ticket: ${s00b_media_check.rows_derived.0.ticket_error_text}.",
-                  "when": "s08a_detect.decisions.0.check_id == 'ticket_unreadable'"
-                },
-                {
-                  "reason": "${s08a_detect.decisions.0.reason}.",
-                  "when": "s08a_detect.decisions.0.check_id == 'no_monitor'"
-                },
-                {
-                  "reason": "${s08a_detect.decisions.0.reason}. ${s08d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-02 gắn Epic rồi WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
-                  "when": "s08a_detect.decisions.0.check_id == 'lookup_error'"
-                }
-              ],
-              "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
-              "unless": "s08a_detect.decisions.0.check_id in ['config_ok', 'need_media', 'need_input', 'input_unresolved']"
-            },
             "depends_on": [
               "s08d_ticket_note"
             ],
-            "guard": "s08a_detect.decisions.0.check_id in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch']",
             "id": "s08e_handoff",
             "params": {
               "allowed_targets": [
@@ -3425,26 +3846,35 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.5)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "${s08a_detect.decisions.0.reason}. Lý do đọc ticket: ${s00b_media_check.rows_derived.0.ticket_error_text}.",
+                  "when": "s08a_detect.decisions.0.check_id == 'ticket_unreadable'"
+                },
+                {
+                  "reason": "${s08a_detect.decisions.0.reason}.",
+                  "when": "s08a_detect.decisions.0.check_id == 'no_monitor'"
+                },
+                {
+                  "reason": "${s08a_detect.decisions.0.reason}. ${s08d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-02 gắn Epic rồi WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                  "when": "s08a_detect.decisions.0.check_id == 'lookup_error'"
+                }
+              ],
+              "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
+              "unless": "s08a_detect.decisions.0.check_id in ['config_ok', 'need_media', 'need_input', 'input_unresolved']"
+            },
+            "guard": "s08a_detect.decisions.0.check_id in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch']"
           },
           {
             "depends_on": [
               "s08d_ticket_note"
             ],
-            "guard": "s08a_detect.decisions.0.check_id in ['config_ok', 'need_media', 'need_input', 'input_unresolved', 'lookup_error']",
             "id": "s08f_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "reply_result",
-                "reply_cause",
-                "reply_action",
-                "reply_greeting",
-                "pl",
-                "epic",
-                "monitor"
               ],
               "handoff_inputs": {
                 "epic": "${s08d_ticket_note.rows_derived.0.handoff_epic}",
@@ -3461,10 +3891,19 @@
                 "reply_result": "${s08d_ticket_note.rows_derived.0.reply_result}",
                 "skip_narrative": true
               },
+              "target_workflow": "wf_ams_w1_02",
+              "business_keys": [
+                "reply_result",
+                "reply_cause",
+                "reply_action",
+                "reply_greeting",
+                "pl",
+                "epic",
+                "monitor"
+              ],
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
+              "single_card": true
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
@@ -3472,7 +3911,8 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.6",
             "title": "Không lỗi / thiếu thông tin / lỗi tra → WF-W1-02 (Epic) → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "s08a_detect.decisions.0.check_id in ['config_ok', 'need_media', 'need_input', 'input_unresolved', 'lookup_error']"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -3508,7 +3948,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.3"
+      "version": "1.6.1"
     },
     {
       "data_classes": [
