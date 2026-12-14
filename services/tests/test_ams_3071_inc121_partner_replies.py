@@ -36,9 +36,9 @@ def _steps(pack: dict) -> dict:
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
-def _run(tmp_path: Path, monkeypatch, answers: dict) -> dict:
+def _run(tmp_path: Path, monkeypatch, answers: dict, ocr: str = CHAT) -> dict:
     """The long-chat golden case with this chat on its partner image; step outputs."""
-    monkeypatch.setitem(IMAGES, CHAT_LONG, {**_partner(PIS_32), **answers, "ocr": CHAT})
+    monkeypatch.setitem(IMAGES, CHAT_LONG, {**_partner(PIS_32), **answers, "ocr": ocr})
     head, *cases = GOLDEN.read_text(encoding="utf-8").splitlines()
     golden = tmp_path / GOLDEN.name  # the doubles are picked by the golden's file name
     golden.write_text("\n".join([head, *(c for c in cases if json.loads(c)["id"] == CASE)]) + "\n",
@@ -67,13 +67,37 @@ def test_a_joined_answer_is_still_demoted_and_the_other_reply_carries_iii(tmp_pa
 
 
 def test_two_differing_replies_both_reach_the_ticket_note(tmp_path, monkeypatch):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     out = _run(tmp_path, monkeypatch, {"partner_result": NOT_FOUND, "partner_result_other": FOUND})
     facts = _row(out, "s04c_facts")
     assert facts["partner_text"] == f"Đối tác mẫu: {NOT_FOUND}; {FOUND}"
     assert facts["images_ok"] == 1
-    assert f"|Đối tác phản hồi|Đối tác mẫu: {NOT_FOUND}; {FOUND}|" in \
-        _row(out, "s06e_ticket_text")["ticket_note"]
+    assert _row(out, "s06e_ticket_text")["ticket_note"].split("\n\n")[1:] == [  # #3181: 5-column table
+        "||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái đối tác||"
+        "Trạng thái FRT (Đã tạo/ Đang xử lý)||\n"
+        f"|11201-MOCK-ORDER-1210015|Hoàn tất cọc|{PIS_32}|Không ghi nhận|Đang xử lý|",
+        "Dear anh chị Assignee", "Nhờ anh chị kiểm tra các trạng thái giao dịch trên"]
     assert PIS_32 not in json.dumps(out["s02e_image_rows"], ensure_ascii=False)
+
+
+def _partner_cell(tmp_path, monkeypatch, ocr: str) -> list[str]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    out = _run(tmp_path, monkeypatch, {"partner_result": NOT_FOUND, "partner_result_other": FOUND}, ocr)
+    note = _row(out, "s06e_ticket_text")["ticket_note"]
+    return [ln.split("|")[4] for ln in note.split("\n") if ln.startswith("|11201-MOCK")]
+
+
+def test_partner_cell_is_read_from_the_ocr_text_after_the_code(tmp_path, monkeypatch):
+    """#3181: the code is masked for the model, so the status comes from the raw OCR, per code."""
+    for reply, cell in ((NOT_FOUND, "Không ghi nhận"), (FOUND, "Có ghi nhận")):
+        ocr = f"Mã giao dịch: {PIS_32}\n@FRT {reply} 17:13"
+        assert _partner_cell(tmp_path / reply[:2], monkeypatch, ocr) == [cell]
+
+
+def test_partner_cell_without_a_reply_is_not_guessed(tmp_path, monkeypatch):
+    # the only reply is too far from the code to belong to it
+    ocr = f"Mã giao dịch: {PIS_32}\n" + "Thẻ nạp đang xử lý " * 4 + f"\n@FRT {FOUND} 17:13"
+    assert _partner_cell(tmp_path, monkeypatch, ocr) == ["Chưa đọc được phản hồi"]
 
 
 # ── s02e merge rules, on the pack's own expressions ──────────────────────────
