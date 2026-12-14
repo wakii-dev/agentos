@@ -117,7 +117,7 @@ def test_overlay_holds_the_draft_back_and_the_reminder_is_gone():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
     assert ov["include_workflows"] == [WF]
-    assert _wf(WF)["version"] == "3.4.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146
+    assert _wf(WF)["version"] == "3.5.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146; 3.5.0 = #3153
     pack = _pack()
     assert REMIND not in {w["id"] for w in pack["workflows"]}
     assert f"workflow:{REMIND}" not in pack["intent_labels"] and REMIND not in pack["deployment"]["workflow_tenants"]
@@ -328,7 +328,7 @@ def _s01f_row(roles, ticket_text, role_names=("Mock Viewer", "Mock Editor")):
             "code": "90001", "codes": ["90001"], "ticket_unread": 0,
             "has_monitor": 1, "app_ok": 1, "apps_read_ok": 1, "app_name": "Mock Billing",
             "iam_roles": [{"name": n} for n in role_names], "rcount": 1, "rfailed": 0, "rstatus": "succeeded", "rtool_error": "",
-            "req_text": ticket_text, "conclusion_exists": 0}
+            "srcs": [ticket_text], "conclusion_exists": 0}
 
 
 @pytest.mark.parametrize(("roles", "text", "state"), [
