@@ -4375,7 +4375,7 @@
                 },
                 {
                   "as": "txn_img",
-                  "expr": "[{'code': c, 'st': 'no' if neg and not pos else 'yes' if pos and not neg else ''} for pt in [join_text([tx for k, m in enumerate(col['imgs'] or []) if cell_text(m['filename']) in [p['file'] for p in col['part']] for o in [((col['ocr'] or []) + [None] * len(col['imgs'] or []))[k]] for tx in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ')) if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), ' ', ''), '\\t', ''), '.', ''), '-', '')]], '#')] for c in col['pis_digits'] if c in pt for neg in [regex_match(pt, c + '[^0-9]{0,30}?khong(co)?ghinhan')] for pos in [regex_match(pt, c + '(?:(?!khong|chua)[^0-9]){0,30}?coghinhan')]]"
+                  "expr": "[{'code': c, 'st': 'no' if neg and not pos else 'yes' if pos and not neg else ''} for pt in [join_text([tx for k, m in enumerate(col['imgs'] or []) if cell_text(m['filename']) in [p['file'] for p in col['part']] for o in [((col['ocr'] or []) + [None] * len(col['imgs'] or []))[k]] for tx in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ')) if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), ' ', ''), '\\t', ''), '.', ''), '-', '')]], '#')[:9500]] for c in col['pis_digits'] if c in pt for neg in [regex_match(pt, c + '[^0-9]{0,30}?(?:khong|ko|hong|hok)(?:co)?ghinhan(?![a-z]{0,8}\\\\?)')] for pos in [regex_match(pt, c + '(?:(?!khong|ko|hong|hok|chua)[^0-9]){0,30}?coghinhan(?!khong|ko|hong|hok|chua|[a-z]{0,8}\\\\?)')]]"
                 },
                 {
                   "as": "images",
@@ -4778,7 +4778,7 @@
                 },
                 {
                   "as": "rows12",
-                  "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['partner'] + '|' + r['frt'] + '|' for r in col['tx_img']]"
+                  "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['partner'] + '|' + r['frt'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + ' giao dịch khác trong ảnh'] if len(col['tx_img']) > 12 else [])"
                 },
                 {
                   "as": "table12",
@@ -5007,7 +5007,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.0"
+      "version": "2.8.1"
     },
     {
       "data_classes": [

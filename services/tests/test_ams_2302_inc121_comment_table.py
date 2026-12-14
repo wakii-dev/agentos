@@ -219,7 +219,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.8.0"  # 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.8.1"  # 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
@@ -274,6 +274,10 @@ def test_the_golden_pins_the_new_comment():
     assert len(notes) >= 4 and len(bodies) >= 30
     old = [n for n in notes if NEW_HEAD not in n.split("\n")]  # #3181: INC-12.1 ict5 uses the 5-column table
     assert len(old) >= 2 and all(TABLE_HEAD in n.split("\n") and "\nKết luận: " in n for n in old)
+    new = [n for n in notes if NEW_HEAD in n.split("\n")]
+    assert all("Kết luận" not in n and len(n.split("\n\n")[1].split("\n")[0].strip("|").split("||")) == 5
+               and all(len(r.strip("|").split("|")) == 5 for r in n.split("\n\n")[1].split("\n")[1:])
+               for n in new)  # the golden has no 5-column note yet; the unit tests below pin it
     short = [b for b in bodies if "bổ sung thông tin còn thiếu:" in b]
     assert short and all("\nKết luận: " in b for b in bodies if b not in short)
     assert not [t for t in notes + bodies if "luật PL" in t]
@@ -368,3 +372,12 @@ def test_inc121_new_table_mutations_are_caught(packs, label):
         d["expr"] = "0"
     got = _derive(step, _img13(st, [(3, "no"), (7, "yes"), (11, "yes")]))["ticket_note"]
     assert got.count(f"|{ORDER}|") != 3 or NEW_HEAD not in got
+
+
+def test_inc121_table_is_capped_so_the_note_fits_w1_02(packs):
+    st = _status(packs[0])
+    txns = [_txn(st, i, 3) for i in range(1, 41)]
+    row = _row(txns=txns, txn_img=[{"code": _code(i), "st": "yes"} for i in range(1, 41)])
+    note = _note(packs, row)
+    assert note.count(f"|{ORDER}|") == 12 and "... và 28 giao dịch khác trong ảnh" in note
+    assert len(note) <= 4000

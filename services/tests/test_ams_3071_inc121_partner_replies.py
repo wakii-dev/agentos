@@ -165,3 +165,35 @@ def test_the_reply_fields_say_one_verbatim_bubble_and_the_data_purpose_counts_th
     assert "ngắn gọn" not in fields["partner_result"]
     assert "chỉ giữ 8 trường" in next(w for w in pack["workflows"] if w["id"] == INC121)[
         "data_purpose"]
+
+
+# ── #3181 review: the partner cell on txn_img, on the pack's own expression ──
+CODES = ["1001230007462068", "1001230007457912", "1001230007453900"]
+
+
+def _txn_img(ocr: str, codes: list[str]) -> dict[str, str]:
+    expr = next(d["expr"] for d in _steps(load_pack(PACK_ID))["s04c_facts"]["params"]["derivations"]
+                if d["as"] == "txn_img")
+    col = {"imgs": [{"filename": "a.png"}], "ocr": [{"document": {"text": ocr}}],
+           "part": [{"file": "a.png"}], "pis_digits": codes}
+    return {r["code"]: r["st"] for r in evaluate(expr, {"col": col})}
+
+
+def test_txn_img_reads_the_real_three_code_chat():
+    ocr = (f"Mã giao dịch {CODES[0]}\n@FRT không có ghi nhận ạ 17:13\n"
+           f"Mã giao dịch {CODES[1]}\n@FRT có ghi nhận ạ 17:14\n"
+           f"Mã giao dịch {CODES[2]}\n@FRT có ghi nhận ạ 17:15")
+    assert _txn_img(ocr, CODES) == {CODES[0]: "no", CODES[1]: "yes", CODES[2]: "yes"}
+
+
+def test_txn_img_never_reads_a_negated_or_asked_reply_as_yes():
+    for reply in ("ko có ghi nhận ạ", "hông có ghi nhận", "chưa có ghi nhận", "không có ghi nhận không ạ?",
+                  "có ghi nhận không ạ?", "có ghi nhận chưa ạ?", "có ghi nhận ạ?"):
+        assert _txn_img(f"{CODES[0]} {reply}", CODES[:1])[CODES[0]] != "yes", reply
+    assert _txn_img(f"{CODES[0]} ko có ghi nhận ạ", CODES[:1])[CODES[0]] == "no"
+    assert _txn_img(f"{CODES[0]} có ghi nhận không ạ?", CODES[:1])[CODES[0]] == ""
+
+
+def test_txn_img_survives_a_huge_ocr():
+    ocr = f"{CODES[0]} có ghi nhận ạ\n" + "Thẻ nạp đang xử lý " * 2000
+    assert _txn_img(ocr, CODES[:1])[CODES[0]] == "yes"
