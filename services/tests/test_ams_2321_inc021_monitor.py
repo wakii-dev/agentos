@@ -398,7 +398,7 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "evidence_ref": "", "project_key": "FADS", "pl_in": "",
                                        "conclusions_cfg": [], "summary": "", "description": "",
                                        "epic_rules": [], "reporter": "Nhân viên Mẫu 01",
-                                       "reporter_name": "nv.mau01", "payment_unverified": False,
+                                       "reporter_name": "nv.mau01", "payment_unverified": False, "other_read_failed": False,
                                        "unverified_text": "", "link_kind": ""})
     assert got["reply_greeting"] == (GREET.format("nv.mau01") if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
@@ -421,7 +421,7 @@ def test_the_greeting_tags_the_ticket_creator_or_stays_generic(reporter_name, re
                                        "evidence_ref": "", "project_key": "FADS", "pl_in": "",
                                        "conclusions_cfg": [], "summary": "", "description": "",
                                        "epic_rules": [], "reporter": reporter,
-                                       "reporter_name": reporter_name, "payment_unverified": False,
+                                       "reporter_name": reporter_name, "payment_unverified": False, "other_read_failed": False,
                                        "unverified_text": "", "link_kind": ""})
     assert got["reply_greeting"] == greeting
     assert got["reporter"] is None and got["reporter_name"] is None

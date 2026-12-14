@@ -1,4 +1,4 @@
-"""#3183 (spec ams-inc-02-1-aegis AD-43…AD-46, FADS-53869) — wf_ams_inc_02_1 1.6.0.
+"""#3183 (spec ams-inc-02-1-aegis AD-30…AD-33, FADS-53869) — wf_ams_inc_02_1 1.6.1.
 
 * s00c tells an order link / a cart link from a product link: only a product link is a slug for s04b,
   an order link gives the order code, a ticket with only an order code is looked up.
@@ -281,17 +281,65 @@ def test_t10_the_same_failed_read_with_matching_amounts_stays_a_system_lookup_er
     assert _fires(_rules(), _facts_of(got)) == ["lookup_error"]
 
 
-def test_t13_the_texts_for_the_requester_and_the_monitor():
-    note = _steps()["s08d_ticket_note"]["params"]
+def _reply(check_id, **over):
+    row = {"check_id": check_id, "reason": "r", "detail": "d", "status_label": "s", "sku": "1",
+           "has_promo": False, "missing_lines": [], "error_lines": ["Lỗi hệ thống khi đọc x."],
+           "evidence_ref": "", "project_key": "FADS", "pl_in": "", "conclusions_cfg": [],
+           "summary": "", "description": "", "epic_rules": [], "reporter": "NV",
+           "reporter_name": "nv.mau01", "payment_unverified": False, "unverified_text": "",
+           "link_kind": "", "other_read_failed": False}
+    return _derive("s08d_ticket_note", {**row, **over}, _steps()["s08d_ticket_note"]["params"])
 
-    def reply(check_id, **over):
-        row = {"check_id": check_id, "reason": "r", "detail": "d", "status_label": "s", "sku": "1",
-               "has_promo": False, "missing_lines": [], "error_lines": ["Lỗi hệ thống khi đọc x."],
-               "evidence_ref": "", "project_key": "FADS", "pl_in": "", "conclusions_cfg": [],
-               "summary": "", "description": "", "epic_rules": [], "reporter": "NV",
-               "reporter_name": "nv.mau01", "payment_unverified": False, "unverified_text": "",
-               "link_kind": ""}
-        return _derive("s08d_ticket_note", {**row, **over}, note)
+
+def test_p2_1_a_ticket_with_only_a_transaction_code_is_not_told_it_lacks_one():
+    """TXN-only stays need_input (§4.8) with NO new wording: the words must not claim the ticket
+    lacks a transaction code it has."""
+    txn = _s00c(description="mã giao dịch TXN-MOCK-0202")
+    assert txn["has_any_input"] is False
+    need = _reply("need_input")
+    rule = next(r for r in _rules() if r["id"] == "need_input")
+    for text in (need["reply_cause"], need["reply_action"], rule["reason"]):
+        assert "giao dịch" not in text, text
+    assert "mã đơn" in need["reply_cause"] and "mã đơn" in need["reply_action"]
+
+
+def test_p2_3_a_payment_error_read_while_another_read_failed_tells_the_monitor():
+    """T-9: the lookup failure no longer turns the answer into lookup_error, so the comment says
+    that another read failed (neutral: no system name, no instruction — R-6)."""
+    fail = [{"index": 0, "status": "failed", "reason": "not_permitted", "code": "upstream_forbidden"}]
+    got = _derive("s07c_facts", _facts_row(
+        has_order_code=True, order_code="O-1", order_code_seen="O-1", order_status="1",
+        i_order=[{"orderCode": "O-1"}], recon_summary=_recon(mismatch=1), recon_rows=_line(),
+        r_promo=fail, promo_code_portal=None, web_promo_code=None))
+    assert got["other_read_failed"] is True and got["promo_read_failed"] is True
+    note = _reply("payment_error_logged", other_read_failed=got["other_read_failed"])["ticket_note"]
+    assert "Có lần đọc dữ liệu khác bị lỗi" in note and "quyền" in note
+    clean = _reply("payment_error_logged", other_read_failed=False)["ticket_note"]
+    assert "Có lần đọc dữ liệu khác bị lỗi" not in clean
+    assert "Có lần đọc dữ liệu khác bị lỗi" not in _reply("config_ok", other_read_failed=True)["ticket_note"]
+    # the failing order read alone is not «another» read: there is no payment error to report then
+    order_fail = _derive("s07c_facts", _facts_row(r_order=fail, has_order_code=True, order_code="O-1"))
+    assert order_fail["other_read_failed"] is False and order_fail["lookup_failed"] is True
+
+
+def test_p2_2_no_ratchet_row_is_needed_the_read_flags_carry_no_system_name():
+    """The lint follows every column a note reads; `lookup_failed` reads `read_failed` (booleans),
+    not `fails` (whose labels name a system) — so W4 INC-02.1 needs no baseline row."""
+    import _pack_lint_ticket_note as note
+    import _pack_lint_user_text as text
+
+    pack = load_pack(PACK_ID)
+    listed = {note: note.load_baseline(), text: text.load_baseline(text.BASELINE)}
+    for mod, rows in listed.items():
+        assert not [h for h in mod.pack_hits(pack) - rows if h[1] == WF]
+        # …and no RSA row was added to the ratchet for this workflow
+        assert (PACK_ID, WF, "s08e_handoff", "RSA") not in rows
+    wf = next(w for w in pack["workflows"] if w["id"] == WF)
+    assert ("s08e_handoff", "RSA") not in note.note_hits(wf)
+
+
+def test_t13_the_texts_for_the_requester_and_the_monitor():
+    reply = _reply
 
     unverified = reply("lookup_error", payment_unverified=True, unverified_text="hệ thống đơn hàng chưa ghi nhận")
     assert "chưa đối chiếu được số tiền" in unverified["reply_result"]
@@ -400,5 +448,5 @@ def test_t17_version_and_the_overlay_still_builds_what_the_pack_ships():
         if step["id"] == "s08f_handoff":
             step["title"] = next(s for s in shipped["definition"]["steps"] if s["id"] == step["id"])["title"]
     assert steps == shipped["definition"]["steps"]
-    assert authored["version"] == shipped["version"] == "1.6.0"  # T-17a
+    assert authored["version"] == shipped["version"] == "1.6.1"  # T-17a
     assert [e["block"] for e in authored["include_blocks"]] == ["ams_order_oms_reconcile"]

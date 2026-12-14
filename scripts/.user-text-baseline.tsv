@@ -131,7 +131,6 @@ ams-w3-finance-reconciliation	wf_ams_inc_12_2	s06f_reply_handoff	tên tool / tr�
 ams-w3-finance-reconciliation	wf_ams_inc_12_2	s06g_handoff	mã quy trình
 ams-w3-finance-reconciliation	wf_ams_inc_12_2	s06g_handoff	tên tool / trường
 ams-w4-channel-integration-check	wf_ams_inc_02_1	s08e_handoff	mã quy trình
-ams-w4-channel-integration-check	wf_ams_inc_02_1	s08e_handoff	RSA
 ams-w4-channel-integration-check	wf_ams_inc_02_1	s08e_handoff	tên tool / trường
 ams-w4-channel-integration-check	wf_ams_inc_02_2	s03f_handoff	mã quy trình
 ams-w4-channel-integration-check	wf_ams_inc_02_2	s03f_handoff	tên tool / trường
