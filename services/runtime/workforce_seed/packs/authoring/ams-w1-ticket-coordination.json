@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. Sửa ở finished pack; overlay chỉ nâng version. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
     "#3076 B (2026-12-11, spec ams-sr-09-1 RW-13): ams_required_fields 1.43.0, W1-01 1.132.0 (chỉ đọc lại bảng) — SR-09.1 / system dòng chữ chỉ nhận đường dẫn http(s)://; ảnh hệ thống phải là file đính kèm thật (dòng image_attachment, gồm ảnh dán trong comment). Bỏ tên file ảnh và các cụm «ảnh chụp / ảnh màn hình / đính kèm / clip / video / screenshot» (TADS-68709: mô tả ghi «ảnh chụp màn hình đính kèm», 0 file, vẫn qua 2.1). Dòng của UC khác không đổi.",
     "#3101 (2026-12-11, TADS-68634/68729): W1-02 1.72.0 — REVERT phần bắn câu hỏi của #3068; s06qa_ack_text về #2841 (chỉ ghi ack_comment + chuyển 1.Confirm). Câu hỏi bổ sung do W1-01 đảm nhiệm (có lời chào, không chuyển trạng thái). Không đụng fix đọc ảnh.",
     "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0 — INC-06.1 phát hiện ảnh cổng NVC sai hãng ⇒ trường image_carrier báo «ảnh không khớp nhà vận chuyển» (fail-safe khi không rõ hãng). Không thêm bước/skill/connection.",
@@ -1794,7 +1795,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.141.0",
+      "version": "1.142.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2252,7 +2253,7 @@
         }
       },
       "status": "published",
-      "version": "1.73.1"
+      "version": "1.74.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

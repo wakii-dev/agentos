@@ -12,7 +12,8 @@
     "1.5.0 (#3046): SR-06.1 2.5.0, SR-07.1 / SR-08.1 2.3.0 — mail xin duyệt bố cục mới; ams_data_export_chains 1.2.0.",
     "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi.",
     "#3047 (2026-12-10, spec ams-sr-data-export R-26/R-27): 1.7.0 — ams_data_export_asks 1.2.0 (câu confirm_bod / confirm_tbp theo chủ dự án); wf_ams_sr_data_export_mail_result 1.2.0, SR-06.1 2.6.0, SR-07.1 / SR-08.1 2.4.0 — comment đồng ý (team_comment cho W1-02, skip_narrative) và từ chối (reply_body cho W1-04) theo người trả lời + tiêu đề mail (reply_sender, subject từ wf_mail_track_replies); thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case.",
-    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ib_rule_extract → ams_use_case_detect@1.2.0 (memo): wf_ams_sr_06_1 2.7.0, wf_ams_sr_07_1 2.5.0, wf_ams_sr_08_1 2.5.0."
+    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ib_rule_extract → ams_use_case_detect@1.2.0 (memo): wf_ams_sr_06_1 2.7.0, wf_ams_sr_07_1 2.5.0, wf_ams_sr_08_1 2.5.0.",
+    "#3133 (2026-12-14, spec ams-sr-data-export R-31 / R-32, AD-50 / AD-51): 1.8.0 — ams_data_export_chains 1.4.0: mẫu mail SR-06.1 / 07.1 / 08.1 «Người confirm: {confirm_block}» một dòng; block ams_data_export: confirm_block = «mã - tên - chức danh|BOD» (comment) / «Ảnh xác nhận đính kèm» (ảnh, không tên tệp) / confirm_line (không «+ »); bỏ description_line («Template lấy từ mô tả ticket: …») khỏi thân mail và approval_summary (bảng template đã liệt kê cột). wf_ams_sr_06_1 2.8.0, wf_ams_sr_07_1 / wf_ams_sr_08_1 2.6.0. Bảng chains lên version mới ⇒ To/CC nhập trên Portal về rỗng, chủ dự án chấp nhận nhập lại sau deploy (B 2026-12-14). Dòng SR-20.1 không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -120,7 +121,7 @@
     }
   ],
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.7.0",
+  "pack_version": "1.8.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -176,7 +177,7 @@
       "rows": [
         {
           "extra_labels": [],
-          "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+          "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm: {confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
           "mail_cc": [],
           "mail_profile": "sr-06-1",
           "mail_subject_template": "[Request - Data - ICT] Hỗ trợ xuất data {summary}",
@@ -189,7 +190,7 @@
         },
         {
           "extra_labels": [],
-          "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+          "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm: {confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
           "mail_cc": [],
           "mail_profile": "sr-07-1",
           "mail_subject_template": "[Request - Data - VAC] Hỗ trợ xuất data {summary}",
@@ -204,7 +205,7 @@
           "extra_labels": [
             "GORIC"
           ],
-          "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm:\n{confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
+          "mail_body_template": "Dear anh,\n\nNhờ anh xem xét và confirm giúp em trường hợp yêu cầu xuất data sau:\n\nNgười yêu cầu: {requester}\n\nNgười confirm: {confirm_block}\n\nNgười phụ trách AMS: {ams_owner}\n\nMục đích: {export_purpose}\n\nRule lấy data: {export_rule}\n\nThời gian lấy data: {export_period}\n\nTemplate:\n{template_table}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
           "mail_cc": [],
           "mail_profile": "sr-08-1",
           "mail_subject_template": "[Request - Data - Thuốc] Hỗ trợ xuất data {summary}",
@@ -229,7 +230,7 @@
           "use_case": "SR-20.1"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "columns": [
@@ -7386,7 +7387,6 @@
                   "confirm_line": "${ib_decide.rows_derived.0.confirm_line}",
                   "confirmer": "${ib_decide.rows_derived.0.confirmer?}",
                   "description_columns": "${ib_template.rows_derived.0.description_columns}",
-                  "description_line": "${ib_template.rows_derived.0.description_line}",
                   "image_fetch": "${ib_image_fetch.items?}",
                   "issue_key": "${issue_key}",
                   "monitor_code": "${ib_ticket.monitor_name?}",
@@ -7479,7 +7479,7 @@
                 },
                 {
                   "as": "confirm_block",
-                  "expr": "('+ ' + join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ')) if col['confirmer_code'] != '' else (('+ Ảnh xác nhận (đính kèm): ' + cell_text(map_value('file', col['confirm_image'], ''))) if not is_null(col['confirm_image']) else ('+ ' + cell_text(col['confirm_line'])))"
+                  "expr": "join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ') if col['confirmer_code'] != '' else ('Ảnh xác nhận đính kèm' if not is_null(col['confirm_image']) else cell_text(col['confirm_line']))"
                 },
                 {
                   "as": "purpose_text",
@@ -7519,7 +7519,7 @@
                 },
                 {
                   "as": "body_text",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{')"
                 },
                 {
                   "as": "mail_subject",
@@ -7547,7 +7547,7 @@
                 },
                 {
                   "as": "approval_summary",
-                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['description_line']), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
                 },
                 {
                   "as": "fetched",
@@ -7815,7 +7815,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
       "data_classes": [
@@ -9355,7 +9355,6 @@
                   "confirm_line": "${ib_decide.rows_derived.0.confirm_line}",
                   "confirmer": "${ib_decide.rows_derived.0.confirmer?}",
                   "description_columns": "${ib_template.rows_derived.0.description_columns}",
-                  "description_line": "${ib_template.rows_derived.0.description_line}",
                   "image_fetch": "${ib_image_fetch.items?}",
                   "issue_key": "${issue_key}",
                   "monitor_code": "${ib_ticket.monitor_name?}",
@@ -9448,7 +9447,7 @@
                 },
                 {
                   "as": "confirm_block",
-                  "expr": "('+ ' + join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ')) if col['confirmer_code'] != '' else (('+ Ảnh xác nhận (đính kèm): ' + cell_text(map_value('file', col['confirm_image'], ''))) if not is_null(col['confirm_image']) else ('+ ' + cell_text(col['confirm_line'])))"
+                  "expr": "join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ') if col['confirmer_code'] != '' else ('Ảnh xác nhận đính kèm' if not is_null(col['confirm_image']) else cell_text(col['confirm_line']))"
                 },
                 {
                   "as": "purpose_text",
@@ -9488,7 +9487,7 @@
                 },
                 {
                   "as": "body_text",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{')"
                 },
                 {
                   "as": "mail_subject",
@@ -9516,7 +9515,7 @@
                 },
                 {
                   "as": "approval_summary",
-                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['description_line']), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
                 },
                 {
                   "as": "fetched",
@@ -9784,7 +9783,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "data_classes": [
@@ -11324,7 +11323,6 @@
                   "confirm_line": "${ib_decide.rows_derived.0.confirm_line}",
                   "confirmer": "${ib_decide.rows_derived.0.confirmer?}",
                   "description_columns": "${ib_template.rows_derived.0.description_columns}",
-                  "description_line": "${ib_template.rows_derived.0.description_line}",
                   "image_fetch": "${ib_image_fetch.items?}",
                   "issue_key": "${issue_key}",
                   "monitor_code": "${ib_ticket.monitor_name?}",
@@ -11417,7 +11415,7 @@
                 },
                 {
                   "as": "confirm_block",
-                  "expr": "('+ ' + join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ')) if col['confirmer_code'] != '' else (('+ Ảnh xác nhận (đính kèm): ' + cell_text(map_value('file', col['confirm_image'], ''))) if not is_null(col['confirm_image']) else ('+ ' + cell_text(col['confirm_line'])))"
+                  "expr": "join_text([x for x in [col['confirmer_code'], cell_text(map_value('name', col['confirmer'], '')) or '', ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ') if col['confirmer_code'] != '' else ('Ảnh xác nhận đính kèm' if not is_null(col['confirm_image']) else cell_text(col['confirm_line']))"
                 },
                 {
                   "as": "purpose_text",
@@ -11457,7 +11455,7 @@
                 },
                 {
                   "as": "body_text",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{') + (('\\n\\n' + text_replace(cell_text(col['description_line']), '\\x02', '')) if cell_text(col['description_line']) != '' else '')"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['values'][0][1]), '{summary}', col['values'][1][1]), '{reporter}', col['values'][2][1]), '{confirm_line}', col['values'][3][1]), '{attachment_names}', col['values'][4][1]), '{export_rule}', col['values'][5][1]), '{requester}', col['values'][6][1]), '{confirm_block}', col['values'][7][1]), '{ams_owner}', col['values'][8][1]), '{export_purpose}', col['values'][9][1]), '{export_period}', col['values'][10][1]), '\\x01', '{')"
                 },
                 {
                   "as": "mail_subject",
@@ -11485,7 +11483,7 @@
                 },
                 {
                   "as": "approval_summary",
-                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['description_line']), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
+                  "expr": "join_text([x for x in [cell_text(col['issue_key']) + ' · ' + col['mail_subject'], 'Tệp đính kèm: ' + (col['attachment_names'] or 'không có'), cell_text(col['confirm_line']), ('Link ticket: ' + col['ticket_href']) if col['ticket_href'] != '' else ''] if x != ''], '\\n')"
                 },
                 {
                   "as": "fetched",
@@ -11752,7 +11750,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "data_classes": [

@@ -41,9 +41,11 @@ def test_the_context_columns_reach_the_approval_card_and_mail(wf_id):
     assert template["description_columns"] == COLUMNS
     assert (template["template_source"], template["template_read"]) == ("description", 1)
     assert template["attachments"] == []
-    label = "Template lấy từ mô tả ticket: " + ", ".join(COLUMNS)
-    assert label in v["ib_mail_send"]["inputs"]["mail"]["approval_summary"]
-    assert label in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    # #3133 R-32: the template table lists the columns; no «Template lấy từ mô tả ticket» line
+    assert "Template lấy từ mô tả ticket" not in v["ib_mail_send"]["inputs"]["mail"]["approval_summary"]
+    body = v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "Template lấy từ mô tả ticket" not in body
+    assert all(f"<th>{c}</th>" in body for c in COLUMNS)
 
 
 def test_jira_header_uses_the_column_names_for_pii_and_keeps_notes():

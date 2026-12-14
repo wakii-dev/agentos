@@ -34,7 +34,7 @@ def test_subject_and_greeting_per_chain(wf_id):
 
 def test_each_item_is_its_own_line_in_order():
     body = _mail(run(reporter="NV-MOCK-2602"))["mail_body_html"]
-    heads = ["Người yêu cầu: ", "Người confirm:", "Người phụ trách AMS: ", "Mục đích: ",
+    heads = ["Người yêu cầu: ", "Người confirm: ", "Người phụ trách AMS: ", "Mục đích: ",
              "Rule lấy data: ", "Thời gian lấy data: ", "Template:", "Ticket: "]
     at = [body.index("<br>\n" + h) for h in heads]
     assert at == sorted(at)
@@ -63,13 +63,13 @@ def test_a_comment_confirmer_is_code_name_title():
             comments=[comment("NV-MOCK-2602", "Đồng ý, cf", name="Phó Phòng Mẫu")])
     assert v["ib_decide"]["rows_derived"][0]["outcome"] == "card"
     body = _mail(v)["mail_body_html"]
-    assert re.search(r"Người confirm:<br>\n\+ NV-MOCK-2602 - Phó Phòng Mẫu - [^<]+<br>", body)
+    assert re.search(r"<br>\nNgười confirm: NV-MOCK-2602 - Phó Phòng Mẫu - [^<+]+<br>", body)  # #3133
 
 
 def test_an_image_confirm_is_named_and_attached():
     v = run(reporter="NV-MOCK-2603", images={"confirm.png": "Re: xuất data — Đồng ý, A."})
     mail = _mail(v)
-    assert "+ Ảnh xác nhận (đính kèm): confirm.png" in mail["mail_body_html"]
+    assert "<br>\nNgười confirm: Ảnh xác nhận đính kèm<br>" in mail["mail_body_html"]  # #3133
     assert "confirm.png" in [a["filename"] for a in mail["mail_attachments"]]
     assert "confirm.png" in mail["attachment_names"]
 
@@ -108,7 +108,7 @@ def test_every_value_is_escaped_only_platform_markup_is_html():
 
 def test_the_seed_rows_use_the_new_layout_and_only_known_variables():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
-    assert chains["version"] == "1.3.0"  # #3045: row SR-20.1 + agree_* columns
+    assert chains["version"] == "1.4.0"  # #3045: row SR-20.1 + agree_* columns; #3133 one-line confirm
     for row in chains["rows"]:
         assert row["mail_body_template"].startswith("Dear anh,\n")
         # #3045: SR-20.1 (key phần mềm) has no purpose / period / template — the same layout otherwise
