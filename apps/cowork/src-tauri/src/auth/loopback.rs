@@ -195,11 +195,16 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
-        // The listener went with the wait: nothing answers on its port any more.
-        assert!(
-            TcpStream::connect(&addr).is_err(),
-            "listener still bound on {addr}"
-        );
+        // The listener went with the wait: nothing answers on its port any more. tiny_http closes
+        // it on its own accept thread (not joined on drop), so allow it a short while (#3155).
+        let freed = (0..40).any(|_| {
+            if TcpStream::connect(&addr).is_err() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            false
+        });
+        assert!(freed, "listener still bound on {addr} after 2s");
     }
 
     #[test]
