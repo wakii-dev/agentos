@@ -1,6 +1,8 @@
 """Environment-backed settings for the Guard Plane shadow check."""
 from __future__ import annotations
 
+from typing import Literal
+
 try:
     from pydantic import Field
 except ImportError:  # pragma: no cover
@@ -19,4 +21,10 @@ class GuardPlaneSettings(DatasetSettings):  # type: ignore[misc]
     )
     guard_plane_shadow_allow_rate: float = Field(
         default=0.0, validation_alias="AGENTOS_GUARD_PLANE_SHADOW_ALLOW_RATE", ge=0.0, le=1.0
+    )
+    guard_plane_data_mode: Literal["off", "monitor", "enforce"] = Field(
+        default="off", validation_alias="AGENTOS_GUARD_PLANE_DATA_MODE"
+    )
+    guard_plane_memory_mode: Literal["off", "monitor", "enforce"] = Field(
+        default="off", validation_alias="AGENTOS_GUARD_PLANE_MEMORY_MODE"
     )
