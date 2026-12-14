@@ -9,6 +9,8 @@ from typing import NamedTuple
 
 from prometheus_client import Counter
 
+from services.runtime.tools.mcp_guard_scan import string_leaves
+
 from .guard_plane_client import DataSegment, DataVerdict, GuardPlaneClient
 
 logger = logging.getLogger("agentos.runtime.ai.guard.guard_plane_data")
@@ -137,3 +139,25 @@ def isolate(
             out.append(result.isolated if result and result.isolated else _local_block(seg.text))
     line = verdict.isolation.system_line if verdict.isolation else ""
     return Isolated(out, line, tainted, frozenset(blocked))
+
+
+class MemoryWriteBlocked(Exception):
+    """The Guard Plane blocked a memory write, or could not finish scanning it, in enforce."""
+
+
+def memory_poison(worker_id: str, key: str, value: object) -> float:
+    """Scan a memory write; return 1.0 when flagged, raise MemoryWriteBlocked in enforce on a block or no verdict."""
+    from services.api.config import settings
+
+    mode = settings.guard_plane_memory_mode
+    if mode == "off":
+        return 0.0
+    text = value if isinstance(value, str) else "\n".join(string_leaves(value))
+    source = f"memory:{worker_id}/{key}"
+    verdict = scan("memory_write", "memory", [DataSegment(segment_id(source), text, source)], False)
+    if mode != "enforce":
+        return 0.0
+    seg = verdict.segments[0] if verdict is not None and verdict.segments else None
+    if seg is None or seg.scan_state == "incomplete" or seg.action == "block":
+        raise MemoryWriteBlocked(source)
+    return 0.0 if seg.action == "allow" else 1.0
