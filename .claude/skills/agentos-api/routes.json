@@ -14,7 +14,9 @@
   {"method": "GET", "path": "/workflows/{wf_id}/texts", "write": false, "note": "display texts of a published workflow that may be edited: {workflow_id, version, texts:[{path, text}]}"},
   {"method": "POST", "path": "/workflows/{wf_id}/text-edits", "write": true, "note": "edit display texts and publish as the next version; body {base_version, edits:[{path, text}], changelog?}"},
   {"method": "GET", "path": "/workflows/{wf_id}/source", "write": false, "note": "authoring source of a published pack workflow (skill_ref + params, ${table.*}): {version, source_version, source_origin, stale, definition}"},
-  {"method": "POST", "path": "/workflows/{wf_id}/source-edits", "write": true, "note": "compile an edited source and publish as the next version; body {base_version, definition, changelog?, dry_run?, allow_stale_source?}"},
+  {"method": "POST", "path": "/workflows/{wf_id}/source-edits", "write": true, "note": "compile an edited source and publish as the next version (publish: false writes a draft instead); body {base_version, definition, changelog?, dry_run?, allow_stale_source?, publish?}"},
+  {"method": "POST", "path": "/workflows/source-creates", "write": true, "note": "create a new workflow from source against one installed pack, as a draft by default; body {pack_id, workflow_id, name, description, definition, worker_id?, visibility?, changelog?, dry_run?, publish?}"},
+  {"method": "POST", "path": "/workflows/{wf_id}/publish", "write": true, "note": "publish; query: version_id, force, reason — a draft from source needs a passing test run or force+reason"},
 
   {"method": "GET", "path": "/skill-catalog", "write": false, "note": "every published skill the profile sees, by functional category: source (general/aegis/MCP), systems + tools (read/write), inputs/outputs, usable for this account + blockers {code, owner}; systems to order from; query: category, source, q, usable, locale"},
 
@@ -33,5 +35,5 @@
   {"method": "GET", "path": "/runs", "write": false, "note": "list runs; query: page, page_size, since, status, workflow_id, q, mine"},
   {"method": "GET", "path": "/runs/{run_id}", "write": false, "note": "one run with steps, artifacts, audit, approvals"},
   {"method": "GET", "path": "/runs/{run_id}/artifacts", "write": false, "note": "artifacts of a run"},
-  {"method": "POST", "path": "/runs", "write": true, "note": "start a run (profiles with AGENTOS_TIER=ci only); body {workflow_id, inputs}"}
+  {"method": "POST", "path": "/runs", "write": true, "note": "start a run (profiles with AGENTOS_TIER=ci only); body {workflow_id, inputs, workflow_version_id?} (workflow_version_id pins a draft to test it)"}
 ]

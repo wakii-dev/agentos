@@ -990,9 +990,33 @@ paths:
         credential routes) or a platform admin; anyone else gets 404. The publish gate
         above is unchanged, and the `workflow.published` audit row carries
         `acting_tenant` (the caller's home tenant).
+
+        Draft (spec `workflow-create-api` R-10): when `version_id` is given, or the
+        workflow was created by `POST /workflows/source-creates`, the call publishes a
+        draft instead (owner or admin): `version_id`, else the newest source draft. It
+        needs a run with `status=succeeded`, `outcome=completed` pinned to a draft with
+        the same definition - otherwise 409 with `extensions.reason =
+        "no_passing_test_run"`, unless `force=true` and a non-empty `reason` (422 when
+        `force` comes without `reason`). Without these parameters, a workflow not
+        created from source is published exactly as before.
       tags: [workflows]
       parameters:
         - { $ref: '#/components/parameters/HoSharedTenant' }
+        - name: version_id
+          in: query
+          required: false
+          description: The draft version to publish (a snapshot version of this workflow with a source).
+          schema: { type: string, maxLength: 64 }
+        - name: force
+          in: query
+          required: false
+          description: Publish the draft with no passing test run; needs `reason`.
+          schema: { type: boolean, default: false }
+        - name: reason
+          in: query
+          required: false
+          description: Why the draft is published with `force=true` (kept in the audit).
+          schema: { type: string, maxLength: 500 }
       responses:
         '200':
           description: The published version.
@@ -1004,6 +1028,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
 
   /workflows/{wf_id}/versions:
     parameters:
@@ -1192,7 +1217,8 @@ paths:
         by the newest `POST …/source-edits`. `stale` is true when the running version
         is newer than the source (a text edit, a table republish or a Publish came
         after it). 409: the workflow is not `published`, or it is not a workflow of an
-        installed pack.
+        installed pack. A workflow created by `POST /workflows/source-creates` and not
+        yet published is served too: its newest draft.
       tags: [workflows]
       responses:
         '200':
@@ -1226,6 +1252,13 @@ paths:
         `allow_stale_source` is not set, the source compiles to the running version,
         there is no source, or the publish gate refused (the workflow keeps its
         version). 422: the source fails a pack check; the detail names the step.
+
+        `publish: false` (spec `workflow-create-api` R-10) writes a draft instead: a
+        snapshot version a test run pins to (`POST /runs` with `workflow_version_id`),
+        published later by `POST /workflows/{wf_id}/publish`; nothing that runs
+        changes, `status` is `draft`. A workflow created from source and not yet
+        published accepts only `publish: false` (409 otherwise); `reuse_credentials`
+        with `publish: false` is a 409.
       tags: [workflows]
       requestBody:
         required: true
@@ -1243,6 +1276,50 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ContractRouteNotFound' }
+        '409': { $ref: '#/components/responses/ContractRouteConflict' }
+        '422': { $ref: '#/components/responses/ContractRouteValidation' }
+
+  /workflows/source-creates:
+    post:
+      operationId: create_workflow_from_source
+      summary: Create a new workflow from an authoring source, as a draft by default.
+      description: |
+        Requires `workflow.edit` AND `workflow.publish`; a `department`, `tenant` or `ho`
+        visibility, or a step whose skill type is L3+, additionally requires
+        `workflow.publish_wide`. The caller owns or manages the worker (or is an `owner`
+        assignee, or an admin). The source (`skill_ref` + `params`, `${table.*}`) is
+        compiled against ONE installed pack (`pack_id`) with the functions the pack
+        install and `source-edits` run, so only capabilities the tenant already has can
+        be wired in. `definition` must not carry `_source_pack`, `triggers`,
+        `mcp_server_strategies`, `_authorization_grants`, an embedded `skill_spec`,
+        `${tenant.*}` or `${deploy.*}`.
+
+        Default: the first version is a DRAFT (`status: draft`); the owner test-runs it
+        with `POST /runs` + `workflow_version_id` and publishes it with
+        `POST /workflows/{wf_id}/publish`. `publish: true` publishes 1.0.0 at once.
+        `dry_run` checks everything and writes nothing.
+
+        409: the id is taken (in the database or by a pack file of the image), or a
+        publish gate refused. 422: the source fails a pack check (the detail names the
+        step), unknown `pack_id`, wrong `worker_id` or `visibility`, a server-owned
+        key. 403: the worker, the visibility or an L3+ step needs a right the caller
+        lacks.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowSourceCreate'
+      responses:
+        '200':
+          description: The draft (or the published version, or the dry-run preview).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowSourceCreated'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/ContractRouteConflict' }
         '422': { $ref: '#/components/responses/ContractRouteValidation' }
 
@@ -12217,6 +12294,16 @@ components:
           type: string
           description: The immutable version this publish created (vN+1, never reused).
         version: { type: string, description: Semver assigned by the server. }
+        draft_version_id:
+          type: string
+          description: The draft this publish came from (draft publish only).
+        test_run_ids:
+          type: array
+          description: The passing test runs of the draft (draft publish only; empty when forced).
+          items: { type: string }
+        forced:
+          type: boolean
+          description: True when the draft was published with `force` and no passing test run.
       additionalProperties: false
     WorkflowVersionRef:
       type: object
@@ -12369,13 +12456,19 @@ components:
           description: >-
             New step id to a step of the running version whose active owner connection
             (same server) the new step reuses. Needs `mcp.credential.manage`.
+        publish:
+          type: boolean
+          default: true
+          description: >-
+            False writes a draft (a version test runs pin to) instead of publishing;
+            published later by `POST /workflows/{wf_id}/publish`.
       additionalProperties: false
     WorkflowSourceEdited:
       type: object
       required: [workflow_id, status, version, base_version, source_version, stale, tables, diff]
       properties:
         workflow_id: { type: string }
-        status: { type: string, enum: [published, dry_run] }
+        status: { type: string, enum: [published, dry_run, draft] }
         version: { type: string, description: The new version (dry run - the one it would get). }
         version_id: { type: string, description: Absent on a dry run. }
         definition_hash: { type: string, description: Absent on a dry run. }
@@ -19199,4 +19292,78 @@ components:
       required: [value]
       properties:
         value: { $ref: '#/components/schemas/KbSettingValue' }
+      additionalProperties: false
+    WorkflowSourceCreate:
+      type: object
+      required: [pack_id, workflow_id, name, description, definition]
+      properties:
+        pack_id: { type: string, minLength: 1, maxLength: 128, description: The installed pack whose servers and tools the source uses. }
+        workflow_id:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,79}$'
+          description: The new id (stored as `<id>.<tenant>` on a shared pack).
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        worker_id:
+          type: [string, 'null']
+          maxLength: 200
+          description: The pack's digital worker (the only one accepted); omit for it.
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+          default: personal
+        definition:
+          type: object
+          additionalProperties: true
+          description: The whole source definition, at most 1 MiB as JSON.
+        changelog: { type: string, maxLength: 500 }
+        dry_run: { type: boolean, default: false }
+        publish:
+          type: boolean
+          default: false
+          description: True publishes 1.0.0 at once; false (default) writes a draft.
+      additionalProperties: false
+    WorkflowSourceCreated:
+      type: object
+      required: [workflow_id, pack_id, worker_id, visibility, version, tables, steps, approval_required_steps, credentials_missing, status]
+      properties:
+        workflow_id: { type: string }
+        pack_id: { type: string }
+        worker_id: { type: string }
+        visibility: { type: string }
+        status: { type: string, enum: [draft, published, dry_run] }
+        version:
+          type: string
+          description: The draft version (`1.0.0+snapshot.<hash12>`), `1.0.0` when published or on a dry run.
+        version_id: { type: string, description: Absent on a dry run. }
+        definition_hash: { type: string }
+        tables:
+          type: array
+          description: The table versions the compiled definition is bound to.
+          items:
+            type: object
+            required: [name, version]
+            properties:
+              name: { type: string }
+              version: { type: string }
+            additionalProperties: false
+        steps:
+          type: array
+          description: The compiled step ids, in order.
+          items: { type: string }
+        approval_required_steps:
+          type: array
+          description: The steps whose skill type is L3+ (they needed `workflow.publish_wide`).
+          items: { type: string }
+        credentials_missing:
+          type: array
+          description: The system calls the publish gate would refuse for lack of an owner connection.
+          items:
+            type: object
+            required: [usage_id, server_key, reason, message]
+            properties:
+              usage_id: { type: [string, 'null'] }
+              server_key: { type: [string, 'null'] }
+              reason: { type: [string, 'null'] }
+              message: { type: [string, 'null'] }
+            additionalProperties: false
       additionalProperties: false

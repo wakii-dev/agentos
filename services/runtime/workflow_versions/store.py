@@ -154,7 +154,9 @@ def _snapshot_version_string(base_version: str | None, dhash: str) -> str:
 
 
 def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None,
-                  tenant_id: str | None, lint_untrusted: bool = True) -> tuple[str, str]:
+                  tenant_id: str | None, lint_untrusted: bool = True,
+                  changelog: str = "Bản ghim tự động cho ca làm (quy trình chưa publish)"
+                  ) -> tuple[str, str]:
     """Tạo (hoặc tái dùng) hàng version bất biến cho định nghĩa SỐNG hiện tại.
 
     Đây là cách một quy trình chưa publish (draft, template seed, fixture test)
@@ -180,8 +182,7 @@ def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None
         "ON CONFLICT (workflow_id, version) DO NOTHING RETURNING id",
         # TD-1207: explicit tenant → the workflow's → head office; never ''.
         (version_id, workflow_id, *inherited_tenant_params(tenant_id, workflow_id),
-         ver, as_jsonb(defn), dhash,
-         "Bản ghim tự động cho ca làm (quy trình chưa publish)", SNAPSHOT_PUBLISHED_BY),
+         ver, as_jsonb(defn), dhash, changelog, SNAPSHOT_PUBLISHED_BY),
     )
     row = cur.fetchone()
     if row is not None:
@@ -189,6 +190,52 @@ def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None
     cur.execute("SELECT id FROM workflow_versions WHERE workflow_id=%s AND version=%s",
                 (workflow_id, ver))
     return (rowval(cur.fetchone(), "id"), ver)
+
+
+def next_published_version(cur, workflow_id: str) -> str:
+    """The number the next REAL publish of ``workflow_id`` takes: one MINOR above the
+    highest non-snapshot version (``1.0.0`` when there is none). A draft is numbered
+    with it (``X.Y.0+snapshot.<hash12>``) and publishing that draft writes exactly it
+    (spec ``workflow-create-api`` R-7, R-10). The other publish paths number with
+    ``next_version_for``, which counts snapshot rows (unchanged, R-11): a publish there
+    while a draft exists skips the draft's number, and the draft is then stale (its
+    publish is refused, ``_workflows_source_publish``)."""
+    cur.execute("SELECT version FROM workflow_versions WHERE workflow_id=%s "
+                "AND published_by IS DISTINCT FROM %s", (workflow_id, SNAPSHOT_PUBLISHED_BY))
+    return semver.next_version([rowval(r, "version") for r in cur.fetchall() or []])
+
+
+def insert_draft_version(cur, workflow_id: str, definition: dict, *, source: dict,
+                         tenant_id: str | None, changelog: str = "",
+                         skill_refs: list | None = None) -> dict[str, str]:
+    """A DRAFT of ``workflow_id``: an immutable version row a test run can be pinned to
+    (``POST /runs`` with its ``workflow_version_id``), holding the authoring ``source``.
+
+    The row carries the snapshot marker (``published_by = SNAPSHOT_PUBLISHED_BY``,
+    version ``<next publish>+snapshot.<hash12>``), so :func:`resolve_pin` never picks
+    it: no un-pinned run, schedule or chat ever runs a draft. It goes through the SAME
+    insert as an automatic pin (:func:`_snapshot_pin`: MCP gate, idempotent on the
+    definition). ``skill_refs`` (the compile's) is kept with the source, so publishing
+    the draft records the same usages. No commit. Returns ``{version_id, version,
+    definition_hash}``."""
+    version_id, version = _snapshot_pin(
+        cur, workflow_id, definition, base_version=next_published_version(cur, workflow_id),
+        tenant_id=tenant_id, changelog=changelog or "Bản nháp từ bản nguồn")
+    cur.execute("UPDATE workflow_versions SET source_json=%s, skill_refs=%s WHERE id=%s",
+                (as_jsonb(source), as_jsonb(list(skill_refs or [])), version_id))
+    if cur.rowcount != 1:  # a draft without its source cannot be edited or published
+        raise RuntimeError(f"source of draft {version_id} was not stored")
+    return {"version_id": version_id, "version": version,
+            "definition_hash": definition_hash(definition)}
+
+
+def is_draft_version(cur, version_id: str | None) -> bool:
+    """Whether ``version_id`` is a snapshot row (an automatic pin or a draft)."""
+    if not version_id:
+        return False
+    cur.execute("SELECT published_by FROM workflow_versions WHERE id=%s", (version_id,))
+    row = cur.fetchone()
+    return row is not None and rowval(row, "published_by") == SNAPSHOT_PUBLISHED_BY
 
 
 def ensure_pin(cur, workflow_id: str, workflow_version: str | None = None

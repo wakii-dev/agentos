@@ -24,8 +24,10 @@ $A GET /workflows/<wf_id>/versions/diff --query from=1.1.0 --query to=1.2.0
 Definitions are large: pick fields instead of printing all, e.g.
 `$A GET /workflows/<wf_id>/versions --max-bytes 2000000 | python3 -c "import json,sys; [print(v['id'], v['version'], v['changelog']) for v in json.load(sys.stdin)]"`.
 
-**Cannot do:** change the steps of a published or scheduled workflow (API answers 409; edit
-the pack in the repo instead).
+**Cannot do:** change the steps through `PUT /workflows/<wf_id>` (not in the allowlist; the API
+answers 409 for a published workflow). The steps of a pack workflow, or of one created from
+source, are edited from its source (recipe (f)); a new workflow is created from source (recipe
+(g)); anything else still goes through the pack in the repo.
 
 ## (b) Edit a pack reference table, then re-publish the workflows bound to it
 
@@ -172,6 +174,54 @@ and a one-line `changelog`. The workflow is published as the next minor version.
   workflow is not higher; when the pack ships a higher version, the pack replaces it. To keep
   the change, copy the source back into the pack in the repo (ids in a source read from a
   shared pack carry the tenant suffix; the pack file does not).
+- `"publish": false` writes a draft instead of publishing: nothing that runs changes. Test it and
+  publish it as in recipe (g) steps 3-5. A workflow created from source that was never
+  published accepts only `"publish": false`.
+
+## (g) Create a new workflow from source
+
+The API creates a workflow too (`POST /workflows/source-creates`). Write its source as in recipe
+(f) (`skill_ref` + `params`, `${table.<name>}`); it is compiled against ONE installed pack
+(`pack_id`), so it can use only that pack's servers and tools, published library skills and
+installed tables. The first version is a draft: nobody else can run or publish it.
+
+1. Dry run (writes nothing; still needs `--write`, the user's yes is for step 2):
+
+```bash
+{"pack_id": "<pack>", "workflow_id": "<new_id>", "name": "<name>", "description": "<what it does>",
+ "definition": {"steps": [...]}, "dry_run": true}
+$A POST /workflows/source-creates --write --data body.json
+#   → {workflow_id, pack_id, worker_id, visibility, status: "dry_run", version: "1.0.0", tables,
+#      steps, approval_required_steps, credentials_missing, definition_hash}
+```
+
+2. **Write** the draft: the same body without `dry_run` → `{status: "draft", version_id, version:
+   "1.0.0+snapshot.<hash>", ...}`. Keep `version_id`.
+3. **Write** a test run pinned to the draft (recipe (d), CI profile only):
+   `{"workflow_id": "<new_id>", "inputs": {...}, "workflow_version_id": "<version_id>"}`.
+4. Read the run (`GET /runs/<run_id>`) until it ends. Publishing needs `status: succeeded` and
+   `outcome: completed`. To change a step, send `source-edits` with `"publish": false` (recipe
+   (f)): that is a new draft, test that one.
+5. **Write** the publish: `$A POST /workflows/<new_id>/publish --write --query version_id=<version_id>`
+   → `{id, status: "published", version: "1.0.0", version_id, draft_version_id, test_run_ids, forced}`.
+   Only when no test can run at all, ask the user for a reason and add
+   `--query force=true --query reason="<why>"` (kept in the audit). A 409 with
+   `stale_draft` means another version was published after the draft was written: read
+   `GET /source` again and write a new draft (force does not bypass it).
+
+- `workflow_id`: lowercase letters, digits and `_`, 3-80 characters, starting with a letter. A
+  taken id (in the database or in a pack of the image) answers 409.
+- `visibility` defaults to `personal`. `department`, `tenant` or `ho`, or any step in
+  `approval_required_steps` (an L3+ skill type, e.g. a write to a system), needs the approver
+  right (`workflow.publish_wide`); without it the answer is 403.
+- `worker_id` may be omitted: it is always the pack's digital worker, and the profile must own or
+  manage it.
+- `definition` must not carry `triggers`, `mcp_server_strategies`, `_authorization_grants`,
+  `_source_pack`, an embedded `config.skill_spec`, `${tenant.*}` or `${deploy.*}` (422).
+- `credentials_missing` lists the steps that call a system with the owner's connection and have
+  none yet: the owner binds it in the Portal before the publish gate lets them through.
+- `"publish": true` in step 2 publishes 1.0.0 at once, with no test run. Use it only when the user
+  asks for that.
 
 ## (c) Add and check a system connection
 
@@ -243,7 +293,9 @@ $A GET /workflows/<wf_id> --max-bytes 2000000 | python3 -c "import json,sys; pri
 $A POST /runs --write --data body.json                   # → {run_id, workflow_version_id}
 ```
 
-Optional body key: `workflow_version_id` (pin an exact version; unknown id is 404). Do not
+Optional body key: `workflow_version_id` (pin an exact version; unknown id is 404; a draft of a
+workflow created from source runs only for its owner or an admin, others get 403
+`draft_owner_only`). Do not
 send `rerun_of` or `execution_options` (the API accepts them; they are outside this skill). A run acts
 for real on CI systems (it can send mail, write tickets): say so when asking for the yes.
 
