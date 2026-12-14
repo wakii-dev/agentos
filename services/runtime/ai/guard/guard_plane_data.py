@@ -101,6 +101,13 @@ def _local_block(text: str) -> str:
     return untrusted_block(text)
 
 
+def blocked_intake(security_events: list[str], redaction_report: dict) -> dict:
+    """The extractor's error result for an upload the Guard Plane blocked."""
+    return {"ok": False, "error": "INPUT_BLOCKED",
+            "security_events": [*security_events, "guard_plane_blocked: upload"],
+            "redaction_report": redaction_report}
+
+
 def isolate(
     segments: list[DataSegment], hook: str, surface: str, tainted: bool = False
 ) -> Isolated:
