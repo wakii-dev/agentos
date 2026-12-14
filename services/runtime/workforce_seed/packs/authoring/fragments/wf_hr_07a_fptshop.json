@@ -2,7 +2,7 @@
   "_comment": [
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07a_fptshop 'HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract' (spec docs/specs/hr-07-fptshop.html, B approved 2026-11-30; GitLab #2530). FPT Shop only (tenants fptshop). Long Châu wf_hr_07a 1.8.1 is untouched (AD-7).",
     "Rules are DATA of the FPT Shop mapping file (stored input hdld_mapping, spec D-1…D-4): sheet 'Pháp nhân' (organisation name, document-number suffix, document-name style from the fixed vocabulary ins_sohd | ins_hoten_sohd), sheet 'Hợp đồng' (key (legal entity, contract code) — appendix rows: (legal entity, standard template) — → symbol, standard template, eContract form, months | TV | KXĐ, text written on the contract, block on 2 fixed-term contracts), sheet 'Rule warning HĐ' (current contract → allowed next codes; 'Loại nào cũng được' = any, 'Không được kí tiếp' = none; anything else not a code list ⇒ Bị loại) and sheet 'Chức danh' (key PHAPNHAN + Mã chức danh). The definition holds no contract code, legal-entity name or suffix (test scans it); the six standard templates (one per eContract form layout: HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM) are the six branches (D-5); the eContract form of a row is DATA of sheet 'Hợp đồng' (column Template hợp đồng Econtract). Legal entity key = text_replace(fold_text(x), ' ', '') (T-12): 'FPT SHOP' = 'FPTSHOP'.",
-    "Source: aegis ict-hr-profile.getEmployeeProfilesByCodes via skill mcp_ict_hr_profile_get_employee_profiles_by_codes@1.1.0 (library-inside, R-4), one call for the batch's non-blank codes; start date read as companyStartDate (R-3). Inside ICT has no legal entity, current-contract number / date or appointment decision ⇒ HR columns (OQ-9, OQ-14). placeOfBirth is read when Inside returns it (aegis select adds it in T-18) and never rejects a row while absent (AD-9). Inside ICT date formats of this endpoint are not measured yet (T-2): read as Long Châu's (dd/MM/yyyy; MM/dd/yyyy HH:mm:ss for currentContractEndDate, idCardIssueDate).",
+    "Source: aegis ict-hr-profile.getEmployeeProfilesByCodes via skill mcp_ict_hr_profile_get_employee_profiles_by_codes@1.1.0 (library-inside, R-4), one call for the batch's non-blank codes; start date read as companyStartDate (R-3). Inside ICT has no legal entity, current-contract number / date or appointment decision ⇒ HR columns (OQ-9, OQ-14). placeOfBirth (Nơi sinh, printed on every form) blank on Inside rejects the row like the other Inside fields (AD-27, BU 2026-12-11; ends AD-9). Inside ICT date formats of this endpoint are not measured yet (T-2): read as Long Châu's (dd/MM/yyyy; MM/dd/yyyy HH:mm:ss for currentContractEndDate, idCardIssueDate).",
     "Run inputs (OQ-15): creator Inside code (head of Tên tài liệu); CC 1 name + email from sheet 'Chức danh', CC 2 = the run's creator read from Inside by the SSO employee code (1.7.0; HDLD12T, HDLD36T, HDKXD, appendices). Số tài liệu = ppxCode (missing ⇒ Bị loại, K-5); So_tai_lieu = <ppxCode>/<ddMMyyyy start | appendix date>/<symbol>/<suffix>. Appendix rows skip the next-contract, salary and 2-contract checks; Ngày hiệu lực PL is the appendix date (PL BO NHIEM: the appointment date, = Ngày ký = Tu_ngay); Thoi_gian_dam_nhiem = whole months from it to the end of appointment + 1 day (dt_year/dt_month/dt_day), remainder days appended.",
     "Files: one per eContract form — split_by on the form column form_ec (AD-15: the xlsx marker filler drops a split / file-name column that is not a marker, as the Word filler does), file name hr07a-fptshop-<slot>-<form>.xlsx. Template columns follow the BU hidden FORM sheets (row 1 = eContract variable names; a repeated variable gets markers name, name_2, …). HDTV form: signer / stamp phone have no source ⇒ no marker, left blank; no form carries the signer's birth date ⇒ not required (AD-16). No PPX file (OQ-17). Rejected / warning lists as Excel like 07a 1.8.1. No LLM step, no approval.",
     "1.4.0 (2026-12-01, BU chat 01/12 'sửa giúp chị'): danh sách ký 11 cột (Pháp nhân đầu; Mã mẫu PL, Chức danh PL, Mức lương PL); Số HĐLĐ hiện tại / Ngày hiệu lực HĐLĐ lấy từ Inside ICT (contractNumber, currentContractStartDate); Ngày hiệu lực QĐ điền cả ô ngày hiệu lực PL (AD-19, AD-20).",
@@ -13,7 +13,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.7.1",
+    "version": "1.8.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
@@ -2479,6 +2479,28 @@
                   }
                 ],
                 "reason": "Thiếu địa chỉ trên CCCD (idCardAddress) trên Inside",
+                "severity": "error"
+              },
+              {
+                "id": "v1_placeOfBirth",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "hop_le_mau",
+                    "op": "!=",
+                    "value": ""
+                  },
+                  {
+                    "column": "noi_sinh",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Thiếu nơi sinh (placeOfBirth) trên Inside",
                 "severity": "error"
               },
               {

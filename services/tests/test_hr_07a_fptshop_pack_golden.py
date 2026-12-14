@@ -342,14 +342,17 @@ def test_the_appointment_length_counts_months_then_days(batch):
         "Ngày hết hạn bổ nhiệm '01/11/2026' trước Ngày hiệu lực QĐ '30/11/2026'")
 
 
-def test_place_of_birth_is_written_when_inside_returns_it(batch):
-    """AD-9 (until T-18): Nơi sinh is filled from placeOfBirth when Inside returns it and left
-    blank — never a rejection — while it does not."""
+def test_place_of_birth_is_written_and_a_blank_one_rejects_the_row(batch):
+    """AD-27 (BU 2026-12-11, ends AD-9): Nơi sinh is filled from Inside's placeOfBirth; blank
+    or absent on Inside, the row is Bị loại naming the field, like the other Inside fields."""
     out = _outputs(batch)
-    assert _filled(out, "hdtv")["NV-MOCK-0701"]["noisinh1"] == ""
-    got = _rerun(out, "NV-MOCK-0701", placeOfBirth="Tỉnh Mock")
-    [row] = [r for r in rows(got["s10_hdtv"]["rows_templated"]) if r["so_tai_lieu"] == "PPX-MOCK-0701"]
-    assert row["noisinh1"] == row["noisinh3"] == "Tỉnh Mock" and _verdict(got, "NV-MOCK-0701") == ""
+    assert _filled(out, "hdtv")["NV-MOCK-0701"]["noisinh1"] == "Tỉnh Mock"
+    assert _verdict(_rerun(out, "NV-MOCK-0701"), "NV-MOCK-0701") == ""
+    for blank in ("", None):
+        got = _rerun(out, "NV-MOCK-0701", placeOfBirth=blank)
+        assert _verdict(got, "NV-MOCK-0701") == "Thiếu nơi sinh (placeOfBirth) trên Inside"
+        filled = {r["so_tai_lieu"] for r in rows(got["s10_hdtv"]["rows_templated"])}
+        assert "PPX-MOCK-0701" not in filled
 
 
 def test_an_employee_not_on_inside_or_of_an_unknown_entity_is_rejected(batch):
