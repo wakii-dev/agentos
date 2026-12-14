@@ -377,6 +377,13 @@ def statements() -> tuple[str, ...]:
             END IF;
         END $$
         """,
+        # ── Guard Plane catalog pin (patch 0007) ──────────────────────────────
+        # Nullable, no backfill, read only in catalog enforce; schema_hash keeps
+        # its legacy meaning for capability cards.
+        f"ALTER TABLE {TABLE_SERVER_TOOLS} ADD COLUMN IF NOT EXISTS guard_plane_pin TEXT",
+        # Raw MCP _meta, the sixth hashed field; nullable, no backfill, read only
+        # in catalog enforce. Kept whole so a change in any _meta key needs approval.
+        f"ALTER TABLE {TABLE_SERVER_TOOLS} ADD COLUMN IF NOT EXISTS guard_plane_meta JSONB",
     )
 
 

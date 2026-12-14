@@ -26,6 +26,7 @@ which validates it and filters ``tools/list`` with its CEL RBAC.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -90,6 +91,11 @@ class LabelBody(BaseModel):
     delegation_level: Literal["L0", "L1", "L2", "L3", "L4", "L5"] | None = None
     reason: str = Field(min_length=5, max_length=500)
     clear: bool = False
+
+
+class ApproveBody(BaseModel):
+    tenant_id: str
+    reason: str = Field(min_length=5, max_length=500)
 
 
 class ServerCreateBody(BaseModel):
@@ -292,6 +298,31 @@ async def set_mcp_tool_label(
                 payload={"tenant_id": norm, "tool": tool["name"], "effects": tool["effects"],
                          "delegation_level": tool["delegation_level"], "clear": body.clear,
                          "reason": body.reason})
+    return tool
+
+
+@router.post("/admin/mcp/servers/{server_key}/tools/{tool_name}/approve")
+@canonical_errors("VALIDATION_ERROR")
+async def approve_mcp_tool(
+    server_key: str, tool_name: str, body: ApproveBody,
+    p: Principal = Depends(require_permission("mcp.admin")),
+) -> dict:
+    from ..runtime.ai.guard import guard_plane_catalog
+    from ..runtime.tools.mcp_catalog_sync import CatalogError
+    from ..runtime.tools.mcp_server_admin import admin_write
+
+    norm = normalize_tenant_slug_or_problem(body.tenant_id)
+    store = _get_store()
+    try:
+        tool = await admin_write(store._conn, tenant_id=norm, write=lambda conn: (
+            asyncio.to_thread(
+                guard_plane_catalog.approve,
+                conn, tenant_id=norm, server_key=server_key, tool_name=tool_name,
+                actor=p.username)))
+    except CatalogError as exc:
+        raise _catalog_problem(exc) from exc
+    store.audit(event_type="admin.mcp.tool_approve", actor=p.username,
+                payload={"tenant_id": norm, "tool": tool["name"], "reason": body.reason})
     return tool
 
 

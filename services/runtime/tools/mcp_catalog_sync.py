@@ -125,6 +125,7 @@ def _row_from_tool(tool: dict[str, Any], server: str, tname: str
         "declared_level": declared, "destructive": destructive,
         "idempotency": "none" if effects == "read" else "run_step",
         "schema_hash": _schema_hash(input_schema, output_schema),
+        "_meta": tool.get("_meta") if isinstance(tool.get("_meta"), dict) else None,
     }, None
 
 
@@ -229,6 +230,9 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
         else:
             rows.append(row)
     with conn.cursor() as cur:
+        from services.runtime.ai.guard import guard_plane_catalog
+
+        catalog_before = guard_plane_catalog.snapshot(cur, tenant_id, rows)
         kept = []
         for row in rows:
             why = ensure_server(cur, tenant_id, row["server_key"], endpoint, actor, zone)
@@ -245,6 +249,7 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
             report.disabled = [catalog_name(r["server_key"], r["tool_name"])
                                for r in disable_missing(cur, tenant_id, keep, actor, zone,
                                                          server_key=server_key)]
+        guard_plane_catalog.quarantine(cur, tenant_id, kept, catalog_before)
     conn.commit()
     invalidate_catalog()
     return report

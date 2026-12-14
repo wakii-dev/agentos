@@ -28,3 +28,6 @@ class GuardPlaneSettings(DatasetSettings):  # type: ignore[misc]
     guard_plane_memory_mode: Literal["off", "monitor", "enforce"] = Field(
         default="off", validation_alias="AGENTOS_GUARD_PLANE_MEMORY_MODE"
     )
+    guard_plane_catalog_mode: Literal["off", "enforce"] = Field(
+        default="off", validation_alias="AGENTOS_GUARD_PLANE_CATALOG_MODE"
+    )
