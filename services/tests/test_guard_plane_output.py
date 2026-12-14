@@ -129,6 +129,60 @@ def test_engine_judges_the_shown_tail_then_the_batch_in_output_enforce(monkeypat
     assert rec.legacy == []
 
 
+def test_the_guard_event_row_holds_the_batch_alone_when_the_shown_tail_is_judged(monkeypatch):
+    from services.runtime.ai.guard import guard_plane_input
+    from services.runtime.ai.guard.prompt import format_output_shown
+
+    rec = install(monkeypatch, verdict=gp_verdict(direction="output"), mode="off")
+    set_settings(monkeypatch, guard_plane_output_mode="enforce")
+    guard_plane_input.check_output(
+        QUESTION, ANSWER, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1",
+        shown="phần đã hiện",
+    )
+    assert rec.client.calls[0]["text"] == f"{format_output_shown('phần đã hiện')}\n\n{ANSWER}"
+    assert rec.events[0]["text"] == ANSWER
+
+
+def test_the_error_verdict_row_holds_the_batch_alone_when_the_shown_tail_is_judged(monkeypatch):
+    from services.runtime.ai.guard import engine, guard_plane_input
+
+    rec = install(monkeypatch, error=GuardPlaneError("http_413"), mode="off")
+    set_settings(monkeypatch, guard_plane_output_mode="enforce")
+    monkeypatch.setattr(
+        engine,
+        "get_guard_policy",
+        lambda conn, tenant_id, surface: {"version": 7, "fail_closed": True},
+    )
+    v = guard_plane_input.check_output(
+        QUESTION, ANSWER, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1",
+        shown="phần đã hiện",
+    )
+    assert (v.action, v.source) == ("block", "error")
+    assert rec.events[0]["text"] == ANSWER
+
+
+def test_the_timeout_fallback_row_holds_the_batch_alone_when_the_shown_tail_is_judged(monkeypatch):
+    from services.runtime.ai.guard import engine, guard_plane_input
+
+    def legacy_boom(*args, **kwargs):
+        raise RuntimeError("legacy model down")
+
+    rec = install(monkeypatch, error=GuardPlaneError("timeout"), mode="off")
+    set_settings(monkeypatch, guard_plane_output_mode="enforce")
+    monkeypatch.setattr(engine, "check_output", legacy_boom)
+    monkeypatch.setattr(
+        engine,
+        "get_guard_policy",
+        lambda conn, tenant_id, surface: {"version": 7, "fail_closed": True},
+    )
+    v = guard_plane_input.check_output(
+        QUESTION, ANSWER, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1",
+        shown="phần đã hiện",
+    )
+    assert (v.action, v.source) == ("block", "error")
+    assert rec.events[0]["text"] == ANSWER
+
+
 @pytest.mark.parametrize("code", ["timeout", "engine_unavailable", "http_503"])
 def test_output_fault_falls_back_to_legacy_and_counts_the_output_fallback(monkeypatch, code):
     from services.runtime.ai.guard import guard_plane_input

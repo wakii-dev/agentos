@@ -1,4 +1,4 @@
-"""Chat input decided by the Guard Plane when the input mode is enforce; the legacy guard otherwise."""
+"""Chat input and output decided by the Guard Plane in enforce; the legacy guard otherwise."""
 from __future__ import annotations
 
 import logging
@@ -12,9 +12,14 @@ from .guard_plane_client import GuardPlaneError
 
 logger = logging.getLogger("agentos.runtime.ai.guard.guard_plane_input")
 
-_FALLBACKS = Counter(
+_INPUT_FALLBACKS = Counter(
     "agentos_guard_plane_input_fallback",
     "Guard Plane input checks that fell back to the legacy guard, by surface and code",
+    ["surface", "code"],
+)
+_OUTPUT_FALLBACKS = Counter(
+    "agentos_guard_plane_output_fallback",
+    "Guard Plane output checks that fell back to the legacy guard, by surface and code",
     ["surface", "code"],
 )
 
@@ -25,10 +30,16 @@ def input_mode() -> str:
     return settings.guard_plane_input_mode
 
 
-def _fallback(surface: str, exc: Exception | None) -> None:
+def output_mode() -> str:
+    from services.api.config import settings
+
+    return settings.guard_plane_output_mode
+
+
+def _fallback(counter: Counter, surface: str, exc: Exception | None) -> None:
     code = "no_url" if exc is None else getattr(exc, "code", type(exc).__name__)
-    _FALLBACKS.labels(surface=surface, code=code).inc()
-    logger.warning("guard plane input fell back to the legacy guard: surface=%s code=%s", surface, code)
+    counter.labels(surface=surface, code=code).inc()
+    logger.warning("guard plane fell back to the legacy guard: surface=%s code=%s", surface, code)
 
 
 def _deadline_ms() -> int | None:
@@ -64,9 +75,12 @@ def _refusal(exc: Exception, direction: str, *, conn, surface: str, tenant_id: s
                             elapsed=time.perf_counter() - started, error_code=code)
 
 
-def _decide(hook: str, text: str, context: str | None, direction: str, legacy, *, conn, surface: str,
-            tenant_id: str | None, turn_id: str | None) -> GuardVerdict:
+def _decide(hook: str, text: str, context: str | None, direction: str, legacy, fallback_counter,
+            *, conn, surface: str, tenant_id: str | None, turn_id: str | None,
+            event_text: str | None = None) -> GuardVerdict:
+    """``text`` is what the engine judges; ``event_text`` (default ``text``) is what the audit row stores."""
     t0 = time.perf_counter()
+    stored = text if event_text is None else event_text
     try:
         client = guard_plane_data.get_client()
         call = dict(surface=surface, hook=hook, text=text, context=context or None)
@@ -77,20 +91,20 @@ def _decide(hook: str, text: str, context: str | None, direction: str, legacy, *
     except Exception as exc:
         if _provoked_by_request(exc):
             return _refusal(exc, direction, conn=conn, surface=surface, tenant_id=tenant_id,
-                            turn_id=turn_id, text=text, started=t0)
-        _fallback(surface, exc)
+                            turn_id=turn_id, text=stored, started=t0)
+        _fallback(fallback_counter, surface, exc)
         return legacy()
     if got is None:
-        _fallback(surface, None)
+        _fallback(fallback_counter, surface, None)
         return legacy()
     if got.source == "error":
-        _fallback(surface, GuardPlaneError("guard_plane"))
+        _fallback(fallback_counter, surface, GuardPlaneError("guard_plane"))
         return legacy()
     action = got.action if got.action in ("allow", "block", "escalate") else "block"
     source = got.source if got.source in ("fastpath", "cache") else "model"
     verdict = GuardVerdict(action, got.category, direction, source, got.policy_version)  # type: ignore[arg-type]
     return engine._finalize(verdict, conn=conn, surface=surface, tenant_id=tenant_id, turn_id=turn_id,
-                            text=text, model="guard_plane", elapsed=time.perf_counter() - t0)
+                            text=stored, model="guard_plane", elapsed=time.perf_counter() - t0)
 
 
 def check_input(text: str, *, conn, surface: str, tenant_id: str | None,
@@ -102,14 +116,16 @@ def check_input(text: str, *, conn, surface: str, tenant_id: str | None,
 
     if input_mode() != "enforce":
         return legacy()
-    return _decide("input", text, context, "input", legacy, conn=conn, surface=surface,
-                   tenant_id=tenant_id, turn_id=turn_id)
+    return _decide("input", text, context, "input", legacy, _INPUT_FALLBACKS, conn=conn,
+                   surface=surface, tenant_id=tenant_id, turn_id=turn_id)
 
 
 def check_output(question: str, answer: str, *, conn, surface: str,
                  tenant_id: str | None, turn_id: str | None,
                  shown: str | None = None) -> GuardVerdict:
-    """Return the Guard Plane verdict for outbound-write text in enforce; the legacy verdict otherwise."""
+    """Return the Guard Plane verdict for chat output in output enforce; the legacy verdict otherwise.
+
+    Outbound-write surfaces (``external_publish``) keep following the input mode."""
     def legacy() -> GuardVerdict:
         return engine.check_output(question, answer, conn=conn, surface=surface,
                                    tenant_id=tenant_id, turn_id=turn_id,
@@ -117,7 +133,16 @@ def check_output(question: str, answer: str, *, conn, surface: str,
 
     from . import OUTPUT_ONLY_SURFACES
 
-    if input_mode() != "enforce" or surface not in OUTPUT_ONLY_SURFACES:
-        return legacy()
-    return _decide("output", answer, question, "output", legacy, conn=conn, surface=surface,
-                   tenant_id=tenant_id, turn_id=turn_id)
+    from .shadow import judged_output
+
+    if surface in OUTPUT_ONLY_SURFACES:
+        if input_mode() != "enforce":
+            return legacy()
+        fallback_counter = _INPUT_FALLBACKS
+    else:
+        if output_mode() != "enforce":
+            return legacy()
+        fallback_counter = _OUTPUT_FALLBACKS
+    return _decide("output", judged_output(answer, shown), question, "output", legacy,
+                   fallback_counter, conn=conn, surface=surface, tenant_id=tenant_id,
+                   turn_id=turn_id, event_text=answer)
