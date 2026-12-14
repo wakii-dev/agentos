@@ -2616,11 +2616,12 @@
    "skill": "Tra RSA Vaccine: Mã shop, địa chỉ, account shop",
    "tools": {
     "dsms-shop-read": [
-     "findDsmsShop"
+     "findDsmsShop",
+     "getDsmsShop"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "ams-sr-16-1 (#3012, Bước 4.1): tra shop theo mã shop trên ticket qua aegis dsms-shop-read.findDsmsShop (lấy dòng có code bằng đúng mã), so tên shop, chỉ đọc, bằng SSO của Monitor; thay rsa-vaccine.get_shop (sheet v02 ghi hệ thống DSMS)"
+   "note": "ams-sr-16-1 (#3012, Bước 4.1): tra shop theo mã shop trên ticket qua aegis dsms-shop-read.findDsmsShop (lấy dòng có code bằng đúng mã), so tên shop, chỉ đọc, bằng SSO của Monitor; thay rsa-vaccine.get_shop (sheet v02 ghi hệ thống DSMS) #3141: sau đó đọc chi tiết shop khớp qua getDsmsShop (SSO Monitor, chỉ đọc) để biết shopFeatures có DTLD (điểm tiêm lưu động) ⇒ dừng, thuộc SR-16.2."
   },
   "SR-16.1#2": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
