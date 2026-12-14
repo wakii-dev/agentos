@@ -42,6 +42,7 @@ describe("trang Chạy quy trình — trạng thái rỗng", () => {
 describe("trang Chạy quy trình — phân trang (#1642)", () => {
   beforeEach(() => vi.mocked(api.listWorkflows).mockReset());
 
+  // #2977: 150-card render exceeds 5s on the shared runner
   it("total=150: hiện 100/150 + nút Xem thêm, bấm thì lấy page=2 và hiện đủ 150", async () => {
     vi.mocked(api.listWorkflows).mockImplementation(async (params) =>
       params?.page === 2
@@ -56,7 +57,7 @@ describe("trang Chạy quy trình — phân trang (#1642)", () => {
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(150);
     expect(screen.queryByRole("button", { name: "Xem thêm" })).toBeNull();
     expect(vi.mocked(api.listWorkflows)).toHaveBeenLastCalledWith({ page: 2, page_size: 100 });
-  });
+  }, 20_000);
 
   it("đủ trong một trang: không có nút Xem thêm", async () => {
     vi.mocked(api.listWorkflows).mockResolvedValue({ items: wf(1, 3), page: 1, page_size: 100, total: 3 });
