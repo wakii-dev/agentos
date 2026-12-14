@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "pack_id": "mail-worker",
-  "pack_version": "1.4.0",
+  "pack_version": "1.5.0",
   "requested_by": "110199",
   "deployment": {
     "kind": "ho_shared",
@@ -96,7 +96,7 @@
     {
       "id": "wf_mail_track_replies",
       "name": "Theo dõi phản hồi mail",
-      "version": "1.2.0",
+      "version": "2.0.0",
       "status": "tested",
       "triggers": [
         {

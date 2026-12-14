@@ -36,3 +36,10 @@ def test_a_tracked_mail_is_due_again_by_the_next_scan():
     (trigger,) = _track()["triggers"]
     assert SCAN_INTERVAL == timedelta(minutes=3)
     assert SCAN_INTERVAL <= timedelta(minutes=_cron_minutes(trigger["cron"]))
+
+
+def test_the_track_flow_version_passes_the_portal_republish_on_dev():
+    """#3177: dev EKS already holds a Portal-republished 1.2.0 (cron */15); a pack version that does
+    not pass it is skipped by the pack sync (#3050), so the 3-minute schedule never arms."""
+    major = int(_track()["version"].split(".")[0])
+    assert major >= 2
