@@ -34,10 +34,31 @@ def _newer_current(store, conn, wf_id: str, version: str) -> str | None:
     return current if semver.parse(current) > semver.parse(version) else None
 
 
+def _created_from_source(store, conn, wf_id: str) -> dict | None:
+    """The row of ``wf_id`` when it is a workflow created from source (its definition
+    carries ``_source_pack``, spec ``workflow-create-api`` OQ-3); else ``None``."""
+    from .workflow_source import SOURCE_PACK_KEY
+
+    row = store._fetchone(
+        conn, "SELECT version FROM workflows WHERE id = ? "
+              "AND jsonb_exists(definition_json::jsonb, ?)",
+        (wf_id, SOURCE_PACK_KEY))
+    return dict(row) if row is not None else None
+
+
 def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
                    worker_id: str, tools: dict, on_older: str = ON_OLDER_REFUSE) -> dict:
     from . import loader  # at call time: loader imports this module (no cycle)
 
+    created = _created_from_source(store, conn, str(workflow["id"]))
+    if created is not None:
+        # A workflow a person created from source holds this id (it was free when they
+        # did): the pack never overwrites it — return BEFORE any write and report it,
+        # whatever ``on_older`` says (spec workflow-create-api R-11, OQ-3).
+        version = str(workflow.get("version") or pack["pack_version"])
+        return {"workflow_id": str(workflow["id"]), "published": False, "reason": "",
+                "skill_refs": 0, "skipped": skipped_item(
+                    "workflow", str(workflow["id"]), version, str(created["version"] or ""))}
     PackValidationError = loader.PackValidationError
     steps, skill_refs, deprecated = loader._resolve_steps(store, conn, workflow, tenant_id)
     data_flow.assert_installable(workflow, steps, PackValidationError)  # S1c-data

@@ -518,6 +518,35 @@ def test_source_edit_routes_read_freely_and_write_only_with_the_flag(home, fake)
     assert fake.paths("POST").count("/api/workflows/wf_1/source-edits") == 1
 
 
+def test_source_create_is_allowed_and_write_only_with_the_flag(home, fake):
+    # spec workflow-create-api R-5 (#3182)
+    assert api.match_route(ROUTES, "POST", "/workflows/source-creates")["write"] is True
+    write_profile(home, fake.url)
+    body = ('{"pack_id": "p1", "workflow_id": "wf_new", "name": "n", "description": "d", '
+            '"definition": {"steps": []}, "dry_run": true}')
+    refused = cli(home, "POST", "/workflows/source-creates", "--data", "-", stdin=body)
+    assert refused.returncode == 2
+    assert fake.paths("POST").count("/api/workflows/source-creates") == 0
+    sent = cli(home, "POST", "/workflows/source-creates", "--write", "--data", "-", stdin=body)
+    assert sent.returncode == 0, sent.stderr
+    assert fake.paths("POST").count("/api/workflows/source-creates") == 1
+
+
+def test_publish_is_write_only_and_sends_its_query_on_post(home, fake):
+    # spec workflow-create-api R-10: version_id / force / reason travel as query params
+    assert api.match_route(ROUTES, "POST", "/workflows/wf_1/publish")["write"] is True
+    write_profile(home, fake.url)
+    refused = cli(home, "POST", "/workflows/wf_1/publish", "--query", "version_id=wfv_1")
+    assert refused.returncode == 2
+    assert not [p for p in fake.paths("POST") if p.startswith("/api/workflows/wf_1/publish")]
+    sent = cli(home, "POST", "/workflows/wf_1/publish", "--write", "--query", "version_id=wfv_1",
+               "--query", "force=true", "--query", "reason=no test data")
+    assert sent.returncode == 0, sent.stderr
+    assert fake.paths("POST") == [
+        "/api/auth/login",
+        "/api/workflows/wf_1/publish?version_id=wfv_1&force=true&reason=no+test+data"]
+
+
 def test_a_body_that_carries_a_masked_value_is_not_sent(home, fake):
     """What the script printed as *** is not the real value: sending it back would save it."""
     write_profile(home, fake.url)

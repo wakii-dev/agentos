@@ -29,18 +29,27 @@ from ..dataset_read_access import AUTHORIZATION_GRANTS_KEY
 from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
 from .pack_deploy import DEPLOY_REF, current_deploy_params, deploy_view
 from ..workflow_versions.semver import parse as parse_semver
+from ..workflow_versions.store import SNAPSHOT_PUBLISHED_BY
 
 logger = logging.getLogger("agentos.runtime.workforce_seed.workflow_source")
 
 ORIGIN_PACK = "pack"
 ORIGIN_API = "api"
 
+#: Key of ``definition`` on a workflow created from source (``POST
+#: /workflows/source-creates``, spec ``workflow-create-api``): ``{"pack_id": …}``, the
+#: installed worker pack whose servers and tools it is compiled against. Not the
+#: instance ``_pack_ref``, so the pack sync never takes it for a workflow the pack
+#: dropped (``pack_retire.archive_stale_workflows``) and the seed never overwrites it
+#: (``workflow_seed._seed_workflow``). Server-owned: stamped by the create route only.
+SOURCE_PACK_KEY = "_source_pack"
+
 #: Keys of ``definition`` an edit must leave exactly as the source has them (absent stays
 #: absent): the pack identity, the triggers the publish hook arms (out of scope, and they
 #: fire as the worker owner), the per-server credential strategy (a reviewed pack
-#: decision) and the server-owned authorization stamp.
+#: decision), the server-owned authorization stamp and the source-pack stamp.
 FROZEN_KEYS = ("_pack_ref", "workflow_id", TRIGGERS_KEY, "mcp_server_strategies",
-               AUTHORIZATION_GRANTS_KEY)
+               AUTHORIZATION_GRANTS_KEY, SOURCE_PACK_KEY)
 
 
 class SourceError(ValueError):
@@ -94,6 +103,103 @@ def locate_pack(tenant_id: str, wf_id: str, worker_id: str | None = None
     return None
 
 
+def _packs_naming(needles: set[str]):
+    """``(file name, pack)`` of every WORKER pack file of the image whose text names one
+    of ``needles`` (the text test of :func:`locate_pack`, so a file is parsed only when
+    it can match). A broken file is skipped with a warning, as there."""
+    from . import loader
+
+    for name in loader.available_packs():
+        try:
+            text = loader.pack_path(name).read_text(encoding="utf-8")
+            if not any(f'"{i}"' in text for i in needles):
+                continue
+            pack = loader.load_pack(name)
+            if pack_v2.pack_kind(pack) != pack_v2.KIND_WORKER:
+                continue
+        except (OSError, loader.PackValidationError, pack_v2.PackShapeError) as exc:
+            logger.warning("pack %s skipped while looking for %s: %s", name,
+                           sorted(needles), exc)
+            continue
+        yield name, pack
+
+
+def source_pack_view(tenant_id: str, pack_id: str) -> tuple[dict, dict] | None:
+    """``(pack, the pack as this tenant's instance)`` for the worker pack ``pack_id``
+    of the image, deployed to ``tenant_id`` (the view :func:`locate_pack` builds);
+    ``None`` when the image has no such pack for that tenant. No database."""
+    for _name, pack in _packs_naming({pack_id}):
+        if str(pack.get("pack_id")) != pack_id:
+            continue
+        try:
+            if tenant_id not in pack_v2.deployment_tenants(pack, None):
+                return None
+            return pack, pack_v2.instance_view(deploy_view(pack, current_deploy_params()),
+                                               tenant_id)
+        except pack_v2.PackShapeError as exc:
+            logger.warning("pack %s has no instance for %s: %s", pack_id, tenant_id, exc)
+            return None
+    return None
+
+
+def source_entry(wf_id: str, source_pack: dict, **fields: Any) -> dict:
+    """The pack-workflow-shaped entry :func:`compile_source` / :func:`find_source` take
+    for a workflow created from source: its ``definition`` holds only the stamp, which
+    marks it (and which every edit must carry unchanged — ``FROZEN_KEYS``)."""
+    return {**fields, "id": wf_id, "definition": {SOURCE_PACK_KEY: dict(source_pack)}}
+
+
+def locate_source_pack(tenant_id: str, wf_id: str, definition: Any,
+                       worker_id: str | None = None) -> tuple[dict, dict] | None:
+    """:func:`locate_pack` for a workflow created from source: ``(the tenant instance
+    of the pack named by definition._source_pack, its entry)`` — ``None`` when the
+    definition carries no stamp or the image no longer ships that pack for the tenant.
+    ``worker_id`` (the row's worker), when given, must be the instance's worker."""
+    ref = _json(definition).get(SOURCE_PACK_KEY) if definition else None
+    if not isinstance(ref, dict) or not ref.get("pack_id"):
+        return None
+    found = source_pack_view(tenant_id, str(ref["pack_id"]))
+    if found is None:
+        return None
+    view = found[1]
+    if worker_id and str(view["worker"]["worker_id"]) != str(worker_id):
+        return None
+    return view, source_entry(wf_id, ref)
+
+
+def shipped_by_a_pack(ids: set[str]) -> str | None:
+    """The pack file of the image that ships a workflow whose (pack-defined) id is one
+    of ``ids`` — any tenant, any deployment — else ``None``. A workflow created from
+    source may not take such an id (spec OQ-3: free id, only duplicates refused)."""
+    for name, pack in _packs_naming(ids):
+        try:
+            shipped = {str(wf.get("id")) for wf in pack_v2.pack_workflows(pack)}
+        except pack_v2.PackShapeError:
+            continue
+        if shipped & ids:
+            return name
+    return None
+
+
+def _stored_source(store, conn, wf_id: str, pack: dict, workflow: dict) -> dict:
+    """The source of a workflow created from source: only the database holds it. The
+    newest published version that stored one; before the first publish, the newest
+    draft (a snapshot row with a source)."""
+    rows = store._fetchall(
+        conn, "SELECT version, source_json, published_by FROM workflow_versions "
+              "WHERE workflow_id = %s AND source_json IS NOT NULL "
+              "ORDER BY published_at, id", (wf_id,))
+    real = [r for r in rows if r["published_by"] != SNAPSHOT_PUBLISHED_BY]
+    best = max(real, key=lambda r: parse_semver(r["version"]), default=None) \
+        if real else (rows[-1] if rows else None)
+    if best is None:
+        raise SourceError("no_source", f"workflow {wf_id!r} was created from source but "
+                                       "no version stored it")
+    entry = {**workflow, "definition": _json(best["source_json"])}
+    return {"pack": pack, "workflow": entry, "source_version": str(best["version"]),
+            "origin": ORIGIN_API}
+
+
 def find_source(store, conn, tenant_id: str, wf_id: str,
                 found: tuple[dict, dict] | None) -> dict:
     """``{pack, workflow, source_version, origin}`` — the source to edit from.
@@ -102,16 +208,24 @@ def find_source(store, conn, tenant_id: str, wf_id: str,
     image's pack) is always needed: it declares the servers and tools the compile checks
     against. ``workflow`` is the pack's entry, with its ``definition`` replaced by the
     stored one when an API edit is at or above the pack's version (at the same number
-    the stored row IS that version — the pack sync skipped the pack's).
+    the stored row IS that version — the pack sync skipped the pack's). A draft (a
+    snapshot row, spec ``workflow-create-api``) is never the source of a pack workflow:
+    it is not what runs. A workflow created from source (``found`` from
+    :func:`locate_source_pack`) has its source in the database only
+    (:func:`_stored_source`).
     """
     if found is None:
         raise SourceError("no_source", f"workflow {wf_id!r} is not a workflow of any pack "
                                        f"in this image for tenant {tenant_id!r}")
     pack, workflow = found
+    if SOURCE_PACK_KEY in (workflow.get("definition") or {}):
+        return _stored_source(store, conn, wf_id, pack, workflow)
     pack_version = str(workflow.get("version") or pack["pack_version"])
     rows = store._fetchall(
         conn, "SELECT version, source_json FROM workflow_versions WHERE workflow_id = %s "
-              "AND (source_json IS NOT NULL OR version = %s)", (wf_id, pack_version))
+              "AND (source_json IS NOT NULL OR version = %s) "
+              "AND published_by IS DISTINCT FROM %s",
+        (wf_id, pack_version, SNAPSHOT_PUBLISHED_BY))
     stored = [r for r in rows if r["source_json"] is not None]
     installed = any(r["version"] == pack_version for r in rows)
     best = max(stored, key=lambda r: parse_semver(r["version"]), default=None)
@@ -187,5 +301,6 @@ def bound_tables(compiled: dict) -> list[dict]:
     return [{"name": name, "version": seen[name]} for name in sorted(seen)]
 
 
-__all__ = ["FROZEN_KEYS", "ORIGIN_API", "ORIGIN_PACK", "SourceError", "bound_tables",
-           "compile_source", "find_source", "locate_pack"]
+__all__ = ["FROZEN_KEYS", "ORIGIN_API", "ORIGIN_PACK", "SOURCE_PACK_KEY", "SourceError",
+           "bound_tables", "compile_source", "find_source", "locate_pack",
+           "locate_source_pack", "shipped_by_a_pack", "source_entry", "source_pack_view"]

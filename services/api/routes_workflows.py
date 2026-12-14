@@ -437,6 +437,8 @@ from ._workflows_text_edit import router as _text_edit_router  # noqa: E402
 router.include_router(_text_edit_router)
 from ._workflows_source_edit import router as _source_edit_router  # noqa: E402  (spec workflow-source-edit)
 router.include_router(_source_edit_router)
+from ._workflows_source_create import router as _source_create_router  # noqa: E402  (spec workflow-create-api)
+router.include_router(_source_create_router)
 
 
 from .routes_workflows_schedule import (  # noqa: F401,E402 — re-exported after the TD-0041 schedule split so services.api.routes_workflows.<symbol> keeps resolving
