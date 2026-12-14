@@ -82,6 +82,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-14</td><td><b>#3133</b> (B 2026-12-14): Epic bước cuối (fallback rỗng), thời gian chỉ ngày/tháng hoặc chỉ tháng, dòng «Người confirm» một dòng, bỏ câu «Template lấy từ mô tả ticket». R-29…R-32, AD-48…AD-51, T-15…T-19. Rule (yêu cầu 1) và thời gian trong mail (yêu cầu 5) chờ ticket mẫu.</td></tr>
       <tr><td>2026-12-11</td><td><b>#3065</b> (FADS-53578, B 2026-12-11): W1-02 1.69.0 — Assignee cuối của phiếu duyệt tay tra trên Jira (account, không có thì mã Inside); ghi trường trước comment; không tìm thấy ⇒ không ghi gì. AD-48, T-15.</td></tr>
       <tr><td>2026-12-10</td><td><b>#3047</b> (B 2026-12-10): bước gắn cuối sau mail đồng ý — W1-02 tra PL / Epic / nhãn từ
         <code>ams_use_case_fields</code> theo (project · use case), phiếu duyệt tay cho AMS nhập Assignee (account + mã Inside) bật bằng cột
@@ -230,6 +231,14 @@
       <tr><td>R-28</td><td><b>Phiếu lượt chỉ gắn Monitor không hiện PL / Epic (#3047, B — mọi UC).</b> Ô <code>pl</code>, <code>epic</code> của phiếu W1-02 ẩn khi lượt
         <code>monitor_only</code> (sửa ô ẩn bị từ chối); tiêu đề phiếu «&lt;KEY&gt; · Gắn Monitor». Không đổi phần ghi Jira.</td>
         <td>Test: lượt monitor_only ⇒ phiếu không có ô <code>pl</code> / <code>epic</code>; lượt thường ⇒ đủ ô.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-29</td><td><b>Epic bước cuối (#3133).</b> Lượt mail đồng ý ghi Epic của dòng (project · use case) trong <code>ams_use_case_fields</code>; một đầu vào <code>epic</code> / <code>pl</code> rỗng không chặn giá trị của bảng.</td>
+        <td>Test W1-02: hand-off có <code>epic: ""</code> ⇒ <code>fields.customfield_10101</code> = Epic của bảng; golden TADS-68804 mẫu.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-30</td><td><b>Thời gian cần xuất (#3133).</b> Nhận ngày/tháng (<code>24/12</code>), chỉ tháng (<code>tháng 8</code> ⇒ cả tháng), tháng/năm (<code>8/2026</code>); ngày 1–31, tháng 1–12, năm 20xx để mã có dấu <code>/</code> không bị nhận nhầm (B 2026-12-14).</td>
+        <td>Test bảng <code>ams_required_fields</code>: các câu mẫu nhận là có; câu không có thời gian vẫn hỏi lại.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-31</td><td><b>Người confirm một dòng (#3133).</b> Mail «Người confirm: …» trên một dòng; ảnh ⇒ «Ảnh xác nhận đính kèm» (không tên tệp); comment ⇒ mã - tên - chức danh.</td>
+        <td>Golden 3 SR: thân mail đúng nguyên văn cho ca ảnh và ca comment.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-32</td><td><b>Bỏ câu «Template lấy từ mô tả ticket» (#3133)</b> khỏi mail và phiếu của cả 3 SR.</td>
+        <td>Golden 3 SR: không có chuỗi đó trong body / approval_summary.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-16</td><td><b>Kiểm an toàn Monitor.</b> Đầu vào <code>monitor</code> trống (run mở từ chat / tay không qua cổng Monitor của W1-01) ⇒
         «Cần xử lý» <code>monitor_missing</code> ngay đầu run, 0 hand-off. W7 không chọn, không ghi Monitor.</td>
         <td>Golden không Monitor ⇒ <code>degraded</code>, review <code>monitor_missing</code>, 0 phiếu.</td><td>1</td><td><span class="pill p1">Must</span></td></tr>
@@ -803,6 +812,10 @@
         đã đọc, cắt 1.000 ký tự, là dữ liệu không phải lệnh.</li>
       <li><b>AD-47 — Ẩn ô PL / Epic lượt chỉ gắn Monitor (#3047):</b> dùng <code>show_when</code> có sẵn (<code>approval_show_when.py</code>, #2610) trên
         <code>editable_inputs</code> của phiếu W1-02; không đổi engine.</li>
+      <li><b>AD-48 — Fallback ref bỏ qua chuỗi rỗng ở nơi truyền, không đổi executor (#3133):</b> gốc lỗi Epic là mail_result truyền <code>epic: ""</code> / <code>pl: ""</code> (cột <code>agree_*</code> rỗng) và <code>executor._lookup</code> chỉ bỏ qua <code>None</code>. Đổi ngữ nghĩa <code>||</code> của executor chạm mọi pack ⇒ không làm ở đây; sửa ở W1-02: input <code>epic</code> đọc qua <code>s00_run_inputs</code> (một derive chọn giá trị khác rỗng: đầu vào ⇒ bảng), như <code>pl_in</code> đã làm.</li>
+      <li><b>AD-49 — Mẫu thời gian là dữ liệu bảng (#3133):</b> sửa pattern <code>export_period</code> trong <code>ams_required_fields</code> cho 3 SR; không code mới.</li>
+      <li><b>AD-50 — Dòng người confirm (#3133):</b> mẫu mail <code>Người confirm: {confirm_block}</code>; <code>confirm_block</code> trong block chung: ảnh ⇒ «Ảnh xác nhận đính kèm», comment ⇒ «mã - tên - chức danh». Bảng chains lên version mới ⇒ To/CC trên Portal về rỗng; B nhập lại sau deploy (B 2026-12-14).</li>
+      <li><b>AD-51 — Bỏ <code>description_line</code> (#3133):</b> bảng template đã liệt kê cột ⇒ câu thừa; bỏ khỏi <code>approval_summary</code> và thân mail ở block chung (một chỗ cho 3 SR).</li>
       <li><b>AD-48 — Assignee cuối: account hay mã Inside (#3065, B 2026-12-11):</b> FADS-53578: AMS nhập account <code>dieppnn</code> + mã Inside <code>110199</code>; Jira không có user <code>dieppnn</code> (username Jira = mã Inside) ⇒ ghi trường 400, comment đã đăng trước đó tag sai. Sau phiếu <code>s05cm</code>: <code>s05ca</code> / <code>s05cb</code> tra hai giá trị bằng <code>mcp_jira_jira_get_user_access</code> (404 ⇒ vắng); <code>s05cr_final_assignee</code> chọn account nếu có, không thì mã Inside, thay <code>assignee</code> trong fields và tag trong comment. Không có cả hai ⇒ mọi bước ghi của nhánh phiếu duyệt tay bỏ qua, lượt degraded với lý do nêu cả hai giá trị. Thứ tự ghi: đính kèm → trường (<code>s06kmc</code>) → comment (<code>s06kmb</code>) → chuyển trạng thái, để comment không bao giờ đi trước khi Assignee đã gắn. Chỉ nhánh phiếu duyệt tay đổi; nhánh tự duyệt <code>s05c</code> giữ nguyên.</li>
     </ol>
   </section>
@@ -822,6 +835,11 @@
         <td><code>activities/mail_flows.py</code>, <code>mail-worker.json</code>, pack W7</td><td>test mail_flows + golden mail_result</td><td>R-27</td><td>✅ test_ams_3047_w7_comments + test_mail_flows</td></tr>
       <tr><td>T-13</td><td>#3047</td><td><code>show_when</code> ô PL / Epic + tiêu đề phiếu lượt monitor_only.</td><td>pack W1</td><td>test W1-02</td><td>R-28</td><td>✅ test_ams_3047_w1_02_final_assign</td></tr>
       <tr><td>T-14</td><td>#3047</td><td>Version, test EKS, deploy + E2E, review, scan.</td><td>—</td><td><code>scripts/test-eks.sh</code></td><td>R-19, R-20</td><td>✅ EKS: 0 đỏ mới so với a8c618510 (tmp/test-eks/20261210-191239-1564394 vs 20261210-203611-1616605); RAI W7 1.5.0</td></tr>
+      <tr><td>T-15</td><td>#3133</td><td>W1-02: epic lấy giá trị khác rỗng (đầu vào ⇒ bảng) qua s00.</td><td>pack W1</td><td>test W1-02</td><td>R-29</td><td>✅ test_ams_3133_w1_02_epic</td></tr>
+      <tr><td>T-16</td><td>#3133</td><td>Pattern thời gian 3 SR.</td><td>pack W1</td><td>test bảng</td><td>R-30</td><td>✅ test_ams_3133_w1_02_epic + test_ams_2937</td></tr>
+      <tr><td>T-17</td><td>#3133</td><td>confirm_block + mẫu mail 3 dòng chains.</td><td>pack W7</td><td>golden W7</td><td>R-31</td><td>✅ test_ams_3133_w7_mail + golden 3 SR</td></tr>
+      <tr><td>T-18</td><td>#3133</td><td>Bỏ description_line khỏi mail/phiếu.</td><td>pack W7</td><td>golden W7</td><td>R-32</td><td>✅ test_ams_3133_w7_mail</td></tr>
+      <tr><td>T-19</td><td>#3133</td><td>Version, RAI W7, test EKS liên quan, review, scan, MR.</td><td>—</td><td><code>scripts/test-eks.sh</code></td><td>R-19</td><td>✅ EKS 16 file: 0 đỏ mới so với ci 9ad814f7f; RAI W7 1.8.0 ký 2026-12-14</td></tr>
       <tr><td>T-15</td><td>#3065</td><td>W1-02 1.69.0: tra Assignee trên Jira (account → mã Inside), ghi trường trước comment, không tìm thấy thì không ghi.</td><td>pack W1</td><td><code>test_ams_3065_w1_02_final_assignee_fallback.py</code></td><td>R-25</td><td>✅ test W1 trên EKS: 0 đỏ mới so với <code>ci</code>; E2E sau deploy</td></tr>
       <tr><td>T-1</td><td>1</td><td>Tool tra chức danh: 2 skill, dòng catalog, fixture + mock pod (không còn việc mail).</td>
         <td><code>services/runtime/workforce_seed/packs/library-inside.json</code>, <code>tools/mcp_mock/fixtures/ict-employee-title.json</code> <span class="new">(mới)</span>,

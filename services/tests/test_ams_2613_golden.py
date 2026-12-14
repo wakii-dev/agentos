@@ -320,7 +320,7 @@ def test_a_card_outcome_is_one_hand_off_to_wf_mail_send_and_no_w7_approval(runs,
         assert mail["body_ref"].endswith("/body.html")
         if cid == "v_template_from_description":
             assert mail["attachments"] == []
-            assert "Template lấy từ mô tả ticket" in mail["approval_summary"]
+            assert "Template lấy từ mô tả ticket" not in mail["approval_summary"]  # #3133 R-32
         else:
             assert mail["attachments"]
             assert all(a.startswith("minio://") for a in mail["attachments"])
