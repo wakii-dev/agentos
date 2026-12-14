@@ -169,7 +169,9 @@ done
 if command -v rustup >/dev/null 2>&1; then
   installed_targets="$(rustup target list --installed 2>/dev/null || true)"
   for rt in aarch64-linux-android armv7-linux-androideabi; do
-    printf '%s\n' "$installed_targets" | grep -qx "$rt" || miss "rust-target-$rt" "rustup target add $rt (by a person, in the job's rustup)"
+    # Here-string, not `printf | grep -q`: under pipefail grep stopping at the match sends printf SIGPIPE and an
+    # installed target reads as missing (#3156).
+    grep -qx "$rt" <<<"$installed_targets" || miss "rust-target-$rt" "rustup target add $rt (by a person, in the job's rustup)"
   done
 fi
 [ "${#missing[@]}" = 0 ] || die "tool_missing:${missing[0]} (${#missing[@]} missing, listed above; this job installs nothing)"
