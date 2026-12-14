@@ -4,6 +4,7 @@ from __future__ import annotations
 from services.runtime.ai.guard.guard_plane_client import (
     DataVerdict,
     Isolation,
+    ScanStamp,
     SegmentResult,
 )
 
@@ -105,3 +106,7 @@ def no_tenant_db(monkeypatch) -> None:
     monkeypatch.setattr(config_tunables, "_tenant_config_value", no_override)
     monkeypatch.setattr(config_flag_overrides, "_tenant_flag_override", no_override)
     monkeypatch.setattr(config_flags, "_tenant_flag_override", no_override)
+
+
+def stamp(action: str = "allow") -> ScanStamp:
+    return ScanStamp(detector_version=DETECTOR, policy_version=POLICY, action=action)
