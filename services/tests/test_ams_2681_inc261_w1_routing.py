@@ -69,7 +69,7 @@ def test_the_w1_rows_are_exactly_the_design_rows():
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_variants", "ams_use_case_fields",
                                                "ams_required_fields", "ams_use_case_keywords")} == {
         "ams_use_case_routes": "1.23.0", "ams_use_case_variants": "1.0.0", "ams_use_case_fields": "1.58.0",
-        "ams_required_fields": "1.37.0", "ams_use_case_keywords": "1.46.0"}  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
+        "ams_required_fields": "1.37.0", "ams_use_case_keywords": "1.47.0"}  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
     assert tables["ams_use_case_variants"]["rows"] == [VARIANT]
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS]

@@ -64,7 +64,7 @@ def test_the_route_skill_and_the_keyword_table_carry_the_image_column():
     step = next(s for s in _wf(_w1(), "wf_ams_w1_01")["definition"]["steps"] if s["id"] == "s07a_project_key")
     assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.5.0"}
     table = _w1_table("ams_use_case_keywords")
-    assert table["version"] == "1.46.0" and {"name": "image", "type": "string"} in table["columns"]
+    assert table["version"] == "1.47.0" and {"name": "image", "type": "string"} in table["columns"]
     rows = [r for r in table["rows"] if r.get("image")]
     assert rows == [{"use_case": "SR-01.1", "all_of": ["(?i)gỡ\\ mã\\ (?:\\S+\\ ){0,3}trên\\ profile"], "none_of": [], "weight": 0.5,
                      "project": "VADS", "image": "none"}]
