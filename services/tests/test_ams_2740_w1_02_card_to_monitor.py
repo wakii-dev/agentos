@@ -42,7 +42,7 @@ def _resolve(expr, vars_):
 
 def test_w1_02_version():
     pack = json.loads(PACK.read_text("utf-8"))
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "1.72.0"  # #2934: W1-02 1.65.0
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "1.73.0"  # #2934: W1-02 1.65.0
 
 
 @pytest.mark.parametrize("card", CARDS)

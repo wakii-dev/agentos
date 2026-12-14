@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3060 (spec ams-epic-inc181-inc091): wf_ams_inc_18_1 1.4.2 → 1.5.0, wf_ams_inc_09_1 1.11.0 → 1.12.0, ams_w4_inc_18_1_conclusions 1.2.0 + ams_w4_inc_09_1_guidance 1.3.0 — mọi bàn giao mang Epic; nhánh không lỗi / hỏi bổ sung / báo Monitor đi làn «không lỗi» của WF-W1-02 (khuôn #3037) rồi mới tới WF-W1-04.",
     "#3113 (2026-12-11, FADS-53672; spec ams-inc-02-3-aegis AD-42): wf_ams_inc_02_3 1.16.1 — the product table image (s03d_evidence_web, product-web-run_*.png) is made and attached only when there is product data to show (s02b found = yes) or «not found» is the conclusion (product_unresolved); a ticket with only a page link (gio-hang, trang chủ) got a table reading «ticket chưa ghi sản phẩm / Không / Chưa kiểm» that AMS read as «product not found». The page shot (product-page) is unchanged.",
     "#3105 (2026-12-11, sheet INC-02.3 4.2 + AMS 08/12, chủ W1-02 «AI không rõ sao lại báo lỗi», FADS-53609; spec ams-inc-02-3-aegis AD-40): wf_ams_inc_02_3 1.16.0 — bước 4.2 chỉ có hai nhánh theo sheet: AI thấy lỗi đúng như mô tả ⇒ 4.3/4.4; AI KHÔNG xác nhận được lỗi như mô tả (no hoặc unclear) ⇒ kết luận ui_not_seen ⇒ Bước 8 (comment mẫu, Assignee = Monitor, Testing) qua s03e_handoff như mọi kết luận — lượt chạy succeeded, không còn dừng giữa chừng / W1-02 «Không có trường nào để ghi». Lỗi hệ thống (chụp trang thất bại; phiên SSO hết hạn khi AI thấy lỗi) vẫn là lỗi.",
     "#3079 (2026-12-11, masterdata Epic FADS — Confluence IS/110087990 «02. FADS - Epic link»): ams_w4_inc_02_3_conclusions 1.8.0 — mọi kết luận INC-02.3 gắn Epic FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» (W1-02 ghi Epic Link như PL; trước đây để trống, AMS tự gắn).",
@@ -489,6 +490,10 @@
             "type": "string"
           },
           {
+            "name": "epic",
+            "type": "string"
+          },
+          {
             "name": "label",
             "type": "string"
           },
@@ -517,7 +522,7 @@
             "type": "boolean"
           }
         ],
-        "description": "INC-09.1: mỗi kết luận một dòng — mã (A/B/C của spec), độ ưu tiên (số nhỏ thắng trên đơn nhiều gói), đường chuyển (q2 = WF-W1-02 chỉ phân loại → WF-W1-04 3. Testing; monitor / requester = WF-W1-04 giữ trạng thái; none = không chuyển giao), đội, PL, câu chữ (11.D). PL của INC-09.1 nằm ở cột `pl` của bảng này (project FADS), không ở ams_w4_conclusions (13 dòng INC-09.1 ở đó không còn ai đọc). Không phải bảng *_conclusions (giữ tập bảng của test W2 / #2393).",
+        "description": "INC-09.1: mỗi kết luận một dòng — mã (A/B/C của spec), độ ưu tiên (số nhỏ thắng trên đơn nhiều gói), đường chuyển (q2 = WF-W1-02 chỉ phân loại → WF-W1-04 3. Testing; monitor / requester = WF-W1-04 giữ trạng thái; none = không chuyển giao), đội, PL, câu chữ (11.D). PL của INC-09.1 nằm ở cột `pl` của bảng này (project FADS), không ở ams_w4_conclusions (13 dòng INC-09.1 ở đó không còn ai đọc). Không phải bảng *_conclusions (giữ tập bảng của test W2 / #2393). 1.2.0 (#3060): cột epic = Epic Link của use case (chỉ ghi cho ticket cùng project).",
         "name": "ams_w4_inc_09_1_guidance",
         "rows": [
           {
@@ -533,7 +538,8 @@
             "reply_result": "",
             "route": "none",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A2",
@@ -548,7 +554,8 @@
             "reply_result": "",
             "route": "none",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A3b",
@@ -563,7 +570,8 @@
             "reply_result": "Chưa kiểm tra được đơn hàng vì mã đơn chuyển từ bước tiếp nhận không đúng định dạng.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A6",
@@ -578,7 +586,8 @@
             "reply_result": "Chưa tự trích được mã đơn hàng để kiểm tra hủy hợp đồng bảo hành Boltech.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A4",
@@ -593,7 +602,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có mã đơn hàng hợp lệ.",
             "route": "requester",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A5",
@@ -608,7 +618,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket đang ghi nhiều mã đơn hàng.",
             "route": "requester",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A7",
@@ -623,7 +634,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có ảnh/clip màn hình lỗi.",
             "route": "requester",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A4m",
@@ -638,7 +650,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket chưa có mã đơn hàng hợp lệ và chưa có ảnh/clip màn hình lỗi.",
             "route": "requester",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "A5m",
@@ -653,7 +666,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech vì ticket đang ghi nhiều mã đơn hàng và chưa có ảnh/clip màn hình lỗi.",
             "route": "requester",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B2",
@@ -668,7 +682,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} do lỗi đọc dữ liệu hệ thống.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B3a",
@@ -683,7 +698,8 @@
             "reply_result": "Không tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT.",
             "route": "requester",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B3b",
@@ -698,7 +714,8 @@
             "reply_result": "",
             "route": "none",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B3b",
@@ -713,7 +730,8 @@
             "reply_result": "Không tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B4a",
@@ -728,7 +746,8 @@
             "reply_result": "Chưa đủ độ tin cậy dữ liệu bảo hành để kết luận đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B5",
@@ -743,7 +762,8 @@
             "reply_result": "Chưa đủ dữ liệu bảo hành để kết luận đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B6",
@@ -758,7 +778,8 @@
             "reply_result": "Chưa đủ dữ liệu bảo hành để kết luận đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B4b",
@@ -773,7 +794,8 @@
             "reply_result": "Chưa đủ độ tin cậy dữ liệu đơn trả để kết luận đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B7",
@@ -788,7 +810,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B8",
@@ -803,7 +826,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "B9",
@@ -818,7 +842,8 @@
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C5",
@@ -833,7 +858,8 @@
             "reply_result": "Đơn {order}: đơn trả đã hoàn thành nhưng hợp đồng bảo hành Boltech vẫn còn hiệu lực.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C6",
@@ -848,7 +874,8 @@
             "reply_result": "Đơn {order}: hệ thống bảo hành FRT ghi hợp đồng đã hủy nhưng đơn trả chứa gói bảo hành chưa hoàn tất.",
             "route": "q2",
             "team": "",
-            "pl": "ICT1"
+            "pl": "ICT1",
+            "epic": "FADS-27169"
           },
           {
             "code": "C7",
@@ -863,7 +890,8 @@
             "reply_result": "Đơn {order}: hợp đồng bảo hành đã ghi hủy trong khi các đơn trả đều đã hủy.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C16",
@@ -878,7 +906,8 @@
             "reply_result": "Đơn {order}: hợp đồng bảo hành Boltech vẫn còn hiệu lực và đơn trả chứa gói bảo hành chưa hoàn tất.",
             "route": "q2",
             "team": "",
-            "pl": "ICT1"
+            "pl": "ICT1",
+            "epic": "FADS-27169"
           },
           {
             "code": "C9",
@@ -893,7 +922,8 @@
             "reply_result": "Đơn {order}: chưa xếp loại được từ dữ liệu đơn trả và hợp đồng bảo hành.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C14",
@@ -908,7 +938,8 @@
             "reply_result": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C17",
@@ -923,7 +954,8 @@
             "reply_result": "Đơn {order}: các đơn trả đã hủy và hợp đồng bảo hành vẫn còn hiệu lực.",
             "route": "q2",
             "team": "",
-            "pl": "ICT1"
+            "pl": "ICT1",
+            "epic": "FADS-27169"
           },
           {
             "code": "C19",
@@ -938,7 +970,8 @@
             "reply_result": "Chưa kết luận được cho đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C18",
@@ -953,7 +986,8 @@
             "reply_result": "Chưa kết luận được cho đơn {order}.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C12",
@@ -968,7 +1002,8 @@
             "reply_result": "Đơn hàng {order} đã hoàn tất trả hàng và hệ thống bảo hành FRT ghi hợp đồng đã hủy cho mọi gói bảo hành của đơn.",
             "route": "q2",
             "team": "",
-            "pl": "ICT1"
+            "pl": "ICT1",
+            "epic": "FADS-27169"
           },
           {
             "code": "C20",
@@ -983,7 +1018,8 @@
             "reply_result": "Đơn {order}: đơn trả đã hoàn thành; chưa đọc được hợp đồng bảo hành nên chưa kết luận.",
             "route": "monitor",
             "team": "",
-            "pl": ""
+            "pl": "",
+            "epic": "FADS-27169"
           },
           {
             "code": "C21",
@@ -998,10 +1034,11 @@
             "reply_result": "Đơn {order}: chưa thấy đơn trả hoàn thành cho gói bảo hành; chưa đọc được hợp đồng bảo hành của đơn.",
             "route": "q2",
             "team": "",
-            "pl": "ICT1"
+            "pl": "ICT1",
+            "epic": "FADS-27169"
           }
         ],
-        "version": "1.2.0"
+        "version": "1.3.0"
       },
       {
         "columns": [
@@ -1078,6 +1115,10 @@
             "type": "string"
           },
           {
+            "name": "epic",
+            "type": "string"
+          },
+          {
             "name": "in_masterdata",
             "type": "boolean"
           },
@@ -1094,7 +1135,7 @@
             "type": "string"
           }
         ],
-        "description": "INC-18.1 (spec ams-inc-18-1-aegis R-6 / AD-21 / AD-26; owner 2026-11-23: bảng riêng, không mở rộng ams_w4_conclusions): kết luận nghiệp vụ → PL / đội (lệch ⇒ WF-W1-02 PL ICT1, đội ict) hoặc câu việc cần làm cho requester (RSA = 1 chưa xử lý ⇒ WF-W1-04). 1.1.0 (nháp 14, owner 07/12): khớp ⇒ WF-W1-02 PL ICT1 chỉ phân loại (pl_classify_only) → WF-W1-04 → 3. Testing (AD-39, OQ-37); rsa_not_completed chỉ còn orderStatus = 1, câu requester_action rút gọn cho RSA 1 (AD-42, OQ-41). Lỗi hệ thống (status_unmapped, order_code_rejected, lookup_error) và chưa sẵn sàng (ticket_unreadable, no_monitor) không tra bảng: câu cho Monitor / AMS ở bước ghi chú. 1.1.1 (review !1135): requester_action của rsa_not_completed chỉ còn phần khung — phần «POS đã/chưa nhận đơn» do derivation ghép theo dữ liệu lượt (POS có chứng từ thì nói đã nhận, không nói «chưa nhận» sai).",
+        "description": "INC-18.1 (spec ams-inc-18-1-aegis R-6 / AD-21 / AD-26; owner 2026-11-23: bảng riêng, không mở rộng ams_w4_conclusions): kết luận nghiệp vụ → PL / đội (lệch ⇒ WF-W1-02 PL ICT1, đội ict) hoặc câu việc cần làm cho requester (RSA = 1 chưa xử lý ⇒ WF-W1-04). 1.1.0 (nháp 14, owner 07/12): khớp ⇒ WF-W1-02 PL ICT1 chỉ phân loại (pl_classify_only) → WF-W1-04 → 3. Testing (AD-39, OQ-37); rsa_not_completed chỉ còn orderStatus = 1, câu requester_action rút gọn cho RSA 1 (AD-42, OQ-41). Lỗi hệ thống (status_unmapped, order_code_rejected, lookup_error) và chưa sẵn sàng (ticket_unreadable, no_monitor) không tra bảng: câu cho Monitor / AMS ở bước ghi chú. 1.1.1 (review !1135): requester_action của rsa_not_completed chỉ còn phần khung — phần «POS đã/chưa nhận đơn» do derivation ghép theo dữ liệu lượt (POS có chứng từ thì nói đã nhận, không nói «chưa nhận» sai). 1.2.0 (#3060): cột epic = Epic Link FADS của use case, mọi bàn giao đều mang theo.",
         "name": "ams_w4_inc_18_1_conclusions",
         "rows": [
           {
@@ -1105,7 +1146,8 @@
             "project": "FADS",
             "requester_action": "",
             "team": "ict",
-            "use_case": "INC-18.1"
+            "use_case": "INC-18.1",
+            "epic": "FADS-7651"
           },
           {
             "conclusion": "pos_not_completed",
@@ -1115,7 +1157,8 @@
             "project": "FADS",
             "requester_action": "",
             "team": "ict",
-            "use_case": "INC-18.1"
+            "use_case": "INC-18.1",
+            "epic": "FADS-7651"
           },
           {
             "conclusion": "status_mismatch",
@@ -1125,7 +1168,8 @@
             "project": "FADS",
             "requester_action": "",
             "team": "ict",
-            "use_case": "INC-18.1"
+            "use_case": "INC-18.1",
+            "epic": "FADS-7651"
           },
           {
             "conclusion": "matched",
@@ -1135,7 +1179,8 @@
             "project": "FADS",
             "requester_action": "Nhờ anh/chị kiểm tra lại trạng thái đơn trên mRSA và POS theo kết quả trên; nếu vẫn thấy lệch, phản hồi lại ticket kèm ảnh màn hình mới nhất của cả hai bên.",
             "team": "",
-            "use_case": "INC-18.1"
+            "use_case": "INC-18.1",
+            "epic": "FADS-7651"
           },
           {
             "conclusion": "rsa_not_completed",
@@ -1145,10 +1190,11 @@
             "project": "FADS",
             "requester_action": "nhờ anh/chị xử lý đơn trên mRSA, nếu sau khi hoàn tất vẫn lệch thì phản hồi lại ticket.",
             "team": "",
-            "use_case": "INC-18.1"
+            "use_case": "INC-18.1",
+            "epic": "FADS-7651"
           }
         ],
-        "version": "1.1.1"
+        "version": "1.2.0"
       },
       {
         "columns": [
@@ -7763,6 +7809,14 @@
                 "expr": "None"
               },
               {
+                "as": "uc_epic",
+                "expr": "cell_text(map_value('epic', col['g'], ''))"
+              },
+              {
+                "as": "epic",
+                "expr": "col['uc_epic'] if col['uc_epic'][:len(cell_text(col['project_key'])) + 1] == cell_text(col['project_key']) + '-' else ''"
+              },
+              {
                 "as": "guide",
                 "expr": "None"
               },
@@ -8009,31 +8063,40 @@
           "guard": "s06b_pick.rows_derived.0.route in ['monitor', 'requester']",
           "params": {
             "allowed_targets": [
-              "wf_ams_w1_04"
+              "wf_ams_w1_02"
             ],
             "business_keys": [
-              "result",
-              "cause",
-              "requester_action",
-              "greeting"
+              "reply_result",
+              "reply_cause",
+              "reply_action",
+              "reply_greeting",
+              "epic",
+              "monitor"
             ],
             "handoff_inputs": {
-              "cause": "${s06e_ticket_text.rows_derived.0.cause_c}",
-              "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
               "issue_key": "${issue_key}",
-              "keep_status": true,
-              "requester_action": "${s06e_ticket_text.rows_derived.0.action_c}",
-              "result": "${s06e_ticket_text.rows_derived.0.result_c}"
+              "epic": "${s06b_pick.rows_derived.0.epic}",
+              "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl_classify_only": true,
+              "project_key": "${project_key}",
+              "reply_action": "${s06e_ticket_text.rows_derived.0.action_c}",
+              "reply_cause": "${s06e_ticket_text.rows_derived.0.cause_c}",
+              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": true,
+              "reply_result": "${s06e_ticket_text.rows_derived.0.result_c}",
+              "skip_narrative": true
             },
-            "item_key": "${issue_key}:reply",
+            "item_key": "${issue_key}:conclusion",
             "item_version": "${s00v_requester_version.rows_derived.0.version}",
             "single_card": true,
-            "target_workflow": "wf_ams_w1_04"
+            "target_workflow": "wf_ams_w1_02"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
             "version": "1.3.0"
-          }
+          },
+          "title": "Hỏi requester hoặc báo Monitor → WF-W1-02 (Epic) → WF-W1-04 (giữ trạng thái ticket)"
         },
         "s06g_handoff": {
           "degrade_when_skipped": {
@@ -8043,7 +8106,7 @@
                 "when": "s06b_pick.rows_derived.0.route == 'none'"
               },
               {
-                "reason": "${s06b_pick.rows_derived.0.reason} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                "reason": "${s06b_pick.rows_derived.0.reason} — đã chuyển WF-W1-02 gắn Epic rồi WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
                 "when": "s06b_pick.rows_derived.0.route == 'monitor'"
               }
             ],
@@ -8063,7 +8126,8 @@
               "ticket_note",
               "reply_only",
               "reply_to_testing",
-              "reply_text"
+              "reply_text",
+              "epic"
             ],
             "handoff_inputs": {
               "assignee_team": "${s06b_pick.rows_derived.0.team}",
@@ -8082,7 +8146,8 @@
               "reply_text": "${s06e_ticket_text.rows_derived.0.reply_text}",
               "reply_to_testing": "${s06e_ticket_text.rows_derived.0.is_q2}",
               "skip_narrative": true,
-              "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}",
+              "epic": "${s06b_pick.rows_derived.0.epic}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00v_requester_version.rows_derived.0.version}",
@@ -8095,7 +8160,7 @@
           }
         }
       },
-      "version": "1.11.0"
+      "version": "1.12.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",
@@ -9018,7 +9083,9 @@
                 "rsa_status": "${s02b_facts.rows_derived.0.rsa_status_text?}",
                 "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
                 "sync_text": "${s02b_facts.rows_derived.0.sync_text?}",
-                "unmapped_text": "${s02b_facts.rows_derived.0.unmapped_text?}"
+                "unmapped_text": "${s02b_facts.rows_derived.0.unmapped_text?}",
+                "epic_rows": "${table.ams_w4_inc_18_1_conclusions}",
+                "project_key": "${project_key}"
               }
             ]
           },
@@ -9180,6 +9247,14 @@
               {
                 "as": "handoff_reply_to_testing",
                 "expr": "True if col['cid'] == 'matched' else False"
+              },
+              {
+                "as": "handoff_epic",
+                "expr": "([cell_text(map_value('epic', r, '')) for r in (col['epic_rows'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-18.1' and cell_text(map_value('project', r, '')) == cell_text(col['project_key']) and cell_text(map_value('epic', r, '')) != ''] + [''])[0]"
+              },
+              {
+                "as": "epic_rows",
+                "expr": "None"
               }
             ]
           }
@@ -9202,26 +9277,44 @@
           "guard": "s03a_detect.decisions.0.check_id in ['need_code', 'rsa_not_completed', 'order_code_rejected', 'lookup_error', 'status_unmapped', 'pos_status_conflict']",
           "params": {
             "allowed_targets": [
-              "wf_ams_w1_04"
+              "wf_ams_w1_02"
             ],
             "handoff_inputs": {
-              "cause": "${s03e_ticket_text.rows_derived.0.reply_cause}",
               "evidence_files": "${s03e_ticket_text.rows_derived.0.evidence_files}",
-              "greeting": "${s03e_ticket_text.rows_derived.0.reply_greeting}",
               "issue_key": "${issue_key}",
-              "keep_status": true,
-              "reply_body": "${s03e_ticket_text.rows_derived.0.reply_body}",
-              "requester_action": "${s03e_ticket_text.rows_derived.0.reply_action}",
-              "result": "${s03e_ticket_text.rows_derived.0.reply_result}"
+              "epic": "${s03e_ticket_text.rows_derived.0.handoff_epic}",
+              "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl_classify_only": true,
+              "project_key": "${project_key}",
+              "reply_action": "${s03e_ticket_text.rows_derived.0.reply_action}",
+              "reply_cause": "${s03e_ticket_text.rows_derived.0.reply_cause}",
+              "reply_greeting": "${s03e_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": true,
+              "reply_result": "${s03e_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s03e_ticket_text.rows_derived.0.reply_body}",
+              "skip_narrative": true
             },
-            "target_workflow": "wf_ams_w1_04"
-          }
+            "target_workflow": "wf_ams_w1_02",
+            "business_keys": [
+              "reply_result",
+              "reply_cause",
+              "reply_action",
+              "reply_greeting",
+              "epic",
+              "monitor"
+            ],
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true
+          },
+          "title": "Bước 8: thiếu mã đơn / RSA chưa hoàn tất / lỗi tra → WF-W1-02 (Epic) → WF-W1-04 (phản hồi Requester hoặc ghi chú Monitor, giữ trạng thái)"
         },
         "s03g_handoff": {
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "${s03a_detect.decisions.0.reason}. ${s02b_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                "reason": "${s03a_detect.decisions.0.reason}. ${s02b_facts.rows_derived.0.detail} — đã chuyển WF-W1-02 gắn Epic rồi WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
                 "when": "s03a_detect.decisions.0.check_id in ['order_code_rejected', 'lookup_error', 'status_unmapped', 'pos_status_conflict']"
               },
               {
@@ -9242,7 +9335,8 @@
               "ticket_note",
               "reply_only",
               "reply_to_testing",
-              "reply_text"
+              "reply_text",
+              "epic"
             ],
             "handoff_inputs": {
               "assignee": "${s03e_ticket_text.rows_derived.0.handoff_assignee}",
@@ -9258,7 +9352,8 @@
               "reply_only": "${s03e_ticket_text.rows_derived.0.handoff_reply_only}",
               "reply_text": "${s03e_ticket_text.rows_derived.0.reply_text}",
               "reply_to_testing": "${s03e_ticket_text.rows_derived.0.handoff_reply_to_testing}",
-              "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}",
+              "epic": "${s03e_ticket_text.rows_derived.0.handoff_epic}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -9266,7 +9361,7 @@
           }
         }
       },
-      "version": "1.4.2"
+      "version": "1.5.0"
     }
   }
 }
