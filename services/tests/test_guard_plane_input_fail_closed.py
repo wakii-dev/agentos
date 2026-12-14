@@ -22,6 +22,10 @@ def boom(*args, **kwargs):
     raise RuntimeError("legacy model down")
 
 
+def type_boom(*args, **kwargs):
+    raise TypeError("legacy signature changed")
+
+
 def policy(fail_closed: bool):
     return lambda conn, tenant_id, surface: {"version": 7, "fail_closed": fail_closed}
 
@@ -73,11 +77,12 @@ def test_input_fallback_that_raises_returns_a_block_and_raises_nothing(monkeypat
     assert (v.action, v.source) == ("block", "error")
 
 
+@pytest.mark.parametrize("no_url", [False, True], ids=["url", "no_url"])
 @pytest.mark.parametrize(("fail_closed", "action"), [(True, "block"), (False, "allow")])
 def test_input_fallback_that_raises_follows_the_policy_fail_closed_flag(
-    monkeypatch, fail_closed, action
+    monkeypatch, no_url, fail_closed, action
 ):
-    install(monkeypatch, error=GuardPlaneError("timeout"), mode="enforce")
+    install(monkeypatch, error=GuardPlaneError("timeout"), mode="enforce", no_url=no_url)
     monkeypatch.setattr(engine, "check_input", boom)
     monkeypatch.setattr(engine, "get_guard_policy", policy(fail_closed))
     v = check()
@@ -94,6 +99,15 @@ def test_the_legacy_fallback_fault_is_counted_once_and_logged_without_the_text(m
     assert errors_count("legacy_fallback_error") == before + 1
     assert "kb_chat" in caplog.text and "legacy_fallback_error" in caplog.text
     assert HI_RU not in caplog.text
+
+
+def test_the_legacy_fallback_log_names_the_exception_class(monkeypatch, caplog):
+    install(monkeypatch, error=GuardPlaneError("timeout"), mode="enforce")
+    monkeypatch.setattr(engine, "check_input", type_boom)
+    monkeypatch.setattr(engine, "get_guard_policy", policy(True))
+    with caplog.at_level(logging.WARNING):
+        check()
+    assert "TypeError" in caplog.text
 
 
 def test_an_engine_verdict_survives_a_failed_guard_event_write(monkeypatch):

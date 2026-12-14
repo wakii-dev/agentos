@@ -75,6 +75,21 @@ def _refusal(exc: Exception, direction: str, *, conn, surface: str, tenant_id: s
                             elapsed=time.perf_counter() - started, error_code=code)
 
 
+def _fallback_verdict(legacy, direction: str, *, conn, surface: str, tenant_id: str | None,
+                      turn_id: str | None, text: str, started: float) -> GuardVerdict:
+    """The legacy verdict, or its fail-closed error verdict when the legacy guard raises."""
+    try:
+        return legacy()
+    except Exception as exc:  # noqa: BLE001 - enforce never raises to the caller
+        logger.warning(
+            "guard plane legacy fallback failed: surface=%s code=legacy_fallback_error error=%s",
+            surface, type(exc).__name__,
+        )
+        return _refusal(GuardPlaneError("legacy_fallback_error"), direction, conn=conn,
+                        surface=surface, tenant_id=tenant_id, turn_id=turn_id, text=text,
+                        started=started)
+
+
 def _decide(hook: str, text: str, context: str | None, direction: str, legacy, fallback_counter,
             *, conn, surface: str, tenant_id: str | None, turn_id: str | None,
             event_text: str | None = None) -> GuardVerdict:
@@ -88,18 +103,21 @@ def _decide(hook: str, text: str, context: str | None, direction: str, legacy, f
         if deadline is not None:
             call["deadline_ms"] = deadline
         got = None if client is None else client.check(**call)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - a request-caused refusal keeps the engine's verdict
         if _provoked_by_request(exc):
             return _refusal(exc, direction, conn=conn, surface=surface, tenant_id=tenant_id,
                             turn_id=turn_id, text=stored, started=t0)
         _fallback(fallback_counter, surface, exc)
-        return legacy()
+        return _fallback_verdict(legacy, direction, conn=conn, surface=surface,
+                                 tenant_id=tenant_id, turn_id=turn_id, text=stored, started=t0)
     if got is None:
         _fallback(fallback_counter, surface, None)
-        return legacy()
+        return _fallback_verdict(legacy, direction, conn=conn, surface=surface,
+                                 tenant_id=tenant_id, turn_id=turn_id, text=stored, started=t0)
     if got.source == "error":
         _fallback(fallback_counter, surface, GuardPlaneError("guard_plane"))
-        return legacy()
+        return _fallback_verdict(legacy, direction, conn=conn, surface=surface,
+                                 tenant_id=tenant_id, turn_id=turn_id, text=stored, started=t0)
     action = got.action if got.action in ("allow", "block", "escalate") else "block"
     source = got.source if got.source in ("fastpath", "cache") else "model"
     verdict = GuardVerdict(action, got.category, direction, source, got.policy_version)  # type: ignore[arg-type]
