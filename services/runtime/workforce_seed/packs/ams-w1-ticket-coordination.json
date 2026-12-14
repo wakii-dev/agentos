@@ -5628,6 +5628,28 @@
           "type": "string"
         }
       ],
+      "description": "Trạng thái Jira thuộc nhóm To Do mà W1-01 quét (chủ dự án 2026-12-14, #2993): Monitor ngoài đội AMS ở các trạng thái này ⇒ AMS gắn lại Monitor. Khác ams_open_statuses (nhóm được chuyển sang «1. Confirm»).",
+      "name": "ams_todo_statuses",
+      "rows": [
+        {
+          "status": "0. OPEN"
+        },
+        {
+          "status": "8. Re-Open"
+        },
+        {
+          "status": "1. Confirm"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ],
       "description": "Trạng thái Re-Open của ticket AMS (#2345): chỉ ticket đã đóng/xử lý rồi được mở lại mới chạy lại quy trình use case dù chính requester không comment; W1-01 (s03v_requester_version) đọc bảng này, không có danh sách cứng. Trạng thái Open ban đầu (0. OPEN) KHÔNG nằm ở đây. Thêm trạng thái = thêm dòng.",
       "name": "ams_reopen_statuses",
       "rows": [
@@ -7875,13 +7897,14 @@
                   "status": "${s01a_jira_get_issue.status || ''}",
                   "ams_team": "${table.ams_monitors}",
                   "open_cfg": "${table.ams_open_statuses}",
-                  "pl_hold_cfg": "${table.ams_pl_placeholders}"
+                  "pl_hold_cfg": "${table.ams_pl_placeholders}",
+                  "todo_cfg": "${table.ams_todo_statuses}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.4.0"
+              "version": "1.5.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -10261,7 +10284,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.142.0"
+      "version": "1.143.0"
     },
     {
       "data_classes": [
@@ -11022,7 +11045,8 @@
                   "open_cfg": "${table.ams_open_statuses}",
                   "ams_team": "${table.ams_monitors}",
                   "conclusion_run": "${s00_run_inputs.rows_derived.0.conclusion_run?}",
-                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}"
+                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}",
+                  "todo_cfg": "${table.ams_todo_statuses}"
                 }
               ]
             },
@@ -11038,8 +11062,12 @@
                   "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
                 },
                 {
+                  "as": "status_todo",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('todo_cfg', col, []) or []) if r]"
+                },
+                {
                   "as": "monitor_outside",
-                  "expr": "col['status_open'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
+                  "expr": "col['status_todo'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
                 },
                 {
                   "as": "monitor_note",
@@ -14284,7 +14312,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.74.0"
+      "version": "1.75.0"
     },
     {
       "data_classes": [
