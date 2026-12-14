@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#3142 / #3132 (2026-12-14, spec ams-sr-09-1 R-2 / R-6): wf_ams_sr_09_1 3.3.0 — role of the person read with iam-user-access findIamUser (pageIndex 1, only the row whose employeeCode equals the Inside code) then listIamUserRoles on the chosen applicationTenantId (roles through a group count; [] = no role; 403 / error = cannot_check, reason user_roles_failed); the re-read after the grant (s04b) the same way. findIamUserAccess (POST GetUsersByApplicationId) is gone: it answered 403 IAMAPI:00212 for a Monitor and missed group roles. library-lc-iam 1.1.0.",
+    "#3142 / #3132 (2026-12-14, spec ams-sr-09-1 R-2 / R-6): wf_ams_sr_09_1 3.4.0 (3.3.0 was published on dev with the old content, so this bump is what makes pack sync take it; #3146) — role of the person read with iam-user-access findIamUser (pageIndex 1, only the row whose employeeCode equals the Inside code) then listIamUserRoles on the chosen applicationTenantId (roles through a group count; [] = no role; 403 / error = cannot_check, reason user_roles_failed); the re-read after the grant (s04b) the same way. findIamUserAccess (POST GetUsersByApplicationId) is gone: it answered 403 IAMAPI:00212 for a Monitor and missed group roles. library-lc-iam 1.1.0.",
     "#3076 A, C (2026-12-11, spec ams-sr-09-1 RW-12, RW-14): wf_ams_sr_09_1 3.2.0 — reporter không tra được chức danh (missing / không nhận ra) chỉ là không được miễn: vẫn xét confirm của owner / người được miễn và ảnh xác nhận; chưa có ⇒ W1-04 hỏi confirm (bỏ trạng thái title-missing / title-unknown). Lỗi tra chức danh mà chưa có confirm hợp lệ ⇒ title-read-failed (dừng, chạy lại sau). Bước tải ảnh ib_image_fetch (jira-files) dùng kết nối của chủ sở hữu: mcp_server_strategies jira-files = skill_owner_secret (như SR-18.1).",
     "#3076 (2026-12-11, spec ams-sr-09-1 RW-10, RW-11): wf_ams_sr_09_1 3.1.0 — chọn ứng dụng IAM: chỉ xét ứng dụng của tenant IAM theo tenant (input iam_tenant ← tenant_params ams_iam_tenant: fptshop ICT, long_chau FLC); ứng dụng tên đúng chữ nhận diện UC («IAM», tham số uc_name) không bao giờ khớp từ chữ ticket; khớp tên đầy đủ trước, tên nằm gọn trong tên khác cũng khớp thì giữ tên dài; luật match của bảng owner chỉ khi không có tên khớp đầy đủ. Phiếu s01c như SR-05.1: suggested = ứng dụng run tìm thấy (pick_ids), danh sách đầy đủ gõ để tìm, nhãn «tên (applicationTenantId)» + hint tenant (hai ứng dụng trùng tên không còn làm hỏng danh sách); chọn ứng dụng của tenant khác ⇒ không chốt được (no_app).",
     "#2954 (2026-12-09, spec ams-sr-09-1 RW-1…RW-9): 3.0.0 — viết lại 2.1–2.4 theo khuôn SR-06.1: khối dùng chung ams_confirm_evidence (ib_start Monitor, ib_ticket = mcp_jira_jira_get_issue, ams_reply_opinion, chức danh ict/lc + ams_title_policy_*, OCR ảnh xác nhận); luật confirm như SR-06.1 + owner hệ thống (s02a_confirm); thiếu confirm / chức danh ⇒ WF-W1-04 (keep_status); bỏ hai phiếu 2.3, comment 2.4 tự soạn, nhãn chờ, trigger ticket riêng và workflow nhắc wf_ams_sr_09_1_remind (gỡ khỏi pack). Pha 6.1: «1. Confirm» thuộc nhóm To Do nên W1-01 quét lại khi dự án comment (OQ-15).",
@@ -4502,7 +4502,7 @@
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
