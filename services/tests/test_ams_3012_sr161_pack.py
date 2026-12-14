@@ -22,9 +22,10 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, STEM, PACK_FILE = "wf_ams_sr_16_1", "ams-w5-customer-vaccination-data", "ams-w5-customer-vaccination-data.json"
 STEPS = ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00l_comment_history", "s00l_line_values", "s00r_required",
-         "s00v_requester_version", "s00b_ticket_facts", "s01a_find_shop", "s01b_shop_facts", "s02a_detect", "s02c_evidence",
+         "s00v_requester_version", "s00b_ticket_facts", "s01a_find_shop", "s01b_shop_facts", "s01c_get_shop", "s01d_shop_kind",
+         "s02a_detect", "s02c_evidence",
          "s02d_ticket_text", "s02e_handoff"]
-VERDICTS = ("matched", "shop_not_found", "name_mismatch", "missing_info", "no_monitor", "read_failed")
+VERDICTS = ("matched", "shop_not_found", "name_mismatch", "missing_info", "no_monitor", "read_failed", "mobile_shop")
 TECHNICAL = re.compile(r"\bAMS\b|aegis|mcp|DSMS|https?:|run_[0-9a-f]|findDsms", re.I)
 #: sheet «Kịch bản comment» dòng 4 (Bước 8, thông tin không khớp), sửa nhẹ cho UC — no DSMS value (cách B)
 MISMATCH = ("Nhờ [~nv.mau16] check lại mã shop / tên shop trên ticket đang không khớp với thông tin check được trên "
@@ -83,15 +84,16 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.0" and shipped["status"] == "published"  # #3141: + getDsmsShop, DTLD ⇒ mobile_shop
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 
 
 def test_read_only_no_llm_no_approval_one_hand_off_to_w1_02():
     steps, text = _steps(), json.dumps(_wf()["definition"], ensure_ascii=False)
-    for old in ("jira-confluence", "rsa-vaccine", "get_shop", "jira_add_comment", "wf_ams_w1_04"):
+    for old in ("jira-confluence", "rsa-vaccine", "jira_add_comment", "wf_ams_w1_04"):
         assert old not in text, old
+    assert not re.search(r"\bget_shop\b", text)  # the rsa-vaccine tool; #3141 s01c_get_shop is the DSMS read
     assert not [s for s in steps.values() if s["type"] in ("approval", "human_task")]
     hand = [s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
     assert [s["id"] for s in hand] == ["s02e_handoff"]
@@ -181,7 +183,7 @@ def test_s00b_takes_labels_without_a_table_and_stops_without_a_monitor():
 
 def _s01b(items: list | None, name: str = "VX MOCK 11 Đường Mẫu, P. Mẫu", failed: int = 0) -> dict:
     finds = [None if items is None else {"total": len(items), "items": items}]
-    return _derive("s01b_shop_facts", {"count": 1, "failed": failed, "finds": finds, "issue_key": "VADS-1", "pre_stop": "",
+    return _derive("s01b_shop_facts", {"count": 1, "failed": failed, "finds": finds, "issue_key": "VADS-1", "monitor_email": "m.mau@mock.example", "pre_stop": "",
                                        "shop_code": "58911", "shop_name": name})
 
 
@@ -218,7 +220,7 @@ def test_texts_are_fixed_and_carry_no_dsms_value_or_technical_word(verdict):
     assert (got["pl"], got["epic"], got["assignee_team"], got["reply_only"]) == expect
     assert got["reply_text"] == (MISMATCH if verdict in ("shop_not_found", "name_mismatch") else "")
     assert got["team_comment"] == (TEAM if verdict == "matched" else "")
-    assert bool(got["stop_reason"]) == (verdict in ("missing_info", "no_monitor", "read_failed"))
+    assert bool(got["stop_reason"]) == (verdict in ("missing_info", "no_monitor", "read_failed", "mobile_shop"))
     assert bool(got["evidence_files"]) == (verdict == "matched")
 
 
@@ -232,7 +234,7 @@ def test_the_hand_off_sends_only_derived_columns():
 def test_the_golden_covers_every_conclusion_and_never_writes():
     cases = [json.loads(line) for line in (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()[1:]]
     checks = {c["expect"]["decisions"]["outputs.s02a_detect.decisions.0.check_id"] for c in cases}
-    assert {"matched", "shop_not_found", "name_mismatch", "missing_info", "no_monitor"} <= checks
+    assert {"matched", "shop_not_found", "name_mismatch", "missing_info", "no_monitor", "mobile_shop"} <= checks
     for c in cases:
         d = c["expect"]["decisions"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and d["calls.jira-confluence.jira_add_comment"] == 0
