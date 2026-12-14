@@ -172,7 +172,7 @@ _PINNED_SQL = f"""
     SELECT ch.id AS chunk_id, ch.document_id, ch.text, ch.section_path,
            ch.page_from, ch.section_id,
            d.doc_code, d.title, d.effective_from, d.effective_to,
-           col.tenant_id,
+           col.tenant_id, ch.metadata,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
              WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id
@@ -343,6 +343,7 @@ def section_hits(
             "vector_score": None,
             "fts_score": None,
             "scope_ids": [int(s) for s in (row.get("scope_ids") or [])],
+            "metadata": row.get("metadata"),
             **provenance,
         })
     return out

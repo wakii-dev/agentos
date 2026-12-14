@@ -160,6 +160,11 @@ def knowledge_search(
     )
 
 
+def _search_for_tool(**kwargs: Any) -> list[dict[str, Any]]:
+    """Tool callers get hits without ``metadata`` (guard_scan verdicts stay server-side)."""
+    return [{k: v for k, v in h.items() if k != "metadata"} for h in knowledge_search(**kwargs)]
+
+
 def knowledge_search_descriptor() -> Any:
     """Build the MCP descriptor for ``knowledge.search`` (handler bound)."""
     from services.runtime.tools.registry import ToolDescriptor
@@ -174,7 +179,7 @@ def knowledge_search_descriptor() -> Any:
         output_schema=OUTPUT_SCHEMA,
         risk_level="low",
         delegation_level="L0",
-        handler=knowledge_search,
+        handler=_search_for_tool,
     )
 
 
