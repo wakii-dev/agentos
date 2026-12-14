@@ -126,15 +126,19 @@ def _decide(hook: str, text: str, context: str | None, direction: str, legacy, f
 
 
 def check_input(text: str, *, conn, surface: str, tenant_id: str | None,
-                turn_id: str | None, context: str | None = None) -> GuardVerdict:
-    """Return the Guard Plane verdict in enforce; the legacy verdict when off or no verdict came."""
+                turn_id: str | None, context: str | None = None,
+                raw_text: str | None = None) -> GuardVerdict:
+    """Return the Guard Plane verdict in enforce; the legacy verdict when off or no verdict came.
+
+    ``raw_text`` is the question as typed: the engine judges it in enforce, while
+    the legacy fallback always gets the sanitised ``text``."""
     def legacy() -> GuardVerdict:
         return engine.check_input(text, conn=conn, surface=surface, tenant_id=tenant_id,
                                   turn_id=turn_id, context=context)
 
     if input_mode() != "enforce":
         return legacy()
-    return _decide("input", text, context, "input", legacy, _INPUT_FALLBACKS, conn=conn,
+    return _decide("input", text if raw_text is None else raw_text, context, "input", legacy, _INPUT_FALLBACKS, conn=conn,
                    surface=surface, tenant_id=tenant_id, turn_id=turn_id)
 
 
