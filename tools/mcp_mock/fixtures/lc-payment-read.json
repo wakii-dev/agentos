@@ -10,7 +10,8 @@
     "#2175 (aegis#305, spec ams-inc-03-1-aegis T-15): eWallets[] / eWalletsOnline[] items also carry transactionId (eWalletDetail.transactionId) and referenceId (transaction.referenceId) — the wallet's OWN transaction codes the picture shows; transactionVendor is the wallet's NAME (MoMo, Zalopay), never a transaction code. Both are optional / nullable, types UNVERIFIED (string or integer) until the first real answer. Synthetic wallet records: PC-MOCK-0305 = one eWalletsOnline item MoMo 184000 (transactionId EW-MOCK-0305-1, referenceId EWREF-MOCK-0305-1), chained to LC-MOCK-0305 of lc-rsa-order-read.json; PC-MOCK-0327 = one eWallets item MoMo 250000 (transactionId EW-MOCK-0327-1, referenceId EWREF-MOCK-0327-1), chained to LC-MOCK-0327 (INC-03.2). Every other record still answers [] for both lists.",
     "INC-14.1 (#2171), ADD only: PC-MOCK-1401 isPayment true, one paid QR; PC-MOCK-1402 isPayment false, totalRealAmount 0, one unpaid QR; PC-MOCK-1404 = aegis 504.",
     "#2217 (specs ams-inc-03-1-aegis R-21 / ams-inc-03-2-aegis R-17, the wallet rule): the INC-03.x goldens also read the wallet item's transactionVendor (the wallet NAME, compared with the name the OCR reads on the picture after lower-case / no diacritics / no space), amount / realAmount and createdDate (offset-less VN wall-clock time like the RSA order times; the picture's time must be within wallet_minutes of it) of PC-MOCK-0305 (MoMo 184000, 2026-11-06T10:05:30) and PC-MOCK-0327 (MoMo 250000, 2026-11-06T11:03:00). Keep those three values: the wallet goldens (matched · another wallet · 19.5 / 27 minutes off · 6.000 / 10.000 đ off) are computed from them. No record changed.",
-    "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, TADS-67150): the real upstream answers transfers[].isConfirm as the NUMBER 0/1 (run_8f4c7097716f4da6: 'transfers/0/isConfirm: 0 is not of type boolean, null' failed the whole read), so every confirmed / collected flag — transfers[].isConfirm, qr[].isPayed, payoo.isPayed — is boolean | integer | null. ADD only: PC-MOCK-0306 (chained to LC-MOCK-0306 of lc-rsa-order-read.json, INC-03.1) paid 537000 = one transfer 337000 (transferNum FT-MOCK-0306-1, referenceBanking DBF-MOCK-0306-1, isConfirm 0) + one QR 200000 (isPayed 1); PC-MOCK-0328 (LC-MOCK-0328, INC-03.2) paid by one transfer 480000 (FT-MOCK-0328-1 / DBF-MOCK-0328-1, isConfirm 0); PC-MOCK-0307 (LC-MOCK-0307, INC-03.1) and PC-MOCK-0329 (LC-MOCK-0329, INC-03.2) = the aegis 504 (the payment history cannot be read ⇒ the order is 'chưa tra được', never a mismatch). The order's own payment detail of those four keeps no transaction code, so the picture can only match through getPaymentHistory."
+    "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, TADS-67150): the real upstream answers transfers[].isConfirm as the NUMBER 0/1 (run_8f4c7097716f4da6: 'transfers/0/isConfirm: 0 is not of type boolean, null' failed the whole read), so every confirmed / collected flag — transfers[].isConfirm, qr[].isPayed, payoo.isPayed — is boolean | integer | null. ADD only: PC-MOCK-0306 (chained to LC-MOCK-0306 of lc-rsa-order-read.json, INC-03.1) paid 537000 = one transfer 337000 (transferNum FT-MOCK-0306-1, referenceBanking DBF-MOCK-0306-1, isConfirm 0) + one QR 200000 (isPayed 1); PC-MOCK-0328 (LC-MOCK-0328, INC-03.2) paid by one transfer 480000 (FT-MOCK-0328-1 / DBF-MOCK-0328-1, isConfirm 0); PC-MOCK-0307 (LC-MOCK-0307, INC-03.1) and PC-MOCK-0329 (LC-MOCK-0329, INC-03.2) = the aegis 504 (the payment history cannot be read ⇒ the order is 'chưa tra được', never a mismatch). The order's own payment detail of those four keeps no transaction code, so the picture can only match through getPaymentHistory.",
+    "INC-14.1 2.4.0 (#2171), ADD only: PC-MOCK-1405 isPayment false, totalRealAmount 0, không có QR / chuyển khoản (như ca tester TADS-68689: mã ZLP… trên ảnh không có trong lịch sử thanh toán)."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-payment-read",
@@ -1446,6 +1447,37 @@
         },
         "PC-MOCK-1404": {
           "$tool_error": "call failed, status: 504, response: The upstream server is timing out (mock)"
+        },
+        "PC-MOCK-1405": {
+          "paymentCode": "PC-MOCK-1405",
+          "paymentRequestCode": "PR-MOCK-1405",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 28000,
+          "totalRealAmount": 0,
+          "remainingAmount": 28000,
+          "paymentDate": null,
+          "createdDate": "2026-12-10T15:25:10",
+          "shopCode": "99001",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 1
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
         }
       },
       "annotations": {

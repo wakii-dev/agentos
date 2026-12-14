@@ -147,7 +147,7 @@ def test_versions():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.81"  # 0.7.53: SR-23.2 promo log (#2912)
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.82"  # 0.7.53: SR-23.2 promo log (#2912)
     # #3165: fragment gắn khối ams_agent_comments ⇒ pack có thêm các bước ib_* do finisher chèn;
     # phần còn lại phải vẫn khớp nguyên văn fragment.
     built = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1")
