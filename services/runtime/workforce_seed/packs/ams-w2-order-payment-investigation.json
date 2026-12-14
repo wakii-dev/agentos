@@ -30001,6 +30001,7 @@
                 "reply_only": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
                 "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}",
                 "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+                "team_comment": "${s03d_ticket_text.rows_derived.0.step5_note?}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -30019,7 +30020,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.7.0"
+        "version": "2.7.1"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -30050,7 +30051,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.7.1"
     },
     {
       "data_classes": [
