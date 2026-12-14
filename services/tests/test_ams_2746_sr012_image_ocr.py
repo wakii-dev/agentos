@@ -1,7 +1,12 @@
 """#2746 SR-01.2 (2.3.3): self-hosted OCR image-vs-description verification tests."""
 from __future__ import annotations
 
-from services.tests.test_ams_2746_sr012_pack import LP, LP_INACTIVE, _derive, _s02d
+from services.tests.test_ams_2746_sr012_pack import LP, LP_INACTIVE, _derive, _s02d, _steps
+
+
+def test_attachment_fetch_shrinks_large_images_for_aegis_gateway():
+    params = _steps()["s00d_jira_get_attachment"]["params"]
+    assert params["max_bytes"] == 300000 and params["max_px"] == 1600
 
 
 def test_image_vs_description_ocr_check_covers_name_lcv_ui_truncation_and_tcqg():
