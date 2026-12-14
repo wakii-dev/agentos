@@ -211,6 +211,7 @@ describe("cellValue", () => {
     expect(cellValue("array", "")).toEqual([]);
     expect(cellValue("account_list", " nguyenvana, tran.b ,, ")).toEqual(["nguyenvana", "tran.b"]);
     expect(cellValue("account_list", "")).toEqual([]);
+    expect(cellValue("account_list", "FRT.AMS, Nguyen.A")).toEqual(["frt.ams", "nguyen.a"]);
     expect(cellValue("account_list", "a@fpt.com")).toBeUndefined();
     expect(cellValue("account_list", Array.from({ length: 21 }, (_, i) => `a${i}`).join(","))).toBeUndefined();
     expect(cellValue("number", "1,5")).toBe(1.5);

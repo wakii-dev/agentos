@@ -68,6 +68,8 @@ export function cellValue(type: PackTableColumn["type"], raw: string | boolean):
   const text = String(raw).trim();
   if (type === "array" || type === "account_list") {
     const list = text ? text.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    // Account mail không phân biệt hoa thường: «FRT.AMS» lưu thành «frt.ams» (server chỉ nhận chữ thường).
+    if (type === "account_list") list.forEach((a, i) => { list[i] = a.toLowerCase(); });
     if (type === "account_list" && (list.length > 20 || !list.every((a) => ACCOUNT_RE.test(a)))) return undefined;
     return list;
   }
