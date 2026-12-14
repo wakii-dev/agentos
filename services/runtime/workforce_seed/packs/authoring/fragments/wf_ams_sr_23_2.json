@@ -20,7 +20,8 @@
     "#2912 (AMS test sheet 17/11, FADS-52162 FB-0025; ICT 09/12: RSA keeps no history of the promotions of an order; spec ams-sr-23-ict-order-checks R-11, AD-17…AD-21): wf_ams_sr_23_2 1.5.0 — one read of the RSA ICT HTTP log by order code (ict-log-read.searchRsaOrderLogs through the one-tool definition mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0 (library-log-center 1.2.1; the compile gate refuses a literal server / tool on the role definition mcp_log_search), Log Center key skill_owner_secret, scope=actions, window = order creation − 5 min … retention, capped at the end of the run day) only when the order was read and the log is still within sr021_log_retention_days (s01d … s01g); the lines whose METHOD + path match the W2 table ams_promotion_log_actions and carry an employee code become ONE sentence «Thao tác khuyến mãi của NV (theo log): …» in the ticket note, the evidence image and the chat (≤ 10 lines; no line / expired / not searched / tool error / truncated all said, never a silent blank); the log never changes the conclusion. A requester code not on the order adds «hệ thống không lưu lịch sử CTKM trên đơn …» (R-11c). New advanced input as_of (default D, like SR-23.1). Order status stays verbatim (PartialReturn; R-11d, no change).",
     "wf_ams_sr_23_2 1.5.1 #2987: the id mcp_ict_log_read_search_rsa_order_logs was installed on CI on 05/11 by the retired library library-ict-log 1.0.0 (4 inputs, no scope, no degrade); the pack sync refused 1.2.0 «already installed with a DIFFERENT definition» and held W2 / W3 / ams-log-trace. A changed contract is a NEW skill_id (R-20): mcp_ict_log_read_search_rsa_order_logs_scoped@1.0.0.",
     "wf_ams_sr_23_2 1.5.2 #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence.",
-    "wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845)."
+    "wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845).",
+    "wf_ams_sr_23_2 1.7.0 R-14 / R-15 (AMS chị QuyenLT26 14/12, FADS-53865 / FADS-53875, spec AD-25): kết luận Bước 5 ⇒ issue_type_to = Support Request + epic FADS-21589 (ams_w2_conclusions, s03e epic) + comment theo mẫu AMS «Dear {assignee}, Reporter cần kiểm tra thông tin như sau:» (mã đơn, thời gian / user thao tác / mong muốn nếu ticket có dòng nhãn, CTKM cần kiểm tra, CTKM có trên đơn) qua đầu vào team_comment có sẵn của W1-02; thiếu thông tin ⇒ «Dear [~reporter], nhờ anh/ chị cung cấp thêm thông tin … và bổ sung đầy đủ lên Description giúp em»."
   ],
   "workflow": {
     "data_classes": [
@@ -2166,7 +2167,10 @@
                 "order_absent": "${s01b_order_facts.rows_derived.0.order_absent?}",
                 "order_mismatch": "${s00b_ticket_facts.rows_derived.0.order_mismatch}",
                 "summary_order_codes": "${s00b_ticket_facts.rows_derived.0.summary_order_codes}",
-                "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes}"
+                "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "asked_codes": "${s00b_ticket_facts.rows_derived.0.asked_codes?}",
+                "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}"
               }
             ]
           },
@@ -2251,7 +2255,7 @@
               },
               {
                 "as": "issue_type_to",
-                "expr": "'Support Request' if col['ask_case'] or col['absent_case'] else ''"
+                "expr": "'Support Request' if col['ask_case'] or col['absent_case'] or col['has_pl'] == 1 else ''"
               },
               {
                 "as": "reporter_tag",
@@ -2266,8 +2270,36 @@
                 "expr": "[cell_text(m) for m in (col['missing'] or []) if cell_text(m) != '' and 'mã đơn' not in cell_text(m)]"
               },
               {
+                "as": "t_time",
+                "expr": "cell_text(regex_extract(cell_text(map_value('description', col, ''))[:10000], '(?im)^[ \\\\t*\\\\-]*th[ờo]i gian(?: [áa]p d[ụu]ng)?[ \\\\t*]*[:：][ \\\\t]*([^\\\\r\\\\n]*?)[ \\\\t*]*\\\\r?$', 1))"
+              },
+              {
+                "as": "t_user",
+                "expr": "cell_text(regex_extract(cell_text(map_value('description', col, ''))[:10000], '(?im)^[ \\\\t*\\\\-]*(?:m[ãa] )?user(?: th[aạ]o t[áa]c)?[ \\\\t*]*[:：][ \\\\t]*([^\\\\r\\\\n]*?)[ \\\\t*]*\\\\r?$', 1))"
+              },
+              {
+                "as": "t_goal",
+                "expr": "cell_text(regex_extract(cell_text(map_value('description', col, ''))[:10000], '(?im)^[ \\\\t*\\\\-]*mong mu[ốo]n[ \\\\t*]*[:：][ \\\\t]*([^\\\\r\\\\n]*?)[ \\\\t*]*\\\\r?$', 1))"
+              },
+              {
+                "as": "asked_text_codes",
+                "expr": "join_text([cell_text(c) for c in (map_value('asked_codes', col, []) or []) if cell_text(c) != ''], ', ')"
+              },
+              {
+                "as": "order_text_codes",
+                "expr": "join_text([cell_text(c) for c in (map_value('order_codes', col, []) or []) if cell_text(c) != ''], ', ')"
+              },
+              {
+                "as": "handoff_team_comment",
+                "expr": "('Dear {assignee}, Reporter cần kiểm tra thông tin như sau:\\n\\n' + join_text([v for v in ['Mã đơn hàng: ' + cell_text(col['order_code']), ('Thời gian: ' + col['t_time']) if col['t_time'] != '' else '', ('User thao tác: ' + col['t_user']) if col['t_user'] != '' else '', 'CTKM cần kiểm tra: ' + (col['asked_text_codes'] or 'ticket không nêu'), 'CTKM có trên đơn: ' + (col['order_text_codes'] or 'không có'), ('Mong muốn: ' + col['t_goal']) if col['t_goal'] != '' else ''] if v != ''], '\\n')) if col['has_pl'] == 1 else ''"
+              },
+              {
+                "as": "handoff_epic",
+                "expr": "cell_text(map_value('epic_row', col, '')) if col['has_pl'] == 1 and cell_text(map_value('epic_row', col, '')) != '' else None"
+              },
+              {
                 "as": "handoff_reply_text",
-                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin: ' + join_text(col['ask_items'], '; ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.') if len(col['ask_items']) > 0 else ''))"
+                "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Dear ' + col['reporter_tag'] + ', nhờ anh/ chị cung cấp thêm thông tin ' + join_text(col['ask_items'], '; ') + ' và bổ sung đầy đủ lên Description giúp em') if len(col['ask_items']) > 0 else ''))"
               },
               {
                 "as": "handoff_reply_only",
@@ -2299,7 +2331,9 @@
               "monitor",
               "issue_type_to",
               "reply_only",
-              "reply_text"
+              "reply_text",
+              "epic",
+              "team_comment"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -2313,7 +2347,9 @@
               "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
               "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
               "reply_only": "${s03d_ticket_text.rows_derived.0.handoff_reply_only?}",
-              "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}"
+              "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}",
+              "epic": "${s03d_ticket_text.rows_derived.0.handoff_epic?}",
+              "team_comment": "${s03d_ticket_text.rows_derived.0.handoff_team_comment}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -2357,7 +2393,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.6.0"
+    "version": "1.7.0"
   },
   "external_tables": [
     "ams_required_fields"

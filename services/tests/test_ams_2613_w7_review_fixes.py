@@ -72,11 +72,16 @@ def test_the_monitor_never_confirms_not_even_with_w7s_own_reply_text():
     assert all(p.get("monitor") == 1 for p in _facts(v)["lookup"] if p["code"] == TPM)
 
 
-def test_an_ams_account_never_confirms():
+def test_only_the_ticket_monitor_is_never_heard_not_every_ams_account():
+    # #3179 (AD-59): the Monitor of THIS ticket never confirms; another AMS account is a person
+    # like any other (its title decides), so it is not in ams_accounts
     ams = _w1()["tables"]
     account = next(t for t in ams if t["name"] == "ams_monitors")["rows"][0]["username"]
+    assert account != MONITOR
     v = run(reporter=STAFF, comments=[comment(account, "Đồng ý, cf")])
-    assert account in _facts(v)["ams_accounts"]
+    assert set(_facts(v)["ams_accounts"]) == {MONITOR}  # monitor + monitor_name
+    assert [o["account"] for o in _facts(v)["opinions"]] == [account]
+    v = run(reporter=STAFF, monitor=account, comments=[comment(account, "Đồng ý, cf")])
     assert _facts(v)["opinions"] == [] and outcome(v) == "confirm-missing"
 
 
@@ -151,7 +156,7 @@ def test_the_refusal_is_one_negation_list_times_every_confirm_word():
     kinds = {k: [r["pattern"] for r in rows if r["kind"] == k] for k in
              ("confirm", "negation", "negated", "refuse", "question", "negation-gap",
               "negation-raw", "conditional", "conditional-after", "header-line", "request",
-              "status-line")}
+              "status-line", "system-line")}
     assert {r["kind"] for r in rows} == set(kinds) and all(kinds.values())
     facts = _facts(run(reporter=STAFF))
     pats = facts["refusal_patterns"]

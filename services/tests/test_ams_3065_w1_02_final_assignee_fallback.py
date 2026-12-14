@@ -61,8 +61,9 @@ def test_neither_found_writes_nothing_and_says_why():
 def test_a_found_assignee_lets_the_writes_through():
     vars_ = _agree("FADS", "SR-06.1", final_assignee="dieppnn", final_assignee_inside="110199")
     vars_["s05cr_final_assignee"] = {"rows_derived": [_resolve_row()]}
+    # #3172: the comment moved to W1-04 (s08km) — W1-02 never comments on this lane
     assert _verdicts(vars_, ("s06kmc_jira_update_issue", "s06kmb_jira_add_comment")) == {
-        "s06kmc_jira_update_issue": True, "s06kmb_jira_add_comment": True}
+        "s06kmc_jira_update_issue": True, "s06kmb_jira_add_comment": False}
 
 
 def test_the_fields_are_written_before_the_comment():

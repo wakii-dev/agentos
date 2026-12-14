@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3179 + #3180 (2026-12-14, spec ams-sr-data-export R-39 / R-40, AD-59 / AD-60, owner chọn A «SOT»): ib_facts của hai block ams_data_export (W7) và ams_confirm_evidence (W6 SR-09.1) giữ GIỐNG HỆT — ams_accounts chỉ còn Monitor của ticket (monitor, monitor_name), bỏ danh sách ams_monitors ⇒ AMS khác Monitor được tính là người confirm (TADS-68938: duytt37 «Anh cf nha»); said bỏ thêm comment hệ thống theo NỘI DUNG — kind mới system-line của ams_data_export_words (mỗi câu ams_data_export_asks, {mention}/{ask} = .*, và các dạng câu hỏi W1-01). ams_pii_column_aliases 1.1.0: PII chỉ của khách hàng — «họ tên» bỏ nhân viên / nv / người, mọi lớp không khớp cột về shop / cửa hàng / nhân viên / nv / asm / nhà cung cấp (TADS-68934). SR-06.1 4.0.0, SR-07.1 / 08.1 3.0.0, mail_result 2.0.0 (không đổi hành vi, vượt bản Portal trên dev), ams_data_export_words 1.4.0, pack 1.10.0.",
     "#3160 (2026-12-14): wf_ams_sr_06_1 2.10.0 → 3.0.0, không đổi hành vi — Portal publish lại khi sửa bảng đã tạo 2.10.0 / 2.11.0 trên dev nên bản pack 2.10.0 bị sync bỏ qua (#3050); 3.0.0 vượt hẳn dải 2.x.",
     "AUTHORING overlay of drafts/ams-w7-data-export.json (factory S1d): ONLY authored values. `scripts/pack_from_template.py --finish` merges it into packs/ams-w7-data-export.json; never edit the finished pack.",
     "#2613 (spec ams-sr-data-export T-4, Phase 1): the three generated draft workflows are held back (deploy: false) and replaced by hand-written fragments of the same id (include_workflows) that share the block authoring/blocks/ams_data_export.json; the 1.1.7 authored values (data-warehouse export, signed link, two approvals, jira-confluence comment) are removed.",
@@ -29,7 +30,7 @@
       "1.3.0 (#2939 / #2936, 2026-12-10, FADS-53349): SR-06/07/08.1 2.1.1 — (a) lý do dừng «Chưa tra được chức danh» tách theo nguyên nhân: cổng đơn vị từ chối tài khoản chạy (lỗi tra có chữ «chưa được làm việc ở đơn vị», cột gate_refused của ib_titles ⇒ gate_blocked của ib_decide) ⇒ «Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.»; lỗi khác giữ câu cũ nhưng bỏ «(lỗi hệ thống: <mã>)» khi mã chỉ là reporter (failed_note chỉ liệt kê mã người khác). (b) câu W7 nhờ requester gửi WF-W1-04 (reply_text của ib_decide) đổi sang MỘT câu ngắn «Nhờ anh/chị [~reporter] …» đọc từ bảng mới ams_data_export_asks 1.0.0 (confirm_tbp, confirm_bod, title_missing, other + ask_template_missing), không còn «Dear», đoạn lý do, chữ chức danh.",
       "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi."
     ],
-    "pack_version": "1.9.0",
+    "pack_version": "1.10.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
@@ -5433,7 +5434,7 @@
       },
       {
         "name": "ams_pii_column_aliases",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "description": "Tên cột thuộc 9 loại dữ liệu cá nhân trực tiếp (tài liệu yêu cầu §3) — biểu thức chính quy trên tên cột đã fold_text; một cột khớp ⇒ template có dữ liệu cá nhân ⇒ cần confirm BOD. Sửa = sửa dòng.",
         "columns": [
           {
@@ -5448,45 +5449,45 @@
         "rows": [
           {
             "pii_class": "họ tên",
-            "pattern": "\\bho (va )?ten\\b|\\bten (khach hang|kh|nhan vien|nv|nguoi)\\b|full ?name|customer name"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:\\bho (va )?ten\\b|\\bten (khach hang|kh)\\b|full ?name|customer name)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "giấy tờ tùy thân",
-            "pattern": "cccd|cmnd|can cuoc|chung minh|ho chieu|passport"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:cccd|cmnd|can cuoc|chung minh|ho chieu|passport)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "ảnh chân dung / video",
-            "pattern": "chan dung|anh the|khuon mat|\\bvideo\\b|portrait|\\bphoto\\b|selfie"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:chan dung|anh the|khuon mat|\\bvideo\\b|portrait|\\bphoto\\b|selfie)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "số điện thoại",
-            "pattern": "\\bsdt\\b|so dt\\b|dien thoai|\\bphone\\b|\\bmobile\\b|di dong"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:\\bsdt\\b|so dt\\b|dien thoai|\\bphone\\b|\\bmobile\\b|di dong)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "email cá nhân",
-            "pattern": "e-?mail|thu dien tu"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:e-?mail|thu dien tu)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "vân tay",
-            "pattern": "van tay|fingerprint|sinh trac"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:van tay|fingerprint|sinh trac)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "địa chỉ cư trú",
-            "pattern": "dia chi|\\baddress\\b|noi o\\b|cu tru|thuong tru|tam tru"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:dia chi|\\baddress\\b|noi o\\b|cu tru|thuong tru|tam tru)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "tài khoản mạng xã hội",
-            "pattern": "facebook|zalo|mang xa hoi|\\bmxh\\b|social|tiktok|instagram"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:facebook|zalo|mang xa hoi|\\bmxh\\b|social|tiktok|instagram)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           },
           {
             "pii_class": "tài khoản ngân hàng",
-            "pattern": "so tai khoan|\\bstk\\b|tai khoan ngan hang|bank account|\\bso tk\\b"
+            "pattern": "(?<!nv )(?<!shop )(?<!asm )(?<!ncc )(?<!vien )(?<!hang )(?:so tai khoan|\\bstk\\b|tai khoan ngan hang|bank account|\\bso tk\\b)(?!.*\\b(shop|cua hang|nhan vien|nv|asm|nha cung cap|ncc)\\b)"
           }
         ]
       },
       {
         "name": "ams_data_export_words",
-        "version": "1.3.0",
+        "version": "1.4.0",
         "description": "Từ khoá trên chữ đã fold_text (trừ kind negation-raw / conditional-after / header-line: khớp chữ gốc, (?i)). kind confirm = bình luận / ảnh xác nhận đồng ý cho yêu cầu (Phase 1). kind question = câu hỏi; kind conditional (nếu / if) và conditional-after (thì đứng SAU một từ confirm, khớp chữ gốc để «Thị» không thành «thì») = câu điều kiện — một vế câu (tách ở . , ; ! ?) khớp question hoặc điều kiện không phải xác nhận; bình luận có một vế khẳng định khớp confirm là xác nhận, chỉ có vế hỏi / vế điều kiện có từ confirm là «hỏi». Từ chối = MỘT danh sách phủ định (kind negation, chữ đã fold; kind negation-raw: từ phủ định trùng chữ thường sau khi bỏ dấu — khỏi/khối, hông/Hồng, đừng/đúng — khớp chữ gốc, dạng không dấu vẫn tính) + tối đa 2 từ chèn (kind negation-gap: thể, được, có, cần, phải, muốn, hoàn toàn) ghép với MỌI từ confirm và kind negated (từ vựng từ chối của WF-W1-01 s08c_confirm_facts, nguyên văn) + kind refuse (từ chối đứng một mình). Từ chối thắng xác nhận, xét trên cả bình luận và từng vế. Dấu ’ đổi thành ' trước khi khớp. kind header-line = dòng tiêu đề bảng trên chữ OCR của ảnh (có |, tab, hoặc ≥ 3 ô cách nhau ≥ 2 dấu cách): từ confirm chỉ tính trên dòng văn xuôi. Mỗi mẫu ghép ≤ 200 ký tự (giới hạn của regex_match, test chốt). Sửa = sửa dòng. Từ khoá mẫu cột trong mô tả nằm ở bảng dùng chung của W1.",
         "columns": [
           {
@@ -5722,6 +5723,46 @@
           {
             "kind": "header-line",
             "pattern": "\\S {2,}\\S.*\\S {2,}\\S"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "nho anh/chi.* cung cap them confirm cua truong bo phan cho yeu cau nay"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "nho anh/chi.* cung cap them confirm cua bod vi yeu cau xuat data nay co du lieu ca nhan cua khach hang"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "nho anh/chi.* lien he doi inside cap nhat chuc danh truoc khi thuc hien yeu cau tren he thong"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "nho anh/chi.* cho yeu cau nay"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "dinh kem template \\(file excel/csv hoac anh danh sach cot can xuat\\)"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "nho anh/chi.* lam ro thoi gian bat dau can xuat du lieu cho yeu cau nay"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "dear .*nho anh/ ?chi cung cap them .* cho yeu cau nay truoc khi thuc hien tren he thong"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "chua du co so de kiem tra, nho anh/ ?chi bo sung them thong tin"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "ams da tiep nhan ticket .*nho anh/ ?chi bo sung"
+          },
+          {
+            "kind": "system-line",
+            "pattern": "dear .*thong tin ma don hang chua khop o tieu de"
           }
         ]
       },

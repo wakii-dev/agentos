@@ -205,8 +205,13 @@ def test_email_needs_a_fpt_com_address(text, present):
     ("chức danh 01096 - NV Taskforce Vaccine", True), ("Chức danh: 01130-Bác sĩ trưởng eCom", True),
     ("Danh sách chức danh cần hỗ trợ :\r\n|00510 - Quản Lý|", True), ("Chức danh: Bác sĩ trưởng", True),
     ("cho chức danh này", False), ("NV Taskforce Vaccine 01096", False), ("chức danh 123456", False),
+    # #3167 B (sheet r230): the name of the title alone is a title, with or without a colon
+    ("Chức danh NV bán hàng đa nhiệm", True), ("Chức danh - NV bán hàng", True), ("Chức danh là Trưởng ca", True),
+    ("|| Chức danh | NV bán hàng |", True), ("chức danh = Kế toán kho", True),
+    ("chưa có chức danh", False), ("chức danh của người cần phân quyền", False), ("chức danh nào cũng được", False),
+    ("chức danh: ", False), ("Chức danh", False),
 ])
-def test_job_title_needs_the_label_with_a_five_digit_code_or_a_colon(text, present):
+def test_job_title_needs_the_label_with_a_code_or_a_name(text, present):
     assert ("job_title" not in _missing(_check("Phân quyền", text, attachments=[]))) is present, text
 @pytest.mark.parametrize("text,present", [
     ("Mục đích: xem đơn hàng", True), ("để xem chi tiết đơn", True), ("lý do: nhân viên mới", True), ("bỏ số ghi nhầm", False),  # «nhầm» folds to «nham»: not a purpose word
@@ -359,8 +364,8 @@ def test_versions_follow_the_changed_tables_and_the_overlay_carries_w1_01():
     versions = {t["name"]: t["version"] for t in pack["tables"]}
     # #2919: 1.25.0 = the system row of SR-09.1 is an any_of group (text + image_attachment); the other three are ci's
     assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"],
-            versions["ams_use_case_routes"]) == ("1.45.0", "1.48.0", "1.59.0", "1.24.0")  # #2954: 1.38.0 = SR-09.1 asks «thiếu …»
+            versions["ams_use_case_routes"]) == ("1.52.0", "1.49.0", "1.59.0", "1.24.0")  # #2954: 1.38.0 = SR-09.1 asks «thiếu …»
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == "1.145.1"
+    assert w01 == "1.149.1"
     assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == w01
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "1.75.1"  # W1-02 reads the three PL tables (8.ICT row added)
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "2.0.1"  # #3172; W1-02 reads the three PL tables (8.ICT row added)

@@ -53,7 +53,7 @@ CHECK = "ams_ticket_required_check"
 #: #2681 (spec ams-inc-26-1-aegis): use_case_route 1.3.0 on top of 1.2.2 - optional issue_type + variants,
 #: the chosen use case becomes variant_use_case on a matching row; 1.2.2 stays shipped (published on ci)
 #: #2841: fields_plan 1.4.0 — + the ack_comment column (W1-02 posts it after the Monitor card)
-VERSION = {"ams_ticket_fields_plan": "1.5.0",  # #2993 R-13
+VERSION = {"ams_ticket_fields_plan": "1.6.0",  # #3166 R-14 (1.5.0: #2993 R-13)
            "ams_use_case_route": "1.5.0",  # #3069: ignore Jira field labels for none_of
            # #2333 (D-B): + source media_attachment (image OR clip)
            # #2613: + source template_attachment / + extract field export_rule
@@ -72,7 +72,7 @@ PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}
 #: the block ams_ticket_intake: fields plan 1.1.0 and route 1.0.0 — their chatbot branch always
 #: has a route, #2357 AD-1); fields plan 1.2.0 is kept for the #2357 / #2412 comparison tests.
 KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0"),
-        ("ams_ticket_fields_plan", "1.3.0"), ("ams_ticket_fields_plan", "1.4.0"),  # #2993: W1-01 moved to 1.5.0; #2841: no workflow pins it any more; kept for the #2411 comparison
+        ("ams_ticket_fields_plan", "1.3.0"), ("ams_ticket_fields_plan", "1.4.0"), ("ams_ticket_fields_plan", "1.5.0"),  # #3166: W1-01 moved to 1.6.0  # #2993: W1-01 moved to 1.5.0; #2841: no workflow pins it any more; kept for the #2411 comparison
         ("ams_use_case_route", "1.0.0"), ("ams_use_case_route", "1.1.0"),
         ("ams_use_case_route", "1.2.2"), ("ams_use_case_route", "1.3.0"), ("ams_use_case_route", "1.4.0"),
         ("ams_requester_ask_text", "1.0.0"),

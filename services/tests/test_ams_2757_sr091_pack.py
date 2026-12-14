@@ -116,8 +116,8 @@ def test_fragment_with_its_block_is_the_shipped_workflow():
 def test_overlay_holds_the_draft_back_and_the_reminder_is_gone():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
-    assert ov["include_workflows"] == [WF, "wf_ams_sr_12_1"]  # SR-12.1 fragment (#2459)
-    assert _wf(WF)["version"] == "3.6.0"  # 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146; 3.5.0 = #3153 (dev did not take it); 3.6.0 = #3162
+    assert ov["include_workflows"] == [WF]
+    assert _wf(WF)["version"] == "3.8.0"  # 3.8.0 = #3179; 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146; 3.5.0 = #3153 (dev did not take it); 3.6.0 = #3162; 3.7.0 = #3167
     pack = _pack()
     assert REMIND not in {w["id"] for w in pack["workflows"]}
     assert f"workflow:{REMIND}" not in pack["intent_labels"] and REMIND not in pack["deployment"]["workflow_tenants"]
@@ -217,7 +217,8 @@ def _person(code, verdict, title="Chức danh mẫu"):
 def _confirm_row(**over):
     row = {"stage": "ready", "reporter_name": "nv.tao", "confirmers": [], "people": [_person("nv.tao", "no", "Nhân viên Báo cáo")],
            "confirm_images": [], "image_failed": [], "long_comments": [], "who": "[~nv.tao]", "pics": ["HuyTN20"],
-           "pic_line": "HuyTN20", "iam_state": "no_role", "conclusion_exists": 0, "project_commented": 0}
+           "pic_line": "HuyTN20", "iam_state": "no_role", "conclusion_exists": 0, "project_commented": 0,
+           "tag_confirmers": None, "tagged": []}  # #3167 E: no tag step ran (system in the table)
     return {**row, **over}
 
 

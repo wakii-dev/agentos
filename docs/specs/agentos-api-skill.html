@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-15</td><td>#3182 (spec <code>workflow-create-api</code>): allowlist thêm <code>POST /workflows/source-creates</code> và <code>POST /workflows/{wf_id}/publish</code> (query <code>version_id</code>, <code>force</code>, <code>reason</code>); recipe (g) tạo quy trình mới từ source; sửa câu "API không tạo/sửa được bước" đã cũ.</td></tr>
       <tr><td>2026-12-10</td><td>Stage 2: thử ghi trên CI (HR-12a lên 2.6.0), T-5 xong.</td></tr>
       <tr><td>2026-12-10</td><td>Stage 1 xong (T-1, T-2, T-3; T-4 phần đọc): cập nhật §Design (verify là lời gọi ghi, Autonomous Decisions, Technology verification) và §Tasks.</td></tr>
       <tr><td>2026-12-10</td><td>B trả lời OQ-1, OQ-2, OQ-3.</td></tr>
@@ -94,7 +95,7 @@
   <section class="card">
     <p><strong>Vấn đề.</strong> Dev làm quy trình muốn nhờ AI agent (Claude Code) thao tác AgentOS trên CI: xem quy trình, sửa bảng của pack, thêm kết nối hệ thống, chạy thử, đọc run. Hôm nay mỗi lần phải tự viết script hoặc bấm tay trên Portal.</p>
     <p><strong>Quyết định của B (2026-12-10).</strong> Chưa làm MCP (#3048 tạm gác). Làm một skill trong repo cho cả team, có file env để điền tài khoản, chỉ dùng các API đang có. Dùng một thời gian rồi mới quyết MCP cần gì.</p>
-    <p><strong>Giới hạn biết trước.</strong> API đang có không sửa được các bước của quy trình đang xuất bản: <code>PUT /workflows/{wf_id}</code> trả 409 (<code>_dataset_read_access.assert_workflow_definition_mutable</code>), còn clone tạo quy trình mới với id khác. Sửa bước vẫn đi qua pack trong repo. Skill phải nói rõ điều này, không tìm đường vòng.</p>
+    <p><strong>Giới hạn biết trước.</strong> <code>PUT /workflows/{wf_id}</code> trả 409 cho quy trình đang xuất bản (<code>_dataset_read_access.assert_workflow_definition_mutable</code>), còn clone tạo quy trình mới với id khác. <em>Cập nhật 2026-12-15 (#3182):</em> bước của quy trình pack (hoặc quy trình tạo từ source) sửa qua <code>POST /workflows/{wf_id}/source-edits</code>; quy trình mới tạo được từ source qua <code>POST /workflows/source-creates</code> (bản nháp → chạy thử → publish, spec <code>workflow-create-api</code>). Ngoài hai đường đó, sửa bước vẫn đi qua pack trong repo. Skill phải nói rõ điều này, không tìm đường vòng.</p>
     <p><strong>Harness (G0).</strong> Tool: cửa vào có kiểm soát cho agent, đi qua đúng API và RBAC của Portal. Governance: mặc định chỉ đọc, ghi phải được người dùng đồng ý. Security: tài khoản và token không nằm trong repo, không đi vào hội thoại.</p>
   </section>
 

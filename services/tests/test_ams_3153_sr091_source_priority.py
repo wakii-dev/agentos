@@ -33,9 +33,10 @@ def _comment(body: str, minute: int, who: str = REPORTER) -> dict:
     return {"author_name": who, "author": who.upper(), "body": body, "created": f"2026-12-14T09:{minute:02d}:00.000+0700"}
 
 
-def _facts(summary: str = "Phân quyền", description: str = "", comments: list | None = None) -> dict:
+def _facts(summary: str = "Phân quyền", description: str = "", comments: list | None = None, excluded: str = "") -> dict:
     row = dict(_steps()["s00b_ticket_facts"]["inputs"]["rows"][0])
     row.update({"attachments": [], "comments": comments or [], "description": description, "key": "TADS-1", "labels": [],
+                "excluded_indexes": excluded,
                 "monitor_email": "monitor.mau09@mock.example", "monitor_name": OTHER, "owners": [AR, RSA], "reporter": "NV",
                 "reporter_name": REPORTER, "status": "0. OPEN", "summary": summary, "ticket_error": "", "iam_in": "",
                 "monitor_in": OTHER})
@@ -62,12 +63,12 @@ def test_a_comment_without_a_code_falls_back_to_the_description_then_to_the_titl
     assert (none["inside_codes"], none["inside_code"], none["can_read"]) == ([], "", 0)
 
 
-def test_two_codes_in_the_winning_source_still_stop_and_the_comments_of_others_never_count():
+def test_two_codes_in_the_winning_source_take_the_first_and_an_agentos_comment_never_counts():
     two = _facts(description="mã Inside 80001", comments=[_comment("mã Inside 12345 và user mã Inside 67890", 5)])
-    assert (two["inside_codes"], two["inside_code"]) == (["12345", "67890"], "")  # not the first one: who is it for?
+    assert (two["inside_codes"], two["inside_code"]) == (["12345", "67890"], "12345")  # #3167: the first code, as SR-18.1
     bot = _facts(description="mã Inside 80001",
-                 comments=[_comment("Em đã hỗ trợ phân quyền cho user mã Inside 77777", 5), _comment("mã Inside 88888", 6, OTHER)])
-    assert bot["inside_code"] == "80001"  # an AgentOS comment and a comment of another person are not the requester's
+                 comments=[_comment("Em đã hỗ trợ phân quyền cho user mã Inside 77777", 5)], excluded="0")
+    assert bot["inside_code"] == "80001"  # an AgentOS comment = a row of the ledger (#2403), listed in excluded_indexes
 
 
 # ── s00b: title, owner ───────────────────────────────────────────────────────────────────────────────

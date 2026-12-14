@@ -1,5 +1,8 @@
 {
   "_comment": [
+    "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
+    "#3167 B (spec ams-sr-09-1 R-1, 2026-12-14): W1-01 1.149.0 (trên ci 1.148.0), ams_required_fields 1.52.0 (trên ci 1.51.0) — dòng job_title của SR-09.1 nhận chức danh ghi bằng mã hoặc bằng tên (sheet AMS v02 r230: «Inside, mail, chức danh»): «chức danh 01096», «Chức danh: NV bán hàng», «Chức danh - NV bán hàng», «Chức danh là NV bán hàng», «Chức danh NV bán hàng», ô bảng «| Chức danh | NV bán hàng |». Vẫn bắt buộc đủ năm mục; chỉ hỏi khi ticket không nêu chức danh nào. Dòng của UC khác không đổi.",
+    "SR-11.1 câu hỏi lại gọi đúng nghiệp vụ (2026-12-14, #3176, E2E VADS-35632): dòng ams_required_fields của SR-11.1 chép từ SR-14.1 nên mang nguyên câu «mã LC (LP…) của khách cần KIỂM TRA LỊCH HẸN TIÊM» — shop đọc sẽ tưởng bị hỏi nhầm việc. Đổi thành «…cần ĐẨY LỊCH SỬ TIÊM LÊN CỔNG TCQG», label tương ứng. ams_required_fields 1.50.0 → 1.51.0; wf_ams_w1_01 1.146.0 → 1.147.0 (đọc bảng vừa đổi). Định tuyến vẫn đúng SR-11.1, chỉ sai câu chữ.",
     "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
     "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
     "#3129 (2026-12-12, TADS-68795/68802, chị Ngân «bổ sung ảnh xong OS im lặng»): W1-01 1.138.0 — s03b_ask_reasons thêm image_diag. Trước đây câu hỏi lần 2 trùng KHÍT câu lần 1 nên bị luật chống comment trùng (s04e_comment_text.dup_comment, guard s06b_jira_add_comment) chặn ⇒ requester bổ sung ảnh xong không nhận được phản hồi nào. Nay khi INC-06.1 ĐÃ có ảnh đọc được mà vẫn thiếu loại ảnh, câu hỏi nêu rõ «em đã đọc N ảnh … chưa nhận ra ảnh …» ⇒ nội dung đổi theo trạng thái ticket nên qua được chống trùng, còn ticket không đổi thì chuỗi không đổi nên vẫn KHÔNG spam. Không sửa luật chống trùng.",
@@ -222,7 +225,8 @@
     "#3100 (2026-12-11): W1-01 1.134.0 — ams_ticket_required_check 1.5.0: ảnh dán dạng link (!http…!, vd copy từ FPT Chat) không tính là ảnh; ticket còn thiếu ảnh/clip mà bình luận mới nhất (bỏ bình luận AgentOS; chưa có bình luận ⇒ mô tả) có ảnh dạng link ⇒ s03b_ask_reasons hỏi đúng câu nhờ đính kèm ảnh bằng «Drop files to attach, or browse» (input hằng image_link_ask), reask_after_reply = 1 để dán link lần nữa thì nhắc lại. ams_required_fields 1.45.0 (cột image_row, INC-06.1 image + image_carrier = '1'); s03i_req_classify không cộng ảnh dán link (n_inline). Đảo phần ảnh dán bình luận của TADS-68559 (#3101).",
     "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): W1-01 1.135.0: s02_detect → ams_use_case_detect@1.2.0 (memo). ams_required_fields 1.46.0: export_rule (SR-06.1/07.1/08.1) có mẫu đọc tất định — dòng «Rule / Điều kiện / Tiêu chí / Cách tính / Lọc theo / Lấy theo (lấy data): …» hoặc «lọc theo …»; mẫu khớp HOẶC AI thấy ⇒ có rule.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_w1_01 1.141.0, wf_ams_w1_02 1.73.0 — chỉ nâng version (định nghĩa không đổi) để bản publish nhận ams_use_case_fields 1.58.0 (dòng Epic FADS · INC-18.1 / INC-09.1).",
-    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot)."
+    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot).",
+    "#2459 (2026-12-14, spec ams-sr-12-1-aegis): W1-01 1.149.1 / W1-02 2.0.1 (đọc bảng đổi — cổng #2066; trên ci 1.149.0 / 2.0.0), SR-12.1 2.0.3 trên cùng nhánh: keywords 1.49.0 (5 dòng SR-12.1 viết lại regex, +2 dòng), fields 1.59.0 (+1 dòng monitor SR-12.1), routes 1.24.0 (SR-12.1 concludes:true)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3515,86 +3519,6 @@
           "image": ""
         },
         {
-          "use_case": "SR-12.1",
-          "all_of": [
-            "(?i)NCC"
-          ],
-          "none_of": [
-            "(?i)nộp\\s+tiền",
-            "(?i)không\\s+qua\\s+outside",
-            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
-            "(?i)đồng\\s+bộ.*pos",
-            "(?i)hủy\\s+po"
-          ],
-          "weight": 1,
-          "project": "FADS",
-          "image": ""
-        },
-        {
-          "use_case": "SR-12.1",
-          "all_of": [
-            "(?i)\\bPO\\b"
-          ],
-          "none_of": [
-            "(?i)nộp\\s+tiền",
-            "(?i)không\\s+qua\\s+outside",
-            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
-            "(?i)đồng\\s+bộ.*pos",
-            "(?i)hủy\\s+po"
-          ],
-          "weight": 0.25,
-          "project": "FADS",
-          "image": ""
-        },
-        {
-          "use_case": "SR-12.1",
-          "all_of": [
-            "(?i)phân\\ quyền\\ nhãn"
-          ],
-          "none_of": [
-            "(?i)nộp\\s+tiền",
-            "(?i)không\\s+qua\\s+outside",
-            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
-            "(?i)đồng\\s+bộ.*pos",
-            "(?i)hủy\\s+po"
-          ],
-          "weight": 1,
-          "project": "FADS",
-          "image": ""
-        },
-        {
-          "use_case": "SR-12.1",
-          "all_of": [
-            "(?i)outside|ouside|outsite"
-          ],
-          "none_of": [
-            "(?i)nộp\\s+tiền",
-            "(?i)không\\s+qua\\s+outside",
-            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
-            "(?i)đồng\\s+bộ.*pos",
-            "(?i)hủy\\s+po"
-          ],
-          "weight": 1,
-          "project": "FADS",
-          "image": ""
-        },
-        {
-          "use_case": "SR-12.1",
-          "all_of": [
-            "(?i)MRP"
-          ],
-          "none_of": [
-            "(?i)nộp\\s+tiền",
-            "(?i)không\\s+qua\\s+outside",
-            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
-            "(?i)đồng\\s+bộ.*pos",
-            "(?i)hủy\\s+po"
-          ],
-          "weight": 1,
-          "project": "FADS",
-          "image": ""
-        },
-        {
           "use_case": "SR-17.1",
           "all_of": [
             "(?i)thay\\ đổi\\ khu\\ vực"
@@ -4804,6 +4728,86 @@
         {
           "use_case": "SR-12.1",
           "all_of": [
+            "(?i)NCC"
+          ],
+          "none_of": [
+            "(?i)nộp\\s+tiền",
+            "(?i)không\\s+qua\\s+outside",
+            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
+            "(?i)đồng\\s+bộ.*pos",
+            "(?i)hủy\\s+po"
+          ],
+          "weight": 1,
+          "project": "FADS",
+          "image": ""
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)\\bPO\\b"
+          ],
+          "none_of": [
+            "(?i)nộp\\s+tiền",
+            "(?i)không\\s+qua\\s+outside",
+            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
+            "(?i)đồng\\s+bộ.*pos",
+            "(?i)hủy\\s+po"
+          ],
+          "weight": 0.25,
+          "project": "FADS",
+          "image": ""
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)phân\\ quyền\\ nhãn"
+          ],
+          "none_of": [
+            "(?i)nộp\\s+tiền",
+            "(?i)không\\s+qua\\s+outside",
+            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
+            "(?i)đồng\\s+bộ.*pos",
+            "(?i)hủy\\s+po"
+          ],
+          "weight": 1,
+          "project": "FADS",
+          "image": ""
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)outside|ouside|outsite"
+          ],
+          "none_of": [
+            "(?i)nộp\\s+tiền",
+            "(?i)không\\s+qua\\s+outside",
+            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
+            "(?i)đồng\\s+bộ.*pos",
+            "(?i)hủy\\s+po"
+          ],
+          "weight": 1,
+          "project": "FADS",
+          "image": ""
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)MRP"
+          ],
+          "none_of": [
+            "(?i)nộp\\s+tiền",
+            "(?i)không\\s+qua\\s+outside",
+            "(?i)tạo\\s+mã\\s+(ncc|vendor)\\s+mới",
+            "(?i)đồng\\s+bộ.*pos",
+            "(?i)hủy\\s+po"
+          ],
+          "weight": 1,
+          "project": "FADS",
+          "image": ""
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
             "(?i)NCC",
             "(?i)không\\s+thấy\\s+(được\\s+)?PO"
           ],
@@ -4836,7 +4840,7 @@
           "image": ""
         }
       ],
-      "version": "1.48.0"
+      "version": "1.49.0"
     },
     {
       "columns": [
@@ -5715,28 +5719,6 @@
           "type": "string"
         }
       ],
-      "description": "Trạng thái Jira thuộc nhóm To Do mà W1-01 quét (chủ dự án 2026-12-14, #2993): Monitor ngoài đội AMS ở các trạng thái này ⇒ AMS gắn lại Monitor. Khác ams_open_statuses (nhóm được chuyển sang «1. Confirm»).",
-      "name": "ams_todo_statuses",
-      "rows": [
-        {
-          "status": "0. OPEN"
-        },
-        {
-          "status": "8. Re-Open"
-        },
-        {
-          "status": "1. Confirm"
-        }
-      ],
-      "version": "1.0.0"
-    },
-    {
-      "columns": [
-        {
-          "name": "status",
-          "type": "string"
-        }
-      ],
       "description": "Trạng thái Re-Open của ticket AMS (#2345): chỉ ticket đã đóng/xử lý rồi được mở lại mới chạy lại quy trình use case dù chính requester không comment; W1-01 (s03v_requester_version) đọc bảng này, không có danh sách cứng. Trạng thái Open ban đầu (0. OPEN) KHÔNG nằm ở đây. Thêm trạng thái = thêm dòng.",
       "name": "ams_reopen_statuses",
       "rows": [
@@ -6377,9 +6359,9 @@
           "use_case": "SR-09.1",
           "field": "job_title",
           "label": "chức danh",
-          "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S",
+          "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S|chuc\\s*danh(?:\\s+la\\b|\\s*[-–=|]+)?[\\s*|]*(?!(?:cua|nguoi|can|gi|nao|nay|va|hoac|khong|chua|la|de|cho|duoc|moi|tren|o|thi|ma)\\b)[a-z]{2}",
           "source": "text",
-          "ask": "thiếu chức danh (mã và tên chức danh) của người cần phân quyền",
+          "ask": "thiếu chức danh (mã hoặc tên chức danh) của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7214,6 +7196,20 @@
           "tier": ""
         },
         {
+          "use_case": "SR-11.1",
+          "field": "lcv_code",
+          "label": "mã LC của khách cần đẩy lịch sử tiêm (LP…)",
+          "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã LC (LP…) của khách cần đẩy lịch sử tiêm lên cổng TCQG",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
           "use_case": "SR-16.1",
           "field": "shop_code",
           "label": "mã shop (58xxx)",
@@ -7494,7 +7490,7 @@
           "tier": ""
         }
       ],
-      "version": "1.49.0"
+      "version": "1.52.0"
     },
     {
       "name": "ams_line_evidence",
@@ -7984,14 +7980,13 @@
                   "status": "${s01a_jira_get_issue.status || ''}",
                   "ams_team": "${table.ams_monitors}",
                   "open_cfg": "${table.ams_open_statuses}",
-                  "pl_hold_cfg": "${table.ams_pl_placeholders}",
-                  "todo_cfg": "${table.ams_todo_statuses}"
+                  "pl_hold_cfg": "${table.ams_pl_placeholders}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.5.0"
+              "version": "1.6.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -9832,7 +9827,8 @@
                 "assign_only": "${s07d_fields.rows_derived.0.assign_only}",
                 "chat_decided": "${s07g_chat_decided.rows_derived.0.chat_decided}",
                 "pl_classify_only": "${s07b_route.rows_mapped.0.concludes || false}",
-                "ack_comment": "${s07d_fields.rows_derived.0.ack_comment || ''}"
+                "ack_comment": "${s07d_fields.rows_derived.0.ack_comment || ''}",
+                "monitor_confirm": "${s07d_fields.rows_derived.0.monitor_confirm?}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}",
@@ -9845,7 +9841,8 @@
                 "epic",
                 "confirmed",
                 "monitor_only",
-                "assign_only"
+                "assign_only",
+                "monitor_confirm"
               ]
             },
             "skill_ref": {
@@ -10371,7 +10368,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.145.1"
+      "version": "1.149.1"
     },
     {
       "data_classes": [
@@ -10561,6 +10558,15 @@
             "required": false,
             "type": "boolean",
             "note": "#2259: W1-01 đặt true khi ticket đã có Monitor thuộc đội AMS, use case có luật Assignee = Monitor và ticket chưa có Assignee: phiếu riêng không có ô sửa (AMS có thể bật «Tự duyệt bước này từ lần sau»), chỉ ghi Assignee đứng tên Monitor hiện tại — không ghi trường khác, không comment, không chuyển trạng thái. Trống ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Xác nhận Monitor AMS",
+            "name": "monitor_confirm",
+            "required": false,
+            "type": "boolean",
+            "note": "#3166: W1-01 đặt true khi ticket đã có Monitor thuộc đội AMS mà Assignee khác Monitor, ngoài trường hợp cũ của assign_only (Assignee trống + use case có luật Assignee = Monitor): phiếu riêng hỏi AMS có đồng ý để Monitor này làm Monitor và Assignee không, có ô Monitor để đổi người; không tự duyệt. Chỉ ghi Assignee (+ Monitor nếu đổi), không comment, không chuyển trạng thái. Trống ⇒ như cũ."
           },
           {
             "advanced": true,
@@ -10793,7 +10799,8 @@
                   "project_key": "${project_key?}",
                   "uc_cfg": "${table.ams_use_case_fields}",
                   "final_assignee": "${final_assignee?}",
-                  "epic": "${epic?}"
+                  "epic": "${epic?}",
+                  "monitor_confirm": "${monitor_confirm?}"
                 }
               ]
             },
@@ -10811,6 +10818,10 @@
                 {
                   "as": "assign_only_run",
                   "expr": "cell_text(map_value('assign_only', col, '')) in ['True', 'true', '1'] and not col['transition_only_run']"
+                },
+                {
+                  "as": "monitor_confirm_run",
+                  "expr": "cell_text(map_value('monitor_confirm', col, '')) in ['True', 'true', '1'] and not col['transition_only_run'] and not col['assign_only_run']"
                 },
                 {
                   "as": "uc_fill",
@@ -10930,7 +10941,7 @@
                 },
                 {
                   "as": "chat_decided_run",
-                  "expr": "cell_text(map_value('chat_decided', col, '')) in ['True', 'true', '1']"
+                  "expr": "cell_text(map_value('chat_decided', col, '')) in ['True', 'true', '1'] and not col['monitor_confirm_run']"
                 },
                 {
                   "as": "reply_keep_status",
@@ -11132,8 +11143,7 @@
                   "open_cfg": "${table.ams_open_statuses}",
                   "ams_team": "${table.ams_monitors}",
                   "conclusion_run": "${s00_run_inputs.rows_derived.0.conclusion_run?}",
-                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}",
-                  "todo_cfg": "${table.ams_todo_statuses}"
+                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}"
                 }
               ]
             },
@@ -11149,12 +11159,8 @@
                   "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
                 },
                 {
-                  "as": "status_todo",
-                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('todo_cfg', col, []) or []) if r]"
-                },
-                {
                   "as": "monitor_outside",
-                  "expr": "col['status_todo'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
+                  "expr": "col['status_open'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
                 },
                 {
                   "as": "monitor_note",
@@ -11756,7 +11762,7 @@
               "s00_run_inputs",
               "s02h_ticket_state"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05_approval",
             "payload": {
               "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
@@ -11823,7 +11829,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05x_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -11840,7 +11846,7 @@
             "depends_on": [
               "s05x_jira_get_issue"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
             "id": "s05y_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -11858,7 +11864,7 @@
               "s05y_monitor_email",
               "s05x_jira_get_issue"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05z_actor",
             "inputs": {
               "rows": [
@@ -11903,7 +11909,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05rx_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -11920,7 +11926,7 @@
             "depends_on": [
               "s05rx_jira_get_issue"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
             "id": "s05ry_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -11938,7 +11944,7 @@
               "s05ry_monitor_email",
               "s05rx_jira_get_issue"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05rz_actor",
             "inputs": {
               "rows": [
@@ -11981,7 +11987,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05r_rejecter",
             "inputs": {
               "rows": [
@@ -12023,7 +12029,7 @@
               "s05r_rejecter",
               "s05rz_actor"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields and not s05rz_actor.rows_derived.0.no_actor",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields and not s05rz_actor.rows_derived.0.no_actor",
             "id": "s05r_jira_update_issue",
             "params": {
               "fields": "${s05r_rejecter.rows_derived.0.fields}",
@@ -12048,7 +12054,7 @@
             "depends_on": [
               "s05z_actor"
             ],
-            "guard": "((evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "guard": "((evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and not s04e_comment_text.rows_derived.0.dup_comment",
             "id": "s06a_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -12087,7 +12093,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
             "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
-            "guard": "((not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "guard": "((not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -12099,12 +12105,12 @@
           {
             "degrade_when_skipped": {
               "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run"
+              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.monitor_confirm_run or s00_run_inputs.rows_derived.0.chat_decided_run"
             },
             "depends_on": [
               "s06b_jira_add_comment"
             ],
-            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s06c_jira_update_issue",
             "params": {
               "fields": "${s02e_transform.rows_derived.0.fields}",
@@ -12132,7 +12138,7 @@
               "s02a_jira_get_issue",
               "s02h_ticket_state"
             ],
-            "guard": "ack_comment and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
+            "guard": "ack_comment and s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05_approval.status == 'approved'",
             "id": "s06qa_ack_text",
             "inputs": {
               "rows": [
@@ -12194,7 +12200,7 @@
             "depends_on": [
               "s06qa_ack_text"
             ],
-            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.go",
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.go",
             "id": "s06qb_jira_add_comment",
             "params": {
               "comment_body": "${s06qa_ack_text.rows_derived.0.body}",
@@ -12220,7 +12226,7 @@
               "s06c_jira_update_issue",
               "s06qb_jira_add_comment"
             ],
-            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -12237,7 +12243,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
+            "guard": "(s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)) or ((not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go)",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -12256,7 +12262,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go",
             "id": "s06qd_confirm_target",
             "inputs": {
               "rows": [
@@ -12317,7 +12323,7 @@
               "s06qd_confirm_target",
               "s06qb_jira_add_comment"
             ],
-            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go",
+            "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go",
             "id": "s06qe_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -12359,13 +12365,13 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) or (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.monitor_confirm_run or s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) or (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)"
             },
             "depends_on": [
               "s07b_transition",
               "s06qd_confirm_target"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) and not (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) and not (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -12446,7 +12452,7 @@
             "depends_on": [
               "s05h_chat_approval"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05hx_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -12463,7 +12469,7 @@
             "depends_on": [
               "s05hx_jira_get_issue"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
             "id": "s05hy_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -12481,7 +12487,7 @@
               "s05hy_monitor_email",
               "s05hx_jira_get_issue"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05hz_actor",
             "inputs": {
               "rows": [
@@ -12526,7 +12532,7 @@
             "depends_on": [
               "s05h_chat_approval"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05hrx_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -12543,7 +12549,7 @@
             "depends_on": [
               "s05hrx_jira_get_issue"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
             "id": "s05hry_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -12561,7 +12567,7 @@
               "s05hry_monitor_email",
               "s05hrx_jira_get_issue"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05hrz_actor",
             "inputs": {
               "rows": [
@@ -12604,7 +12610,7 @@
             "depends_on": [
               "s05h_chat_approval"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05hr_rejecter",
             "inputs": {
               "rows": [
@@ -12646,7 +12652,7 @@
               "s05hr_rejecter",
               "s05hrz_actor"
             ],
-            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields and not s05hrz_actor.rows_derived.0.no_actor",
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields and not s05hrz_actor.rows_derived.0.no_actor",
             "id": "s05hr_jira_update_issue",
             "params": {
               "fields": "${s05hr_rejecter.rows_derived.0.fields}",
@@ -12671,7 +12677,7 @@
             "depends_on": [
               "s05hz_actor"
             ],
-            "guard": "((evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "guard": "((evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run) and not s04e_comment_text.rows_derived.0.dup_comment",
             "id": "s06ha_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -12710,7 +12716,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h6.2",
             "title": "Phiếu chat đã duyệt: Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
-            "guard": "((not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "guard": "((not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -12722,12 +12728,12 @@
           {
             "degrade_when_skipped": {
               "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or not s00_run_inputs.rows_derived.0.chat_decided_run"
+              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.monitor_confirm_run or not s00_run_inputs.rows_derived.0.chat_decided_run"
             },
             "depends_on": [
               "s06hb_jira_add_comment"
             ],
-            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s06hc_jira_update_issue",
             "params": {
               "fields": "${s02e_transform.rows_derived.0.fields}",
@@ -12752,7 +12758,7 @@
             "depends_on": [
               "s06hc_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07ha_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -12769,7 +12775,7 @@
             "depends_on": [
               "s07ha_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07hb_transition",
             "inputs": {
               "entries": "${s07ha_jira_get_transitions.items}",
@@ -12805,12 +12811,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or not s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.monitor_confirm_run or not s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)"
             },
             "depends_on": [
               "s07hb_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s07hb_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and s07hb_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07hc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -12881,13 +12887,13 @@
           {
             "degrade_when_skipped": {
               "reason": "Chưa chạy tiếp sau khi gắn Monitor — máy quét sẽ nhận ticket ở lượt quét kế tiếp.",
-              "unless": "not s00_run_inputs.rows_derived.0.fields_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.assign_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s02a_jira_get_issue.monitor_name"
+              "unless": "not s00_run_inputs.rows_derived.0.fields_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.monitor_confirm_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s02a_jira_get_issue.monitor_name"
             },
             "depends_on": [
               "s07c_jira_transition",
               "s07hc_jira_transition"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s00_run_inputs.rows_derived.0.assign_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s02a_jira_get_issue.monitor_name and s02e_transform.rows_derived.0.monitor_ok and s05_approval.status != 'rejected' and s05h_chat_approval.status != 'rejected' and (s06c_jira_update_issue.succeeded or s06hc_jira_update_issue.succeeded)",
+            "guard": "s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s02a_jira_get_issue.monitor_name and s02e_transform.rows_derived.0.monitor_ok and s05_approval.status != 'rejected' and s05h_chat_approval.status != 'rejected' and (s06c_jira_update_issue.succeeded or s06hc_jira_update_issue.succeeded)",
             "id": "s09_continue_w1_01",
             "params": {
               "allow_reentry": true,
@@ -13244,7 +13250,7 @@
           {
             "degrade_when_skipped": {
               "reason": "Không xác định được Monitor để gắn Assignee — AMS gắn trên Jira.",
-              "unless": "not s00_run_inputs.rows_derived.0.assign_only_run"
+              "unless": "not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run"
             },
             "depends_on": [
               "s05az_actor"
@@ -13268,6 +13274,179 @@
               "max_items": 1,
               "on_item_error": "fail",
               "over": "${s05az_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
+            "approver_from": "${s04c_actor.rows_derived.0.monitor_email?}",
+            "approver_role": "ams.approver",
+            "depends_on": [
+              "s02a_jira_get_issue",
+              "s04c_actor",
+              "s02h_ticket_state"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run",
+            "id": "s05m_monitor_confirm_approval",
+            "payload": {
+              "title": "Xác nhận Monitor và Assignee cho ticket ${issue_key}",
+              "approver_hint": "AMS xác nhận trên AgentOS — chỉ ghi Assignee (và Monitor nếu đổi người), không ghi trường khác, không comment, không chuyển trạng thái",
+              "summary": "Ticket ${issue_key} đã có Monitor ${s02a_jira_get_issue.monitor_name || monitor}, là người đội AMS.\nBạn có đồng ý để người này làm Monitor và Assignee không?\n\nĐồng ý ⇒ Duyệt. Không đồng ý ⇒ chọn người khác ở ô Monitor rồi Duyệt. Từ chối ⇒ không ghi gì lên Jira.",
+              "ticket_view": {
+                "issue_key": "${issue_key}",
+                "title": "${s02a_jira_get_issue.summary}",
+                "priority": "${s02a_jira_get_issue.priority}",
+                "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
+                "status": "${s02a_jira_get_issue.status}",
+                "monitor": "${s02a_jira_get_issue.monitor_name?}",
+                "description": "${s02a_jira_get_issue.description?}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5m",
+            "title": "AMS xác nhận Monitor AMS đang có trên ticket làm Monitor và Assignee, đổi người được (#3166)",
+            "type": "approval",
+            "visible_to_roles": [
+              "ams.lead",
+              "ams.operator",
+              "ams.approver",
+              "ams.auditor"
+            ],
+            "editable_inputs": [
+              {
+                "name": "monitor",
+                "required": true,
+                "x-agentos-options-from": {
+                  "table": "ams_monitors",
+                  "value": "username",
+                  "label": "label"
+                }
+              }
+            ]
+          },
+          {
+            "depends_on": [
+              "s05m_monitor_confirm_approval"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run",
+            "id": "s05mx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5mx",
+            "title": "Lượt xác nhận Monitor, sau phiếu: đọc lại ticket để biết Monitor hiện tại (#3166)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05mx_jira_get_issue"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and monitor",
+            "id": "s05my_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5my",
+            "title": "Lượt xác nhận Monitor, sau phiếu: đọc email tài khoản Jira của Monitor trên phiếu (#3166)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05my_monitor_email",
+              "s05mx_jira_get_issue",
+              "s02b_jira_get_edit_fields"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run",
+            "id": "s05mz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05my_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05mx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05mx_jira_get_issue.monitor_email || ''}",
+                  "assignee_in": "${s00_run_inputs.rows_derived.0.assignee_in || ''}",
+                  "edit_fields": "${s02b_jira_get_edit_fields.items}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "cell_text(col['chosen']) if col['chosen_on_card'] else (cell_text(col['now_monitor']) or cell_text(col['chosen']))"
+                },
+                {
+                  "as": "assignee_name",
+                  "expr": "cell_text(col['monitor']) or cell_text(col['assignee_in'])"
+                },
+                {
+                  "as": "fields",
+                  "expr": "{k: v for k, v in [['assignee', ({'name': col['assignee_name']} if col['assignee_name'] else None)], ['customfield_11114', ({'name': col['monitor']} if col['chosen_on_card'] and bool(regex_match(cell_text(col['monitor']), '^[A-Za-z0-9._-]{2,64}$')) and 'customfield_11114' in [map_value('id', e, '') for e in (col['edit_fields'] or []) if e] else None)]] if v}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5mz",
+            "title": "Lượt xác nhận Monitor, sau phiếu: Assignee = Monitor; Monitor (customfield_11114) chỉ khi AMS đổi người trên phiếu (#3166)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Không xác định được Monitor để gắn Assignee — AMS gắn trên Jira.",
+              "unless": "not s00_run_inputs.rows_derived.0.monitor_confirm_run"
+            },
+            "depends_on": [
+              "s05mz_actor"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and s05mz_actor.rows_derived.0.fields",
+            "id": "s06ma_jira_update_issue",
+            "params": {
+              "fields": "${s05mz_actor.rows_derived.0.fields}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6m",
+            "title": "Lượt xác nhận Monitor: gắn Assignee = Monitor (+ Monitor nếu đổi người), đứng tên Monitor (6m)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05mz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
@@ -13638,7 +13817,8 @@
                   "inside_found": "${s05cb_assignee_inside.name || ''}",
                   "planned_fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
                   "planned_comment": "${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}",
-                  "planned_assignee": "${s02f_assignee_line.rows_derived.0.assignee_written || ''}"
+                  "planned_assignee": "${s02f_assignee_line.rows_derived.0.assignee_written || ''}",
+                  "existing_comments": "${s02a_jira_get_issue.comments?}"
                 }
               ]
             },
@@ -13672,6 +13852,10 @@
                 {
                   "as": "comment",
                   "expr": "text_replace(cell_text(col['planned_comment']), '[~' + cell_text(col['planned_assignee']) + ']', '[~' + col['assignee'] + ']') if col['assignee_ok'] and cell_text(col['planned_assignee']) != '' else cell_text(col['planned_comment'])"
+                },
+                {
+                  "as": "comment_dup",
+                  "expr": "len([c for c in (map_value('existing_comments', col, []) or []) if c and col['comment'] != '' and join_text(split_text(split_text(fold_text(cell_text(map_value('body', c))), '\\n'), ' '), ' ') == join_text(split_text(split_text(fold_text(col['comment']), '\\n'), ' '), ' ')]) > 0"
                 },
                 {
                   "as": "problem",
@@ -14206,7 +14390,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.2",
             "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2) — phiếu duyệt tay (#3047)",
             "type": "ai_generated",
-            "guard": "(((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "guard": "(((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -14328,25 +14512,19 @@
             "depends_on": [
               "s07kmc_jira_transition"
             ],
-            "guard": "(s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "guard": "(s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and s05cr_final_assignee.rows_derived.0.assignee_ok) and s05cr_final_assignee.rows_derived.0.comment != '' and not s05cr_final_assignee.rows_derived.0.comment_dup",
             "id": "s08km_reply_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
               ],
               "business_keys": [
-                "result",
-                "cause",
-                "requester_action"
+                "reply_body"
               ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
-                "result": "${reply_result?}",
-                "cause": "${reply_cause?}",
-                "requester_action": "${reply_action?}",
-                "greeting": "${reply_greeting?}",
                 "keep_status": "${s00_run_inputs.rows_derived.0.reply_keep_status}",
-                "reply_body": "${reply_text?}"
+                "reply_body": "${s05cr_final_assignee.rows_derived.0.comment}"
               },
               "item_key": "${issue_key}:reply",
               "item_version": "${s02a_jira_get_issue.updated || ''}",
@@ -14399,7 +14577,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.75.1"
+      "version": "2.0.1"
     },
     {
       "data_classes": [

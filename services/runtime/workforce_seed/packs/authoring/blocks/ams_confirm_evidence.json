@@ -118,7 +118,8 @@
             "image_max_px_cfg": "${image_max_px?}",
             "monitor": "${monitor?}",
             "monitor_name": "${ib_ticket.monitor_name?}",
-            "ams": "${table.ams_monitors}"
+            "ams": "${table.ams_monitors}",
+            "words": "${table.ams_data_export_words}"
           }
         ]
       },
@@ -155,11 +156,15 @@
           },
           {
             "as": "ams_accounts",
-            "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
+            "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] if x != '']"
+          },
+          {
+            "as": "system_lines",
+            "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'system-line' and cell_text(map_value('pattern', r, '')) != '']"
           },
           {
             "as": "said",
-            "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
+            "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts'] and not any([regex_match(fold_text(cell_text(map_value('body', c, ''))), p) for p in col['system_lines']])] if col['ready'] == 1 else []"
           },
           {
             "as": "max_comment_chars",

@@ -61,9 +61,9 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.145.1"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.149.1"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
-                                         "ams_use_case_fields")] == ["1.48.0", "1.37.0", "1.59.0"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
+                                         "ams_use_case_fields")] == ["1.49.0", "1.37.0", "1.59.0"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
         assert table_problems(_tbl(name)) == [], name
     steps = _steps()
@@ -277,7 +277,8 @@ def _cases() -> list[dict]:
                       # #2993 R-13 (issue #2993 itself): the ask-back branch also hands W1-02
                       # Assignee = Monitor when the AMS Monitor is not the Assignee (was skipped)
                       "steps.s07e_fields_handoff.status": "succeeded",
-                      "outputs.s07e_fields_handoff.inputs.assign_only": True,
+                      "outputs.s07e_fields_handoff.inputs.assign_only": False,  # #3166 R-14
+                      "outputs.s07e_fields_handoff.inputs.monitor_confirm": True,
                       "calls.jira-write.jira_add_comment": 1, "human_approvals": 1}),
         # a2_monitor_only_scan: no Monitor ⇒ W1-02 attaches only the Monitor (R-18)
         _case("a2_monitor_only_scan", "FADS-96132", "fptshop", monitor=False,

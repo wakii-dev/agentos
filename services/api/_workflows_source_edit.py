@@ -34,7 +34,7 @@ from ._workflows_lifecycle_state import (
     WorkflowNotFound, can_write, diff_definitions, load_for_write, needs_approver, owner_of,
 )
 from ._workflows_text_edit import (
-    MAX_CHANGELOG_LENGTH, _conflict, _not_found, _not_published, _running_version, _store,
+    MAX_CHANGELOG_LENGTH, _conflict, _not_found, _not_published, _store,
 )
 from .auth import Principal, tenant_of
 from .errors import AppException, canonical_errors, workflow_problem
@@ -55,6 +55,16 @@ class SourceEditBody(BaseModel):
     allow_stale_source: bool = False
     #: New step id -> a running step whose owner connection it reuses (spec AD-11).
     reuse_credentials: dict[str, str] = Field(default_factory=dict)
+    #: ``False`` writes a DRAFT (spec ``workflow-create-api`` R-10, OQ-10) instead of
+    #: publishing: a version a test run pins to, published later by ``POST /publish``.
+    publish: bool = True
+
+
+def _is_source_created(row: dict) -> bool:
+    """A workflow created from source (spec ``workflow-create-api``): its source is
+    edited and read before the first publish too."""
+    from ._workflows_source_publish import carries_source_pack
+    return carries_source_pack(row.get("definition_json"))
 
 
 def _no_source(wf_id: str, exc: Exception) -> AppException:
@@ -87,21 +97,22 @@ async def get_workflow_source(
     """The authoring source of the version that runs. ``stale`` is true when the
     running version is newer than the source (a text edit, a table republish or a
     Publish came after it): sending the source back would drop what they changed."""
-    from services.runtime.workforce_seed.workflow_source import (
-        SourceError, find_source, locate_pack)
+    from services.runtime.workforce_seed.workflow_source import SourceError, find_source
 
     from . import routes_workflows
+    from ._workflows_source_publish import locate_any, source_base
     store = _store()
     wf = routes_workflows._load_owned_workflow(
-        store, wf_id, tenant_of(p), is_admin=p.is_admin, principal=p)
+        store, wf_id, tenant_of(p), is_admin=p.is_admin, principal=p,
+        json_cols=["definition_json"])
     if not wf:
         raise _not_found(wf_id)
-    if wf.get("status") != "published":
+    if wf.get("status") != "published" and not _is_source_created(wf):
         raise _not_published(wf_id, wf.get("status"))
-    found = locate_pack(wf["tenant_id"], wf_id, wf.get("worker_id"))
+    found = locate_any(wf["tenant_id"], wf_id, wf)
     with store._conn() as c:
         with c.cursor() as cur:
-            base = _running_version(cur, wf_id)
+            base = source_base(cur, wf_id, wf)
         if base is None:
             raise _not_published(wf_id, wf.get("status"))
         try:
@@ -132,22 +143,32 @@ async def edit_workflow_source(
     gate itself only runs on a real request."""
     from services.runtime.migrations.workflow_owner_backfill import missing_owner_reason
     from services.runtime.workflow_versions import (
-        PublishRefused, publish_version, refresh_published_examples, set_published)
+        PublishRefused, insert_draft_version, next_published_version, publish_version,
+        refresh_published_examples, set_published)
     from services.runtime.workflow_versions._common import as_jsonb
     from services.runtime.workflow_versions.publish import next_version_for
     from services.runtime.dataset_read_access import (
         parse_workflow_definition, requires_raw_dataset_read)
     from services.runtime.workforce_seed.workflow_source import (
-        SourceError, bound_tables, compile_source, find_source, locate_pack)
+        SourceError, bound_tables, compile_source, find_source)
     from services.runtime.workforce_seed.writers import _seed_usage_strategies
 
     from ._workflows_source_credentials import apply_reuse, missing_after, plan_reuse
+    from ._workflows_source_publish import drafted_response as _drafted
+    from ._workflows_source_publish import locate_any, source_base
 
     if len(json.dumps(body.definition, ensure_ascii=False).encode("utf-8")) > MAX_SOURCE_BYTES:
         raise workflow_problem(
             "VALIDATION_ERROR", scope="workflow", resource_id=wf_id, field="definition",
             detail=f"definition lớn hơn {MAX_SOURCE_BYTES} byte.",
             detail_en=f"definition is larger than {MAX_SOURCE_BYTES} bytes.")
+    if not body.publish and body.reuse_credentials:
+        raise _conflict(wf_id, "reuse_credentials chỉ áp khi publish; bản nháp không gắn "
+                               "kết nối.",
+                        "reuse_credentials applies to a publish only; a draft binds no "
+                        "connection.", "Bỏ reuse_credentials, gửi lại khi publish.",
+                        "Drop reuse_credentials and send it with the publish.",
+                        field="reuse_credentials")
     store = _store()
     actor = p.username
     try:
@@ -170,12 +191,13 @@ async def edit_workflow_source(
                         "Chọn nhân viên số phụ trách quy trình rồi thử lại.",
                         "Assign an owning digital employee, then retry.")
     # The image's pack files are read before the row is locked (no database needed).
-    found = locate_pack(tenant_id, wf_id, row.get("worker_id"))
+    found = locate_any(tenant_id, wf_id, row)
     now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
     try:
         with store._conn() as c:
             with c.cursor() as cur:
-                cur.execute("SELECT status, owner_sub, created_by FROM workflows "
+                cur.execute("SELECT status, owner_sub, created_by, definition_json "
+                            "FROM workflows "
                             "WHERE id=%s AND tenant_id IS NOT DISTINCT FROM %s FOR UPDATE",
                             (wf_id, tenant_id))
                 locked = cur.fetchone()
@@ -187,10 +209,18 @@ async def edit_workflow_source(
                         "PERMISSION_DENIED", scope="workflow", resource_id=wf_id,
                         detail=f"quy trình {wf_id} thuộc {owner_of(locked) or 'không rõ'} — "
                                "chỉ chủ sở hữu hoặc quản trị viên sửa được")
-                base = _running_version(cur, wf_id) \
-                    if locked.get("status") == "published" else None
+                base = source_base(cur, wf_id, locked)
                 if base is None:
                     raise _not_published(wf_id, locked.get("status"))
+                draft_only = locked.get("status") != "published"
+                if draft_only and body.publish and not body.dry_run:
+                    raise _conflict(  # R-10: a source draft goes live through POST /publish
+                        wf_id, "Quy trình chưa publish: sửa bằng publish: false (bản nháp), "
+                               "chạy thử rồi publish qua POST /workflows/{wf_id}/publish.",
+                        "The workflow is not published yet: edit it with publish: false (a "
+                        "draft), test it, then publish it with POST /workflows/{wf_id}/publish.",
+                        "Gửi lại với publish: false.", "Resend with publish: false.",
+                        field="publish")
                 if body.base_version != base["version"]:
                     raise _conflict(
                         wf_id,
@@ -220,7 +250,8 @@ async def edit_workflow_source(
                         "allow_stale_source: true.",
                         "Run with dry_run to see the diff; to accept it resend with "
                         "allow_stale_source: true.", field="allow_stale_source")
-                version = next_version_for(cur, wf_id)
+                version = next_version_for(cur, wf_id) if body.publish \
+                    else next_published_version(cur, wf_id)
                 try:
                     compiled, refs = compile_source(
                         store, c, source["pack"], source["workflow"], tenant_id,
@@ -260,6 +291,16 @@ async def edit_workflow_source(
                 definition = stamp_raw_dataset_grant(p, compiled)
                 changelog = body.changelog.strip() or (
                     f"sửa bước từ bản nguồn {source['source_version']}")
+                if not body.publish:  # R-10: a draft — nothing that runs today changes
+                    out = insert_draft_version(cur, wf_id, definition, source=body.definition,
+                                               tenant_id=tenant_id, changelog=changelog,
+                                               skill_refs=refs)
+                    missing = missing_after(store, c, cur, pack=source["pack"],
+                                            tenant_id=tenant_id, wf_id=wf_id,
+                                            compiled=compiled, plan=[])
+                    c.commit()  # the draft first, then its audit (as a publish below)
+                    return _drafted(store, actor, tenant_id, summary, source, base, out,
+                                    missing)
                 out = publish_version(
                     cur, wf_id, definition, published_by=actor, changelog=changelog,
                     tenant_id=tenant_id, version=version, skill_refs=refs)

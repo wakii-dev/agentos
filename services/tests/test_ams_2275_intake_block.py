@@ -280,7 +280,9 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
     s07e = next(s for s in _w1()["workflows"][0]["definition"]["steps"]
                 if s["id"] == "s07e_fields_handoff")["params"]
     assert hand["item_key"] == "${issue_key}" and ".updated" in hand["item_version"]
-    assert hand["single_card"] is True and hand["business_keys"] == s07e["business_keys"]
+    # #3166 R-14: monitor_confirm is a W1-01-only lane key (fields plan 1.6.0); the block pins 1.1.0
+    assert hand["single_card"] is True and hand["business_keys"] == [
+        k for k in s07e["business_keys"] if k != "monitor_confirm"]
     # #2456: chat_decided (#2380) = AMS approved W1-01's OWN chat card (s06_chat_confirm /
     # s06m_chat_confirm_monitor → s07g_chat_decided); the block has no such card (only
     # ib_use_case_approval on a mismatch), so it never sends it — every other key is shared
@@ -291,7 +293,8 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
     # until the block passes the flag too (follow-up reported with #2515)
     # #2841 (d1f31ef4d): ack_comment is W1-01-only too (only TADS · SR-05.1 fills it; the block's
     # use cases have none), so the block does not pass it
-    w1_only = {"chat_decided", "pl_classify_only", "ack_comment"}
+    w1_only = {"chat_decided", "pl_classify_only", "ack_comment",
+               "monitor_confirm"}  # #3166 R-14: W1-01 fields plan 1.6.0 only; the block pins 1.1.0
     assert set(s07e["handoff_inputs"]) - w1_only == set(hand["handoff_inputs"])
     assert w1_only <= set(s07e["handoff_inputs"])
     conclusion = next(s for s in _wf(_w2(), WF)["definition"]["steps"]

@@ -17,7 +17,9 @@ from ..tools.mcp_args_check import call_is_final
 from .mcp_call import IDEMPOTENCY_NONE, IDEMPOTENCY_RUN_STEP, McpCallActivityError, mcp_call
 
 logger = logging.getLogger(__name__)
-SCAN_INTERVAL = timedelta(minutes=15)
+#: Re-scan gap of one tracked mail; must not exceed the wf_mail_track_replies cron period
+#: (mail-worker.json, #3168) or scans in between skip the mail.
+SCAN_INTERVAL = timedelta(minutes=3)
 BATCH_SIZE = 20
 #: Failed scans of one tracked mail before it is parked (``failed_at``) for a human.
 MAX_SCAN_FAILURES = 8

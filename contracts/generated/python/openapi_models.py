@@ -2172,6 +2172,18 @@ class WorkflowPublished(BaseModel):
     """
     Semver assigned by the server.
     """
+    draft_version_id: str | None = None
+    """
+    The draft this publish came from (draft publish only).
+    """
+    test_run_ids: list[str] | None = None
+    """
+    The passing test runs of the draft (draft publish only; empty when forced).
+    """
+    forced: bool | None = None
+    """
+    True when the draft was published with `force` and no passing test run.
+    """
 
 
 class WorkflowVersionRef(BaseModel):
@@ -2344,11 +2356,16 @@ class WorkflowSourceEdit(BaseModel):
     """
     New step id to a step of the running version whose active owner connection (same server) the new step reuses. Needs `mcp.credential.manage`.
     """
+    publish: bool | None = True
+    """
+    False writes a draft (a version test runs pin to) instead of publishing; published later by `POST /workflows/{wf_id}/publish`.
+    """
 
 
 class Status8(StrEnum):
     published = 'published'
     dry_run = 'dry_run'
+    draft = 'draft'
 
 
 class Table(BaseModel):
@@ -9498,6 +9515,87 @@ class KbSettingWrite(BaseModel):
         extra='forbid',
     )
     value: KbSettingValue
+
+
+class WorkflowSourceCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pack_id: Annotated[str, Field(max_length=128, min_length=1)]
+    """
+    The installed pack whose servers and tools the source uses.
+    """
+    workflow_id: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{2,79}$')]
+    """
+    The new id (stored as `<id>.<tenant>` on a shared pack).
+    """
+    name: Annotated[str, Field(max_length=200, min_length=1)]
+    description: Annotated[str, Field(max_length=2000, min_length=1)]
+    worker_id: Annotated[str | None, Field(max_length=200)] = None
+    """
+    The pack's digital worker (the only one accepted); omit for it.
+    """
+    visibility: Visibility | None = 'personal'
+    definition: dict[str, Any]
+    """
+    The whole source definition, at most 1 MiB as JSON.
+    """
+    changelog: Annotated[str | None, Field(max_length=500)] = None
+    dry_run: bool | None = False
+    publish: bool | None = False
+    """
+    True publishes 1.0.0 at once; false (default) writes a draft.
+    """
+
+
+class Status46(StrEnum):
+    draft = 'draft'
+    published = 'published'
+    dry_run = 'dry_run'
+
+
+class Table2(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    version: str
+
+
+class WorkflowSourceCreated(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    pack_id: str
+    worker_id: str
+    visibility: str
+    status: Status46
+    version: str
+    """
+    The draft version (`1.0.0+snapshot.<hash12>`), `1.0.0` when published or on a dry run.
+    """
+    version_id: str | None = None
+    """
+    Absent on a dry run.
+    """
+    definition_hash: str | None = None
+    tables: list[Table2]
+    """
+    The table versions the compiled definition is bound to.
+    """
+    steps: list[str]
+    """
+    The compiled step ids, in order.
+    """
+    approval_required_steps: list[str]
+    """
+    The steps whose skill type is L3+ (they needed `workflow.publish_wide`).
+    """
+    credentials_missing: list[CredentialsMissingItem]
+    """
+    The system calls the publish gate would refuse for lack of an owner connection.
+    """
 
 
 class Error(BaseModel):

@@ -468,7 +468,7 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     # #2218 (spec ams-inc-15-1-aegis OQ-7/OQ-9): only INC-15.1 needs an ams_monitors Monitor
     fields = _table(pack, "ams_use_case_fields")
     # #2451: + INC-13.1 (#2293, 1ffc7c86), + INC-06.1 (#2414, 3507762e)
-    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-01.2", "SR-22.1", "SR-22.2", "SR-24.01"}  # + SR-01.2 (#2746, khuôn #2218); + SR-22.1 (#2502, khuôn #2218); + SR-24.01 (#2469, khuôn #2218); + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
+    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-01.2", "SR-03.1", "SR-12.1", "SR-22.1", "SR-22.2", "SR-24.01"}  # + SR-03.1 (ci), + SR-12.1 (#2459 khoá FADS); + SR-01.2 (#2746, khuôn #2218); + SR-22.1 (#2502, khuôn #2218); + SR-24.01 (#2469, khuôn #2218); + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
     assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields
             if r["use_case"] not in ("SR-04.2", "SR-09.1")] == [  # #2465: SR-04.2 row pinned in test_ams_2465; #2757: the three SR-09.1 rows in test_ams_2757
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
@@ -713,7 +713,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "((" + (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
-        " and not s00_run_inputs.rows_derived.0.assign_only_run"
+        " and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run"  # #3166 R-14
         # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
         " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})) and not s04e_comment_text.rows_derived.0.dup_comment"  # #2589
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
@@ -786,7 +786,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.24.0", "ams_use_case_keywords": "1.48.0", "ams_use_case_fields": "1.59.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_routes": "1.24.0", "ams_use_case_keywords": "1.49.0", "ams_use_case_fields": "1.59.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"

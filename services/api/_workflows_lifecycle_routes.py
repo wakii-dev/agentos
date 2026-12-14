@@ -233,6 +233,11 @@ async def restore_workflow_version(
         row = load_for_write(store, tenant_id, wf_id, actor_sub=actor_sub,
                              is_admin=is_admin)
         source = version_row(store, wf_id, tenant_id, version_ref, is_admin=is_admin)
+    from ._workflows_source_publish import is_source_draft
+    if is_source_draft(store, source["id"]):  # spec workflow-create-api R-10: no gate bypass
+        raise HTTPException(409, "restore refused (source_draft): a draft written from a "
+                                 "source goes live only through POST /workflows/{id}/publish "
+                                 "with version_id (it needs a passing test run)")
     definition = source.get("definition")
     changelog = ((body.changelog if body else "") or "").strip() or \
         f"restore of {source['version']}"

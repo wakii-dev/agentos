@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_12_1",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "status": "published",
     "domain": "ams",
     "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",

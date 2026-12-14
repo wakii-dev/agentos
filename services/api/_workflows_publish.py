@@ -73,6 +73,13 @@ async def publish_workflow(
     p: Principal = Depends(require_lifecycle_permission("workflow.publish")),
     tenant: Annotated[str | None, Query(
         max_length=63, description="Tenant of an HO-shared worker instance (X1)")] = None,
+    version_id: Annotated[str | None, Query(
+        max_length=64, description="The draft to publish (spec workflow-create-api R-10)")
+    ] = None,
+    force: Annotated[bool, Query(
+        description="Publish a draft with no passing test run (needs reason)")] = False,
+    reason: Annotated[str | None, Query(
+        max_length=500, description="Why a draft is published with force=true")] = None,
 ) -> dict:
     """Publish the live definition as the next immutable version.
 
@@ -82,6 +89,10 @@ async def publish_workflow(
     never vN+1 (pin handoff IR-1). ``require_gate`` stays False until the trial
     task can MINT a signature: a present signature is always verified, an absent
     one is not yet mandatory.
+
+    A DRAFT (``version_id``, or any call on a workflow created from source) is published
+    by ``_workflows_source_publish.publish_source_draft`` instead: a passing test run of
+    that draft, or ``force`` + ``reason`` (spec ``workflow-create-api`` R-10, OQ-11).
     """
     from services.runtime.workflow_versions import (
         PublishRefused, publish_version, refresh_published_examples, set_published)
@@ -106,6 +117,10 @@ async def publish_workflow(
             f"Publish ở phạm vi {wf.get('visibility')} cần người duyệt (quyền workflow.publish_wide)"))
     if _no_owner := missing_owner_reason(wf):
         raise workflow_problem("VALIDATION_ERROR", scope="workflow", resource_id=wf_id, detail=_no_owner)
+    from ._workflows_source_publish import carries_source_pack, publish_source_draft
+    if version_id or carries_source_pack(wf.get("definition_json")):  # R-10: a draft
+        return publish_source_draft(store, p, wf, wf_id, version_id=version_id, force=force,
+                                    reason=reason, acting=acting)
     raw = wf.get("definition", wf.get("definition_json", {}))
     # A raw-dataset grant is stamped from the caller's HOME-tenant role, and the runtime
     # refuses a grant whose tenant is not the workflow's — so a cross-tenant publish of

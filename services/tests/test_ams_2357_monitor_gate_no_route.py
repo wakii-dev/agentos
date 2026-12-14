@@ -148,7 +148,7 @@ def _plan(derivations: list[dict], use_case: str, route: str, project: str, moni
     col = {"key": f"{project}-1", "project_key": project, "use_case": use_case, "route": route,
            "ticket_monitor": monitor, "ticket_pl": "", "ticket_assignee": "", "status": status,
            "fields_cfg": t["ams_use_case_fields"], "ams_team": t["ams_monitors"],
-           "open_cfg": t["ams_open_statuses"], "todo_cfg": t["ams_todo_statuses"], "pl_hold_cfg": t["ams_pl_placeholders"]}
+           "open_cfg": t["ams_open_statuses"], "pl_hold_cfg": t["ams_pl_placeholders"]}
     for d in derivations:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
     return col

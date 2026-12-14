@@ -6794,6 +6794,15 @@ export interface paths {
          *     credential routes) or a platform admin; anyone else gets 404. The publish gate
          *     above is unchanged, and the `workflow.published` audit row carries
          *     `acting_tenant` (the caller's home tenant).
+         *
+         *     Draft (spec `workflow-create-api` R-10): when `version_id` is given, or the
+         *     workflow was created by `POST /workflows/source-creates`, the call publishes a
+         *     draft instead (owner or admin): `version_id`, else the newest source draft. It
+         *     needs a run with `status=succeeded`, `outcome=completed` pinned to a draft with
+         *     the same definition - otherwise 409 with `extensions.reason =
+         *     "no_passing_test_run"`, unless `force=true` and a non-empty `reason` (422 when
+         *     `force` comes without `reason`). Without these parameters, a workflow not
+         *     created from source is published exactly as before.
          */
         post: operations["publish_workflow"];
         delete?: never;
@@ -6876,7 +6885,8 @@ export interface paths {
          *     by the newest `POST …/source-edits`. `stale` is true when the running version
          *     is newer than the source (a text edit, a table republish or a Publish came
          *     after it). 409: the workflow is not `published`, or it is not a workflow of an
-         *     installed pack.
+         *     installed pack. A workflow created by `POST /workflows/source-creates` and not
+         *     yet published is served too: its newest draft.
          */
         get: operations["get_workflow_source"];
         put?: never;
@@ -6918,6 +6928,13 @@ export interface paths {
          *     `allow_stale_source` is not set, the source compiles to the running version,
          *     there is no source, or the publish gate refused (the workflow keeps its
          *     version). 422: the source fails a pack check; the detail names the step.
+         *
+         *     `publish: false` (spec `workflow-create-api` R-10) writes a draft instead: a
+         *     snapshot version a test run pins to (`POST /runs` with `workflow_version_id`),
+         *     published later by `POST /workflows/{wf_id}/publish`; nothing that runs
+         *     changes, `status` is `draft`. A workflow created from source and not yet
+         *     published accepts only `publish: false` (409 otherwise); `reuse_credentials`
+         *     with `publish: false` is a 409.
          */
         post: operations["edit_workflow_source"];
         delete?: never;
@@ -7160,6 +7177,45 @@ export interface paths {
         get: operations["diff_workflow_versions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/source-creates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a new workflow from an authoring source, as a draft by default.
+         * @description Requires `workflow.edit` AND `workflow.publish`; a `department`, `tenant` or `ho`
+         *     visibility, or a step whose skill type is L3+, additionally requires
+         *     `workflow.publish_wide`. The caller owns or manages the worker (or is an `owner`
+         *     assignee, or an admin). The source (`skill_ref` + `params`, `${table.*}`) is
+         *     compiled against ONE installed pack (`pack_id`) with the functions the pack
+         *     install and `source-edits` run, so only capabilities the tenant already has can
+         *     be wired in. `definition` must not carry `_source_pack`, `triggers`,
+         *     `mcp_server_strategies`, `_authorization_grants`, an embedded `skill_spec`,
+         *     `${tenant.*}` or `${deploy.*}`.
+         *
+         *     Default: the first version is a DRAFT (`status: draft`); the owner test-runs it
+         *     with `POST /runs` + `workflow_version_id` and publishes it with
+         *     `POST /workflows/{wf_id}/publish`. `publish: true` publishes 1.0.0 at once.
+         *     `dry_run` checks everything and writes nothing.
+         *
+         *     409: the id is taken (in the database or by a pack file of the image), or a
+         *     publish gate refused. 422: the source fails a pack check (the detail names the
+         *     step), unknown `pack_id`, wrong `worker_id` or `visibility`, a server-owned
+         *     key. 403: the worker, the visibility or an L3+ step needs a right the caller
+         *     lacks.
+         */
+        post: operations["create_workflow_from_source"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13768,9 +13824,15 @@ export interface components {
             step_id: string | null;
         };
         WorkflowPublished: {
+            /** @description The draft this publish came from (draft publish only). */
+            draft_version_id?: string;
+            /** @description True when the draft was published with `force` and no passing test run. */
+            forced?: boolean;
             id: string;
             /** @enum {string} */
             status: "published";
+            /** @description The passing test runs of the draft (draft publish only; empty when forced). */
+            test_run_ids?: string[];
             /** @description Semver assigned by the server. */
             version: string;
             /** @description The immutable version this publish created (vN+1, never reused). */
@@ -13799,6 +13861,59 @@ export interface components {
             version: string;
             workflow_id: string;
         };
+        WorkflowSourceCreate: {
+            changelog?: string;
+            /** @description The whole source definition, at most 1 MiB as JSON. */
+            definition: {
+                [key: string]: unknown;
+            };
+            description: string;
+            /** @default false */
+            dry_run: boolean;
+            name: string;
+            /** @description The installed pack whose servers and tools the source uses. */
+            pack_id: string;
+            /**
+             * @description True publishes 1.0.0 at once; false (default) writes a draft.
+             * @default false
+             */
+            publish: boolean;
+            /** @default personal */
+            visibility: components["schemas"]["Visibility"];
+            /** @description The pack's digital worker (the only one accepted); omit for it. */
+            worker_id?: string | null;
+            /** @description The new id (stored as `<id>.<tenant>` on a shared pack). */
+            workflow_id: string;
+        };
+        WorkflowSourceCreated: {
+            /** @description The steps whose skill type is L3+ (they needed `workflow.publish_wide`). */
+            approval_required_steps: string[];
+            /** @description The system calls the publish gate would refuse for lack of an owner connection. */
+            credentials_missing: {
+                message: string | null;
+                reason: string | null;
+                server_key: string | null;
+                usage_id: string | null;
+            }[];
+            definition_hash?: string;
+            pack_id: string;
+            /** @enum {string} */
+            status: "draft" | "published" | "dry_run";
+            /** @description The compiled step ids, in order. */
+            steps: string[];
+            /** @description The table versions the compiled definition is bound to. */
+            tables: {
+                name: string;
+                version: string;
+            }[];
+            /** @description The draft version (`1.0.0+snapshot.<hash12>`), `1.0.0` when published or on a dry run. */
+            version: string;
+            /** @description Absent on a dry run. */
+            version_id?: string;
+            visibility: string;
+            worker_id: string;
+            workflow_id: string;
+        };
         WorkflowSourceEdit: {
             /** @default false */
             allow_stale_source: boolean;
@@ -13810,6 +13925,11 @@ export interface components {
             };
             /** @default false */
             dry_run: boolean;
+            /**
+             * @description False writes a draft (a version test runs pin to) instead of publishing; published later by `POST /workflows/{wf_id}/publish`.
+             * @default true
+             */
+            publish: boolean;
             /** @description New step id to a step of the running version whose active owner connection (same server) the new step reuses. Needs `mcp.credential.manage`. */
             reuse_credentials?: {
                 [key: string]: string;
@@ -13839,7 +13959,7 @@ export interface components {
             source_version: string;
             stale: boolean;
             /** @enum {string} */
-            status: "published" | "dry_run";
+            status: "published" | "dry_run" | "draft";
             /** @description The table versions the compiled definition is bound to. */
             tables: {
                 name: string;
@@ -14842,6 +14962,8 @@ export type SchemaWorkflowPublished = components['schemas']['WorkflowPublished']
 export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
 export type SchemaWorkflowRestore = components['schemas']['WorkflowRestore'];
 export type SchemaWorkflowSource = components['schemas']['WorkflowSource'];
+export type SchemaWorkflowSourceCreate = components['schemas']['WorkflowSourceCreate'];
+export type SchemaWorkflowSourceCreated = components['schemas']['WorkflowSourceCreated'];
 export type SchemaWorkflowSourceEdit = components['schemas']['WorkflowSourceEdit'];
 export type SchemaWorkflowSourceEdited = components['schemas']['WorkflowSourceEdited'];
 export type SchemaWorkflowStatus = components['schemas']['WorkflowStatus'];
@@ -23900,12 +24022,18 @@ export interface operations {
     publish_workflow: {
         parameters: {
             query?: {
+                /** @description Publish the draft with no passing test run; needs `reason`. */
+                force?: boolean;
+                /** @description Why the draft is published with `force=true` (kept in the audit). */
+                reason?: string;
                 /**
                  * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
                  *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
                  *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
                  */
                 tenant?: components["parameters"]["HoSharedTenant"];
+                /** @description The draft version to publish (a snapshot version of this workflow with a source). */
+                version_id?: string;
             };
             header?: never;
             path: {
@@ -23933,6 +24061,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ContractRouteValidation"];
         };
     };
     republish_latest_tables: {
@@ -24349,6 +24478,34 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    create_workflow_from_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSourceCreate"];
+            };
+        };
+        responses: {
+            /** @description The draft (or the published version, or the dry-run preview). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSourceCreated"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
         };
     };
     get_org_chart: {

@@ -2,24 +2,19 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "ams-w6-access-config-admin",
-  "pack_version": "1.1.0",
+  "pack_version": "1.4.0",
   "worker_id": "wk_ams_w6",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
   "signed_by": {
-    "sub": "khoipd",
-    "email": "KhoiPD@fpt.com",
+    "sub": "dieppnn",
+    "email": "DiepPNN@fpt.com",
     "capacity": [
-      "A (Approver)",
-      "B (Builder)",
-      "CTO",
-      "đại diện BOD",
-      "domain owner",
-      "skill-library maintainer"
+      "A (Approver) — người phụ trách #3179, ký bản 1.4.0 (chat 2026-12-14 \"ký RAI W7 và W6 cho #3179/#3180\")"
     ]
   },
-  "signed_at": "2026-10-25",
-  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "signed_at": "2026-12-14",
+  "authority": "Bản 1.4.0 (#3179 spec ams-sr-data-export R-39, AD-59 (pack 1.4.0)): chat 2026-12-14 (nguyên văn): \"ký RAI W7 và W6 cho #3179/#3180\" — ký pack_version 1.4.0 bằng việc merge MR này. B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
   "data_classes": {
     "wf_ams_inc_17_1": [
       "user_account",
@@ -202,6 +197,16 @@
         "Thêm INC-17.1, INC-17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1; mức hiệu lực vẫn L3.",
         "Hạn lưu theo nhóm dữ liệu: INC-17.x/SR-10.1 = personal; SR-05.1/SR-12.1/SR-17.1 = không cá nhân."
       ]
+    },
+    {
+      "revision": "3.0",
+      "date": "2026-12-14",
+      "source": "#3179 spec ams-sr-data-export R-39, AD-59 (pack 1.4.0)",
+      "changes": [
+        "#3179 (SR-09.1 3.8.0, block ams_confirm_evidence giống block W7): AMS khác Monitor của ticket nay được tính là người xác nhận (vẫn qua tra chức danh / owner như mọi người); reporter và Monitor vẫn không; comment hệ thống bị bỏ theo nội dung (system-line, bảng W7 ams_data_export_words).",
+        "Không thêm tool, không đổi mức uỷ quyền (L3), không thêm lớp dữ liệu."
+      ],
+      "signature": "bản này soạn sẵn để A duyệt trong MR, chưa có chữ ký riêng trong chat"
     }
   ],
   "data_classes_note": "SR-05.1/SR-17.1/SR-12.1 không xử lý dữ liệu cá nhân (dữ liệu shop, NCC, PO); INC-17.x/SR-10.1 đọc tài khoản/nhóm của đúng user trên ticket."
