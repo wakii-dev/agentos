@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3167 B (spec ams-sr-09-1 R-1, 2026-12-14): W1-01 1.149.0 (trên ci 1.148.0), ams_required_fields 1.52.0 (trên ci 1.51.0) — dòng job_title của SR-09.1 nhận chức danh ghi bằng mã hoặc bằng tên (sheet AMS v02 r230: «Inside, mail, chức danh»): «chức danh 01096», «Chức danh: NV bán hàng», «Chức danh - NV bán hàng», «Chức danh là NV bán hàng», «Chức danh NV bán hàng», ô bảng «| Chức danh | NV bán hàng |». Vẫn bắt buộc đủ năm mục; chỉ hỏi khi ticket không nêu chức danh nào. Dòng của UC khác không đổi.",
     "SR-11.1 câu hỏi lại gọi đúng nghiệp vụ (2026-12-14, #3176, E2E VADS-35632): dòng ams_required_fields của SR-11.1 chép từ SR-14.1 nên mang nguyên câu «mã LC (LP…) của khách cần KIỂM TRA LỊCH HẸN TIÊM» — shop đọc sẽ tưởng bị hỏi nhầm việc. Đổi thành «…cần ĐẨY LỊCH SỬ TIÊM LÊN CỔNG TCQG», label tương ứng. ams_required_fields 1.50.0 → 1.51.0; wf_ams_w1_01 1.146.0 → 1.147.0 (đọc bảng vừa đổi). Định tuyến vẫn đúng SR-11.1, chỉ sai câu chữ.",
     "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
@@ -13748,7 +13749,8 @@
                   "inside_found": "${s05cb_assignee_inside.name || ''}",
                   "planned_fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
                   "planned_comment": "${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}",
-                  "planned_assignee": "${s02f_assignee_line.rows_derived.0.assignee_written || ''}"
+                  "planned_assignee": "${s02f_assignee_line.rows_derived.0.assignee_written || ''}",
+                  "existing_comments": "${s02a_jira_get_issue.comments?}"
                 }
               ]
             },
@@ -13782,6 +13784,10 @@
                 {
                   "as": "comment",
                   "expr": "text_replace(cell_text(col['planned_comment']), '[~' + cell_text(col['planned_assignee']) + ']', '[~' + col['assignee'] + ']') if col['assignee_ok'] and cell_text(col['planned_assignee']) != '' else cell_text(col['planned_comment'])"
+                },
+                {
+                  "as": "comment_dup",
+                  "expr": "len([c for c in (map_value('existing_comments', col, []) or []) if c and col['comment'] != '' and join_text(split_text(split_text(fold_text(cell_text(map_value('body', c))), '\\n'), ' '), ' ') == join_text(split_text(split_text(fold_text(col['comment']), '\\n'), ' '), ' ')]) > 0"
                 },
                 {
                   "as": "problem",
@@ -14316,7 +14322,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6km.2",
             "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2) — phiếu duyệt tay (#3047)",
             "type": "ai_generated",
-            "guard": "(((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "guard": "(((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -14438,25 +14444,19 @@
             "depends_on": [
               "s07kmc_jira_transition"
             ],
-            "guard": "(s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "guard": "(s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and s05cr_final_assignee.rows_derived.0.assignee_ok) and s05cr_final_assignee.rows_derived.0.comment != '' and not s05cr_final_assignee.rows_derived.0.comment_dup",
             "id": "s08km_reply_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
               ],
               "business_keys": [
-                "result",
-                "cause",
-                "requester_action"
+                "reply_body"
               ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
-                "result": "${reply_result?}",
-                "cause": "${reply_cause?}",
-                "requester_action": "${reply_action?}",
-                "greeting": "${reply_greeting?}",
                 "keep_status": "${s00_run_inputs.rows_derived.0.reply_keep_status}",
-                "reply_body": "${reply_text?}"
+                "reply_body": "${s05cr_final_assignee.rows_derived.0.comment}"
               },
               "item_key": "${issue_key}:reply",
               "item_version": "${s02a_jira_get_issue.updated || ''}",
@@ -14509,7 +14509,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.76.0"
+      "version": "2.0.0"
     },
     {
       "data_classes": [

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3179 (2026-12-14, spec ams-sr-data-export R-39, AD-59, owner chọn A «SOT»): wf_ams_sr_09_1 3.8.0, pack 1.4.0 — block ams_confirm_evidence đổi y hệt block W7: ib_facts.ams_accounts chỉ còn Monitor của ticket (AMS khác Monitor được tính là người xác nhận, vẫn qua tra chức danh như mọi người), said bỏ comment hệ thống theo kind system-line của bảng W7 ams_data_export_words (input words mới của ib_facts). Không đổi bước nào khác.",
     "#3167 (2026-12-14, spec ams-sr-09-1 R-2, R-5, RW-2; khuôn SR-18.1): wf_ams_sr_09_1 3.7.0 — (1) comment nguồn = mọi comment của ticket trừ comment AgentOS theo sổ #2403 (bước s00r_agent_comments + s00l_comment_history, excluded_indexes, như SR-18.1 req_comments) và trừ ghi chú 5.1 của chính quy trình, xếp mới nhất trước; bỏ danh sách câu `bot` và bỏ lọc theo tên reporter. (2) câu «mã (Inside / NV) đúng (là) X» (như SR-18.1 new_codes) ⇒ X là mã của nguồn đó; inside_code = mã đầu của nguồn thắng (bỏ luật «đúng một mã»). Ví dụ TADS-68920: mô tả mã A không có trên IAM, comment «Mã Inside đúng: B» ⇒ tra B. (3) D — Tài liệu phân quyền ở 5.1: hệ thống có doc_link riêng giữ link riêng, còn lại dùng link chung của sheet Masterdata Owner r24 (một chỗ: doc_link_default của s00b). (4) E — hệ thống ngoài bảng owner: người được AMS / Monitor tag [~X] là người confirm hợp lệ, chỉ qua comment của X sau lần tag đầu (bước s02t_tag_opinion, cùng ams_reply_opinion); trạng thái mới `tagged` của s02a_confirm. Hệ thống trong bảng giữ luật PIC. W1-01 1.149.0 / ams_required_fields 1.52.0: dòng chức danh của SR-09.1 nhận mã hoặc tên chức danh (B).",
     "#3167 (2026-12-14, spec ams-sr-09-1 R-2): wf_ams_sr_09_1 3.7.0 — TODO",
     "#3153 (2026-12-14, spec ams-sr-09-1 R-2; khuôn SR-18.1): wf_ams_sr_09_1 3.6.0 (#3162: 3.5.0 đã được bản publish lại từ Portal trên dev lấy số — 14/12 07:00, sau khi sửa ams_title_policy_ict — nên pack sync bỏ qua 3.5.0 của code; nội dung không đổi so với 3.5.0 của !1511) — thông tin ticket đọc theo thứ tự ưu tiên comment của requester (mới nhất trước, tối đa 8 comment, bỏ comment AgentOS) → mô tả → tiêu đề, thay vì gộp cả ba vào một đoạn. s00b_ticket_facts dựng `srcs` (danh sách nguồn có thứ tự); mỗi loại thông tin lấy từ nguồn đầu tiên có thông tin đó: mã Inside (inside_codes / inside_code: nguồn thắng có đúng một mã thì tra mã đó, có hai mã trở lên thì vẫn dừng no_code như 3.4.0), chức danh (titles / title_text), owner theo bảng owner (owner_hits / owner_rows / owner_match_by_src), ứng dụng IAM (s01b_app_pick, s01d_app_final: tên đầy đủ → tên dài nhất → luật owner, tính trong từng nguồn), role cần xin (s01f_iam_state: req_roles theo nguồn đầu tiên có tên role). req_text bị bỏ. Không đổi mẫu mã Inside, lọc tenant IAM, luật không khớp chữ nhận diện UC. Ví dụ TADS-68905: mã Inside trong mô tả không có trên IAM, requester comment «mã đúng là 12345» ⇒ tra 12345 ở lượt quét sau.",
@@ -381,7 +382,7 @@
     }
   ],
   "pack_id": "ams-w6-access-config-admin",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "requested_by": "khoipd",
   "schema": 2,
   "worker": {
@@ -4505,7 +4506,7 @@
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "3.7.0",
+      "version": "3.8.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
@@ -5170,7 +5171,8 @@
                   "image_max_px_cfg": "${image_max_px?}",
                   "monitor": "${monitor?}",
                   "monitor_name": "${ib_ticket.monitor_name?}",
-                  "ams": "${table.ams_monitors}"
+                  "ams": "${table.ams_monitors}",
+                  "words": "${table.ams_data_export_words}"
                 }
               ]
             },
@@ -5207,11 +5209,15 @@
                 },
                 {
                   "as": "ams_accounts",
-                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] + [cell_text(map_value('username', r, '')) for r in (col['ams'] or []) if r] if x != '']"
+                  "expr": "[x for x in [cell_text(col['monitor']), cell_text(col['monitor_name'])] if x != '']"
+                },
+                {
+                  "as": "system_lines",
+                  "expr": "[cell_text(map_value('pattern', r, '')) for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'system-line' and cell_text(map_value('pattern', r, '')) != '']"
                 },
                 {
                   "as": "said",
-                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts']] if col['ready'] == 1 else []"
+                  "expr": "[{'account': cell_text(map_value('author_name', c, '')), 'name': cell_text(map_value('author', c, '')), 'raw': text_replace(cell_text(map_value('body', c, '')), '’', '\\'')} for c in (col['comments'] or []) if c and cell_text(map_value('author_name', c, '')) != '' and cell_text(map_value('author_name', c, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author_name', c, '')) not in col['ams_accounts'] and not any([regex_match(fold_text(cell_text(map_value('body', c, ''))), p) for p in col['system_lines']])] if col['ready'] == 1 else []"
                 },
                 {
                   "as": "max_comment_chars",
