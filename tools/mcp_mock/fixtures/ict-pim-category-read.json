@@ -16,6 +16,10 @@
   "tools": [
     {
       "name": "getProductCategories",
+      "records": {
+        "by_argument": "sku",
+        "field": "sku"
+      },
       "description": "Đọc ngành hàng và loại hàng của một sản phẩm FPT Shop trên PIM theo mã SKU: items (tối đa 1) skuCode, skuName, categories (level 1 = Ngành hàng, level 2 = Loại hàng, level 3 = nhóm; thứ tự không theo level, luôn lọc theo level; 04 = Máy cũ). items rỗng = PIM không có SKU này. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",

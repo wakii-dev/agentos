@@ -21,6 +21,14 @@
   ],
   "pack": {
     "_comment": [
+      "SR-10.1 2.3.1 (spec ams-sr-12-1-aegis, finish sửa được trên ci): đầu vào handoff shop_value của W1-01 dispatch đứng đúng vị trí widen_contracts (finished cross-pack bằng shipped từng byte — test_sr10_scoped_finish xanh lại).",
+      "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» 2.0.0 (spec ams-sr-12-1-aegis, nháp 3): hand-written fragment — tra PO trên MRP + Outside qua aegis ict-po-status-read và tên Loại trên PIM (ict-pim-category-read) bằng phiên SSO của Monitor (for_each actor_from; chỉ đọc, không ghi); ticket đọc bằng jira-requester-read (skill_owner_secret), tệp csv/ảnh OCR chỉ trích mã PO; bảng luật 19 check_id → đúng một handoff WF-W1-02 (PL Data / ICT5) hoặc WF-W1-04 keep_status; không email / PII trong output; bảng mới ams_w6_po_type + ams_w6_conclusions 1.0.0.",
+      "#3076 A, C (2026-12-11, spec ams-sr-09-1 RW-12, RW-14): wf_ams_sr_09_1 3.2.0 — reporter không tra được chức danh (missing / không nhận ra) chỉ là không được miễn: vẫn xét confirm của owner / người được miễn và ảnh xác nhận; chưa có ⇒ W1-04 hỏi confirm (bỏ trạng thái title-missing / title-unknown). Lỗi tra chức danh mà chưa có confirm hợp lệ ⇒ title-read-failed (dừng, chạy lại sau). Bước tải ảnh ib_image_fetch (jira-files) dùng kết nối của chủ sở hữu: mcp_server_strategies jira-files = skill_owner_secret (như SR-18.1).",
+      "#3076 (2026-12-11, spec ams-sr-09-1 RW-10, RW-11): wf_ams_sr_09_1 3.1.0 — chọn ứng dụng IAM: chỉ xét ứng dụng của tenant IAM theo tenant (input iam_tenant ← tenant_params ams_iam_tenant: fptshop ICT, long_chau FLC); ứng dụng tên đúng chữ nhận diện UC («IAM», tham số uc_name) không bao giờ khớp từ chữ ticket; khớp tên đầy đủ trước, tên nằm gọn trong tên khác cũng khớp thì giữ tên dài; luật match của bảng owner chỉ khi không có tên khớp đầy đủ. Phiếu s01c như SR-05.1: suggested = ứng dụng run tìm thấy (pick_ids), danh sách đầy đủ gõ để tìm, nhãn «tên (applicationTenantId)» + hint tenant (hai ứng dụng trùng tên không còn làm hỏng danh sách); chọn ứng dụng của tenant khác ⇒ không chốt được (no_app).",
+      "#2954 (2026-12-09, spec ams-sr-09-1 RW-1…RW-9): 3.0.0 — viết lại 2.1–2.4 theo khuôn SR-06.1: khối dùng chung ams_confirm_evidence (ib_start Monitor, ib_ticket = mcp_jira_jira_get_issue, ams_reply_opinion, chức danh ict/lc + ams_title_policy_*, OCR ảnh xác nhận); luật confirm như SR-06.1 + owner hệ thống (s02a_confirm); thiếu confirm / chức danh ⇒ WF-W1-04 (keep_status); bỏ hai phiếu 2.3, comment 2.4 tự soạn, nhãn chờ, trigger ticket riêng và workflow nhắc wf_ams_sr_09_1_remind (gỡ khỏi pack). Pha 6.1: «1. Confirm» thuộc nhóm To Do nên W1-01 quét lại khi dự án comment (OQ-15).",
+      "#2984 (2026-12-10): wf_ams_sr_09_1 2.2.1 — s00b_ticket_facts không còn gắn cả bảng ams_required_fields (workflow không gọi ams_ticket_required_check, cổng thông tin bắt buộc đã chạy ở W1-01 s03r; test_ams_2403 chặn «gắn bảng mà không có caller»). Mẫu mã Inside thành tham số riêng inside_pattern của bước, nội dung giữ nguyên dòng SR-09.1/inside_code của bảng; bỏ ams_required_fields khỏi external_tables.",
+      "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
+      "#2924 (2026-12-09, spec ams-sr-05-1-go-live R-21): wf_ams_sr_05_1 1.10.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s07d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
       "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
       "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
       "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -3288,7 +3296,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "version": "2.3.0",
+      "version": "2.3.1",
       "steps": {
         "s00_requested_systems": {
           "inputs": {
@@ -3425,79 +3433,7 @@
       ]
     },
     "wf_ams_sr_12_1": {
-      "status": "published",
-      "data_classes": [
-        "supplier_account",
-        "purchase_order"
-      ],
-      "data_purpose": "Đối chiếu nhóm quyền/nhãn của account NCC trên Outside với ngành/loại/nhãn của SKU trong PO trên MRP để AMS kết luận; chỉ đọc, không ghi hệ thống nguồn.",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_12_1.jsonl",
-      "inputs": [
-        {
-          "name": "supplier_code",
-          "label": "Account NCC",
-          "note": "Cụm 'Account NCC' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
-          "max_length": 64
-        },
-        {
-          "name": "po_no",
-          "label": "Mã PO",
-          "note": "Cụm 'Mã PO' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
-          "max_length": 64
-        },
-        {
-          "name": "sku",
-          "label": "SKU",
-          "note": "Danh sách SKU trong PO mà NCC không thấy (tên input do generator sinh, chờ cụm 'SKU' vào config workflow_inputs.phrases).",
-          "type": "array"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
-          "nhà cung cấp không xem được PO trên Outside",
-          "NCC báo không thấy đơn mua hàng, kiểm tra quyền nhãn giúp",
-          "account NCC trên Outside thiếu quyền nhãn hàng của PO",
-          "kiểm tra nhóm quyền NCC và nhãn SKU trong PO MRP",
-          "NCC không thấy PO mới tạo trên cổng Outside",
-          "PO đã duyệt nhưng NCC không xem được, nghi chưa phân quyền nhãn",
-          "nhờ AMS check quyền ngành loại nhãn của NCC trên Outside"
-        ],
-        "negative_examples": [
-          "phân quyền IAM cho user mới",
-          "phân quyền Confluence space cho user mới",
-          "ePayment không tìm thấy Manager phê duyệt",
-          "tạo shop mới trên DSMS theo thông tin KSNH"
-        ]
-      },
-      "steps": {
-        "s01_get_supplier_account": {
-          "params": {
-            "supplier_code": "${supplier_code}"
-          }
-        },
-        "s02_classify_skus": {
-          "params": {
-            "po_no": "${po_no}",
-            "sku": "${sku}"
-          }
-        },
-        "s03a_jira_add_comment": {
-          "params": {
-            "issue_key": "${issue_key}",
-            "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu."
-          }
-        },
-        "s03b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7",
-      "approver_role": "ams.approver"
+      "deploy": false
     },
     "wf_ams_sr_17_1": {
       "status": "published",
@@ -4714,6 +4650,7 @@
     }
   },
   "include_workflows": [
-    "wf_ams_sr_09_1"
+    "wf_ams_sr_09_1",
+    "wf_ams_sr_12_1"
   ]
 }

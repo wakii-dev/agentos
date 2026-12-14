@@ -517,6 +517,23 @@
           },
           {
             "depends_on": [
+              "s07a_project_key"
+            ],
+            "id": "s03r_required_values",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3.1",
+            "title": "Lấy mã từ nội dung phiếu (một mã; ô có max_values: tới n mã theo thứ tự ticket) và kiểm tra các mục còn thiếu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s08c_confirm_facts"
             ],
             "id": "s03_evaluator",

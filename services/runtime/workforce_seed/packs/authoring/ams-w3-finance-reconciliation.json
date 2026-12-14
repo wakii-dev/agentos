@@ -364,7 +364,8 @@
           },
           {
             "name": "epic",
-            "type": "string"
+            "type": "string",
+            "default": ""
           }
         ],
         "rows": [

@@ -1877,7 +1877,7 @@
       "delegation_level": "L0",
       "display_name": "Jira — tệp đính kèm",
       "server_key": "jira-files",
-      "token_strategy": "skill_owner_secret",
+      "token_strategy": "runner_pat",
       "transport": "aegis"
     },
     {

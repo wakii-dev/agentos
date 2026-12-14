@@ -344,6 +344,8 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        # ams-inc-02-3-aegis AD-9: product page + CMS image reads
                        "ict-boom-read", "ict-pim-category-read",
                        "ict-einvoice-read", "ict-promotion-read",
+                       # ams-sr-12-1-aegis D.0.4: trạng thái PO trên MRP + Outside (aegis !541)
+                       "ict-po-status-read",
                        "ict-log-read", "ict-payment-read", "lc-order-read", "lc-payment-read",
                        # ams-log-trace-multi-chain AD-1 / R-7: one Log Center pair per chain
                        "ict-log-errors", "lc-log-read", "lc-log-errors", "vac-log-read",

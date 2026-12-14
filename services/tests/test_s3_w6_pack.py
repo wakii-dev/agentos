@@ -158,7 +158,10 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     assert {"issue_key", "project_key", "issue_type"} <= names and "ticket" not in names
 
 
-@pytest.mark.parametrize("wf_id", NEW)
+@pytest.mark.parametrize(
+    "wf_id",
+    [w for w in NEW if w not in
+     set(json.loads((PACKS / "authoring" / PACK_FILE).read_text())["include_workflows"])])
 def test_only_author_data_differs_from_the_generator_draft(wf_id):
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     got = {s["id"]: s for s in without_block_steps(  # #3103: ib_conf_page is the block's
@@ -205,11 +208,10 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
             "s01_select_systems"]
         return
     if wf_id in ("wf_ams_sr_12_1", "wf_ams_sr_17_1"):
-        assert writes == []  # read + an L2 Jira comment only
-        # no L3 approval; SR-12.1 (supplier_account: personal) gets only the generated
-        # personal-data notice approval before its comment (TD-2035)
-        assert [sid for sid, s in steps.items() if s["type"] == "approval"] == (
-            ["s03a_jira_add_comment_notice_approval"] if wf_id == "wf_ams_sr_12_1" else [])
+        assert writes == []  # read only (SR-12.1 2.0.0 drops its last comment: handoffs carry text)
+        # no L3 approval; SR-12.1 2.0.0 (spec ams-sr-12-1-aegis) has no L2 write either, so
+        # the personal-data notice gate inserts nothing (TD-2035)
+        assert [sid for sid, s in steps.items() if s["type"] == "approval"] == []
         return
     assert writes
     for sid in writes:

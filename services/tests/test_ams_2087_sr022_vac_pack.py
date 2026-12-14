@@ -371,7 +371,7 @@ def test_one_vads_lane_each_order_lane_guarded_by_its_own_workflows_and_project(
 def test_the_w1_tables_carry_the_new_use_case_and_every_changed_table_and_the_w1_workflow_moved_one_version():
     w1 = _load(W1)
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields", "ams_required_fields")} == {
-        "ams_use_case_routes": "1.23.0", "ams_use_case_keywords": "1.46.0", "ams_use_case_fields": "1.58.0", "ams_required_fields": "1.41.0"}  # #3069: SR-02.1 VAC order cap
+        "ams_use_case_routes": "1.24.0", "ams_use_case_keywords": "1.47.0", "ams_use_case_fields": "1.59.0", "ams_required_fields": "1.41.0"}  # #3069: SR-02.1 VAC order cap
     w1_overlay = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
     assert _wf(w1, "wf_ams_w1_01")["version"] == w1_overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.126.0"
     assert [r for r in _table(w1, "ams_use_case_routes")["rows"] if r["use_case"] == VAC] == [{"use_case": VAC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}]

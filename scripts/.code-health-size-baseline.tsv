@@ -1,4 +1,5 @@
 # repo-relative path	budget	legacy ceiling (LOC)
+docs/specs/_tools/dwf_catalog.py	500	506
 services/api/config.py	500	1178
 services/api/config_flags.py	500	507
 services/api/routes_skill_type_proposals.py	400	477
