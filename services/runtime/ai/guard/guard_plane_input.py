@@ -31,6 +31,17 @@ def _fallback(surface: str, exc: Exception | None) -> None:
     logger.warning("guard plane input fell back to the legacy guard: surface=%s code=%s", surface, code)
 
 
+def _deadline_ms() -> int | None:
+    """The legacy guard's timeout as the engine's deadline, only under the opt-in cap."""
+    from services.api.config import settings
+
+    cap = settings.guard_plane_max_deadline_ms
+    timeout_s = engine._guard_timeout_s()
+    if cap is None or timeout_s is None:
+        return None
+    return min(int(timeout_s * 1000), cap)
+
+
 def _provoked_by_request(exc: Exception) -> bool:
     """Whether the request itself can cause this refusal: a size/shape 4xx or an unreadable answer."""
     if not isinstance(exc, GuardPlaneError):
@@ -58,8 +69,11 @@ def _decide(hook: str, text: str, context: str | None, direction: str, legacy, *
     t0 = time.perf_counter()
     try:
         client = guard_plane_data.get_client()
-        got = None if client is None else client.check(
-            surface=surface, hook=hook, text=text, context=context or None)
+        call = dict(surface=surface, hook=hook, text=text, context=context or None)
+        deadline = _deadline_ms()
+        if deadline is not None:
+            call["deadline_ms"] = deadline
+        got = None if client is None else client.check(**call)
     except Exception as exc:
         if _provoked_by_request(exc):
             return _refusal(exc, direction, conn=conn, surface=surface, tenant_id=tenant_id,
