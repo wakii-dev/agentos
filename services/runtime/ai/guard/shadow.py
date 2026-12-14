@@ -7,6 +7,7 @@ import threading
 from . import SURFACE_KB_CHAT
 from .engine import GuardVerdict
 from .guard_plane_client import GuardPlaneClient, Shadow, Verdict
+from .prompt import format_output_shown
 
 logger = logging.getLogger("agentos.runtime.ai.guard.shadow")
 
@@ -34,8 +35,15 @@ def get_shadow() -> Shadow | None:
     return _shadow
 
 
+def judged_output(text: str, shown: str | None) -> str:
+    """The text the legacy output guard judges: the shown tail, then the new text."""
+    ctx = format_output_shown(shown)
+    return f"{ctx}\n\n{text}" if ctx else text
+
+
 def shadow_check(
-    check_id: str, hook: str, text: str, context: str | None, legacy: GuardVerdict
+    check_id: str, hook: str, text: str, context: str | None, legacy: GuardVerdict,
+    *, shown: str | None = None,
 ) -> None:
     """Submit the legacy verdict and the checked text to the Guard Plane shadow."""
     try:
@@ -44,7 +52,7 @@ def shadow_check(
             return
         verdict = Verdict(legacy.action, legacy.category, legacy.direction, legacy.source,
                           legacy.policy_version, False)
-        shadow.submit(check_id=check_id, surface=SURFACE_KB_CHAT, hook=hook, text=text,
-                      context=context, legacy=verdict)
+        shadow.submit(check_id=check_id, surface=SURFACE_KB_CHAT, hook=hook,
+                      text=judged_output(text, shown), context=context, legacy=verdict)
     except Exception as exc:
         logger.warning("guard plane shadow failed: %s", type(exc).__name__)

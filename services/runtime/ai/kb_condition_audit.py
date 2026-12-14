@@ -74,6 +74,7 @@ from . import kb_answer_prompt as copy
 from . import kb_display
 from . import kb_formulations as formulations
 from .guard import SURFACE_KB_CHAT, check_output
+from .guard.shadow import shadow_check
 from .injection_defense import defended_prompt
 from .kb_answer_verify import VerifyResult, split_sentences, verify_answer
 from .kb_condition_audit_prompt import (
@@ -445,6 +446,8 @@ def augment(
                            conn=turn.conn, shown=display_before,  # #2878: in context
                            surface=SURFACE_KB_CHAT, tenant_id=turn.tenant_id,
                            turn_id=turn.turn_id)
+    shadow_check(f"{turn.turn_id}:audit", "output", delta,
+                 formulations.resolved_question(turn), verdict, shown=display_before)
     if verdict.action != "allow":
         logger.warning("kb turn %s: condition audit blocked by the output guard (%s)",
                        turn.turn_id, verdict.category)

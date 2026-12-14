@@ -68,6 +68,7 @@ from . import kb_turn_outcome as turn_outcome
 from . import kb_verify_salvage as salvage
 from .gateway import LeftoverSentinelError, stream_unredact
 from .guard import SURFACE_KB_CHAT, check_output
+from .guard.shadow import shadow_check
 from .injection_defense import defended_prompt
 from .kb_answer_frames import citation_from_hit, mock_answer
 from .kb_answer_progress import (  # noqa: F401 - re-exported (PROGRESS, STAGE_*, _progress, _delta)
@@ -198,6 +199,7 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     emitted_display = ""      # body display already shipped
     opener_sent = False
     checking_sent = False
+    batches = 0
 
     def _texts() -> Iterator[str]:
         for event in stream:
@@ -264,6 +266,9 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
                                 question, batch_display, conn=turn.conn,
                                 surface=SURFACE_KB_CHAT, tenant_id=turn.tenant_id,
                                 turn_id=turn.turn_id, shown=emitted_display)
+                            batches += 1
+                            shadow_check(f"{turn.turn_id}:output:{batches}", "output",
+                                         batch_display, question, verdict, shown=emitted_display)
                             if verdict.action != "allow":
                                 logger.warning(
                                     "kb turn %s: output guard blocked a streamed "
