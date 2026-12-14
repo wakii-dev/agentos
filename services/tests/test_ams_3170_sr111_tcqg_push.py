@@ -220,4 +220,12 @@ def test_versions():
     assert overlay["workflows"][WF]["version"] == "2.1.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.50.0"
+    assert table["version"] == "1.51.0"
+
+
+def test_the_ask_text_names_this_use_case_not_the_appointment_one():
+    """E2E VADS-35632: câu hỏi lại chép nguyên của SR-14.1 nên bảo shop «kiểm tra lịch hẹn tiêm»."""
+    row = next(r for t in _w1()["tables"] if t["name"] == "ams_required_fields"
+               for r in t["rows"] if r.get("use_case") == "SR-11.1" and r["field"] == "lcv_code")
+    assert "đẩy lịch sử tiêm lên cổng TCQG" in row["ask"]
+    assert "lịch hẹn" not in row["ask"] and "lịch hẹn" not in row["label"]

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-11.1 câu hỏi lại gọi đúng nghiệp vụ (2026-12-14, #3176, E2E VADS-35632): dòng ams_required_fields của SR-11.1 chép từ SR-14.1 nên mang nguyên câu «mã LC (LP…) của khách cần KIỂM TRA LỊCH HẸN TIÊM» — shop đọc sẽ tưởng bị hỏi nhầm việc. Đổi thành «…cần ĐẨY LỊCH SỬ TIÊM LÊN CỔNG TCQG», label tương ứng. ams_required_fields 1.50.0 → 1.51.0; wf_ams_w1_01 1.146.0 → 1.147.0 (đọc bảng vừa đổi). Định tuyến vẫn đúng SR-11.1, chỉ sai câu chữ.",
     "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
     "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
     "#3129 (2026-12-12, TADS-68795/68802, chị Ngân «bổ sung ảnh xong OS im lặng»): W1-01 1.138.0 — s03b_ask_reasons thêm image_diag. Trước đây câu hỏi lần 2 trùng KHÍT câu lần 1 nên bị luật chống comment trùng (s04e_comment_text.dup_comment, guard s06b_jira_add_comment) chặn ⇒ requester bổ sung ảnh xong không nhận được phản hồi nào. Nay khi INC-06.1 ĐÃ có ảnh đọc được mà vẫn thiếu loại ảnh, câu hỏi nêu rõ «em đã đọc N ảnh … chưa nhận ra ảnh …» ⇒ nội dung đổi theo trạng thái ticket nên qua được chống trùng, còn ticket không đổi thì chuỗi không đổi nên vẫn KHÔNG spam. Không sửa luật chống trùng.",
@@ -7149,10 +7150,10 @@
         {
           "use_case": "SR-11.1",
           "field": "lcv_code",
-          "label": "mã LC của khách (LP…)",
+          "label": "mã LC của khách cần đẩy lịch sử tiêm (LP…)",
           "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
           "source": "text",
-          "ask": "Anh/chị bổ sung giúp em mã LC (LP…) của khách cần kiểm tra lịch hẹn tiêm",
+          "ask": "Anh/chị bổ sung giúp em mã LC (LP…) của khách cần đẩy lịch sử tiêm lên cổng TCQG",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7441,7 +7442,7 @@
           "tier": ""
         }
       ],
-      "version": "1.50.0"
+      "version": "1.51.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10318,7 +10319,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.146.0"
+      "version": "1.147.0"
     },
     {
       "data_classes": [
