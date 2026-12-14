@@ -187,7 +187,8 @@
     "#2972: pack 0.7.55 — wf_ams_sr_23_2 1.5.2: #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence.",
     "#3025: pack 0.7.60 — wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845).",
     "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi.",
-    "#3144 (2026-12-14): INC-03.1 2.22.0 / INC-03.2 2.21.0 — s00b_ticket_facts thêm code_candidates = mã 23 số + đuôi 6–9 số của từng mã; s02d_image_fields + s02d4_detail_reread nhận làm code_candidates (nguồn (c) của ocr-core-quality R-5) ⇒ số đơn ảnh chi tiết trùng đuôi mã ticket được xác nhận. s02d2_code_reread giữ mã 23 số."
+    "#3144 (2026-12-14): INC-03.1 2.22.0 / INC-03.2 2.21.0 — s00b_ticket_facts thêm code_candidates = mã 23 số + đuôi 6–9 số của từng mã; s02d_image_fields + s02d4_detail_reread nhận làm code_candidates (nguồn (c) của ocr-core-quality R-5) ⇒ số đơn ảnh chi tiết trùng đuôi mã ticket được xác nhận. s02d2_code_reread giữ mã 23 số.",
+    "R-14/R-15: pack 0.7.79 — wf_ams_sr_23_2 1.7.0: R-14 / R-15 (AMS chị QuyenLT26 14/12, FADS-53865 / FADS-53875, spec AD-25): kết luận Bước 5 ⇒ issue_type_to = Support Request + epic FADS-21589 (ams_w2_conclusions, s03e epic) + comment theo mẫu AMS «Dear {assignee}, Reporter cần kiểm tra thông tin như sau:» (mã đơn, thời gian / user thao tác / mong muốn nếu ticket có dòng nhãn, CTKM cần kiểm tra, CTKM có trên đơn) qua đầu vào team_comment có sẵn của W1-02; thiếu thông tin ⇒ «Dear [~reporter], nhờ anh/ chị cung cấp thêm thông tin … và bổ sung đầy đủ lên Description giúp em»."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -750,7 +751,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.78",
+  "pack_version": "0.7.79",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1295,7 +1296,7 @@
         {
           "assignee": "",
           "conclusion": "mismatch_found",
-          "epic": "",
+          "epic": "FADS-21589",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
@@ -1310,7 +1311,7 @@
         {
           "assignee": "",
           "conclusion": "not_compared",
-          "epic": "",
+          "epic": "FADS-21589",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
@@ -1325,7 +1326,7 @@
         {
           "assignee": "",
           "conclusion": "conditions_not_met",
-          "epic": "",
+          "epic": "FADS-21589",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
@@ -1340,7 +1341,7 @@
         {
           "assignee": "",
           "conclusion": "promotion_not_read",
-          "epic": "",
+          "epic": "FADS-21589",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
@@ -1355,7 +1356,7 @@
         {
           "assignee": "",
           "conclusion": "conditions_met",
-          "epic": "",
+          "epic": "FADS-21589",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
@@ -2355,7 +2356,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.62.0"
+      "version": "1.63.0"
     },
     {
       "columns": [
@@ -35159,6 +35160,7 @@
             "inputs": {
               "rows": [
                 {
+                  "asked_codes": "${s00b_ticket_facts.rows_derived.0.asked_codes?}",
                   "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
                   "asked_text": "${s01b_order_facts.rows_derived.0.asked_text?}",
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
@@ -35167,6 +35169,8 @@
                   "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
                   "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
                   "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}",
                   "evidence_filename": "promotion-evidence-${run_id}.png",
                   "evidence_ref": "${s03c_evidence.report.ref?}",
                   "finish_text": "${s02h_check.rows_derived.0.finish_text?}",
@@ -35276,7 +35280,7 @@
                 },
                 {
                   "as": "issue_type_to",
-                  "expr": "'Support Request' if col['ask_case'] or col['absent_case'] else ''"
+                  "expr": "'Support Request' if col['ask_case'] or col['absent_case'] or col['has_pl'] == 1 else ''"
                 },
                 {
                   "as": "reporter_tag",
@@ -35291,8 +35295,36 @@
                   "expr": "[cell_text(m) for m in (col['missing'] or []) if cell_text(m) != '' and 'mã đơn' not in cell_text(m)]"
                 },
                 {
+                  "as": "t_time",
+                  "expr": "cell_text(regex_extract(cell_text(map_value('description', col, ''))[:10000], '(?im)^[ \\\\t*\\\\-]*th[ờo]i gian(?: [áa]p d[ụu]ng)?[ \\\\t*]*[:：][ \\\\t]*([^\\\\r\\\\n]*?)[ \\\\t*]*\\\\r?$', 1))"
+                },
+                {
+                  "as": "t_user",
+                  "expr": "cell_text(regex_extract(cell_text(map_value('description', col, ''))[:10000], '(?im)^[ \\\\t*\\\\-]*(?:m[ãa] )?user(?: th[aạ]o t[áa]c)?[ \\\\t*]*[:：][ \\\\t]*([^\\\\r\\\\n]*?)[ \\\\t*]*\\\\r?$', 1))"
+                },
+                {
+                  "as": "t_goal",
+                  "expr": "cell_text(regex_extract(cell_text(map_value('description', col, ''))[:10000], '(?im)^[ \\\\t*\\\\-]*mong mu[ốo]n[ \\\\t*]*[:：][ \\\\t]*([^\\\\r\\\\n]*?)[ \\\\t*]*\\\\r?$', 1))"
+                },
+                {
+                  "as": "asked_text_codes",
+                  "expr": "join_text([cell_text(c) for c in (map_value('asked_codes', col, []) or []) if cell_text(c) != ''], ', ')"
+                },
+                {
+                  "as": "order_text_codes",
+                  "expr": "join_text([cell_text(c) for c in (map_value('order_codes', col, []) or []) if cell_text(c) != ''], ', ')"
+                },
+                {
+                  "as": "handoff_team_comment",
+                  "expr": "('Dear {assignee}, Reporter cần kiểm tra thông tin như sau:\\n\\n' + join_text([v for v in ['Mã đơn hàng: ' + cell_text(col['order_code']), ('Thời gian: ' + col['t_time']) if col['t_time'] != '' else '', ('User thao tác: ' + col['t_user']) if col['t_user'] != '' else '', 'CTKM cần kiểm tra: ' + (col['asked_text_codes'] or 'ticket không nêu'), 'CTKM có trên đơn: ' + (col['order_text_codes'] or 'không có'), ('Mong muốn: ' + col['t_goal']) if col['t_goal'] != '' else ''] if v != ''], '\\n')) if col['has_pl'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_epic",
+                  "expr": "cell_text(map_value('epic_row', col, '')) if col['has_pl'] == 1 and cell_text(map_value('epic_row', col, '')) != '' else None"
+                },
+                {
                   "as": "handoff_reply_text",
-                  "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin: ' + join_text(col['ask_items'], '; ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.') if len(col['ask_items']) > 0 else ''))"
+                  "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Dear ' + col['reporter_tag'] + ', nhờ anh/ chị cung cấp thêm thông tin ' + join_text(col['ask_items'], '; ') + ' và bổ sung đầy đủ lên Description giúp em') if len(col['ask_items']) > 0 else ''))"
                 },
                 {
                   "as": "handoff_reply_only",
@@ -35324,10 +35356,13 @@
                 "monitor",
                 "issue_type_to",
                 "reply_only",
-                "reply_text"
+                "reply_text",
+                "epic",
+                "team_comment"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "epic": "${s03d_ticket_text.rows_derived.0.handoff_epic?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
@@ -35338,6 +35373,7 @@
                 "reply_only": "${s03d_ticket_text.rows_derived.0.handoff_reply_only?}",
                 "reply_text": "${s03d_ticket_text.rows_derived.0.handoff_reply_text}",
                 "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+                "team_comment": "${s03d_ticket_text.rows_derived.0.handoff_team_comment}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -35389,7 +35425,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "data_classes": [

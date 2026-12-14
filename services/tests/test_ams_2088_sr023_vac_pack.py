@@ -99,7 +99,7 @@ def test_conclusion_rows_are_four_vads_rows_and_no_other_row_changed():
     assert {r["conclusion"]: (r["pl"], r["team"]) for r in base_rows} == {
         "invoice_issued": ("Vaccine", "rsa_vaccine"), "invoice_draft": ("Vaccine", "rsa_vaccine"),
         "invoice_none": ("Vaccine", "rsa_vaccine"), "order_not_found": ("", "")}
-    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.62.0"
+    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.63.0"
 
 
 def test_nothing_shown_reads_a_buyer_field_the_search_code_or_technical_words():
