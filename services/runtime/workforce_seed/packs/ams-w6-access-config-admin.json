@@ -8800,8 +8800,32 @@
                   "expr": "[col['typed']] if col['has_typed'] == 1 else (col['text_pos'] or []) + (col['text_pomrps'] or []) + (col['file_codes'] or [])"
                 },
                 {
+                  "as": "code_pattern",
+                  "expr": "'^[A-Z0-9_]{1,32}$'"
+                },
+                {
+                  "as": "norm_codes",
+                  "expr": "[text_replace(upper_text(cell_text(c)), ' ', '') for c in col['all_codes']]"
+                },
+                {
+                  "as": "codes_dedup",
+                  "expr": "[c for i, c in enumerate(col['norm_codes']) if c != '' and c not in col['norm_codes'][:i]]"
+                },
+                {
+                  "as": "bad_codes",
+                  "expr": "[c for c in col['codes_dedup'] if not regex_match(c, col['code_pattern'])]"
+                },
+                {
+                  "as": "bad_count",
+                  "expr": "len(col['bad_codes'])"
+                },
+                {
+                  "as": "bad_text",
+                  "expr": "join_text(col['bad_codes'], ', ')"
+                },
+                {
                   "as": "codes",
-                  "expr": "[c for i, c in enumerate(col['all_codes']) if c not in col['all_codes'][:i]]"
+                  "expr": "[c for c in col['codes_dedup'] if regex_match(c, col['code_pattern'])]"
                 },
                 {
                   "as": "over_cap",
@@ -8829,7 +8853,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "[x for x in [('mã PO (PO tổng dạng PO<số>_<số> hoặc Id POMRP số' + ('; mô tả dài hơn 10.000 ký tự nên chưa trích được mã — ghi mã ở đầu mô tả' if col['text_too_long'] == 1 else '') + ')') if col['count'] == 0 else ''] if x != '']"
+                  "expr": "[x for x in [('mã PO sai khuôn ' + cell_text(col['bad_text']) + ' — chỉ chữ in hoa, số và gạch dưới, tối đa 32 ký tự') if col['count'] == 0 and col['bad_count'] > 0 else ''] + [('mã PO (PO tổng dạng PO<số>_<số> hoặc Id POMRP số' + ('; mô tả dài hơn 10.000 ký tự nên chưa trích được mã — ghi mã ở đầu mô tả' if col['text_too_long'] == 1 else '') + ')') if col['count'] == 0 and col['bad_count'] == 0 else ''] if x != '']"
                 },
                 {
                   "as": "missing_text",
@@ -8857,7 +8881,7 @@
                 },
                 {
                   "as": "typed_note",
-                  "expr": "(' Mã PO nhập khi chạy (' + col['typed'] + ') không có trong ticket.') if col['has_typed'] == 1 and col['ticket_read'] == 1 and col['text_too_long'] == 0 and col['typed'] not in ((col['text_pos'] or []) + (col['text_pomrps'] or [])) else ''"
+                  "expr": "(' Mã PO nhập khi chạy (' + cell_text(col['typed']) + ') không có trong ticket.') if col['has_typed'] == 1 and col['ticket_read'] == 1 and col['text_too_long'] == 0 and text_replace(upper_text(cell_text(col['typed'])), ' ', '') not in [text_replace(upper_text(cell_text(x)), ' ', '') for x in ((col['text_pos'] or []) + (col['text_pomrps'] or []))] else ''"
                 }
               ]
             },
@@ -9651,6 +9675,7 @@
               "rows": [
                 {
                   "accounts_text": "${s04c_facts.rows_derived.0.accounts_text?}",
+                  "bad_text": "${s02d_po_codes.rows_derived.0.bad_text?}",
                   "cap_note": "${s02d_po_codes.rows_derived.0.cap_note?}",
                   "check_id": "${s06a_detect.decisions.0.check_id}",
                   "checked_text": "${s04c_facts.rows_derived.0.checked_text?}",
@@ -9704,7 +9729,7 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Ticket chưa có mã PO để tra — PO tổng (dạng PO<số>_<số>) hoặc Id POMRP.') if col['cid'] == 'need_code' else ('PO trên ticket chỉ liên quan yêu cầu tạo tài khoản / cấp quyền NCC, chưa có mã PO để tra.') if col['cid'] == 'account_only' else ('Không tìm thấy PO ' + cell_text(col['code']) + ' trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('NCC ' + cell_text(col['supplier_text']) + ' chưa khai trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO ' + cell_text(col['code']) + ' không thuộc diện đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO ' + cell_text(col['code']) + ' đã chuyển sang POS nên không mở lại được trên Outside.') if col['cid'] == 'po_transferred' else ('NCC đã xác nhận (submit) PO ' + cell_text(col['code']) + ' trên Outside.') if col['cid'] == 'supplier_submitted' else ('PO ' + cell_text(col['code']) + ' mới duyệt hôm nay, chưa qua job đẩy sang Outside.') if col['cid'] == 'push_pending' else ('PO ' + cell_text(col['code']) + ' quá hạn xác nhận trên Outside.') if col['cid'] == 'po_expired' else ('PO ' + cell_text(col['code']) + ' chưa có hạn xác nhận trên Outside.') if col['cid'] == 'deadline_missing' else ('SKU trên PO ' + cell_text(col['code']) + ' chưa gắn Nhãn (brand) trên MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO ' + cell_text(col['code']) + ' chưa được nhóm quyền của NCC phủ trên Outside.') if col['cid'] == 'missing_permission' else ('PO ' + cell_text(col['code']) + ' đang hiển thị cho tài khoản NCC trên Outside.') if col['cid'] == 'po_visible' else ('Mọi tài khoản của NCC ' + cell_text(col['supplier_text']) + ' trên Outside đang bị khoá.') if col['cid'] == 'account_locked' else ('PO ' + cell_text(col['code']) + ' đủ quyền mức NCC nhưng không tài khoản nào thấy trên Outside.') if col['cid'] == 'hidden_despite_permission' else ('Kết quả kiểm tra PO ' + cell_text(col['code']) + ': ' + cell_text(col['reason']) + '.') if col['cid'] == 'not_matched' else ''"
+                  "expr": "('Mã PO ' + cell_text(col['bad_text']) + ' chưa đúng khuôn — chỉ chữ in hoa, số và gạch dưới, tối đa 32 ký tự.') if col['cid'] == 'need_code' and cell_text(col['bad_text']) != '' else ('Ticket chưa có mã PO để tra — PO tổng (dạng PO<số>_<số>) hoặc Id POMRP.') if col['cid'] == 'need_code' else ('PO trên ticket chỉ liên quan yêu cầu tạo tài khoản / cấp quyền NCC, chưa có mã PO để tra.') if col['cid'] == 'account_only' else ('Không tìm thấy PO ' + cell_text(col['code']) + ' trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('NCC ' + cell_text(col['supplier_text']) + ' chưa khai trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO ' + cell_text(col['code']) + ' không thuộc diện đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO ' + cell_text(col['code']) + ' đã chuyển sang POS nên không mở lại được trên Outside.') if col['cid'] == 'po_transferred' else ('NCC đã xác nhận (submit) PO ' + cell_text(col['code']) + ' trên Outside.') if col['cid'] == 'supplier_submitted' else ('PO ' + cell_text(col['code']) + ' mới duyệt hôm nay, chưa qua job đẩy sang Outside.') if col['cid'] == 'push_pending' else ('PO ' + cell_text(col['code']) + ' quá hạn xác nhận trên Outside.') if col['cid'] == 'po_expired' else ('PO ' + cell_text(col['code']) + ' chưa có hạn xác nhận trên Outside.') if col['cid'] == 'deadline_missing' else ('SKU trên PO ' + cell_text(col['code']) + ' chưa gắn Nhãn (brand) trên MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO ' + cell_text(col['code']) + ' chưa được nhóm quyền của NCC phủ trên Outside.') if col['cid'] == 'missing_permission' else ('PO ' + cell_text(col['code']) + ' đang hiển thị cho tài khoản NCC trên Outside.') if col['cid'] == 'po_visible' else ('Mọi tài khoản của NCC ' + cell_text(col['supplier_text']) + ' trên Outside đang bị khoá.') if col['cid'] == 'account_locked' else ('PO ' + cell_text(col['code']) + ' đủ quyền mức NCC nhưng không tài khoản nào thấy trên Outside.') if col['cid'] == 'hidden_despite_permission' else ('Kết quả kiểm tra PO ' + cell_text(col['code']) + ': ' + cell_text(col['reason']) + '.') if col['cid'] == 'not_matched' else ''"
                 },
                 {
                   "as": "pim_names",
@@ -9924,7 +9949,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [

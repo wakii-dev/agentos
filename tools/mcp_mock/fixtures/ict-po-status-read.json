@@ -2,10 +2,10 @@
   "server_key": "ict-po-status-read",
   "display_name": "FPTShop — trạng thái PO trên MRP và Outside (aegis ict-po-status-read)",
   "_comment": [
-    "aegis ict-po-status-read (spec ams-sr-12-1-aegis D.0.3/D.0.4; aegis MR !541 chưa merge — kong-routes/apis/ict-report-api/, uc-aegis UC-AO-001): hai tool đọc của be ci-report-api qua Kong ICT.",
-    "getMrpPoStatus = GET /api/Mrp/po-status?poCode= ; getOutsidePoStatus = GET /api/Outside/po-status?poCode=&supplierCode= (supplierCode lấy từ data.poMrps[].supplierCode của MRP — tra theo poCode chỉ khi MRP chưa trả). Upstream luôn HTTP 200; kết quả ở `code`: SUCCESS | PO_NOT_FOUND | NCC_NOT_FOUND (Outside) | SYSTEM_ERROR, `message` tiếng Việt, `data` null khi lỗi.",
+    "aegis ict-po-status-read (spec ams-sr-12-1-aegis D.0.3/D.0.4; aegis !541 đã merge — kong-routes/apis/ict-report-api/, uc-aegis UC-AO-001): hai tool đọc của be ci-report-api qua Kong ICT.",
+    "getMrpPoStatus = GET /api/Mrp/po-status?poCode= ; getOutsidePoStatus = GET /api/Outside/po-status?poCode=&supplierCode= (supplierCode lấy từ data.poMrps[].supplierCode của MRP — tra theo poCode chỉ khi MRP chưa trả). Upstream luôn HTTP 200; kết quả ở `code`: SUCCESS | PO_NOT_FOUND | NCC_NOT_FOUND (Outside) | SYSTEM_ERROR, `message` tiếng Việt, `data` {} (object rỗng, KHÔNG null) khi lỗi — inputSchema không khai pattern/maxLength cho poCode nên workflow tự lọc mã sai khuôn trước khi gọi.",
     "Hình dạng = allowlist `select` của aegis (bản quyết định 14/12): MRP giữ code/message/data.poTong/data.id/data.poMrps[].{poMrp,supplierCode,poType{code,name},status{code,name},approvedAt,outside{required,confirmDeadline},posPomsTransfer{code,name},items[].{sku,name,industry{code,name},category{code,name},brand{code,name}}}; Outside giữ code/message/data.supplierFound/data.supplierCode/data.poMrps[].{poMrp,status,approvedAt,confirmDeadline,supplierSubmitted,skus}/data.accounts[].{active,poVisibility,permissions} — KHÔNG có accounts[].email (PII, cắt ở select; workflow và comment không đọc email).",
-    "Dữ liệu thật đối chiếu: docs/SR-12-1-aegis-mcp-11-12/{mrp,outside}-sample.json (đã che email, 11/12/2026; mẫu thật có 501 items). verified_against null cho tới khi !541 merge và gọi thử trên aegis thật (SR-12.1 T-2/T-9).",
+    "Dữ liệu thật đối chiếu: docs/SR-12-1-aegis-mcp-11-12/{mrp,outside}-sample.json + smoke CI 14/12 (smoke-ci-14-12.md) sau khi !541 merge: MRP data.id là SỐ, poType/category.name có thể null, Outside permissions category.code \"\" nghĩa mọi Loại, Outside không trả poMrps[].id/accounts[].email, và data {} (không null) khi lỗi.",
     "records: {by_argument: poCode, field: poCode} — golden seed một record theo mã PO của case, outputs[<tool>] là nguyên envelope post-select (kể cả $tool_error để đóng ca lookup_error). fixture_by_argument của getOutsidePoStatus = [poCode, supplierCode]: khoá `poCode|supplierCode` cho ca riêng, tiền tố `poCode` cho mọi NCC."
   ],
   "wire": {
@@ -25,7 +25,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "verified_against": null,
+      "verified_against": "2026-12-14",
       "input_schema": {
         "type": "object",
         "required": [
@@ -71,7 +71,7 @@
               },
               "id": {
                 "type": [
-                  "string",
+                  "integer",
                   "null"
                 ]
               },
@@ -286,7 +286,7 @@
           "message": "Thành công",
           "data": {
             "poTong": "PO20261201_0001",
-            "id": "99001",
+            "id": 99001,
             "poMrps": [
               {
                 "poMrp": "PO20261201_0001",
@@ -360,7 +360,7 @@
           "message": "Thành công",
           "data": {
             "poTong": "PO26111915_0283",
-            "id": "41",
+            "id": 41,
             "poMrps": [
               {
                 "poMrp": "PO26111915_0283",
@@ -439,12 +439,12 @@
         "PO99999999_9999": {
           "code": "PO_NOT_FOUND",
           "message": "Không tìm thấy PO",
-          "data": null
+          "data": {}
         },
         "PO99999999_0001": {
           "code": "SYSTEM_ERROR",
           "message": "Lỗi hệ thống",
-          "data": null
+          "data": {}
         }
       },
       "annotations": {
@@ -464,7 +464,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "verified_against": null,
+      "verified_against": "2026-12-14",
       "input_schema": {
         "type": "object",
         "required": [
@@ -869,17 +869,17 @@
         "PO99999999_9999": {
           "code": "PO_NOT_FOUND",
           "message": "Không tìm thấy PO trên Outside",
-          "data": null
+          "data": {}
         },
         "PO99999999_0002": {
           "code": "NCC_NOT_FOUND",
           "message": "Không tìm thấy nhà cung cấp",
-          "data": null
+          "data": {}
         },
         "PO99999999_0001": {
           "code": "SYSTEM_ERROR",
           "message": "Lỗi hệ thống",
-          "data": null
+          "data": {}
         }
       },
       "annotations": {
