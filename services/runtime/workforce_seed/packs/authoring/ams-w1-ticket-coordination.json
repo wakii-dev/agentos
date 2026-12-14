@@ -712,7 +712,7 @@
       },
       {
         "name": "ams_team_pic",
-        "version": "1.7.0",
+        "version": "1.7.1",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -848,7 +848,7 @@
             "team": "ptt_bapp"
           },
           {
-            "assignee": "AnhLND4",
+            "assignee": "63628",
             "assignee_role": "Phụ trách Data vaccine/Report (GORIC) – VADS",
             "project": "VADS",
             "team": "goric"
@@ -2252,7 +2252,7 @@
         }
       },
       "status": "published",
-      "version": "1.73.0"
+      "version": "1.73.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [

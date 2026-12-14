@@ -1513,13 +1513,13 @@
           "team": "ptt_bapp"
         },
         {
-          "assignee": "AnhLND4",
+          "assignee": "63628",
           "assignee_role": "Phụ trách Data vaccine/Report (GORIC) – VADS",
           "project": "VADS",
           "team": "goric"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     },
     {
       "columns": [
@@ -14278,7 +14278,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.73.0"
+      "version": "1.73.1"
     },
     {
       "data_classes": [
