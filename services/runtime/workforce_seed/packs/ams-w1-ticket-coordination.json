@@ -7147,6 +7147,20 @@
           "tier": ""
         },
         {
+          "use_case": "SR-11.1",
+          "field": "lcv_code",
+          "label": "mã LC của khách (LP…)",
+          "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã LC (LP…) của khách cần kiểm tra lịch hẹn tiêm",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
           "use_case": "SR-16.1",
           "field": "shop_code",
           "label": "mã shop (58xxx)",
@@ -7427,7 +7441,7 @@
           "tier": ""
         }
       ],
-      "version": "1.49.0"
+      "version": "1.50.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10304,7 +10318,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.145.0"
+      "version": "1.146.0"
     },
     {
       "data_classes": [
