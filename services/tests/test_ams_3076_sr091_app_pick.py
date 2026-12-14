@@ -39,10 +39,13 @@ def _apps() -> list[dict]:
             for i, (name, tenant) in enumerate(APPS)]
 
 
-def _row(text: str, tenant: str, owner_match: str = "", picked: str = "", step: str = "s01b_app_pick") -> dict:
+def _row(text, tenant: str, owner_match="", picked: str = "", step: str = "s01b_app_pick") -> dict:
+    """``text`` / ``owner_match``: one source, or lists of sources (newest comment, description, title) and their owner matches."""
+    texts = [text] if isinstance(text, str) else text
+    matches = [owner_match] if isinstance(owner_match, str) else owner_match
     const = _steps()[step]["inputs"]["rows"][0]
     return {"apps": _apps(), "count": 1, "failed": 0, "status": "succeeded", "tool_error": "",
-            "req_text": _fold_text(text), "owner_match": owner_match, "picked": picked,
+            "srcs": [_fold_text(x) for x in texts], "owner_matches": matches, "picked": picked,
             "monitor_email": "monitor.mau@mock.example", "code": "90001", "can_read": 1,
             "iam_tenant": tenant, "uc_name": const["uc_name"]}
 
@@ -94,7 +97,7 @@ def test_the_final_step_takes_a_pick_of_the_tenant_and_refuses_another_tenant():
 def test_s01b_and_s01d_find_the_same_applications():
     pick_ders = {d["as"]: d["expr"] for d in _steps()["s01b_app_pick"]["params"]["derivations"]}
     final_ders = {d["as"]: d["expr"] for d in _steps()["s01d_app_final"]["params"]["derivations"]}
-    for name in ("live", "named", "named_rx", "name_hits", "long_hits", "owner_hits", "hits", "picked_rows", "app_rows", "pick_ids"):
+    for name in ("live", "named", "named_rx", "name_by_src", "long_by_src", "owner_by_src", "hits_by_src", "hits", "picked_rows", "app_rows", "pick_ids"):
         assert pick_ders[name] == final_ders[name], name
     assert _steps()["s01b_app_pick"]["inputs"]["rows"][0]["uc_name"] == _steps()["s01d_app_final"]["inputs"]["rows"][0]["uc_name"]
 
