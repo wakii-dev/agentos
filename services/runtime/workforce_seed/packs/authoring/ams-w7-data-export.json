@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3160 (2026-12-14): wf_ams_sr_06_1 2.10.0 → 3.0.0, không đổi hành vi — Portal publish lại khi sửa bảng đã tạo 2.10.0 / 2.11.0 trên dev nên bản pack 2.10.0 bị sync bỏ qua (#3050); 3.0.0 vượt hẳn dải 2.x.",
     "AUTHORING overlay of drafts/ams-w7-data-export.json (factory S1d): ONLY authored values. `scripts/pack_from_template.py --finish` merges it into packs/ams-w7-data-export.json; never edit the finished pack.",
     "#2613 (spec ams-sr-data-export T-4, Phase 1): the three generated draft workflows are held back (deploy: false) and replaced by hand-written fragments of the same id (include_workflows) that share the block authoring/blocks/ams_data_export.json; the 1.1.7 authored values (data-warehouse export, signed link, two approvals, jira-confluence comment) are removed.",
     "Review 2026-12-01: ams_title_rank neo cấp cao ở đầu tên + dòng unknown đầu tiên cho trợ lý / thư ký / phụ tá / assistant, bỏ dòng «manager» chung (P1-3); ams_data_export_words thêm kind question (P1-1; từ chối: xem dòng review pass 2). Bảng mới của 1.1.0, chưa có trên ci ⇒ giữ 1.0.0.",
