@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.15.0",
+  "pack_version": "1.16.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -26,7 +26,8 @@
     "1.12.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d; aegis MR !438 merged 27/11/2026 + arg page aegis#468): one NEW definition mcp_lc_rsa_ecom_assignment_read_get_order_tickets (server lc-rsa-ecom-assignment-read, tool getOrderTickets: the tickets of the RSA Ecom Phân công screen for one order code, GET es/tickets?perPage=10&queryKey=<orderCode>[&page=]; order_code → orderCode, optional page → page, left out of the call when absent = page 1). The search is free text: a caller keeps the rows whose refCode equals the order code. Outputs = output_schema keys = aegis select (total, tickets). Read L0, credential required. Every earlier entry is unchanged. Contract test: services/tests/test_lc_ecom_assignment_library_defs.py.",
     "#2645 (INC-19.1 Bước 4.2, aegis MR !465 lc-be-myself-service, chỉ CI): + mcp_lc_fund_report_read_get_fund_report@1.0.0 on the new server lc-fund-report-read (BE MySelf POST /api/v1/fund-report, the RSA Web «Báo cáo quỹ»; window ≤ 3 days; allowlist without employee / free text, checked on a real CI answer 02/12/2026). Mock fixture tools/mcp_mock/fixtures/lc-fund-report-read.json. library-lc 1.13.0.",
     "#INC-06.1 carrier-status (NTSALES-7089, aegis MR !464 lc-be-helpdesk-service): + mcp_lc_carrier_status_read_get_carrier_delivery_status@1.0.0 on the new server lc-carrier-status-read (BE Helpdesk GET /api/v1/shipments/carrier-delivery-status?orderCode=: newest booking of the order, read live at Grab / Ahamove / GHN / Xanh SM; same keys as lc-carrier-read + statusNote). Mock fixture tools/mcp_mock/fixtures/lc-carrier-status-read.json. library-lc 1.14.0.11.0 is held by the INC-19.1 Báo cáo quỹ branch #2645). lc-carrier-read stays until the new tool runs on PROD.",
-    "#2656 (INC-06.1 2.5.0, leader 02/12: LCD đọc trực tiếp lcd-service; aegis MR !467): + mcp_lc_delivery_read_get_lcd_delivery@1.0.0 on lc-delivery-read (lcd-service integration/{deliveryOrderId}, Kong AI guardedBy, CI only; bare DTO cut to 11 keys). Mock tools/mcp_mock/fixtures/lc-delivery-read.json. library-lc 1.15.0."
+    "#2656 (INC-06.1 2.5.0, leader 02/12: LCD đọc trực tiếp lcd-service; aegis MR !467): + mcp_lc_delivery_read_get_lcd_delivery@1.0.0 on lc-delivery-read (lcd-service integration/{deliveryOrderId}, Kong AI guardedBy, CI only; bare DTO cut to 11 keys). Mock tools/mcp_mock/fixtures/lc-delivery-read.json. library-lc 1.15.0.",
+    "#2088 (SR-02.3 VAC, chủ duyệt 11/12/2026): mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0 APPENDED = 1.0.0 (kept byte-identical: SR-22.3 and every workflow that pins it unchanged) + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): an invoice that cannot be read (upstream 404 RSA_INVOICE:00404 = no invoice yet, 403, 5xx, timeout after the activity's retries, sign-in) ends the step with {tool_error, degraded} instead of a system fault that holds the run's hand-off, so wf_ams_sr_02_3_vac can hand the ticket to the project team with a neutral comment. Same server, tool, I/O and token strategy (user, item_actor_sso): no new credential binding. library-lc 1.16.0. Contract test: services/tests/test_lc_order_invoice_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2397,6 +2398,146 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-delivery-read.getLcdDelivery"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-invoice-read",
+      "tools": [
+        "getOrderInvoice"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
+        "name": "Xem hoá đơn điện tử của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-read, như RSA đọc từ hệ thống HĐĐT): mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType: 2 = chính thức, 1 = bản xem trước), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng, tổng theo thuế suất — chỉ đọc, không có thông tin người mua; mọi trường có thể vắng: không có HĐ chính thức ⇒ câu trả lời rút gọn vắng numBill (nghĩa là chưa đọc được HĐ chính thức, không kết luận chưa cấp); orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403. Đọc mềm (bản 1.1.0, on_tool_error = degrade): đọc lỗi (404, 403, 5xx, hết giờ sau các lần thử lại, cần đăng nhập) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được hoá đơn.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "orderCode",
+            "type": "string"
+          },
+          {
+            "name": "searchCode",
+            "type": "string"
+          },
+          {
+            "name": "shopCode",
+            "type": "string"
+          },
+          {
+            "name": "typeBill",
+            "type": "string"
+          },
+          {
+            "name": "form",
+            "type": "string"
+          },
+          {
+            "name": "symBill",
+            "type": "string"
+          },
+          {
+            "name": "numBill",
+            "type": "string"
+          },
+          {
+            "name": "invoiceDate",
+            "type": "string"
+          },
+          {
+            "name": "invoiceType",
+            "type": "integer"
+          },
+          {
+            "name": "nature",
+            "type": "integer"
+          },
+          {
+            "name": "invoiceFormType",
+            "type": "integer"
+          },
+          {
+            "name": "transType",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "integer"
+          },
+          {
+            "name": "statusCQT",
+            "type": "integer"
+          },
+          {
+            "name": "paymentMethod",
+            "type": "string"
+          },
+          {
+            "name": "currency",
+            "type": "string"
+          },
+          {
+            "name": "totalBeforVAT",
+            "type": "number"
+          },
+          {
+            "name": "vatAmount",
+            "type": "number"
+          },
+          {
+            "name": "totalBill",
+            "type": "number"
+          },
+          {
+            "name": "lines",
+            "type": "array"
+          },
+          {
+            "name": "tax",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_invoice",
+            "kind": "fetch",
+            "description": "Đọc hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-read, như RSA đọc từ hệ thống HĐĐT): mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType: 2 = chính thức, 1 = bản xem trước), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng, tổng theo thuế suất — chỉ đọc, không có thông tin người mua; mọi trường có thể vắng: không có HĐ chính thức ⇒ câu trả lời rút gọn vắng numBill (nghĩa là chưa đọc được HĐ chính thức, không kết luận chưa cấp); orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403. Đọc mềm (bản 1.1.0, on_tool_error = degrade): đọc lỗi (404, 403, 5xx, hết giờ sau các lần thử lại, cần đăng nhập) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được hoá đơn.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-invoice-read",
+              "tool": "getOrderInvoice",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-invoice-read.getOrderInvoice"
         }
       }
     }

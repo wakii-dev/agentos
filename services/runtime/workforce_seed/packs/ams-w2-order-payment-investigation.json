@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2088 (2026-12-14, SR-02.3 VAC 1.2.0): pack 0.7.81 — wf_ams_sr_02_3_vac 1.2.0 (1.1.0 của #3087 + phần dưới): hoá đơn hệ thống không trả về (404 = chưa có HĐ, 403, 5xx, hết giờ) đọc mềm (mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0, library-lc 1.16.0) ⇒ không còn là lỗi hệ thống; invoice_unread ⇒ WF-W1-02 PL Vaccine / rsa_vaccine, comment nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập ⇒ dừng trung tính. ams_w2_conclusions 1.64.0: + một dòng SR-02.3-VAC invoice_unread; không đổi dòng nào khác.",
     "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
     "INC-06.1 đọc mã đơn trong bình luận + bắt mã như cổng W1 (2026-12-14, #3163, TADS-68904, chị Ngân): wf_ams_inc_06_1 2.11.0 (pack 0.7.77) — gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1 (ams_required_fields INC-06.1.order_code), nên hết cảnh cổng W1 bảo đủ mà INC-06.1 bảo «ticket và ô nhập chưa có mã đơn». Đồng thời sửa lỗi \\r: Jira xuống dòng \\r\\n mà danh sách thay thế của cách cắt từ không có \\r, nên mã đơn đứng CUỐI DÒNG (kể cả trong Mô tả) bị dính '\\r' và trượt. Bỏ derivation tokens (hết ai dùng). Mã lấy theo thứ tự xuất hiện, tối đa 10 — giữ nguyên cách mô tả vẫn làm, không thêm luật mới. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
     "INC-11.1 xin ảnh không trùng + lý do đúng đơn (2026-12-14, #3152, VADS-35568/35577, AMS retest): wf_ams_inc_11_1 2.12.0 (pack 0.7.76) — s00c thêm asked_body (nội dung lời xin ảnh mới nhất của bot) và talk_after_ask (số bình luận của người khác bot sau lời xin); s00d2 same_ask = 1 chỉ khi đã có lời xin, sau đó không có tệp mới, không có bình luận mới và lời xin mới trùng lời cũ (so theo từ sau fold_text) ⇒ s00e không bàn giao W1-04 lần nữa, lượt chạy dừng với lý do «đã xin, chờ Requester». Lý do degraded ca 'clear' không còn liệt kê orders_label của cả ticket (sai khi chỉ thiếu ảnh một đơn); đơn còn thiếu nêu trong lời xin ảnh (phiếu W1-04).",
@@ -754,7 +755,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.80",
+  "pack_version": "0.7.81",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -2345,6 +2346,21 @@
         },
         {
           "assignee": "",
+          "conclusion": "invoice_unread",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "Vaccine",
+          "pl_classify_only": false,
+          "priority": 1,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "rsa_vaccine",
+          "use_case": "SR-02.3-VAC"
+        },
+        {
+          "assignee": "",
           "conclusion": "order_not_found",
           "epic": "",
           "in_masterdata": false,
@@ -2359,7 +2375,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.63.0"
+      "version": "1.64.0"
     },
     {
       "columns": [
@@ -58162,7 +58178,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.3#2.1",
             "title": "Tra hoá đơn điện tử của đơn tiêm chủng như RSA đọc từ hệ thống hoá đơn (chỉ đọc)",
@@ -58198,7 +58214,8 @@
                   "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                   "sym": "${s02a_get_order_invoice.items.0.symBill?}",
                   "type_bill": "${s02a_get_order_invoice.items.0.typeBill?}",
-                  "use_case": "SR-02.3-VAC"
+                  "use_case": "SR-02.3-VAC",
+                  "tool_error": "${s02a_get_order_invoice.items.0.tool_error?}"
                 }
               ]
             },
@@ -58211,7 +58228,11 @@
                 },
                 {
                   "as": "read_ok",
-                  "expr": "1 if col['looked'] == 1 and cell_text(col['item_status']) == 'succeeded' else 0"
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['item_status']) == 'succeeded' and cell_text(col['tool_error']) == '' else 0"
+                },
+                {
+                  "as": "signin",
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['tool_error']) in ['auth', 'sso_required', 'sso_relogin'] else 0"
                 },
                 {
                   "as": "same_order",
@@ -58223,11 +58244,11 @@
                 },
                 {
                   "as": "kind",
-                  "expr": "'' if col['looked'] == 0 else ('unread' if col['read_ok'] == 0 else ('unclear' if col['same_order'] == 0 else ('none' if col['type_code'] == '4' else ('official' if col['type_code'] == '1' and cell_text(col['num']) != '' else ('draft' if col['type_code'] == '2' else 'unclear')))))"
+                  "expr": "'' if col['looked'] == 0 else ('signin' if col['signin'] == 1 else ('unread' if col['read_ok'] == 0 else ('unclear' if col['same_order'] == 0 else ('none' if col['type_code'] == '4' else ('official' if col['type_code'] == '1' and cell_text(col['num']) != '' else ('draft' if col['type_code'] == '2' else 'unclear'))))))"
                 },
                 {
                   "as": "verdict",
-                  "expr": "col['order_verdict'] if col['order_verdict'] != 'order_read' else map_value(col['kind'], {'official': 'invoice_issued', 'draft': 'invoice_draft', 'none': 'invoice_none', 'unread': 'invoice_unread'}, 'invoice_unclear')"
+                  "expr": "col['order_verdict'] if col['order_verdict'] != 'order_read' else map_value(col['kind'], {'official': 'invoice_issued', 'draft': 'invoice_draft', 'none': 'invoice_none', 'unread': 'invoice_unread', 'signin': 'invoice_signin'}, 'invoice_unclear')"
                 },
                 {
                   "as": "date_text",
@@ -58243,7 +58264,7 @@
                 },
                 {
                   "as": "kind_text",
-                  "expr": "map_value(col['kind'], {'official': 'Hoá đơn chính thức', 'draft': 'Hoá đơn nháp, chưa phải hoá đơn chính thức', 'none': 'Chưa có hoá đơn điện tử', 'unread': 'Chưa đọc được', 'unclear': 'Chưa xác định được'}, '')"
+                  "expr": "map_value(col['kind'], {'official': 'Hoá đơn chính thức', 'draft': 'Hoá đơn nháp, chưa phải hoá đơn chính thức', 'none': 'Chưa có hoá đơn điện tử', 'unread': 'Chưa đọc được', 'signin': 'Chưa đọc được', 'unclear': 'Chưa xác định được'}, '')"
                 },
                 {
                   "as": "official_parts",
@@ -58251,7 +58272,7 @@
                 },
                 {
                   "as": "invoice_sentence",
-                  "expr": "('Đơn tiêm chủng ' + cell_text(col['order_code']) + ' đã có hoá đơn điện tử chính thức: ' + col['official_parts'] + '.') if col['kind'] == 'official' else (('Đơn tiêm chủng ' + cell_text(col['order_code']) + ' hiện mới có hoá đơn điện tử nháp, chưa có hoá đơn chính thức.') if col['kind'] == 'draft' else (('Đơn tiêm chủng ' + cell_text(col['order_code']) + ' (trạng thái ' + cell_text(col['status_text']) + ') hiện chưa có hoá đơn điện tử.') if col['kind'] == 'none' else ''))"
+                  "expr": "('Đơn tiêm chủng ' + cell_text(col['order_code']) + ' đã có hoá đơn điện tử chính thức: ' + col['official_parts'] + '.') if col['kind'] == 'official' else (('Đơn tiêm chủng ' + cell_text(col['order_code']) + ' hiện mới có hoá đơn điện tử nháp, chưa có hoá đơn chính thức.') if col['kind'] == 'draft' else (('Đơn tiêm chủng ' + cell_text(col['order_code']) + ' (trạng thái ' + cell_text(col['status_text']) + ') hiện chưa có hoá đơn điện tử.') if col['kind'] == 'none' else (('Hệ thống chưa trả về được hoá đơn điện tử của đơn tiêm chủng ' + cell_text(col['order_code']) + '.') if col['kind'] == 'unread' else '')))"
                 },
                 {
                   "as": "grid_rows",
@@ -58395,11 +58416,28 @@
                     {
                       "column": "verdict",
                       "op": "==",
+                      "value": "invoice_signin"
+                    }
+                  ],
+                  "id": "invoice_signin",
+                  "reason": "Chưa đọc được hoá đơn điện tử vì phiên đăng nhập công ty của Monitor chưa hợp lệ. Monitor đăng nhập lại rồi cho quét lại, AMS không kết luận gì về hoá đơn.",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
                       "value": "invoice_unread"
+                    },
+                    {
+                      "column": "complete",
+                      "op": "==",
+                      "value": 1
                     }
                   ],
                   "id": "invoice_unread",
-                  "reason": "Chưa đọc được hoá đơn điện tử của đơn từ hệ thống. AMS xem hoá đơn của đơn trên RSA, không kết luận gì về hoá đơn.",
+                  "reason": "Hệ thống chưa trả về được hoá đơn điện tử của đơn. Chuyển team dự án kiểm tra hoá đơn của đơn trên RSA.",
                   "severity": "info"
                 },
                 {
@@ -58606,9 +58644,10 @@
                     "missing_info": "Phiếu còn thiếu thông tin hoặc chưa xác định được đúng một mã đơn.",
                     "no_monitor": "Phiếu chưa có Monitor để tra đơn trên hệ thống bán hàng.",
                     "stale_order": "Mã đơn trên phiếu đã thay đổi. AMS cần kiểm tra lại.",
-                    "invoice_unread": "Chưa đọc được hoá đơn điện tử của đơn từ hệ thống. AMS xem hoá đơn của đơn trên RSA, không kết luận gì về hoá đơn.",
+                    "invoice_unread": "Hệ thống chưa trả về được hoá đơn điện tử của đơn nhưng AMS chưa có đủ thông tin phân công. AMS xem hoá đơn của đơn trên RSA, không kết luận gì về hoá đơn.",
                     "invoice_unclear": "Hệ thống trả thông tin hoá đơn nhưng chưa xác định được là hoá đơn chính thức hay nháp. AMS xem hoá đơn của đơn trên RSA.",
-                    "order_not_found": "AMS chưa có nội dung phản hồi cho kết quả không tìm thấy đơn."
+                    "order_not_found": "AMS chưa có nội dung phản hồi cho kết quả không tìm thấy đơn.",
+                    "invoice_signin": "Chưa đọc được hoá đơn điện tử vì phiên đăng nhập công ty của Monitor chưa hợp lệ. Monitor đăng nhập lại rồi cho quét lại, AMS không kết luận gì về hoá đơn."
                   },
                   "team": "${s03b_conclusion.rows_mapped.0.team?}"
                 }
@@ -58619,7 +58658,7 @@
               "derivations": [
                 {
                   "as": "conclusion_ready",
-                  "expr": "1 if col['check_id'] in ['invoice_issued', 'invoice_draft', 'invoice_none'] and col['join_status'] == 'both' and col['pl'] == 'Vaccine' and col['team'] == 'rsa_vaccine' and cell_text(col['invoice_sentence']) and cell_text(col['evidence_ref']) and regex_match(cell_text(col['evidence_filename']), col['evidence_pattern']) else 0"
+                  "expr": "1 if col['join_status'] == 'both' and col['pl'] == 'Vaccine' and col['team'] == 'rsa_vaccine' and cell_text(col['invoice_sentence']) and ((col['check_id'] in ['invoice_issued', 'invoice_draft', 'invoice_none'] and cell_text(col['evidence_ref']) and regex_match(cell_text(col['evidence_filename']), col['evidence_pattern'])) or (col['check_id'] == 'invoice_unread' and col['kind'] == 'unread')) else 0"
                 },
                 {
                   "as": "reply_ready",
@@ -58627,11 +58666,11 @@
                 },
                 {
                   "as": "ask_line",
-                  "expr": "'Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ.' if regex_match(cell_text(col['issue_type']), '(?i)incident') else 'Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.'"
+                  "expr": "('Nhờ team dự án của {assignee} kiểm tra hoá đơn của đơn trên RSA và xử lý giúp AMS case này ạ.' if regex_match(cell_text(col['issue_type']), '(?i)incident') else 'Nhờ {assignee} kiểm tra hoá đơn của đơn trên RSA và hỗ trợ yêu cầu này giúp AMS ạ.') if col['kind'] == 'unread' else ('Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ.' if regex_match(cell_text(col['issue_type']), '(?i)incident') else 'Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.')"
                 },
                 {
                   "as": "team_comment",
-                  "expr": "(cell_text(col['invoice_sentence']) + (' Thông tin đơn và hoá đơn có trong ảnh đính kèm. ' if col['kind'] != 'none' else ' Thông tin đơn có trong ảnh đính kèm. ') + col['ask_line']) if col['conclusion_ready'] == 1 else ''"
+                  "expr": "(cell_text(col['invoice_sentence']) + (' ' if col['kind'] == 'unread' else (' Thông tin đơn và hoá đơn có trong ảnh đính kèm. ' if col['kind'] != 'none' else ' Thông tin đơn có trong ảnh đính kèm. ')) + col['ask_line']) if col['conclusion_ready'] == 1 else ''"
                 },
                 {
                   "as": "ticket_note",
@@ -58694,8 +58733,8 @@
               "handoff_inputs": {
                 "assignee_team": "${s03b_conclusion.rows_mapped.0.team}",
                 "epic": "${s03b_conclusion.rows_mapped.0.epic}",
-                "evidence_filename": "${s03d_ticket_text.rows_derived.0.evidence_filename}",
-                "evidence_ref": "${s03d_ticket_text.rows_derived.0.evidence_ref}",
+                "evidence_filename": "${s03d_ticket_text.rows_derived.0.evidence_filename?}",
+                "evidence_ref": "${s03d_ticket_text.rows_derived.0.evidence_ref?}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s03b_conclusion.rows_mapped.0.labels}",
@@ -58790,7 +58829,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

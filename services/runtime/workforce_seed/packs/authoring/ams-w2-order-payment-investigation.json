@@ -92,6 +92,7 @@
   ],
   "pack": {
     "_comment": [
+      "#2088 (2026-12-14, SR-02.3 VAC 1.2.0): pack 0.7.81 — wf_ams_sr_02_3_vac 1.2.0 (1.1.0 của #3087 + phần dưới): hoá đơn hệ thống không trả về (404 = chưa có HĐ, 403, 5xx, hết giờ) đọc mềm (mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0, library-lc 1.16.0) ⇒ không còn là lỗi hệ thống; invoice_unread ⇒ WF-W1-02 PL Vaccine / rsa_vaccine, comment nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập ⇒ dừng trung tính. ams_w2_conclusions 1.64.0: + một dòng SR-02.3-VAC invoice_unread; không đổi dòng nào khác.",
       "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
       "INC-06.1 đọc mã đơn trong bình luận + bắt mã như cổng W1 (2026-12-14, #3163, TADS-68904, chị Ngân): wf_ams_inc_06_1 2.11.0 (pack 0.7.77) — gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1 (ams_required_fields INC-06.1.order_code), nên hết cảnh cổng W1 bảo đủ mà INC-06.1 bảo «ticket và ô nhập chưa có mã đơn». Đồng thời sửa lỗi \\r: Jira xuống dòng \\r\\n mà danh sách thay thế của cách cắt từ không có \\r, nên mã đơn đứng CUỐI DÒNG (kể cả trong Mô tả) bị dính '\\r' và trượt. Bỏ derivation tokens (hết ai dùng). Mã lấy theo thứ tự xuất hiện, tối đa 10 — giữ nguyên cách mô tả vẫn làm, không thêm luật mới. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
       "INC-11.1 xin ảnh không trùng + lý do đúng đơn (2026-12-14, #3152, VADS-35568/35577, AMS retest): wf_ams_inc_11_1 2.12.0 (pack 0.7.76) — s00c thêm asked_body (nội dung lời xin ảnh mới nhất của bot) và talk_after_ask (số bình luận của người khác bot sau lời xin); s00d2 same_ask = 1 chỉ khi đã có lời xin, sau đó không có tệp mới, không có bình luận mới và lời xin mới trùng lời cũ (so theo từ sau fold_text) ⇒ s00e không bàn giao W1-04 lần nữa, lượt chạy dừng với lý do «đã xin, chờ Requester». Lý do degraded ca 'clear' không còn liệt kê orders_label của cả ticket (sai khi chỉ thiếu ảnh một đơn); đơn còn thiếu nêu trong lời xin ảnh (phiếu W1-04).",
@@ -275,7 +276,7 @@
       "R-13: pack 0.7.80 — wf_ams_sr_23_2 1.8.0: R-13 (#3171, AMS chị QuyenLT26 14/12, FADS-53851, spec AD-24): ảnh kết quả gọn — 6 dòng đơn (mã, trạng thái nguyên văn RSA, tạo lúc, hoàn tất = giờ xác nhận thu tiền, user tạo, user hoàn tất = user xác nhận thu tiền) và 7 dòng mỗi mã cơ cấu (thời gian hiệu lực, kênh, đối tượng áp dụng, điều kiện đầu vào, loại trừ thuộc tính, điều kiện đầu ra, cơ cấu loại trừ chỉ so các mã có trên đơn); tên thay mã qua aegis getPromotionTargetsByCode / getPromotionFieldConfigures (aegis !549), lỗi / chưa mở ⇒ ghi nguyên mã. Dòng điều kiện cũ (cond_rows) vẫn tính kết luận — kết luận và comment không đổi."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.80",
+    "pack_version": "0.7.81",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -378,7 +379,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.63.0",
+        "version": "1.64.0",
         "columns": [
           {
             "name": "team",
@@ -1903,6 +1904,21 @@
             "use_case": "SR-02.3-VAC",
             "project": "VADS",
             "conclusion": "invoice_none",
+            "pl": "Vaccine",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "rsa_vaccine",
+            "priority": 1,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-02.3-VAC",
+            "project": "VADS",
+            "conclusion": "invoice_unread",
             "pl": "Vaccine",
             "in_masterdata": true,
             "labels": [],

@@ -163,7 +163,7 @@ def _strings(node):
 
 def test_the_pack_appends_the_two_reads_and_keeps_every_earlier_entry():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.15.0"  # 1.12.0 = INC-24.1 assignment tickets read (#2536); 1.11.0 = INC-24.1 order-history ecom keys (#2536); 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 (#2025); 1.7.0 = SR-24.01 appends after these (ams-sr-24-01)
+    assert pack["pack_version"] == "1.16.0"  # 1.12.0 = INC-24.1 assignment tickets read (#2536); 1.11.0 = INC-24.1 order-history ecom keys (#2536); 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 (#2025); 1.7.0 = SR-24.01 appends after these (ams-sr-24-01)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     # #2219 appends lc-refund-read after the two promotion reads (test_lc_refund_library_defs); #2205 appends two more after it.
     at = keys.index((BUYER_SID, "1.0.0"))
