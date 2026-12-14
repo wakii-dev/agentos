@@ -17,6 +17,7 @@
   ],
   "pack": {
     "_comment": [
+      "SR-11.1 2.1.0 đọc câu lỗi cổng TCQG trên ticket (2026-12-14, #3173): loại B làm được mà KHÔNG cần API mới — câu lỗi do chính người báo gõ vào ticket (VADS-35516 «Cannot read properties of null (reading 'querySelectorAll')»; tiêu đề VADS-33737 / 34722 / 34868), và dự án đã đặt tên Epic đúng bằng câu lỗi (VADS-33824 «đối tượng không tồn tại hoặc đã bị xóa», VADS-33952 «Kết nối đến cổng TCQG không thành công», VADS-34908 «Mũi tiêm đã tồn tại trên cổng TCQG»). Thêm bảng ams_tcqg_error_rules 1.0.0 (5 dòng: already_exist / invalid_object / portal_down / system / identity → nguyên nhân, hướng xử lý, đội, Assignee, Epic) và bước s00h_error_scan quét câu lỗi trên TIÊU ĐỀ + MÔ TẢ + BÌNH LUẬN của người + CHỮ OCR TRONG ẢNH (4 bước ảnh theo khuôn SR-18.1, document_text_extract tier vision tự host). Có câu lỗi ⇒ verdict portal_error, gắn đội/Assignee/Epic theo bảng (err_system → tuantm27; err_identity → trả shop, không gắn ai); không có câu lỗi ⇒ giữ nguyên luồng A (not_synced → anhblv1). Vẫn KHÔNG dùng errorSynchronizedTcqg (cột chết). SỬA LỖI VẬN HÀNH tìm ra từ E2E VADS-35595: che mã 4+4 làm LP580021779962630835 và LP580051796185220835 đều ra «LP58…0835» ⇒ dự án không biết tra khách nào; đổi sang 6+6 (LP5800…630835 / LP5800…220835), áp cho SR-11.1 ở MR này; SR-14.1 tách MR riêng. Intent SR-11.1 viết lại cho khớp năng lực thật (nhận cả A lẫn B, bỏ negative_example «đồng bộ mũi tiêm báo yêu cầu không hợp lệ» vì đó chính là Epic VADS-15710).",
       "SR-11.1 2.0.0 — Hỗ trợ đẩy lịch sử tiêm của KH lên cổng TCQG (2026-12-14, #3170, chốt phạm vi với chị Ngân): wf_ams_sr_11_1 1.2.7 (khung rỗng 4 bước, tool RSA cũ mcp_rsa_get_customer) → 2.0.0, 15 bước theo khuôn SR-14.1. Chị Ngân 14/12: «này em chỉ đưa ticket về dự án, chứ mình đâu có đẩy đâu bé» ⇒ AMS KHÔNG đẩy lên cổng, chỉ định tuyến; nên AgentOS cũng CHỈ ĐỌC, không cần quyền ghi TCQG — khớp sẵn ams_use_case_routes (needs_confirmation=0, concludes=false). Luồng: đọc mã LC (LP…) trên ticket (gồm cả bình luận, bỏ bình luận bot qua khối ams_agent_comments) → get_vaccine_person_by_lcv_id → list_injection_history → mũi nào CHƯA có vaccineHistoryTCQGId ⇒ not_synced, chuyển dự án Vaccine PL Vaccine / đội rsa_vaccine / Assignee anhblv1 kèm ảnh bằng chứng; mọi khách đã rõ ⇒ trả lời người báo. CỐ Ý không dựa vào errorSynchronizedTcqg: cột khai báo từ migration 10/2023 nhưng KHÔNG service nào ghi vào (vaccine-history-api-v2 chỉ đọc ra chép sang log; tcqg-integration-v3 không nhắc tới) ⇒ chỉ dùng làm chi tiết phụ. Mã khách được che (LP58…6702) ở mọi chỗ người đọc. ams_required_fields 1.49.0 → 1.50.0 (thêm dòng SR-11.1 lcv_code; KHÔNG thêm «ảnh lỗi» vì luồng này không đọc ảnh).",
       "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
       "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; no workflow of this pack writes RSA any more (SR-01.1 is a read-only check since 2.3.0, #2724 Draft 4). SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
@@ -560,19 +561,19 @@
       ],
       "intent": {
         "examples": [
-          "lỗi đẩy tiêm TCQG",
-          "mũi tiêm không đẩy được lên cổng tiêm chủng quốc gia",
-          "cổng TCQG báo lỗi đẩy tiêm cho khách",
-          "kiểm tra mã tiêm chủng của KH vì đẩy mũi lỗi",
-          "đẩy mũi tiêm lên TCQG bị báo lỗi, nhờ AMS xem",
-          "verify mã TCQG của khách do lỗi đẩy tiêm",
-          "báo lỗi đẩy tiêm TCQG kèm ảnh lỗi",
-          "mũi tiêm của khách chưa lên cổng quốc gia do lỗi đẩy"
+          "hỗ trợ đẩy lịch sử tiêm của khách lên cổng TCQG",
+          "nhờ anh chị hỗ trợ đẩy mũi tiêm lên cổng quốc gia",
+          "khách không đẩy được lịch sử tiêm lên TCQG",
+          "đẩy mũi tiêm lên cổng TCQG báo lỗi",
+          "đẩy lịch sử tiêm báo lỗi mũi tiêm đã tồn tại trên cổng",
+          "đồng bộ mũi tiêm lên cổng báo đối tượng không tồn tại hoặc đã bị xoá",
+          "kiểm tra khách đã cập nhật CCCD nhưng không đẩy được lịch sử tiêm",
+          "mũi tiêm của khách chưa lên cổng quốc gia"
         ],
         "negative_examples": [
-          "đồng bộ mũi tiêm báo yêu cầu không hợp lệ",
-          "cập nhật mã TCQG sang đúng profile",
           "kiểm tra lịch hẹn tiêm của KH",
+          "cập nhật mã TCQG sang đúng profile",
+          "gỡ mã TCQG ra khỏi mã LP trên RSA",
           "xuất data chuỗi Vaccine theo template excel"
         ]
       },
@@ -849,6 +850,248 @@
           "title": "Dữ kiện ticket: danh sách mã LC (LP…) trên ticket (tối đa 10), Monitor (phiên SSO tra aegis)",
           "type": "ai_generated"
         },
+        "s00c_image_candidates": {
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#3i",
+          "title": "Ảnh đính kèm có thể đọc chữ (PNG/JPEG ≤ 3 MB, bỏ ảnh bằng chứng do bot tạo)",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00b_ticket_facts"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "go_in": "${s00b_ticket_facts.rows_derived.0.ready}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "go",
+                "expr": "col['go_in']"
+              },
+              {
+                "as": "max_images",
+                "expr": "50"
+              },
+              {
+                "as": "max_image_bytes",
+                "expr": "3000000"
+              },
+              {
+                "as": "evidence_file_pattern",
+                "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+              },
+              {
+                "as": "images_all",
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+              },
+              {
+                "as": "image_count",
+                "expr": "len(col['images_all'])"
+              },
+              {
+                "as": "images_over",
+                "expr": "1 if col['image_count'] > col['max_images'] else 0"
+              },
+              {
+                "as": "image_items",
+                "expr": "[i for i in col['images_all'] if regex_match(i['mime'] + ' ' + i['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and i['size'] <= col['max_image_bytes']] if col['images_over'] == 0 else []"
+              },
+              {
+                "as": "readable_count",
+                "expr": "len(col['image_items'])"
+              }
+            ]
+          }
+        },
+        "s00d_jira_get_attachment": {
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "mcp_jira_files_jira_get_attachment",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#3i",
+          "title": "Tải từng ảnh đính kèm",
+          "depends_on": [
+            "s00c_image_candidates"
+          ],
+          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+          "params": {
+            "attachment_id": "${image.id}"
+          },
+          "for_each": {
+            "over": "${s00c_image_candidates.rows_derived.0.image_items}",
+            "as": "image",
+            "max_items": 50,
+            "on_item_error": "continue"
+          }
+        },
+        "s00e_image_ocr": {
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "document_text_extract",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#3i",
+          "title": "Đọc chữ trong từng ảnh (OCR, tier vision tự host)",
+          "depends_on": [
+            "s00d_jira_get_attachment"
+          ],
+          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0 and shot and shot.base64 and not shot.truncated",
+          "inputs": {
+            "attachments": [
+              {
+                "ref": "${shot.base64}",
+                "mime": "${shot.mime_type}"
+              }
+            ]
+          },
+          "params": {
+            "max_files": 1
+          },
+          "for_each": {
+            "over": "${s00d_jira_get_attachment.items}",
+            "as": "shot",
+            "max_items": 50,
+            "on_item_error": "continue"
+          }
+        },
+        "s00f_image_text": {
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#3i",
+          "title": "Chữ đọc được của từng ảnh, gắn tên tệp",
+          "depends_on": [
+            "s00e_image_ocr"
+          ],
+          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+          "inputs": {
+            "rows": [
+              {
+                "images": "${s00c_image_candidates.rows_derived.0.image_items}",
+                "ocr": "${s00e_image_ocr.items?}",
+                "fetch": "${s00d_jira_get_attachment.report?}",
+                "ocr_report": "${s00e_image_ocr.report?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "image_texts",
+                "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')} for i, o in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []))]"
+              },
+              {
+                "as": "failed_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+              },
+              {
+                "as": "ocr_failed_idx",
+                "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) in ['failed', 'skipped'] and k not in col['failed_idx'] and not regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')]"
+              },
+              {
+                "as": "fetch_failed",
+                "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'không tải / đọc được ảnh (lỗi hệ thống, không phải lỗi ảnh của reporter)'} for k in col['failed_idx'] + col['ocr_failed_idx'] if k < len(col['images'] or [])]"
+              }
+            ]
+          }
+        },
+        "s00h_error_scan": {
+          "depends_on": [
+            "s00b_ticket_facts",
+            "s00f_image_text",
+            "s00r_required"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}",
+                "image_texts": "${s00f_image_text.rows_derived.0.image_texts?}",
+                "rules": "${table.ams_tcqg_error_rules}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "img_text",
+                "expr": "join_text([cell_text(map_value('text', t, '')) for t in (col['image_texts'] or []) if t], ' ')"
+              },
+              {
+                "as": "scan_text",
+                "expr": "fold_text(join_text([cell_text(col['ticket_raw']), col['img_text']], ' '))[:20000]"
+              },
+              {
+                "as": "hits",
+                "expr": "[r for r in (col['rules'] or []) if r and cell_text(map_value('pattern', r, '')) != '' and regex_match(col['scan_text'], cell_text(map_value('pattern', r)))]"
+              },
+              {
+                "as": "hit",
+                "expr": "(col['hits'] + [{}])[0]"
+              },
+              {
+                "as": "error_found",
+                "expr": "1 if len(col['hits']) > 0 else 0"
+              },
+              {
+                "as": "error_id",
+                "expr": "cell_text(map_value('check_id', col['hit'], ''))"
+              },
+              {
+                "as": "error_cause",
+                "expr": "cell_text(map_value('cause', col['hit'], ''))"
+              },
+              {
+                "as": "error_action",
+                "expr": "cell_text(map_value('action', col['hit'], ''))"
+              },
+              {
+                "as": "error_team",
+                "expr": "cell_text(map_value('team', col['hit'], ''))"
+              },
+              {
+                "as": "error_assignee",
+                "expr": "cell_text(map_value('assignee', col['hit'], ''))"
+              },
+              {
+                "as": "error_epic",
+                "expr": "cell_text(map_value('epic', col['hit'], ''))"
+              },
+              {
+                "as": "error_reply",
+                "expr": "cell_text(map_value('reply', col['hit'], ''))"
+              },
+              {
+                "as": "error_from_image",
+                "expr": "1 if col['error_found'] == 1 and cell_text(col['img_text']) != '' and regex_match(fold_text(col['img_text']), cell_text(map_value('pattern', col['hit']))) and not regex_match(fold_text(cell_text(col['ticket_raw'])), cell_text(map_value('pattern', col['hit']))) else 0"
+              },
+              {
+                "as": "n_other",
+                "expr": "max(len(col['hits']) - 1, 0)"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#3e",
+          "title": "Câu lỗi cổng TCQG đọc được trên ticket: tiêu đề + mô tả + bình luận của người + chữ OCR trong ảnh",
+          "type": "ai_generated"
+        },
         "s01a_get_person_by_lcv": {
           "depends_on": [
             "s00b_ticket_facts"
@@ -948,7 +1191,8 @@
           "depends_on": [
             "s00b_ticket_facts",
             "s01c_person_facts",
-            "s01d_get_history"
+            "s01d_get_history",
+            "s00h_error_scan"
           ],
           "inputs": {
             "rows": [
@@ -959,7 +1203,9 @@
                 "issue_key": "${issue_key}",
                 "jobs": "${s01c_person_facts.rows_derived.0.history_jobs}",
                 "persons": "${s01c_person_facts.rows_derived.0.persons}",
-                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}"
+                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                "error_found": "${s00h_error_scan.rows_derived.0.error_found}",
+                "error_reply": "${s00h_error_scan.rows_derived.0.error_reply}"
               }
             ]
           },
@@ -1008,11 +1254,11 @@
               },
               {
                 "as": "verdict",
-                "expr": "col['pre_stop'] or ('read_failed' if 'read_failed' in col['checks'] or col['n'] == 0 else 'not_synced' if 'not_synced' in col['checks'] else 'answered')"
+                "expr": "col['pre_stop'] or ('read_failed' if 'read_failed' in col['checks'] or col['n'] == 0 else 'portal_error' if col['error_found'] == 1 else 'not_synced' if 'not_synced' in col['checks'] else 'answered')"
               },
               {
                 "as": "masked",
-                "expr": "[c['lcv_id'][:4] + '…' + c['lcv_id'][-4:] for c in (col['customers'] or [])]"
+                "expr": "[(c['lcv_id'][:6] + '…' + c['lcv_id'][-6:]) if len(c['lcv_id']) > 14 else c['lcv_id'] for c in (col['customers'] or [])]"
               },
               {
                 "as": "pending_text",
@@ -1027,12 +1273,16 @@
                 "expr": "[('- KH ' + col['masked'][i] + ': ' + col['results'][i] + '.') for i in range(col['n'])]"
               },
               {
+                "as": "error_line",
+                "expr": "('- Cổng TCQG báo: ' + col['error_reply'] + '.') if col['error_found'] == 1 and col['error_reply'] else ''"
+              },
+              {
                 "as": "evidence_rows",
                 "expr": "[{'customer': col['masked'][i], 'n_dose': str(col['n_doses'][i]), 'n_synced': str(col['n_synced'][i]), 'pending': col['pending_text'][i] or '-', 'result': map_value(col['checks'][i], {'not_synced': 'Chưa lên cổng', 'synced': 'Đã lên cổng', 'no_dose': 'Không có mũi', 'person_not_found': 'Không tìm thấy khách', 'read_failed': 'Chưa đọc được'}, '-')} for i in range(col['n'])]"
               },
               {
                 "as": "evidence_job",
-                "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': 'Chuyển dự án đẩy lên cổng' if col['verdict'] == 'not_synced' else 'Đã kiểm tra đồng bộ TCQG'}], 'key': col['issue_key']}] if col['verdict'] in ['not_synced', 'answered'] else []"
+                "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': 'Chuyển dự án xử lý lỗi cổng' if col['verdict'] == 'portal_error' else 'Chuyển dự án đẩy lên cổng' if col['verdict'] == 'not_synced' else 'Đã kiểm tra đồng bộ TCQG'}], 'key': col['issue_key']}] if col['verdict'] in ['not_synced', 'answered', 'portal_error'] else []"
               },
               {
                 "as": "project_masked",
@@ -1098,6 +1348,18 @@
                   {
                     "column": "verdict",
                     "op": "==",
+                    "value": "portal_error"
+                  }
+                ],
+                "id": "portal_error",
+                "reason": "Ticket có nêu câu lỗi cổng TCQG (tiêu đề / mô tả / bình luận / chữ trong ảnh): phân loại theo bảng ams_tcqg_error_rules rồi chuyển đúng đội hoặc trả shop.",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
                     "value": "not_synced"
                   }
                 ],
@@ -1137,7 +1399,7 @@
             "max_items": 1,
             "on_item_error": "continue"
           },
-          "guard": "s01e_customer_facts.rows_derived.0.verdict in ['not_synced', 'answered']",
+          "guard": "s01e_customer_facts.rows_derived.0.verdict in ['not_synced', 'answered', 'portal_error']",
           "inputs": {
             "filename": "vac-tcqg-sync-check-${run_id}.png",
             "header": "${job.header}",
@@ -1204,11 +1466,21 @@
             "s02c_evidence",
             "s01e_customer_facts",
             "s00b_ticket_facts",
-            "s00a_jira_get_issue"
+            "s00a_jira_get_issue",
+            "s00h_error_scan"
           ],
           "inputs": {
             "rows": [
               {
+                "error_action": "${s00h_error_scan.rows_derived.0.error_action}",
+                "error_assignee": "${s00h_error_scan.rows_derived.0.error_assignee}",
+                "error_cause": "${s00h_error_scan.rows_derived.0.error_cause}",
+                "error_epic": "${s00h_error_scan.rows_derived.0.error_epic}",
+                "error_found": "${s00h_error_scan.rows_derived.0.error_found}",
+                "error_from_image": "${s00h_error_scan.rows_derived.0.error_from_image}",
+                "error_line": "${s01e_customer_facts.rows_derived.0.error_line}",
+                "error_reply": "${s00h_error_scan.rows_derived.0.error_reply}",
+                "error_team": "${s00h_error_scan.rows_derived.0.error_team}",
                 "evidence_filename": "vac-tcqg-sync-check-${run_id}.png",
                 "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
                 "lines": "${s01e_customer_facts.rows_derived.0.lines}",
@@ -1226,11 +1498,11 @@
             "derivations": [
               {
                 "as": "to_project",
-                "expr": "1 if col['verdict'] == 'not_synced' else 0"
+                "expr": "1 if col['verdict'] == 'not_synced' or (col['verdict'] == 'portal_error' and cell_text(col['error_team']) != '') else 0"
               },
               {
                 "as": "reply_only",
-                "expr": "True if col['verdict'] == 'answered' else False"
+                "expr": "True if col['verdict'] == 'answered' or (col['verdict'] == 'portal_error' and cell_text(col['error_team']) == '') else False"
               },
               {
                 "as": "pl",
@@ -1238,11 +1510,11 @@
               },
               {
                 "as": "assignee_team",
-                "expr": "'rsa_vaccine' if col['to_project'] == 1 else ''"
+                "expr": "cell_text(col['error_team']) if col['verdict'] == 'portal_error' else ('rsa_vaccine' if col['to_project'] == 1 else '')"
               },
               {
                 "as": "assignee",
-                "expr": "'anhblv1' if col['to_project'] == 1 else ''"
+                "expr": "cell_text(col['error_assignee']) if col['verdict'] == 'portal_error' else ('anhblv1' if col['to_project'] == 1 else '')"
               },
               {
                 "as": "reply_greeting",
@@ -1250,15 +1522,15 @@
               },
               {
                 "as": "body",
-                "expr": "join_text(col['lines'] or [], '\\n') + ('\\n(Ticket có hơn 10 khách: lượt này kiểm 10 khách đầu.)' if col['over_limit'] == 1 else '')"
+                "expr": "join_text([x for x in ([cell_text(col['error_line'])] if cell_text(col['error_line']) else []) + (col['lines'] or []) if x], '\\n') + ('\\n(Ticket có hơn 10 khách: lượt này kiểm 10 khách đầu.)' if col['over_limit'] == 1 else '')"
               },
               {
                 "as": "reply_result",
-                "expr": "map_value(col['verdict'], {'not_synced': 'Lịch sử tiêm của khách trên ticket đã được kiểm tra; có mũi chưa có mã trên cổng TCQG.', 'answered': 'Lịch sử tiêm của khách trên ticket đã được kiểm tra trên hệ thống.'}, '')"
+                "expr": "(('Hệ thống đã đọc câu lỗi cổng TCQG nêu trên ticket' + (' (đọc từ ảnh đính kèm)' if col['error_from_image'] == 1 else '') + ': ' + cell_text(col['error_cause'])) if col['verdict'] == 'portal_error' else map_value(col['verdict'], {'not_synced': 'Lịch sử tiêm của khách trên ticket đã được kiểm tra; có mũi chưa có mã trên cổng TCQG.', 'answered': 'Lịch sử tiêm của khách trên ticket đã được kiểm tra trên hệ thống.'}, ''))"
               },
               {
                 "as": "reply_cause",
-                "expr": "map_value(col['verdict'], {'not_synced': 'Yêu cầu đã được chuyển cho đội dự án Vaccine đẩy mũi tiêm lên cổng TCQG.', 'answered': 'Kết quả kiểm tra từng khách như bên dưới.'}, '')"
+                "expr": "cell_text(col['error_action']) if col['verdict'] == 'portal_error' else map_value(col['verdict'], {'not_synced': 'Yêu cầu đã được chuyển cho đội dự án Vaccine đẩy mũi tiêm lên cổng TCQG.', 'answered': 'Kết quả kiểm tra từng khách như bên dưới.'}, '')"
               },
               {
                 "as": "reply_action",
@@ -1266,19 +1538,23 @@
               },
               {
                 "as": "reply_text",
-                "expr": "(col['reply_greeting'] + ' em đã kiểm tra lịch sử tiêm trên hệ thống:\\n' + col['body'] + '\\nAnh/chị nhận thông tin giúp em.') if col['verdict'] == 'answered' else ''"
+                "expr": "(col['reply_greeting'] + ' em đã kiểm tra lịch sử tiêm trên hệ thống:\\n' + col['body'] + '\\n' + (cell_text(col['error_action']) + '\\n' if col['verdict'] == 'portal_error' and cell_text(col['error_action']) else '') + 'Anh/chị nhận thông tin giúp em.') if col['reply_only'] else ''"
               },
               {
                 "as": "evidence_files",
-                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['not_synced', 'answered'] else []"
+                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['not_synced', 'answered', 'portal_error'] else []"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text(['SR-11.1 — Hỗ trợ đẩy lịch sử tiêm của KH lên cổng TCQG.', 'Kết quả kiểm tra đồng bộ mũi tiêm trên hệ thống tiêm chủng:', col['body'], 'Nhờ dự án đẩy lịch sử tiêm lên cổng TCQG cho khách ' + col['project_masked'] + '.'], '\\n') if col['verdict'] == 'not_synced' else ''"
+                "expr": "join_text([x for x in ['SR-11.1 — Hỗ trợ đẩy lịch sử tiêm của KH lên cổng TCQG.', ('Câu lỗi cổng đọc được trên ticket' + (' (từ ảnh đính kèm)' if col['error_from_image'] == 1 else '') + ': ' + cell_text(col['error_cause'])) if col['verdict'] == 'portal_error' else 'Kết quả kiểm tra đồng bộ mũi tiêm trên hệ thống tiêm chủng:', col['body'], cell_text(col['error_action']) if col['verdict'] == 'portal_error' else ('Nhờ dự án đẩy lịch sử tiêm lên cổng TCQG cho khách ' + col['project_masked'] + '.')] if x], '\\n') if col['to_project'] == 1 else ''"
               },
               {
                 "as": "stop_reason",
                 "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa có: ' + cell_text(col['missing_text']) + '.', 'no_monitor': 'Ticket chưa có Monitor nên không tra được hệ thống tiêm chủng.', 'read_failed': 'Chưa đọc được khách hoặc lịch sử tiêm của một khách trên hệ thống; không kết luận gì về khách.'}, '')"
+              },
+              {
+                "as": "epic",
+                "expr": "cell_text(col['error_epic']) if col['verdict'] == 'portal_error' else ''"
               }
             ]
           },
@@ -1314,13 +1590,14 @@
           "depends_on": [
             "s02d_ticket_text"
           ],
-          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['not_synced', 'answered']",
+          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['not_synced', 'answered', 'portal_error']",
           "params": {
             "allowed_targets": [
               "wf_ams_w1_02"
             ],
             "business_keys": [
               "assignee",
+              "epic",
               "assignee_team",
               "pl",
               "monitor",
@@ -1330,6 +1607,7 @@
             "handoff_inputs": {
               "assignee": "${s02d_ticket_text.rows_derived.0.assignee}",
               "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+              "epic": "${s02d_ticket_text.rows_derived.0.epic}",
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
@@ -1358,7 +1636,7 @@
           "type": "ai_generated"
         }
       },
-      "version": "2.0.0",
+      "version": "2.1.0",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_14_1": {
