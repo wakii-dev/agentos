@@ -379,6 +379,46 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ── skill catalog (skill-catalog-api) ─────────────────────────────────────
+  /skill-catalog:
+    get:
+      operationId: get_skill_catalog
+      summary: Every published skill the caller can see, by functional category.
+      description: |
+        Requires skill.read (the gate and visibility rule of GET /skills). The caller's own
+        tenant only. Each skill says what it reads or writes, which systems and tools it
+        calls, its source (general engine skill, aegis, internal or external MCP), and
+        whether THIS caller can use it; when not, every blocker names who resolves it.
+        `systems` lists the systems the visible skills call plus the ones the endpoint
+        registry knows for this environment that the tenant has not connected. Read-only,
+        not paged.
+      tags: [skills]
+      parameters:
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/SkillCategory' }
+        - name: source
+          in: query
+          schema: { $ref: '#/components/schemas/SkillCatalogSource' }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 256 }
+        - name: usable
+          in: query
+          schema: { type: boolean }
+        - name: locale
+          in: query
+          schema: { type: string, enum: [vi, en], default: vi }
+      responses:
+        '200':
+          description: The catalog.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SkillCatalog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   # ── skills ────────────────────────────────────────────────────────────────
   /skills:
     get:
@@ -10705,6 +10745,129 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Skill'
+    SkillCatalog:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, environment, categories, systems]
+      properties:
+        tenant_id: { type: string }
+        environment: { type: [string, 'null'], description: "AGENTOS_PLATFORM_ENVIRONMENT of this deployment; null when not set" }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/SkillCatalogCategory' }
+        systems:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogSystem' }
+    SkillCatalogCategory:
+      type: object
+      additionalProperties: false
+      required: [category, label, skills]
+      properties:
+        category:
+          oneOf: [{ $ref: '#/components/schemas/SkillCategory' }, { type: 'null' }]
+          description: "null = a skill type the registry does not know"
+        label: { type: string }
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/SkillCatalogItem' }
+    SkillCatalogItem:
+      type: object
+      additionalProperties: false
+      required: [skill_id, library_id, version, name, mission, skill_type, category, source, effects, visibility, inputs, outputs, tools, usable, blockers]
+      properties:
+        skill_id: { type: string, description: "the tenant row id (may carry a .<tenant> suffix)" }
+        library_id: { type: string, description: "the id a pack skill_ref names" }
+        version: { type: [string, 'null'] }
+        name: { type: string }
+        mission: { type: string }
+        skill_type: { type: string }
+        category:
+          oneOf: [{ $ref: '#/components/schemas/SkillCategory' }, { type: 'null' }]
+        source: { $ref: '#/components/schemas/SkillCatalogSource' }
+        effects: { $ref: '#/components/schemas/SkillCatalogEffects' }
+        visibility: { type: string }
+        inputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, type, required, description]
+            properties:
+              name: { type: string }
+              type: { type: string }
+              required: { type: boolean }
+              description: { type: string }
+        outputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, type]
+            properties:
+              name: { type: string }
+              type: { type: string }
+        tools:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [server_key, tool, effects, delegation_level]
+            properties:
+              server_key: { type: string }
+              tool: { type: string }
+              effects:
+                oneOf: [{ $ref: '#/components/schemas/McpEffects' }, { type: 'null' }]
+              delegation_level: { type: [string, 'null'] }
+        usable: { type: boolean }
+        blockers:
+          type: array
+          items: { $ref: '#/components/schemas/SkillBlocker' }
+    SkillBlocker:
+      type: object
+      additionalProperties: false
+      required: [code, owner, server_key, message]
+      properties:
+        code: { $ref: '#/components/schemas/SkillBlockerCode' }
+        owner: { $ref: '#/components/schemas/SkillBlockerOwner' }
+        server_key: { type: [string, 'null'] }
+        message: { type: string }
+    CatalogSystem:
+      type: object
+      additionalProperties: false
+      required: [server_key, display_name, source, tenant_status, reachable, endpoint_status, your_credential, skills]
+      properties:
+        server_key: { type: string }
+        display_name: { type: string }
+        source: { $ref: '#/components/schemas/SkillCatalogSource' }
+        tenant_status: { $ref: '#/components/schemas/CatalogSystemStatus' }
+        reachable: { type: boolean }
+        endpoint_status: { $ref: '#/components/schemas/CatalogEndpointStatus' }
+        your_credential: { $ref: '#/components/schemas/CatalogCredential' }
+        skills: { type: integer, minimum: 0 }
+    SkillCategory:
+      type: string
+      enum: [ingest, transform, assess, decide, output, govern, monitor]
+    SkillCatalogSource:
+      type: string
+      enum: [general, aegis, internal_mcp, external_mcp, mixed, unknown]
+    SkillCatalogEffects:
+      type: string
+      enum: [none, read, write, unknown]
+    SkillBlockerCode:
+      type: string
+      enum: [system_not_in_tenant, system_disabled, endpoint_not_ready, tool_missing, tool_disabled, tool_not_allowed, role_denied, credential_missing, skill_type_unknown]
+    SkillBlockerOwner:
+      type: string
+      enum: [admin, mcp_team, user, agentos]
+    CatalogSystemStatus:
+      type: string
+      enum: [connected, disabled, not_in_tenant]
+    CatalogEndpointStatus:
+      type: string
+      enum: [planned, ready, verified, none]
+    CatalogCredential:
+      type: string
+      enum: [ok, missing, not_needed]
     SkillLifecycleAck:
       type: object
       required: [status, skill_id]
