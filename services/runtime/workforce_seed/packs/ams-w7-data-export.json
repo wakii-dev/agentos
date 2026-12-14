@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3160 (2026-12-14): wf_ams_sr_06_1 2.10.0 → 3.0.0, không đổi hành vi — Portal publish lại khi sửa bảng đã tạo 2.10.0 / 2.11.0 trên dev nên bản pack 2.10.0 bị sync bỏ qua (#3050); 3.0.0 vượt hẳn dải 2.x.",
     "W7 'Xuất dữ liệu' — FINISHED pack = draft + this overlay + fragments wf_ams_sr_06_1 / 07_1 / 08_1 (scripts/pack_from_template.py --finish). 1.1.0 (#2613, spec ams-sr-data-export Phase 1): điều phối, không tự xuất dữ liệu (bỏ data-warehouse, export_by_template, link có hạn — R-17).",
     "W7 không ghi Jira (R-23): đọc ticket qua jira / jira-files (L0), mọi comment cho reporter là chuyển việc tới WF-W1-04; Phase 2 giao W1-02 lane kết luận. Tra chức danh Inside ICT ∥ LC (L0, phiếu SSO của Monitor, item_actor_sso). Quyết định ai phải confirm là bảng (danh sách chức danh theo mã, ams_pii_column_aliases, ams_bod_members, ams_data_export_words), không gọi mô hình; mô hình duy nhất là OCR ảnh (tier vision tự host).",
     "Phase 1 dừng sau phiếu AMS (người duyệt = Monitor, ams.approver): duyệt ⇒ «Cần xử lý» mail_deferred, AMS gửi mail tay; từ chối ⇒ dừng, không ghi gì. Tenant: SR-06.1 fptshop; SR-07.1, SR-08.1 long_chau.",
@@ -7824,7 +7825,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.10.0"
+      "version": "3.0.0"
     },
     {
       "data_classes": [

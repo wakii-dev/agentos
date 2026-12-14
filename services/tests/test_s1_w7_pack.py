@@ -57,7 +57,7 @@ def test_the_drafts_are_held_back_and_the_fragments_replace_them():
     assert overlay["workflows"] == {wf: {"deploy": False} for wf in ALL}
     assert overlay["include_workflows"] == [*ALL, RESULT]
     assert [w["id"] for w in _pack()["workflows"]] == [*ALL, RESULT]
-    assert [w["version"] for w in _sr()] == ["2.10.0", "2.7.0", "2.7.0"]  # #3149; #3133; #3082; #3046, #3047 (#3040: SR-06.1)
+    assert [w["version"] for w in _sr()] == ["3.0.0", "2.7.0", "2.7.0"]  # #3160 (> Portal 2.11.0 on dev); #3149; #3133; #3082; #3046, #3047 (#3040: SR-06.1)
     assert {w["status"] for w in _sr()} == {"published"}
     assert (_result()["version"], _result()["status"]) == ("1.3.0", "published")  # #3149, #3045, #3047
     assert _pack()["pack_version"] == "1.9.0"  # #3149, #3045, #3047, #3133
