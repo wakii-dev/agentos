@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_14_1",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-14.1 - Hỗ trợ check lịch hẹn tiêm",
@@ -973,7 +973,7 @@
               },
               {
                 "as": "masked",
-                "expr": "[c['lcv_id'][:4] + '…' + c['lcv_id'][-4:] for c in (col['customers'] or [])]"
+                "expr": "[(c['lcv_id'][:6] + '…' + c['lcv_id'][-6:]) if len(c['lcv_id']) > 14 else c['lcv_id'] for c in (col['customers'] or [])]"
               },
               {
                 "as": "vn",
