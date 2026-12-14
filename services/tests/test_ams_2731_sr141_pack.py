@@ -62,7 +62,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_14_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.1.0"  # #2773: jira-requester-read runner_pat and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.0"  # #2773: jira-requester-read runner_pat and shipped["status"] == "published"
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 
@@ -204,3 +204,25 @@ def test_the_golden_covers_every_ticket_verdict_and_never_writes():
     for c in cases:
         d = c["expect"]["decisions"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and d["calls.jira-confluence.jira_add_comment"] == 0
+
+
+def test_two_customers_no_longer_mask_to_the_same_string():
+    """#3174 — tìm ra từ E2E VADS-35595.
+
+    Che 4+4 làm hai mã khác nhau cùng ra một chuỗi (vd «LP58…0835»); comment
+    ghi «nhờ dự án lấy log thao tác lịch hẹn của khách LP58…0835» nên dự án không biết tra
+    khách nào. Mã LP luôn mở đầu «LP58» (LP + 2 số đầu mã shop) nên chỉ còn 4 số cuối để
+    phân biệt.
+    """
+    from services.runtime.specs.expr_engine import evaluate
+
+    a, b = "LP999000111222333444", "LP999000111222555444"  # tổng hợp, cùng dạng mã thật
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_sr_14_1")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01e_customer_facts")
+    expr = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "masked")
+    masked = evaluate(expr, {"col": {"customers": [{"lcv_id": a}, {"lcv_id": b}]}})
+    assert masked == ["LP9990…333444", "LP9990…555444"]
+    assert masked[0] != masked[1]
+    assert a not in masked[0] and b not in masked[1]      # vẫn che
+    # mã ngắn thì giữ nguyên, không cắt thành vô nghĩa
+    assert evaluate(expr, {"col": {"customers": [{"lcv_id": "LP12345"}]}}) == ["LP12345"]
