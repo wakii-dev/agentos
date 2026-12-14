@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3167 B (spec ams-sr-09-1 R-1, 2026-12-14): W1-01 1.149.0 (trên ci 1.148.0), ams_required_fields 1.52.0 (trên ci 1.51.0) — dòng job_title của SR-09.1 nhận chức danh ghi bằng mã hoặc bằng tên (sheet AMS v02 r230: «Inside, mail, chức danh»): «chức danh 01096», «Chức danh: NV bán hàng», «Chức danh - NV bán hàng», «Chức danh là NV bán hàng», «Chức danh NV bán hàng», ô bảng «| Chức danh | NV bán hàng |». Vẫn bắt buộc đủ năm mục; chỉ hỏi khi ticket không nêu chức danh nào. Dòng của UC khác không đổi.",
     "SR-11.1 câu hỏi lại gọi đúng nghiệp vụ (2026-12-14, #3176, E2E VADS-35632): dòng ams_required_fields của SR-11.1 chép từ SR-14.1 nên mang nguyên câu «mã LC (LP…) của khách cần KIỂM TRA LỊCH HẸN TIÊM» — shop đọc sẽ tưởng bị hỏi nhầm việc. Đổi thành «…cần ĐẨY LỊCH SỬ TIÊM LÊN CỔNG TCQG», label tương ứng. ams_required_fields 1.50.0 → 1.51.0; wf_ams_w1_01 1.146.0 → 1.147.0 (đọc bảng vừa đổi). Định tuyến vẫn đúng SR-11.1, chỉ sai câu chữ.",
     "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
     "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
@@ -6289,9 +6290,9 @@
           "use_case": "SR-09.1",
           "field": "job_title",
           "label": "chức danh",
-          "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S",
+          "pattern": "chuc\\s*danh[\\s\\S]{0,120}?(?<!\\d)\\d{5}(?!\\d)|chuc\\s*danh\\s*:\\s*\\S|chuc\\s*danh(?:\\s+la\\b|\\s*[-–=|]+)?[\\s*|]*(?!(?:cua|nguoi|can|gi|nao|nay|va|hoac|khong|chua|la|de|cho|duoc|moi|tren|o|thi|ma)\\b)[a-z]{2}",
           "source": "text",
-          "ask": "thiếu chức danh (mã và tên chức danh) của người cần phân quyền",
+          "ask": "thiếu chức danh (mã hoặc tên chức danh) của người cần phân quyền",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7420,7 +7421,7 @@
           "tier": ""
         }
       ],
-      "version": "1.51.0"
+      "version": "1.52.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10298,7 +10299,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.148.0"
+      "version": "1.149.0"
     },
     {
       "data_classes": [

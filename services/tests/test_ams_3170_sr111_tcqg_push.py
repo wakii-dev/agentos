@@ -220,7 +220,7 @@ def test_versions():
     assert overlay["workflows"][WF]["version"] == "2.1.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.51.0"
+    assert table["version"] == "1.52.0"
 
 
 def test_the_ask_text_names_this_use_case_not_the_appointment_one():
