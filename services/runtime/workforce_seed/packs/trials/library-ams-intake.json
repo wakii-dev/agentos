@@ -7,7 +7,8 @@
     "#2724 (2026-12-10): ams_use_case_route@1.4.0 = the 1.3.0 contract rows + four rows for the image column (none counts only without an image, some only with one).",
     "#3069: ams_use_case_route@1.5.0 — none_of bỏ nhãn mẫu form đã liệt kê trong bảng form_labels; nội dung ô và tiêu đề vẫn được đọc.",
     "#3100 (2026-12-11): ams_ticket_required_check@1.5.0 reuses the 1.4.0 contract cases (same contract; image links no longer count, new image_link_only column).",
-    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ams_use_case_detect@1.2.0 reuses the 1.1.0 contract cases (same contract; memo only)."
+    "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ams_use_case_detect@1.2.0 reuses the 1.1.0 contract cases (same contract; memo only).",
+    "#3149 (2026-12-14): reply_approval_classify@1.0.0 — contract case like ams_use_case_detect (extract simulated in trial, two fixed fields, a usage cannot set fields)."
   ],
   "cases": [
     {
@@ -4578,6 +4579,32 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "reply_approval_classify",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "document": "Em cứ làm theo yêu cầu nhé."
+      },
+      "expect": {
+        "extraction": {
+          "validation": {
+            "outcome": "pass"
+          }
+        }
+      },
+      "simulated": [
+        "extract_fields"
+      ],
+      "refuse": [
+        {
+          "params": {
+            "fields": []
+          },
+          "match": "not inputs declared by the definition"
+        }
+      ]
     }
   ]
 }

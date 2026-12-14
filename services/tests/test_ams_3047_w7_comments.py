@@ -25,6 +25,9 @@ SUBJECT = "[AMS] Xin duyệt xuất dữ liệu chuỗi ICT — ticket FADS-9701
 
 def _decide(verdict: str, *, sender="Duyet.Vien@mock.example", subject=SUBJECT,
             body="Anh không đồng ý xuất dữ liệu này.") -> dict:
+    # #3149 (AD-52): the quote is cut ONCE in r03_reply_rows (body_own); r04 reads body_own
+    body = _derive(_steps(RESULT_WF)["r03_reply_rows"],
+                   {"items": [{"document": {"text": body}}], "report": []})["body_own"]
     step = _steps(RESULT_WF)["r04_decide"]
     row = {"status": "replied", "issue_key": "FADS-9701", "summary": "Xuất data",
            "ticket_error": "", "reporter_name": "NV-MOCK-2603", "monitor_name": "giamsatmau",
@@ -33,7 +36,9 @@ def _decide(verdict: str, *, sender="Duyet.Vien@mock.example", subject=SUBJECT,
            "read_failed": 0, "reply_sender": sender, "subject": subject, "reply_body": body,
            # #3045: the use case comes from the workflow that sent the mail
            "request_id": "handoff:wf_ams_sr_06_1.fptshop:ib_mail_send:FADS-9701",
-           "routes": _w1_table("ams_use_case_routes"), "replies": _w1_table("ams_reject_replies")}
+           "routes": _w1_table("ams_use_case_routes"), "replies": _w1_table("ams_reject_replies"),
+           # #3149: r04 inputs — no model item (regex decided), the table for the quote check
+           "model_items": [], "words": _table("ams_data_export_words")}
     return _derive(step, row)
 
 

@@ -47,7 +47,8 @@ def _r04(**kw) -> dict:
            "routes": _table(w1, "ams_use_case_routes"), "replies": _table(w1, "ams_reject_replies"),
            "reply_body": "Anh không đồng ý.\nĐơn này đã xuất key rồi.",
            # #3047: the replier and the sent subject (W7 comments; SR-20.1 uses its own sentences)
-           "reply_sender": "khoi.mau@mock.example", "subject": "[AMS] Xin duyệt FADS-1"}
+           "reply_sender": "khoi.mau@mock.example", "subject": "[AMS] Xin duyệt FADS-1",
+           "model_items": [], "words": _table(load_pack_file(W7), "ams_data_export_words")}  # #3149
     out = _interpret(_COMPILED["r04_decide"]["config"]["skill_spec"], {"rows": [{**row, **kw}]}, "run_t", "r04_decide")
     frame = next(iter(out.values()))
     return (frame.get("records") or [frame])[0] if isinstance(frame, dict) and "records" in frame else frame

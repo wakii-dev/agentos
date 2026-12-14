@@ -107,7 +107,7 @@ def test_fields_plan_1_4_0_is_1_3_0_plus_the_ack_comment_column():
     assert [d for d in new if d["as"] != "ack_comment"] == _derivations("1.3.0")
     ack = [d for d in new if d["as"] == "ack_comment"]
     assert len(ack) == 1 and "map_value('ack_comment', col['cfg'], '')" in ack[0]["expr"]
-    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.16.0"
+    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.17.0"  # #3149 (1.16.0 = #2993)
 
 
 def _plan(project: str, use_case: str, route: str = "wf_x") -> dict:

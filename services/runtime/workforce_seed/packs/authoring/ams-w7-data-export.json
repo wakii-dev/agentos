@@ -28,7 +28,7 @@
       "1.3.0 (#2939 / #2936, 2026-12-10, FADS-53349): SR-06/07/08.1 2.1.1 — (a) lý do dừng «Chưa tra được chức danh» tách theo nguyên nhân: cổng đơn vị từ chối tài khoản chạy (lỗi tra có chữ «chưa được làm việc ở đơn vị», cột gate_refused của ib_titles ⇒ gate_blocked của ib_decide) ⇒ «Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.»; lỗi khác giữ câu cũ nhưng bỏ «(lỗi hệ thống: <mã>)» khi mã chỉ là reporter (failed_note chỉ liệt kê mã người khác). (b) câu W7 nhờ requester gửi WF-W1-04 (reply_text của ib_decide) đổi sang MỘT câu ngắn «Nhờ anh/chị [~reporter] …» đọc từ bảng mới ams_data_export_asks 1.0.0 (confirm_tbp, confirm_bod, title_missing, other + ask_template_missing), không còn «Dear», đoạn lý do, chữ chức danh.",
       "1.6.0 (#3045, spec ams-sr-20-1-software-key T-8/T-10, AD-8/AD-9): ams_data_export_chains 1.3.0 (dòng FADS · SR-20.1 + cột agree_pl / agree_epic / agree_team_comment); wf_ams_sr_data_export_mail_result 1.1.0 nhận cả SR-20.1: use case lấy theo workflow gửi thư (request_id handoff:<workflow>:… ⇄ W1 ams_use_case_routes), không còn đoán theo project (FADS có cả SR-06.1 lẫn SR-20.1); đồng ý ⇒ W1-02 kèm PL / Epic / comment của dòng chuỗi, từ chối ⇒ câu ams_reject_replies của use case (lý do = thư trả lời, ≤300 ký tự) nếu có, không có ⇒ câu W7 như cũ. SR-06/07/08.1 không đổi hành vi."
     ],
-    "pack_version": "1.8.0",
+    "pack_version": "1.9.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
@@ -5485,7 +5485,7 @@
       },
       {
         "name": "ams_data_export_words",
-        "version": "1.2.0",
+        "version": "1.3.0",
         "description": "Từ khoá trên chữ đã fold_text (trừ kind negation-raw / conditional-after / header-line: khớp chữ gốc, (?i)). kind confirm = bình luận / ảnh xác nhận đồng ý cho yêu cầu (Phase 1). kind question = câu hỏi; kind conditional (nếu / if) và conditional-after (thì đứng SAU một từ confirm, khớp chữ gốc để «Thị» không thành «thì») = câu điều kiện — một vế câu (tách ở . , ; ! ?) khớp question hoặc điều kiện không phải xác nhận; bình luận có một vế khẳng định khớp confirm là xác nhận, chỉ có vế hỏi / vế điều kiện có từ confirm là «hỏi». Từ chối = MỘT danh sách phủ định (kind negation, chữ đã fold; kind negation-raw: từ phủ định trùng chữ thường sau khi bỏ dấu — khỏi/khối, hông/Hồng, đừng/đúng — khớp chữ gốc, dạng không dấu vẫn tính) + tối đa 2 từ chèn (kind negation-gap: thể, được, có, cần, phải, muốn, hoàn toàn) ghép với MỌI từ confirm và kind negated (từ vựng từ chối của WF-W1-01 s08c_confirm_facts, nguyên văn) + kind refuse (từ chối đứng một mình). Từ chối thắng xác nhận, xét trên cả bình luận và từng vế. Dấu ’ đổi thành ' trước khi khớp. kind header-line = dòng tiêu đề bảng trên chữ OCR của ảnh (có |, tab, hoặc ≥ 3 ô cách nhau ≥ 2 dấu cách): từ confirm chỉ tính trên dòng văn xuôi. Mỗi mẫu ghép ≤ 200 ký tự (giới hạn của regex_match, test chốt). Sửa = sửa dòng. Từ khoá mẫu cột trong mô tả nằm ở bảng dùng chung của W1.",
         "columns": [
           {
@@ -5537,6 +5537,14 @@
           {
             "kind": "confirm",
             "pattern": "\\bcf\\b"
+          },
+          {
+            "kind": "confirm",
+            "pattern": "\\bo+k+(e+|i+e?|ay|ela)?\\b"
+          },
+          {
+            "kind": "confirm",
+            "pattern": "\\b(duoc|dc)\\b"
           },
           {
             "kind": "negation",
@@ -5652,7 +5660,7 @@
           },
           {
             "kind": "negated",
-            "pattern": "(dong\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\s*nhan|okay|okie|oke|ok)([^a-z]|$)"
+            "pattern": "(dong\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\s*nhan|o+k+(e+|i+e?|ay|ela)?|duoc|dc)([^a-z]|$)"
           },
           {
             "kind": "refuse",

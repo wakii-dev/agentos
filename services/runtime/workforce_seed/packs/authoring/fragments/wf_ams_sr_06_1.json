@@ -15,7 +15,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_06_1",
-    "version": "2.8.0",
+    "version": "2.10.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi ICT",
