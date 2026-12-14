@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.18.0",
+  "pack_version": "1.19.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -2485,6 +2485,152 @@
                 {
                   "as": "assign_only",
                   "expr": "bool(col['assign_pending']) and bool(col['monitor_in_ams'])"
+                },
+                {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "ticket_pl_real",
+                  "expr": "[p for p in split_text(col['ticket_pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                },
+                {
+                  "as": "pl",
+                  "expr": "'' if col['monitor_only'] else (join_text(col['ticket_pl_real'], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
+                },
+                {
+                  "as": "pl_source",
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text(col['ticket_pl_real'], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "ack_comment",
+                  "expr": "cell_text(map_value('ack_comment', col['cfg'], ''))"
+                },
+                {
+                  "as": "fields_note",
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if col['applies'] == 1 and cell_text(col['route']) != '' and not col['cfg'] else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.6.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_fields_plan",
+        "name": "Lập đề xuất Monitor, Assignee, PL, Epic cho ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ use case đã định tuyến và các bảng cấu hình (trường theo use case, đội Monitor AMS, trạng thái mở, PL giữ chỗ) đề xuất Monitor, Assignee, PL, Epic cho ticket và lý do của từng giá trị — giữ giá trị đang có trên ticket khi hợp lệ, không ghi Jira (bước gắn trường làm việc đó sau khi AMS duyệt). Ticket chưa nhận diện được use case: Assignee = Monitor AMS gắn ở phiếu. #2993 (R-13) + #3166: Monitor ngoài AMS ⇒ gắn lại khi ticket Open/Re-Open (ams_open_statuses) hoặc UC monitor_ams_required; Monitor AMS mà Assignee khác Monitor ⇒ assign_pending; trường hợp cũ (Assignee trống, UC assignee = monitor) ⇒ assign_only, còn lại ⇒ monitor_confirm (phiếu AMS xác nhận Monitor).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, project_key, use_case, route, ticket_monitor, ticket_pl, ticket_assignee, status, fields_cfg (ams_use_case_fields), ams_team (ams_monitors), open_cfg (ams_open_statuses), pl_hold_cfg (ams_pl_placeholders)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính applies, monitor, monitor_source, handoff_monitor, assignee, assign_only, pl, pl_source, epic, fields_note theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "uc_rows",
+                  "expr": "[r for r in (col['fields_cfg'] or []) if cell_text(col['route']) != '' and cell_text(r['use_case']) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "cfg",
+                  "expr": "([r for r in col['uc_rows'] if cell_text(r['project']) == cell_text(col['project_key'])] or [None])[0]"
+                },
+                {
+                  "as": "applies",
+                  "expr": "1 if cell_text(col['project_key']) != '' else 0"
+                },
+                {
+                  "as": "monitor_only",
+                  "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
+                },
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_ams_required",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if map_value('monitor_ams_required', r, False) in [True, 'true', 'True']]) > 0"
+                },
+                {
+                  "as": "monitor_reassign",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and (col['status_open'] or col['monitor_ams_required'])"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_prev",
+                  "expr": "cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''"
+                },
+                {
+                  "as": "monitor_source",
+                  "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_monitor",
+                  "expr": "col['monitor'] if col['monitor_ams_required'] else None"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "col['monitor'] if col['applies'] == 1 and col['monitor_in_ams'] else ''"
+                },
+                {
+                  "as": "assignee_from_monitor",
+                  "expr": "not col['monitor_only'] and col['applies'] == 1"
+                },
+                {
+                  "as": "assign_pending",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and col['monitor_in_ams'] and cell_text(map_value('ticket_assignee', col, '')) != cell_text(col['ticket_monitor'])"
+                },
+                {
+                  "as": "assign_only",
+                  "expr": "bool(col['assign_pending']) and cell_text(map_value('ticket_assignee', col, '')) == '' and not col['monitor_only'] and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
+                },
+                {
+                  "as": "monitor_confirm",
+                  "expr": "bool(col['assign_pending']) and not col['assign_only']"
                 },
                 {
                   "as": "pl_hold",

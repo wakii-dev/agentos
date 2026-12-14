@@ -24,7 +24,7 @@ CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
 PINS = {
     "ams_required_fields": "1.51.0",
-    "wf_ams_w1_01": "1.147.0",
+    "wf_ams_w1_01": "1.148.0",
     "ams_w2_conclusions": "1.63.0",
     WF: "1.6.3",
 }

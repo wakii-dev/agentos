@@ -78,5 +78,6 @@ def test_no_write_step_consumes_ticket_view() -> None:
     # #2451: the later approval cards show it too (#2226 s05c, #2135 s05t, #2259 s05a,
     # #2201 s05h) — still display only: every user is an approval card, no write step
     assert users == ["s05h_chat_approval", "s05t_confirm_approval", "s05a_assign_approval",
+                     "s05m_monitor_confirm_approval",  # #3166 R-14
                      "s05c_conclusion_approval", "s05cm_conclusion_manual_approval"]  # #3047
     assert {s["type"] for s in steps if s["id"] in users} == {"approval"}

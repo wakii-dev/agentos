@@ -713,7 +713,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "((" + (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
-        " and not s00_run_inputs.rows_derived.0.assign_only_run"
+        " and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run"  # #3166 R-14
         # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
         " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})) and not s04e_comment_text.rows_derived.0.dup_comment"  # #2589
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
