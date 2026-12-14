@@ -72,8 +72,8 @@ def test_versions_pack_and_overlay():
     pack = _load(PACKS / "ams-w1-ticket-coordination.json")
     overlay = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
     assert next(t for t in pack["tables"] if t["name"] == "ams_use_case_keywords")["version"] == "1.47.0"
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.147.0"
-    assert overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.147.0"
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.148.0"
+    assert overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.148.0"
 
 
 # ---- wf_ams_sr_16_1 2.2.0 ------------------------------------------------------------------------------------------

@@ -34,7 +34,8 @@ BEFORE_S07A = (
     "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run"
     " and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run"
     " and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0."
-    "assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
+    "assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run"  # #3166 R-14
+    " and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
     "rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)")
 WRITES = ("s06qb_jira_add_comment", "s06qe_jira_transition")
 #: #3026: the part of the s06qe guard that is not shared with s07c; s07c runs when it is false.
@@ -107,7 +108,7 @@ def test_fields_plan_1_4_0_is_1_3_0_plus_the_ack_comment_column():
     assert [d for d in new if d["as"] != "ack_comment"] == _derivations("1.3.0")
     ack = [d for d in new if d["as"] == "ack_comment"]
     assert len(ack) == 1 and "map_value('ack_comment', col['cfg'], '')" in ack[0]["expr"]
-    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.18.0"  # #3157 (1.17.0 = #3149, 1.16.0 = #2993)
+    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.19.0"  # #3166 R-14; #3157 (1.17.0 = #3149, 1.16.0 = #2993)
 
 
 def _plan(project: str, use_case: str, route: str = "wf_x") -> dict:
@@ -127,7 +128,7 @@ def _plan(project: str, use_case: str, route: str = "wf_x") -> dict:
 
 def test_w1_01_s07d_reads_the_ack_comment_of_the_use_case_row():
     assert _steps("wf_ams_w1_01")["s07d_fields"]["skill_ref"] == {
-        "skill_id": "ams_ticket_fields_plan", "version": "1.5.0"}  # #2993 R-13
+        "skill_id": "ams_ticket_fields_plan", "version": "1.6.0"}  # #3166 R-14
     assert _plan("TADS", "SR-05.1")["ack_comment"] == ACK
 
 
@@ -161,9 +162,9 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.147.0", "1.75.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.148.0", "1.76.0")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.75.0"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.76.0"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
@@ -234,7 +235,8 @@ def test_the_first_step_runs_only_in_the_approved_fields_only_lane_with_a_text()
 #: that the approval always runs before the write (a false approval guard would auto-approve the barrier).
 APPROVAL = ("(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0."
             "conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs."
-            "rows_derived.0.chat_decided_run) and ")
+            "rows_derived.0.monitor_confirm_run"  # #3166 R-14
+            " and not s00_run_inputs.rows_derived.0.chat_decided_run) and ")
 
 
 def test_the_write_guards_and_the_transition_chain():
