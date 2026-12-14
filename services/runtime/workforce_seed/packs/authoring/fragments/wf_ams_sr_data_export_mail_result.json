@@ -8,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_data_export_mail_result",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "status": "published",
     "domain": "ams",
     "name": "Nhận kết quả phản hồi mail xin duyệt xuất dữ liệu",
@@ -219,7 +219,7 @@
         {
           "id": "r03_reply_rows",
           "type": "ai_generated",
-          "title": "Chữ thư trả lời thành một dòng ý kiến (bỏ mốc trang)",
+          "title": "Chữ thư trả lời thành một dòng ý kiến (bỏ mốc trang); chỉ phần người duyệt viết (body_own: cắt phần trích mail gốc — dòng >, From:, Từ:, Original Message, gạch dưới, On … wrote:)",
           "skill_ref": {
             "skill_id": "column_derive",
             "version": "1.0.1"
@@ -252,8 +252,16 @@
                 "expr": "text_replace(text_replace(col['text'], '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')"
               },
               {
+                "as": "body_own",
+                "expr": "regex_extract(regex_extract(cell_text(col['body'])[:10000], '(?ms)\\\\A(.*?)(?=^[ \\\\t]*(?:>|\\\\*?(?:From|Từ)\\\\*?:|-----\\\\s*Original Message\\\\s*-----|_{8,}|On .*wrote:|(?:Vào|Lúc) .*đã viết:)|\\\\Z)', 1), '(?s)^\\\\s*(.*?)\\\\s*$', 1)"
+              },
+              {
                 "as": "comments",
-                "expr": "[{'account': 'reply', 'name': 'Người duyệt dữ liệu', 'raw': text_replace(col['body'], '’', '\\'')}] if regex_match(col['body'], '\\\\S') else []"
+                "expr": "[{'account': 'reply', 'name': 'Người duyệt dữ liệu', 'raw': text_replace(col['body_own'], '’', '\\'')}] if regex_match(col['body_own'], '\\\\S') else []"
+              },
+              {
+                "as": "own_items",
+                "expr": "[{'text': col['body_own']}] if regex_match(col['body_own'], '\\\\S') else []"
               }
             ]
           }
@@ -281,9 +289,33 @@
           }
         },
         {
+          "depends_on": [
+            "r03_reply_rows",
+            "r03b_opinion"
+          ],
+          "for_each": {
+            "as": "own",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${r03_reply_rows.rows_derived.0.own_items}"
+          },
+          "guard": "own and own.text and r03b_opinion.rows_derived.0.verdicts.0.verdict not in ['agree', 'refuse']",
+          "id": "r03c_reply_model",
+          "inputs": {
+            "document": "${own.text}"
+          },
+          "skill_ref": {
+            "skill_id": "reply_approval_classify",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#6",
+          "title": "Bộ chấm regex chưa quyết (hỏi lại / chưa rõ) ⇒ mô hình tự host đọc phần người duyệt viết (đã redact PII, thư là dữ liệu): chỉ ra đồng ý kèm câu trích nguyên văn hoặc mơ hồ; lỗi / hết giờ / output hỏng ⇒ không có kết quả (r04 ⇒ chưa rõ)",
+          "type": "ai_generated"
+        },
+        {
           "id": "r04_decide",
           "type": "ai_generated",
-          "title": "Kết luận: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý» (tất định)",
+          "title": "Kết luận: đồng ý ⇒ W1-02, từ chối ⇒ W1-04, chưa rõ / hết hạn / lỗi theo dõi ⇒ «Cần xử lý». Regex quyết trước; regex chưa quyết thì nhận đồng ý của mô hình chỉ khi câu trích có nguyên văn trong thư và không có từ phủ định / từ chối của bảng (tất định); từ chối chỉ do regex",
           "skill_ref": {
             "skill_id": "column_derive",
             "version": "1.0.1"
@@ -292,7 +324,8 @@
           "depends_on": [
             "r01_ticket",
             "r03_reply_rows",
-            "r03b_opinion"
+            "r03b_opinion",
+            "r03c_reply_model"
           ],
           "inputs": {
             "rows": [
@@ -311,9 +344,11 @@
                 "request_id": "${request_id}",
                 "routes": "${table.ams_use_case_routes}",
                 "replies": "${table.ams_reject_replies}",
-                "reply_body": "${r03_reply_rows.rows_derived.0.body}",
+                "reply_body": "${r03_reply_rows.rows_derived.0.body_own}",
                 "reply_sender": "${reply_sender?}",
-                "subject": "${subject?}"
+                "subject": "${subject?}",
+                "model_items": "${r03c_reply_model.items?}",
+                "words": "${table.ams_data_export_words}"
               }
             ]
           },
@@ -345,8 +380,48 @@
                 "expr": "cell_text(map_value('use_case', col['chain'], ''))"
               },
               {
-                "as": "verdict",
+                "as": "regex_verdict",
                 "expr": "cell_text(map_value('verdict', ((col['verdicts'] or []) + [None])[0], '')) or 'unclear'"
+              },
+              {
+                "as": "model_data",
+                "expr": "map_value('data', map_value('extraction', ((col['model_items'] or []) + [None])[0], None), None)"
+              },
+              {
+                "as": "model_verdict",
+                "expr": "cell_text(map_value('verdict', col['model_data'], ''))"
+              },
+              {
+                "as": "model_evidence",
+                "expr": "regex_extract(cell_text(map_value('evidence', col['model_data'], '')), '(?s)^\\\\s*(.*?)\\\\s*$', 1) or ''"
+              },
+              {
+                "as": "neg_patterns",
+                "expr": "[('(^|[^a-z])(' + cell_text(map_value('pattern', r, '')) + ')([^a-z]|$)') for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) in ['negation', 'negated', 'refuse'] and cell_text(map_value('pattern', r, '')) != '']"
+              },
+              {
+                "as": "neg_raw_patterns",
+                "expr": "[('(?i)(?:^|[^\\\\w])(?:' + cell_text(map_value('pattern', r, '')) + ')(?=[^\\\\w]|$)') for r in (col['words'] or []) if r and cell_text(map_value('kind', r, '')) == 'negation-raw' and cell_text(map_value('pattern', r, '')) != '']"
+              },
+              {
+                "as": "model_ok",
+                "expr": "1 if col['model_verdict'] == 'agree' and col['model_evidence'] != '' and '?' not in col['model_evidence'] and fold_text(col['model_evidence']) in fold_text(cell_text(col['reply_body'])) and not any([regex_match(fold_text(col['model_evidence']), p) for p in col['neg_patterns']]) and not any([regex_match(col['model_evidence'], p) for p in col['neg_raw_patterns']]) else 0"
+              },
+              {
+                "as": "verdict",
+                "expr": "col['regex_verdict'] if col['regex_verdict'] in ['agree', 'refuse'] else ('agree' if col['model_ok'] == 1 else 'unclear')"
+              },
+              {
+                "as": "verdict_source",
+                "expr": "'regex' if col['regex_verdict'] in ['agree', 'refuse'] else ('model' if col['model_ok'] == 1 else '')"
+              },
+              {
+                "as": "verdict_evidence",
+                "expr": "col['model_evidence'] if col['model_ok'] == 1 else ''"
+              },
+              {
+                "as": "model_note",
+                "expr": "('\\n\\nKết luận đồng ý do mô hình tự host đọc thư trả lời (bộ chấm từ khoá chưa quyết), câu trích: «' + col['verdict_evidence'] + '»') if col['verdict_source'] == 'model' else (('\\nMô hình đề xuất đồng ý nhưng câu trích không đạt kiểm (không có nguyên văn trong thư hoặc có từ phủ định / từ chối): «' + col['model_evidence'][:200] + '»') if col['model_verdict'] == 'agree' and col['regex_verdict'] not in ['agree', 'refuse'] else '')"
               },
               {
                 "as": "refuse_tpl",
@@ -358,7 +433,7 @@
               },
               {
                 "as": "reason",
-                "expr": "regex_extract(regex_extract(cell_text(col['reply_body'])[:10000], '(?ms)\\\\A(.*?)(?=^[ \\\\t]*(?:>|From:|Từ:|-----\\\\s*Original Message\\\\s*-----|_{8,}|On .*wrote:)|\\\\Z)', 1), '(?s)^\\\\s*(.*?)\\\\s*$', 1)[:1000]"
+                "expr": "cell_text(col['reply_body'])[:1000]"
               },
               {
                 "as": "mail_subject",
@@ -460,7 +535,8 @@
               "pl": "${r04_decide.rows_derived.0.agree_pl}",
               "epic": "${r04_decide.rows_derived.0.agree_epic}",
               "team_comment": "${r04_decide.rows_derived.0.team_comment}",
-              "skip_narrative": true
+              "skip_narrative": true,
+              "proof_note": "${r04_decide.rows_derived.0.model_note}"
             }
           }
         },
@@ -539,7 +615,7 @@
               {
                 "when": "r04_decide.rows_derived.0.outcome == 'unclear'",
                 "review": "mail_reply_unclear",
-                "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được ý đồng ý hay từ chối — AMS đọc thư trả lời, quyết định và xử lý tay."
+                "reason": "Người duyệt đã trả lời thư xin approve của ticket ${correlation_id} nhưng hệ thống không đọc được ý đồng ý hay từ chối — AMS đọc thư trả lời, quyết định và xử lý tay.${r04_decide.rows_derived.0.model_note}"
               },
               {
                 "when": "r04_decide.rows_derived.0.outcome == 'reply-incomplete'",
