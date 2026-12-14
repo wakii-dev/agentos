@@ -294,7 +294,7 @@ def test_only_the_inc_09_1_workflow_and_its_guidance_table_changed():
     base, new = _base(), _pack()
     assert [w["id"] for w in base["workflows"]] == [w["id"] for w in new["workflows"]]
     for b, n in zip(base["workflows"], new["workflows"]):
-        if b["id"] not in (WF, "wf_ams_inc_18_1"):
+        if b["id"] not in (WF, "wf_ams_inc_18_1", "wf_ams_inc_02_1"):  # 02.1: #3183
             assert _h(b) == _h(n), b["id"]
     bt, nt = {t["name"]: t for t in base["tables"]}, {t["name"]: t for t in new["tables"]}
     assert set(bt) == set(nt)

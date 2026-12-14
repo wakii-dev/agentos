@@ -358,11 +358,12 @@ def test_fields_that_need_the_order_are_named_not_compared_and_a_missing_item_co
 
 def _sample_facts() -> dict[str, dict]:
     biz = {"state": "checked", "input_missing": False, "has_promo": True, "promo_found": True,
-           "promo_loaded_on_web": True, "promo_condition_ok": True, "payment_error_found": False}
+           "promo_loaded_on_web": True, "promo_condition_ok": True,
+           "positive_payment_error": False, "payment_unverified": False}
     return {
         **{s: {**biz, "state": s} for s in ("ticket_unreadable", "need_media", "need_input",
                                               "no_monitor", "lookup_error")},
-        "payment_error_logged": {**biz, "payment_error_found": True},
+        "payment_error_logged": {**biz, "positive_payment_error": True},
         "input_unresolved": {**biz, "input_missing": True},
         "promo_not_found": {**biz, "promo_found": False},
         "promo_not_loaded_on_web": {**biz, "promo_loaded_on_web": False},
@@ -397,7 +398,8 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "evidence_ref": "", "project_key": "FADS", "pl_in": "",
                                        "conclusions_cfg": [], "summary": "", "description": "",
                                        "epic_rules": [], "reporter": "Nhân viên Mẫu 01",
-                                       "reporter_name": "nv.mau01"})
+                                       "reporter_name": "nv.mau01", "payment_unverified": False,
+                                       "unverified_text": "", "link_kind": ""})
     assert got["reply_greeting"] == (GREET.format("nv.mau01") if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
@@ -419,7 +421,8 @@ def test_the_greeting_tags_the_ticket_creator_or_stays_generic(reporter_name, re
                                        "evidence_ref": "", "project_key": "FADS", "pl_in": "",
                                        "conclusions_cfg": [], "summary": "", "description": "",
                                        "epic_rules": [], "reporter": reporter,
-                                       "reporter_name": reporter_name})
+                                       "reporter_name": reporter_name, "payment_unverified": False,
+                                       "unverified_text": "", "link_kind": ""})
     assert got["reply_greeting"] == greeting
     assert got["reporter"] is None and got["reporter_name"] is None
 

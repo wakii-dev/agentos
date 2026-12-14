@@ -36,6 +36,8 @@ EPICS_021: dict[str, str] = {
     "inc021_promo_not_found_with_pl_input": "FADS-1920",
     "inc021_promo_not_loaded_on_web": "FADS-1920",
     "inc021_promo_shown_for_another_sku": "FADS-1920",
+    "inc021_order_only_amount_mismatch": "FADS-1868",
+    "inc021_product_promo_order_mismatch_promo_read_failed": "FADS-1920",
 }
 
 
