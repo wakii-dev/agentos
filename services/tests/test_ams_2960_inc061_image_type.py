@@ -201,7 +201,7 @@ def test_inc061_image_row_moved_to_workflow_logic():
 
 
 def test_required_fields_table_version_bumped():
-    assert _table(_pack())["version"] == "1.47.0"  # #3128: cập nhật cho khớp bảng trên ci (đã là 1.46.0 trước MR này); #3096: SR-23.1 goal pattern + own asks; #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
+    assert _table(_pack())["version"] == "1.49.0"  # pin theo bảng thật trên ci; #3128; #3096: SR-23.1 goal pattern + own asks; #3018: + max_values/ask_over; #3012: SR-16.1 rows; #3073: INC-06.1 image_carrier row
 
 
 def test_ocr_steps_present_and_wired():
