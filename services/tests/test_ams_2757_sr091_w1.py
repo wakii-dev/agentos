@@ -205,8 +205,13 @@ def test_email_needs_a_fpt_com_address(text, present):
     ("chức danh 01096 - NV Taskforce Vaccine", True), ("Chức danh: 01130-Bác sĩ trưởng eCom", True),
     ("Danh sách chức danh cần hỗ trợ :\r\n|00510 - Quản Lý|", True), ("Chức danh: Bác sĩ trưởng", True),
     ("cho chức danh này", False), ("NV Taskforce Vaccine 01096", False), ("chức danh 123456", False),
+    # #3167 B (sheet r230): the name of the title alone is a title, with or without a colon
+    ("Chức danh NV bán hàng đa nhiệm", True), ("Chức danh - NV bán hàng", True), ("Chức danh là Trưởng ca", True),
+    ("|| Chức danh | NV bán hàng |", True), ("chức danh = Kế toán kho", True),
+    ("chưa có chức danh", False), ("chức danh của người cần phân quyền", False), ("chức danh nào cũng được", False),
+    ("chức danh: ", False), ("Chức danh", False),
 ])
-def test_job_title_needs_the_label_with_a_five_digit_code_or_a_colon(text, present):
+def test_job_title_needs_the_label_with_a_code_or_a_name(text, present):
     assert ("job_title" not in _missing(_check("Phân quyền", text, attachments=[]))) is present, text
 @pytest.mark.parametrize("text,present", [
     ("Mục đích: xem đơn hàng", True), ("để xem chi tiết đơn", True), ("lý do: nhân viên mới", True), ("bỏ số ghi nhầm", False),  # «nhầm» folds to «nham»: not a purpose word

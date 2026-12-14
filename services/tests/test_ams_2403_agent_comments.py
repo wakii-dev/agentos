@@ -378,6 +378,7 @@ CALLER_INVENTORY = [
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_15_1::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_18_1::s00l_comment_history',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_18_1::s00r_required',
+    'ams-w6-access-config-admin.json::wf_ams_sr_09_1::s00l_comment_history',  # #3167
     'ams-w6-access-config-admin.json::wf_ams_sr_17_1::s00r_required',
     'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_14_1::s00r_required',
     'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_21_1::s00r_required',
@@ -394,6 +395,7 @@ CALLER_INVENTORY = [
     'authoring/fragments/wf_ams_sr_02_3_vac.json::wf_ams_sr_02_3_vac::s00r_required',
     'authoring/fragments/wf_ams_sr_03_1.json::wf_ams_sr_03_1::s00r_required',
     'authoring/fragments/wf_ams_sr_04_2.json::wf_ams_sr_04_2::s00d_comment_history',
+    'authoring/fragments/wf_ams_sr_09_1.json::wf_ams_sr_09_1::s00l_comment_history',  # #3167
     'authoring/fragments/wf_ams_sr_13_1.json::wf_ams_sr_13_1::s00r_required',
     'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00l_comment_history',
     'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00r_required',
