@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-11.1 2.3.0 — chuyển dự án thì đổi Type về Support Request (2026-12-15, #3193, AMS chốt). Chị Ngân 10:53: «ủa e, thực tế vẫn là đẩy lên Cổng tiêm chủng á, cứ đưa về dự án giúp chị và type support nha». (1) «ĐƯA VỀ DỰ ÁN HẾT» đã đúng sẵn từ #3185: luồng A (mũi chưa có vaccineHistoryTCQGId) và luồng B (ticket có nêu câu lỗi cổng) đều chuyển dự án Vaccine / anhblv1; câu lỗi đọc được chỉ còn dùng để gắn Epic cho dự án dễ gom (VADS-34908 / 33824 / 33952), KHÔNG đổi người nhận việc ⇒ khớp nhầm nhóm chỉ sai Epic, khớp trượt thì rơi về luồng A cũng cùng đích. Câu chốt này cũng khép lại phần còn treo: hai dòng err_system (tuantm27) và err_identity (trả shop) gỡ ở #3185 KHÔNG bật lại. (2) «TYPE SUPPORT»: wf_ams_sr_11_1 chưa truyền issue_type_to nên ticket Incident giữ nguyên Type khi chuyển dự án — đúng lỗi vừa sửa cho SR-22.2 (#3189). Thêm s02d_ticket_text.issue_type_to = 'Support Request', truyền sang W1-02 qua s02e_handoff, giống SR-01.2 / SR-16.1 / SR-18.1 trong cùng pack; W1-02 tự bỏ qua khi Type đích trùng Type hiện tại. PHẠM VI: chỉ SR-11.1. SR-14.1 cũng thiếu issue_type_to nhưng AMS chốt trong ngữ cảnh SR-11.1, chưa nói về SR-14.1 ⇒ giữ nguyên, hỏi trước (playbook pha 1: sheet mơ hồ thì ghi câu hỏi, không tự đoán nghiệp vụ); 5 WF còn lại là UC của người khác. Kèm sửa pin ams_required_fields 1.52.0 → 1.53.0 trong test_ams_3170 — #3189 bump bảng mà sót pin này, test đỏ sẵn trên ci.",
     "SR-11.1 2.2.0 — pack W5 nạp lại được + bảng luật chỉ giữ phần đã có Epic chính thức (2026-12-15, #3185). (1) LỖI CHẶN SEED: ams_tcqg_error_rules 1.0.0 (#3173) khai cột bằng tên trần [\"check_id\", …] thay vì [{\"name\": \"check_id\", \"type\": \"string\"}, …]; assert_tables chặn ở cửa loader nên CẢ PACK W5 bị bỏ qua khi seed từ 17:06 14/12 — 11 WF đứng bản cũ gần một ngày, kéo theo SR-01.2 2.3.5 (max_bytes/max_px, #2746) và SR-14.1 2.2.0 (#3174) không lên được CI. Hỏng an toàn: pack bị từ chối trước khi ghi nên bản cũ giữ nguyên, không ticket nào bị kết luận sai. Lọt vì scripts/pack_lint.py (nơi gọi table_problems) KHÔNG nằm trong pre-commit lẫn pipeline — mục [I] PACKS của hook chỉ kiểm version; thêm test_ams_3185_pack_table_columns.py quét mọi pack. (2) GỠ LUẬT CHƯA DUYỆT: hai dòng err_system (→ tuantm27) và err_identity (→ trả shop, không gắn ai) là luật giao việc do dev tự đặt, AMS chưa xác nhận (playbook pha 2: thẻ nghiệp vụ phải được AMS duyệt mới sang pha 3) ⇒ gỡ khỏi bảng. Ba dòng còn lại đều về ĐÚNG đích của luồng A (dự án Vaccine / anhblv1) và dùng Epic do chính dự án mở đúng tên câu lỗi (VADS-34908 / 33824 / 33952), nên MR này KHÔNG thêm hành vi giao việc mới nào; câu lỗi không khớp ⇒ rơi về luồng A như cũ. Loại B đầy đủ chờ chị Ngân duyệt, MR riêng. ams_tcqg_error_rules 1.0.0 → 1.1.0, wf_ams_sr_11_1 2.1.0 → 2.2.0.",
     "SR-14.1 2.2.0 che mã khách không còn trùng nhau (2026-12-14, #3174, phát hiện từ E2E VADS-35595): cách che 4+4 làm LP5800…630835 và LP5800…220835 ĐỀU ra «LP58…0835» — comment ghi «nhờ dự án lấy log thao tác lịch hẹn của khách LP58…0835» nên dự án không biết tra khách nào. Mã LP luôn bắt đầu «LP58» (LP + 2 số đầu mã shop) nên chỉ còn 4 số cuối để phân biệt, rất dễ trùng — và trúng ngay lần test đầu. Đổi sang 6+6 (LP5800…630835 / LP5800…220835), mã ngắn ≤14 ký tự giữ nguyên. Mã đầy đủ vốn đã nằm công khai trong Mô tả do shop ghi nên che thêm không bảo vệ gì mà lại mất khả năng phân biệt. SR-11.1 đã sửa ở #3173.",
     "SR-11.1 2.1.0 đọc câu lỗi cổng TCQG trên ticket (2026-12-14, #3173): loại B làm được mà KHÔNG cần API mới — câu lỗi do chính người báo gõ vào ticket (VADS-35516 «Cannot read properties of null (reading 'querySelectorAll')»; tiêu đề VADS-33737 / 34722 / 34868), và dự án đã đặt tên Epic đúng bằng câu lỗi (VADS-33824 «đối tượng không tồn tại hoặc đã bị xóa», VADS-33952 «Kết nối đến cổng TCQG không thành công», VADS-34908 «Mũi tiêm đã tồn tại trên cổng TCQG»). Thêm bảng ams_tcqg_error_rules 1.0.0 (5 dòng: already_exist / invalid_object / portal_down / system / identity → nguyên nhân, hướng xử lý, đội, Assignee, Epic) và bước s00h_error_scan quét câu lỗi trên TIÊU ĐỀ + MÔ TẢ + BÌNH LUẬN của người + CHỮ OCR TRONG ẢNH (4 bước ảnh theo khuôn SR-18.1, document_text_extract tier vision tự host). Có câu lỗi ⇒ verdict portal_error, gắn đội/Assignee/Epic theo bảng (err_system → tuantm27; err_identity → trả shop, không gắn ai); không có câu lỗi ⇒ giữ nguyên luồng A (not_synced → anhblv1). Vẫn KHÔNG dùng errorSynchronizedTcqg (cột chết). SỬA LỖI VẬN HÀNH tìm ra từ E2E VADS-35595: che mã 4+4 làm LP580021779962630835 và LP580051796185220835 đều ra «LP58…0835» ⇒ dự án không biết tra khách nào; đổi sang 6+6 (LP5800…630835 / LP5800…220835), áp cho SR-11.1 ở MR này; SR-14.1 tách MR riêng. Intent SR-11.1 viết lại cho khớp năng lực thật (nhận cả A lẫn B, bỏ negative_example «đồng bộ mũi tiêm báo yêu cầu không hợp lệ» vì đó chính là Epic VADS-15710).",
@@ -5840,6 +5841,10 @@
                   "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa có: ' + cell_text(col['missing_text']) + '.', 'no_monitor': 'Ticket chưa có Monitor nên không tra được hệ thống tiêm chủng.', 'read_failed': 'Chưa đọc được khách hoặc lịch sử tiêm của một khách trên hệ thống; không kết luận gì về khách.'}, '')"
                 },
                 {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
+                },
+                {
                   "as": "epic",
                   "expr": "cell_text(col['error_epic']) if col['verdict'] == 'portal_error' else ''"
                 }
@@ -5899,6 +5904,7 @@
                 "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s02d_ticket_text.rows_derived.0.issue_type_to}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s02d_ticket_text.rows_derived.0.pl}",
                 "project_key": "${project_key}",
@@ -5955,7 +5961,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.3.0"
     },
     {
       "data_classes": [
