@@ -9375,15 +9375,26 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00b_ticket_facts",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#1",
+            "title": "Bước 4: mã shop và tên shop trên ticket (ô 1–2 của dòng bảng có mã 58xxx, hoặc nhãn), Monitor; password và mã QR OTP chỉ kiểm có / không ở cổng ams_required_fields, giá trị không vào cột nào; danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
             "depends_on": [
               "s00a_jira_get_issue",
-              "s00r_required"
+              "s00r_required",
+              "s00l_comment_history"
             ],
-            "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
+                  "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
+                  "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
                   "gate_complete": "${s00r_required.rows_derived.0.complete}",
                   "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
                   "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
@@ -9395,28 +9406,24 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "row_code",
-                  "expr": "regex_extract(cell_text(col['description'])[:10000], '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1)"
+                  "as": "src_codes",
+                  "expr": "[regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1) or regex_extract(fold_text(t), '\\\\bshop\\\\b[^a-z0-9\\\\n]{0,12}(58[0-9]{3})\\\\b', 1) for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
                 },
                 {
-                  "as": "row_name",
-                  "expr": "regex_extract(cell_text(col['description'])[:10000], '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 2)"
+                  "as": "src_names",
+                  "expr": "[join_text(split_text(cell_text(regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 2) if regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1) else regex_extract(t, '(?i)\\\\bt[êe]n[ \\\\t]*(?:shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t]*[:=-][ \\\\t]*([^|\\\\n]*[^|\\\\s])', 1)), ' '), ' ') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
                 },
                 {
-                  "as": "label_code",
-                  "expr": "regex_extract(fold_text(cell_text(col['description'])[:10000]), '\\\\bshop\\\\b[^a-z0-9\\\\n]{0,12}(58[0-9]{3})\\\\b', 1)"
-                },
-                {
-                  "as": "label_name",
-                  "expr": "regex_extract(cell_text(col['description'])[:10000], '(?i)\\\\bt[êe]n[ \\\\t]*(?:shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t]*[:=-][ \\\\t]*([^|\\\\n]*[^|\\\\s])', 1)"
+                  "as": "src_pick",
+                  "expr": "[i for i, c in enumerate(col['src_codes']) if c and col['src_names'][i]]"
                 },
                 {
                   "as": "shop_code",
-                  "expr": "col['row_code'] or col['label_code']"
+                  "expr": "col['src_codes'][col['src_pick'][0]] if col['src_pick'] else ''"
                 },
                 {
                   "as": "shop_name",
-                  "expr": "join_text(split_text(cell_text(col['row_name'] if col['row_code'] else col['label_name']), ' '), ' ')"
+                  "expr": "col['src_names'][col['src_pick'][0]] if col['src_pick'] else ''"
                 },
                 {
                   "as": "monitor_email",
@@ -9451,14 +9458,7 @@
                   "expr": "[{'shop_code': col['shop_code'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 else []"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#1",
-            "title": "Bước 4: mã shop và tên shop trên ticket (ô 1–2 của dòng bảng có mã 58xxx, hoặc nhãn), Monitor; password và mã QR OTP chỉ kiểm có / không ở cổng ams_required_fields, giá trị không vào cột nào; danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
-            "type": "ai_generated"
+            }
           },
           {
             "depends_on": [
@@ -10007,7 +10007,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.3.0"
     },
     {
       "data_classes": [

@@ -84,7 +84,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.0" and shipped["status"] == "published"  # #3141: + getDsmsShop, DTLD ⇒ mobile_shop
+    assert shipped["version"] == "2.3.0" and shipped["status"] == "published"  # #3186: comment > mô tả > tiêu đề
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 
@@ -161,9 +161,11 @@ def test_the_qr_otp_is_any_image_attachment_but_not_an_agentos_image():
         assert got["complete"] == 0 and "QR" in got["missing_text"]
 
 
-def _s00b(desc: str, monitor: str = "m.mau@mock.example", complete: int = 1) -> dict:
+def _s00b(desc: str, monitor: str = "m.mau@mock.example", complete: int = 1, comments=None, summary: str = "",
+          excluded: str = "") -> dict:
     return _derive("s00b_ticket_facts", {"description": desc, "gate_complete": complete, "gate_missing": "",
-                                         "monitor_email_raw": monitor, "ticket_error": ""})
+                                         "monitor_email_raw": monitor, "ticket_error": "", "comments": comments or [],
+                                         "summary": summary, "excluded_indexes": excluded})
 
 
 def test_s00b_reads_the_code_and_name_of_the_table_row_and_never_the_password():
@@ -239,3 +241,42 @@ def test_the_golden_covers_every_conclusion_and_never_writes():
         d = c["expect"]["decisions"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and d["calls.jira-confluence.jira_add_comment"] == 0
         assert d["calls.rsa-vaccine.get_shop"] == 0
+
+
+def test_3186_shop_facts_read_comment_then_description_then_title():
+    """#3186: s00b_ticket_facts takes the shop code + name from the first source that has BOTH (comment > description > title)."""
+    wf = _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s00b_ticket_facts")
+    assert "s00l_comment_history" in step["depends_on"]
+    row = step["inputs"]["rows"][0]
+    assert {"comments", "summary", "description", "excluded_indexes"} <= set(row)
+    assert "_excluded_indexes" in row["excluded_indexes"]
+    ders = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
+    codes = ders["src_codes"]
+    assert "[:8]" in codes and "reverse=True" in codes
+    assert codes.index("col['comments']") < codes.index("col['description']") < codes.index("col['summary']")
+    assert not {"srcs", "req_comments"} & set(ders)  # no derived column keeps raw comment / description text (password)
+    assert "src_pick" in ders["shop_code"] and "src_pick" in ders["shop_name"]  # one source for both, no cross mix
+
+
+def test_3186_shop_facts_source_order_behaviour():
+    """#3186: newest requester comment wins over the description, the title is last, code + name never come from two sources."""
+    desc = "|58911|VX MOCK 11|acc|Account chính|x|"
+    cm = lambda body, created: {"body": body, "created": created}  # noqa: E731
+    # comment (newest) beats description
+    r = _s00b(desc, comments=[cm("|58912|VX MOCK 12|acc|a|x|", "2026-12-02T09:00:00"), cm("|58913|OLD|acc|a|x|", "2026-12-01T09:00:00")])
+    assert (r["shop_code"], r["shop_name"]) == ("58912", "VX MOCK 12")
+    # an AgentOS comment (excluded index) is ignored
+    r = _s00b(desc, comments=[cm("|58912|VX MOCK 12|acc|a|x|", "2026-12-02T09:00:00")], excluded="0")
+    assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
+    # a comment with only a code is skipped (no cross mix with the description name)
+    r = _s00b(desc, comments=[cm("shop 58912 nhờ kiểm tra", "2026-12-02T09:00:00")])
+    assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
+    # title is the last source
+    r = _s00b("không có thông tin", summary="Update account TCQG shop 58911, tên shop: VX MOCK 11")
+    assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
+    r = _s00b(desc, summary="shop 58999 tên shop: TITLE")
+    assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
+    # nothing with both ⇒ empty
+    r = _s00b("shop 58911", summary="tên shop: ABC")
+    assert (r["shop_code"], r["shop_name"]) == ("", "")
