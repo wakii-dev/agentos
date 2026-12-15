@@ -15,7 +15,8 @@ HAND_EDITED_PACKS: dict[str, str] = {
     "ams-w1-ticket-coordination": "W1-01..04 steps, tables, mcp_servers edited in the pack",
     "ams-w2-order-payment-investigation": "W1-01 widened hand-off inputs; INC-21.1 voucher_code",
     "ams-w3-finance-reconciliation": "W1-01 widened hand-off inputs",
-    "ams-w4-channel-integration-check": "ams_w4_inc_02_3_conclusions 1.2.0 edited in the pack",
+    "ams-w4-channel-integration-check": ("ams_w4_inc_02_3_conclusions 1.2.0 edited in the pack; "
+                                         "INC-02.1 display-reading steps hand-synced (#3204)"),
     "ams-w5-customer-vaccination-data": "W1-01 widened hand-off inputs",
     "ams-w6-access-config-admin": "W1-01 widened hand-off inputs",
     "ams-w7-data-export": "W1-01 widened hand-off inputs",

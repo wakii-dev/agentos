@@ -13,26 +13,27 @@ the portal link ``<portal>/feedback/{feedback_id}`` and (R-26) one link per acti
 authenticated download route the portal uses (login / Bearer + the read rule), never a
 presigned URL or object key; xlsx adds sheet "Tệp đính kèm" (one line per file).
 ``<portal>`` = ``AGENTOS_PORTAL_PUBLIC_URL``; unset ⇒ links stay site-relative. Every text cell goes through the ONE spreadsheet guard
-(``report_delivery.cell_safety.safe_text``): a formula trigger gets ``'``.
+(``report_delivery.cell_safety.safe_text``): a formula trigger gets ``'``. The csv / sheet
+builders are the shared ``report_delivery.tabular_export`` (spec work-intake S0 / AD-2);
+the columns and :func:`cell` stay here.
 """
 from __future__ import annotations
 
-import csv
-import io
 from collections import Counter
-from datetime import datetime
 from typing import Any, Iterable
-from zoneinfo import ZoneInfo
 
+from services.runtime.report_delivery import tabular_export as tabular
 from services.runtime.report_delivery.cell_safety import safe_text
+# The business time zone + local rendering are the shared ``tabular_export`` ones
+# (spec work-intake S0); re-exported so ``fb_export.BUSINESS_TZ`` keeps working.
+from services.runtime.report_delivery.tabular_export import BUSINESS_TZ
+from services.runtime.report_delivery.tabular_export import local_time as _local
 
 #: ``?format=`` vocabulary.
 FORMATS = ("xlsx", "csv")
 #: Hard ceiling on one export: over it the request fails loud with the matched count
 #: (never a silent truncation — the team would work a list it believes complete).
 MAX_ROWS = 5_000
-#: Timestamps are rendered in the business time zone (openpyxl cannot write tz-aware).
-BUSINESS_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DETAIL_SHEET = "Báo cáo"
 SUMMARY_SHEET = "Tổng hợp"
 FILES_SHEET = "Tệp đính kèm"
@@ -67,14 +68,6 @@ MEDIA_TYPES = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "csv": "text/csv; charset=utf-8",
 }
-
-
-def _local(value: Any) -> datetime | None:
-    if isinstance(value, datetime):
-        return value.astimezone(BUSINESS_TZ) if value.tzinfo else value
-    if isinstance(value, str) and value:
-        return _local(datetime.fromisoformat(value))
-    return None
 
 
 def report_url(base_url: str, feedback_id: str) -> str:
@@ -166,48 +159,24 @@ def summary(rows: Iterable[dict]) -> list[tuple[str, list[tuple[str, int]]]]:
 
 def csv_bytes(rows: list[dict]) -> bytes:
     """Detail rows only; UTF-8 with BOM (Excel on Windows reads Vietnamese right)."""
-    buf = io.StringIO(newline="")
-    writer = csv.writer(buf)
-    writer.writerow([header for header, _ in COLUMNS])
-    for row in rows:
-        writer.writerow([cell(row, key) for _, key in COLUMNS])
-    return buf.getvalue().encode("utf-8-sig")
-
-
-def _hyperlink(ws, column: int, url_key: str, rows: list[dict]) -> None:
-    """Make column ``column`` clickable (row 2.. = ``rows``); text stays the URL."""
-    for i, row in enumerate(rows, start=2):
-        url = row.get(url_key)
-        if url and url.startswith(("https://", "http://")):
-            ws.cell(row=i, column=column).hyperlink = url
+    return tabular.csv_bytes(COLUMNS, rows, cell)
 
 
 def xlsx_bytes(rows: list[dict], files: list[dict] | None = None) -> bytes:
     """Sheets "Báo cáo" (one line per report), "Tệp đính kèm" (one line per active
     file, clickable link — R-26) and "Tổng hợp" (R-23)."""
-    from openpyxl import Workbook
-
-    workbook = Workbook()
-    detail = workbook.active
-    detail.title = DETAIL_SHEET
-    detail.append([header for header, _ in COLUMNS])
-    for row in rows:
-        detail.append([cell(row, key) for _, key in COLUMNS])
-    _hyperlink(detail, [k for _, k in COLUMNS].index("link") + 1, "link", rows)
-    sheet = workbook.create_sheet(FILES_SHEET)
-    sheet.append([header for header, _ in FILE_COLUMNS])
-    for f in files or []:
-        sheet.append([cell(f, key) for _, key in FILE_COLUMNS])
-    _hyperlink(sheet, len(FILE_COLUMNS), "url", files or [])
+    workbook = tabular.new_workbook()
+    tabular.append_sheet(workbook, DETAIL_SHEET, COLUMNS, rows, cell, links=("link",),
+                         first=True)
+    tabular.append_sheet(workbook, FILES_SHEET, FILE_COLUMNS, files or [], cell,
+                         links=("url",))
     totals = workbook.create_sheet(SUMMARY_SHEET)
     for title, counts in summary(rows):
         totals.append([title])
         for key, n in counts:
             totals.append([safe_text(str(key)), n])
         totals.append([])
-    buf = io.BytesIO()
-    workbook.save(buf)
-    return buf.getvalue()
+    return tabular.workbook_bytes(workbook)
 
 
 def render(rows: list[dict], fmt: str, files: list[dict] | None = None) -> bytes:

@@ -368,6 +368,17 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # report (all domains, all tenants) — no reply, status or export. Editable on /admin/rbac.
     Permission("feedback.view_all", ("ams.lead",),
                "Xem mọi báo lỗi / góp ý (chỉ xem)"),
+    # ── Đăng ký Oshin số (spec work-intake R-1, OQ-2) ─────────────────────────
+    # submit = every signed-in person incl. tenant.member (like feedback.submit);
+    # manage = admin + every lead role DERIVED from LEGACY_ROLE_MAP (same source as
+    # feedback.view_domain — a new lead role gets it without touching this file),
+    # admin-class; service principals refused at the route. view_all = read-only
+    # manage screen, admin by default, editable on /admin/rbac.
+    Permission("work_intake.submit", _BASELINE_ROLES, "Đăng ký việc cho Oshin số"),
+    Permission("work_intake.manage", ("platform.admin", *_DOMAIN_LEAD_ROLES),
+               "Quản lý, duyệt và xuất phiếu đăng ký Oshin số", admin_floor=True),
+    Permission("work_intake.view_all", _ADMIN_ONLY,
+               "Xem mọi phiếu đăng ký Oshin số (chỉ xem)"),
     # ── Phiếu đã quyết + lượt chạy lỗi (spec approvals-rejected-block-failed-runs R-6/D-4) ──
     # view_domain: read the decided approvals + failed-run rows of the domains the caller leads
     # or audits (rank from authz_evaluator.principal_pairs, domain of the run's process).

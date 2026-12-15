@@ -845,6 +845,42 @@ export type VendorProfileHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE
  */
 export type VendorProfileAudience = "public" | "direct" | "none";
 /**
+ * The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClearFieldId".
+ */
+export type WorkIntakeSixClearFieldId =
+  | "problem.current"
+  | "problem.pain"
+  | "problem.ask"
+  | "problem.kpi"
+  | "goal.why"
+  | "goal.systems"
+  | "goal.users"
+  | "deadline.target"
+  | "deadline.roadmap"
+  | "output.steps"
+  | "output.result"
+  | "owner.pic"
+  | "owner.teacher"
+  | "owner.units"
+  | "budget";
+/**
+ * Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeFlowGroup".
+ */
+export type WorkIntakeFlowGroup = "get" | "do" | "out";
+/**
+ * Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClearState".
+ */
+export type WorkIntakeSixClearState = "story" | "answer" | "suggested" | "override" | "missing" | "optional";
+/**
  * A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -1074,6 +1110,8 @@ export interface AgentosContracts {
   skill_spec?: SkillSpec;
   teach_skill_loop?: TeachSkillLoop;
   vendor_profile?: VendorProfile;
+  work_intake_ask_back_question?: WorkIntakeAskBackQuestion;
+  work_intake_six_clear?: WorkIntakeSixClear;
   worker_pack?: WorkerPack;
 }
 /**
@@ -3459,6 +3497,90 @@ export interface VendorProfileErrors {
     [k: string]: string;
   };
   success_codes?: (number | string)[];
+}
+/**
+ * One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeAskBackQuestion".
+ */
+export interface WorkIntakeAskBackQuestion {
+  /**
+   * Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged.
+   */
+  question_id: string;
+  origin: "bank" | "llm";
+  field: WorkIntakeSixClearFieldId;
+  /**
+   * Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+   */
+  from: "story" | "file" | "missing";
+  /**
+   * Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file).
+   */
+  file_ref?: string | null;
+  /**
+   * Substring of the redacted story the question is grounded in (from=story).
+   */
+  evidence?: string | null;
+  text: string;
+  /**
+   * Distinct closed choices; never an 'other' choice (that is allow_other).
+   *
+   * @minItems 2
+   * @maxItems 4
+   */
+  options: [string, string] | [string, string, string] | [string, string, string, string];
+  /**
+   * Offer 'Khác' with a free-text box.
+   */
+  allow_other: boolean;
+  /**
+   * Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node.
+   */
+  group: WorkIntakeFlowGroup | null;
+  /**
+   * Short label of the diagram node (bank: fixed; llm: the field's short label).
+   */
+  node_label: string;
+  /**
+   * files = the file-map question (only bank.files); choice = every other question.
+   */
+  kind: "files" | "choice";
+}
+/**
+ * Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClear".
+ */
+export interface WorkIntakeSixClear {
+  /**
+   * Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order.
+   */
+  fields: WorkIntakeSixClearField[];
+}
+/**
+ * One field of the form.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClearField".
+ */
+export interface WorkIntakeSixClearField {
+  field_id: WorkIntakeSixClearFieldId;
+  /**
+   * Current text (redacted); empty string when there is none.
+   */
+  value: string;
+  state: WorkIntakeSixClearState;
+  /**
+   * Must have text before submit, for this ticket's workplace mode.
+   */
+  required: boolean;
+  /**
+   * True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
+   */
+  stale: boolean;
 }
 /**
  * Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.

@@ -66,6 +66,8 @@ tags:
     description: "Report-wrong loop: issue -> owner fix -> new version."
   - name: feedback
     description: "Báo lỗi & góp ý: platform problem reports and suggestions to the AI team (spec platform-feedback)."
+  - name: work-intake
+    description: "Đăng ký Oshin số: FRT-wide registry of work people want to hand to a digital employee, reviewed by the AI team before Dạy việc (spec work-intake)."
   - name: mcp-credentials
     description: "Owner personal access tokens for skill_owner_secret MCP servers, bound per skill usage (spec mcp-enabler T-7)."
   - name: people
@@ -4044,6 +4046,730 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/KbErrorEnvelope'
+
+  # ── Đăng ký Oshin số (work intake, spec work-intake) ─────────────────────────
+  # One FRT-wide registry of work people want to hand to a digital employee, before
+  # "Dạy việc". Errors are the coded body `{"detail": {"error": <CODE>, "detail": <text>}}`
+  # (KbErrorEnvelope): WORK_INTAKE_DISABLED / WORK_INTAKE_NOT_FOUND (404, never an
+  # existence oracle), WORK_INTAKE_INVALID / WORK_INTAKE_FILE_TYPE / WORK_INTAKE_INCOMPLETE
+  # (422), WORK_INTAKE_TOO_LARGE (413), WORK_INTAKE_ILLEGAL_TRANSITION /
+  # WORK_INTAKE_STALE_REVISION / WORK_INTAKE_DUPLICATE_ACK_REQUIRED /
+  # WORK_INTAKE_TENANT_MISMATCH (409), WORK_INTAKE_RATE_LIMITED (429, duplicate-check only),
+  # OBJECT_STORE_UNAVAILABLE (502), WORK_INTAKE_REDACTION_FAILED (503, nothing stored).
+  # `AGENTOS_WORK_INTAKE_ENABLED=false` ⇒ EVERY path below is 404 WORK_INTAKE_DISABLED.
+  # Read rule (R-7, one place: work_intake/store.py::_load): the submitter; the teacher
+  # (`teacher_sub`) and the PIC (`pic_sub`, read-only) of the same tenant; a
+  # `work_intake.manage` / `work_intake.view_all` holder (any tenant, audited
+  # `work_intake.viewed_cross_tenant`). Anyone else ⇒ 404. "Owner" below = the submitter.
+  # Every write that carries `expected_revision` answers `409 WORK_INTAKE_STALE_REVISION`
+  # when it does not match the stored `revision`.
+  /work-intake/settings:
+    get:
+      operationId: get_work_intake_settings
+      summary: Limits, vocabularies and thresholds of the work-intake form.
+      description: |
+        Requires `work_intake.submit`. The ONE place the Portal reads the file caps,
+        retention, accepted types, workplace modes, step-place vocabulary, lanes, the
+        Phiếu 6 RÕ field table and the duplicate thresholds — it never hardcodes them.
+      tags: [work-intake]
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakeSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+
+  /work-intake/examples:
+    get:
+      operationId: list_work_intake_examples
+      summary: The seed example stories of one workplace mode (shown verbatim).
+      description: |
+        Requires `work_intake.submit`. Versioned seed data (AD-17), returned as stored;
+        the Portal shows the text as is (no translation).
+      tags: [work-intake]
+      parameters:
+        - name: mode
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+      responses:
+        '200':
+          description: The examples of that mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakeExamples'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /work-intake:
+    post:
+      operationId: create_work_intake
+      summary: Start a draft ticket.
+      description: |
+        Requires `work_intake.submit` and a tenant (`403 NO_TENANT`). The draft has no
+        `code` yet: the `OS-xxxx` code is assigned at submit, so an abandoned draft
+        never burns one. `title` is redacted before it is stored.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeCreate'
+      responses:
+        '201':
+          description: The new draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/mine:
+    get:
+      operationId: list_my_work_intakes
+      summary: The caller's own tickets, most recently updated first.
+      tags: [work-intake]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeStatus' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of the caller's tickets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakePage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /work-intake/manage:
+    get:
+      operationId: list_work_intakes_manage
+      summary: Every tenant's submitted tickets, for the team (manage screen).
+      description: |
+        Requires `work_intake.manage` or `work_intake.view_all` (read-only), a HUMAN
+        principal (a service principal is `403`). Drafts never submitted are not listed.
+        Newest `submitted_at` first; filters are applied in SQL before the page limit.
+      tags: [work-intake]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeStatus' }
+        - name: lane
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeLane' }
+        - name: tenant_id
+          in: query
+          required: false
+          schema: { type: string }
+        - name: workplace_mode
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        - name: assignee
+          in: query
+          required: false
+          description: '`assignee_sub` of the tickets.'
+          schema: { type: string }
+        - name: dup
+          in: query
+          required: false
+          description: 'Level (or `unavailable`) of the latest duplicate check.'
+          schema: { type: string, enum: [none, possible, strong, unavailable] }
+        - name: q
+          in: query
+          required: false
+          description: Text search over code and title.
+          schema: { type: string, maxLength: 200 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of tickets across tenants.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakePage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /work-intake/export:
+    get:
+      operationId: export_work_intakes
+      summary: The filtered tickets as xlsx / csv / json, for the team.
+      description: |
+        Requires `work_intake.manage` (a human; `work_intake.view_all` and service
+        principals are `403`). Same filters as `list_work_intakes_manage`; the WHOLE
+        matched set capped at 5000 rows: over the cap `422` with `total` and `max_rows`
+        in the body — never a silent truncation. xlsx sheets: "Phiếu" (one row per
+        ticket, incl. the 15 Phiếu 6 RÕ fields), "Các bước", "Tệp" (links through the
+        authenticated download route, never presigned) and "Tổng hợp". csv = sheet
+        "Phiếu", UTF-8 with BOM. json = an array of `WorkIntakeDetail` without
+        `events`. Text cells starting with `= + - @`, TAB or CR are prefixed with `'`.
+        `Cache-Control: no-store`; audited `work_intake.exported`.
+      tags: [work-intake]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [xlsx, csv, json], default: xlsx }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeStatus' }
+        - name: lane
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeLane' }
+        - name: tenant_id
+          in: query
+          required: false
+          schema: { type: string }
+        - name: workplace_mode
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        - name: assignee
+          in: query
+          required: false
+          schema: { type: string }
+        - name: dup
+          in: query
+          required: false
+          schema: { type: string, enum: [none, possible, strong, unavailable] }
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: The file.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WorkIntakeDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /work-intake/{intake_id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    get:
+      operationId: get_work_intake
+      summary: One ticket with its story, questions, Phiếu 6 RÕ, timeline and files.
+      description: Read rule above; anyone else ⇒ `404 WORK_INTAKE_NOT_FOUND`.
+      tags: [work-intake]
+      responses:
+        '200':
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakeDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+    patch:
+      operationId: update_work_intake
+      summary: Team action on a ticket — status, lane, reply, assignee, teacher / PIC accounts.
+      description: |
+        Requires `work_intake.manage`, a HUMAN principal (`work_intake.view_all` and
+        service principals are `403`). Only the keys sent are applied. Status moves follow
+        the one transition table (illegal ⇒ `409 WORK_INTAKE_ILLEGAL_TRANSITION`);
+        `approved` needs `lane` ∈ teach|factory|kb; `need_info` / `rejected` / `duplicate`
+        need a `reply` (the reason) — else `422`. `teacher_sub` / `pic_sub` are set ONLY
+        here (never by the submitter): they grant that account, in the ticket's tenant,
+        the read rule above. `live` needs `workflow_id` of a published workflow in the
+        ticket's tenant.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakePatch'
+      responses:
+        '200':
+          description: The updated ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/story:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    put:
+      operationId: put_work_intake_story
+      summary: Save the structured story (draft autosave).
+      description: |
+        Owner only, while `draft`, `asking` or `need_info`. The story is validated
+        against its closed schema (unknown key ⇒ `422`) and its free text is redacted
+        before it is stored; a redaction failure stores nothing (`503`).
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeStoryPut'
+      responses:
+        '200':
+          description: The ticket after the save (new `revision`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: upload_work_intake_attachments
+      summary: Attach sample files (and their input links) to one step of the ticket.
+      description: |
+        Owner only, before submit or while `need_info`. Multipart. The extension decides
+        the type, then the magic bytes must match it (xlsx, xls, csv, pdf, docx, png, jpg,
+        webp, txt, json; macro / encrypted OOXML refused). Caps from `get_work_intake_settings`
+        (per file, per ticket, files per ticket, files per step) ⇒ `413` early. Files are
+        stored under `tenants/<tenant>/work-intake/<intake_id>/`; an object-store failure is
+        `502` and nothing is recorded. `source_link` is stored, never fetched.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeAttachmentForm'
+      responses:
+        '201':
+          description: The stored files.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WorkIntakeAttachment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '413':
+          description: Over a file cap (`WORK_INTAKE_TOO_LARGE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '502':
+          description: The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+
+  /work-intake/{intake_id}/attachments/{attachment_id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+      - name: attachment_id
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    get:
+      operationId: download_work_intake_attachment
+      summary: Download one file of a ticket.
+      description: |
+        Read rule above. `307` to a presigned URL valid 300 s that forces a download;
+        when presigning is unavailable the bytes are streamed with
+        `X-Content-Type-Options: nosniff`.
+      tags: [work-intake]
+      responses:
+        '200':
+          description: The file (stream fallback).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '307':
+          description: Redirect to the presigned object URL.
+          headers:
+            Location:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '502':
+          description: The object store is not configured or could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+    delete:
+      operationId: delete_work_intake_attachment
+      summary: Remove one file before submit.
+      description: Owner only, before submit. The row becomes `removed`; the object is deleted by the retention sweep.
+      tags: [work-intake]
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+
+  /work-intake/{intake_id}/ask:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: ask_work_intake
+      summary: '"Gửi cho Oshin số" — run the duplicate check and build the questions.'
+      description: |
+        Owner only, while `draft` or `asking` (AD-22): `draft → asking`, runs the
+        duplicate check and builds the questions in one call. Phase 1: the deterministic
+        bank only; phase 2 adds the LLM questions (a failed or rejected LLM pass leaves the
+        bank plus a visible note, never a silent gap).
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeRevision'
+      responses:
+        '200':
+          description: The ticket, its questions and the duplicate check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakeAskResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /work-intake/{intake_id}/answers:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    put:
+      operationId: put_work_intake_answers
+      summary: Save the answers to the questions.
+      description: |
+        Owner only. Every `question_id` must be a question of this ticket (else `422`);
+        a `choice` must be one of its `options`; `other_text` only where `allow_other`.
+        Free text is redacted before it is stored (`503` on failure, nothing stored).
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeAnswersPut'
+      responses:
+        '200':
+          description: The ticket after the save.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/six-clear:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    put:
+      operationId: put_work_intake_six_clear
+      summary: Save hand edits of Phiếu 6 RÕ fields.
+      description: |
+        Owner only, before submit. `overrides` maps a field id to its hand-edited text;
+        `null` drops the edit (the field returns to its prefill). Only edited fields are
+        stored; the answer is the whole recomputed form.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeSixClearPut'
+      responses:
+        '200':
+          description: The whole form (15 fields).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakeSixClear'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/duplicate-check:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: check_work_intake_duplicates
+      summary: Re-run the duplicate check on demand.
+      description: |
+        Owner only. Deterministic (embedding kNN + lexical) over published workflows and
+        other tickets of every tenant; never blocks on similarity. Rate-limited per
+        person (30 per hour ⇒ `429 WORK_INTAKE_RATE_LIMITED`); the checks run inside
+        `ask_work_intake` and `submit_work_intake` are never rate-limited.
+      tags: [work-intake]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: The check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DuplicateCheck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '429':
+          description: Too many on-demand checks (`WORK_INTAKE_RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+
+  /work-intake/{intake_id}/duplicate-ack:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: ack_work_intake_duplicates
+      summary: Answer the duplicate card.
+      description: |
+        Owner only, while `asking`. `check_id` must be the latest check (else `409`).
+        `proceed_different` needs `note` ("Khác ở điểm nào?") when the check found
+        candidates; it is the only choice when the check was `unavailable`.
+        `use_existing` (a workflow candidate) ⇒ the ticket is `withdrawn` with
+        `duplicate_of`; `merge_into` (a ticket candidate) ⇒ the ticket is `duplicate` of
+        it and the target gets a "+1" event.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeDuplicateAckPost'
+      responses:
+        '200':
+          description: The ticket after the answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: submit_work_intake
+      summary: '"Tôi xác nhận phiếu 6 RÕ" — send the ticket to the team.'
+      description: |
+        Owner only, while `asking`. Deterministic gate, blocking only on certainty:
+        the 9-item checklist complete and every required Phiếu 6 RÕ field has text
+        (`422 WORK_INTAKE_INCOMPLETE` naming what is missing); `pii_attested`; a duplicate
+        check for the current input (re-run in this request when stale); a check with
+        `level ≠ none` or `status = unavailable` without an answer for that `check_id` ⇒
+        `409 WORK_INTAKE_DUPLICATE_ACK_REQUIRED` with the candidates. On success the
+        ticket gets its `OS-xxxx` code and becomes `submitted` (locked for the owner).
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeRevision'
+      responses:
+        '200':
+          description: The submitted ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /work-intake/{intake_id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: withdraw_work_intake
+      summary: The owner withdraws the ticket.
+      tags: [work-intake]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeWithdrawPost'
+      responses:
+        '200':
+          description: The withdrawn ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/replies:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: create_work_intake_reply
+      summary: Reply on a ticket (owner while `need_info`, or the team).
+      description: |
+        The owner while `need_info` (`actor_kind=submitter`; moves the ticket back to
+        `triaging` as a `system` event) or a `work_intake.manage` holder (`team`).
+        `work_intake.view_all` alone, the PIC and service principals are `403`. The body
+        is redacted before it is stored.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeReplyPost'
+      responses:
+        '201':
+          description: The reply event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntakeEvent'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/WorkIntakeRedactionFailed' }
+
+  /work-intake/{intake_id}/teach-brief:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    get:
+      operationId: get_work_intake_teach_brief
+      summary: The deterministic brief the Portal hands to "Dạy việc" (phase 4).
+      description: |
+        Only for an `approved` ticket with lane `teach`. A `work_intake.manage` holder,
+        or the teacher / submitter, whose tenant is the ticket's tenant (else
+        `409 WORK_INTAKE_TENANT_MISMATCH`: teach creates the session in the caller's
+        tenant). The Portal then calls `POST /teach/from-requirement` and `POST /uploads`
+        as the user, and `link_work_intake_teach_session`.
+      tags: [work-intake]
+      responses:
+        '200':
+          description: The brief.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachBrief'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+
+  /work-intake/{intake_id}/teach-link:
+    parameters:
+      - $ref: '#/components/parameters/WorkIntakeId'
+    post:
+      operationId: link_work_intake_teach_session
+      summary: Record the teach session started from the ticket (phase 4).
+      description: |
+        Same callers as `get_work_intake_teach_brief`. The session must exist in the
+        caller's tenant and be owned by the caller (else `404`); the ticket becomes
+        `in_build`. The same session again ⇒ unchanged; a different session when one is
+        already linked ⇒ `409`.
+      tags: [work-intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIntakeTeachLinkPost'
+      responses:
+        '200':
+          description: The ticket, `in_build`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkIntake'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   # ── intent gateway ────────────────────────────────────────────────────────
   # One conversational turn in, one typed plan out. The gateway is deterministic
@@ -10171,6 +10897,11 @@ components:
       required: false
       description: Page size.
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    WorkIntakeId:
+      name: intake_id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
     WorkerId:
       name: worker_id
       in: path
@@ -10350,6 +11081,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/PermissionDeniedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KbErrorEnvelope'
+    WorkIntakeRedactionFailed:
+      description: 'Redacting the text failed (`WORK_INTAKE_REDACTION_FAILED`); nothing was stored (fail-closed).'
+      content:
         application/json:
           schema:
             $ref: '#/components/schemas/KbErrorEnvelope'
@@ -11886,6 +12623,647 @@ components:
         ai_category: { type: [string, 'null'], maxLength: 200 }
         ai_summary: { type: [string, 'null'], maxLength: 4000 }
         jira_key: { type: [string, 'null'], maxLength: 64 }
+      additionalProperties: false
+
+    # ── Đăng ký Oshin số (work intake, spec work-intake) ─────────────────────────
+    # Mirrors of contracts/schemas/work-intake-six-clear.schema.json (root + $defs) and
+    # work-intake-ask-back-question.schema.json (root), the OWNERS. The generators cannot
+    # follow a cross-file $ref, so the shape is restated here and pinned equal to
+    # the owner by scripts/ci/tests/test_work_intake_contract.py — edit the owner first.
+    WorkIntakeSixClear:
+      description: 'Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form
+        order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId
+        below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the
+        ask-back answers and stores only the fields a person edited by hand. Which fields are required depends
+        on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings
+        (six_ro_fields).'
+      type: object
+      required:
+      - fields
+      additionalProperties: false
+      properties:
+        fields:
+          type: array
+          description: Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId
+            order.
+          items:
+            $ref: '#/components/schemas/SixRoField'
+    WorkIntakeSixClearFieldId:
+      description: The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner,
+        budget), in form order.
+      type: string
+      enum:
+      - problem.current
+      - problem.pain
+      - problem.ask
+      - problem.kpi
+      - goal.why
+      - goal.systems
+      - goal.users
+      - deadline.target
+      - deadline.roadmap
+      - output.steps
+      - output.result
+      - owner.pic
+      - owner.teacher
+      - owner.units
+      - budget
+    WorkIntakeSixClearState:
+      description: 'Where the field''s text comes from (the six tags of the form): story = prefilled from the
+        story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited
+        by hand; missing = required and still empty; optional = not required and empty.'
+      type: string
+      enum:
+      - story
+      - answer
+      - suggested
+      - override
+      - missing
+      - optional
+    WorkIntakeFlowGroup:
+      description: 'Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data,
+        do = processing, out = result. Fields outside the diagram have none (null where used).'
+      type: string
+      enum:
+      - get
+      - do
+      - out
+    SixRoField:
+      description: One field of the form.
+      type: object
+      required:
+      - field_id
+      - value
+      - state
+      - required
+      - stale
+      additionalProperties: false
+      properties:
+        field_id:
+          $ref: '#/components/schemas/WorkIntakeSixClearFieldId'
+        value:
+          type: string
+          maxLength: 4000
+          description: Current text (redacted); empty string when there is none.
+        state:
+          $ref: '#/components/schemas/WorkIntakeSixClearState'
+        required:
+          type: boolean
+          description: Must have text before submit, for this ticket's workplace mode.
+        stale:
+          type: boolean
+          description: True for a hand-edited field whose prefill source changed after the edit (the edit is
+            kept).
+    AskBackQuestion:
+      description: 'One closed question of ''Oshin số hỏi lại'' (spec work-intake R-25, §Design ''Hợp đồng câu
+        hỏi''): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions
+        (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic
+        checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref
+        / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ
+        field the answer fills.'
+      type: object
+      required:
+      - question_id
+      - origin
+      - field
+      - from
+      - text
+      - options
+      - allow_other
+      - group
+      - node_label
+      - kind
+      additionalProperties: false
+      properties:
+        question_id:
+          type: string
+          pattern: ^(bank\.[a-z_]+|llm\.[a-z]+(\.[a-z]+)?\.[0-9a-f]{8})$
+          description: 'Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)>
+            for an LLM question — asking again keeps the earlier answer when the id is unchanged.'
+        origin:
+          type: string
+          enum:
+          - bank
+          - llm
+        field:
+          $ref: '#/components/schemas/WorkIntakeSixClearFieldId'
+        from:
+          type: string
+          enum:
+          - story
+          - file
+          - missing
+          description: 'Why the question is asked: grounded in the story, in an uploaded file, or about something
+            the story does not say.'
+        file_ref:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+          description: Name of an uploaded file of this ticket the question is about (from=file, or from=story
+            with a file).
+        evidence:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: Substring of the redacted story the question is grounded in (from=story).
+        text:
+          type: string
+          minLength: 8
+          maxLength: 160
+        options:
+          type: array
+          minItems: 2
+          maxItems: 4
+          description: Distinct closed choices; never an 'other' choice (that is allow_other).
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+        allow_other:
+          type: boolean
+          description: Offer 'Khác' with a free-text box.
+        group:
+          description: Flow-diagram lane, set by the server from `field` (deterministic table); null = not a
+            diagram node.
+          oneOf:
+          - $ref: '#/components/schemas/WorkIntakeFlowGroup'
+          - type: 'null'
+        node_label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: 'Short label of the diagram node (bank: fixed; llm: the field''s short label).'
+        kind:
+          type: string
+          enum:
+          - files
+          - choice
+          description: files = the file-map question (only bank.files); choice = every other question.
+    WorkIntakeWorkplaceMode:
+      type: string
+      description: 'Văn phòng / FPT Shop / Long Châu (chosen by the submitter).'
+      enum: [office, fptshop, longchau]
+    WorkIntakeStatus:
+      type: string
+      description: 'Lifecycle; the one transition table is `work_intake.TRANSITIONS` (published in `WorkIntakeSettings.transitions`).'
+      enum: [draft, asking, submitted, triaging, need_info, approved, in_build, live, rejected, duplicate, withdrawn]
+    WorkIntakeLane:
+      type: string
+      description: 'Where an approved ticket goes: teach (Dạy việc), factory, kb; not_fit only with `rejected`.'
+      enum: [teach, factory, kb, not_fit]
+    WorkIntakeDuplicateLevel:
+      type: string
+      enum: [none, possible, strong]
+    WorkIntakeDuplicateStatus:
+      type: string
+      description: '`unavailable` = the check could not run (embedder down): visible, never a silent pass.'
+      enum: [ok, unavailable]
+    WorkIntake:
+      type: object
+      description: |
+        One ticket (without its story / questions — see `WorkIntakeDetail`). `title` is
+        stored redacted. `teacher_sub` / `pic_sub` are accounts set only by the team
+        (`update_work_intake`); the story itself carries only typed names.
+      required: [intake_id, code, tenant_id, submitter_sub, workplace_mode, title, status, lane,
+                 assignee_sub, teacher_sub, pic_sub, duplicate_of, teach_session_id, workflow_id,
+                 revision, submitted_at, created_at, updated_at]
+      properties:
+        intake_id: { type: string, pattern: '^wi_[0-9a-f]{16}$' }
+        code: { type: [string, 'null'], pattern: '^OS-[0-9]{4,}$', description: 'Assigned at submit; null for a draft.' }
+        tenant_id: { type: string, description: "The submitter's tenant (the one source of the ticket's tenant)." }
+        submitter_sub: { type: string }
+        workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        status: { $ref: '#/components/schemas/WorkIntakeStatus' }
+        lane:
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeLane' }, { type: 'null' }]
+        assignee_sub: { type: [string, 'null'] }
+        teacher_sub: { type: [string, 'null'] }
+        pic_sub: { type: [string, 'null'] }
+        duplicate_of:
+          type: [string, 'null']
+          pattern: '^(intake:wi_[0-9a-f]{16}|workflow:[^/]+/.+)$'
+          description: '`intake:<intake_id>` or `workflow:<tenant_id>/<workflow_id>`.'
+        teach_session_id: { type: [string, 'null'] }
+        workflow_id: { type: [string, 'null'] }
+        revision: { type: integer, minimum: 1, description: 'Optimistic concurrency: send it back as `expected_revision`.' }
+        submitted_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      additionalProperties: false
+    WorkIntakeSummary:
+      type: object
+      description: 'A list row (`list_my_work_intakes`, `list_work_intakes_manage`). `tenant_name` is filled on the manage list (null on "mine").'
+      required: [intake_id, code, tenant_id, tenant_name, submitter_sub, workplace_mode, title, status,
+                 lane, assignee_sub, duplicate_level, duplicate_status, hours_per_month, submitted_at,
+                 created_at, updated_at]
+      properties:
+        intake_id: { type: string, pattern: '^wi_[0-9a-f]{16}$' }
+        code: { type: [string, 'null'], pattern: '^OS-[0-9]{4,}$' }
+        tenant_id: { type: string }
+        tenant_name: { type: [string, 'null'] }
+        submitter_sub: { type: string }
+        workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        status: { $ref: '#/components/schemas/WorkIntakeStatus' }
+        lane:
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeLane' }, { type: 'null' }]
+        assignee_sub: { type: [string, 'null'] }
+        duplicate_level:
+          description: 'Level of the latest duplicate check; null = never checked.'
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeDuplicateLevel' }, { type: 'null' }]
+        duplicate_status:
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeDuplicateStatus' }, { type: 'null' }]
+        hours_per_month: { type: [number, 'null'], minimum: 0, description: 'Computed from the story volume (never stored); null when incomplete.' }
+        submitted_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      additionalProperties: false
+    WorkIntakePage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/WorkIntakeSummary'
+    WorkIntakeEvent:
+      type: object
+      description: One timeline entry. Who on the team acted is not exposed (`actor_kind` only).
+      required: [event_id, intake_id, actor_kind, kind, from_status, to_status, body, payload, created_at]
+      properties:
+        event_id: { type: string, pattern: '^wie_[0-9a-f]{16}$' }
+        intake_id: { type: string }
+        actor_kind: { type: string, enum: [submitter, team, system] }
+        kind: { type: string, enum: [created, status_changed, reply, duplicate_checked, duplicate_ack, lane_set, teach_linked, live_linked] }
+        from_status:
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeStatus' }, { type: 'null' }]
+        to_status:
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeStatus' }, { type: 'null' }]
+        body: { type: [string, 'null'], description: Reply / reason text (redacted); null otherwise. }
+        payload: { type: object, additionalProperties: true, description: 'Kind-specific data (lane, check_id, choice, session_id, workflow_id, …); never a file name or object key.' }
+        created_at: { type: string, format: date-time }
+      additionalProperties: false
+    WorkIntakeAttachment:
+      type: object
+      description: 'A stored file of a ticket; download via `download_work_intake_attachment`.'
+      required: [attachment_id, intake_id, event_id, step_key, role, file_name, content_type, size_bytes,
+                 sha256, source_link, created_at]
+      properties:
+        attachment_id: { type: string, pattern: '^wia_[0-9a-f]{16}$' }
+        intake_id: { type: string }
+        event_id: { type: [string, 'null'] }
+        step_key: { type: [string, 'null'], maxLength: 64, description: 'Stable id of the story step; null = the whole ticket.' }
+        role: { $ref: '#/components/schemas/WorkIntakeAttachmentRole' }
+        file_name: { type: string, minLength: 1, maxLength: 255 }
+        content_type: { type: string }
+        size_bytes: { type: integer, minimum: 0 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        source_link: { type: [string, 'null'], maxLength: 2000, description: 'Input link as typed (http/https, no userinfo); never fetched by the server.' }
+        created_at: { type: string, format: date-time }
+      additionalProperties: false
+    WorkIntakeAttachmentRole:
+      type: string
+      description: 'input = a sample input of the step; result = a sample output; other.'
+      enum: [input, result, other]
+    WorkIntakeChecklistItem:
+      type: object
+      description: 'One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`).'
+      required: [key, done, required]
+      properties:
+        key: { type: string, minLength: 1 }
+        done: { type: boolean }
+        required: { type: boolean, description: 'False for go-live outside the office mode.' }
+      additionalProperties: false
+    WorkIntakeAnswer:
+      type: object
+      description: 'One answer: a `choice` from the question''s `options`, and/or `other_text` where the question `allow_other`.'
+      required: [question_id]
+      properties:
+        question_id: { type: string, minLength: 1 }
+        choice: { type: [string, 'null'], maxLength: 80 }
+        other_text: { type: [string, 'null'], maxLength: 1000 }
+      additionalProperties: false
+    WorkIntakeAskBack:
+      type: object
+      description: |
+        The questions of the ticket and their answers. `questions_stale` = the story
+        changed after the questions were built (ask again). `llm_outcome` / `llm_reason`
+        say what the LLM pass gave (phase 2): `bank_only` with a reason is the visible
+        note "Oshin số chưa gợi ý được câu riêng: <lý do>"; null before any pass.
+      required: [questions, answers, missing_file_notes, questions_stale, llm_outcome, llm_reason]
+      properties:
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/AskBackQuestion' }
+        answers:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeAnswer' }
+        missing_file_notes: { type: [string, 'null'], maxLength: 2000 }
+        questions_stale: { type: boolean }
+        llm_outcome: { type: [string, 'null'], enum: [llm, partial, bank_only, null] }
+        llm_reason:
+          type: [string, 'null']
+          enum: [tier_not_self_hosted, llm_unavailable, timeout, redaction_failed, leftover_sentinel,
+                 schema_invalid, too_few_valid, guard_input_block, guard_output_block, context_too_long, null]
+      additionalProperties: false
+    DuplicateCandidate:
+      type: object
+      description: |
+        One possible duplicate. For another tenant only name, tenant, status and the
+        person in charge are exposed (OQ-8) — never a definition or a story.
+      required: [ref, kind, name, tenant_id, tenant_name, status, owner, similarity, lexical,
+                 systems_overlap, output_match, same_submitter]
+      properties:
+        ref:
+          type: string
+          pattern: '^(intake:wi_[0-9a-f]{16}|workflow:[^/]+/.+)$'
+          description: '`intake:<intake_id>` (another ticket) or `workflow:<tenant_id>/<workflow_id>` (a published workflow).'
+        kind: { type: string, enum: [intake, workflow] }
+        name: { type: string }
+        tenant_id: { type: string }
+        tenant_name: { type: [string, 'null'] }
+        status: { type: string, description: 'Ticket status, or `published` for a workflow.' }
+        owner: { type: [string, 'null'], description: Person in charge (assignee / workflow owner). }
+        similarity: { type: [number, 'null'], minimum: 0, maximum: 1, description: 'Embedding cosine; null for a lexical-only hit.' }
+        lexical: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        systems_overlap: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        output_match: { type: [boolean, 'null'], description: 'Tickets only; null for a workflow.' }
+        same_submitter: { type: [boolean, 'null'], description: 'Tickets only; null for a workflow.' }
+      additionalProperties: false
+    DuplicateCheck:
+      type: object
+      description: |
+        Result of one deterministic duplicate check. `strong` only changes the warning
+        colour — similarity never blocks. `note` = the one-sentence explanation
+        (phase 2; rewritten only from these candidates, else the fixed template).
+      required: [check_id, input_hash, level, status, candidates, note, checked_at]
+      properties:
+        check_id: { type: string, minLength: 1 }
+        input_hash: { type: string, pattern: '^[0-9a-f]{64}$', description: 'sha256 of the normalised, redacted check text.' }
+        level: { $ref: '#/components/schemas/WorkIntakeDuplicateLevel' }
+        status: { $ref: '#/components/schemas/WorkIntakeDuplicateStatus' }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/DuplicateCandidate' }
+        note: { type: [string, 'null'], maxLength: 200 }
+        checked_at: { type: string, format: date-time }
+      additionalProperties: false
+    WorkIntakeDuplicateChoice:
+      type: string
+      enum: [proceed_different, use_existing, merge_into]
+    WorkIntakeDuplicateAck:
+      type: object
+      description: The owner's answer to a duplicate check (as stored).
+      required: [check_id, choice, target_ref, note, at]
+      properties:
+        check_id: { type: string, minLength: 1 }
+        choice: { $ref: '#/components/schemas/WorkIntakeDuplicateChoice' }
+        target_ref: { type: [string, 'null'] }
+        note: { type: [string, 'null'], maxLength: 1000, description: '"Khác ở điểm nào?" (redacted).' }
+        at: { type: string, format: date-time }
+      additionalProperties: false
+    WorkIntakeDetail:
+      type: object
+      description: |
+        A ticket with everything the three steps and the detail screens read. `story` has
+        a closed shape owned by `services/runtime/work_intake/story.py` (stored redacted);
+        `six_ro` is the whole Phiếu 6 RÕ form (`fields` = 15, projected — only hand edits are
+        stored); `hours_per_month` and `checklist` are computed, never stored;
+        `duplicate_check` / `duplicate_ack` = the latest check and its answer (null before).
+        Events oldest first; `expired_attachments` = files the retention sweep deleted.
+      required: [intake, story, askback, six_ro, checklist, hours_per_month, duplicate_check,
+                 duplicate_ack, events, attachments, expired_attachments]
+      properties:
+        intake: { $ref: '#/components/schemas/WorkIntake' }
+        story: { $ref: '#/components/schemas/WorkIntakeStory' }
+        askback: { $ref: '#/components/schemas/WorkIntakeAskBack' }
+        six_ro: { $ref: '#/components/schemas/WorkIntakeSixClear' }
+        checklist:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeChecklistItem' }
+        hours_per_month: { type: [number, 'null'], minimum: 0 }
+        duplicate_check:
+          oneOf: [{ $ref: '#/components/schemas/DuplicateCheck' }, { type: 'null' }]
+        duplicate_ack:
+          oneOf: [{ $ref: '#/components/schemas/WorkIntakeDuplicateAck' }, { type: 'null' }]
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeEvent' }
+        attachments:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeAttachment' }
+        expired_attachments: { type: integer, minimum: 0 }
+      additionalProperties: false
+    WorkIntakeStory:
+      type: object
+      description: |
+        The structured story (steps, pain, volume, run mode, go-live, recipient,
+        `pic_name` / `teacher_name` as typed names — never accounts, `pii_attested`,
+        extra). Closed shape (unknown key ⇒ `422`) owned and validated by
+        `services/runtime/work_intake/story.py::validate_story`; an empty object for a
+        new draft.
+      additionalProperties: true
+    WorkIntakeSettings:
+      type: object
+      required: [enabled, limits, retention_days, allowed_types, workplace_modes, where_vocab, lanes,
+                 six_ro_fields, duplicate, transitions]
+      properties:
+        enabled: { type: boolean, const: true }
+        limits:
+          type: object
+          required: [max_file_bytes, max_ticket_bytes, max_files, max_files_per_step]
+          properties:
+            max_file_bytes: { type: integer, minimum: 1, description: '`AGENTOS_WORK_INTAKE_MAX_FILE_BYTES` (default 10 MiB).' }
+            max_ticket_bytes: { type: integer, minimum: 1, description: '`AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES` (default 50 MiB).' }
+            max_files: { type: integer, minimum: 1, description: '`AGENTOS_WORK_INTAKE_MAX_FILES` (default 20).' }
+            max_files_per_step: { type: integer, minimum: 1, description: '`AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP` (default 5).' }
+          additionalProperties: false
+        retention_days: { type: integer, minimum: 1, description: 'Days a file is kept (`AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS`, default 180); the ticket text is kept.' }
+        allowed_types:
+          type: array
+          description: 'Extensions and MIME types, usable as an `<input accept>` list.'
+          items: { type: string }
+        workplace_modes:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        where_vocab:
+          type: array
+          description: 'The place values of a story step (owner `work_intake/story.py`).'
+          items: { type: string }
+        lanes:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeLane' }
+        six_ro_fields:
+          type: array
+          description: 'The 15 Phiếu 6 RÕ fields in form order: which workplace modes require each, and its flow-diagram lane.'
+          items: { $ref: '#/components/schemas/WorkIntakeSixRoFieldSpec' }
+        duplicate:
+          type: object
+          required: [tau_warn, tau_strong]
+          properties:
+            tau_warn: { type: number, exclusiveMinimum: 0, maximum: 1, description: '`AGENTOS_WORK_INTAKE_DUP_TAU_WARN` (default 0.80, provisional).' }
+            tau_strong: { type: number, exclusiveMinimum: 0, maximum: 1, description: '`AGENTOS_WORK_INTAKE_DUP_TAU_STRONG` (default 0.88, provisional).' }
+          additionalProperties: false
+        transitions:
+          type: object
+          description: 'Status → the statuses it may move to. The ONE source is the server (`work_intake.TRANSITIONS`); an illegal move is `409 WORK_INTAKE_ILLEGAL_TRANSITION`.'
+          additionalProperties:
+            type: array
+            items: { $ref: '#/components/schemas/WorkIntakeStatus' }
+      additionalProperties: false
+    WorkIntakeSixRoFieldSpec:
+      type: object
+      required: [field_id, required_modes, group]
+      properties:
+        field_id: { $ref: '#/components/schemas/WorkIntakeSixClearFieldId' }
+        required_modes:
+          type: array
+          description: 'Workplace modes in which the field must have text before submit (empty = optional).'
+          items: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        group:
+          oneOf:
+            - { $ref: '#/components/schemas/WorkIntakeFlowGroup' }
+            - { type: 'null' }
+      additionalProperties: false
+    WorkIntakeExamples:
+      type: object
+      description: 'Versioned seed examples (AD-17), shown verbatim. Each item is the seed object as stored.'
+      required: [version, mode, items]
+      properties:
+        version: { type: string, minLength: 1 }
+        mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        items:
+          type: array
+          items: { type: object, additionalProperties: true }
+      additionalProperties: false
+    TeachBrief:
+      type: object
+      description: 'What the Portal sends to `POST /teach/from-requirement` and `POST /uploads` (deterministic render, ≤ 12 000 characters).'
+      required: [name, description, samples]
+      properties:
+        name: { type: string, minLength: 1, description: '"<code> · <title>".' }
+        description: { type: string, maxLength: 12000 }
+        samples:
+          type: array
+          items:
+            type: object
+            required: [attachment_id, file_name, input_name, step_key]
+            properties:
+              attachment_id: { type: string, pattern: '^wia_[0-9a-f]{16}$' }
+              file_name: { type: string, minLength: 1 }
+              input_name: { type: string, minLength: 1 }
+              step_key: { type: [string, 'null'] }
+            additionalProperties: false
+      additionalProperties: false
+    WorkIntakeAskResult:
+      type: object
+      required: [intake, askback, duplicate_check]
+      properties:
+        intake: { $ref: '#/components/schemas/WorkIntake' }
+        askback: { $ref: '#/components/schemas/WorkIntakeAskBack' }
+        duplicate_check: { $ref: '#/components/schemas/DuplicateCheck' }
+      additionalProperties: false
+    WorkIntakeCreate:
+      type: object
+      required: [title, workplace_mode]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+      additionalProperties: false
+    WorkIntakeRevision:
+      type: object
+      required: [expected_revision]
+      properties:
+        expected_revision: { type: integer, minimum: 1 }
+      additionalProperties: false
+    WorkIntakeStoryPut:
+      type: object
+      required: [story, expected_revision]
+      properties:
+        story: { $ref: '#/components/schemas/WorkIntakeStory' }
+        expected_revision: { type: integer, minimum: 1 }
+      additionalProperties: false
+    WorkIntakeAttachmentForm:
+      type: object
+      required: [files, role]
+      description: '`POST /work-intake/{intake_id}/attachments` form fields.'
+      properties:
+        files:
+          type: array
+          minItems: 1
+          description: 'Repeat the field per file.'
+          items: { type: string, format: binary }
+        step_key: { type: string, maxLength: 64, description: 'Story step the files belong to; omitted = the whole ticket.' }
+        role: { $ref: '#/components/schemas/WorkIntakeAttachmentRole' }
+        source_link: { type: string, maxLength: 2000, description: 'http(s) link where the input comes from; no userinfo, no control characters.' }
+      additionalProperties: false
+    WorkIntakeAnswersPut:
+      type: object
+      required: [answers, expected_revision]
+      properties:
+        answers:
+          type: array
+          items: { $ref: '#/components/schemas/WorkIntakeAnswer' }
+        missing_file_notes: { type: [string, 'null'], maxLength: 2000 }
+        expected_revision: { type: integer, minimum: 1 }
+      additionalProperties: false
+    WorkIntakeSixClearPut:
+      type: object
+      required: [overrides, expected_revision]
+      properties:
+        overrides:
+          type: object
+          description: 'Field id → hand-edited text; `null` drops the edit. Keys are `WorkIntakeSixClearFieldId` values (any other key ⇒ `422`).'
+          propertyNames: { $ref: '#/components/schemas/WorkIntakeSixClearFieldId' }
+          additionalProperties:
+            type: [string, 'null']
+            maxLength: 4000
+        expected_revision: { type: integer, minimum: 1 }
+      additionalProperties: false
+    WorkIntakeDuplicateAckPost:
+      type: object
+      required: [check_id, choice]
+      properties:
+        check_id: { type: string, minLength: 1 }
+        choice: { $ref: '#/components/schemas/WorkIntakeDuplicateChoice' }
+        target_ref: { type: string, description: 'The candidate `ref` (required for use_existing / merge_into).' }
+        note: { type: string, minLength: 1, maxLength: 1000, description: '"Khác ở điểm nào?" (required for proceed_different when the check found candidates).' }
+      additionalProperties: false
+    WorkIntakeWithdrawPost:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 1000 }
+      additionalProperties: false
+    WorkIntakeReplyPost:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 4000 }
+      additionalProperties: false
+    WorkIntakePatch:
+      type: object
+      description: 'Only the keys sent are applied; `null` clears a nullable field.'
+      properties:
+        status: { $ref: '#/components/schemas/WorkIntakeStatus' }
+        lane: { $ref: '#/components/schemas/WorkIntakeLane' }
+        reply: { type: string, minLength: 1, maxLength: 4000, description: 'Reply / reason shown to the submitter (required with need_info, rejected, duplicate).' }
+        assignee_sub: { type: [string, 'null'], maxLength: 200 }
+        teacher_sub: { type: [string, 'null'], maxLength: 200, description: "Teacher's account (same tenant as the ticket)." }
+        pic_sub: { type: [string, 'null'], maxLength: 200, description: "PIC's account (same tenant; read-only access, OQ-30)." }
+        duplicate_of: { type: [string, 'null'], pattern: '^(intake:wi_[0-9a-f]{16}|workflow:[^/]+/.+)$' }
+        workflow_id: { type: string, minLength: 1, description: 'With `status: live` — a published workflow of the ticket''s tenant.' }
+      additionalProperties: false
+    WorkIntakeTeachLinkPost:
+      type: object
+      required: [session_id]
+      properties:
+        session_id: { type: string, minLength: 1 }
       additionalProperties: false
 
     # ── catalog ───────────────────────────────────────────────────────────

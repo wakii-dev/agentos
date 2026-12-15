@@ -1,5 +1,6 @@
-"""INC-09.1 (#3064, spec ams-inc-09-1-aegis): the warranty contract read is soft, and the return record is read in
-the FLAT shape aegis returns. Pack expressions run on the real engine (``_inc091_pipeline``); the record goes
+"""INC-09.1 (#3064 / #3215, spec ams-inc-09-1-aegis): the warranty contract read is soft — since #3215 the contract is
+evidence only, so an unread contract never changes the conclusion — and the return record is read in the FLAT shape
+aegis returns. Pack expressions run on the real engine (``_inc091_pipeline``); the record goes
 through the hub's output gate with the fixture's ``output_schema``. Pure: ``pytest --noconftest``."""
 from __future__ import annotations
 
@@ -43,22 +44,22 @@ def readable(hd: int) -> dict:
 def test_the_flat_return_record_of_aegis_is_matched_to_the_package():
     _, row, pick = decide(readable(1), [aegis_record(4)])
     assert (row["pkg_found"], row["pkg_status"], row["incomplete"]) == (True, 4, False)
-    assert pick["final"] == "returned_contract_active"
+    assert pick["final"] == "return_done"  # the contract (still active) does not decide: the return ticket does
 
 
 @pytest.mark.parametrize(("returns", "final", "route"), [
-    ([aegis_record(4)], "return_done_contract_unread", "monitor"),
-    ([aegis_record(1)], "redo_contract_unread", "q2"),
-    ([aegis_record(13)], "redo_contract_unread", "q2"),
-    ([aegis_record(None)], "redo_contract_unread", "q2"),
-    ([], "redo_contract_unread", "q2"),
+    ([aegis_record(4)], "return_done", "requester"),
+    ([aegis_record(1)], "return_open_handoff", "team"),
+    ([aegis_record(13)], "return_cancelled", "requester"),
+    ([aegis_record(None)], "return_not_found", "requester"),
+    ([], "return_not_found", "requester"),
 ])
 def test_an_unread_contract_is_judged_from_the_return_ticket(returns, final, route):
     contracts, row, pick = decide(DEGRADED, returns)
     assert (contracts["w_read"], contracts["gate"], [p["code"] for p in contracts["pkgs"]]) == ("unread", "", [PKG])
     assert row["unread"] == 1
     assert (pick["final"], pick["route"]) == (final, route)
-    assert pick["handoff_pl"] == ("ICT1" if route == "q2" else "")
+    assert pick["handoff_pl"] == ("ICT1" if route == "team" else "")
     assert "chưa đọc được hợp đồng bảo hành" in pick["source_note"]
     assert pick["evidence_rows"][0]["contract"] == "Chưa đọc được"
 
@@ -73,12 +74,13 @@ def ticket(status: int, code: str) -> dict:
     return aegis_record(status) | {"details": [{"warrantyDetails": [{"itemCode": code, "itemCodeRoot": "SKU-X"}]}]}
 
 
-@pytest.mark.parametrize(("second", "final", "route"), [
-    (4, "return_done_contract_unread", "monitor"),
-    (1, "redo_contract_unread", "q2"),
+@pytest.mark.parametrize(("first", "second", "final", "route"), [
+    (1, 4, "return_open_handoff", "team"),  # one package still waiting ⇒ Bước 5 for the order
+    (4, 4, "return_done", "requester"),
+    (13, 13, "return_cancelled", "requester"),
 ])
-def test_an_unread_order_of_two_packages_goes_to_monitor_when_one_return_is_done(second, final, route):
-    contracts, _, pick = decide(DEGRADED, [ticket(1, PKG), ticket(second, O.P2)], **two_packages())
+def test_an_unread_order_of_two_packages_is_judged_package_by_package(first, second, final, route):
+    contracts, _, pick = decide(DEGRADED, [ticket(first, PKG), ticket(second, O.P2)], **two_packages())
     assert [p["code"] for p in contracts["pkgs"]] == [PKG, O.P2]
     assert (pick["final"], pick["route"], len(pick["evidence_rows"])) == (final, route, 2)
 
@@ -109,23 +111,28 @@ def test_a_blank_text_status_is_refused_at_the_hub():
     assert state != "ok"
 
 
-def test_no_text_of_an_unread_conclusion_states_the_contract_status():
+def test_no_text_of_a_return_conclusion_states_the_contract_status():
+    """The contract is evidence only (#3215 Q4): what the requester / the team reads never claims its status."""
     rows = {r["conclusion"]: r for r in P.table(P.load_pack(), "ams_w4_inc_09_1_guidance")}
-    for name in ("return_done_contract_unread", "redo_contract_unread"):
+    for name in ("origin_not_completed", "no_boltech_line", "return_open_handoff", "return_done", "return_cancelled",
+                 "return_not_found"):
         blob = " ".join(str(v) for v in rows[name].values()).lower()
-        assert "chưa đọc được hợp đồng bảo hành" in blob, name
-        assert not [w for w in ("còn hiệu lực", "đã hủy hợp đồng", "hợp đồng đã hủy") if w in blob], name
+        assert not [w for w in ("còn hiệu lực", "đã hủy hợp đồng", "hợp đồng đã hủy", "hợp đồng bảo hành frt")
+                    if w in blob], name
 
 
 def test_an_unread_contract_keeps_the_order_data_gates():
     pl = P.Pipeline()
-    for order, gate in ((O.order(O.A, wd=[]), "B9"), (O.order(O.A) | {"warrantyDetails": None}, "B8")):
+    lone_phone = [{"itemCode": O.PHONE, "itemName": "Máy", "quantity": 1}]  # the package is only on warrantyDetails
+    for order, gate in ((O.order(O.A, wd=[]), "N2"), (O.order(O.A, lines=lone_phone), "B9"),
+                        (O.order(O.A) | {"warrantyDetails": None}, "B8")):
         assert pl.contracts(pl.trace(order, None, "none"), DEGRADED)["gate"] == gate
 
 
-def test_a_readable_contract_keeps_its_own_conclusions_and_note():
+def test_a_readable_contract_changes_neither_the_conclusion_nor_the_source_note_of_the_contract():
     _, row, pick = decide(readable(2), [aegis_record(13)])
-    assert (row["unread"], pick["final"]) == (0, "contract_cancelled_no_return")
+    assert (row["unread"], pick["final"]) == (0, "return_cancelled")
+    assert decide(readable(1), [aegis_record(13)])[2]["final"] == pick["final"]  # active or cancelled: the same
     assert "ICT-Warranty" in pick["source_note"] and "chưa đọc được" not in pick["source_note"]
 
 

@@ -38,6 +38,16 @@ EPICS_021: dict[str, str] = {
     "inc021_promo_shown_for_another_sku": "FADS-1920",
     "inc021_order_only_amount_mismatch": "FADS-1868",
     "inc021_product_promo_order_mismatch_promo_read_failed": "FADS-1920",
+    # #3204: web_display_mismatch takes the 02.1 default (no new row); a sure conclusion keeps its own Epic
+    "inc021_display_claim_only_cod": "FADS-1868",
+    "inc021_display_claim_label_only_deposit": "FADS-1868",
+    "inc021_display_image_cod": "FADS-1868",
+    "inc021_display_image_vision_value_not_in_comment": "FADS-1868",
+    "inc021_display_image_dep_label": "FADS-1868",
+    "inc021_display_claim_and_image_image_wins": "FADS-1868",
+    "inc021_display_promo_ok_claim": "FADS-1920",
+    "inc021_display_promo_wrong_claim_secondary": "FADS-1920",
+    "inc021_display_paid_mismatch_claim_secondary": "FADS-1868",
 }
 
 

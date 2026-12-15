@@ -79,6 +79,7 @@ def run_gate(reads, ex="ran", *, pack=None, **kw) -> dict:
     if ex == "ran":
         ex = _ran(len(reads))
     row = {"go": 1, "order_code": SO, "original_lookup": [{"order_code": SO}], "original_lookup_code": [],  # #2848: the by-code list, own input of s00d
+           "ticket_codes": [],  # #3228: the ticket's OTHER orders (s00d0); none ⇒ the one-order behaviour
            "summary": "Pay_Core.00908",
            "description": "Pay_core.00907", "reporter_name": "abc", "reporter": "abc@x.test",
            "reads": [{"file": f"{i}.png", "text": "", "raw": t} for i, t in enumerate(reads)],
@@ -488,7 +489,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.12.0" and pack["pack_version"] == "0.7.85"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
+    assert _wf(pack, INC11)["version"] == "2.13.0" and pack["pack_version"] == "0.7.87"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
@@ -703,11 +704,11 @@ _MUTATIONS = [
     ("refusal_re", "(tôi|i)", "(zzzz)"),
     ("f_near_0", "regex_match(l, col['near_res'][0])", "0"),
     ("f_near_1", "regex_match(l, col['near_res'][1])", "0"),
-    ("f_suffix", "regex_match(l, col['so_suffix_re'])", "0"),
-    ("so_suffix_re", "range(col['suffix_exact_min'], col['suffix_exact_max'] + 1)", "range(col['suffix_exact_min'], col['suffix_exact_min'])"),
-    ("t_so_exact", "or any(col['f_suffix'][s:e])", ""),
-    ("t_so_exact", "1 if any(col['f_so_full'][s:e]) or", "1 if"),
-    ("t_so_exact", "or (v['code_st'] == 'verified'", "or (0 and v['code_st'] == 'verified'"),
+    ("f_suf_m", "regex_match(l, sre)", "0"),  # #3228: one matcher for the own order and the siblings
+    ("m_suf", "range(col['suffix_exact_min'], col['suffix_exact_max'] + 1)", "range(col['suffix_exact_min'], col['suffix_exact_min'])"),
+    ("t_hit_m", "or any(fs[s:e])", ""),
+    ("t_hit_m", "1 if any(fm[s:e]) or", "1 if"),
+    ("t_hit_m", "or (v['code_st'] == 'verified'", "or (0 and v['code_st'] == 'verified'"),
     ("t_so_near", "or any(col['f_near_1'][s:e])", ""),
     ("t_err", "or v['err_ver'] == 1", ""),
     ("t_weak_lex", "or v['err_unv'] == 1", ""),
@@ -719,7 +720,7 @@ _MUTATIONS = [
     ("classes", "'so_uncertain' if (n or p)", "'so_uncertain' if n"),
     ("vision", "'ran': 1 if", "'ran': 1 if 1 or"),
     ("has_pass", "'err' in col['classes']", "all([k == 'err' for k in col['classes']])"),
-    ("review_parts", "if k not in ['so_noerr', 'err', 'clear', 'other_order']]", "if k not in ['err', 'clear', 'other_order']]"),
+    ("review_parts", "if k not in ['so_noerr', 'err', 'clear', 'other_order', 'sibling_order']]", "if k not in ['err', 'clear', 'other_order', 'sibling_order']]"),
     ("review_parts", "'unconfirmed_so' if k == 'unconfirmed' and x == 1 else k", "k"),
     # #2927: pass ⇔ ≥1 err image (not other_order); nothing else — each rule of the verdict and of the requester sentence is pinned
     ("verdict", " or col['has_pass'] == 0 else 'pass'", " else 'pass'"),  # an image-less / unsure-only ticket passes again
@@ -734,8 +735,8 @@ _MUTATIONS = [
     ("image_check", "chưa thấy thông báo lỗi", "x"),
     # #2915: every rule of `other_order` is pinned
     ("classes", "'other_order' if o else ", ""),  # drop the branch
-    ("classes", "'refused' if b else 'other_order' if o else 'err' if e else", "'refused' if b else 'err' if e else 'other_order' if o else"),  # after err
-    ("classes", "'unread' if a else 'refused' if b else 'other_order' if o else", "'other_order' if o else 'unread' if a else 'refused' if b else"),  # before unread / refused
+    ("classes", "'refused' if b else 'sibling_order' if sb else 'other_order' if o else 'err' if e else", "'refused' if b else 'sibling_order' if sb else 'err' if e else 'other_order' if o else"),  # after err
+    ("classes", "'unread' if a else 'refused' if b else 'sibling_order' if sb else 'other_order' if o else", "'other_order' if o else 'unread' if a else 'refused' if b else 'sibling_order' if sb else"),  # before unread / refused
     ("t_head", "if x == 0 and col['so_num'] == 1", "if col['so_num'] == 1"),  # S1 without «the image does not print the SO»
     ("t_other_runs", "if x == 0 and p == 0 else []", "if p == 0 else []"),  # S2 without «not print the SO»
     ("t_other_runs", "if x == 0 and p == 0 else []", "if x == 0 else []"),  # S2 without the 8-char piece guard (= the OCR tolerance)

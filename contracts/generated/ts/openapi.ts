@@ -6431,6 +6431,499 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a draft ticket.
+         * @description Requires `work_intake.submit` and a tenant (`403 NO_TENANT`). The draft has no
+         *     `code` yet: the `OS-xxxx` code is assigned at submit, so an abandoned draft
+         *     never burns one. `title` is redacted before it is stored.
+         */
+        post: operations["create_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One ticket with its story, questions, Phiếu 6 RÕ, timeline and files.
+         * @description Read rule above; anyone else ⇒ `404 WORK_INTAKE_NOT_FOUND`.
+         */
+        get: operations["get_work_intake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Team action on a ticket — status, lane, reply, assignee, teacher / PIC accounts.
+         * @description Requires `work_intake.manage`, a HUMAN principal (`work_intake.view_all` and
+         *     service principals are `403`). Only the keys sent are applied. Status moves follow
+         *     the one transition table (illegal ⇒ `409 WORK_INTAKE_ILLEGAL_TRANSITION`);
+         *     `approved` needs `lane` ∈ teach|factory|kb; `need_info` / `rejected` / `duplicate`
+         *     need a `reply` (the reason) — else `422`. `teacher_sub` / `pic_sub` are set ONLY
+         *     here (never by the submitter): they grant that account, in the ticket's tenant,
+         *     the read rule above. `live` needs `workflow_id` of a published workflow in the
+         *     ticket's tenant.
+         */
+        patch: operations["update_work_intake"];
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the answers to the questions.
+         * @description Owner only. Every `question_id` must be a question of this ticket (else `422`);
+         *     a `choice` must be one of its `options`; `other_text` only where `allow_other`.
+         *     Free text is redacted before it is stored (`503` on failure, nothing stored).
+         */
+        put: operations["put_work_intake_answers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Gửi cho Oshin số" — run the duplicate check and build the questions.
+         * @description Owner only, while `draft` or `asking` (AD-22): `draft → asking`, runs the
+         *     duplicate check and builds the questions in one call. Phase 1: the deterministic
+         *     bank only; phase 2 adds the LLM questions (a failed or rejected LLM pass leaves the
+         *     bank plus a visible note, never a silent gap).
+         */
+        post: operations["ask_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach sample files (and their input links) to one step of the ticket.
+         * @description Owner only, before submit or while `need_info`. Multipart. The extension decides
+         *     the type, then the magic bytes must match it (xlsx, xls, csv, pdf, docx, png, jpg,
+         *     webp, txt, json; macro / encrypted OOXML refused). Caps from `get_work_intake_settings`
+         *     (per file, per ticket, files per ticket, files per step) ⇒ `413` early. Files are
+         *     stored under `tenants/<tenant>/work-intake/<intake_id>/`; an object-store failure is
+         *     `502` and nothing is recorded. `source_link` is stored, never fetched.
+         */
+        post: operations["upload_work_intake_attachments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download one file of a ticket.
+         * @description Read rule above. `307` to a presigned URL valid 300 s that forces a download;
+         *     when presigning is unavailable the bytes are streamed with
+         *     `X-Content-Type-Options: nosniff`.
+         */
+        get: operations["download_work_intake_attachment"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove one file before submit.
+         * @description Owner only, before submit. The row becomes `removed`; the object is deleted by the retention sweep.
+         */
+        delete: operations["delete_work_intake_attachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/duplicate-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer the duplicate card.
+         * @description Owner only, while `asking`. `check_id` must be the latest check (else `409`).
+         *     `proceed_different` needs `note` ("Khác ở điểm nào?") when the check found
+         *     candidates; it is the only choice when the check was `unavailable`.
+         *     `use_existing` (a workflow candidate) ⇒ the ticket is `withdrawn` with
+         *     `duplicate_of`; `merge_into` (a ticket candidate) ⇒ the ticket is `duplicate` of
+         *     it and the target gets a "+1" event.
+         */
+        post: operations["ack_work_intake_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/duplicate-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-run the duplicate check on demand.
+         * @description Owner only. Deterministic (embedding kNN + lexical) over published workflows and
+         *     other tickets of every tenant; never blocks on similarity. Rate-limited per
+         *     person (30 per hour ⇒ `429 WORK_INTAKE_RATE_LIMITED`); the checks run inside
+         *     `ask_work_intake` and `submit_work_intake` are never rate-limited.
+         */
+        post: operations["check_work_intake_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply on a ticket (owner while `need_info`, or the team).
+         * @description The owner while `need_info` (`actor_kind=submitter`; moves the ticket back to
+         *     `triaging` as a `system` event) or a `work_intake.manage` holder (`team`).
+         *     `work_intake.view_all` alone, the PIC and service principals are `403`. The body
+         *     is redacted before it is stored.
+         */
+        post: operations["create_work_intake_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/six-clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save hand edits of Phiếu 6 RÕ fields.
+         * @description Owner only, before submit. `overrides` maps a field id to its hand-edited text;
+         *     `null` drops the edit (the field returns to its prefill). Only edited fields are
+         *     stored; the answer is the whole recomputed form.
+         */
+        put: operations["put_work_intake_six_clear"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the structured story (draft autosave).
+         * @description Owner only, while `draft`, `asking` or `need_info`. The story is validated
+         *     against its closed schema (unknown key ⇒ `422`) and its free text is redacted
+         *     before it is stored; a redaction failure stores nothing (`503`).
+         */
+        put: operations["put_work_intake_story"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Tôi xác nhận phiếu 6 RÕ" — send the ticket to the team.
+         * @description Owner only, while `asking`. Deterministic gate, blocking only on certainty:
+         *     the 9-item checklist complete and every required Phiếu 6 RÕ field has text
+         *     (`422 WORK_INTAKE_INCOMPLETE` naming what is missing); `pii_attested`; a duplicate
+         *     check for the current input (re-run in this request when stale); a check with
+         *     `level ≠ none` or `status = unavailable` without an answer for that `check_id` ⇒
+         *     `409 WORK_INTAKE_DUPLICATE_ACK_REQUIRED` with the candidates. On success the
+         *     ticket gets its `OS-xxxx` code and becomes `submitted` (locked for the owner).
+         */
+        post: operations["submit_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/teach-brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The deterministic brief the Portal hands to "Dạy việc" (phase 4).
+         * @description Only for an `approved` ticket with lane `teach`. A `work_intake.manage` holder,
+         *     or the teacher / submitter, whose tenant is the ticket's tenant (else
+         *     `409 WORK_INTAKE_TENANT_MISMATCH`: teach creates the session in the caller's
+         *     tenant). The Portal then calls `POST /teach/from-requirement` and `POST /uploads`
+         *     as the user, and `link_work_intake_teach_session`.
+         */
+        get: operations["get_work_intake_teach_brief"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/teach-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the teach session started from the ticket (phase 4).
+         * @description Same callers as `get_work_intake_teach_brief`. The session must exist in the
+         *     caller's tenant and be owned by the caller (else `404`); the ticket becomes
+         *     `in_build`. The same session again ⇒ unchanged; a different session when one is
+         *     already linked ⇒ `409`.
+         */
+        post: operations["link_work_intake_teach_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner withdraws the ticket. */
+        post: operations["withdraw_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The seed example stories of one workplace mode (shown verbatim).
+         * @description Requires `work_intake.submit`. Versioned seed data (AD-17), returned as stored;
+         *     the Portal shows the text as is (no translation).
+         */
+        get: operations["list_work_intake_examples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered tickets as xlsx / csv / json, for the team.
+         * @description Requires `work_intake.manage` (a human; `work_intake.view_all` and service
+         *     principals are `403`). Same filters as `list_work_intakes_manage`; the WHOLE
+         *     matched set capped at 5000 rows: over the cap `422` with `total` and `max_rows`
+         *     in the body — never a silent truncation. xlsx sheets: "Phiếu" (one row per
+         *     ticket, incl. the 15 Phiếu 6 RÕ fields), "Các bước", "Tệp" (links through the
+         *     authenticated download route, never presigned) and "Tổng hợp". csv = sheet
+         *     "Phiếu", UTF-8 with BOM. json = an array of `WorkIntakeDetail` without
+         *     `events`. Text cells starting with `= + - @`, TAB or CR are prefixed with `'`.
+         *     `Cache-Control: no-store`; audited `work_intake.exported`.
+         */
+        get: operations["export_work_intakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every tenant's submitted tickets, for the team (manage screen).
+         * @description Requires `work_intake.manage` or `work_intake.view_all` (read-only), a HUMAN
+         *     principal (a service principal is `403`). Drafts never submitted are not listed.
+         *     Newest `submitted_at` first; filters are applied in SQL before the page limit.
+         */
+        get: operations["list_work_intakes_manage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own tickets, most recently updated first. */
+        get: operations["list_my_work_intakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Limits, vocabularies and thresholds of the work-intake form.
+         * @description Requires `work_intake.submit`. The ONE place the Portal reads the file caps,
+         *     retention, accepted types, workplace modes, step-place vocabulary, lanes, the
+         *     Phiếu 6 RÕ field table and the duplicate thresholds — it never hardcodes them.
+         */
+        get: operations["get_work_intake_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workers": {
         parameters: {
             query?: never;
@@ -7248,6 +7741,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills. */
+        AskBackQuestion: {
+            /** @description Offer 'Khác' with a free-text box. */
+            allow_other: boolean;
+            /** @description Substring of the redacted story the question is grounded in (from=story). */
+            evidence?: string | null;
+            field: components["schemas"]["WorkIntakeSixClearFieldId"];
+            /** @description Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file). */
+            file_ref?: string | null;
+            /**
+             * @description Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+             * @enum {string}
+             */
+            from: "story" | "file" | "missing";
+            /** @description Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node. */
+            group: components["schemas"]["WorkIntakeFlowGroup"] | null;
+            /**
+             * @description files = the file-map question (only bank.files); choice = every other question.
+             * @enum {string}
+             */
+            kind: "files" | "choice";
+            /** @description Short label of the diagram node (bank: fixed; llm: the field's short label). */
+            node_label: string;
+            /** @description Distinct closed choices; never an 'other' choice (that is allow_other). */
+            options: string[];
+            /** @enum {string} */
+            origin: "bank" | "llm";
+            /** @description Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged. */
+            question_id: string;
+            text: string;
+        };
         AuthMe: {
             /** @description Permission keys the caller holds (server-computed). */
             capabilities: string[];
@@ -8239,6 +8763,47 @@ export interface components {
             step_name: string;
             workflow_id?: string | null;
             workflow_name: string;
+        };
+        /**
+         * @description One possible duplicate. For another tenant only name, tenant, status and the
+         *     person in charge are exposed (OQ-8) — never a definition or a story.
+         */
+        DuplicateCandidate: {
+            /** @enum {string} */
+            kind: "intake" | "workflow";
+            lexical: number | null;
+            name: string;
+            /** @description Tickets only; null for a workflow. */
+            output_match: boolean | null;
+            /** @description Person in charge (assignee / workflow owner). */
+            owner: string | null;
+            /** @description `intake:<intake_id>` (another ticket) or `workflow:<tenant_id>/<workflow_id>` (a published workflow). */
+            ref: string;
+            /** @description Tickets only; null for a workflow. */
+            same_submitter: boolean | null;
+            /** @description Embedding cosine; null for a lexical-only hit. */
+            similarity: number | null;
+            /** @description Ticket status, or `published` for a workflow. */
+            status: string;
+            systems_overlap: number | null;
+            tenant_id: string;
+            tenant_name: string | null;
+        };
+        /**
+         * @description Result of one deterministic duplicate check. `strong` only changes the warning
+         *     colour — similarity never blocks. `note` = the one-sentence explanation
+         *     (phase 2; rewritten only from these candidates, else the fixed template).
+         */
+        DuplicateCheck: {
+            candidates: components["schemas"]["DuplicateCandidate"][];
+            check_id: string;
+            /** Format: date-time */
+            checked_at: string;
+            /** @description sha256 of the normalised, redacted check text. */
+            input_hash: string;
+            level: components["schemas"]["WorkIntakeDuplicateLevel"];
+            note: string | null;
+            status: components["schemas"]["WorkIntakeDuplicateStatus"];
         };
         /**
          * @description The HTTP projection of one `edge_jobs` row, produced by the single
@@ -12946,6 +13511,17 @@ export interface components {
         };
         /** @description Lower-case hex SHA-256. */
         Sha256Hex: string;
+        /** @description One field of the form. */
+        SixRoField: {
+            field_id: components["schemas"]["WorkIntakeSixClearFieldId"];
+            /** @description Must have text before submit, for this ticket's workplace mode. */
+            required: boolean;
+            /** @description True for a hand-edited field whose prefill source changed after the edit (the edit is kept). */
+            stale: boolean;
+            state: components["schemas"]["WorkIntakeSixClearState"];
+            /** @description Current text (redacted); empty string when there is none. */
+            value: string;
+        };
         Skill: {
             based_on?: string | null;
             /** Format: date-time */
@@ -13261,6 +13837,18 @@ export interface components {
             };
             /** @constant */
             ok: true;
+        };
+        /** @description What the Portal sends to `POST /teach/from-requirement` and `POST /uploads` (deterministic render, ≤ 12 000 characters). */
+        TeachBrief: {
+            description: string;
+            /** @description "<code> · <title>". */
+            name: string;
+            samples: {
+                attachment_id: string;
+                file_name: string;
+                input_name: string;
+                step_key: string | null;
+            }[];
         };
         TeachChatTurnPayload: {
             /** @description A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one. */
@@ -14126,6 +14714,338 @@ export interface components {
             workflow_id: string;
         };
         /**
+         * @description One ticket (without its story / questions — see `WorkIntakeDetail`). `title` is
+         *     stored redacted. `teacher_sub` / `pic_sub` are accounts set only by the team
+         *     (`update_work_intake`); the story itself carries only typed names.
+         */
+        WorkIntake: {
+            assignee_sub: string | null;
+            /** @description Assigned at submit; null for a draft. */
+            code: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description `intake:<intake_id>` or `workflow:<tenant_id>/<workflow_id>`. */
+            duplicate_of: string | null;
+            intake_id: string;
+            lane: components["schemas"]["WorkIntakeLane"] | null;
+            pic_sub: string | null;
+            /** @description Optimistic concurrency: send it back as `expected_revision`. */
+            revision: number;
+            status: components["schemas"]["WorkIntakeStatus"];
+            /** Format: date-time */
+            submitted_at: string | null;
+            submitter_sub: string;
+            teach_session_id: string | null;
+            teacher_sub: string | null;
+            /** @description The submitter's tenant (the one source of the ticket's tenant). */
+            tenant_id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            workflow_id: string | null;
+            workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        /** @description One answer: a `choice` from the question's `options`, and/or `other_text` where the question `allow_other`. */
+        WorkIntakeAnswer: {
+            choice?: string | null;
+            other_text?: string | null;
+            question_id: string;
+        };
+        WorkIntakeAnswersPut: {
+            answers: components["schemas"]["WorkIntakeAnswer"][];
+            expected_revision: number;
+            missing_file_notes?: string | null;
+        };
+        /**
+         * @description The questions of the ticket and their answers. `questions_stale` = the story
+         *     changed after the questions were built (ask again). `llm_outcome` / `llm_reason`
+         *     say what the LLM pass gave (phase 2): `bank_only` with a reason is the visible
+         *     note "Oshin số chưa gợi ý được câu riêng: <lý do>"; null before any pass.
+         */
+        WorkIntakeAskBack: {
+            answers: components["schemas"]["WorkIntakeAnswer"][];
+            /** @enum {string|null} */
+            llm_outcome: "llm" | "partial" | "bank_only" | null;
+            /** @enum {string|null} */
+            llm_reason: "tier_not_self_hosted" | "llm_unavailable" | "timeout" | "redaction_failed" | "leftover_sentinel" | "schema_invalid" | "too_few_valid" | "guard_input_block" | "guard_output_block" | "context_too_long" | null;
+            missing_file_notes: string | null;
+            questions: components["schemas"]["AskBackQuestion"][];
+            questions_stale: boolean;
+        };
+        WorkIntakeAskResult: {
+            askback: components["schemas"]["WorkIntakeAskBack"];
+            duplicate_check: components["schemas"]["DuplicateCheck"];
+            intake: components["schemas"]["WorkIntake"];
+        };
+        /** @description A stored file of a ticket; download via `download_work_intake_attachment`. */
+        WorkIntakeAttachment: {
+            attachment_id: string;
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            event_id: string | null;
+            file_name: string;
+            intake_id: string;
+            role: components["schemas"]["WorkIntakeAttachmentRole"];
+            sha256: string;
+            size_bytes: number;
+            /** @description Input link as typed (http/https, no userinfo); never fetched by the server. */
+            source_link: string | null;
+            /** @description Stable id of the story step; null = the whole ticket. */
+            step_key: string | null;
+        };
+        /** @description `POST /work-intake/{intake_id}/attachments` form fields. */
+        WorkIntakeAttachmentForm: {
+            /** @description Repeat the field per file. */
+            files: string[];
+            role: components["schemas"]["WorkIntakeAttachmentRole"];
+            /** @description http(s) link where the input comes from; no userinfo, no control characters. */
+            source_link?: string;
+            /** @description Story step the files belong to; omitted = the whole ticket. */
+            step_key?: string;
+        };
+        /**
+         * @description input = a sample input of the step; result = a sample output; other.
+         * @enum {string}
+         */
+        WorkIntakeAttachmentRole: "input" | "result" | "other";
+        /** @description One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`). */
+        WorkIntakeChecklistItem: {
+            done: boolean;
+            key: string;
+            /** @description False for go-live outside the office mode. */
+            required: boolean;
+        };
+        WorkIntakeCreate: {
+            title: string;
+            workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        /**
+         * @description A ticket with everything the three steps and the detail screens read. `story` has
+         *     a closed shape owned by `services/runtime/work_intake/story.py` (stored redacted);
+         *     `six_ro` is the whole Phiếu 6 RÕ form (`fields` = 15, projected — only hand edits are
+         *     stored); `hours_per_month` and `checklist` are computed, never stored;
+         *     `duplicate_check` / `duplicate_ack` = the latest check and its answer (null before).
+         *     Events oldest first; `expired_attachments` = files the retention sweep deleted.
+         */
+        WorkIntakeDetail: {
+            askback: components["schemas"]["WorkIntakeAskBack"];
+            attachments: components["schemas"]["WorkIntakeAttachment"][];
+            checklist: components["schemas"]["WorkIntakeChecklistItem"][];
+            duplicate_ack: components["schemas"]["WorkIntakeDuplicateAck"] | null;
+            duplicate_check: components["schemas"]["DuplicateCheck"] | null;
+            events: components["schemas"]["WorkIntakeEvent"][];
+            expired_attachments: number;
+            hours_per_month: number | null;
+            intake: components["schemas"]["WorkIntake"];
+            six_ro: components["schemas"]["WorkIntakeSixClear"];
+            story: components["schemas"]["WorkIntakeStory"];
+        };
+        /** @description The owner's answer to a duplicate check (as stored). */
+        WorkIntakeDuplicateAck: {
+            /** Format: date-time */
+            at: string;
+            check_id: string;
+            choice: components["schemas"]["WorkIntakeDuplicateChoice"];
+            /** @description "Khác ở điểm nào?" (redacted). */
+            note: string | null;
+            target_ref: string | null;
+        };
+        WorkIntakeDuplicateAckPost: {
+            check_id: string;
+            choice: components["schemas"]["WorkIntakeDuplicateChoice"];
+            /** @description "Khác ở điểm nào?" (required for proceed_different when the check found candidates). */
+            note?: string;
+            /** @description The candidate `ref` (required for use_existing / merge_into). */
+            target_ref?: string;
+        };
+        /** @enum {string} */
+        WorkIntakeDuplicateChoice: "proceed_different" | "use_existing" | "merge_into";
+        /** @enum {string} */
+        WorkIntakeDuplicateLevel: "none" | "possible" | "strong";
+        /**
+         * @description `unavailable` = the check could not run (embedder down): visible, never a silent pass.
+         * @enum {string}
+         */
+        WorkIntakeDuplicateStatus: "ok" | "unavailable";
+        /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
+        WorkIntakeEvent: {
+            /** @enum {string} */
+            actor_kind: "submitter" | "team" | "system";
+            /** @description Reply / reason text (redacted); null otherwise. */
+            body: string | null;
+            /** Format: date-time */
+            created_at: string;
+            event_id: string;
+            from_status: components["schemas"]["WorkIntakeStatus"] | null;
+            intake_id: string;
+            /** @enum {string} */
+            kind: "created" | "status_changed" | "reply" | "duplicate_checked" | "duplicate_ack" | "lane_set" | "teach_linked" | "live_linked";
+            /** @description Kind-specific data (lane, check_id, choice, session_id, workflow_id, …); never a file name or object key. */
+            payload: {
+                [key: string]: unknown;
+            };
+            to_status: components["schemas"]["WorkIntakeStatus"] | null;
+        };
+        /** @description Versioned seed examples (AD-17), shown verbatim. Each item is the seed object as stored. */
+        WorkIntakeExamples: {
+            items: {
+                [key: string]: unknown;
+            }[];
+            mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+            version: string;
+        };
+        /**
+         * @description Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+         * @enum {string}
+         */
+        WorkIntakeFlowGroup: "get" | "do" | "out";
+        /**
+         * @description Where an approved ticket goes: teach (Dạy việc), factory, kb; not_fit only with `rejected`.
+         * @enum {string}
+         */
+        WorkIntakeLane: "teach" | "factory" | "kb" | "not_fit";
+        WorkIntakePage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
+            items: components["schemas"]["WorkIntakeSummary"][];
+        };
+        /** @description Only the keys sent are applied; `null` clears a nullable field. */
+        WorkIntakePatch: {
+            assignee_sub?: string | null;
+            duplicate_of?: string | null;
+            lane?: components["schemas"]["WorkIntakeLane"];
+            /** @description PIC's account (same tenant; read-only access, OQ-30). */
+            pic_sub?: string | null;
+            /** @description Reply / reason shown to the submitter (required with need_info, rejected, duplicate). */
+            reply?: string;
+            status?: components["schemas"]["WorkIntakeStatus"];
+            /** @description Teacher's account (same tenant as the ticket). */
+            teacher_sub?: string | null;
+            /** @description With `status: live` — a published workflow of the ticket's tenant. */
+            workflow_id?: string;
+        };
+        WorkIntakeReplyPost: {
+            body: string;
+        };
+        WorkIntakeRevision: {
+            expected_revision: number;
+        };
+        WorkIntakeSettings: {
+            /** @description Extensions and MIME types, usable as an `<input accept>` list. */
+            allowed_types: string[];
+            duplicate: {
+                /** @description `AGENTOS_WORK_INTAKE_DUP_TAU_STRONG` (default 0.88, provisional). */
+                tau_strong: number;
+                /** @description `AGENTOS_WORK_INTAKE_DUP_TAU_WARN` (default 0.80, provisional). */
+                tau_warn: number;
+            };
+            /** @constant */
+            enabled: true;
+            lanes: components["schemas"]["WorkIntakeLane"][];
+            limits: {
+                /** @description `AGENTOS_WORK_INTAKE_MAX_FILE_BYTES` (default 10 MiB). */
+                max_file_bytes: number;
+                /** @description `AGENTOS_WORK_INTAKE_MAX_FILES` (default 20). */
+                max_files: number;
+                /** @description `AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP` (default 5). */
+                max_files_per_step: number;
+                /** @description `AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES` (default 50 MiB). */
+                max_ticket_bytes: number;
+            };
+            /** @description Days a file is kept (`AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS`, default 180); the ticket text is kept. */
+            retention_days: number;
+            /** @description The 15 Phiếu 6 RÕ fields in form order: which workplace modes require each, and its flow-diagram lane. */
+            six_ro_fields: components["schemas"]["WorkIntakeSixRoFieldSpec"][];
+            /** @description Status → the statuses it may move to. The ONE source is the server (`work_intake.TRANSITIONS`); an illegal move is `409 WORK_INTAKE_ILLEGAL_TRANSITION`. */
+            transitions: {
+                [key: string]: components["schemas"]["WorkIntakeStatus"][];
+            };
+            /** @description The place values of a story step (owner `work_intake/story.py`). */
+            where_vocab: string[];
+            workplace_modes: components["schemas"]["WorkIntakeWorkplaceMode"][];
+        };
+        /** @description Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields). */
+        WorkIntakeSixClear: {
+            /** @description Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order. */
+            fields: components["schemas"]["SixRoField"][];
+        };
+        /**
+         * @description The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+         * @enum {string}
+         */
+        WorkIntakeSixClearFieldId: "problem.current" | "problem.pain" | "problem.ask" | "problem.kpi" | "goal.why" | "goal.systems" | "goal.users" | "deadline.target" | "deadline.roadmap" | "output.steps" | "output.result" | "owner.pic" | "owner.teacher" | "owner.units" | "budget";
+        WorkIntakeSixClearPut: {
+            expected_revision: number;
+            /** @description Field id → hand-edited text; `null` drops the edit. Keys are `WorkIntakeSixClearFieldId` values (any other key ⇒ `422`). */
+            overrides: {
+                [key: string]: string | null;
+            };
+        };
+        /**
+         * @description Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+         * @enum {string}
+         */
+        WorkIntakeSixClearState: "story" | "answer" | "suggested" | "override" | "missing" | "optional";
+        WorkIntakeSixRoFieldSpec: {
+            field_id: components["schemas"]["WorkIntakeSixClearFieldId"];
+            group: components["schemas"]["WorkIntakeFlowGroup"] | null;
+            /** @description Workplace modes in which the field must have text before submit (empty = optional). */
+            required_modes: components["schemas"]["WorkIntakeWorkplaceMode"][];
+        };
+        /**
+         * @description Lifecycle; the one transition table is `work_intake.TRANSITIONS` (published in `WorkIntakeSettings.transitions`).
+         * @enum {string}
+         */
+        WorkIntakeStatus: "draft" | "asking" | "submitted" | "triaging" | "need_info" | "approved" | "in_build" | "live" | "rejected" | "duplicate" | "withdrawn";
+        /**
+         * @description The structured story (steps, pain, volume, run mode, go-live, recipient,
+         *     `pic_name` / `teacher_name` as typed names — never accounts, `pii_attested`,
+         *     extra). Closed shape (unknown key ⇒ `422`) owned and validated by
+         *     `services/runtime/work_intake/story.py::validate_story`; an empty object for a
+         *     new draft.
+         */
+        WorkIntakeStory: {
+            [key: string]: unknown;
+        };
+        WorkIntakeStoryPut: {
+            expected_revision: number;
+            story: components["schemas"]["WorkIntakeStory"];
+        };
+        /** @description A list row (`list_my_work_intakes`, `list_work_intakes_manage`). `tenant_name` is filled on the manage list (null on "mine"). */
+        WorkIntakeSummary: {
+            assignee_sub: string | null;
+            code: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Level of the latest duplicate check; null = never checked. */
+            duplicate_level: components["schemas"]["WorkIntakeDuplicateLevel"] | null;
+            duplicate_status: components["schemas"]["WorkIntakeDuplicateStatus"] | null;
+            /** @description Computed from the story volume (never stored); null when incomplete. */
+            hours_per_month: number | null;
+            intake_id: string;
+            lane: components["schemas"]["WorkIntakeLane"] | null;
+            status: components["schemas"]["WorkIntakeStatus"];
+            /** Format: date-time */
+            submitted_at: string | null;
+            submitter_sub: string;
+            tenant_id: string;
+            tenant_name: string | null;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        WorkIntakeTeachLinkPost: {
+            session_id: string;
+        };
+        WorkIntakeWithdrawPost: {
+            reason?: string;
+        };
+        /**
+         * @description Văn phòng / FPT Shop / Long Châu (chosen by the submitter).
+         * @enum {string}
+         */
+        WorkIntakeWorkplaceMode: "office" | "fptshop" | "longchau";
+        /**
          * @description Where this worker's steps may run.
          * @enum {string}
          */
@@ -14325,6 +15245,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Redacting the text failed (`WORK_INTAKE_REDACTION_FAILED`); nothing was stored (fail-closed). */
+        WorkIntakeRedactionFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["KbErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         /**
@@ -14371,11 +15300,13 @@ export interface components {
          *     links, so it is part of the contract.
          */
         WorkflowId: string;
+        WorkIntakeId: string;
     };
     requestBodies: never;
     headers: never;
     pathItems: never;
 }
+export type SchemaAskBackQuestion = components['schemas']['AskBackQuestion'];
 export type SchemaAuthMe = components['schemas']['AuthMe'];
 export type SchemaAuthProvider = components['schemas']['AuthProvider'];
 export type SchemaAuthProviders = components['schemas']['AuthProviders'];
@@ -14473,6 +15404,8 @@ export type SchemaDeviceWriteConfirmation = components['schemas']['DeviceWriteCo
 export type SchemaDeviceWriteConfirmationDecision = components['schemas']['DeviceWriteConfirmationDecision'];
 export type SchemaDeviceWriteConfirmationList = components['schemas']['DeviceWriteConfirmationList'];
 export type SchemaDeviceWriteFormSummary = components['schemas']['DeviceWriteFormSummary'];
+export type SchemaDuplicateCandidate = components['schemas']['DuplicateCandidate'];
+export type SchemaDuplicateCheck = components['schemas']['DuplicateCheck'];
 export type SchemaEdgeJobView = components['schemas']['EdgeJobView'];
 export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
@@ -14871,6 +15804,7 @@ export type SchemaRunSummaryRowCounts = components['schemas']['RunSummaryRowCoun
 export type SchemaSchedulePreview = components['schemas']['SchedulePreview'];
 export type SchemaSchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
+export type SchemaSixRoField = components['schemas']['SixRoField'];
 export type SchemaSkill = components['schemas']['Skill'];
 export type SchemaSkillArchive = components['schemas']['SkillArchive'];
 export type SchemaSkillBlocker = components['schemas']['SkillBlocker'];
@@ -14904,6 +15838,7 @@ export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
 export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
 export type SchemaTeachActivationRequest = components['schemas']['TeachActivationRequest'];
 export type SchemaTeachActivationResult = components['schemas']['TeachActivationResult'];
+export type SchemaTeachBrief = components['schemas']['TeachBrief'];
 export type SchemaTeachChatTurnPayload = components['schemas']['TeachChatTurnPayload'];
 export type SchemaTeachDraftPatchPayload = components['schemas']['TeachDraftPatchPayload'];
 export type SchemaTeachLessonCorrectBody = components['schemas']['TeachLessonCorrectBody'];
@@ -14982,6 +15917,43 @@ export type SchemaWorkflowVersion = components['schemas']['WorkflowVersion'];
 export type SchemaWorkflowVersionDiff = components['schemas']['WorkflowVersionDiff'];
 export type SchemaWorkflowVersionRef = components['schemas']['WorkflowVersionRef'];
 export type SchemaWorkflowVersionRestored = components['schemas']['WorkflowVersionRestored'];
+export type SchemaWorkIntake = components['schemas']['WorkIntake'];
+export type SchemaWorkIntakeAnswer = components['schemas']['WorkIntakeAnswer'];
+export type SchemaWorkIntakeAnswersPut = components['schemas']['WorkIntakeAnswersPut'];
+export type SchemaWorkIntakeAskBack = components['schemas']['WorkIntakeAskBack'];
+export type SchemaWorkIntakeAskResult = components['schemas']['WorkIntakeAskResult'];
+export type SchemaWorkIntakeAttachment = components['schemas']['WorkIntakeAttachment'];
+export type SchemaWorkIntakeAttachmentForm = components['schemas']['WorkIntakeAttachmentForm'];
+export type SchemaWorkIntakeAttachmentRole = components['schemas']['WorkIntakeAttachmentRole'];
+export type SchemaWorkIntakeChecklistItem = components['schemas']['WorkIntakeChecklistItem'];
+export type SchemaWorkIntakeCreate = components['schemas']['WorkIntakeCreate'];
+export type SchemaWorkIntakeDetail = components['schemas']['WorkIntakeDetail'];
+export type SchemaWorkIntakeDuplicateAck = components['schemas']['WorkIntakeDuplicateAck'];
+export type SchemaWorkIntakeDuplicateAckPost = components['schemas']['WorkIntakeDuplicateAckPost'];
+export type SchemaWorkIntakeDuplicateChoice = components['schemas']['WorkIntakeDuplicateChoice'];
+export type SchemaWorkIntakeDuplicateLevel = components['schemas']['WorkIntakeDuplicateLevel'];
+export type SchemaWorkIntakeDuplicateStatus = components['schemas']['WorkIntakeDuplicateStatus'];
+export type SchemaWorkIntakeEvent = components['schemas']['WorkIntakeEvent'];
+export type SchemaWorkIntakeExamples = components['schemas']['WorkIntakeExamples'];
+export type SchemaWorkIntakeFlowGroup = components['schemas']['WorkIntakeFlowGroup'];
+export type SchemaWorkIntakeLane = components['schemas']['WorkIntakeLane'];
+export type SchemaWorkIntakePage = components['schemas']['WorkIntakePage'];
+export type SchemaWorkIntakePatch = components['schemas']['WorkIntakePatch'];
+export type SchemaWorkIntakeReplyPost = components['schemas']['WorkIntakeReplyPost'];
+export type SchemaWorkIntakeRevision = components['schemas']['WorkIntakeRevision'];
+export type SchemaWorkIntakeSettings = components['schemas']['WorkIntakeSettings'];
+export type SchemaWorkIntakeSixClear = components['schemas']['WorkIntakeSixClear'];
+export type SchemaWorkIntakeSixClearFieldId = components['schemas']['WorkIntakeSixClearFieldId'];
+export type SchemaWorkIntakeSixClearPut = components['schemas']['WorkIntakeSixClearPut'];
+export type SchemaWorkIntakeSixClearState = components['schemas']['WorkIntakeSixClearState'];
+export type SchemaWorkIntakeSixRoFieldSpec = components['schemas']['WorkIntakeSixRoFieldSpec'];
+export type SchemaWorkIntakeStatus = components['schemas']['WorkIntakeStatus'];
+export type SchemaWorkIntakeStory = components['schemas']['WorkIntakeStory'];
+export type SchemaWorkIntakeStoryPut = components['schemas']['WorkIntakeStoryPut'];
+export type SchemaWorkIntakeSummary = components['schemas']['WorkIntakeSummary'];
+export type SchemaWorkIntakeTeachLinkPost = components['schemas']['WorkIntakeTeachLinkPost'];
+export type SchemaWorkIntakeWithdrawPost = components['schemas']['WorkIntakeWithdrawPost'];
+export type SchemaWorkIntakeWorkplaceMode = components['schemas']['WorkIntakeWorkplaceMode'];
 export type SchemaWorkplace = components['schemas']['Workplace'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseCodedUnprocessable = components['responses']['CodedUnprocessable'];
@@ -15001,6 +15973,7 @@ export type ResponseNotFound = components['responses']['NotFound'];
 export type ResponseServiceUnavailable = components['responses']['ServiceUnavailable'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseUnprocessableEntity = components['responses']['UnprocessableEntity'];
+export type ResponseWorkIntakeRedactionFailed = components['responses']['WorkIntakeRedactionFailed'];
 export type ParameterAgentOsDoor = components['parameters']['AgentOSDoor'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
@@ -15020,6 +15993,7 @@ export type ParameterStepId = components['parameters']['StepId'];
 export type ParameterTeachSessionId = components['parameters']['TeachSessionId'];
 export type ParameterWorkerId = components['parameters']['WorkerId'];
 export type ParameterWorkflowId = components['parameters']['WorkflowId'];
+export type ParameterWorkIntakeId = components['parameters']['WorkIntakeId'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_intent_settings: {
@@ -23430,6 +24404,713 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    create_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeCreate"];
+            };
+        };
+        responses: {
+            /** @description The new draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    get_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    update_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakePatch"];
+            };
+        };
+        responses: {
+            /** @description The updated ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    put_work_intake_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeAnswersPut"];
+            };
+        };
+        responses: {
+            /** @description The ticket after the save. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    ask_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeRevision"];
+            };
+        };
+        responses: {
+            /** @description The ticket, its questions and the duplicate check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeAskResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    upload_work_intake_attachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["WorkIntakeAttachmentForm"];
+            };
+        };
+        responses: {
+            /** @description The stored files. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeAttachment"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            /** @description Over a file cap (`WORK_INTAKE_TOO_LARGE`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+            /** @description The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    download_work_intake_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file (stream fallback). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Redirect to the presigned object URL. */
+            307: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            /** @description The object store is not configured or could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_work_intake_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+        };
+    };
+    ack_work_intake_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeDuplicateAckPost"];
+            };
+        };
+        responses: {
+            /** @description The ticket after the answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    check_work_intake_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateCheck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            /** @description Too many on-demand checks (`WORK_INTAKE_RATE_LIMITED`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_work_intake_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeReplyPost"];
+            };
+        };
+        responses: {
+            /** @description The reply event. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeEvent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    put_work_intake_six_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeSixClearPut"];
+            };
+        };
+        responses: {
+            /** @description The whole form (15 fields). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeSixClear"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    put_work_intake_story: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeStoryPut"];
+            };
+        };
+        responses: {
+            /** @description The ticket after the save (new `revision`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    submit_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeRevision"];
+            };
+        };
+        responses: {
+            /** @description The submitted ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    get_work_intake_teach_brief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brief. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachBrief"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+        };
+    };
+    link_work_intake_teach_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeTeachLinkPost"];
+            };
+        };
+        responses: {
+            /** @description The ticket, `in_build`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    withdraw_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeWithdrawPost"];
+            };
+        };
+        responses: {
+            /** @description The withdrawn ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    list_work_intake_examples: {
+        parameters: {
+            query: {
+                mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The examples of that mode. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeExamples"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    export_work_intakes: {
+        parameters: {
+            query?: {
+                assignee?: string;
+                dup?: "none" | "possible" | "strong" | "unavailable";
+                format?: "xlsx" | "csv" | "json";
+                lane?: components["schemas"]["WorkIntakeLane"];
+                q?: string;
+                status?: components["schemas"]["WorkIntakeStatus"];
+                tenant_id?: string;
+                workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeDetail"][];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    list_work_intakes_manage: {
+        parameters: {
+            query?: {
+                /** @description `assignee_sub` of the tickets. */
+                assignee?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Level (or `unavailable`) of the latest duplicate check. */
+                dup?: "none" | "possible" | "strong" | "unavailable";
+                lane?: components["schemas"]["WorkIntakeLane"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Text search over code and title. */
+                q?: string;
+                status?: components["schemas"]["WorkIntakeStatus"];
+                tenant_id?: string;
+                workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tickets across tenants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    list_my_work_intakes: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                status?: components["schemas"]["WorkIntakeStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the caller's tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    get_work_intake_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
         };
     };
     list_workers: {

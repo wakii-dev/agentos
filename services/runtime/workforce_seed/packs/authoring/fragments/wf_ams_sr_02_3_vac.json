@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): wf_ams_sr_02_3_vac 1.3.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số, bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation; xem finished pack ams-w2-order-payment-investigation (pack 0.7.86).",
     "SR-02.3 «Check thông tin xuất hoá đơn điện tử», chuỗi Vaccine (project VADS), #2088: hand-written workflow (the AMS workbook row is the ICT one): this file is the source. Two Monitor-SSO reads: order = aegis vac-order-check-read.getVaccineOrderCheck (as SR-02.1 VAC, same order-code rule = ams_required_fields[SR-02.3-VAC]), then aegis lc-rsa-order-invoice-read.getOrderInvoice (upstream RSA GET /api/v1/invoice-integration/{orderCode}, the same tool SR-22.3 reads; never the VAC GET /api/v1/invoice preview, which writes S3 / drafts; never service-core, ADR-020).",
     "1.0.0: invoiceType 1 + numBill = official (sentence names mẫu số / ký hiệu / số / ngày, only the parts the system returned), invoiceType 2 = draft only (not yet seen on CI — untested on a real order), invoiceType 4 or a contract absent answer (found == false) = no invoice; any other answer, an answer for another order code or a failed read (including the upstream 404 RSA_INVOICE:00404 while the shared tool contract does not declare it absent — platform keeps no upstream code for a 404) = a neutral stop for AMS, never a conclusion. Read invoice ⇒ W1-02 PL Vaccine / team rsa_vaccine with a team_comment in the AMS template (Support Request «Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ.», Incident «Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ.») + one evidence PNG; order not found ⇒ W1-04 reply_body = AMS template 4 «Nhờ @Reporter check lại thông tin …». No buyer field is read or shown; the invoice search code is not shown.",
     "1.1.0 (#2088, CI 11/12/2026 VADS-35410, chủ duyệt): the invoice read is mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0 (on_tool_error = degrade): an invoice the system does not return (upstream 404 RSA_INVOICE:00404 = no invoice yet, 403, 5xx, timeout after retries) is no longer a system fault that holds the run (it was approvals/failed-runs kind=system): invoice_unread ⇒ W1-02 PL Vaccine / team rsa_vaccine, no image, comment «Hệ thống chưa trả về được hoá đơn điện tử của đơn tiêm chủng <mã>. Nhờ {assignee} kiểm tra hoá đơn của đơn trên RSA và hỗ trợ yêu cầu này giúp AMS ạ.» (Incident: «Nhờ team dự án của {assignee} kiểm tra hoá đơn của đơn trên RSA và xử lý giúp AMS case này ạ.»); it never says the invoice is absent. A sign-in refusal (auth / sso_required / sso_relogin) is a neutral stop invoice_signin (Monitor signs in again). ams_w2_conclusions 1.61.0: + one SR-02.3-VAC invoice_unread row."
@@ -64,11 +65,11 @@
         {
           "label": "Mã đơn hàng",
           "name": "order_code",
-          "note": "Tra cứu theo một mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58, ghi trên phiếu.",
-          "pattern": "^58[0-9]{21}$",
+          "note": "Tra cứu theo một mã đơn tiêm chủng gồm 23 chữ số, ghi trên phiếu.",
+          "pattern": "^[0-9]{23}$",
           "required": false,
           "type": "string",
-          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
         },
         {
           "label": "Mong muốn của requester (chat)",
@@ -1279,7 +1280,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "external_tables": [
     "ams_required_fields",

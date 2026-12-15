@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): wf_ams_sr_03_1 2.10.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số, bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation; xem finished pack ams-w2-order-payment-investigation (pack 0.7.86).",
     "SR-03.1 «Hỗ trợ kiểm tra INC của user», chuỗi Vaccine (project VADS), v2.1.0: hand-written fragment replacing the mock Stage-3 draft (authoring overlay sets deploy: false on the draft).",
     "Confirmed workflow (AMS chị Thanh, 2026-12-08; updated 2026-12-10 per sheet & comment template: PL Data, Assignee AnhLND4 via ams_team_pic VADS/goric): (1) Requester must provide 3 fields in ams_required_fields[SR-03.1]: Mã đơn hàng (supports a list of orders, cap 5), Mã nhân viên tạo đơn, Link báo cáo (image optional); (2) Read each order via aegis vac-order-check-read.getVaccineOrderCheck (Monitor SSO, item_actor_sso), converting UTC createdDate to Vietnam day (run_zone); (3) Uncompleted / cancelled orders → Bước 8 reply per sheet template; (4) Completed orders: read reward rules per distinct SKU via vac-reward-rule-read.getVaccineRewardRulesBySku + recorded reward transactions via vac-reward-transaction-read.getVaccineRewardTransactionsByOrderCodes; (5) Per product, check if any FVAC rule is effective on the order creation day VN (validToDate empty/null = open-ended): if ANY product has an effective rule (even mixed with products without rules) → Bước 5 (PL Data, team goric / AnhLND4, evidence PNG + step 4.1 findings + any uncompleted/not-found orders note via WF-W1-02); if NO product has an effective rule → Bước 8 (reply per sheet template + per-product points & reason via WF-W1-02 reply_only → WF-W1-04)."
   ],
@@ -63,11 +64,11 @@
         {
           "label": "Mã đơn hàng",
           "name": "order_code",
-          "note": "Mã đơn tiêm chủng 23 chữ số bắt đầu bằng 58 (tùy chọn khi chạy từ chat; phiếu có nhiều mã đơn thì quy trình tự đọc tối đa 5 mã từ nội dung phiếu).",
-          "pattern": "^58[0-9]{21}$",
+          "note": "Mã đơn tiêm chủng 23 chữ số (tùy chọn khi chạy từ chat; phiếu có nhiều mã đơn thì quy trình tự đọc tối đa 5 mã từ nội dung phiếu).",
+          "pattern": "^[0-9]{23}$",
           "required": false,
           "type": "string",
-          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
         },
         {
           "label": "Monitor (AMS)",
@@ -234,7 +235,7 @@
             "derivations": [
               {
                 "as": "raw_codes",
-                "expr": "([cell_text(col['order_code_in'])] if regex_match(cell_text(col['order_code_in']), '^58[0-9]{21}$') else []) + regex_findall(cell_text(col['ticket_text'])[:10000], '(?<![0-9])58[0-9]{21}(?![0-9])')"
+                "expr": "([cell_text(col['order_code_in'])] if regex_match(cell_text(col['order_code_in']), '^[0-9]{23}$') else []) + regex_findall(cell_text(col['ticket_text'])[:10000], '(?<![0-9])[0-9]{23}(?![0-9])')"
               },
               {
                 "as": "all_codes",
@@ -1221,7 +1222,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_03_1",
-      "version": "2.9.3"
+      "version": "2.10.0"
     },
     "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
     "domain": "ams",
@@ -1252,7 +1253,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.9.3"
+    "version": "2.10.0"
   },
   "external_tables": [
     "ams_required_fields",

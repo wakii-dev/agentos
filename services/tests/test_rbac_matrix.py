@@ -240,6 +240,12 @@ _EXPECTED_DEFAULTS = {
                              "marketing.lead", "ams.lead", "kb.lead"),
     # spec platform-feedback R-24 (B 2026-11-17): AMS lead reads every report, read-only.
     "feedback.view_all": ("ams.lead",),
+    # spec work-intake R-1 / OQ-2: submit = every signed-in person; manage = admin + every
+    # lead role of legacy_role_map (derived in code, admin-class); view_all = admin, read-only.
+    "work_intake.submit": _BASELINE,
+    "work_intake.manage": ("platform.admin", "finance.tax_lead", "hr.lead", "legal.lead",
+                           "ecommerce.lead", "marketing.lead", "ams.lead", "kb.lead"),
+    "work_intake.view_all": _ADMIN_ONLY,
     # spec approvals-rejected-block-failed-runs R-6/D-4 (_approval_scope.py): who sees the
     # decided approvals + failed-run rows of their domain, and who may re-run / resolve one.
     "approvals.view_domain": ("ams.lead", "ams.auditor"),
@@ -274,6 +280,8 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 "devices.manage",
                 # spec platform-feedback R-13: AI-team triage of feedback reports.
                 "feedback.triage",
+                # spec work-intake R-1 / OQ-2: managing the Oshin số registry.
+                "work_intake.manage",
                 # spec approval-policy-admin R-1: auto-approval policy of approval steps.
                 "auto_approval.admin",
                 # spec hr-07b-econtract-signing-reminder R-23: named FPT Chat bot tokens.
