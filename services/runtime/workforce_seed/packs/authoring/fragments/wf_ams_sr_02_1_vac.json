@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): wf_ams_sr_02_1_vac 1.3.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số, bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation; xem finished pack ams-w2-order-payment-investigation (pack 0.7.86).",
     "SR-02.1 «Check log thông tin user thao tác trên đơn hàng», chuỗi Vaccine (project VADS), #2086: hand-written workflow (the AMS workbook row is the ICT one, wf_ams_sr_02_1 2.1.4 stays): this file is the source. Order read = aegis vac-order-check-read.getVaccineOrderCheck by the Monitor's SSO (item_actor_sso, like INC-11.1); the order-code rule is the SR-23.3 one (two line_values steps + the required-check), rows = ams_required_fields[SR-02.1-VAC].",
     "1.0.0: times with Z (createdDate / modifiedDate / commitTime / orderCompletedDate) are shown in Vietnam time; employees[].createdDate is shown exactly as the system returned it (the real answers mix Vietnam local time and UTC), with the note «giờ theo hệ thống ghi nhận»; step names from ams_vac_employee_steps (a code not in the table is «bước <n>», never guessed); completion time only from orderCompletedDate; 403 + OMSAPI:00602 = not found, any other failure is a neutral stop for AMS.",
     "#3069 (VADS-35380): wf_ams_sr_02_1_vac 1.1.0 (pack 0.7.63) — kiểm từng mã đơn theo giới hạn và lời hỏi của ams_required_fields; đối chiếu tập mã khi nhận handoff, tra dưới tên Monitor, gộp một kết luận và một ảnh. Lỗi tra cứu dừng cả phiếu; kết quả không tìm thấy chỉ nhắc các mã mà hệ thống xác nhận không có."
@@ -65,10 +66,10 @@
           "label": "Mã đơn hàng",
           "name": "order_code",
           "note": "Mã đơn đầu tiên do W1 chuyển hoặc mã đơn để kiểm tra trên phiếu.",
-          "pattern": "^58[0-9]{21}$",
+          "pattern": "^[0-9]{23}$",
           "required": false,
           "type": "string",
-          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
         },
         {
           "label": "Mong muốn của requester (chat)",
@@ -1427,7 +1428,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "external_tables": [
     "ams_line_evidence",

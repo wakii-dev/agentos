@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): wf_ams_sr_02_2_vac 1.3.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số, bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation; xem finished pack ams-w2-order-payment-investigation (pack 0.7.86).",
     "SR-02.2 «Check thông tin khuyến mãi», chuỗi Vaccine (project VADS), #2087: hand-written workflow (the AMS workbook row for SR-02.2 is the ICT/pharmacy one, wf_ams_sr_22_2 stays): this file is the source. Two Monitor-SSO reads: order = aegis vac-order-check-read.getVaccineOrderCheck (as SR-02.1 VAC), then vac-promotion-read.getVaccinePromotionByCode once per code in a bounded loop (cap 5). Order-code rule = ams_required_fields[SR-02.2-VAC] = the SR-02.1-VAC rows (a test keeps the two sets equal); KM codes are optional, read from the ticket text (KM-MMYY-NNNN, MM 01-12; a malformed code is shown, never read).",
     "1.1.0 (#2558): a ticket with several order codes is read, not asked again. Codes = the labelled SO (exactly one) first, then every 58-code of the text in order (first fallback row of ams_required_fields[SR-02.2-VAC]); the cap of 3 never drops the labelled one (a 4th+ code is named in the AMS note, no automatic requester reply). One order read per code (for_each cap 3), one promotion read per DISTINCT code for the whole ticket (cap 5), one verdict per order, ranked by ams_w2_conclusions.priority (INC-21.1 pattern: worst wins); one evidence PNG per order (INC-15.1 pattern). Any order not checked (system/permission error, a vanished verdict row) stops the whole ticket with a per-order reason, never a success claim. One order: texts, hand-off keys and file name are byte-equal to 1.0.2 (+ the empty list evidence_files).",
     "1.0.0: the codes that drive the verdict are the ones the REQUESTER named; codes only on the order (promotionGroup[].promotionId) are read and shown. Date is compared by DAY (Vietnam day of createdDate, last day inclusive), hours to the minute, shop by shopConditions (empty = not declared); SKU / channel / order type / amount / quota are shown, never judged. Not found = code null in a successful answer; code different from the asked one or a failed item = not read. Everything is worded «theo cấu hình hiện tại»; the PNG says the configured dates are taken as Vietnam time. Reply straight to the requester only for: order not found, promotion code not found (named by the requester), and «đã có trên đơn» (through W1-02 after AMS confirms); everything else is a suggestion or a neutral stop for AMS."
@@ -63,11 +64,11 @@
         {
           "label": "Mã đơn hàng",
           "name": "order_code",
-          "note": "Chat: một mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58, phải là một trong các mã ghi trên phiếu (tối đa 3 mã đầu được tra). Phiếu có nhiều mã đơn thì quy trình tự đọc các mã từ nội dung phiếu.",
-          "pattern": "^58[0-9]{21}$",
+          "note": "Chat: một mã đơn tiêm chủng gồm 23 chữ số, phải là một trong các mã ghi trên phiếu (tối đa 3 mã đầu được tra). Phiếu có nhiều mã đơn thì quy trình tự đọc các mã từ nội dung phiếu.",
+          "pattern": "^[0-9]{23}$",
           "required": false,
           "type": "string",
-          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+          "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
         },
         {
           "label": "Mong muốn của requester (chat)",
@@ -2036,7 +2037,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "external_tables": [
     "ams_required_fields",

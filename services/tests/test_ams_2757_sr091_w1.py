@@ -364,8 +364,8 @@ def test_versions_follow_the_changed_tables_and_the_overlay_carries_w1_01():
     versions = {t["name"]: t["version"] for t in pack["tables"]}
     # #2919: 1.25.0 = the system row of SR-09.1 is an any_of group (text + image_attachment); the other three are ci's
     assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"],
-            versions["ams_use_case_routes"]) == ("1.55.0", "1.51.0", "1.60.0", "1.25.0")  # #2954: 1.38.0 = SR-09.1 asks «thiếu …»
+            versions["ams_use_case_routes"]) == ("1.56.0", "1.51.0", "1.60.0", "1.25.0")  # #2954: 1.38.0 = SR-09.1 asks «thiếu …»
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == "1.153.1"
+    assert w01 == "1.154.0"
     assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == w01
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "2.1.1"  # #3172; W1-02 reads the three PL tables (8.ICT row added)

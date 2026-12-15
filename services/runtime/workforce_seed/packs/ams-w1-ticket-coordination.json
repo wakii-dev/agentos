@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): W1-01 1.154.0 (trên ci 1.153.0), ams_required_fields 1.56.0 (trên ci 1.55.0), ams_line_evidence 1.2.0 (trên ci 1.1.0) — mã đơn tiêm chủng của SR-02.1-VAC / SR-02.2-VAC / SR-02.3-VAC / SR-03.1 = ĐÚNG 23 chữ số; bỏ luật «bắt đầu bằng 58» (đoán ở #2086, chưa từng được xác nhận; mã thật bắt đầu bằng 57 bị hỏi lại mãi). Mã có tồn tại hay không do bước tra getVaccineOrderCheck quyết (đường «không thấy đơn» có sẵn). Mã shop 58ddd không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3211 (2026-12-15, spec ams-sr-16-1; B: kh?ng ?nh h??ng SR-18.1 / UC kh?c): W1-01 1.153.0 (tr?n ci 1.152.0), ams_use_case_keywords 1.49.0 (tr?n ci 1.48.0) ? c?m tr?ng s? 3 c?a SR-16.1 nh?n th?m bi?n th? g? sai / vi?t t?t: ?Updatea / Updt / Up date?, ?cap nhat?, ?c?p nh?t l?i?, ?acc / acct?, ?tcqg?, kh?ng d?u. VADS-35701 ?Updatea account ti?m ch?ng qu?c gia? ho? 1-1 v?i SR-01.1 v? ?Updatea? kh?ng kh?p. Ch? s?a M?T m?u c?a SR-16.1; m?i d?ng SR-01.1 / SR-18.1 / UC kh?c gi? nguy?n. Kh?ng ??i b??c n?o c?a W1-01; overlay ch? n?ng version.",
     "SR-11.1 — ticket BẮT BUỘC có ảnh (2026-12-15, #3202, AMS «Đầu vào: ảnh lỗi»). Khi dựng 2.0.0 (#3170) đã CỐ Ý bỏ dòng ảnh với lý do ghi trong changelog: «KHÔNG thêm ảnh lỗi vì luồng này không đọc ảnh». Hôm sau 2.1.0 (#3173) thêm 4 bước đọc ảnh (s00c_image_candidates → s00d_jira_get_attachment → s00e_image_ocr → s00f_image_text) để OCR câu lỗi cổng TCQG ⇒ lý do bỏ ảnh HẾT ĐÚNG từ lúc đó, nhưng dòng ảnh không được thêm lại. Hệ quả: ticket SR-11.1 không đính ảnh vẫn chạy thẳng, trong khi SR-18.1 / SR-16.1 / INC-06.1 cùng nhóm đều đòi ảnh. SỬA: thêm dòng ams_required_fields SR-11.1 · image (source=image_attachment, pattern rỗng, tier rỗng = bắt buộc) — W1-01 s03r_required kiểm mọi ticket, thiếu ảnh ⇒ hỏi lại Requester MỘT lần, giữ nguyên trạng thái, không chạy tiếp. Câu hỏi nói đúng use case («ảnh chụp màn hình thao tác đẩy lịch sử tiêm lên cổng TCQG»), không chứa nhãn mà mẫu tìm (bài học #2394). Test test_ams_3170 đổi từ test_the_required_field_is_the_lc_code_and_no_picture_is_demanded (ghim đúng cái sai) sang test_the_ticket_must_carry_the_lc_code_and_a_picture. ams_required_fields 1.54.0 → 1.55.0, wf_ams_w1_01 1.151.0 → 1.152.0.",
     "SR-22.2 1.5.0 — mã CTKM Requester nêu bị nuốt + Type không đổi về Support Request (2026-12-15, #3189, TADS-68943 chị Ngân + chị Quyên). #2398 TÁI DIỄN: cùng trường promo_code nhưng hai nơi hai mẫu — cổng dữ liệu (ams_required_fields) dùng km-\\\\d{4}-\\\\d{3} KHÔNG có \\\\b nên «KM-1026-057888» khớp ⇒ «đủ thông tin»; còn s00b_ticket_facts.text_codes dùng (?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b CÓ \\\\b nên KHÔNG khớp ⇒ danh sách mã rỗng. Cổng cho qua mà WF trích tay trắng ⇒ hiểu nhầm «Requester không nêu CTKM nào» ⇒ bỏ qua mã được hỏi, chỉ đối chiếu CTKM sẵn có trên đơn rồi kết luận «đều đạt» và đẩy Bước 5. Cả hai mẫu vào cùng commit d26a3ce652 (#2630, 01/12). SỬA: (1) một nguồn — cả hai dùng km-\\\\d+-\\\\d+, đọc mọi mã dạng KM-số-số, KHÔNG đoán định dạng hợp lệ (mẫu AMS gửi có cả KM-1023-0099 4 số cuối), để Promotion Thuốc quyết định mã có tồn tại không. (2) ca mới promo_code_not_found đặt TRƯỚC mismatch_found: mã Requester nêu tra Promotion không thấy (found=0, không phải lỗi tra) ⇒ Bước 8, hỏi lại Requester đúng câu AMS định nghĩa «CTKM … không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em»; lỗi tra cứu vẫn giữ nhánh cũ, không kết luận bừa. (3) comment nêu rõ CTKM Requester hỏi, tách khỏi CTKM trên đơn (chị Quyên 15/12: «nếu trên ticket cần kiểm tra 1 CTKM khác có trên đơn thì có kết luận được không á — chị thấy là nó chưa bắt được»): dòng «CTKM cần kiểm tra (Requester nêu): … (có trên đơn / không có trên đơn / không tồn tại trên Promotion)» + đổi tiêu đề «CTKM trên đơn» → «CTKM đã đối chiếu». (4) issue_type_to = 'Support Request' truyền sang W1-02, giống SR-22.1 đã nghiệm thu — SR-22.2 trước đây bị sót. PHẠM VI: chỉ SR-22.2; SR-23.2 dính cùng lỗi (cùng commit) nhưng là UC của người khác ⇒ GIỮ NGUYÊN, tách issue riêng. ams_required_fields 1.52.0 → 1.53.0, wf_ams_w1_01 1.149.0 → 1.150.0.",
@@ -7046,10 +7047,10 @@
         {
           "use_case": "SR-02.1-VAC",
           "field": "order_code",
-          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
-          "pattern": "(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "label": "mã đơn tiêm chủng (23 chữ số)",
+          "pattern": "(?<![\\da-z])(?P<line_value>\\d{23})(?![\\da-z])",
           "source": "text",
-          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7074,10 +7075,10 @@
         {
           "use_case": "SR-02.2-VAC",
           "field": "order_code",
-          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
-          "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})",
+          "label": "mã đơn tiêm chủng (23 chữ số)",
+          "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>\\d{23})(?![\\da-z])(?![\\s\\\\,;/|*]+\\d{23})",
           "source": "text",
-          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7088,10 +7089,10 @@
         {
           "use_case": "SR-02.2-VAC",
           "field": "order_code",
-          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
-          "pattern": "(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "label": "mã đơn tiêm chủng (23 chữ số)",
+          "pattern": "(?<![\\da-z])(?P<line_value>\\d{23})(?![\\da-z])",
           "source": "text",
-          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7102,10 +7103,10 @@
         {
           "use_case": "SR-02.2-VAC",
           "field": "order_code",
-          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
-          "pattern": "(?s)\\A.*?(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "label": "mã đơn tiêm chủng (23 chữ số)",
+          "pattern": "(?s)\\A.*?(?<![\\da-z])(?P<line_value>\\d{23})(?![\\da-z])",
           "source": "text",
-          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7537,9 +7538,9 @@
           "use_case": "SR-03.1",
           "field": "order_code",
           "label": "mã đơn hàng tiêm chủng",
-          "pattern": "(?<![0-9])58[0-9]{21}(?![0-9])",
+          "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
           "source": "text",
-          "ask": "mã đơn hàng tiêm chủng (23 chữ số bắt đầu bằng 58)",
+          "ask": "mã đơn hàng tiêm chủng (23 chữ số)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7578,10 +7579,10 @@
         {
           "use_case": "SR-02.3-VAC",
           "field": "order_code",
-          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
-          "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})",
+          "label": "mã đơn tiêm chủng (23 chữ số)",
+          "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>\\d{23})(?![\\da-z])(?![\\s\\\\,;/|*]+\\d{23})",
           "source": "text",
-          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7592,10 +7593,10 @@
         {
           "use_case": "SR-02.3-VAC",
           "field": "order_code",
-          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
-          "pattern": "(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "label": "mã đơn tiêm chủng (23 chữ số)",
+          "pattern": "(?<![\\da-z])(?P<line_value>\\d{23})(?![\\da-z])",
           "source": "text",
-          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7618,11 +7619,11 @@
           "tier": ""
         }
       ],
-      "version": "1.55.0"
+      "version": "1.56.0"
     },
     {
       "name": "ams_line_evidence",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Bằng chứng về số đơn ngoài nhãn chuẩn (#2556), MỘT nguồn cho bước s03g/s00g_order_guard. role=deny: số đứng sau phủ định hoặc nhãn «mã số …» không phải số đơn, bị loại khỏi ứng viên; role=also: số khác mà phiếu nêu cho đơn (số thứ hai trên dòng nhãn, đính chính), chỉ làm ứng viên thứ hai ⇒ hỏi lại một lần, không bao giờ tự cấp số đơn. pattern viết cho chữ đã fold_text, ≤200 ký tự, nhóm (?P<line_value>…).",
       "columns": [
         {
@@ -7693,14 +7694,14 @@
           "use_case": "SR-02.1-VAC",
           "field": "order_code",
           "role": "deny",
-          "pattern": "(?P<line_value>58[0-9]{21})(?![0-9a-z])[ \\t,;:.()-]*(?:(?:la|do|bi|da) )?(?:ghi )?(?:nham|sai|khong dung)\\b",
+          "pattern": "(?P<line_value>[0-9]{23})(?![0-9a-z])[ \\t,;:.()-]*(?:(?:la|do|bi|da) )?(?:ghi )?(?:nham|sai|khong dung)\\b",
           "note": "mã đơn bị chính người báo nói là ghi nhầm / sai: không tra mã này"
         },
         {
           "use_case": "SR-02.1-VAC",
           "field": "order_code",
           "role": "also",
-          "pattern": "(?<![a-z\\d])(?:ma|so) don(?: hang)?(?: (?:dung|moi|chinh xac|thuc te|phai)(?: la)?)[^0-9a-z]{1,8}(?P<line_value>58[0-9]{21})(?![0-9a-z])",
+          "pattern": "(?<![a-z\\d])(?:ma|so) don(?: hang)?(?: (?:dung|moi|chinh xac|thuc te|phai)(?: la)?)[^0-9a-z]{1,8}(?P<line_value>[0-9]{23})(?![0-9a-z])",
           "note": "đính chính «số đơn đúng / mới: X»: X thay mã cũ, không cộng thêm vào danh sách"
         }
       ]
@@ -10497,7 +10498,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.153.1"
+      "version": "1.154.0"
     },
     {
       "data_classes": [

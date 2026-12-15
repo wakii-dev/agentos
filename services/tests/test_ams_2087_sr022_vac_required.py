@@ -28,7 +28,7 @@ def _rows(use_case, rows=None):
 
 
 #: the labelled-SO grammar of SR-02.2 VAC (#2087): one code on a SO / «mã đơn» line, a second code on the same line makes it ambiguous
-LABELLED22 = '(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})'
+LABELLED22 = '(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>\\d{23})(?![\\da-z])(?![\\s\\\\,;/|*]+\\d{23})'
 
 
 def _expected_rows22(rows):
