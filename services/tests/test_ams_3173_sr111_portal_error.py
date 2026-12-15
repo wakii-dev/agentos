@@ -88,17 +88,19 @@ def _conclude(ticket: str, doses: list, images: tuple = (), custs: list | None =
 @pytest.mark.parametrize("where, ticket, images, expected", [
     ("tiêu đề", "[58048] Kiểm tra đẩy lịch sử tiêm lên TCQG báo lỗi mũi tiêm đã tồn tại",
      (), "err_already_exist"),
-    ("mô tả (VADS-35516 nguyên văn)",
+    # #3185: luật cho lỗi kỹ thuật chưa được AMS duyệt ⇒ chưa phân loại, rơi về luồng A
+    ("mô tả (VADS-35516 nguyên văn) — chưa có luật",
      'các khách này đều cập nhật CCCD rồi, nhưng đẩy lịch sử tiêm báo lỗi '
-     '"Cannot read properties of null (reading \'querySelectorAll\')" ạ', (), "err_system"),
+     '"Cannot read properties of null (reading \'querySelectorAll\')" ạ', (), ""),
     ("tiêu đề (VADS-33737)",
      "Tài khoản TCQG không đẩy được lịch sử tiêm báo lỗi hệ thống tạm dừng đẩy mũi tiêm",
      (), "err_portal_down"),
     ("mô tả (Epic VADS-33824)",
      "Đẩy lịch sử tiêm lên cổng TCQG báo lỗi đối tượng không tồn tại hoặc đã bị xóa",
      (), "err_invalid_object"),
-    ("mô tả", "cổng báo Mã định danh/CCCD không hợp lệ hoặc không khớp ngày sinh",
-     (), "err_identity"),
+    # #3185: luật "trả shop" chưa được AMS duyệt ⇒ chưa phân loại, rơi về luồng A
+    ("mô tả — chưa có luật", "cổng báo Mã định danh/CCCD không hợp lệ hoặc không khớp ngày sinh",
+     (), ""),
 ])
 def test_the_portal_error_is_read_from_the_ticket_text(where, ticket, images, expected):
     assert _scan(ticket, images)["error_id"] == expected
@@ -107,7 +109,6 @@ def test_the_portal_error_is_read_from_the_ticket_text(where, ticket, images, ex
 @pytest.mark.parametrize("image_text, expected", [
     ("Thông báo\nMũi tiêm đã tồn tại trên cổng TCQG. Vui lòng kiểm tra lại!", "err_already_exist"),
     ("Kết nối đến cổng TCQG không thành công. Vui lòng thử lại sau ít phút.", "err_portal_down"),
-    ("Cannot read properties of null (reading 'querySelectorAll')", "err_system"),
 ])
 def test_the_portal_error_is_read_from_the_picture_too(image_text, expected):
     """Ảnh chụp màn báo lỗi: mô tả không nêu câu lỗi, chỉ ảnh có."""
@@ -134,19 +135,21 @@ def test_a_portal_error_routes_by_the_rule_table_with_its_epic():
     assert "Câu lỗi cổng đọc được trên ticket" in text["ticket_note"]
 
 
-def test_a_system_error_goes_to_the_developer_not_the_vaccine_operator():
-    _, text = _conclude("nhờ hỗ trợ đẩy mũi tiêm", [PENDING],
-                        images=("Cannot read properties of null (reading 'querySelectorAll')",))
-    assert text["assignee"] == "tuantm27" and text["epic"] == ""
-    assert "(đọc từ ảnh đính kèm)" in text["reply_result"]
+@pytest.mark.parametrize("ticket, images", [
+    ("nhờ hỗ trợ đẩy mũi tiêm",
+     ("Cannot read properties of null (reading 'querySelectorAll')",)),
+    ("cổng báo Mã định danh/CCCD không hợp lệ hoặc không khớp ngày sinh", ()),
+])
+def test_an_error_with_no_approved_rule_falls_back_to_flow_a(ticket, images):
+    """#3185 — bảng chỉ giữ luật đã có Epic chính thức của dự án.
 
-
-def test_an_identity_error_answers_the_shop_and_assigns_nobody():
-    _, text = _conclude("cổng báo Mã định danh/CCCD không hợp lệ hoặc không khớp ngày sinh",
-                        [PENDING])
-    assert text["assignee"] == "" and text["assignee_team"] == "" and text["pl"] == ""
-    assert text["reply_only"] is True
-    assert "cập nhật lại CCCD" in text["reply_text"]
+    Lỗi kỹ thuật (``tuantm27``) và lỗi định danh (trả shop) là luật do dev tự đặt,
+    AMS chưa duyệt ⇒ gỡ khỏi bảng. Ticket như vậy đi đúng đường cũ của luồng A
+    (chuyển dự án Vaccine, ``anhblv1``) chứ không tự giao cho ai khác.
+    """
+    facts, text = _conclude(ticket, [PENDING], images=images)
+    assert facts["verdict"] == "not_synced"
+    assert text["assignee"] == "anhblv1"
 
 
 def test_without_an_error_the_old_flow_a_is_unchanged():
@@ -178,6 +181,9 @@ def test_the_rule_table_covers_the_epics_the_project_already_opened():
     assert epics["err_invalid_object"] == "VADS-33824"
     assert epics["err_portal_down"] == "VADS-33952"
     assert all(r["pattern"] and r["cause"] and r["action"] for r in _rules())
+    # #3185: chỉ giữ luật có Epic chính thức; mọi dòng đều về đúng đích của luồng A
+    assert set(epics) == {"err_already_exist", "err_invalid_object", "err_portal_down"}
+    assert all(r["assignee"] == "anhblv1" and r["team"] == "rsa_vaccine" for r in _rules())
 
 
 def test_the_scan_reads_the_ticket_text_and_the_picture_text():
@@ -218,8 +224,8 @@ def test_the_intent_matches_what_the_workflow_can_actually_do():
 
 def test_versions():
     pack = _pack()
-    assert _wf(pack)["version"] == "2.1.0"
-    assert next(t["version"] for t in pack["tables"] if t["name"] == "ams_tcqg_error_rules") == "1.0.0"
+    assert _wf(pack)["version"] == "2.2.0"
+    assert next(t["version"] for t in pack["tables"] if t["name"] == "ams_tcqg_error_rules") == "1.1.0"
     overlay = json.loads((PACKS / "authoring/ams-w5-customer-vaccination-data.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "2.1.0"
+    assert overlay["workflows"][WF]["version"] == "2.2.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
