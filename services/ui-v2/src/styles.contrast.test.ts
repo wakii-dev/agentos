@@ -262,3 +262,253 @@ describe("styles.css: theme theo data-theme và biến shell (portal-shell-layou
     expect(theme).not.toContain("--shell-");
   });
 });
+// ── work-intake T-6 (OQ-4): token "paper" của Đăng ký Oshin số đạt WCAG AA ──
+const WORK_INTAKE_CSS = readFileSync(path.resolve(process.cwd(), "src/styles/work-intake.css"), "utf8");
+// Giá trị gốc của prototype trượt: chữ trắng trên accent 4,23 (sáng) / 3,12 (tối); viền ô nhập bằng
+// --line 1,28. Bản sửa OQ-4 đo 5,45 / 6,06 và field-line 3,20–4,94. Đỏ nếu ai trả về màu prototype.
+describe.each([
+  ["light", LIGHT_BLOCK],
+  ["dark", DARK_BLOCK],
+] as const)("token paper (%s) đạt WCAG AA — work-intake OQ-4", (_theme, block) => {
+  const PAPER_SURFACES = ["--color-paper", "--color-paper-card"] as const;
+
+  it("--color-paper-accent-ink ≥ 4.5:1 trên --color-paper-accent (nút chính, chip ví dụ đang chọn)", () => {
+    expect(contrast(solid(block, "--color-paper-accent-ink"), solid(block, "--color-paper-accent"))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it("--color-paper-field-line ≥ 3:1 trên paper và card (viền ô nhập, WCAG 1.4.11)", () => {
+    const field = solid(block, "--color-paper-field-line");
+    for (const surface of PAPER_SURFACES) {
+      expect(contrast(field, solid(block, surface)), surface).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("--color-paper-line giữ là đường kẻ nhạt (< 3:1), không thay cho viền ô nhập", () => {
+    expect(contrast(solid(block, "--color-paper-line"), solid(block, "--color-paper-card"))).toBeLessThan(3);
+  });
+
+  it.each(["--color-paper-ink", "--color-paper-muted", "--color-paper-accent"])(
+    "%s ≥ 4.5:1 trên paper, card, accent-bg (chữ thường: thân, gợi ý, số thao tác)",
+    (fgName) => {
+      const fg = solid(block, fgName);
+      for (const surface of [...PAPER_SURFACES, "--color-paper-accent-bg"]) {
+        expect(contrast(fg, solid(block, surface)), `${fgName} / ${surface}`).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    },
+  );
+
+  // Hai cặp OQ-4 vòng 2: prototype ok #3d7a54 trượt ở theme sáng — pill 4,30:1, tag 4,15 (card) / 3,96 (paper).
+  it("--color-paper-ok ≥ 4.5:1 trên --color-paper-accent-bg (.wi-pill.wi-ok)", () => {
+    expect(contrast(solid(block, "--color-paper-ok"), solid(block, "--color-paper-accent-bg"))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it("--color-paper-ok ≥ 4.5:1 trên nền tint ok của .wi-tag.wi-a đè lên paper, card", () => {
+    // Tỉ lệ tint đọc từ chính work-intake.css (một nguồn): color-mix(srgb, ok N%, transparent) = ok alpha N/100.
+    const rule = WORK_INTAKE_CSS.match(/\.wi-tag\.wi-a\s*\{([^}]*)\}/);
+    expect(rule, ".wi-tag.wi-a phải tồn tại").not.toBeNull();
+    const pct = rule![1].match(/color-mix\(in srgb,\s*var\(--color-paper-ok\)\s*(\d+)%,\s*transparent\)/);
+    expect(pct, "nền .wi-tag.wi-a là tint của --color-paper-ok").not.toBeNull();
+    const ok = solid(block, "--color-paper-ok");
+    const tint: RGBA = { rgb: ok, a: Number(pct![1]) / 100 };
+    for (const surface of PAPER_SURFACES) {
+      expect(contrast(ok, over(tint, solid(block, surface))), surface).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+});
+
+// ── work-intake T-6 vòng 3: phạm vi độ ưu tiên 0, nền Portal trả về mặc định trình duyệt, không mã màu ──
+type CssRule = { selectors: string[]; decls: [string, string][] };
+
+/** Tách theo dấu phẩy ở mức ngoài cùng (bỏ qua dấu phẩy trong ngoặc). */
+function splitTop(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of text) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/** Rule thường của một stylesheet (đi vào @media/@container/@supports/@layer; bỏ @keyframes, @import). */
+function parseRules(css: string): CssRule[] {
+  const src = css.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules: CssRule[] = [];
+  const walk = (text: string) => {
+    let i = 0;
+    while (i < text.length) {
+      const open = text.indexOf("{", i);
+      if (open < 0) return;
+      const prelude = text.slice(i, open).replace(/^[\s\S]*;/, "").trim();
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth > 0) {
+        if (text[j] === "{") depth++;
+        if (text[j] === "}") depth--;
+        j++;
+      }
+      const body = text.slice(open + 1, j - 1);
+      if (prelude.startsWith("@")) {
+        if (!/^@keyframes/.test(prelude)) walk(body);
+      } else {
+        const decls = body
+          .split(";")
+          .map((d) => d.trim())
+          .filter(Boolean)
+          .map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()] as [string, string]);
+        rules.push({ selectors: splitTop(prelude), decls });
+      }
+      i = j;
+    }
+  };
+  walk(src);
+  return rules;
+}
+
+/** Bỏ mọi nhóm :where(…) (độ ưu tiên 0) khỏi một bộ chọn. */
+function stripWhere(sel: string): string {
+  let out = sel;
+  for (;;) {
+    const at = out.indexOf(":where(");
+    if (at < 0) return out;
+    let depth = 0;
+    let k = at + 6;
+    for (; k < out.length; k++) {
+      if (out[k] === "(") depth++;
+      if (out[k] === ")" && --depth === 0) break;
+    }
+    out = out.slice(0, at) + out.slice(k + 1);
+  }
+}
+
+/** Compound cuối của một bộ chọn (tách theo khoảng trắng/tổ hợp ở mức ngoài ngoặc). */
+function lastCompound(sel: string): string {
+  let depth = 0;
+  let cut = 0;
+  for (let k = 0; k < sel.length; k++) {
+    const ch = sel[k];
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (depth === 0 && /[\s>+~]/.test(ch)) cut = k + 1;
+  }
+  return sel.slice(cut).trim();
+}
+
+const WI_RULES = parseRules(WORK_INTAKE_CSS);
+const WI_SELECTORS = WI_RULES.flatMap((r) => r.selectors);
+
+describe("work-intake.css: gốc phạm vi có độ ưu tiên 0 (review P1-1)", () => {
+  it("đọc được bộ chọn của file (chặn test xanh rỗng)", () => {
+    expect(WI_SELECTORS.length).toBeGreaterThan(250);
+  });
+
+  it("không bộ chọn nào bắt đầu bằng '.wi-root ' hay ':is(' — prototype có độ ưu tiên của chính bộ chọn", () => {
+    const bad = WI_SELECTORS.filter((s) => /^\.wi-root\s/.test(s) || s.startsWith(":is("));
+    expect(bad).toEqual([]);
+  });
+
+  it(".wi-root chỉ xuất hiện trong :where(); class react-flow__* chỉ dưới :where(.wi-flow)", () => {
+    expect(WI_SELECTORS.filter((s) => stripWhere(s).includes(".wi-root"))).toEqual([]);
+    const flow = WI_SELECTORS.filter((s) => s.includes(".react-flow"));
+    expect(flow.length).toBeGreaterThan(0);
+    expect(flow.filter((s) => !s.startsWith(":where(.wi-flow) "))).toEqual([]);
+  });
+});
+
+describe("work-intake.css: nền Portal trả về mặc định trình duyệt trong .wi-root (review P2-1)", () => {
+  // Một nguồn: chính preflight Tailwind mà styles.css @import và các rule toàn cục của styles.css.
+  const PREFLIGHT = readFileSync(path.resolve(process.cwd(), "node_modules/tailwindcss/preflight.css"), "utf8");
+  // Giống hệt mặc định trình duyệt, và revert không thắng được `!important` của preflight.
+  const SAME_AS_UA = new Set(["[hidden]"]);
+  const SHORTHAND: Record<string, string[]> = {
+    margin: ["margin-inline-end"],
+    padding: ["padding-block"],
+    border: ["border-top-width", "border-color"],
+    font: ["font-family", "line-height", "font-size", "font-weight"],
+  };
+  const ROOT = ":where(.wi-root)";
+
+  /** Đích của một bộ chọn trong work-intake.css: phần sau gốc phạm vi, tách danh sách :where(a, b). */
+  function targets(sel: string): string[] {
+    if (sel === ROOT) return ["(root)"];
+    if (sel === ":where(.wi-root, .wi-root *)") return ["(root)", "*"];
+    if (!sel.startsWith(`${ROOT} `)) return [];
+    const rest = sel.slice(ROOT.length + 1).trim();
+    const m = rest.match(/^:where\((.*)\)$/);
+    return m ? splitTop(m[1]) : [rest];
+  }
+  /** Đích của bộ chọn preflight: compound cuối, bỏ :where(…). html/:host/body → gốc .wi-root (thuộc tính kế thừa). */
+  function preflightTarget(sel: string): string {
+    const last = lastCompound(stripWhere(sel).trim());
+    return ["html", ":host", "body"].includes(last) ? "(root)" : last;
+  }
+  function covered(target: string, prop: string): boolean {
+    const want = (p: string) => p === prop || (SHORTHAND[p] ?? []).includes(prop) || p === prop.replace(/^-webkit-/, "");
+    return WI_RULES.some((r) => {
+      const ts = r.selectors.flatMap(targets);
+      const hit = ts.includes(target) || (ts.includes("*") && /^[a-z]/.test(target));
+      return hit && r.decls.some(([p]) => want(p));
+    });
+  }
+  const pairs = (rules: CssRule[]) =>
+    rules.flatMap((r) =>
+      r.selectors
+        .filter((s) => !SAME_AS_UA.has(stripWhere(s).trim()) && !s.startsWith("[hidden]"))
+        .flatMap((s) => r.decls.map(([p]) => [preflightTarget(s), p] as const)),
+    );
+
+  it("mọi cặp (bộ chọn, thuộc tính) của preflight Tailwind được trả về trong :where(.wi-root)", () => {
+    const all = pairs(parseRules(PREFLIGHT));
+    expect(all.length).toBeGreaterThan(60);
+    const missing = all.filter(([t, p]) => !covered(t, p)).map(([t, p]) => `${t} { ${p} }`);
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("thuộc tính kế thừa body của Portal đặt (styles.css) được đặt lại trên gốc .wi-root", () => {
+    const body = parseRules(CSS).filter((r) => r.selectors.includes("body"));
+    const inherited = new Set(["color", "font-family", "-webkit-font-smoothing", "line-height", "letter-spacing"]);
+    const props = body.flatMap((r) => r.decls.map(([p]) => p)).filter((p) => inherited.has(p));
+    expect(props.length).toBeGreaterThan(0);
+    expect(props.filter((p) => !covered("(root)", p))).toEqual([]);
+  });
+
+  it("rule ô chọn toàn cục của styles.css tự loại phạm vi .wi-root (độ ưu tiên giữ nguyên)", () => {
+    const sel = parseRules(CSS).flatMap((r) => r.selectors).filter((s) => /^select\b/.test(s));
+    expect(sel.length).toBeGreaterThanOrEqual(2);
+    expect(sel.filter((s) => !s.includes(":not(:where(.wi-root *))"))).toEqual([]);
+  });
+
+  it("khối trả nền đứng trước rule đầu tiên chép từ prototype (để prototype thắng khi cùng độ ưu tiên)", () => {
+    const firstProto = WI_RULES.findIndex((r) => r.decls.some(([p]) => p === "container"));
+    const lastRevert = WI_RULES.map((r) => r.decls.some(([, v]) => v === "revert")).lastIndexOf(true);
+    expect(firstProto).toBeGreaterThan(0);
+    expect(lastRevert).toBeLessThan(firstProto);
+  });
+});
+
+describe("work-intake.css: bất biến màu (review P3-3)", () => {
+  const code = WORK_INTAKE_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("không mã màu (hex, rgb, hsl, oklch, tên màu) và không khối theme — màu chỉ qua var(--color-paper-*)", () => {
+    expect(code.match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(|(?<![\w-])(?:white|black|gr[ae]y|red|green|blue)(?![\w-])/g)).toBeNull();
+    expect(code).not.toContain("data-theme");
+    expect(code).not.toContain("prefers-color-scheme");
+  });
+
+  it("viền của input/select/textarea và .wi-chip dùng --color-paper-field-line (trừ chip đang chọn, viền trùng màu nền)", () => {
+    const isField = (s: string) => {
+      const last = lastCompound(stripWhere(s).trim());
+      return /^(input|select|textarea)\b/.test(last) || /^\.wi-chip(?![\w-])/.test(last);
+    };
+    const rules = WI_RULES.filter((r) => r.selectors.some(isField) && !r.selectors.every((s) => s.includes("[aria-pressed=true]")));
+    const borders = rules.flatMap((r) => r.decls.filter(([p, v]) => /^border(-color)?$/.test(p) && v !== "revert"));
+    expect(borders.length).toBeGreaterThanOrEqual(5);
+    expect(borders.filter(([, v]) => !v.includes("var(--color-paper-field-line)"))).toEqual([]);
+  });
+});
