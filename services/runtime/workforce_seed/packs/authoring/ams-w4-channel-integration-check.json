@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.3 — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Có ≥1 nhãn khớp đủ (exact_hits) ⇒ phạm vi = các nhãn đó + nhóm mà tên nhóm còn xuất hiện ĐỘC LẬP ngoài các nhãn dài; không có ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
+    "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.4 (1.5.3 chưa phát hành) — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Phân giải THEO TỪNG LẦN NHẮC: nhãn khớp đủ (exact_hits) chỉ dập nhóm/lõi CỦA CHÍNH nó (nhóm chứa thông số đó; chữ nằm trong nhãn dài); lần nhắc khác (nhóm khác, đồng nghĩa, lõi đứng độc lập) vẫn hợp vào ⇒ «RAM, ổ cứng» = ram + nhóm Lưu trữ, «RAM và pin» = ram + pin, «Màn hình hiển thị 8GB ở ô RAM» = ram + nhóm Màn hình (chủ chốt 15/12); không có nhãn khớp đủ ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» hoặc «thông số X và nhóm Y» (kèm «(quy trình mở rộng)» khi có nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
     "#3188 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis): wf_ams_inc_02_1 1.6.1 → 1.6.2 — cổng chưa ghi nhận thu tiền không còn là lỗi thanh toán: khối ams_order_oms_reconcile thêm pay_state (isPayment) vào gw_rows, ib_reconcile_state tách mismatch của dòng chưa thu thành uncollected (không phải amount_mismatch), s07c thêm n_uncollected (amount_checked_ok đòi bằng 0; payment_error_found không đổi) ⇒ FADS-53869 ra payment_unverified (luật lookup_error «chưa đối chiếu được số tiền»), chữ «chưa ghi nhận thu tiền» vào unverified_text → ticket_note / reply; luật s08a không đổi trừ lý do luật 7. Bảng, mock, INC-02.2/02.3 và UC khác không đổi.",
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
     "#3151 (spec ams-inc-09-1-aegis; aegis !538 / aegis#558): wf_ams_inc_09_1 1.12.0 → 1.13.0 — s03a_get_transactions_by_order_code sends ONE code (order_code, a string) to the NEW skill mcp_ict_warranty_read_get_warranty_transactions_by_order_code 1.0.0 (tool arg orderCode; aegis wraps [code] for the upstream) instead of the array order_codes; s01d_origin.lookup_items carries order_code. No other workflow or table changes.",
@@ -4098,8 +4098,32 @@
                 "expr": "[r['group'] for r in col['grp_uniq'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and ((' ' + g1 + ' ') in col['req_norm'] and map_value(g1, col['grp_free'], True))) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and ((' ' + g2 + ' ') in col['req_norm'] and map_value(g2, col['grp_free'], True)))]"
               },
               {
+                "as": "exact_set",
+                "expr": "set(col['exact_hits'])"
+              },
+              {
+                "as": "exact_group_set",
+                "expr": "set([r['g'] for r in col['grp_rows'] if r['p'] in col['exact_set']])"
+              },
+              {
+                "as": "free_grp_rows",
+                "expr": "[r for r in col['grp_rows'] if r['g'] not in col['exact_group_set'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and (((' ' + g1 + ' ') in col['req_norm'] and map_value(g1, col['grp_free'], True)) or g1 in col['syn_free_set'])) or (g2 != g1 and (len(g2) >= 2 and g2 not in col['group_stop'] and (((' ' + g2 + ' ') in col['req_norm'] and map_value(g2, col['grp_free'], True)) or g2 in col['syn_free_set'])))]"
+              },
+              {
+                "as": "free_grp_hits",
+                "expr": "[r['p'] for r in col['free_grp_rows']]"
+              },
+              {
+                "as": "free_grp_names",
+                "expr": "[r['group'] for r in dedupe_rows(col['free_grp_rows'], ['g'])]"
+              },
+              {
+                "as": "free_core_hits",
+                "expr": "[r['p'] for r in col['lab_cores'] if r['core'] != '' and r['core'] not in col['ex_lit'] and (r['core'] in col['syn_free_set'] or (((' ' + r['core'] + ' ') in col['req_norm']) and ((len(split_text(col['req_pad'], ' ' + r['core'] + ' ')) - 1) - (len(split_text(col['top_pad'], ' ' + r['core'] + ' ')) - 1 - map_value(r['core'], col['ex_cnt'], 0)) > 0)))]"
+              },
+              {
                 "as": "named_set",
-                "expr": "set(col['exact_hits']) if col['has_exact'] else set(col['lab_hits'] + col['grp_hits'])"
+                "expr": "set(col['exact_hits'] + col['free_core_hits'] + col['free_grp_hits']) if col['has_exact'] else set(col['lab_hits'] + col['grp_hits'])"
               },
               {
                 "as": "named_props",
@@ -4383,7 +4407,7 @@
               },
               {
                 "as": "grp_hit_set",
-                "expr": "set(col['grp_hits'])"
+                "expr": "set(col['free_grp_hits']) if col['has_exact'] else set(col['grp_hits'])"
               },
               {
                 "as": "ticket_mention_raw",
@@ -4427,11 +4451,11 @@
               },
               {
                 "as": "scope_kind",
-                "expr": "'named' if (col['has_exact'] and len(col['expanded_extra_labels']) == 0 and len(col['exact_names']) > 0 and col['scope_narrowed']) else ''"
+                "expr": "'named' if (col['has_exact'] and len(col['expanded_extra_labels']) == 0 and len(col['exact_names']) > 0 and col['scope_narrowed'] and len(col['free_grp_names']) == 0) else ''"
               },
               {
                 "as": "expanded_scope_raw",
-                "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else ((('thông số ' + join_text(col['scope_names'][:6], ', ') + ((' (và ' + str(len(col['scope_names']) - 6) + ' thông số khác)') if len(col['scope_names']) > 6 else '')) if (len(col['expanded_extra_labels']) > 0 or col['scope_narrowed']) else '') if col['has_exact'] else (('nhóm ' + col['mg_txt'] + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else ''))))"
+                "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else (((('thông số ' + join_text(col['scope_names'][:6], ', ') + ((' (và ' + str(len(col['scope_names']) - 6) + ' thông số khác)') if len(col['scope_names']) > 6 else '')) if (len(col['expanded_extra_labels']) > 0 or col['scope_narrowed']) else '') if len(col['free_grp_names']) == 0 else ((('thông số ' + join_text(col['scope_names'][:6], ', ') + ((' (và ' + str(len(col['scope_names']) - 6) + ' thông số khác)') if len(col['scope_names']) > 6 else '') + ' và ') if len(col['scope_names']) > 0 else '') + 'nhóm ' + join_text(col['free_grp_names'][:6], ', ') + ((' (và ' + str(len(col['free_grp_names']) - 6) + ' nhóm khác)') if len(col['free_grp_names']) > 6 else ''))) if col['has_exact'] else (('nhóm ' + col['mg_txt'] + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else ''))))"
               },
               {
                 "as": "expanded_scope",
@@ -5425,7 +5449,7 @@
           "title": "Lệch / chưa đối chiếu được / khớp (không lỗi) → WF-W1-02 (PL, nhãn, Assignee, bằng chứng; ca khớp đi W1-04 → 3. Testing)"
         }
       },
-      "version": "1.5.3"
+      "version": "1.5.4"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
