@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3188 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis): wf_ams_inc_02_1 1.6.1 → 1.6.2 — cổng chưa ghi nhận thu tiền không còn là lỗi thanh toán: khối ams_order_oms_reconcile thêm pay_state (isPayment) vào gw_rows, ib_reconcile_state tách mismatch của dòng chưa thu thành uncollected (không phải amount_mismatch), s07c thêm n_uncollected (amount_checked_ok đòi bằng 0; payment_error_found không đổi) ⇒ FADS-53869 ra payment_unverified (luật lookup_error «chưa đối chiếu được số tiền»), chữ «chưa ghi nhận thu tiền» vào unverified_text → ticket_note / reply; luật s08a không đổi trừ lý do luật 7. Bảng, mock, INC-02.2/02.3 và UC khác không đổi.",
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
     "#3151 (spec ams-inc-09-1-aegis; aegis !538 / aegis#558): wf_ams_inc_09_1 1.12.0 → 1.13.0 — s03a_get_transactions_by_order_code sends ONE code (order_code, a string) to the NEW skill mcp_ict_warranty_read_get_warranty_transactions_by_order_code 1.0.0 (tool arg orderCode; aegis wraps [code] for the upstream) instead of the array order_codes; s01d_origin.lookup_items carries order_code. No other workflow or table changes.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_inc_18_1 1.4.2 → 1.5.0, wf_ams_inc_09_1 1.11.0 → 1.12.0, ams_w4_inc_18_1_conclusions 1.2.0 + ams_w4_inc_09_1_guidance 1.3.0 — mọi bàn giao mang Epic; nhánh không lỗi / hỏi bổ sung / báo Monitor đi làn «không lỗi» của WF-W1-02 (khuôn #3037) rồi mới tới WF-W1-04.",
@@ -1991,6 +1992,10 @@
                 "expr": "int(map_value('n_gateway_only_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
               },
               {
+                "as": "n_uncollected",
+                "expr": "int(map_value('n_uncollected_row', (map_value('records', col['recon_summary']) or [None])[0]) or 0)"
+              },
+              {
                 "as": "reconciled",
                 "expr": "col['n_checked'] > 0"
               },
@@ -2000,7 +2005,7 @@
               },
               {
                 "as": "amount_checked_ok",
-                "expr": "bool(col['reconciled'] and col['n_amount_mismatch'] == 0 and col['n_amount_unknown'] == 0 and col['n_oms_only'] == 0 and col['n_gateway_only'] == 0)"
+                "expr": "bool(col['reconciled'] and col['n_amount_mismatch'] == 0 and col['n_amount_unknown'] == 0 and col['n_uncollected'] == 0 and col['n_oms_only'] == 0 and col['n_gateway_only'] == 0)"
               },
               {
                 "as": "payment_error_found",
@@ -2023,8 +2028,12 @@
                 "expr": "[('Mã thanh toán ' + cell_text(map_value('paymentCode', r)) + ': cổng thanh toán ' + cell_text(map_value('total_left_text', r)) + 'đ ≠ hệ thống đơn hàng ' + cell_text(map_value('total_right_text', r)) + 'đ.') for r in (map_value('records', col['recon_rows']) or []) if cell_text(map_value('_match', r, '')) == 'mismatch']"
               },
               {
+                "as": "uncollected_lines",
+                "expr": "[('Mã thanh toán ' + cell_text(map_value('paymentCode', r)) + ': cổng thanh toán ghi ' + cell_text(map_value('total_left_text', r)) + 'đ nhưng ' + ('chưa ghi nhận thu tiền' if cell_text(map_value('uncollected_kind', r, '')) == 'unpaid' else 'chưa rõ đã thu tiền hay chưa') + ' (hệ thống đơn hàng ghi ' + cell_text(map_value('total_right_text', r)) + 'đ)') for r in (map_value('records', col['recon_rows']) or []) if cell_text(map_value('_match', r, '')) == 'uncollected']"
+              },
+              {
                 "as": "unverified_text",
-                "expr": "(join_text((['đơn chưa có giao dịch thanh toán nào trên cổng thanh toán'] if col['gw_n'] == 0 else (['hệ thống đơn hàng chưa ghi nhận mã thanh toán nào của đơn'] if col['oms_n'] == 0 else [])) + (['có ' + cell_text(col['n_amount_unknown']) + ' mã thanh toán chưa có số tiền ở cổng thanh toán hoặc hệ thống đơn hàng'] if col['n_amount_unknown'] > 0 else []) + ([cell_text(col['n_gateway_only']) + ' mã thanh toán chỉ có ở cổng thanh toán, hệ thống đơn hàng chưa có'] if col['n_gateway_only'] > 0 else []) + ([cell_text(col['n_oms_only']) + ' mã thanh toán chỉ có ở hệ thống đơn hàng, cổng thanh toán chưa có'] if col['n_oms_only'] > 0 else []), '; ')) if col['payment_unverified'] else ''"
+                "expr": "(join_text((['đơn chưa có giao dịch thanh toán nào trên cổng thanh toán'] if col['gw_n'] == 0 else (['hệ thống đơn hàng chưa ghi nhận mã thanh toán nào của đơn'] if col['oms_n'] == 0 else [])) + (['có ' + cell_text(col['n_amount_unknown']) + ' mã thanh toán chưa có số tiền ở cổng thanh toán hoặc hệ thống đơn hàng'] if col['n_amount_unknown'] > 0 else []) + (col['uncollected_lines'] if col['n_uncollected'] > 0 else []) + ([cell_text(col['n_gateway_only']) + ' mã thanh toán chỉ có ở cổng thanh toán, hệ thống đơn hàng chưa có'] if col['n_gateway_only'] > 0 else []) + ([cell_text(col['n_oms_only']) + ' mã thanh toán chỉ có ở hệ thống đơn hàng, cổng thanh toán chưa có'] if col['n_oms_only'] > 0 else []), '; ')) if col['payment_unverified'] else ''"
               },
               {
                 "as": "amounts_text",
@@ -2276,7 +2285,7 @@
                   }
                 ],
                 "id": "lookup_error",
-                "reason": "Đã đọc đơn nhưng chưa đối chiếu được số tiền thanh toán với hệ thống đơn hàng (đơn chưa có giao dịch thanh toán, hệ thống đơn hàng chưa ghi nhận mã thanh toán hoặc số tiền, hoặc hai bên lệch mã) — chưa kết luận lỗi thanh toán; chuyển WF-W1-02 (Epic) → WF-W1-04 để Monitor/AMS đối chiếu trên hệ thống đơn hàng",
+                "reason": "Đã đọc đơn nhưng chưa đối chiếu được số tiền thanh toán với hệ thống đơn hàng (đơn chưa có giao dịch thanh toán, cổng thanh toán chưa ghi nhận thu tiền, hệ thống đơn hàng chưa ghi nhận mã thanh toán hoặc số tiền, hoặc hai bên lệch mã) — chưa kết luận lỗi thanh toán; chuyển WF-W1-02 (Epic) → WF-W1-04 để Monitor/AMS đối chiếu trên hệ thống đơn hàng",
                 "severity": "info"
               },
               {
@@ -2750,7 +2759,7 @@
           }
         }
       },
-      "version": "1.6.1",
+      "version": "1.6.2",
       "include_blocks": [
         {
           "block": "ams_order_oms_reconcile",

@@ -390,14 +390,14 @@ def test_an_order_without_a_gateway_payment_is_not_resolved():
 
 def test_t8b_a_null_total_is_unknown_never_zero_and_the_amounts_are_formatted():
     params = _block_step("ib_reconcile_state")["params"]
-    unknown = _derive("ib_reconcile_state", {"_match": "match", "total_left": 5, "total_right": None}, params)
+    unknown = _derive("ib_reconcile_state", {"_match": "match", "total_left": 5, "total_right": None, "pay_state": "paid"}, params)
     assert unknown["_match"] == "amount_unknown" and unknown["amount_mismatch_row"] == 0
     assert unknown["amount_unknown_row"] == 1
     diff = _derive("ib_reconcile_state", {"_match": "mismatch", "total_left": 1764000.0,
-                                          "total_right": 882000}, params)
+                                          "total_right": 882000, "pay_state": "paid"}, params)
     assert diff["amount_mismatch_row"] == 1
     assert (diff["total_left_text"], diff["total_right_text"]) == ("1.764.000", "882.000")
-    assert _derive("ib_reconcile_state", {"_match": "missing_left", "total_left": None, "total_right": 7},
+    assert _derive("ib_reconcile_state", {"_match": "missing_left", "total_left": None, "total_right": 7, "pay_state": None},
                    params)["oms_only_row"] == 1
 
 
@@ -448,5 +448,5 @@ def test_t17_version_and_the_overlay_still_builds_what_the_pack_ships():
         if step["id"] == "s08f_handoff":
             step["title"] = next(s for s in shipped["definition"]["steps"] if s["id"] == step["id"])["title"]
     assert steps == shipped["definition"]["steps"]
-    assert authored["version"] == shipped["version"] == "1.6.1"  # T-17a
+    assert authored["version"] == shipped["version"] == "1.6.2"  # T-17a (#3188: 1.6.1 → 1.6.2)
     assert [e["block"] for e in authored["include_blocks"]] == ["ams_order_oms_reconcile"]
