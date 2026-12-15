@@ -23163,6 +23163,46 @@
     "defaultMessage": "Chờ người phụ trách đăng ký PAT",
     "description": "Huy hiệu vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT nên chưa duyệt được (#2156)"
   },
+  "work.approvals.mail-view.attachments": {
+    "defaultMessage": "Tệp đính kèm",
+    "description": "Nhãn tệp đính kèm khi chưa có tệp nào"
+  },
+  "work.approvals.mail-view.attachments-count": {
+    "defaultMessage": "Tệp đính kèm ({count})",
+    "description": "Nhãn tệp đính kèm; {count} = số tệp"
+  },
+  "work.approvals.mail-view.cc": {
+    "defaultMessage": "CC",
+    "description": "Nhãn người nhận bản sao (CC)"
+  },
+  "work.approvals.mail-view.heading": {
+    "defaultMessage": "Thư sẽ gửi nếu bạn đồng ý",
+    "description": "Tiêu đề khối thông tin thư trên phiếu duyệt gửi thư"
+  },
+  "work.approvals.mail-view.line-to": {
+    "defaultMessage": "Tới {to}",
+    "description": "Dòng phụ của phiếu gửi thư trên danh sách; {to} = các địa chỉ nhận cách nhau dấu phẩy"
+  },
+  "work.approvals.mail-view.missing": {
+    "defaultMessage": "chưa có",
+    "description": "Giá trị thư còn thiếu (người nhận / tiêu đề)"
+  },
+  "work.approvals.mail-view.none": {
+    "defaultMessage": "Không có",
+    "description": "Giá trị rỗng của CC / tệp đính kèm"
+  },
+  "work.approvals.mail-view.note-heading": {
+    "defaultMessage": "Ghi chú từ quy trình",
+    "description": "Tiêu đề khối ghi chú do quy trình gọi gửi thư kèm vào phiếu"
+  },
+  "work.approvals.mail-view.subject": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Nhãn tiêu đề thư"
+  },
+  "work.approvals.mail-view.to": {
+    "defaultMessage": "Gửi tới",
+    "description": "Nhãn người nhận thư"
+  },
   "work.approvals.page.approved": {
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"

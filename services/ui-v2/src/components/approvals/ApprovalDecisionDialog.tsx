@@ -32,6 +32,8 @@ import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel"
 import { ApprovalActorReadiness } from "@/components/approvals/ApprovalActorReadiness";
 import { isRejectBlocked, isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
+import { MailViewPanel } from "@/components/approvals/MailViewPanel";
+import { mailViewOf } from "@/lib/approvalMailView";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { useApprovalLabels } from "@/components/approvals/useApprovalLabels";
@@ -101,6 +103,7 @@ export function ApprovalDecisionDialog({
   const decider = deciderLabel(approval.decided_by);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
   const readOnly = approval.can_decide === false;
+  const mailView = mailViewOf(approval); // phiếu gửi thư (approval-mail-card): khối riêng thay đoạn summary
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const editable = withCardLabels(editableInputsOf(approval), cardLabels);
@@ -185,7 +188,7 @@ export function ApprovalDecisionDialog({
         </div>
 
         {/* Tóm tắt đã làm tiêu đề (phiếu không có `title`) ⇒ không lặp lại lần hai. */}
-        {approval.payload?.summary && approval.payload.summary.trim() !== title && (
+        {approval.payload?.summary && !mailView && approval.payload.summary.trim() !== title && (
           <p className="whitespace-pre-line rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink" data-i18n="user-content">
             <Linkify text={approval.payload.summary} />
           </p>
@@ -203,6 +206,7 @@ export function ApprovalDecisionDialog({
           </section>
         )}
 
+        <MailViewPanel approval={approval} />
         <TicketViewPanel approval={approval} />
         <PlannedActionsPanel approval={approval} />
         {!settled && <ApprovalActorReadiness approval={approval} />}
