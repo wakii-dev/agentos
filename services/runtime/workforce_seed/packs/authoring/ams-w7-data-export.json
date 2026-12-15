@@ -1,6 +1,7 @@
 {
   "_comment": [
     "#3205 (B 2026-12-15, spec ams-sr-data-export R-42..R-45, AD-62..AD-64): pack 1.11.0, ams_data_export_chains 1.5.0 — mail xin duyệt bố cục mới: mẫu viết **…** ⇒ in đậm (chỉ chữ của mẫu; giá trị ticket vẫn escape, ** trong giá trị giữ nguyên chữ), người yêu cầu / người confirm / AMS = họ tên - email - chức danh (email Inside getEmployeeTitle qua aegis!551; AMS thiếu ⇒ monitor_email; không dựng account@fpt.com), link ticket hiện URL đầy đủ, thụt đầu dòng giữ bằng &nbsp;; mẫu mặc định SR-06.1 / 07.1 / 08.1 theo bố cục B gửi, lời chào mặc định «Dear anh/chị,» — lời chào theo người nhận AMS sửa trên Portal SAU deploy (merge 3 chiều #3191: ô Portal pack không đổi được giữ; ô mail_body_template lần này pack đổi nên bản Portal cũ bị thay, mail_to / mail_cc pack không đổi nên giữ). SR-06.1 5.0.0, SR-07.1 / 08.1 4.0.0, mail_result 3.0.0 (vượt bản Portal trên dev 4.3.0 / 3.2.0 / 2.2.0, R-41).",
+    "#3213 (2026-12-15, spec pack-table-owner-tenant): ams_title_policy_ict 1.0.1 owner_tenant fptshop, ams_title_policy_lc 1.0.1 owner_tenant long_chau — mỗi bảng chỉ sửa ở chuỗi chủ, chuỗi kia giữ bản chép (lưu Portal + pack sync chép sang). Không đổi dòng.",
     "#3179 + #3180 (2026-12-14, spec ams-sr-data-export R-39 / R-40, AD-59 / AD-60, owner chọn A «SOT»): ib_facts của hai block ams_data_export (W7) và ams_confirm_evidence (W6 SR-09.1) giữ GIỐNG HỆT — ams_accounts chỉ còn Monitor của ticket (monitor, monitor_name), bỏ danh sách ams_monitors ⇒ AMS khác Monitor được tính là người confirm (TADS-68938: duytt37 «Anh cf nha»); said bỏ thêm comment hệ thống theo NỘI DUNG — kind mới system-line của ams_data_export_words (mỗi câu ams_data_export_asks, {mention}/{ask} = .*, và các dạng câu hỏi W1-01). ams_pii_column_aliases 1.1.0: PII chỉ của khách hàng — «họ tên» bỏ nhân viên / nv / người, mọi lớp không khớp cột về shop / cửa hàng / nhân viên / nv / asm / nhà cung cấp (TADS-68934). SR-06.1 4.0.0, SR-07.1 / 08.1 3.0.0, mail_result 2.0.0 (không đổi hành vi, vượt bản Portal trên dev), ams_data_export_words 1.4.0, pack 1.10.0.",
     "#3160 (2026-12-14): wf_ams_sr_06_1 2.10.0 → 3.0.0, không đổi hành vi — Portal publish lại khi sửa bảng đã tạo 2.10.0 / 2.11.0 trên dev nên bản pack 2.10.0 bị sync bỏ qua (#3050); 3.0.0 vượt hẳn dải 2.x.",
     "AUTHORING overlay of drafts/ams-w7-data-export.json (factory S1d): ONLY authored values. `scripts/pack_from_template.py --finish` merges it into packs/ams-w7-data-export.json; never edit the finished pack.",
@@ -198,7 +199,8 @@
       {
         "name": "ams_title_policy_ict",
         "row_key": ["code"],
-        "version": "1.0.0",
+        "version": "1.0.1",
+        "owner_tenant": "fptshop",
         "description": "Chức danh Inside ICT theo mã. AMS lead của tenant bật no_approval_needed cho chức danh được miễn confirm.",
         "edit_roles": [
           "ams.lead"
@@ -2423,7 +2425,8 @@
       {
         "name": "ams_title_policy_lc",
         "row_key": ["code"],
-        "version": "1.0.0",
+        "version": "1.0.1",
+        "owner_tenant": "long_chau",
         "description": "Chức danh Inside LC theo mã. AMS lead của tenant bật no_approval_needed cho chức danh được miễn confirm.",
         "edit_roles": [
           "ams.lead"

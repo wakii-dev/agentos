@@ -837,6 +837,11 @@
             "type": "object"
           }
         },
+        "owner_tenant": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ho_shared packs only (spec pack-table-owner-tenant, #3213): the one tenant of deployment.tenants that edits this table. The other tenants hold an exact copy, written when the owner saves on the Portal and on pack sync; they cannot edit it. Absent = every tenant edits its own copy."
+        },
         "row_key": {
           "type": "array",
           "minItems": 1,
