@@ -177,6 +177,7 @@
       ],
       "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid. 1.2.0 (#3045, spec ams-sr-20-1-software-key AD-8/AD-9): thêm dòng FADS · SR-20.1 (xin KhoiPD duyệt xuất key, {export_rule} = mã đơn + mã sản phẩm × số lượng key do SR-20.1 ghép) và ba cột kết quả đồng ý agree_pl / agree_epic / agree_team_comment (wf_ams_sr_data_export_mail_result chuyển W1-02; {issue_key} được thay, {assignee} để W1-02 tag người xử lý); trống ⇒ như cũ (W7 không ghi PL / Epic / comment riêng).",
       "name": "ams_data_export_chains",
+      "row_key": ["project", "use_case"],
       "rows": [
         {
           "extra_labels": [],
@@ -256,6 +257,7 @@
       ],
       "description": "Thành viên BOD (<bod-list>, OQ-11): reporter thuộc danh sách ⇒ không cần confirm; template có dữ liệu cá nhân ⇒ cần confirm (bình luận) của BẤT KỲ ai trong danh sách. So theo username Jira hoặc mã nhân viên; label = «<mã> - <vai trò>», không họ tên. Hai dòng giả NV-MOCK-* tới khi có danh sách thật.",
       "name": "ams_bod_members",
+      "row_key": ["username"],
       "rows": [
         {
           "active": true,
@@ -296,6 +298,7 @@
         "ams.lead"
       ],
       "name": "ams_title_policy_ict",
+      "row_key": ["code"],
       "rows": [
         {
           "code": "00002",
@@ -2520,6 +2523,7 @@
         "ams.lead"
       ],
       "name": "ams_title_policy_lc",
+      "row_key": ["code"],
       "rows": [
         {
           "code": "00051",

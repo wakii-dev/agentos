@@ -206,21 +206,26 @@ def test_the_workflow_only_reads_it_never_writes_to_the_portal():
     assert route["concludes"] is False and route["workflow_id"] == WF
 
 
-def test_the_required_field_is_the_lc_code_and_no_picture_is_demanded():
+def test_the_ticket_must_carry_the_lc_code_and_a_picture():
+    """#3202: 2.0.0 bỏ dòng ảnh vì «luồng này không đọc ảnh» — 2.1.0 (#3173) đã đọc ảnh
+    bằng OCR nên lý do đó hết đúng, và AMS vốn yêu cầu «Đầu vào: ảnh lỗi»."""
     rows = [r for t in _w1()["tables"] if t["name"] == "ams_required_fields"
             for r in t["rows"] if r.get("use_case") == "SR-11.1"]
-    assert [r["field"] for r in rows] == ["lcv_code"]
-    assert not any(r.get("image_row") for r in rows)
+    assert sorted(r["field"] for r in rows) == ["image", "lcv_code"]
+    pic = next(r for r in rows if r["field"] == "image")
+    assert pic["source"] == "image_attachment" and pic["pattern"] == ""
+    assert pic["tier"] == "", "ảnh là bắt buộc — thiếu thì hỏi lại, không phải optional"
+    assert "đẩy lịch sử tiêm" in pic["ask"], "câu hỏi phải nói đúng use case này"
 
 
 def test_versions():
     pack = _w5()
-    assert _wf(pack)["version"] == "2.2.0" and _wf(pack)["status"] == "published"
+    assert _wf(pack)["version"] == "2.4.0" and _wf(pack)["status"] == "published"
     overlay = json.loads((PACKS / "authoring/ams-w5-customer-vaccination-data.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "2.2.0"
+    assert overlay["workflows"][WF]["version"] == "2.4.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.53.0"
+    assert table["version"] == "1.55.0"
 
 
 def test_the_ask_text_names_this_use_case_not_the_appointment_one():

@@ -73,10 +73,10 @@ def test_two_differing_replies_both_reach_the_ticket_note(tmp_path, monkeypatch)
     assert facts["partner_text"] == f"Đối tác mẫu: {NOT_FOUND}; {FOUND}"
     assert facts["images_ok"] == 1
     assert _row(out, "s06e_ticket_text")["ticket_note"].split("\n\n")[1:] == [  # #3181: 5-column table
-        "||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái đối tác||"
-        "Trạng thái FRT (Đã tạo/ Đang xử lý)||\n"
-        f"|11201-MOCK-ORDER-1210015|Hoàn tất cọc|{PIS_32}|Không ghi nhận|Đang xử lý|",
-        "Dear anh chị Assignee", "Nhờ anh chị kiểm tra các trạng thái giao dịch trên"]
+        "||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái FRT||"
+        "Trạng thái đối tác||\n"
+        f"|11201-MOCK-ORDER-1210015|Hoàn tất cọc|{PIS_32}|Đang xử lý|Không ghi nhận|",
+        "Dear anh/ chị {assignee},", "Nhờ anh chị kiểm tra các trạng thái giao dịch trên"]
     assert PIS_32 not in json.dumps(out["s02e_image_rows"], ensure_ascii=False)
 
 
@@ -84,7 +84,7 @@ def _partner_cell(tmp_path, monkeypatch, ocr: str) -> list[str]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     out = _run(tmp_path, monkeypatch, {"partner_result": NOT_FOUND, "partner_result_other": FOUND}, ocr)
     note = _row(out, "s06e_ticket_text")["ticket_note"]
-    return [ln.split("|")[4] for ln in note.split("\n") if ln.startswith("|11201-MOCK")]
+    return [ln.split("|")[5] for ln in note.split("\n") if ln.startswith("|11201-MOCK")]
 
 
 def test_partner_cell_is_read_from_the_ocr_text_after_the_code(tmp_path, monkeypatch):

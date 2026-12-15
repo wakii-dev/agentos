@@ -318,8 +318,10 @@ def _sync_worker(store, item: PlanItem, outcomes: dict[str, dict],
     held = [w for inst in summary.get("instances") or [summary]
             for w in (inst.get("unpublished") or {})]
     skipped = db.skipped_items(summary)  # R-3: still ``synced``; the items are visible
+    merged = db.merge_items(summary)  # #3191 R-9/R-10: cells the pack overwrote, no-A tables
+    db.count_merge(item.pack_id, merged)
     parts = [f"{len(held)} quy trình ở tested (chờ chủ sở hữu)" if held else None,
-             db.skipped_detail(skipped)]
+             db.skipped_detail(skipped), db.merge_detail(merged)]
     return SYNCED, "; ".join(p for p in parts if p) or None, skipped
 
 

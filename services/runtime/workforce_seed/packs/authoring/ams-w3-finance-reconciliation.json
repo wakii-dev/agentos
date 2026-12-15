@@ -28,7 +28,8 @@
     "#2950 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53397 / 53402 / 53403 / 53404): wf_ams_inc_12_2 1.7.3 — s02e_image_rows, hai gốc ở bước khớp ảnh pending. (a) OCR đọc «Chưa hoàn tất» thành «Chứa hoàn tất», bộ trích xuất trả nhãn cụt «Hoàn tất»: nhãn «Hoàn tất» chỉ tồn tại như đuôi của «Chưa hoàn tất» trong chữ OCR (sau khi gấp dấu và bỏ mọi «chua hoan tat» không còn «hoan tat») thì nhãn là «Chưa hoàn tất»; «Hoàn tất» đứng riêng, «Đã hoàn tất» giữ nguyên. (b) mã bộ trích xuất trả rác hoặc null: khi mã ticket và cụm mã trong OCR không khớp, dùng dãy ĐÚNG 7 hoặc 8 chữ số tách biệt trong chữ OCR là hậu tố của ĐÚNG MỘT mã ticket, kèm nhãn pending (code_match = ocr_digits). Chỉ tìm khi các cách khớp cũ đều trượt và nhãn là pending; tìm bằng đuôi 7/8 số của từng mã ticket nên không chạm trần 10.000 ký tự / 100 kết quả của regex_findall. Không nới nhãn, số tiền và số điện thoại không thành dãy. pack_version giữ nguyên.",
     "#2958 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53425): wf_ams_inc_12_1 2.6.1 — s04c_facts, biểu thức pend: nhánh INC-12.3 (không cần ảnh đối tác) chưa có ảnh pending_status nào, ảnh bộ trích xuất gán partner_check nhưng không có tên đối tác, không có mã giao dịch đối tác và có mã đơn đầy đủ của ticket (code_ok) được tính là ảnh pending (màn chi tiết đơn có dòng «Nhà cung cấp chưa phản hồi kết quả» bị gán nhầm; 1/3 lượt cùng ảnh ra need_info). Ảnh vẫn nằm trong part; INC-12.1 không đổi. Rủi ro: ảnh nhà cung cấp có mã đơn đầy đủ mà bộ trích xuất bỏ trống tên đối tác và mã giao dịch sẽ được nhận là pending ở INC-12.3 (pack chưa có danh sách dấu hiệu màn hình đơn đang chờ để đòi thêm). Sửa ở tầng chung, không đổi prompt.",
     "#3071 (spec ams-inc-12-ams-feedback; FADS-53543): wf_ams_inc_12_1 2.7.1 — ảnh đối tác có nhiều phản hồi: bộ trích xuất ghép câu nên bị hạ về trống («thiếu (iii)»). s02d: partner_result chép nguyên văn MỘT câu, thêm partner_result_other (câu có kết quả khác, 8 trường); s02e: derivation result_other + images_merged (che từng câu, bỏ '*** ' đầu câu, bỏ trùng, nối '; ', cắt 300), s04c đọc images_merged.",
-    "#3181 (spec ams-inc-12-ams-feedback; FADS-53871, chủ dự án 2026-12-14): wf_ams_inc_12_1 2.8.0 — comment kết luận ICT5 của INC-12.1 đúng khuôn AMS mong muốn: «Đã kiểm: …» + bảng 5 cột (Mã đơn hàng, Trạng thái đơn hàng, Mã giao dịch FRT đầy đủ, Trạng thái đối tác, Trạng thái FRT) chỉ gồm các giao dịch PIS có mặt trong ảnh requester (khớp theo mã giao dịch, không theo số tiền) + «Dear anh chị Assignee» + «Nhờ anh chị kiểm tra các trạng thái giao dịch trên»; không còn «Kết quả:» / «Kết luận:», «Giao dịch NCC …7 số», «… và N giao dịch khác». s04c: txn_img (trên chữ OCR gốc của các ảnh partner_check, bỏ dấu + bỏ khoảng trắng — cùng cách part_check.rw; mỗi mã PIS ≥9 số có trong chữ đó: phản hồi «không (có) ghi nhận» / «có ghi nhận» ngay sau mã; không chắc ⇒ trống, không đoán; vì s02c che dãy ≥9 số nên KHÔNG nhờ model trích mã). s06e: tx_img / rows12 / table12 / new_fmt; ticket_note rẽ theo branch INC-12.1 + có ≥1 mã khớp ảnh, còn lại (INC-12.3, ca không khớp mã nào) giữ khuôn cũ; ô đối tác không đọc được ⇒ «Chưa đọc được phản hồi». reply_body / quyết định ICT5 không đổi. Sửa ở pack thành phẩm và overlay (khuôn #3071)."
+    "#3181 (spec ams-inc-12-ams-feedback; FADS-53871, chủ dự án 2026-12-14): wf_ams_inc_12_1 2.8.0 — comment kết luận ICT5 của INC-12.1 đúng khuôn AMS mong muốn: «Đã kiểm: …» + bảng 5 cột (Mã đơn hàng, Trạng thái đơn hàng, Mã giao dịch FRT đầy đủ, Trạng thái đối tác, Trạng thái FRT) chỉ gồm các giao dịch PIS có mặt trong ảnh requester (khớp theo mã giao dịch, không theo số tiền) + «Dear anh chị Assignee» + «Nhờ anh chị kiểm tra các trạng thái giao dịch trên»; không còn «Kết quả:» / «Kết luận:», «Giao dịch NCC …7 số», «… và N giao dịch khác». s04c: txn_img (trên chữ OCR gốc của các ảnh partner_check, bỏ dấu + bỏ khoảng trắng — cùng cách part_check.rw; mỗi mã PIS ≥9 số có trong chữ đó: phản hồi «không (có) ghi nhận» / «có ghi nhận» ngay sau mã; không chắc ⇒ trống, không đoán; vì s02c che dãy ≥9 số nên KHÔNG nhờ model trích mã). s06e: tx_img / rows12 / table12 / new_fmt; ticket_note rẽ theo branch INC-12.1 + có ≥1 mã khớp ảnh, còn lại (INC-12.3, ca không khớp mã nào) giữ khuôn cũ; ô đối tác không đọc được ⇒ «Chưa đọc được phản hồi». reply_body / quyết định ICT5 không đổi. Sửa ở pack thành phẩm và overlay (khuôn #3071).",
+    "#3198 (spec ams-inc-12-1-aegis; FADS-53871, QC + chủ dự án 2026-12-15): wf_ams_inc_12_1 2.8.2 — comment chuyển đội khuôn AMS (new_fmt == 1) đúng khuôn QC: bảng 5 cột «Mã đơn hàng|Trạng thái đơn hàng|Mã giao dịch FRT|Trạng thái FRT|Trạng thái đối tác»; lời chào «Dear anh/ chị {assignee},» đi qua team_comment của WF-W1-02 (s04e thay chỗ giữ bằng [~người vừa được giao], không có người được giao thì «Dear anh/ chị,»); reply_greeting/reply_result/reply_cause rỗng ở nhánh này ⇒ WF-W1-02 reply_run false ⇒ WF-W1-04 không ghi comment trả lời Requester trùng. Nhánh khác (INC-12.3, ảnh không khớp, need_*, not_matched, reroute) và wf_ams_inc_12_2 không đổi."
   ],
   "pack": {
     "_comment": [
@@ -952,7 +953,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.8.1",
+      "version": "2.8.2",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2347,18 +2348,6 @@
                 "expr": "None"
               },
               {
-                "as": "reply_greeting",
-                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'pis_not_found', 'not_matched'] else ''"
-              },
-              {
-                "as": "reply_result",
-                "expr": "('Đơn ' + cell_text(col['code'])[:40] + ' có giao dịch đang chờ nhà cung cấp trả kết quả.') if col['cid'] == 'ict5' else ('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Chưa kết luận được giao dịch của đơn ' + cell_text(col['code']) + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': PIS không có giao dịch của đơn.') if col['cid'] == 'pis_not_found' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái đơn ' + (cell_text(col['order_status']) or 'chưa đọc được') + ', trạng thái nhà cung cấp ' + (cell_text(col['provider_status']) or 'không có giao dịch trên PIS') + '.') if col['cid'] == 'not_matched' else ''"
-              },
-              {
-                "as": "reply_cause",
-                "expr": "('Đơn đúng điều kiện cập nhật giao dịch treo; đội dự án đang kiểm tra và cập nhật giao dịch.') if col['cid'] == 'ict5' else ('Để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + a for a in col['asks_list']], '\\n')) if col['cid'] == 'need_info' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật.') if col['cid'] == 'pis_not_found' else ('Giao dịch treo chỉ được xử lý cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và nhà cung cấp ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó.') if col['cid'] == 'not_matched' else ''"
-              },
-              {
                 "as": "reply_action",
                 "expr": "('Nhờ anh/chị bổ sung ' + cell_text(col['missing_text']) + ' vào mô tả ticket.') if col['cid'] == 'need_code' else 'Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) rồi phản hồi trên ticket.' if col['cid'] == 'need_info' else cell_text(col['action_row']) if col['cid'] in ['pis_not_found', 'not_matched'] else ''"
               },
@@ -2440,19 +2429,35 @@
               },
               {
                 "as": "rows12",
-                "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['partner'] + '|' + r['frt'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + ' giao dịch khác trong ảnh'] if len(col['tx_img']) > 12 else [])"
+                "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['frt'] + '|' + r['partner'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + ' giao dịch khác trong ảnh'] if len(col['tx_img']) > 12 else [])"
               },
               {
                 "as": "table12",
-                "expr": "join_text(['||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái đối tác||Trạng thái FRT (Đã tạo/ Đang xử lý)||'] + col['rows12'], '\\n')"
+                "expr": "join_text(['||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái FRT||Trạng thái đối tác||'] + col['rows12'], '\\n')"
               },
               {
                 "as": "new_fmt",
                 "expr": "1 if col['cid'] == 'ict5' and cell_text(col['branch']) == 'INC-12.1' and len(col['tx_img']) > 0 else 0"
               },
               {
+                "as": "reply_greeting",
+                "expr": "'' if col['new_fmt'] == 1 else (('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'pis_not_found', 'not_matched'] else '')"
+              },
+              {
+                "as": "reply_result",
+                "expr": "'' if col['new_fmt'] == 1 else (('Đơn ' + cell_text(col['code'])[:40] + ' có giao dịch đang chờ nhà cung cấp trả kết quả.') if col['cid'] == 'ict5' else ('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Chưa kết luận được giao dịch của đơn ' + cell_text(col['code']) + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': PIS không có giao dịch của đơn.') if col['cid'] == 'pis_not_found' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái đơn ' + (cell_text(col['order_status']) or 'chưa đọc được') + ', trạng thái nhà cung cấp ' + (cell_text(col['provider_status']) or 'không có giao dịch trên PIS') + '.') if col['cid'] == 'not_matched' else '')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "'' if col['new_fmt'] == 1 else (('Đơn đúng điều kiện cập nhật giao dịch treo; đội dự án đang kiểm tra và cập nhật giao dịch.') if col['cid'] == 'ict5' else ('Để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + a for a in col['asks_list']], '\\n')) if col['cid'] == 'need_info' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật.') if col['cid'] == 'pis_not_found' else ('Giao dịch treo chỉ được xử lý cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và nhà cung cấp ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó.') if col['cid'] == 'not_matched' else '')"
+              },
+              {
                 "as": "ticket_note",
-                "expr": "(join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi', col['reroute_line'], col['table12'], 'Dear anh chị Assignee', 'Nhờ anh chị kiểm tra các trạng thái giao dịch trên'] if x != ''], '\\n\\n')) if col['new_fmt'] == 1 else (join_text([x for x in ['Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else '')"
+                "expr": "(join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi', col['reroute_line'], col['table12'], 'Dear anh/ chị {assignee},', 'Nhờ anh chị kiểm tra các trạng thái giao dịch trên'] if x != ''], '\\n\\n')) if col['new_fmt'] == 1 else (join_text([x for x in ['Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else '')"
+              },
+              {
+                "as": "team_comment",
+                "expr": "col['ticket_note'] if col['new_fmt'] == 1 else ''"
               },
               {
                 "as": "ask_items",
@@ -2566,7 +2571,8 @@
               "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
               "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
               "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
-              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}"
+              "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+              "team_comment": "${s06e_ticket_text.rows_derived.0.team_comment}"
             }
           }
         },

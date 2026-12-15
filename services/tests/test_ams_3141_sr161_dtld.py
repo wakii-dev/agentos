@@ -71,9 +71,9 @@ def test_every_sr161_row_is_a_vads_row_with_the_none_of_and_one_row_weighs_3():
 def test_versions_pack_and_overlay():
     pack = _load(PACKS / "ams-w1-ticket-coordination.json")
     overlay = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
-    assert next(t for t in pack["tables"] if t["name"] == "ams_use_case_keywords")["version"] == "1.49.0"
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.150.1"
-    assert overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.150.1"
+    assert next(t for t in pack["tables"] if t["name"] == "ams_use_case_keywords")["version"] == "1.50.0"
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.152.1"
+    assert overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.152.1"
 
 
 # ---- wf_ams_sr_16_1 2.2.0 ------------------------------------------------------------------------------------------

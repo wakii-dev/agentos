@@ -3170,6 +3170,10 @@ class Column2(BaseModel):
     """
 
 
+class RowKeyItem(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+
+
 class EditRole(RootModel[str]):
     root: Annotated[str, Field(max_length=64, pattern='^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$')]
 
@@ -3196,6 +3200,10 @@ class WorkerPackTable(BaseModel):
     description: str | None = None
     columns: Annotated[list[Column2], Field(max_length=30, min_length=1)]
     rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
+    row_key: Annotated[list[RowKeyItem] | None, Field(max_length=30, min_length=1)] = None
+    """
+    Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added.
+    """
     edit_roles: Annotated[list[EditRole] | None, Field(max_length=8)] = None
     """
     Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage.

@@ -1,9 +1,11 @@
 {
   "_comment": [
+    "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.4 (1.5.3 chưa phát hành) — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Phân giải THEO TỪNG LẦN NHẮC: nhãn khớp đủ (exact_hits) chỉ dập nhóm/lõi CỦA CHÍNH nó (nhóm chứa thông số đó; chữ nằm trong nhãn dài); lần nhắc khác (nhóm khác, đồng nghĩa, lõi đứng độc lập) vẫn hợp vào ⇒ «RAM, ổ cứng» = ram + nhóm Lưu trữ, «RAM và pin» = ram + pin, «Màn hình hiển thị 8GB ở ô RAM» = ram + nhóm Màn hình (chủ chốt 15/12); không có nhãn khớp đủ ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» hoặc «thông số X và nhóm Y» (kèm «(quy trình mở rộng)» khi có nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
     "#3188 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis): wf_ams_inc_02_1 1.6.1 → 1.6.2 — cổng chưa ghi nhận thu tiền không còn là lỗi thanh toán: khối ams_order_oms_reconcile thêm pay_state (isPayment) vào gw_rows, ib_reconcile_state tách mismatch của dòng chưa thu thành uncollected (không phải amount_mismatch), s07c thêm n_uncollected (amount_checked_ok đòi bằng 0; payment_error_found không đổi) ⇒ FADS-53869 ra payment_unverified (luật lookup_error «chưa đối chiếu được số tiền»), chữ «chưa ghi nhận thu tiền» vào unverified_text → ticket_note / reply; luật s08a không đổi trừ lý do luật 7. Bảng, mock, INC-02.2/02.3 và UC khác không đổi.",
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
     "#3151 (spec ams-inc-09-1-aegis; aegis !538 / aegis#558): wf_ams_inc_09_1 1.12.0 → 1.13.0 — s03a_get_transactions_by_order_code sends ONE code (order_code, a string) to the NEW skill mcp_ict_warranty_read_get_warranty_transactions_by_order_code 1.0.0 (tool arg orderCode; aegis wraps [code] for the upstream) instead of the array order_codes; s01d_origin.lookup_items carries order_code. No other workflow or table changes.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_inc_18_1 1.4.2 → 1.5.0, wf_ams_inc_09_1 1.11.0 → 1.12.0, ams_w4_inc_18_1_conclusions 1.2.0 + ams_w4_inc_09_1_guidance 1.3.0 — mọi bàn giao mang Epic; nhánh không lỗi / hỏi bổ sung / báo Monitor đi làn «không lỗi» của WF-W1-02 (khuôn #3037) rồi mới tới WF-W1-04.",
+    "#3201 (2026-12-14, AMS FADS-53870 «comment khó hiểu»; spec ams-inc-02-3-aegis AD-43): wf_ams_inc_02_3 1.17.0, ams_w4_inc_02_3_conclusions 1.9.0 — câu trả lời requester có thêm chỗ {page_link} (link trang requester gửi, s00c page_link); câu ui_not_seen nêu trang đã mở + ảnh chụp đính kèm + chưa thấy lỗi như mô tả, nhờ ghi rõ các bước thao tác và ảnh lỗi. Nhánh (Bước 8) không đổi.",
     "#3113 (2026-12-11, FADS-53672; spec ams-inc-02-3-aegis AD-42): wf_ams_inc_02_3 1.16.1 — the product table image (s03d_evidence_web, product-web-run_*.png) is made and attached only when there is product data to show (s02b found = yes) or «not found» is the conclusion (product_unresolved); a ticket with only a page link (gio-hang, trang chủ) got a table reading «ticket chưa ghi sản phẩm / Không / Chưa kiểm» that AMS read as «product not found». The page shot (product-page) is unchanged.",
     "#3105 (2026-12-11, sheet INC-02.3 4.2 + AMS 08/12, chủ W1-02 «AI không rõ sao lại báo lỗi», FADS-53609; spec ams-inc-02-3-aegis AD-40): wf_ams_inc_02_3 1.16.0 — bước 4.2 chỉ có hai nhánh theo sheet: AI thấy lỗi đúng như mô tả ⇒ 4.3/4.4; AI KHÔNG xác nhận được lỗi như mô tả (no hoặc unclear) ⇒ kết luận ui_not_seen ⇒ Bước 8 (comment mẫu, Assignee = Monitor, Testing) qua s03e_handoff như mọi kết luận — lượt chạy succeeded, không còn dừng giữa chừng / W1-02 «Không có trường nào để ghi». Lỗi hệ thống (chụp trang thất bại; phiên SSO hết hạn khi AI thấy lỗi) vẫn là lỗi.",
     "#3079 (2026-12-11, masterdata Epic FADS — Confluence IS/110087990 «02. FADS - Epic link»): ams_w4_inc_02_3_conclusions 1.8.0 — mọi kết luận INC-02.3 gắn Epic FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» (W1-02 ghi Epic Link như PL; trước đây để trống, AMS tự gắn).",
@@ -3980,10 +3982,6 @@
                 "expr": "set(col['syn_hits'])"
               },
               {
-                "as": "direct_syn_terms",
-                "expr": "[map_value(a, col['syn_display'], a) for sg in col['syn_groups'] for a in sg if (' ' + a + ' ') in col['req_norm']]"
-              },
-              {
                 "as": "lab_uniq",
                 "expr": "dedupe_rows(col['lab_rows'], ['p', 'f'])"
               },
@@ -4000,20 +3998,88 @@
                 "expr": "[r['p'] for r in col['lab_cores'] if (len(r['f']) >= 2 and ((' ' + r['f'] + ' ') in col['req_norm'] or r['f'] in col['syn_hit_set'])) or (r['core'] != '' and ((' ' + r['core'] + ' ') in col['req_norm'] or r['core'] in col['syn_hit_set']))]"
               },
               {
+                "as": "req_pad",
+                "expr": "'x' + col['req_norm'] + 'x'"
+              },
+              {
+                "as": "ex_lit_all",
+                "expr": "[r['f'] for r in col['lab_cores'] if len(r['f']) >= 2 and (' ' + r['f'] + ' ') in col['req_norm']]"
+              },
+              {
+                "as": "ex_lit",
+                "expr": "[f for k, f in enumerate(col['ex_lit_all']) if f not in col['ex_lit_all'][:k]]"
+              },
+              {
+                "as": "ex_join",
+                "expr": "'x # ' + join_text(col['ex_lit'], ' # ') + ' # x'"
+              },
+              {
+                "as": "ex_top",
+                "expr": "[f for f in col['ex_lit'] if len(split_text(col['ex_join'], ' ' + f + ' ')) - 1 <= 1]"
+              },
+              {
+                "as": "ex_cnt",
+                "expr": "{t: len(split_text(col['req_pad'], ' ' + t + ' ')) - 1 for t in col['ex_top']}"
+              },
+              {
+                "as": "top_pad",
+                "expr": "'x # ' + join_text([t for t in col['ex_top'] for k in range(map_value(t, col['ex_cnt'], 1))], ' # ') + ' # x'"
+              },
+              {
+                "as": "ex_free",
+                "expr": "[f for f in col['ex_lit'] if f in col['ex_top'] or (len(split_text(col['req_pad'], ' ' + f + ' ')) - 1) - (len(split_text(col['top_pad'], ' ' + f + ' ')) - 1 - map_value(f, col['ex_cnt'], 0)) > 0]"
+              },
+              {
+                "as": "syn_term_free",
+                "expr": "set([a for a in col['syn_flat'] if (len(split_text(col['req_pad'], ' ' + a + ' ')) - 1) - (len(split_text(col['top_pad'], ' ' + a + ' ')) - 1 - map_value(a, col['ex_cnt'], 0)) > 0])"
+              },
+              {
+                "as": "syn_free_set",
+                "expr": "set([t for sg in col['syn_groups'] if any([a in col['syn_term_free'] for a in sg]) for t in sg])"
+              },
+              {
+                "as": "exact_hits",
+                "expr": "[r['p'] for r in col['lab_cores'] if (r['f'] in col['ex_free'] or r['f'] in col['syn_free_set']) and (r['p'] in col['fe_by'] or r['p'] in col['pm_by'])]"
+              },
+              {
+                "as": "has_exact",
+                "expr": "len(col['exact_hits']) > 0"
+              },
+              {
+                "as": "direct_syn_terms",
+                "expr": "[map_value(a, col['syn_display'], a) for sg in col['syn_groups'] for a in sg if (' ' + a + ' ') in col['req_norm'] and (a in col['syn_term_free'] or not col['has_exact'])]"
+              },
+              {
                 "as": "direct_lab_rows",
-                "expr": "[r for r in col['lab_cores'] if len(r['f']) >= 2 and (' ' + r['f'] + ' ') in col['req_norm'] and (r['p'] in col['fe_by'] or r['p'] in col['pm_by'])]"
+                "expr": "[r for r in col['lab_cores'] if len(r['f']) >= 2 and (' ' + r['f'] + ' ') in col['req_norm'] and (r['f'] in col['ex_free'] or not col['has_exact']) and (r['p'] in col['fe_by'] or r['p'] in col['pm_by'])]"
               },
               {
                 "as": "direct_lab_set",
                 "expr": "set([r['p'] for r in col['direct_lab_rows']])"
               },
               {
+                "as": "ex_name_rows",
+                "expr": "[{'p': r['p'], 'n': r['n'], 'kl': ('0000' + str(1000 - len(r['f'])))[-4:], 'ix': ('0000' + str(k))[-4:]} for k, r in enumerate(col['direct_lab_rows'])]"
+              },
+              {
+                "as": "exact_names",
+                "expr": "[x['n'] for x in sort_rows(dedupe_rows(sort_rows(col['ex_name_rows'], 'kl'), ['p']), 'ix')]"
+              },
+              {
                 "as": "direct_core_terms",
-                "expr": "[r['core'] for r in col['lab_cores'] if (r['p'] in col['fe_by'] or r['p'] in col['pm_by']) and r['p'] not in col['direct_lab_set'] and r['core'] != '' and (' ' + r['core'] + ' ') in col['req_norm']]"
+                "expr": "[r['core'] for r in col['lab_cores'] if (r['p'] in col['fe_by'] or r['p'] in col['pm_by']) and r['p'] not in col['direct_lab_set'] and r['core'] != '' and (' ' + r['f'] + ' ') not in col['req_norm'] and (not col['has_exact'] or ((len(split_text(col['req_pad'], ' ' + r['core'] + ' ')) - 1) - (len(split_text(col['top_pad'], ' ' + r['core'] + ' ')) - 1 - map_value(r['core'], col['ex_cnt'], 0)) > 0)) and (' ' + r['core'] + ' ') in col['req_norm']]"
               },
               {
                 "as": "grp_rows",
                 "expr": "dedupe_rows([{'p': x['p'], 'g': fold_text(x['group']), 'group': x['group']} for x in col['tpl_leaves'] + col['fe_list'] if cell_text(x['group']) != '' and (x['p'] in col['fe_by'] or x['p'] in col['pm_by'])], ['p', 'g'])"
+              },
+              {
+                "as": "grp_texts",
+                "expr": "[t for r in col['grp_rows'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for t in [g1, g2]]"
+              },
+              {
+                "as": "grp_free",
+                "expr": "{t: (not col['has_exact']) or ((len(split_text(col['req_pad'], ' ' + t + ' ')) - 1) - (len(split_text(col['top_pad'], ' ' + t + ' ')) - 1 - map_value(t, col['ex_cnt'], 0)) > 0) for t in col['grp_texts']}"
               },
               {
                 "as": "grp_hits",
@@ -4029,11 +4095,35 @@
               },
               {
                 "as": "direct_grp_names",
-                "expr": "[r['group'] for r in col['grp_uniq'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and (' ' + g1 + ' ') in col['req_norm']) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and (' ' + g2 + ' ') in col['req_norm'])]"
+                "expr": "[r['group'] for r in col['grp_uniq'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and ((' ' + g1 + ' ') in col['req_norm'] and map_value(g1, col['grp_free'], True))) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and ((' ' + g2 + ' ') in col['req_norm'] and map_value(g2, col['grp_free'], True)))]"
+              },
+              {
+                "as": "exact_set",
+                "expr": "set(col['exact_hits'])"
+              },
+              {
+                "as": "exact_group_set",
+                "expr": "set([r['g'] for r in col['grp_rows'] if r['p'] in col['exact_set']])"
+              },
+              {
+                "as": "free_grp_rows",
+                "expr": "[r for r in col['grp_rows'] if r['g'] not in col['exact_group_set'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and (((' ' + g1 + ' ') in col['req_norm'] and map_value(g1, col['grp_free'], True)) or g1 in col['syn_free_set'])) or (g2 != g1 and (len(g2) >= 2 and g2 not in col['group_stop'] and (((' ' + g2 + ' ') in col['req_norm'] and map_value(g2, col['grp_free'], True)) or g2 in col['syn_free_set'])))]"
+              },
+              {
+                "as": "free_grp_hits",
+                "expr": "[r['p'] for r in col['free_grp_rows']]"
+              },
+              {
+                "as": "free_grp_names",
+                "expr": "[r['group'] for r in dedupe_rows(col['free_grp_rows'], ['g'])]"
+              },
+              {
+                "as": "free_core_hits",
+                "expr": "[r['p'] for r in col['lab_cores'] if r['core'] != '' and r['core'] not in col['ex_lit'] and (r['core'] in col['syn_free_set'] or (((' ' + r['core'] + ' ') in col['req_norm']) and ((len(split_text(col['req_pad'], ' ' + r['core'] + ' ')) - 1) - (len(split_text(col['top_pad'], ' ' + r['core'] + ' ')) - 1 - map_value(r['core'], col['ex_cnt'], 0)) > 0)))]"
               },
               {
                 "as": "named_set",
-                "expr": "set(col['lab_hits'] + col['grp_hits'])"
+                "expr": "set(col['exact_hits'] + col['free_core_hits'] + col['free_grp_hits']) if col['has_exact'] else set(col['lab_hits'] + col['grp_hits'])"
               },
               {
                 "as": "named_props",
@@ -4317,7 +4407,7 @@
               },
               {
                 "as": "grp_hit_set",
-                "expr": "set(col['grp_hits'])"
+                "expr": "set(col['free_grp_hits']) if col['has_exact'] else set(col['grp_hits'])"
               },
               {
                 "as": "ticket_mention_raw",
@@ -4352,8 +4442,20 @@
                 "expr": "join_text(col['matched_groups'][:6], ', ') + ((' (và ' + str(len(col['matched_groups']) - 6) + ' nhóm khác)') if len(col['matched_groups']) > 6 else '')"
               },
               {
+                "as": "scope_narrowed",
+                "expr": "len([p for p in col['lab_hits'] if (p in col['fe_by'] or p in col['pm_by']) and p not in col['exact_hits']]) > 0 or len(col['matched_groups']) > 0"
+              },
+              {
+                "as": "scope_names",
+                "expr": "col['exact_names'] + col['expanded_extra_labels']"
+              },
+              {
+                "as": "scope_kind",
+                "expr": "'named' if (col['has_exact'] and len(col['expanded_extra_labels']) == 0 and len(col['exact_names']) > 0 and col['scope_narrowed'] and len(col['free_grp_names']) == 0) else ''"
+              },
+              {
                 "as": "expanded_scope_raw",
-                "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else (('nhóm ' + col['mg_txt'] + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')))"
+                "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else (((('thông số ' + join_text(col['scope_names'][:6], ', ') + ((' (và ' + str(len(col['scope_names']) - 6) + ' thông số khác)') if len(col['scope_names']) > 6 else '')) if (len(col['expanded_extra_labels']) > 0 or col['scope_narrowed']) else '') if len(col['free_grp_names']) == 0 else ((('thông số ' + join_text(col['scope_names'][:6], ', ') + ((' (và ' + str(len(col['scope_names']) - 6) + ' thông số khác)') if len(col['scope_names']) > 6 else '') + ' và ') if len(col['scope_names']) > 0 else '') + 'nhóm ' + join_text(col['free_grp_names'][:6], ', ') + ((' (và ' + str(len(col['free_grp_names']) - 6) + ' nhóm khác)') if len(col['free_grp_names']) > 6 else ''))) if col['has_exact'] else (('nhóm ' + col['mg_txt'] + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else ''))))"
               },
               {
                 "as": "expanded_scope",
@@ -4813,6 +4915,8 @@
                 "check_id": "${s03a_detect.decisions.0.check_id}",
                 "conclusions_cfg": "${table.ams_w4_conclusions}",
                 "default_note": "${s02e_spec_compare.rows_derived.0.default_note}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "epic_rules": "${table.ams_w4_inc_02_epic_rules}",
                 "error_lines": "${s02e_spec_compare.rows_derived.0.error_lines}",
                 "evidence_filename": "inc-02-2-evidence-${run_id}.png",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
@@ -4836,7 +4940,9 @@
                 "reported_summary": "${s02e_spec_compare.rows_derived.0.reported_summary}",
                 "reporter": "${s00a_jira_get_issue.reporter?}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "scope_kind": "${s02e_spec_compare.rows_derived.0.scope_kind}",
                 "sku_label": "${s02e_spec_compare.rows_derived.0.sku_label}",
+                "summary": "${s00a_jira_get_issue.summary?}",
                 "summary_line": "${s02e_spec_compare.rows_derived.0.summary_line}",
                 "table_header": "${s02e_spec_compare.rows_derived.0.table_header}",
                 "table_lines": "${s02e_spec_compare.rows_derived.0.table_lines}",
@@ -4847,10 +4953,7 @@
                 "unchecked_item_lines": "${s02e_spec_compare.rows_derived.0.unchecked_item_lines}",
                 "unchecked_lines": "${s02e_spec_compare.rows_derived.0.unchecked_lines}",
                 "unchecked_summary_reason": "${s02e_spec_compare.rows_derived.0.unchecked_summary_reason}",
-                "wiki_table": "${s02e_spec_compare.rows_derived.0.wiki_table}",
-                "summary": "${s00a_jira_get_issue.summary?}",
-                "description": "${s00a_jira_get_issue.description?}",
-                "epic_rules": "${table.ams_w4_inc_02_epic_rules}"
+                "wiki_table": "${s02e_spec_compare.rows_derived.0.wiki_table}"
               }
             ]
           },
@@ -4934,6 +5037,10 @@
                 "expr": "(col['exp_s'][:239] + '…') if len(col['exp_s']) > 240 else col['exp_s']"
               },
               {
+                "as": "scope_label",
+                "expr": "'Phạm vi đối chiếu' if col['scope_kind'] == 'named' else 'Phạm vi đối chiếu (quy trình mở rộng)'"
+              },
+              {
                 "as": "sku_s",
                 "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['sku_label'])[:300], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
               },
@@ -4975,7 +5082,7 @@
               },
               {
                 "as": "header_block",
-                "expr": "'Requester báo: ' + col['rep_c'] + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\nSKU: ' + col['sku_c'] + col['def_c'] + col['typ_c']"
+                "expr": "'Requester báo: ' + col['rep_c'] + (('\\n' + col['scope_label'] + ': ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\nSKU: ' + col['sku_c'] + col['def_c'] + col['typ_c']"
               },
               {
                 "as": "summary_with_ev",
@@ -5079,7 +5186,7 @@
               },
               {
                 "as": "reply_cause",
-                "expr": "((('Requester báo: ' + (col['rep_c'] if col['rep_s'] != '' else col['be_c']) + '. Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.') if col['all_named_empty'] else ('Requester báo: ' + col['rep_c'] + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\n' + col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if col['has_evidence'] else ''))) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
+                "expr": "((('Requester báo: ' + (col['rep_c'] if col['rep_s'] != '' else col['be_c']) + '. Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.') if col['all_named_empty'] else ('Requester báo: ' + col['rep_c'] + (('\\n' + col['scope_label'] + ': ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\n' + col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if col['has_evidence'] else ''))) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
               },
               {
                 "as": "reply_action",
@@ -5095,7 +5202,7 @@
               },
               {
                 "as": "reply_text",
-                "expr": "(join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Requester báo: ' + (col['rep_c'] if col['rep_s'] != '' else col['be_c']), 'Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.'] if x != ''], '\\n') + '\\n\\n' + col['reply_action']) if (col['is_spec_match'] and col['all_named_empty']) else ((join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Requester báo: ' + col['rep_c'], ('Phạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '', col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if col['has_evidence'] else '')] if x != ''], '\\n') + '\\n\\n' + col['reply_action']) if col['is_spec_match'] else '')"
+                "expr": "(join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Requester báo: ' + (col['rep_c'] if col['rep_s'] != '' else col['be_c']), 'Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.'] if x != ''], '\\n') + '\\n\\n' + col['reply_action']) if (col['is_spec_match'] and col['all_named_empty']) else ((join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Requester báo: ' + col['rep_c'], (col['scope_label'] + ': ' + col['exp_c']) if col['exp_c'] != '' else '', col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if col['has_evidence'] else '')] if x != ''], '\\n') + '\\n\\n' + col['reply_action']) if col['is_spec_match'] else '')"
               },
               {
                 "as": "mismatch_lines",
@@ -5159,6 +5266,10 @@
               },
               {
                 "as": "expanded_scope",
+                "expr": "None"
+              },
+              {
+                "as": "scope_kind",
                 "expr": "None"
               },
               {
@@ -5338,7 +5449,7 @@
           "title": "Lệch / chưa đối chiếu được / khớp (không lỗi) → WF-W1-02 (PL, nhãn, Assignee, bằng chứng; ca khớp đi W1-04 → 3. Testing)"
         }
       },
-      "version": "1.5.2"
+      "version": "1.5.4"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
@@ -5931,7 +6042,8 @@
                 "web": "${s02b_facts.rows_derived.0.web_image}",
                 "reporter_user": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}",
                 "monitor_user": "${s00a_jira_get_issue.monitor_name || ''}",
-                "assignee_monitor": "${s03b_conclusion.rows_mapped.0.assignee_monitor || false}"
+                "assignee_monitor": "${s03b_conclusion.rows_mapped.0.assignee_monitor || false}",
+                "page_link": "${s00c_product_ref.rows_derived.0.page_link}"
               }
             ]
           },
@@ -5963,12 +6075,16 @@
                 "expr": "'Chưa kiểm' if col['found'] != 'yes' else ('Đã publish' if col['cms'] == 'yes' else 'Chưa có hoặc chưa publish')"
               },
               {
+                "as": "page_text",
+                "expr": "cell_text(col['page_link']) if cell_text(col['page_link']) != '' else 'anh/chị báo'"
+              },
+              {
                 "as": "reply_result_text",
-                "expr": "text_replace(cell_text(col['reply_result']), '{reporter}', col['reporter_tag'])"
+                "expr": "text_replace(text_replace(cell_text(col['reply_result']), '{reporter}', col['reporter_tag']), '{page_link}', col['page_text'])"
               },
               {
                 "as": "reply_cause_text",
-                "expr": "text_replace(cell_text(col['reply_cause']), '{reporter}', col['reporter_tag'])"
+                "expr": "text_replace(text_replace(cell_text(col['reply_cause']), '{reporter}', col['reporter_tag']), '{page_link}', col['page_text'])"
               },
               {
                 "as": "note_reason",
@@ -6113,7 +6229,7 @@
           }
         }
       },
-      "version": "1.16.1"
+      "version": "1.17.0"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [

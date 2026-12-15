@@ -19,8 +19,11 @@ import pytest
 from services.runtime.workforce_seed import load_pack
 
 PACK_ID, WF, TABLE = "ams-w4-channel-integration-check", "wf_ams_inc_02_3", "ams_w4_inc_02_3_conclusions"
-AMS_REPLY = ("Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ t"
-             "hống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.")  # #3006: AMS «Kịch bản comment mẫu»
+# #3201 (AMS 14/12 FADS-53870 «comment khó hiểu»): says which page was opened, that its shot is attached and the error
+# was not seen there, then asks for the steps that show it (#3006's sentence named no page and no check)
+AMS_REPLY = ("Nhờ [~nvmau02] check lại giúp: em đã mở trang https://fptshop.com.vn/gio-hang (ảnh chụp trang đính kèm) "
+             "nhưng chưa thấy lỗi như mô tả. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng ghi rõ các bước thao "
+             "tác để thấy lỗi (ví dụ thêm sản phẩm vào giỏ, mở danh sách chọn) và upload lại hình ảnh lỗi cho chính xác ạ.")
 
 
 def _steps() -> dict:
@@ -33,7 +36,7 @@ def _rows() -> dict:
     return {r["conclusion"]: r for r in t["rows"]}
 
 
-def _s03c(conclusion: str, monitor: str = "monitor.mau023") -> dict:
+def _s03c(conclusion: str, monitor: str = "monitor.mau023", page_link: str = "https://fptshop.com.vn/gio-hang") -> dict:
     from services.runtime.operations import derive_column
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
@@ -41,7 +44,8 @@ def _s03c(conclusion: str, monitor: str = "monitor.mau023") -> dict:
     r = _rows()[conclusion]
     row = {"cms": "yes", "found": "yes", "ref": "https://fptshop.com.vn/a/b", "web": "yes",
            "reply_cause": r["requester_reply_cause"], "reply_result": r["requester_reply_result"],
-           "reporter_user": "nvmau02", "monitor_user": monitor, "assignee_monitor": r["assignee_monitor"]}
+           "reporter_user": "nvmau02", "monitor_user": monitor, "assignee_monitor": r["assignee_monitor"],
+           "page_link": page_link}
     out = asyncio.run(derive_column.execute(_steps()["s03c_ticket_text"]["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")[0]
@@ -66,6 +70,12 @@ def test_step_8_hands_the_monitor_as_assignee(conclusion):
 
 def test_ui_not_seen_replies_the_ams_sentence():
     assert _s03c("ui_not_seen")["reply_text"] == AMS_REPLY
+
+
+def test_a_reply_with_no_page_link_never_shows_the_placeholder():
+    """#3201: {page_link} is filled from s00c; a ticket with no link reads «trang anh/chị báo», never «{page_link}»."""
+    text = _s03c("ui_not_seen", page_link="")["reply_text"]
+    assert "{page_link}" not in text and "em đã mở trang anh/chị báo (ảnh chụp trang đính kèm)" in text
 
 
 def test_data_ok_does_not_claim_the_error_is_absent():

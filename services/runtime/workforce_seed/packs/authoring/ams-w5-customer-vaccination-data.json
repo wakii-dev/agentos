@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "SR-11.1 2.4.0 — đọc RSA Vaccine bằng SSO của Monitor, không đòi PAT cá nhân (2026-12-15, #3197). E2E 14/12 (VADS-35623…35630): 7 ticket test đứng im, log worker lặp 81 lần «mcp_call failed server=vac-person-lookup tool=getVaccinePersonByLcvId reason=auth». Phán đoán ban đầu «Monitor thiếu kết nối RSA Vaccine» là SAI: query mcp_usage_strategies trên CI cho thấy wf_ams_sr_11_1 là WF DUY NHẤT đọc vac-* bằng token_strategy='user' (đòi PAT cá nhân), còn SR-14.1 / SR-18.1 / SR-01.2 / INC-11.1 đều dùng 'item_actor_sso' (phiên SSO của Monitor). Gốc: SR-11.1 thiếu khối definition.mcp_server_strategies nên rơi về token_strategy mặc định khai ở cấp pack (vac-person-lookup: user); các WF kia có khối đó nên ghi đè đúng. Trái bài học INC-08.1 trong playbook: «mọi UC đọc hệ thống công ty dùng SSO Monitor (#2065)». Lỗi do dựng SR-11.1 2.0.0 (#3170) mà sót khối này. SỬA: thêm definition.mcp_server_strategies {vac-person-lookup, vac-injection-history-read: item_actor_sso}, giống hệt SR-14.1. KHÔNG đổi bước nào, KHÔNG nới quyền: các bước vẫn actor_from = ${cust.monitor_email} và vẫn chỉ đọc — chỉ đổi loại giấy tờ từ PAT cá nhân sang SSO của chính Monitor đó. Hệ quả: SR-11.1 chạy được với bất kỳ Monitor nào đã đăng nhập Portal bằng SSO công ty, không cần ai đăng ký PAT RSA Vaccine — gỡ hẳn chỗ chặn E2E.",
+    "SR-11.1 2.3.0 — chuyển dự án thì đổi Type về Support Request (2026-12-15, #3193, AMS chốt). Chị Ngân 10:53: «ủa e, thực tế vẫn là đẩy lên Cổng tiêm chủng á, cứ đưa về dự án giúp chị và type support nha». (1) «ĐƯA VỀ DỰ ÁN HẾT» đã đúng sẵn từ #3185: luồng A (mũi chưa có vaccineHistoryTCQGId) và luồng B (ticket có nêu câu lỗi cổng) đều chuyển dự án Vaccine / anhblv1; câu lỗi đọc được chỉ còn dùng để gắn Epic cho dự án dễ gom (VADS-34908 / 33824 / 33952), KHÔNG đổi người nhận việc ⇒ khớp nhầm nhóm chỉ sai Epic, khớp trượt thì rơi về luồng A cũng cùng đích. Câu chốt này cũng khép lại phần còn treo: hai dòng err_system (tuantm27) và err_identity (trả shop) gỡ ở #3185 KHÔNG bật lại. (2) «TYPE SUPPORT»: wf_ams_sr_11_1 chưa truyền issue_type_to nên ticket Incident giữ nguyên Type khi chuyển dự án — đúng lỗi vừa sửa cho SR-22.2 (#3189). Thêm s02d_ticket_text.issue_type_to = 'Support Request', truyền sang W1-02 qua s02e_handoff, giống SR-01.2 / SR-16.1 / SR-18.1 trong cùng pack; W1-02 tự bỏ qua khi Type đích trùng Type hiện tại. PHẠM VI: chỉ SR-11.1. SR-14.1 cũng thiếu issue_type_to nhưng AMS chốt trong ngữ cảnh SR-11.1, chưa nói về SR-14.1 ⇒ giữ nguyên, hỏi trước (playbook pha 1: sheet mơ hồ thì ghi câu hỏi, không tự đoán nghiệp vụ); 5 WF còn lại là UC của người khác. Kèm sửa pin ams_required_fields 1.52.0 → 1.53.0 trong test_ams_3170 — #3189 bump bảng mà sót pin này, test đỏ sẵn trên ci.",
     "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Workflow: fragment wf_ams_sr_14_1/16_1/18_1.",
     "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack.",
     "#2465 (spec ams-sr-04-2 T-4): wf_ams_sr_04_2 2.0.0 is a hand-written fragment (include_workflows); its generated draft workflow and the 1.2.7 authored values are removed.",
@@ -1555,6 +1557,10 @@
                 "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa có: ' + cell_text(col['missing_text']) + '.', 'no_monitor': 'Ticket chưa có Monitor nên không tra được hệ thống tiêm chủng.', 'read_failed': 'Chưa đọc được khách hoặc lịch sử tiêm của một khách trên hệ thống; không kết luận gì về khách.'}, '')"
               },
               {
+                "as": "issue_type_to",
+                "expr": "'Support Request'"
+              },
+              {
                 "as": "epic",
                 "expr": "cell_text(col['error_epic']) if col['verdict'] == 'portal_error' else ''"
               }
@@ -1613,6 +1619,7 @@
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
+              "issue_type_to": "${s02d_ticket_text.rows_derived.0.issue_type_to}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s02d_ticket_text.rows_derived.0.pl}",
               "project_key": "${project_key}",
@@ -1638,8 +1645,12 @@
           "type": "ai_generated"
         }
       },
-      "version": "2.2.0",
-      "approver_role": "ams.approver"
+      "version": "2.4.0",
+      "approver_role": "ams.approver",
+      "mcp_server_strategies": {
+        "vac-injection-history-read": "item_actor_sso",
+        "vac-person-lookup": "item_actor_sso"
+      }
     },
     "wf_ams_sr_14_1": {
       "deploy": false

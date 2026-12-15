@@ -135,7 +135,7 @@ def _noto_cmaps() -> tuple[set[int], set[int]]:
 
 def test_v129_version_strategies_and_skip_narrative_contract_red_when_removed():
     wf = _wf()
-    assert (wf["version"], wf["status"]) == ("1.5.2", "published")  # #3037; #3024
+    assert (wf["version"], wf["status"]) == ("1.5.4", "published")  # #3190; 1.5.2 #3037; #3024
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pim-portal-read": "item_actor_sso",
         "ict-product-read": "item_actor_sso",
@@ -487,6 +487,7 @@ def _run_budget_case(
         "named_empty_n", "named_mis_n", "other_rows_n", "other_ok_n", "named_labels", "grp_hit_set",
         "ticket_mention_raw", "ticket_mentions", "expanded_extra_labels", "has_checked_result",
         "n_both_empty_dropped", "n_both_empty", "app_unusable", "pim_note", "default_note",
+        "scope_kind", "scope_narrowed", "scope_names",  # #3190: new scope columns read lab_hits / exact_hits (not in this tail)
     }
     tail_ders = [d for d in s02e_all[start_idx:] if d["expr"] != "None" and d["as"] not in skip_keys]
     row2 = dict(rows=rows, app=app, pim_found=True, is_used=False, fe_read=True, default_used=False, go=True, sku="00999999")

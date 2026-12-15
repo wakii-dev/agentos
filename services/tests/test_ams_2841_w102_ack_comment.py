@@ -73,14 +73,14 @@ def _derive(step_id: str, row: dict, wf_id: str = "wf_ams_w1_02") -> dict:
 
 def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     t = _table("ams_use_case_fields")
-    assert t["version"] == "1.59.0" and "ack_comment" in t["description"]
+    assert t["version"] == "1.60.0" and "ack_comment" in t["description"]
     assert {"name": "ack_comment", "type": "string"} in t["columns"]
     filled = {(r["project"], r["use_case"]): r["ack_comment"] for r in t["rows"] if r["ack_comment"]}
     assert filled == {("TADS", "SR-05.1"): ACK}
     assert all(isinstance(r["ack_comment"], str) for r in t["rows"])
     rows = {(r["project"], r["use_case"]): r for r in t["rows"]}
     assert rows[("VADS", "SR-05.1")]["ack_comment"] == ""        # VADS · SR-05.1 is unchanged
-    assert len(t["rows"]) == 50                                    # + TADS · SR-12.1 (#3189); + FADS · INC-09.1 (#3060); + VADS · SR-16.1 (#3012); + SR-02.3-VAC (#2088); 46 on ci (#2681)
+    assert len(t["rows"]) == 50                                    # + FADS · INC-21.2 (#3068); + VADS · SR-16.1 (#3012); + SR-02.3-VAC (#2088); 46 on ci (#2681)
 
 
 def test_every_other_column_of_every_row_is_the_one_of_before():
@@ -162,7 +162,7 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.150.1", "2.0.1")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.152.1", "2.0.1")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.0.1"
     for doc in (_pack(), overlay):

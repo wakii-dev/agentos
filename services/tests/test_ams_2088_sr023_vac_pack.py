@@ -108,10 +108,10 @@ def test_conclusion_rows_are_five_vads_rows_and_no_other_row_changed():
     assert unread == {**none, "conclusion": "invoice_unread"}
     keys = [(r["use_case"], r["project"], r["conclusion"]) for r in rows]
     assert len(keys) == len(set(keys))
-    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.64.0"
+    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.65.0"
     overlay = next(t for t in _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")["pack"]["tables"]
                    if t["name"] == "ams_w2_conclusions")
-    assert overlay["version"] == "1.64.0" and unread in overlay["rows"]
+    assert overlay["version"] == "1.65.0" and unread in overlay["rows"]
 
 
 def test_nothing_shown_reads_a_buyer_field_the_search_code_or_technical_words():
@@ -214,4 +214,4 @@ def test_w1_routes_the_use_case_and_only_the_vads_exam_lane_takes_it():
     assert WF in st["s07c_exam_action"]["params"]["allowed_targets"]
     assert WF not in st["s07c_action"]["params"]["allowed_targets"]
     assert f"!= '{WF}'" in st["s07c_action"]["guard"] and f"== '{WF}'" in st["s07c_exam_action"]["guard"]
-    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.150.1"
+    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.152.1"

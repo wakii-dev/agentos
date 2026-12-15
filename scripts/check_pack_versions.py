@@ -173,8 +173,11 @@ def stale_table_reads(old: dict, new: dict) -> tuple[list[str], list[str]]:
     for that reader; the other readers of the SAME shared table only bound different rows
     (keyed lookups self-filter), so they are a warning, not a block (#2068)."""
     before = {str(t.get("name")): t for t in old.get("tables") or [] if isinstance(t, dict)}
+    # «changed» = the rows / columns a workflow binds (``_table_digest``, the installer's own
+    # comparison) — a key or description change binds nothing new (#3191: ``row_key``)
     changed = {str(t.get("name")) for t in new.get("tables") or [] if isinstance(t, dict)
-               and str(t.get("name")) in before and before[str(t.get("name"))] != t}
+               and str(t.get("name")) in before
+               and _table_digest(before[str(t.get("name"))]) != _table_digest(t)}
     prev = {str(w.get("id")): w for w in old.get("workflows") or [] if isinstance(w, dict)}
     # Per changed table: its readers in ``new`` and whether each bumped vs ``old``.
     readers: dict[str, list[tuple[str, bool]]] = {name: [] for name in changed}

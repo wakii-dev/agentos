@@ -9,7 +9,8 @@
     "Sibling tool getPromotionRulesByCode (spec ams-sr-23-ict-order-checks T-1, #2084; aegis MR !218 — same operation GET /api/promotion/{promotionCode}, never a widened select, incident !88): code, updateBy (employee code only), creationTime, promotionExcludes[{code, name, promotionExcludeType}], outputs[{qualifierCode, operatorCode, quantity, minQuantity, maxQuantity, minValue, maxValue, discount, itemCode, categoryCode, brandCode, giftCode, couponCode, paymentMethodCode}] (PromotionDto / PromotionExcludeDto / OutputDto of promotion-portal-api, read through RAI). Records: KM-MOCK-01 excludes KM-MOCK-77 (not on any order), output discount 500000 on MOCK-SKU-001; KM-MOCK-23 excludes KM-MOCK-01 (order ICT-MOCK-2302 carries both ⇒ không đạt); 02–22 no exclusion / output; 98 the same 403; 99 unknown.",
     "SR-23.2 (#2084): getPromotionByCode KM-MOCK-23 / KM-MOCK-24 = copies of KM-MOCK-01 (every condition met on ICT-MOCK-0201 lines); getPromotionRulesByCode KM-MOCK-24 = a 404 (the sibling tool not yet routed at the hub, AD-5 ⇒ the three rule rows 'không đối chiếu', conclusion unchanged).",
     "Review #2084 F2: KM-MOCK-01 also excludes KM-MOCK-23 BY PRODUCT (on ICT-MOCK-2302 both are applied) ⇒ 'không đối chiếu' (only a ByOrder exclusion concludes 'không đạt'), while KM-MOCK-23's ByOrder exclusion of KM-MOCK-01 stays 'không đạt'.",
-    "SR-23.2 R-13 (#3171, aegis !549): getPromotionTargetsByCode (code + customerGroups; keyed on promotionCode, KM-MOCK-01 = CG-MOCK-1, the 403 codes of getPromotionByCode keep their error) and getPromotionFieldConfigures (no argument; a 5-row synthetic code → name table)."
+    "SR-23.2 R-13 (#3171, aegis !549): getPromotionTargetsByCode (code + customerGroups; keyed on promotionCode, KM-MOCK-01 = CG-MOCK-1, the 403 codes of getPromotionByCode keep their error) and getPromotionFieldConfigures (no argument; a 5-row synthetic code → name table).",
+    "INC-21.2 (spec ams-inc-21-2-aegis T-4 / T-6, #3068, 2026-12-11; ADD-ONLY: every key above is unchanged against origin/ci): synthetic per-promotionCode overrides for the wf_ams_inc_21_2 golden (both tools, same codes); contracts, schemas and fixtures.default are untouched, verified_against stays null. Codes KM-99cc-nnnn (cc = class): 9901 every condition met · 9902 date window (ticket time assumed 2026-12-07 10:00 Asia/Ho_Chi_Minh = 03:00Z; no offset = UTC) · 9903 hour window (H:mm is a UTC window as SR-23.2; the VN reading is listed in the case file) · 9904 shopConditions (shop 99911 / 99912) · 9905 itemInputs / itemInputExcludes · 9906 promotion kinds (price / coupon / gift / installment / other / empty / mixed / empty values; creationTime later than boom) · 9907 promotionExcludes of hotsale KM-9910-0001 (ByOrder and ByProduct, OQ-12) · 9908 creationTime vs boom lastModificationTime · 9909 not found, code mismatch, lower-case echo, byCode 503, rules 503, both 403 IAMAPI:00403 · 9911 several failures at once (rule precedence) · 9912 FADS-52227 shape. The mapping of outputs[] fields to promotion kinds is a HYPOTHESIS by field name (spec AD-5), not real data; the «BH 1 đổi 1» element (qualifierCode 3, quantity only) is symbolic. updateBy values are synthetic NV-MOCK-9xx. Flags and expected conclusions per case: docs/_handoff/ams-inc-21-2-aegis-stage-1-c-cases.md."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-promotion-read",
@@ -1162,6 +1163,1544 @@
           "paymentConditions": [],
           "installmentConditions": [],
           "regionConditions": []
+        },
+        "KM-9901-0001": {
+          "code": "KM-9901-0001",
+          "name": "Khuyến mãi KM-9901-0001 đạt mọi điều kiện",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0001": {
+          "code": "KM-9902-0001",
+          "name": "Khuyến mãi KM-9902-0001 hết hạn 06/12",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-06T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0002": {
+          "code": "KM-9902-0002",
+          "name": "Khuyến mãi KM-9902-0002 bắt đầu 08/12",
+          "status": 1,
+          "fromDate": "2026-12-08T00:00:00+07:00",
+          "toDate": "2026-12-31T23:59:59+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0003": {
+          "code": "KM-9902-0003",
+          "name": "Khuyến mãi KM-9902-0003 hết 09:59 ngày 07/12",
+          "status": 1,
+          "fromDate": "2026-12-01T00:00:00+07:00",
+          "toDate": "2026-12-07T09:59:00+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0004": {
+          "code": "KM-9902-0004",
+          "name": "Khuyến mãi KM-9902-0004 hết đúng 10:00 ngày 07/12",
+          "status": 1,
+          "fromDate": "2026-12-01T00:00:00+07:00",
+          "toDate": "2026-12-07T10:00:00+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0005": {
+          "code": "KM-9902-0005",
+          "name": "Khuyến mãi KM-9902-0005 hết 10:01 ngày 07/12",
+          "status": 1,
+          "fromDate": "2026-12-01T00:00:00+07:00",
+          "toDate": "2026-12-07T10:01:00+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0006": {
+          "code": "KM-9902-0006",
+          "name": "Khuyến mãi KM-9902-0006 hết 03:01Z",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-07T03:01:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0007": {
+          "code": "KM-9902-0007",
+          "name": "Khuyến mãi KM-9902-0007 hết 02:59Z",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-07T02:59:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0008": {
+          "code": "KM-9902-0008",
+          "name": "Khuyến mãi KM-9902-0008 bắt đầu đúng 10:00",
+          "status": 1,
+          "fromDate": "2026-12-07T10:00:00+07:00",
+          "toDate": "2026-12-31T23:59:59+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0009": {
+          "code": "KM-9902-0009",
+          "name": "Khuyến mãi KM-9902-0009 bắt đầu 10:01",
+          "status": 1,
+          "fromDate": "2026-12-07T10:01:00+07:00",
+          "toDate": "2026-12-31T23:59:59+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0010": {
+          "code": "KM-9902-0010",
+          "name": "Khuyến mãi KM-9902-0010 theo ngày đến 07/12",
+          "status": 1,
+          "fromDate": "2026-12-01",
+          "toDate": "2026-12-07",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0011": {
+          "code": "KM-9902-0011",
+          "name": "Khuyến mãi KM-9902-0011 theo ngày đến 06/12",
+          "status": 1,
+          "fromDate": "2026-12-01",
+          "toDate": "2026-12-06",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9902-0012": {
+          "code": "KM-9902-0012",
+          "name": "Khuyến mãi KM-9902-0012 ngày hỏng",
+          "status": 1,
+          "fromDate": "đầu tháng 12",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0001": {
+          "code": "KM-9903-0001",
+          "name": "Khuyến mãi KM-9903-0001 không giới hạn giờ",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": null,
+          "toHour": null,
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0002": {
+          "code": "KM-9903-0002",
+          "name": "Khuyến mãi KM-9903-0002 khung 11-12h",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "11:00",
+          "toHour": "12:00",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0003": {
+          "code": "KM-9903-0003",
+          "name": "Khuyến mãi KM-9903-0003 khung từ 03:00",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "03:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0004": {
+          "code": "KM-9903-0004",
+          "name": "Khuyến mãi KM-9903-0004 khung đến 10:00",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "10:00",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0005": {
+          "code": "KM-9903-0005",
+          "name": "Khuyến mãi KM-9903-0005 khung từ 10:01",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "10:01",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0006": {
+          "code": "KM-9903-0006",
+          "name": "Khuyến mãi KM-9903-0006 khung đến 09:59",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "09:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0007": {
+          "code": "KM-9903-0007",
+          "name": "Khuyến mãi KM-9903-0007 khung 8-9h",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "8:00",
+          "toHour": "9:00",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9903-0008": {
+          "code": "KM-9903-0008",
+          "name": "Khuyến mãi KM-9903-0008 khung 02-04h",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "02:00",
+          "toHour": "04:00",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9904-0001": {
+          "code": "KM-9904-0001",
+          "name": "Khuyến mãi KM-9904-0001 riêng shop 99912",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99912",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-31T16:59:59"
+            }
+          ],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9904-0002": {
+          "code": "KM-9904-0002",
+          "name": "Khuyến mãi KM-9904-0002 riêng shop 99911",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99911",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-31T16:59:59"
+            }
+          ],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9904-0003": {
+          "code": "KM-9904-0003",
+          "name": "Khuyến mãi KM-9904-0003 shop 99911 hết khoảng ngày",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99911",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-05T16:59:59"
+            }
+          ],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9904-0004": {
+          "code": "KM-9904-0004",
+          "name": "Khuyến mãi KM-9904-0004 hai shop",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99912",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-31T16:59:59"
+            },
+            {
+              "shopCode": "99911",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-31T16:59:59"
+            }
+          ],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9904-0005": {
+          "code": "KM-9904-0005",
+          "name": "Khuyến mãi KM-9904-0005 shop 99911 không giới hạn ngày",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99911"
+            }
+          ],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9905-0001": {
+          "code": "KM-9905-0001",
+          "name": "Khuyến mãi KM-9905-0001 chỉ SKU 149",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "99000149",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9905-0002": {
+          "code": "KM-9905-0002",
+          "name": "Khuyến mãi KM-9905-0002 loại trừ SKU 131",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [
+            "99000131"
+          ],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9905-0003": {
+          "code": "KM-9905-0003",
+          "name": "Khuyến mãi KM-9905-0003 theo ngành hàng",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "categoryCode": "CAT-MOCK-9901",
+              "brandCode": "BRAND-MOCK-9901",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9905-0004": {
+          "code": "KM-9905-0004",
+          "name": "Khuyến mãi KM-9905-0004 liệt kê SKU 131, 136",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "99000131",
+              "quantity": 1
+            },
+            {
+              "itemCode": "99000136",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9905-0005": {
+          "code": "KM-9905-0005",
+          "name": "Khuyến mãi KM-9905-0005 SKU 149 và ngành hàng",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "99000149",
+              "quantity": 1
+            },
+            {
+              "categoryCode": "CAT-MOCK-9901",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9905-0006": {
+          "code": "KM-9905-0006",
+          "name": "Khuyến mãi KM-9905-0006 SKU 131 vừa có vừa loại",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "99000131",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [
+            "99000131"
+          ],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0001": {
+          "code": "KM-9906-0001",
+          "name": "Khuyến mãi KM-9906-0001 giá gạch",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0002": {
+          "code": "KM-9906-0002",
+          "name": "Khuyến mãi KM-9906-0002 tặng phiếu mua hàng (coupon)",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0003": {
+          "code": "KM-9906-0003",
+          "name": "Khuyến mãi KM-9906-0003 tặng quà (gift)",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0004": {
+          "code": "KM-9906-0004",
+          "name": "Khuyến mãi KM-9906-0004 trả góp 0%",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [
+            {
+              "tenures": [
+                "6",
+                "12"
+              ]
+            }
+          ],
+          "regionConditions": []
+        },
+        "KM-9906-0005": {
+          "code": "KM-9906-0005",
+          "name": "Khuyến mãi KM-9906-0005 bảo hành 1 đổi 1",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0006": {
+          "code": "KM-9906-0006",
+          "name": "Khuyến mãi KM-9906-0006 không có đầu ra",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0007": {
+          "code": "KM-9906-0007",
+          "name": "Khuyến mãi KM-9906-0007 giá gạch kèm bảo hành",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9906-0008": {
+          "code": "KM-9906-0008",
+          "name": "Khuyến mãi KM-9906-0008 đầu ra rỗng giá trị",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9907-0001": {
+          "code": "KM-9907-0001",
+          "name": "Khuyến mãi KM-9907-0001 loại trừ hotsale ByOrder",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9907-0002": {
+          "code": "KM-9907-0002",
+          "name": "Khuyến mãi KM-9907-0002 loại trừ hotsale ByProduct",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9907-0003": {
+          "code": "KM-9907-0003",
+          "name": "Khuyến mãi KM-9907-0003 tự loại trừ",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9907-0004": {
+          "code": "KM-9907-0004",
+          "name": "Khuyến mãi KM-9907-0004 hai dòng loại trừ",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9907-0005": {
+          "code": "KM-9907-0005",
+          "name": "Khuyến mãi KM-9907-0005 loại trừ hotsale, đầu ra BH",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9908-0001": {
+          "code": "KM-9908-0001",
+          "name": "Khuyến mãi KM-9908-0001 tạo sau lần cập nhật boom",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9908-0002": {
+          "code": "KM-9908-0002",
+          "name": "Khuyến mãi KM-9908-0002 tạo trước lần cập nhật boom",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9908-0003": {
+          "code": "KM-9908-0003",
+          "name": "Khuyến mãi KM-9908-0003 tạo đúng lúc cập nhật boom",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9908-0004": {
+          "code": "KM-9908-0004",
+          "name": "Khuyến mãi KM-9908-0004 tạo 03/12",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9909-0001": {
+          "code": null,
+          "name": null,
+          "status": 0,
+          "channels": [],
+          "orderTypes": [],
+          "amountCondition": null,
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9909-0003": {
+          "code": "KM-9909-0099",
+          "name": "Khuyến mãi KM-9909-0099",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9909-0004": {
+          "code": "km-9909-0004",
+          "name": "Khuyến mãi km-9909-0004",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9909-0010": {
+          "$tool_error": "call failed, status: 503, response: failure to get a peer from the ring-balancer"
+        },
+        "KM-9909-0011": {
+          "code": "KM-9909-0011",
+          "name": "Khuyến mãi KM-9909-0011",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9909-0012": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"IAMAPI:00403\",\"message\":\"Mock: not allowed to read promotions (IAM)\"}}"
+        },
+        "KM-9911-0001": {
+          "code": "KM-9911-0001",
+          "name": "Khuyến mãi KM-9911-0001 nhiều lỗi",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-06T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99912",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-31T16:59:59"
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": "99000149",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9911-0002": {
+          "code": "KM-9911-0002",
+          "name": "Khuyến mãi KM-9911-0002 sai shop và SKU",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "99912",
+              "fromDate": "2026-11-30T17:00:00",
+              "toDate": "2026-12-31T16:59:59"
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": "99000149",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9911-0003": {
+          "code": "KM-9911-0003",
+          "name": "Khuyến mãi KM-9911-0003 SKU 141 bị loại trừ",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [
+            "99000141"
+          ],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9911-0004": {
+          "code": "KM-9911-0004",
+          "name": "Khuyến mãi KM-9911-0004 loại trừ hotsale và stale",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9912-0001": {
+          "code": "KM-9912-0001",
+          "name": "Khuyến mãi KM-9912-0001 hotsale",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9912-0002": {
+          "code": "KM-9912-0002",
+          "name": "Khuyến mãi KM-9912-0002 khuyến mãi tháng",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-9912-0003": {
+          "code": "KM-9912-0003",
+          "name": "Khuyến mãi KM-9912-0003 bảo hành 1 đổi 1",
+          "status": 1,
+          "fromDate": "2026-11-30T17:00:00",
+          "toDate": "2026-12-31T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
         }
       },
       "annotations": {
@@ -1586,6 +3125,894 @@
         },
         "KM-MOCK-24": {
           "$tool_error": "call failed, status: 404, response: {\"message\":\"no Route matched with those values\"}"
+        },
+        "KM-9901-0001": {
+          "code": "KM-9901-0001",
+          "updateBy": "NV-MOCK-930",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0001": {
+          "code": "KM-9902-0001",
+          "updateBy": "NV-MOCK-931",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0002": {
+          "code": "KM-9902-0002",
+          "updateBy": "NV-MOCK-932",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0003": {
+          "code": "KM-9902-0003",
+          "updateBy": "NV-MOCK-933",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0004": {
+          "code": "KM-9902-0004",
+          "updateBy": "NV-MOCK-934",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0005": {
+          "code": "KM-9902-0005",
+          "updateBy": "NV-MOCK-935",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0006": {
+          "code": "KM-9902-0006",
+          "updateBy": "NV-MOCK-936",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0007": {
+          "code": "KM-9902-0007",
+          "updateBy": "NV-MOCK-937",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0008": {
+          "code": "KM-9902-0008",
+          "updateBy": "NV-MOCK-938",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0009": {
+          "code": "KM-9902-0009",
+          "updateBy": "NV-MOCK-939",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0010": {
+          "code": "KM-9902-0010",
+          "updateBy": "NV-MOCK-940",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0011": {
+          "code": "KM-9902-0011",
+          "updateBy": "NV-MOCK-941",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9902-0012": {
+          "code": "KM-9902-0012",
+          "updateBy": "NV-MOCK-942",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0001": {
+          "code": "KM-9903-0001",
+          "updateBy": "NV-MOCK-943",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0002": {
+          "code": "KM-9903-0002",
+          "updateBy": "NV-MOCK-944",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0003": {
+          "code": "KM-9903-0003",
+          "updateBy": "NV-MOCK-945",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0004": {
+          "code": "KM-9903-0004",
+          "updateBy": "NV-MOCK-946",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0005": {
+          "code": "KM-9903-0005",
+          "updateBy": "NV-MOCK-947",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0006": {
+          "code": "KM-9903-0006",
+          "updateBy": "NV-MOCK-948",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0007": {
+          "code": "KM-9903-0007",
+          "updateBy": "NV-MOCK-949",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9903-0008": {
+          "code": "KM-9903-0008",
+          "updateBy": "NV-MOCK-950",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9904-0001": {
+          "code": "KM-9904-0001",
+          "updateBy": "NV-MOCK-951",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9904-0002": {
+          "code": "KM-9904-0002",
+          "updateBy": "NV-MOCK-952",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9904-0003": {
+          "code": "KM-9904-0003",
+          "updateBy": "NV-MOCK-953",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9904-0004": {
+          "code": "KM-9904-0004",
+          "updateBy": "NV-MOCK-954",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9904-0005": {
+          "code": "KM-9904-0005",
+          "updateBy": "NV-MOCK-955",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9905-0001": {
+          "code": "KM-9905-0001",
+          "updateBy": "NV-MOCK-956",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9905-0002": {
+          "code": "KM-9905-0002",
+          "updateBy": "NV-MOCK-957",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9905-0003": {
+          "code": "KM-9905-0003",
+          "updateBy": "NV-MOCK-958",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9905-0004": {
+          "code": "KM-9905-0004",
+          "updateBy": "NV-MOCK-959",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9905-0005": {
+          "code": "KM-9905-0005",
+          "updateBy": "NV-MOCK-960",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9905-0006": {
+          "code": "KM-9905-0006",
+          "updateBy": "NV-MOCK-961",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9906-0001": {
+          "code": "KM-9906-0001",
+          "updateBy": "NV-MOCK-962",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9906-0002": {
+          "code": "KM-9906-0002",
+          "updateBy": "NV-MOCK-963",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "2",
+              "operatorCode": "1",
+              "quantity": 1,
+              "couponCode": "CPN-MOCK-9906"
+            }
+          ]
+        },
+        "KM-9906-0003": {
+          "code": "KM-9906-0003",
+          "updateBy": "NV-MOCK-964",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "2",
+              "operatorCode": "1",
+              "quantity": 1,
+              "giftCode": "GIFT-MOCK-9906"
+            }
+          ]
+        },
+        "KM-9906-0004": {
+          "code": "KM-9906-0004",
+          "updateBy": "NV-MOCK-965",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": []
+        },
+        "KM-9906-0005": {
+          "code": "KM-9906-0005",
+          "updateBy": "NV-MOCK-966",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "3",
+              "operatorCode": "1",
+              "quantity": 1
+            }
+          ]
+        },
+        "KM-9906-0006": {
+          "code": "KM-9906-0006",
+          "updateBy": "NV-MOCK-967",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": []
+        },
+        "KM-9906-0007": {
+          "code": "KM-9906-0007",
+          "updateBy": "NV-MOCK-968",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            },
+            {
+              "qualifierCode": "3",
+              "operatorCode": "1",
+              "quantity": 1
+            }
+          ]
+        },
+        "KM-9906-0008": {
+          "code": "KM-9906-0008",
+          "updateBy": "NV-MOCK-969",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 0,
+              "couponCode": "",
+              "giftCode": null
+            }
+          ]
+        },
+        "KM-9907-0001": {
+          "code": "KM-9907-0001",
+          "updateBy": "NV-MOCK-970",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9907-0002": {
+          "code": "KM-9907-0002",
+          "updateBy": "NV-MOCK-971",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByProduct"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9907-0003": {
+          "code": "KM-9907-0003",
+          "updateBy": "NV-MOCK-972",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9907-0003",
+              "name": "Khuyến mãi KM-9907-0003",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9907-0004": {
+          "code": "KM-9907-0004",
+          "updateBy": "NV-MOCK-973",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0009",
+              "name": "Khuyến mãi KM-9910-0009",
+              "promotionExcludeType": "ByOrder"
+            },
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByProduct"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9907-0005": {
+          "code": "KM-9907-0005",
+          "updateBy": "NV-MOCK-974",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "3",
+              "operatorCode": "1",
+              "quantity": 1
+            }
+          ]
+        },
+        "KM-9908-0001": {
+          "code": "KM-9908-0001",
+          "updateBy": "NV-MOCK-975",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9908-0002": {
+          "code": "KM-9908-0002",
+          "updateBy": "NV-MOCK-976",
+          "creationTime": "2026-12-06T12:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9908-0003": {
+          "code": "KM-9908-0003",
+          "updateBy": "NV-MOCK-977",
+          "creationTime": "2026-12-06T13:05:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9908-0004": {
+          "code": "KM-9908-0004",
+          "updateBy": "NV-MOCK-978",
+          "creationTime": "2026-12-03T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9909-0001": {
+          "code": null,
+          "updateBy": null,
+          "creationTime": null,
+          "promotionExcludes": [],
+          "outputs": []
+        },
+        "KM-9909-0003": {
+          "code": "KM-9909-0099",
+          "updateBy": "NV-MOCK-980",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9909-0004": {
+          "code": "km-9909-0004",
+          "updateBy": "NV-MOCK-981",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9909-0010": {
+          "code": "KM-9909-0010",
+          "updateBy": "NV-MOCK-982",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9909-0011": {
+          "$tool_error": "call failed, status: 503, response: failure to get a peer from the ring-balancer"
+        },
+        "KM-9909-0012": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"IAMAPI:00403\",\"message\":\"Mock: not allowed to read promotions (IAM)\"}}"
+        },
+        "KM-9911-0001": {
+          "code": "KM-9911-0001",
+          "updateBy": "NV-MOCK-985",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9911-0002": {
+          "code": "KM-9911-0002",
+          "updateBy": "NV-MOCK-986",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9911-0003": {
+          "code": "KM-9911-0003",
+          "updateBy": "NV-MOCK-987",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9911-0004": {
+          "code": "KM-9911-0004",
+          "updateBy": "NV-MOCK-988",
+          "creationTime": "2026-12-06T13:30:00Z",
+          "promotionExcludes": [
+            {
+              "code": "KM-9910-0001",
+              "name": "Khuyến mãi KM-9910-0001",
+              "promotionExcludeType": "ByOrder"
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9912-0001": {
+          "code": "KM-9912-0001",
+          "updateBy": "NV-MOCK-989",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9912-0002": {
+          "code": "KM-9912-0002",
+          "updateBy": "NV-MOCK-990",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "1",
+              "operatorCode": "1",
+              "quantity": 1,
+              "discount": 300000
+            }
+          ]
+        },
+        "KM-9912-0003": {
+          "code": "KM-9912-0003",
+          "updateBy": "NV-MOCK-991",
+          "creationTime": "2026-11-25T02:00:00Z",
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "3",
+              "operatorCode": "1",
+              "quantity": 1
+            }
+          ]
         }
       },
       "annotations": {

@@ -76,6 +76,13 @@ def skipped_item(kind: str, item_id: str, pack_version: str, db_version: str) ->
             "db_version": db_version}
 
 
+#: ``merge_notes`` kinds: a cell both sides changed (pack won) / no stored pack rows (A = B).
+NOTE_OVERWRITTEN, NOTE_NO_BASE = "overwritten", "no_base"
+
+def merge_note(kind: str, table: str, key: str = "", column: str = "") -> dict:
+    """One thing a three-way table merge reports (spec pack-sync-skip-older R-9, R-10)."""
+    return {"kind": kind, "table": table, "key": key, "column": column}
+
 def pack_tables(pack: dict) -> list[dict]:
     tables = pack.get("tables")
     return tables if isinstance(tables, list) else []
@@ -144,6 +151,7 @@ def _one_table(table: Any, i: int) -> list[str]:
                        f"{COLUMN_TYPES}")
             continue
         kinds[cname] = str(kind)
+    out += _row_key_problems(table.get("row_key"), kinds, where)
     rows = table.get("rows")
     if not isinstance(rows, list) or not rows or len(rows) > MAX_ROWS:
         return out + [f"{where}: rows must be a non-empty array (≤ {MAX_ROWS})"]
@@ -171,6 +179,19 @@ def _one_table(table: Any, i: int) -> list[str]:
                                f"({len(hits)} span(s)) — a table holds roles / groups only")
     return out
 
+
+def _row_key_problems(row_key: Any, kinds: dict[str, str], where: str) -> list[str]:
+    """``row_key`` (optional, AD-8): unique names of existing scalar columns."""
+    if row_key is None:
+        return []
+    from .pack_tables_merge import SCALAR_TYPES
+
+    if (not isinstance(row_key, list) or not row_key
+            or any(not isinstance(c, str) for c in row_key) or len(set(row_key)) != len(row_key)):
+        return [f"{where}: row_key must be a non-empty list of unique column names"]
+    bad = [c for c in row_key if kinds.get(c) not in SCALAR_TYPES]
+    return [f"{where}: row_key column(s) {bad} must be existing columns of type "
+            f"{SCALAR_TYPES}"] if bad else []
 
 def table_problems(pack: dict) -> list[str]:
     """Every offline problem of ``pack['tables']`` (empty = valid / absent)."""
@@ -206,17 +227,24 @@ def assert_tables(pack: dict, where: str, error: type[Exception] = PackTableErro
 def install_tables(store, conn, pack: dict, tenant_id: str,
                    error: type[Exception] = PackTableError, *,
                    on_older: str = ON_OLDER_REFUSE,
-                   skipped: list[dict] | None = None) -> list[str]:
+                   skipped: list[dict] | None = None,
+                   merge_notes: list[dict] | None = None) -> list[str]:
     """Write the pack's tables for ``tenant_id`` (no commit). Returns ``name@version`` of
     the tables the pack and the database now agree on. A refusal raises ``error`` (the
     loader passes its own ``PackValidationError``). ``on_older='skip'``: a table whose
     version is not newer than the database's and whose rows differ is NOT written — its
-    :func:`skipped_item` is appended to ``skipped`` and the install goes on."""
+    :func:`skipped_item` is appended to ``skipped`` and the install goes on.
+
+    A NEWER version of a table already in the database is a three-way merge
+    (``pack_tables_merge.merge3``, spec R-7…R-10): ``merge_notes`` receives one
+    :func:`merge_note` per cell where pack and Portal both changed (pack won) and per
+    table that had no stored pack rows (the database kept as it is)."""
     if on_older not in ON_OLDER:
         raise ValueError(f"on_older {on_older!r} — expected one of {ON_OLDER}")
     try:
         return _install(store, conn, pack, tenant_id, on_older,
-                        skipped if skipped is not None else [])
+                        skipped if skipped is not None else [],
+                        merge_notes if merge_notes is not None else [])
     except PackTableError as exc:
         if error is PackTableError:
             raise
@@ -243,7 +271,7 @@ def pinned_versions(store, conn, workflow: dict, pack_version: str | None = None
 
 
 def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
-             skipped: list[dict]) -> list[str]:
+             skipped: list[dict], notes: list[dict]) -> list[str]:
     assert_tables(pack, f"pack {pack.get('pack_id')!r}")
     pack_id = str(pack["pack_id"])
     done = []
@@ -261,8 +289,8 @@ def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
             (tenant_id, name))]
         newest = max(versions, key=_semver_key) if versions else None
         row = store._fetchone(
-            conn, "SELECT content_hash, edit_roles_json FROM pack_tables "
-                  "WHERE tenant_id = %s AND name = %s "
+            conn, "SELECT content_hash, edit_roles_json, columns_json, pack_rows_json "
+                  "FROM pack_tables WHERE tenant_id = %s AND name = %s "
                   "AND version = %s", (tenant_id, name, version))
         refusal = None
         if row is None and newest and _semver_key(version) < _semver_key(newest):
@@ -270,7 +298,7 @@ def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
             # (An already-installed identical version — e.g. re-seeding after a Portal
             # edit made a newer one, TD-1976 — is idempotent, checked below.)
             refusal = f"{newest} is already installed — a table version only moves forward"
-        elif row is not None and row["content_hash"] != digest:
+        elif row is not None and _pack_hash(row) != digest:
             refusal = "already installed with DIFFERENT rows — bump the table version"
         elif row is not None and row["edit_roles_json"] != edit_roles:
             # Never "the database is ahead": a Portal edit mints a NEW version and copies
@@ -285,16 +313,52 @@ def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
         if refusal:
             raise PackTableError(f"table {name}@{version}: {refusal}")
         if row is None:
+            rows = _merged_rows(store, conn, tenant_id, table, newest, notes)
+            merged = {"columns": table["columns"], "rows": rows}
             store._exec(
                 conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, "
-                      "description, columns_json, rows_json, content_hash, edit_roles_json) "
-                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                      "description, columns_json, rows_json, content_hash, edit_roles_json, "
+                      "pack_rows_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (tenant_id, name, version, pack_id, str(table.get("description") or ""),
-                 store._json(table["columns"]), store._json(table["rows"]), digest,
-                 store._json(edit_roles)))
+                 store._json(table["columns"]), store._json(rows), content_hash(merged),
+                 store._json(edit_roles), store._json(table["rows"])))
         done.append(f"{name}@{version}")
     return done
 
+def _pack_hash(row: dict) -> str:
+    """Hash of the PACK's rows of an installed version (its ``content_hash`` when the
+    rows were never merged / stored apart) — what a re-seed of the same pack compares."""
+    base = _loads(row.get("pack_rows_json"))
+    if base is None:
+        return str(row["content_hash"])
+    return content_hash({"columns": _loads(row["columns_json"]), "rows": base})
+
+def _merged_rows(store, conn, tenant_id: str, table: dict, newest: str | None,
+                 notes: list[dict]) -> list[dict]:
+    """Rows of a NEW version: the pack's when the table is new, else merge3(A, B, C)
+    with C = the newest version in the database (validated by the table rule)."""
+    from .pack_tables_merge import merge3
+
+    if newest is None:
+        return table["rows"]
+    top = store._fetchone(
+        conn, "SELECT columns_json, rows_json, pack_rows_json FROM pack_tables "
+              "WHERE tenant_id = %s AND name = %s AND version = %s",
+        (tenant_id, table["name"], newest))
+    result = merge3(table, base=_loads(top["pack_rows_json"]),
+                    current=_loads(top["rows_json"]), current_columns=_loads(top["columns_json"]))
+    if result["no_base"]:
+        notes.append(merge_note(NOTE_NO_BASE, table["name"]))
+    notes += [merge_note(NOTE_OVERWRITTEN, o["table"], o["key"], o["column"])
+              for o in result["overwritten"]]
+    problems = table_problems({"tables": [{**table, "rows": result["rows"]}]})
+    if problems:
+        raise PackTableError(f"table {table['name']}@{table['version']}: the merge with "
+                             f"{newest} is invalid — " + "; ".join(problems))
+    return result["rows"]
+
+def _loads(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
 
 def _semver_key(version: str) -> tuple[int, ...]:
     return tuple(int(p) for p in version.split("."))
@@ -324,7 +388,9 @@ def read_table(store, conn, tenant_id: str, name: str, version: str | None = Non
 __all__ = [
     "COLUMN_TYPES", "MAX_ROWS", "ON_OLDER", "ON_OLDER_REFUSE", "ON_OLDER_SKIP",
     "PackTableError", "TABLE_NAME_RE", "TABLE_REF_ROOT",
-    "assert_tables", "content_hash", "install_tables", "pack_tables", "person_like",
+    "NOTE_NO_BASE", "NOTE_OVERWRITTEN",
+    "assert_tables", "content_hash", "install_tables", "merge_note", "pack_tables",
+    "person_like",
     "pinned_versions", "read_table", "skipped_item",
     "table_problems",
 ]

@@ -34,8 +34,8 @@ WF, W3, W1 = "wf_ams_inc_12_1", "ams-w3-finance-reconciliation", "ams-w1-ticket-
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden" / f"{WF}.jsonl"
 N_ROWS = 10
 TABLE_HEAD, TABLE_ROW = "||Mục||Kết quả||", re.compile(r"^\|[^|\n]+\|[^|\n]+\|$")
-NEW_HEAD = ("||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái đối tác||"
-            "Trạng thái FRT (Đã tạo/ Đang xử lý)||")
+NEW_HEAD = ("||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái FRT||"
+            "Trạng thái đối tác||")  # #3198: QC order, no «(Đã tạo/ Đang xử lý)»
 SHORT = ("need_code", "need_info")
 # #2932: lookup_error is no W1-04 comment any more (degrades to the #2517 fallback card)
 TO_W1_04 = ("need_code", "need_info", "pis_not_found", "not_matched")
@@ -219,7 +219,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.8.1"  # 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.8.2"  # 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
@@ -333,13 +333,13 @@ def test_inc121_table_has_only_the_image_transactions(packs):
     note = _note(packs, _img13(st, [(3, "no"), (7, "yes"), (11, "yes")]))
     lines = note.split("\n\n")
     assert lines[0] == "Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi"
-    assert lines[-2:] == ["Dear anh chị Assignee", "Nhờ anh chị kiểm tra các trạng thái giao dịch trên"]
+    assert lines[-2:] == ["Dear anh/ chị {assignee},", "Nhờ anh chị kiểm tra các trạng thái giao dịch trên"]
     table = lines[1].split("\n")
     assert table[0] == NEW_HEAD
     assert table[1:] == [
-        f"|{ORDER}|Hoàn tất cọc|{_code(3)}|Không ghi nhận|Đang xử lý|",
-        f"|{ORDER}|Hoàn tất cọc|{_code(7)}|Có ghi nhận|Đang xử lý|",
-        f"|{ORDER}|Hoàn tất cọc|{_code(11)}|Có ghi nhận|Đang xử lý|"]
+        f"|{ORDER}|Hoàn tất cọc|{_code(3)}|Đang xử lý|Không ghi nhận|",
+        f"|{ORDER}|Hoàn tất cọc|{_code(7)}|Đang xử lý|Có ghi nhận|",
+        f"|{ORDER}|Hoàn tất cọc|{_code(11)}|Đang xử lý|Có ghi nhận|"]
     assert all(len(r.strip("|").split("|")) == 5 for r in table[1:])
     for bad in ("Giao dịch NCC", "giao dịch khác", "Kết luận", "Kết quả", _code(1), _code(2)):
         assert bad not in note
@@ -349,7 +349,7 @@ def test_inc121_table_has_only_the_image_transactions(packs):
 def test_inc121_unread_partner_reply_is_never_guessed(packs):
     note = _note(packs, _img13(_status(packs[0]), [(3, "no"), (7, ""), (11, "yes")]))
     rows = [ln for ln in note.split("\n") if ln.startswith(f"|{ORDER}|")]
-    assert [r.split("|")[4] for r in rows] == ["Không ghi nhận", "Chưa đọc được phản hồi", "Có ghi nhận"]
+    assert [r.split("|")[5] for r in rows] == ["Không ghi nhận", "Chưa đọc được phản hồi", "Có ghi nhận"]
 
 
 def test_inc121_without_a_code_match_or_on_inc123_keeps_the_old_comment(packs):

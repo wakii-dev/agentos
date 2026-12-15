@@ -116,7 +116,7 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_and_nothing_e
     # the workflows whose content this change did not touch keep their version (no rerun of concluded tickets)
     assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"] in ("wf_ams_sr_02_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_22_2", "wf_ams_sr_23_3", "wf_ams_inc_11_1", "wf_ams_inc_15_1")} == {
         "wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.2.0", "wf_ams_sr_22_2": "1.4.0", "wf_ams_sr_23_3": "1.4.0", "wf_ams_inc_11_1": "2.12.0", "wf_ams_inc_15_1": "1.11.7"}
-    assert _table(pack, "ams_w2_conclusions")["version"] == "1.64.0"
+    assert _table(pack, "ams_w2_conclusions")["version"] == "1.65.0"
     assert _wf(pack, "wf_ams_sr_22_2")["id"] and pack["deployment"]["workflow_tenants"]["wf_ams_sr_22_2"] == ["long_chau"]
 
 
@@ -371,9 +371,9 @@ def test_one_vads_lane_each_order_lane_guarded_by_its_own_workflows_and_project(
 def test_the_w1_tables_carry_the_new_use_case_and_every_changed_table_and_the_w1_workflow_moved_one_version():
     w1 = _load(W1)
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields", "ams_required_fields")} == {
-        "ams_use_case_routes": "1.24.0", "ams_use_case_keywords": "1.49.0", "ams_use_case_fields": "1.59.0", "ams_required_fields": "1.41.0"}  # #3069: SR-02.1 VAC order cap
+        "ams_use_case_routes": "1.25.0", "ams_use_case_keywords": "1.50.0", "ams_use_case_fields": "1.60.0", "ams_required_fields": "1.55.0"}  # #3069: SR-02.1 VAC order cap
     w1_overlay = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
-    assert _wf(w1, "wf_ams_w1_01")["version"] == w1_overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.150.1"
+    assert _wf(w1, "wf_ams_w1_01")["version"] == w1_overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.126.0"
     assert [r for r in _table(w1, "ams_use_case_routes")["rows"] if r["use_case"] == VAC] == [{"use_case": VAC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}]
     assert [r for r in _table(w1, "ams_use_case_fields")["rows"] if r["use_case"] == VAC] == [
         {"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,

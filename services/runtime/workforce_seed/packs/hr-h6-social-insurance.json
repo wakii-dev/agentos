@@ -189,6 +189,7 @@
       ],
       "description": "Mã socialInsuranceRate của Inside ('<n>PT') → tỷ lệ đóng (%) ở cột AE (HR xác nhận 2026-11-02: 32PT = 32; 05PT và 5PT = 0,5). Mã không có trong bảng ⇒ AB trống + lý do 'Tỷ lệ đóng chưa xác định được'.",
       "name": "hr_bhxh_insurance_rate_codes",
+      "row_key": ["rate_code"],
       "owner": "HR QHLĐ",
       "provenance": "real",
       "rows": [

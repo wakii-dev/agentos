@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-11.1 — ticket BẮT BUỘC có ảnh (2026-12-15, #3202, AMS «Đầu vào: ảnh lỗi»). Khi dựng 2.0.0 (#3170) đã CỐ Ý bỏ dòng ảnh với lý do ghi trong changelog: «KHÔNG thêm ảnh lỗi vì luồng này không đọc ảnh». Hôm sau 2.1.0 (#3173) thêm 4 bước đọc ảnh (s00c_image_candidates → s00d_jira_get_attachment → s00e_image_ocr → s00f_image_text) để OCR câu lỗi cổng TCQG ⇒ lý do bỏ ảnh HẾT ĐÚNG từ lúc đó, nhưng dòng ảnh không được thêm lại. Hệ quả: ticket SR-11.1 không đính ảnh vẫn chạy thẳng, trong khi SR-18.1 / SR-16.1 / INC-06.1 cùng nhóm đều đòi ảnh. SỬA: thêm dòng ams_required_fields SR-11.1 · image (source=image_attachment, pattern rỗng, tier rỗng = bắt buộc) — W1-01 s03r_required kiểm mọi ticket, thiếu ảnh ⇒ hỏi lại Requester MỘT lần, giữ nguyên trạng thái, không chạy tiếp. Câu hỏi nói đúng use case («ảnh chụp màn hình thao tác đẩy lịch sử tiêm lên cổng TCQG»), không chứa nhãn mà mẫu tìm (bài học #2394). Test test_ams_3170 đổi từ test_the_required_field_is_the_lc_code_and_no_picture_is_demanded (ghim đúng cái sai) sang test_the_ticket_must_carry_the_lc_code_and_a_picture. ams_required_fields 1.54.0 → 1.55.0, wf_ams_w1_01 1.151.0 → 1.152.0.",
     "SR-22.2 1.5.0 — mã CTKM Requester nêu bị nuốt + Type không đổi về Support Request (2026-12-15, #3189, TADS-68943 chị Ngân + chị Quyên). #2398 TÁI DIỄN: cùng trường promo_code nhưng hai nơi hai mẫu — cổng dữ liệu (ams_required_fields) dùng km-\\\\d{4}-\\\\d{3} KHÔNG có \\\\b nên «KM-1026-057888» khớp ⇒ «đủ thông tin»; còn s00b_ticket_facts.text_codes dùng (?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b CÓ \\\\b nên KHÔNG khớp ⇒ danh sách mã rỗng. Cổng cho qua mà WF trích tay trắng ⇒ hiểu nhầm «Requester không nêu CTKM nào» ⇒ bỏ qua mã được hỏi, chỉ đối chiếu CTKM sẵn có trên đơn rồi kết luận «đều đạt» và đẩy Bước 5. Cả hai mẫu vào cùng commit d26a3ce652 (#2630, 01/12). SỬA: (1) một nguồn — cả hai dùng km-\\\\d+-\\\\d+, đọc mọi mã dạng KM-số-số, KHÔNG đoán định dạng hợp lệ (mẫu AMS gửi có cả KM-1023-0099 4 số cuối), để Promotion Thuốc quyết định mã có tồn tại không. (2) ca mới promo_code_not_found đặt TRƯỚC mismatch_found: mã Requester nêu tra Promotion không thấy (found=0, không phải lỗi tra) ⇒ Bước 8, hỏi lại Requester đúng câu AMS định nghĩa «CTKM … không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em»; lỗi tra cứu vẫn giữ nhánh cũ, không kết luận bừa. (3) comment nêu rõ CTKM Requester hỏi, tách khỏi CTKM trên đơn (chị Quyên 15/12: «nếu trên ticket cần kiểm tra 1 CTKM khác có trên đơn thì có kết luận được không á — chị thấy là nó chưa bắt được»): dòng «CTKM cần kiểm tra (Requester nêu): … (có trên đơn / không có trên đơn / không tồn tại trên Promotion)» + đổi tiêu đề «CTKM trên đơn» → «CTKM đã đối chiếu». (4) issue_type_to = 'Support Request' truyền sang W1-02, giống SR-22.1 đã nghiệm thu — SR-22.2 trước đây bị sót. PHẠM VI: chỉ SR-22.2; SR-23.2 dính cùng lỗi (cùng commit) nhưng là UC của người khác ⇒ GIỮ NGUYÊN, tách issue riêng. ams_required_fields 1.52.0 → 1.53.0, wf_ams_w1_01 1.149.0 → 1.150.0.",
     "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3167 B (spec ams-sr-09-1 R-1, 2026-12-14): W1-01 1.149.0 (trên ci 1.148.0), ams_required_fields 1.52.0 (trên ci 1.51.0) — dòng job_title của SR-09.1 nhận chức danh ghi bằng mã hoặc bằng tên (sheet AMS v02 r230: «Inside, mail, chức danh»): «chức danh 01096», «Chức danh: NV bán hàng», «Chức danh - NV bán hàng», «Chức danh là NV bán hàng», «Chức danh NV bán hàng», ô bảng «| Chức danh | NV bán hàng |». Vẫn bắt buộc đủ năm mục; chỉ hỏi khi ticket không nêu chức danh nào. Dòng của UC khác không đổi.",
@@ -227,7 +228,8 @@
     "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): W1-01 1.135.0: s02_detect → ams_use_case_detect@1.2.0 (memo). ams_required_fields 1.46.0: export_rule (SR-06.1/07.1/08.1) có mẫu đọc tất định — dòng «Rule / Điều kiện / Tiêu chí / Cách tính / Lọc theo / Lấy theo (lấy data): …» hoặc «lọc theo …»; mẫu khớp HOẶC AI thấy ⇒ có rule.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_w1_01 1.141.0, wf_ams_w1_02 1.73.0 — chỉ nâng version (định nghĩa không đổi) để bản publish nhận ams_use_case_fields 1.58.0 (dòng Epic FADS · INC-18.1 / INC-09.1).",
     "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot).",
-    "#2459 (2026-12-14, spec ams-sr-12-1-aegis): W1-01 1.150.1 / W1-02 2.0.1 (đọc bảng đổi — cổng #2066; trên ci 1.150.0 / 2.0.0), SR-12.1 2.0.4 trên cùng nhánh: keywords 1.49.0 (5 dòng SR-12.1 viết lại regex, +2 dòng), fields 1.59.0 (+1 dòng SR-12.1), routes 1.24.0 (SR-12.1 concludes)."
+    "#3068 (2026-12-14, spec ams-inc-21-2-aegis T-5; chủ chốt OQ-1 = B): W1-01 1.151.0 (trên ci 1.150.0) — CHỈ ĐỔI DỮ LIỆU, không đổi bước nào của W1-01, không bump workflow khác. INC-21.2 = «boom giá / boom hotsale in được nhưng thiếu dòng khuyến mãi» (FADS). (1) ams_use_case_routes 1.24.0: INC-21.2 → wf_ams_inc_21_2 (needs_confirmation 0, concludes true). (2) ams_use_case_keywords 1.48.0: một dòng INC-21.2 trọng số 2 = «boom» VÀ («khuyến mãi» | «KM» | «CTKM» đứng riêng thành từ; không khớp «km/h», «50km», «Kmart», «khu vực»; project trống như hai dòng INC-21.1); hai dòng INC-21.1 (trọng số 2 và 1) thêm none_of cùng mẫu chữ KM ⇒ ticket boom có nhắc KM sang INC-21.2 (không hoà điểm, không bị INC-21.1 cộng 3 điểm lấn), ticket boom không nhắc KM giữ INC-21.1 điểm và kết quả như cũ; ticket không có «boom» không đổi (không dòng nào mới khớp được nếu thiếu «boom»). Ticket vừa nhắc KM vừa có cụm yêu cầu của SR-23.2 (vd «kiểm tra giúp KM boom giá hotsale») hoà 2 – 2 với SR-23.2 ⇒ «mơ hồ», AMS chọn tay (trước đó SR-23.2 thắng 2 – 1). (3) ams_use_case_fields 1.58.0: FADS · INC-21.2 (Epic trống — OQ-7 chưa có Epic, monitor_only false như FADS · INC-21.1). (4) ams_required_fields 1.54.0: bốn dòng INC-21.2 — sku, media, shop chép nguyên từ INC-21.1 (một nguồn, #2398) + promotion_code «\\bkm-\\d{4}-\\d{4}\\b» (nhãn «mã CTKM (dạng KM-MMYY-NNNN)», không chữ số ở nhãn / câu hỏi để câu hỏi không tự trả lời, #2331 / #2394; OQ-10). s07c_action.allowed_targets CHƯA thêm wf_ams_inc_21_2 (chỉ thêm khi publish, giai đoạn 5). Publish (AD-11, Stage 5): s07c_action.allowed_targets + wf_ams_inc_21_2 (W1-01 version unchanged: still above ci).",
+    "SR-12.1 (#2459, fix lần 3): khoá FADS enriched (7 dòng, none_of 4 cụm + image), fields +1 dòng monitor_only, route concludes:true; w1_01 1.152.1, w1_02 2.0.1 (bảng đọc đổi), keywords 1.50.0, fields 1.60.0, routes 1.25.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -447,6 +449,12 @@
           "use_case": "INC-21.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_21_1",
+          "concludes": true
+        },
+        {
+          "use_case": "INC-21.2",
+          "workflow_id": "wf_ams_inc_21_2",
+          "needs_confirmation": 0,
           "concludes": true
         },
         {
@@ -708,12 +716,6 @@
           "concludes": false
         },
         {
-          "use_case": "SR-12.1",
-          "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_12_1",
-          "concludes": true
-        },
-        {
           "use_case": "SR-17.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_sr_17_1",
@@ -772,9 +774,15 @@
           "workflow_id": "wf_ams_sr_02_3_vac",
           "needs_confirmation": 0,
           "concludes": true
+        },
+        {
+          "use_case": "SR-12.1",
+          "needs_confirmation": 0,
+          "workflow_id": "wf_ams_sr_12_1",
+          "concludes": true
         }
       ],
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     {
       "name": "ams_ask_styles",
@@ -830,6 +838,11 @@
       ],
       "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
       "name": "ams_assignee_by_pl",
+      "row_key": [
+        "project",
+        "pl",
+        "assignee_role"
+      ],
       "rows": [
         {
           "assignee": "DungDV18",
@@ -1405,6 +1418,10 @@
       ],
       "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
       "name": "ams_team_pic",
+      "row_key": [
+        "project",
+        "team"
+      ],
       "rows": [
         {
           "assignee": "VanLTB8",
@@ -1973,7 +1990,9 @@
             "(?i)(không|chưa)\\s+in|không\\s+hi(ển\\s+thị|ện)|không\\s+tìm\\s+thấy|không\\s+có\\s+thông\\s+tin|trắng\\s+thông\\s+tin",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)khuy[ếe]n\\s+m[ãa]i|(^|[^a-zà-ỹ0-9])(km|ctkm)([^a-zà-ỹ0-9/]|$)"
+          ],
           "weight": 2,
           "project": "",
           "image": ""
@@ -1984,8 +2003,21 @@
             "(?i)(^|[^a-zà-ỹ])in\\s+bo{1,2}m([^a-zà-ỹ]|$)|bo{1,2}m\\s+(giá\\s+)?(hot\\s*-?\\s*sale|cấu\\s+hình)",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)khuy[ếe]n\\s+m[ãa]i|(^|[^a-zà-ỹ0-9])(km|ctkm)([^a-zà-ỹ0-9/]|$)"
+          ],
           "weight": 1,
+          "project": "",
+          "image": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "all_of": [
+            "(?i)(^|[^a-zà-ỹ])bo{1,2}m([^a-zà-ỹ]|$)",
+            "(?i)khuy[ếe]n\\s+m[ãa]i|(^|[^a-zà-ỹ0-9])(km|ctkm)([^a-zà-ỹ0-9/]|$)"
+          ],
+          "none_of": [],
+          "weight": 2,
           "project": "",
           "image": ""
         },
@@ -4841,7 +4873,7 @@
           "image": ""
         }
       ],
-      "version": "1.49.0"
+      "version": "1.50.0"
     },
     {
       "columns": [
@@ -4856,6 +4888,9 @@
       ],
       "description": "đội AMS — danh sách 10 Monitor (username Jira, Q-W1-05; không email). label = \"<username> - <account>\" cho ô chọn Monitor trên phiếu W1-02. W1-01 không tự chọn Monitor nữa (R-19); AMS chọn trên phiếu W1-02 (R-20). Email tra lúc chạy như R-14.",
       "name": "ams_monitors",
+      "row_key": [
+        "username"
+      ],
       "rows": [
         {
           "label": "110803 - DanhTVT",
@@ -4925,6 +4960,10 @@
       ],
       "description": "Người được phép xác nhận (confirm) trên ticket theo use case — so theo username Jira của người viết bình luận (author_name), không theo tên hiển thị; label = \"<username> - <vai trò>\", không họ tên. Use case có ít nhất một dòng active ⇒ W1-01 chỉ nhận xác nhận BẰNG BÌNH LUẬN từ đúng các tài khoản này; xác nhận qua ảnh chụp mail / chat vẫn được nhận khi chữ đọc được trong ảnh có câu đồng ý và tên người đồng ý khác người tạo ticket (W1-01 s08c_confirm_facts.image_confirm, #2486 — ảnh không kiểm tài khoản trong danh sách); use case không có dòng ⇒ không áp danh sách (SR-10.1 giữ nguyên). #2756: SR-20.1 = 5368 (GĐ ngành hàng Dịch vụ, spec ams-sr-20-1-software-key AD-4). Đổi người = sửa dòng (Bảng tra cứu, platform admin) rồi publish lại W1-01. Spec ams-sr-04-2 R-2.",
       "name": "ams_confirmers",
+      "row_key": [
+        "use_case",
+        "username"
+      ],
       "rows": [
         {
           "use_case": "SR-04.2",
@@ -5038,6 +5077,10 @@
       ],
       "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458). #3047 (spec ams-sr-data-export R-24/R-25): labels (mảng, mặc định []) = nhãn W1-02 gắn thêm ở lượt kết luận có use_case mà không có pl truyền vào (W1-02 tra dòng project · use case lấy PL / Epic / nhãn; monitor_only của dòng KHÔNG áp ở lượt này); final_assign_manual (mặc định false) = true ⇒ phiếu kết luận của W1-02 là phiếu duyệt tay s05cm_conclusion_manual_approval: AMS nhập account Jira + mã Inside của Assignee, không bao giờ tự duyệt. FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 (nhãn GORIC) = true. #3012: VADS · SR-16.1 monitor_only (Monitor trước, như SR-14.1 / SR-18.1; PL Vaccine + Epic VADS-3400 + đội rsa_vaccine do wf_ams_sr_16_1 chuyển sau kết luận khớp). #3060: FADS · INC-18.1 và FADS · INC-09.1 khai Epic để ghi ngay lúc quét.",
       "name": "ams_use_case_fields",
+      "row_key": [
+        "project",
+        "use_case"
+      ],
       "rows": [
         {
           "project": "TADS",
@@ -5226,6 +5269,19 @@
           "use_case": "INC-21.1",
           "pl": "",
           "epic": "FADS-2740",
+          "assignee": "",
+          "monitor_only": false,
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
+        },
+        {
+          "project": "FADS",
+          "use_case": "INC-21.2",
+          "pl": "",
+          "epic": "",
           "assignee": "",
           "monitor_only": false,
           "monitor_ams_required": false,
@@ -5692,7 +5748,7 @@
           "final_assign_manual": false
         }
       ],
-      "version": "1.59.0"
+      "version": "1.60.0"
     },
     {
       "columns": [
@@ -6777,6 +6833,62 @@
           "tier": ""
         },
         {
+          "use_case": "INC-21.2",
+          "field": "sku",
+          "label": "mã sản phẩm (8 chữ số)",
+          "pattern": "(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])",
+          "source": "text",
+          "ask": "thiếu mã sản phẩm (8 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "field": "media",
+          "label": "ảnh/clip lỗi đính kèm",
+          "pattern": "",
+          "source": "media_attachment",
+          "ask": "thiếu ảnh/clip lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "field": "shop",
+          "label": "mã shop (5 số)",
+          "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}(\\d{5})\\b|^\\s*(\\d{5})\\s+[a-z]",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang lỗi",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "field": "promotion_code",
+          "label": "mã CTKM (dạng KM-MMYY-NNNN)",
+          "pattern": "\\bkm-\\d{4}-\\d{4}\\b",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã CTKM (dạng KM-MMYY-NNNN) đang thiếu",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
           "use_case": "SR-13.1",
           "field": "customer_phone",
           "label": "SĐT khách hàng",
@@ -7198,6 +7310,20 @@
         },
         {
           "use_case": "SR-11.1",
+          "field": "image",
+          "label": "ảnh user đính kèm trên ticket",
+          "pattern": "",
+          "source": "image_attachment",
+          "ask": "ảnh chụp màn hình thao tác đẩy lịch sử tiêm lên cổng TCQG (kèm câu báo lỗi nếu có)",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-11.1",
           "field": "lcv_code",
           "label": "mã LC của khách cần đẩy lịch sử tiêm (LP…)",
           "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
@@ -7491,7 +7617,7 @@
           "tier": ""
         }
       ],
-      "version": "1.53.0"
+      "version": "1.55.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10048,7 +10174,8 @@
                 "wf_ams_inc_02_3",
                 "wf_ams_inc_02_2",
                 "wf_ams_sr_20_1",
-                "wf_ams_inc_26_1"
+                "wf_ams_inc_26_1",
+                "wf_ams_inc_21_2"
               ],
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
@@ -10369,7 +10496,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.150.1"
+      "version": "1.152.1"
     },
     {
       "data_classes": [

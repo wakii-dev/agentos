@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-21.2 boom có hiện nhưng thiếu dòng khuyến mãi — spec ams-inc-21-2-aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-21.2 "Boom giá / boom hotsale hiện nhưng không có dòng khuyến mãi" (FPT Shop) qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-21-2-aegis</code> · Owner <code>B (Builder)</code> · Born 2026-12-11 · Issue <code>#3068</code> (nhánh <code>feat/3068-ams-inc-21-2-aegis</code>) · Khuôn theo <code>ams-inc-21-1-aegis</code> (cùng nhóm INC-21, cùng pack W2) và <code>ams-inc-26-1-aegis</code> (workflow fragment riêng) · Orchestrator prompt <code>docs/_handoff/ams-inc-21-2-aegis.md</code></div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-11</td><td>Bản nháp 1, chỉ thiết kế, chưa code. Dựa trên dòng INC-21.2 của sheet AMS <code>AMS-Top20-usecase-v02-template(Use case).csv</code> (dòng 34), hợp đồng tool đang có trên <code>origin/ci</code> <code>bfbc1aad</code> (11/12), ticket mẫu FADS-41930, FADS-42457, ca thật FADS-52227 và ticket thử FADS-53212. Các điểm nghiệp vụ chưa rõ ghi ở §Open Questions; chưa có ý kiến AMS. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-11</td><td>Owner chốt OQ-1 = B: làm các kiểm còn lại, không chờ aegis; ca không giải thích được chuyển Data kèm ghi chú «chưa kiểm được cờ in boom». <span class="gate">CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-11</td><td>AMS trả lời OQ-3: ba loại KM lên boom (giá gạch, tặng PMH, trả góp 0%), câu phản hồi cho KM khác. Sửa mô tả FADS-52227 theo nguyên văn ticket (lời CTKM do AMS chuyển; trả góp 0% đã lên bản 02/12). OQ-5 còn chờ làm rõ.</td></tr>
+      <tr><td>2026-12-11</td><td>AMS xác nhận OQ-5: KM in boom không loại trừ KM có cơ cấu trên RSA; CTKM ticket nêu loại trừ CTKM hotsale đang in ⇒ cấu hình bất thường ⇒ PL Data (<code>excluded_by_hotsale</code>, priority 2). Thêm orchestrator prompt <code>docs/_handoff/ams-inc-21-2-aegis.md</code>.</td></tr>
+      <tr><td>2026-12-11</td><td>Owner duyệt spec (<code>approve spec ams-inc-21-2-aegis</code>). T-2: issue <code>#3068</code>, nhánh <code>feat/3068-ams-inc-21-2-aegis</code> cắt từ <code>origin/ci</code> <code>9180e3e85</code>. T-0 đổi phạm vi (owner chốt): không có đường gọi thử tool aegis bằng token lấy tay. aegis <code>lc-sso-user</code> chỉ nhận phiên SSO của Monitor qua <code>item_actor_sso</code> (ADR-0061, ADR-0103), giống SR-23.2. Hợp đồng đọc từ mock fixture + <code>mcp-tool-contracts.html</code>; ánh xạ loại KM kiểm bằng response thật ở T-9 (AD-5). Thêm cột ba trạng thái <code>boom_kind</code> thay <code>boom_kind_ok</code> để trường chưa ánh xạ không ra kết luận sai (AD-6); ghi các mặc định OQ còn lại (AD-7); thêm OQ-11, OQ-12.</td></tr>
+      <tr><td>2026-12-11</td><td>Owner chốt thứ tự implement → E2E → MR → merge → AMS nghiệm thu (AD-8). T-1 chuyển sau merge; T-3, T-5 không còn phụ thuộc T-1.</td></tr>
+      <tr><td>2026-12-14</td><td>Stage 1 (cấu hình) xong: fragment <code>wf_ams_inc_21_2</code> 1.0.0 (<code>tested</code>), bảng <code>ams_boom_promo_outputs</code> 1.0.0, 10 dòng <code>ams_w2_conclusions</code> (1.63.0), pack W2 0.7.76; phần W1 (W1-01 1.141.0, routes 1.24.0, keywords 1.47.0, fields 1.58.0, required 1.49.0); mock tổng hợp 88 ca. Owner chốt: OQ-12 theo đúng công thức spec; thay bộ 143 vé mẫu (không có trên máy) bằng kiểm hồi quy trên golden + test định tuyến có sẵn; publish trong MR chính (không MR nhỏ riêng); hai ghim INC-21.1 → INC-21.2 ở <code>test_ams_2084_sr232_routing.py</code> (AD-9 … AD-13).</td></tr>
+      <tr><td>2026-12-15</td><td>Stage 4 rà độc lập Pass 1: 0 P0–P1 (5 P2, 8 P3; owner bỏ qua P3, ghi vào mô tả MR). Stage 5 (phần code): <code>wf_ams_inc_21_2</code> 1.0.0 <code>published</code> + <code>allowed_targets</code> của W1-01 (AD-11). Owner đổi thứ tự (15/12): tạo MR vào <code>ci</code> TRƯỚC khi E2E; reviewer (owner) merge và build ci, rồi E2E 7 kịch bản + kiểm ánh xạ loại KM (AD-5) trên bản đã deploy. Hệ quả: MR ghi rõ E2E / AD-5 chưa làm; issue dùng <code>Refs #3068</code>, đóng sau E2E; AD-8 đổi thứ tự thành implement → MR → merge → E2E → AMS nghiệm thu.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> Shop FPT Shop in được boom giá thường hoặc boom giá hotsale của một sản phẩm, nhưng trên mẫu in thiếu dòng khuyến mãi mà shop mong đợi. Ticket vào Jira project <code>FADS</code>. Epic đang có trên Jira: <code>FADS-52257</code> «6.3.45.FADS. In boom giá/ boom hotsale bị thiếu thông tin khuyến mãi» (do PIC AMS của UC tạo 18/11, chưa xác nhận là Epic của UC — OQ-7). Hôm nay AMS xử lý tay theo sheet.</p>
+
+    <h3>Sheet AMS — dòng INC-21.2</h3>
+    <table>
+      <tr><th>Cột</th><th>Nội dung (đọc lại từ CSV; file mất dấu tiếng Việt khi lưu)</th></tr>
+      <tr><td>Use case / Sub</td><td>Lỗi không in được boom giá · Hiện boom giá thường / boom giá hotsale nhưng không hiện line khuyến mãi trên template</td></tr>
+      <tr><td>Hệ thống</td><td>RSA, PIM, Promotion</td></tr>
+      <tr><td>Từ khoá</td><td>không in được boom giá; sai khuyến mãi bom giá; không hiện khuyến mãi bom giá</td></tr>
+      <tr><td>Đầu vào bắt buộc</td><td>Mã shop, mã sản phẩm, hình ảnh, mã cơ cấu khuyến mãi</td></tr>
+      <tr><td>Bước 4</td><td>PIM: MSP thuộc ngành / loại hàng nào. Promotion: (a) MSP có nằm trong cơ cấu KM không; (b) cơ cấu KM có bật cờ in boom không; (c) thời gian tạo cơ cấu KM; (d) cơ cấu in boom có đang loại trừ KM với cơ cấu trên RSA không</td></tr>
+      <tr><td>Bước 5 / 6 / 8</td><td>PL = Data · đưa qua dự án kiểm tra và hỗ trợ · phản hồi kết quả cho Requester</td></tr>
+      <tr><td>Rủi ro · tự động</td><td>Chỉ đọc; có ghi dữ liệu · Đề xuất – AMS xác nhận</td></tr>
+      <tr><td>Trạng thái sheet</td><td>Status DEV trống, Status test «In - Progress», cột PL trống</td></tr>
+    </table>
+    <p>Sheet chỉ liệt kê điểm cần kiểm ở Bước 4, không nói mỗi kết quả dẫn tới kết luận nào. Bảng quyết định ở §Design là đề xuất của spec, AMS xác nhận qua thẻ nghiệp vụ (T-1) trước khi code.</p>
+
+    <h3>Bằng chứng đã đọc (chỉ đọc, 11/12)</h3>
+    <ul>
+      <li><b>Lệch hiện tại, đã thấy trên ticket thật:</b> FADS-53212 <code>[AI TEST] Lỗi không hiện KM trên boom giá &amp; boom giá hotsale</code> (07/12, shop 31438, SKU 00921650) đi vào INC-21.1. Comment trên ticket là câu nhánh <code>boom_shown</code> của INC-21.1 («Dữ liệu In Bom của shop đã có đủ mẫu boom cần in… chọn lý do in «Thường»»), ảnh <code>boom-evidence-run_383dff6592624cea.png</code>. Câu đó đúng với INC-21.1 nhưng không trả lời câu hỏi «vì sao thiếu khuyến mãi». Nguyên nhân: W1 chưa có tuyến INC-21.2 (spec <code>ams-w1-01-keyword-fix</code> R-9 xếp INC-21.2 «chưa có quy trình») và luật INC-21.1 (boom + «không hiện») khớp câu này.</li>
+      <li><b>Ca thật FADS-52227</b> (Support Request, đóng 03/12): in boom điện máy thiếu «Trả góp 0%» và «Bảo hành 1 đổi 1». AMS chuyển lời CTKM trên ticket: Bảo hành 1 đổi 1 không lên boom vì rule chỉ đưa lên boom KM giá gạch + KM tặng PMH; trả góp 0% chuyển support làm thêm, lên bản <code>ICT release/20261202-v2.1.2.99</code> (02/12). Vậy <b>loại khuyến mãi</b> quyết định có lên boom hay không (AMS chốt danh sách ở OQ-3). Ca này có dữ liệu thật để nghiệm thu: SKU 00928156, shop 30411, KM-1126-0810 (hotsale), KM-1026-1422 (KM tháng), KM-1026-1455 (BH 1 đổi 1).</li>
+      <li><b>Ticket mẫu của sheet không khớp sub use case:</b> FADS-41930 là boom giá thường ra giá gạch sai (vấn đề giá, đã sửa bằng bản phát hành 25/3); FADS-42457 là «có hotsale nhưng không in được boom hotsale» (giống INC-21.1). Không ca nào chứng minh nhánh «thiếu dòng KM». Cần AMS đưa 3–5 ticket đúng (OQ-8).</li>
+    </ul>
+
+    <h3>Đã có trên ci (grep 11/12, <code>bfbc1aad</code>)</h3>
+    <table>
+      <tr><th>Nhu cầu Bước 4</th><th>Có sẵn</th><th>Ghi chú</th></tr>
+      <tr><td>Boom có hiện ở shop, mã CTKM hotsale đang in, giờ cập nhật dữ liệu boom</td><td><code>ict-boom-read.getBoomStatus</code> (skill <code>mcp_ict_boom_read_get_boom_status</code> 1.0.0)</td><td>Trả <code>templates</code>, <code>hotSalePromotionCode</code>, <code>lastModificationTime</code>. Hợp đồng aegis <b>cắt</b> «chữ KM» của template (spec INC-21.1 §Hợp đồng tool), nên không đọc được dòng KM đang in.</td></tr>
+      <tr><td>Ngành / loại hàng (PIM)</td><td><code>ict-boom-read.getProductBySku</code> (1.0.0)</td><td>Như INC-21.1 D-7.</td></tr>
+      <tr><td>(a) MSP trong cơ cấu</td><td><code>ict-promotion-read.getPromotionByCode</code> (1.0.0)</td><td><code>itemInputs[]{itemCode, categoryCode, brandCode}</code> (rỗng = mọi SKU), <code>itemInputExcludes[]</code>, <code>shopConditions[]</code>, ngày + giờ hiệu lực. <code>status</code> chưa có bảng nghĩa (OQ-19 của SR-23.2) nên không dùng để rẽ nhánh.</td></tr>
+      <tr><td>(b) cờ in boom</td><td><b>Không có</b></td><td>Không tool nào trả cờ này. Gap ngoài repo (aegis) — OQ-1.</td></tr>
+      <tr><td>(c) thời gian tạo</td><td><code>ict-promotion-read.getPromotionRulesByCode</code> (1.0.0)</td><td><code>creationTime</code>; còn <code>outputs[]</code> (loại khuyến mãi) và <code>promotionExcludes[]</code>. <code>updateBy</code> là mã nhân viên — không đưa vào ghi chú/ảnh.</td></tr>
+      <tr><td>(d) loại trừ với cơ cấu trên RSA</td><td><code>getPromotionRulesByCode.promotionExcludes[]{code, name, promotionExcludeType}</code> + <code>hotSalePromotionCode</code> của boom</td><td>Hiểu «cơ cấu in boom» = CTKM hotsale đang in trên boom (OQ-5).</td></tr>
+    </table>
+    <p>Pack W2 <code>ams-w2-order-payment-investigation</code> (0.7.62) đã khai cả hai server <code>ict-boom-read</code> và <code>ict-promotion-read</code> (aegis, L0, chỉ đọc). SR-23.2 và INC-02.1 đã gọi thật hai tool Promotion. Không cần skill hay server mới, trừ khi OQ-1 chọn mở rộng aegis.</p>
+
+    <p><b>Harness (G0 / P1.2).</b> Use case là test case của nền tảng: một workflow W2 mới viết bằng fragment, chỉ dùng skill thư viện có sẵn, kết luận tất định bằng bảng luật, ghi Jira qua phiếu W1-02 có sẵn. Không có code production theo use case, không gọi LLM ở đường kết luận.</p>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Workflow riêng, đi đường tổng quát.</b> <code>wf_ams_inc_21_2</code> 1.0.0 trong pack W2, viết ở <code>authoring/fragments/wf_ams_inc_21_2.json</code>, sinh pack bằng <code>scripts/pack_from_template.py</code>; tenant <code>fptshop</code>. Chỉ dùng skill thư viện có sẵn.</td><td><code>pack_lint.py</code> 0 finding; <code>check_pack_versions.py --base origin/ci</code> rc 0; mọi workflow W2 khác không đổi byte; <code>git diff</code> không có file <code>.py</code> production mang tên inc_21 / boom / promotion.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Dữ liệu bắt buộc một nguồn.</b> Thêm dòng INC-21.2 vào bảng W1 <code>ams_required_fields</code>: mã shop, mã sản phẩm, ảnh/clip, mã CTKM. W1-01 hỏi lại requester một lần khi thiếu; workflow đọc giá trị bằng đúng mẫu đó (<code>ams_ticket_required_check</code> 1.2.0) như INC-21.1 1.6.3.</td><td>Test <code>#2333</code> (mọi dòng bảng) xanh; câu hỏi lại không chứa từ khoá của chính mẫu (bài học #2394); golden: thiếu một trong 4 trường ⇒ <code>need_info</code> nêu đúng trường, 0 lời gọi ICT.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Bước 4 tất định.</b> Mỗi SKU (≤ 10): <code>getBoomStatus</code>, <code>getProductBySku</code>. Mỗi mã CTKM (≤ 5): <code>getPromotionByCode</code>, <code>getPromotionRulesByCode</code>. Dựng một dòng dữ kiện cho mỗi cặp SKU × mã CTKM (bảng §Design «Dữ kiện»).</td><td>Golden kiểm từng cột dữ kiện; quá 10 SKU hoặc quá 5 mã ⇒ <code>need_info</code>, không cắt; mỗi tool gọi đúng số lần (không gọi trùng cho mã lặp).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Kết luận bằng bảng quyết định.</b> Mỗi dòng dữ kiện khớp đúng một luật trong §Design «Bảng quyết định»; kết luận ticket chọn theo độ ưu tiên ở bảng <code>ams_w2_conclusions</code> và luật «có dòng cần đội ⇒ giao đội» của INC-21.1 1.12.0 (#2518).</td><td>Golden mỗi kết luận ít nhất một ca; test brute force trên mọi tổ hợp cờ: 0 tổ hợp khớp 0 luật, 0 tổ hợp khớp 2 luật; <code>_broken</code> exit 1; đỏ khi bỏ một luật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Đọc bằng SSO Monitor.</b> <code>definition.mcp_server_strategies</code> = <code>{ict-boom-read: item_actor_sso, ict-promotion-read: item_actor_sso}</code>, <code>for_each.actor_from</code> = email Monitor. Ticket chưa có Monitor ⇒ dừng có lý do, 0 lời gọi ICT, như INC-21.1.</td><td>Test pack đọc chiến lược của chính workflow; chiến lược mặc định của pack không đổi (UC khác không bị ảnh hưởng); golden ca không Monitor ⇒ degraded có lý do.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Ghi Jira qua HITL, một comment.</b> Workflow chỉ đọc; chuyển W1-02 bằng <code>workflow_handoff</code> (<code>single_card</code>, <code>business_keys</code>, <code>item_key</code> <code>${issue_key}:conclusion</code>) kèm ghi chú, ảnh bằng chứng dựng từ dữ liệu lượt, PL / đội từ bảng. Requester nhận đúng một comment tag reporter (khuôn INC-21.1 #2513).</td><td>Golden: <code>writes_before_approval</code> = 0; từ chối ⇒ 0 comment; test hợp đồng UC (mọi pack UC) xanh; không tên người, không mã nhân viên (<code>updateBy</code>), không dữ liệu khách trong ghi chú / ảnh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Fail-loud / degrade-to-resolvable.</b> Lỗi tra của một SKU hoặc một mã ⇒ dòng «chưa tra được» kèm lý do theo loại lỗi (<code>ams_tool_error_labels</code>), dòng khác vẫn chạy; mọi dòng lỗi ⇒ lượt degraded, 0 chuyển giao. Mã CTKM không tồn tại (<code>code</code> rỗng) là kết luận <code>promo_not_found</code>, không phải lỗi.</td><td>Golden: 2 SKU 1 lỗi ⇒ 1 kết luận + 1 dòng lỗi; mọi dòng lỗi ⇒ degraded; Monitor bị Promotion từ chối (403, như INC-02.1 E2E 30/11) ⇒ lý do nói rõ thiếu quyền, không ra kết luận nghiệp vụ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Kết quả tường minh.</b> Thẻ kết quả + ảnh: mỗi cặp SKU × mã CTKM một dòng: SKU, tên, ngành / loại hàng, nhóm boom đang có, CTKM hotsale đang in, mã CTKM, tên, hiệu lực, shop áp dụng, SKU có trong cơ cấu, loại KM, ngày tạo, giờ cập nhật dữ liệu boom, loại trừ, kết luận.</td><td>Golden so từng ô; trường vắng hiện «chưa có», không thành 0; không vượt trần 40 cột của chat; chữ người dùng qua lint <code>user_text</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>W1 điều phối được</b> (phần của chủ W1): route INC-21.2 → <code>wf_ams_inc_21_2</code>; luật từ khoá tách INC-21.2 khỏi INC-21.1; dòng <code>ams_use_case_fields</code> FADS · INC-21.2; <code>allowed_targets</code> chỉ thêm khi publish.</td><td>Golden W1-01: FADS-53212-dạng (boom + KM) ⇒ INC-21.2; FADS-42457-dạng (hotsale, không chữ KM) ⇒ INC-21.1; chấm lại bộ 143 ticket mẫu của <code>ams-w1-01-keyword-fix</code>: 0 vé đang đúng bị làm sai; chủ W1 đồng ý trước merge phần này.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Lane E2E + chạy thật.</b> Hàng INC-21.2 trong <code>scripts/e2e/fixtures/pack_goldens.json</code>; sau deploy, E2E 7 kịch bản của playbook trên ticket <code>[AI TEST]</code> FADS (fptshop) + các ca nghiệm thu trong thẻ nghiệp vụ.</td><td>Mỗi kịch bản có run_id từng bước, id comment, id ảnh; đọc ảnh + thẻ thật không còn chữ kỹ thuật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Outcome đo được.</b> Dry-run (không ghi Jira) trên ticket INC-21.2 đã đóng do AMS chọn, so nhánh tự động với kết luận thật; sau go-live đo MTTR và tỷ lệ tự kết luận.</td><td>Khớp nhánh ≥ 90% trên tập dry-run (ngưỡng B chốt lại nếu tập &lt; 10 vé); chỉ số §Design «Đo lường» đọc được từ dữ liệu lượt chạy.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Thành phần harness (G0) → code home</h3>
+    <table>
+      <tr><th>Component</th><th>Việc trong INC-21.2</th><th>Code home (có sẵn)</th></tr>
+      <tr><td>1 Context</td><td>Dữ kiện từ ticket + 4 tool thật; mẫu regex, giới hạn, bảng loại KM lên boom, bảng kết luận là dữ liệu pack</td><td><code>services/runtime/workflow.py</code>, bảng pack</td></tr>
+      <tr><td>2 Tool</td><td>Dùng lại 4 skill aegis đã publish, không skill mới</td><td><code>library-ict-sales.json</code>, <code>mcp_client_hub.py</code> (transport aegis)</td></tr>
+      <tr><td>3 Validation</td><td>Kiểm output theo <code>output_schema</code> ở hub; <code>rule_table_decision</code> 1.1.0; golden + <code>_broken</code>; brute force tổ hợp cờ</td><td><code>library-rules.json</code>, <code>services/tests/test_s3_w2_golden.py</code></td></tr>
+      <tr><td>4 Security</td><td>Allowlist aegis; SSO Monitor; không đưa <code>updateBy</code> ra ghi chú / ảnh</td><td><code>ai/redactor.py</code>, aegis <code>response.select</code></td></tr>
+      <tr><td>5 Governance</td><td>L0 chỉ đọc; mọi ghi Jira ở W1-02 sau phiếu duyệt (tự duyệt theo chính sách khi Monitor thuộc AMS, #2477)</td><td><code>governance_worker.py</code>, <code>wf_ams_w1_02</code></td></tr>
+      <tr><td>6 Observability</td><td>Trace mỗi lời gọi MCP; đếm kết luận, MTTR</td><td><code>ai/audit.py</code>, bảng runs / approvals</td></tr>
+      <tr><td>7 Orchestration</td><td>DAG W2, <code>for_each</code> theo SKU và theo mã, <code>workflow_handoff</code> sang W1-02</td><td><code>dag_scheduler.py</code>, <code>library-workflow.json</code></td></tr>
+    </table>
+
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Phần dùng chung (không sửa)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Máy quét / chat</span><span class="d">W1-01 nhận diện UC (luật mới R-9)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Cổng Monitor + cổng dữ liệu</span><span class="d">W1-01 / W1-02 hỏi một lần theo <code>ams_required_fields</code></span></div>
+      </div>
+      <div class="flabel">wf_ams_inc_21_2 (mới, W2)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">s00 đọc ticket</span><span class="d">shop, SKU ≤ 10, mã CTKM ≤ 5, ảnh, Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s01 / s02 mỗi SKU</span><span class="d">getBoomStatus · getProductBySku</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s03 / s04 mỗi mã</span><span class="d">getPromotionByCode · getPromotionRulesByCode</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s05 dữ kiện</span><span class="d">một dòng / SKU × mã</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s06 bảng quyết định</span><span class="d">kết luận / dòng → bảng kết luận → xếp ưu tiên</span></div>
+      </div>
+      <div class="flabel">Phần kết (không sửa)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">s07 ghi chú + ảnh + handoff</span><span class="d">một comment, ảnh từ dữ liệu lượt</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-02 phiếu duyệt</span><span class="d">comment, PL, Assignee, ảnh, trạng thái</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Khoá theo ticket</span><span class="d">chỉ chạy lại khi requester bổ sung / UC lên bản mới</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới (dữ liệu pack)</span><span class="l-accent">Sửa bảng W1 (R-9)</span></div>
+    </div>
+
+    <h3>Các bước (dự kiến, chốt ở T-2)</h3>
+    <table>
+      <tr><th>Bước</th><th>Skill (thư viện, có sẵn)</th><th>Việc · guard</th><th>Sheet</th></tr>
+      <tr><td>s00a</td><td><code>mcp_jira_requester_read_jira_get_issue</code> 1.0.1</td><td>tiêu đề, mô tả, bình luận, đính kèm, Monitor, giờ tạo</td><td>2.1</td></tr>
+      <tr><td>s00r</td><td><code>ticket_agent_comments</code> 1.0.0 + <code>ams_ticket_required_check</code> 1.2.0</td><td>kiểm 4 trường bắt buộc theo bảng W1 (một nguồn, R-2)</td><td>2.1</td></tr>
+      <tr><td>s00c</td><td><code>column_derive</code> 1.0.1</td><td>shop (5 số), SKU (8 số, ≤ 10), mã CTKM (≤ 5, mẫu ở bảng), <code>has_media</code>, <code>has_monitor</code>, <code>ready</code>; ô nhập ở chat thắng giá trị đọc từ ticket</td><td>2.1</td></tr>
+      <tr><td>s01</td><td><code>mcp_ict_boom_read_get_boom_status</code> 1.0.0</td><td><code>for_each</code> SKU, <code>actor_from</code> Monitor; guard <code>ready == 1</code></td><td>RSA</td></tr>
+      <tr><td>s02</td><td><code>mcp_ict_boom_read_get_product_by_sku</code> 1.0.0</td><td>như s01</td><td>4 PIM</td></tr>
+      <tr><td>s03</td><td><code>mcp_ict_promotion_read_get_promotion_by_code</code> 1.0.0</td><td><code>for_each</code> mã CTKM (bỏ trùng), <code>actor_from</code> Monitor</td><td>4 (a)</td></tr>
+      <tr><td>s04</td><td><code>mcp_ict_promotion_read_get_promotion_rules_by_code</code> 1.0.0</td><td>như s03</td><td>4 (c) (d), loại KM</td></tr>
+      <tr><td>s05a…c</td><td><code>column_derive</code> + <code>table_unnest</code></td><td>gom kết quả (dòng lỗi giữ lý do có kiểu), trải SKU × mã, tính dữ kiện (bảng dưới)</td><td>4</td></tr>
+      <tr><td>s06a</td><td><code>rule_table_decision</code> 1.1.0</td><td>một kết luận / dòng (luật loại trừ nhau)</td><td>5 / 8</td></tr>
+      <tr><td>s06b, s06c</td><td><code>table_lookup</code> 1.0.0, <code>table_sort</code> 1.0.1</td><td>PL / đội / ưu tiên / câu phản hồi từ <code>ams_w2_conclusions</code>; dòng đầu quyết kết luận ticket</td><td>5 / 6</td></tr>
+      <tr><td>s07a…d</td><td><code>column_derive</code>, <code>table_evidence_image</code> 1.1.0, <code>template_columns_select</code> 1.0.1</td><td>dòng ghi chú mỗi cặp, ảnh bằng chứng, comment requester, thẻ kết quả</td><td>4 / 8</td></tr>
+      <tr><td>s07e</td><td><code>workflow_handoff</code> → <code>wf_ams_w1_02</code></td><td>guard: có kết luận và không degraded; khoá bàn giao như INC-21.1 <code>s05h_handoff</code> (<code>business_keys</code>, <code>pl_classify_only</code>, <code>reply_*</code>)</td><td>5 / 6 / 8</td></tr>
+    </table>
+    <p>Lời gọi tối đa mỗi lượt: 10 × 2 + 5 × 2 = 30. Bước s00…s07 chép khuôn từ <code>wf_ams_inc_21_1</code> 1.13.1 (các bước đọc ticket và phần kết đã qua E2E). Chép, không dùng chung bước: nền tảng chưa có gọi workflow con đồng bộ (cùng lý do với INC-26.1, Autonomous Decisions của spec đó).</p>
+
+    <h3>Dữ kiện (một dòng mỗi SKU × mã CTKM)</h3>
+    <table>
+      <tr><th>Cột</th><th>Công thức (tất định)</th><th>Nguồn</th></tr>
+      <tr><td><code>in_boom</code>, <code>groups_present</code></td><td><code>totalCount &gt; 0</code>; tập <code>templates[].groupCode</code></td><td>getBoomStatus</td></tr>
+      <tr><td><code>boom_group_ok</code></td><td>nhóm requester nêu (boom giá / hotsale; không nêu ⇒ BoomGia hoặc BoomGia_Hotsale) có trong <code>groups_present</code></td><td>ticket + getBoomStatus</td></tr>
+      <tr><td><code>hotsale_code</code></td><td><code>hotSalePromotionCode</code> (vắng = không có)</td><td>getBoomStatus</td></tr>
+      <tr><td><code>boom_updated</code></td><td><code>lastModificationTime</code></td><td>getBoomStatus</td></tr>
+      <tr><td><code>pim_found</code>, ngành / loại</td><td>như INC-21.1</td><td>getProductBySku</td></tr>
+      <tr><td><code>promo_found</code></td><td><code>code</code> không rỗng và bằng mã đã hỏi (chuẩn hoá chữ hoa)</td><td>getPromotionByCode</td></tr>
+      <tr><td><code>in_effect</code></td><td>giờ tạo ticket (giờ VN) nằm trong [<code>fromDate fromHour</code>, <code>toDate toHour</code>]; thiếu giờ ⇒ cả ngày. Không dùng <code>status</code> (chưa có bảng nghĩa)</td><td>getPromotionByCode + jira</td></tr>
+      <tr><td><code>shop_ok</code></td><td><code>shopConditions</code> rỗng, hoặc có dòng <code>shopCode</code> = shop và khoảng ngày của dòng phủ giờ tạo ticket</td><td>getPromotionByCode</td></tr>
+      <tr><td><code>sku_scope</code></td><td><code>excluded</code> nếu SKU ∈ <code>itemInputExcludes</code>; <code>listed</code> nếu <code>itemInputs</code> rỗng hoặc có <code>itemCode</code> = SKU; <code>not_listed</code> nếu <code>itemInputs</code> chỉ có itemCode mà không có SKU; <code>unknown</code> nếu có dòng theo ngành / thương hiệu mà chưa đối chiếu được mã (OQ-4)</td><td>getPromotionByCode</td></tr>
+      <tr><td><code>boom_kind</code></td><td>Ba trạng thái, tra bảng gói mới <code>ams_boom_promo_outputs</code> (OQ-3, AD-6). <code>on_boom</code>: có ít nhất một phần tử <code>outputs[]</code> (hoặc điều kiện <code>installmentConditions</code>) khớp một dòng <code>on_boom = true</code>. <code>not_on_boom</code>: mọi phần tử đều khớp dòng <code>on_boom = false</code>. <code>unknown</code>: còn lại (có phần tử không khớp dòng nào, hoặc <code>outputs[]</code> rỗng)</td><td>getPromotionRulesByCode + getPromotionByCode + bảng</td></tr>
+      <tr><td><code>print_flag</code></td><td>chỉ có khi OQ-1 = A; hiện để <code>null</code> và luật tương ứng không có trong bảng</td><td>(chưa có)</td></tr>
+      <tr><td><code>excluded_by_hotsale</code></td><td><code>hotsale_code</code> ≠ '' và ≠ mã đang xét và <code>hotsale_code</code> ∈ <code>promotionExcludes[].code</code></td><td>getPromotionRulesByCode + getBoomStatus</td></tr>
+      <tr><td><code>boom_stale</code></td><td><code>boom_updated</code> &lt; <code>creationTime</code> của cơ cấu (dữ liệu boom chưa cập nhật kể từ khi tạo cơ cấu). Chỉ là đề xuất cho bước 4 (c) — OQ-2</td><td>getBoomStatus + getPromotionRulesByCode</td></tr>
+      <tr><td><code>lookup_ok</code></td><td>bốn lời gọi của cặp không lỗi</td><td>report của từng bước</td></tr>
+    </table>
+
+    <h3>Bảng quyết định (s06a, đề xuất — AMS xác nhận ở T-1)</h3>
+    <p>Luật xét theo thứ tự Bước 4 của sheet; mỗi dòng khớp đúng một luật (điều kiện viết loại trừ nhau, có test brute force như INC-21.1 T-4).</p>
+    <table>
+      <tr><th>#</th><th>Kết luận</th><th>Điều kiện trên dòng</th><th>Nhánh</th><th>Hướng xử lý</th></tr>
+      <tr><td>—</td><td><code>lookup_failed</code></td><td>not lookup_ok</td><td>—</td><td>dòng «chưa tra được» + lý do; không dự phần chọn kết luận ticket</td></tr>
+      <tr><td>1</td><td><code>need_info</code></td><td>thiếu shop / SKU / mã CTKM / ảnh, quá 10 SKU, quá 5 mã, hoặc SKU không có trên PIM</td><td>8</td><td>nhờ requester bổ sung đúng trường thiếu</td></tr>
+      <tr><td>2</td><td><code>boom_missing</code></td><td>not in_boom hoặc not boom_group_ok</td><td>— (OQ-6)</td><td>boom chưa hiện ⇒ thuộc INC-21.1, không kết luận ở đây; ghi chú nhờ AMS chạy INC-21.1</td></tr>
+      <tr><td>3</td><td><code>promo_not_found</code></td><td>not promo_found</td><td>8</td><td>mã CTKM không có trên Promotion, nhờ kiểm lại mã</td></tr>
+      <tr><td>4</td><td><code>promo_not_in_effect</code></td><td>promo_found and not in_effect</td><td>8</td><td>CTKM chưa tới hoặc đã hết hiệu lực lúc báo lỗi, đúng thiết kế</td></tr>
+      <tr><td>5</td><td><code>shop_not_applied</code></td><td>… and not shop_ok</td><td>8</td><td>CTKM không áp cho shop</td></tr>
+      <tr><td>6</td><td><code>sku_not_in_promo</code></td><td>… and sku_scope ∈ {excluded, not_listed}</td><td>8</td><td>SKU không thuộc / bị loại trừ khỏi cơ cấu</td></tr>
+      <tr><td>7</td><td><code>promo_kind_not_on_boom</code></td><td>… and boom_kind = not_on_boom</td><td>8</td><td>phản hồi requester đúng câu AMS: «Loại KM này không lên boom theo quy định hiện hành.» (OQ-3)</td></tr>
+      <tr><td>8</td><td><code>excluded_by_hotsale</code></td><td>… and boom_kind = on_boom and excluded_by_hotsale</td><td>5 / 6 (OQ-5)</td><td>theo AMS, KM in lên boom không loại trừ KM có cơ cấu trên RSA; thấy loại trừ là cấu hình bất thường ⇒ chuyển PL Data kèm mã CTKM bị loại trừ (AMS xác nhận 11/12)</td></tr>
+      <tr><td>9</td><td><code>boom_data_stale</code></td><td>… and boom_kind = on_boom and boom_stale</td><td>8 (OQ-2)</td><td>dữ liệu boom chưa cập nhật sau khi tạo cơ cấu, in lại sau lần cập nhật kế tiếp</td></tr>
+      <tr><td>10</td><td><code>unexplained</code></td><td>luật 1–9 không khớp: mọi điều kiện trên đều đạt, hoặc sku_scope = unknown, hoặc boom_kind = unknown (AD-6)</td><td>5 / 6</td><td>chuyển PL Data kèm bảng dữ kiện; ghi rõ «chưa kiểm được cờ in boom» khi OQ-1 ≠ A</td></tr>
+    </table>
+    <p>Khi OQ-1 = A, thêm luật <code>print_flag_off</code> (sau #7) với điều kiện <code>print_flag == false</code>, và <code>unexplained</code> yêu cầu <code>print_flag == true</code>.</p>
+
+    <h3>Bảng kết luận → PL / đội (dữ liệu, <code>ams_w2_conclusions</code>)</h3>
+    <p>Thêm dòng <code>use_case = INC-21.2</code>, <code>project = FADS</code>, đủ 13 cột. Theo khuôn INC-21.1 1.10.0 (#2515): nhánh phản hồi requester ghi PL Data chỉ để phân loại (<code>pl_classify_only = true</code>, Assignee = Monitor); nhánh chuyển dự án PL Data, người lấy từ <code>ams_assignee_by_pl</code> của W1 (FADS · Data). Câu <code>requester_reply_*</code> là dữ liệu bảng, AMS duyệt nguyên văn ở T-1.</p>
+    <table>
+      <tr><th>Kết luận</th><th>priority (đề xuất)</th><th>PL</th><th>pl_classify_only</th><th>Đội</th></tr>
+      <tr><td><code>unexplained</code></td><td>1</td><td>Data</td><td>false</td><td>— (người theo PL)</td></tr>
+      <tr><td><code>need_info</code></td><td>3</td><td>Data</td><td>true</td><td>—</td></tr>
+      <tr><td><code>excluded_by_hotsale</code></td><td>2</td><td>Data</td><td>false</td><td>— (người theo PL)</td></tr>
+      <tr><td><code>promo_not_found</code> … <code>boom_data_stale</code> (trừ <code>excluded_by_hotsale</code>)</td><td>4 … 9</td><td>Data</td><td>true</td><td>—</td></tr>
+      <tr><td><code>boom_missing</code></td><td>10</td><td>(trống, OQ-6)</td><td>—</td><td>—</td></tr>
+    </table>
+    <p>Đổi loại ticket sang Support Request cho nhánh không lỗi (như INC-21.1 1.13.0, #2535): chưa làm, chờ OQ-9.</p>
+
+    <h3>Bảng mới <code>ams_boom_promo_outputs</code> (pack W2)</h3>
+    <p>Mỗi dòng: điều kiện trên dữ liệu cơ cấu → loại KM + <code>on_boom</code> (true / false) + nhãn hiển thị. Theo AMS (OQ-3, 11/12) có ba loại lên boom: <b>giảm giá (giá gạch)</b>, <b>tặng PMH</b>, <b>trả góp 0%</b>; mọi loại khác không lên. Ánh xạ trường sang loại KM chưa kiểm trên dữ liệu thật: giá gạch và PMH dự kiến đọc ở <code>outputs[]</code> của <code>getPromotionRulesByCode</code> (<code>discount</code>, <code>couponCode</code>, <code>giftCode</code>…), trả góp 0% có thể nằm ở <code>installmentConditions</code> của <code>getPromotionByCode</code>. Không viết luật loại KM trong biểu thức bước.</p>
+    <p><b>Hợp đồng đã đọc (repo, chưa gọi thật, 11/12).</b> Nguồn: <code>tools/mcp_mock/fixtures/ict-promotion-read.json</code> (hợp đồng aegis MR !218, DTO <code>promotion-portal-api</code>). <code>getPromotionRulesByCode</code> trả <code>code</code>, <code>updateBy</code> (mã NV, không dùng — AD-4), <code>creationTime</code>, <code>promotionExcludes[{code, name, promotionExcludeType}]</code>, <code>outputs[{qualifierCode, operatorCode, quantity, minQuantity, maxQuantity, minValue, maxValue, discount, itemCode, categoryCode, brandCode, giftCode, couponCode, paymentMethodCode}]</code>. <code>getPromotionByCode</code> trả thêm <code>installmentConditions[{tenures}]</code> và <code>paymentConditions[{paymentType, paymentForms}]</code>. Mã không tồn tại ⇒ 200 với <code>code</code> null.</p>
+    <p><b>Dòng khởi tạo của bảng (chưa kiểm chứng, AD-5).</b> Mỗi dòng: điều kiện trên một phần tử <code>outputs[]</code> (hoặc trên <code>installmentConditions</code>) → <code>kind</code>, <code>on_boom</code>, nhãn. Ứng viên theo tên trường: giá gạch ⇐ <code>discount</code> &gt; 0; tặng PMH ⇐ <code>couponCode</code> hoặc <code>giftCode</code> không rỗng; trả góp 0% ⇐ <code>installmentConditions</code> không rỗng. Đây là giả thuyết theo tên trường, không phải dữ liệu thật: bảng mang cột <code>verified_against</code> = null tới T-9. Loại KM khác (vd BH 1 đổi 1 của KM-1026-1455) chưa có dòng nào ⇒ <code>boom_kind = unknown</code> ⇒ <code>unexplained</code>, cho tới khi T-9 thêm dòng <code>on_boom = false</code> từ response thật (OQ-11).</p>
+
+    <h3>Phần W1 (chủ W1 duyệt, R-9)</h3>
+    <ul>
+      <li><code>ams_use_case_routes</code>: INC-21.2 → <code>wf_ams_inc_21_2</code>, <code>needs_confirmation 0</code>, <code>concludes true</code>.</li>
+      <li><code>ams_use_case_keywords</code>: INC-21.2 = (boom) AND (khuyến mãi | KM | CTKM), trọng số 2. Hai dòng INC-21.1 thêm <code>none_of</code> cùng mẫu chữ KM để không hoà điểm. Đây là thay đổi hành vi của INC-21.1: ticket boom có nhắc KM sẽ sang INC-21.2. Chấm lại bộ 143 vé mẫu bằng harness của spec keyword-fix (R-9 acceptance).</li>
+      <li><code>ams_use_case_fields</code>: FADS · INC-21.2, Epic theo OQ-7, <code>monitor_only false</code>.</li>
+      <li><code>ams_required_fields</code>: 4 dòng INC-21.2 (shop, sku chép mẫu INC-21.1; media; promotion_code mẫu <code>KM-\d{4}-\d{4}</code> theo các mã thật đã thấy — OQ-10).</li>
+      <li><code>s07c_action.allowed_targets</code> + <code>wf_ams_inc_21_2</code>: chỉ thêm ở lần publish (handoff chỉ tới workflow đã publish).</li>
+    </ul>
+
+    <h3>Điểm HITL và cổng nền tảng chạm tới (playbook Pha 2)</h3>
+    <table>
+      <tr><th>Cổng</th><th>Ảnh hưởng</th></tr>
+      <tr><td>Phiếu W1-02</td><td>Như INC-21.1 (H-1): Monitor thuộc AMS ⇒ <code>s05c_conclusion_approval</code>, tự duyệt theo chính sách; ngoài AMS ⇒ <code>s05_approval</code>. Từ chối ⇒ không comment.</td></tr>
+      <tr><td>Token + kết nối</td><td>Hai server <code>item_actor_sso</code>; <code>jira-requester-read</code> <code>runner_pat</code> như INC-21.1. Không bước MCP mới ngoài server đã gắn ⇒ không chặn publish; vẫn kiểm <code>ready</code> sau deploy.</td></tr>
+      <tr><td>Bàn giao</td><td><code>handoff_inputs</code> chỉ là đường dẫn; mọi đúng/sai tính ở bước derive; <code>rerun_on_target_upgrade</code> có sẵn ở bước W1-01 → UC.</td></tr>
+      <tr><td>Quyền Promotion của Monitor</td><td>INC-02.1 E2E 30/11 gặp 403 <code>IAMAPI:00403</code> khi người chạy không có quyền đọc Promotion. Monitor test của INC-21.2 phải có quyền đọc Promotion ICT; thiếu quyền ⇒ R-7 lý do rõ.</td></tr>
+      <tr><td>Tenant</td><td>Chỉ fptshop (FADS). Không cấu hình long_chau (UC không có ở Long Châu).</td></tr>
+    </table>
+
+    <h3>Đo lường (G0 inv. 5)</h3>
+    <table>
+      <tr><th>Chỉ số</th><th>Cách đo</th><th>Mốc</th></tr>
+      <tr><td>Khớp nhánh dry-run</td><td>Nhánh tự động = kết luận AMS trên vé đã đóng</td><td>≥ 90% (R-11)</td></tr>
+      <tr><td>MTTR INC-21.2</td><td>Tạo ticket → comment kết luận đầu tiên</td><td>Trước: đo trên vé đã đóng; sau: theo tuần</td></tr>
+      <tr><td>Tỷ lệ tự kết luận</td><td>Lượt có kết luận ≠ <code>unexplained</code> và phiếu duyệt không sửa / tổng lượt</td><td>B chốt sau dry-run</td></tr>
+      <tr><td>Phân bố kết luận</td><td>Đếm <code>check_id</code></td><td>Theo dõi; <code>unexplained</code> cao ⇒ xem lại OQ-1</td></tr>
+      <tr><td>Định tuyến W1</td><td>Vé INC-21.2 bị vào INC-21.1 và ngược lại</td><td>0 trên bộ mẫu (R-9)</td></tr>
+    </table>
+
+    <h3>Lựa chọn đã cân nhắc</h3>
+    <table>
+      <tr><th>Phương án</th><th>Kết luận</th></tr>
+      <tr><td>Workflow riêng <code>wf_ams_inc_21_2</code> (chọn)</td><td>Tool, đầu vào, bảng quyết định khác INC-21.1; playbook: MR của UC chỉ đổi phần của UC đó</td></tr>
+      <tr><td>Thêm nhánh KM vào <code>wf_ams_inc_21_1</code></td><td>Loại: đổi hành vi một UC đã DONE, golden INC-21.1 phải sửa, mỗi lượt INC-21.1 thêm lời gọi Promotion không cần</td></tr>
+      <tr><td>Bảng biến thể <code>ams_w2_use_case_variants</code> như INC-26.1</td><td>Loại: biến thể đó dùng khi các bước giống hệt; ở đây bước khác</td></tr>
+      <tr><td>Kết luận bằng LLM đọc JSON Promotion</td><td>Loại (G0 inv. 2)</td></tr>
+      <tr><td>Chụp màn hình RSA In Bom làm bằng chứng</td><td>Loại: ảnh dựng từ dữ liệu API như INC-21.1</td></tr>
+    </table>
+
+    <h3>File dự kiến (G4.1)</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_inc_21_2.json</code> (mới)</td><td>workflow 1.0.0, <code>external_tables</code>, <code>intent_labels</code>, <code>tenants [fptshop]</code></td></tr>
+      <tr><td><code>packs/authoring/ams-w2-order-payment-investigation.json</code> + <code>packs/ams-w2-order-payment-investigation.json</code> (sinh)</td><td><code>include_workflows</code>, dòng <code>ams_w2_conclusions</code>, bảng mới <code>ams_boom_promo_outputs</code>, <code>pack_version</code> (từ số ci lúc code; hôm nay 0.7.62, bảng kết luận 1.60.0)</td></tr>
+      <tr><td><code>tools/mcp_mock/fixtures/ict-promotion-read.json</code>, <code>ict-boom-read.json</code></td><td>thêm <code>fixture_by_argument</code> cho ca golden (dữ liệu tổng hợp); hợp đồng không đổi</td></tr>
+      <tr><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_21_2.jsonl</code>, <code>_broken.jsonl</code> (mới)</td><td>một ca mỗi kết luận + biên</td></tr>
+      <tr><td><code>services/tests/test_ams_&lt;issue&gt;_inc212_*.py</code> (mới)</td><td>pack, brute force, chiến lược token, PII, chữ người dùng</td></tr>
+      <tr><td><code>docs/specs/_tools/dwf-tool-bindings.json</code>, <code>dwf_catalog.py</code> → sinh lại <code>docs/integrations/mcp-requirements.html</code>, <code>mcp-tool-contracts.html</code></td><td>dòng INC-21.2#n; hai server ghi thêm workflow dùng</td></tr>
+      <tr><td><code>scripts/e2e/fixtures/pack_goldens.json</code></td><td>hàng INC-21.2</td></tr>
+      <tr><td>W1 (chủ W1): <code>packs/authoring/ams-w1-ticket-coordination.json</code> + bản sinh, golden <code>wf_ams_w1_01.jsonl</code></td><td>mục «Phần W1»; hôm nay W1-01 1.123.0, routes 1.23.0, keywords 1.45.0, fields 1.55.0, required 1.37.0</td></tr>
+      <tr><td>Test ghim phiên bản (vd <code>test_s3_w2_pack.py</code>, các test ghim <code>ams_w2_conclusions</code>)</td><td>chỉ đổi số ghim; lấy danh sách bằng grep lúc code</td></tr>
+    </table>
+
+    <h3>Ngoài repo này</h3>
+    <ul>
+      <li>aegis: chỉ khi OQ-1 = A (thêm cờ in boom và/hoặc mã KM đang in trên boom vào allowlist).</li>
+      <li>Console aegis: Monitor test có quyền gọi <code>ict-promotion-read</code> và quyền đọc Promotion ICT.</li>
+      <li>AMS: thẻ nghiệp vụ (T-1), vé dry-run (OQ-8), Epic (OQ-7).</li>
+    </ul>
+
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Đặt workflow ở pack W2, tenant fptshop</td><td>Cùng server, cùng khuôn handoff với INC-21.1</td></tr>
+      <tr><td>AD-2</td><td>Không dùng <code>status</code> của CTKM để rẽ nhánh, chỉ hiển thị</td><td>Chưa có bảng nghĩa (OQ-19 của SR-23.2); dùng ngày + giờ hiệu lực</td></tr>
+      <tr><td>AD-3</td><td>Tối đa 10 SKU, 5 mã CTKM; vượt ⇒ need_info</td><td>Như trần INC-21.1 / SR-23.2; không cắt ngầm</td></tr>
+      <tr><td>AD-4</td><td>Không đưa <code>updateBy</code> vào ghi chú, ảnh, thẻ</td><td>Mã nhân viên; không cần cho kết luận</td></tr>
+      <tr><td>AD-5</td><td>T-0 không gọi thật trước khi code; ánh xạ loại KM (bảng <code>ams_boom_promo_outputs</code>) kiểm bằng response thật của s03 / s04 ở T-9, trên ticket <code>[AI TEST]</code> mang KM-1126-0810, KM-1026-1422, KM-1026-1455. Lệch ⇒ sửa dòng bảng + bump phiên bản bảng, chạy lại golden, rà riêng phần chênh</td><td>Owner chốt 11/12. aegis <code>lc-sso-user</code> chỉ nhận phiên SSO của chính người gọi; nền tảng lấy phiên Monitor qua <code>item_actor_sso</code>, không có đường gọi thử bằng token lấy tay. Workflow có sẵn (SR-23.2) nhận mã đơn, không nhận mã CTKM tuỳ ý. Golden / test chạy trên mock nên không cần token</td></tr>
+      <tr><td>AD-6</td><td><code>boom_kind</code> ba trạng thái; <code>unknown</code> chỉ khớp luật 10 (<code>unexplained</code>, PL Data); luật 8, 9 đòi <code>on_boom</code></td><td>G0 inv. 4: trường chưa ánh xạ không được thành câu «KM không lên boom» gửi requester; chuyển Data là trạng thái người xử lý được</td></tr>
+      <tr><td>AD-7</td><td>Mặc định các OQ chưa có câu trả lời AMS (handoff «Owner decisions»): OQ-2 so <code>lastModificationTime</code> của boom với <code>creationTime</code>; OQ-4 cơ cấu theo ngành / thương hiệu ⇒ <code>sku_scope = unknown</code> ⇒ <code>unexplained</code>; OQ-6 boom chưa hiện ⇒ dừng, ghi chú nhờ chạy INC-21.1, không PL; OQ-7 Epic để trống; OQ-9 không đổi loại ticket; OQ-10 mẫu <code>KM-\d{4}-\d{4}</code>, thiếu mã ⇒ hỏi requester</td><td>Không trả lời thay AMS; AMS trả lời khác ⇒ sửa dữ liệu pack</td></tr>
+      <tr><td>AD-8</td><td>Thứ tự: implement → E2E thật → MR → reviewer merge vào <code>ci</code> → AMS nghiệm thu. T-1 (thẻ nghiệp vụ) chuyển thành nghiệm thu sau merge, không chặn code. Điểm AMS chưa xác nhận (câu phản hồi requester, OQ-2, 4, 6, 7, 9, 10, 12) liệt kê trong mô tả MR</td><td>Owner chốt 11/12, bỏ yêu cầu «AMS xác nhận thẻ trước Pha 3» của playbook cho UC này. Nghiệp vụ là dữ liệu pack nên AMS trả lời khác chỉ sửa bảng + bump</td></tr>
+      <tr><td>AD-9</td><td>OQ-12: <code>excluded_by_hotsale</code> tính mọi kiểu <code>promotionExcludeType</code> (đúng công thức §Dữ kiện); kiểu loại trừ ghi ở cột dữ kiện <code>excl_type</code> để giới hạn một kiểu sau này chỉ là sửa một biểu thức</td><td>Owner chốt 14/12. SR-23.2 coi mọi loại trừ trên đơn là «không đối chiếu» (nghĩa kiểu chưa xác minh, spec <code>ams-sr-23-ict-order-checks</code> OQ-6), nên không có căn cứ để lọc kiểu</td></tr>
+      <tr><td>AD-10</td><td>Bộ 143 vé mẫu của <code>ams-w1-01-keyword-fix</code> và <code>engine_score.py</code> không có trong repo / trên máy ⇒ kiểm hồi quy R-9 bằng mọi vé có sẵn trong repo (golden <code>wf_ams_*.jsonl</code>, hằng chuỗi test định tuyến) chạy hai lần (bảng ci và bảng mới) bằng chính <code>s07a_project_key</code>; kết quả ở <code>docs/_handoff/ams-inc-21-2-aegis-stage-1-b-scoring.md</code></td><td>Owner chốt 14/12. 101.856 mục, chỉ 327 mục có «boom» (chỉ chúng đổi được); 370 mục không có «boom» lấy ngẫu nhiên: 0 lệch</td></tr>
+      <tr><td>AD-11</td><td>Publish (<code>status: published</code>, <code>allowed_targets</code> của W1-01) nằm trong MR chính, làm ở Stage 5 trước E2E; không MR nhỏ riêng</td><td>Owner chốt 14/12. E2E qua W1 cần workflow published; từ khoá W1 mới đã chuyển vé boom + KM sang INC-21.2, nên merge phải kèm khả năng chạy</td></tr>
+      <tr><td>AD-12</td><td>Hai chuỗi trong <code>test_ams_2084_sr232_routing.py</code> (<code>PASSING_MENTIONS</code>) đổi ghim INC-21.1 → INC-21.2: «Boom giá sản phẩm hotsale không in được BOM, shop đã áp mã KM» và «In Bom: sản phẩm có CTKM nhưng không lên boom giá»</td><td>Owner chốt 14/12 (phương án 1, theo luật R-9). Hệ quả đã biết: ca «không in được boom» có nhắc KM thoáng qua cũng sang INC-21.2; nêu trong mô tả MR cho chủ W1 và AMS</td></tr>
+      <tr><td>AD-13</td><td>Quyết định khi dựng Stage 1: luật 7, 8, 9 đòi <code>sku_scope = listed</code> (nên <code>unknown</code> luôn ra <code>unexplained</code>); ngày hiệu lực không đọc được ⇒ không kết luận «hết hiệu lực»; <code>boom_missing</code> để PL trống và không có câu requester (ghi chú nhờ chạy INC-21.1); <code>fromHour</code>/<code>toHour</code> đọc là giờ UTC trong ngày như SR-23.2 (ICT không có offset), in cho người dùng theo giờ VN và bỏ cụm giờ khi cửa sổ phủ cả ngày; bảng khởi tạo không có dòng <code>on_boom = false</code> nên golden luật 7 là test Python thêm dòng bảng thử trước khi biên dịch (golden JSONL không ghi đè bảng theo ca); mã CTKM trong <code>ams_required_fields</code> dùng mẫu <code>\bkm-\d{4}-\d{4}\b</code> (văn bản đã fold chữ thường), tên trường <code>promotion_code</code>; từ khoá «KM» khớp từ riêng, không khớp «km/h», «Kmart»; chỉ nhận «khuyến mãi», không nhận «khuyến mại»</td><td>Quyết định tự chủ (G1); AMS trả lời khác ⇒ sửa dữ liệu pack</td></tr>
+    </table>
+
+    <h3>Technology verification (G3)</h3>
+    <p>Không thêm thư viện hay phiên bản phụ thuộc mới. Chỉ dùng skill thư viện và engine biểu thức đang có trên ci; phiên bản skill đã đọc từ <code>library-ict-sales.json</code> trên <code>bfbc1aad</code>.</p>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Chốt đường đọc + hợp đồng 4 tool; ghi vào §Design. Phạm vi đổi 11/12 (AD-5): gọi thật dời sang T-9</td><td>M</td><td>—</td><td>✅ 2026-12-11 — đường đọc = <code>item_actor_sso</code> (như SR-23.2 <code>s02a</code> / <code>s02b</code>); hợp đồng <code>outputs[]</code>, <code>promotionExcludes</code>, <code>creationTime</code>, <code>installmentConditions</code> đọc từ mock fixture; ánh xạ loại KM chưa kiểm chứng (OQ-11)</td></tr>
+      <tr><td>T-1</td><td>Thẻ nghiệp vụ INC-21.2 (≤ nửa trang: dữ liệu bắt buộc, bảng quyết định, câu phản hồi, 3–5 ca nghiệm thu) gửi AMS xác nhận; trả lời OQ-1…OQ-10. Theo AD-8: làm sau merge, cùng lượt AMS test</td><td>M + AMS</td><td>T-10</td><td>⬜ (AMS đã trả lời OQ-3, OQ-5; owner chốt OQ-1)</td></tr>
+      <tr><td>T-2</td><td>Tạo issue + <code>claim.sh &lt;n&gt; --spec ams-inc-21-2-aegis</code> (cần owner đồng ý tạo milestone)</td><td>M</td><td>approve spec</td><td>✅ 2026-12-11 — <code>#3068</code> (<code>kind::feature</code>, P2, <code>area::connectors</code>, milestone <code>ams-inc-21-2-aegis</code>), <code>claim.sh</code>: nhánh <code>feat/3068-ams-inc-21-2-aegis</code>, worktree <code>tmp/wt-3068</code>, từ <code>origin/ci</code> <code>9180e3e85</code></td></tr>
+      <tr><td>T-3</td><td>Fragment <code>wf_ams_inc_21_2</code> + bảng <code>ams_boom_promo_outputs</code> + dòng <code>ams_w2_conclusions</code>, sinh pack W2</td><td>M</td><td>T-2</td><td>✅ 2026-12-14 (Stage 1) — fragment 22 bước <code>tested</code>, bảng <code>ams_boom_promo_outputs</code> 1.0.0 (4 dòng giả thuyết, <code>verified_against</code> null), 10 dòng <code>ams_w2_conclusions</code> 1.63.0, pack W2 0.7.76; so JSON với ci: chỉ phần thêm; <code>check_pack_versions</code> rc 0; <code>pack_lint</code> không finding mới (trừ thiếu golden, T-4); chạy thử 88 ca mock bằng toán tử thật: 84 đúng + 4 lệch nhãn «degraded» (bước cho <code>lookup_failed</code>)</td></tr>
+      <tr><td>T-4</td><td>Mock fixture, golden + <code>_broken</code>, test pack / brute force / token / PII</td><td>M</td><td>T-3</td>✅ 2026-12-14 (Stage 2) — mock tổng hợp (Stage 1, 88 ca); golden <code>wf_ams_inc_21_2.jsonl</code> 95 ca + <code>_broken</code> 1 ca; <code>test_ams_3068_inc212_pack.py</code> 38 test (37 pass; 1 đỏ có sẵn trên ci do <code>FinishError</code> W1-01); brute force 3 072 tổ hợp + 1 408 dòng s05e với đủ ba <code>boom_kind</code>; 6 phép gỡ phần sửa đều làm test đỏ (<code>docs/_handoff/ams-inc-21-2-aegis-stage-2-done.md</code>); <code>pack_lint</code> 0 finding mới</td></tr>
+      <tr><td>T-5</td><td>Phần W1 (routes, keywords, fields, required), golden W1-01, chấm lại 143 vé mẫu; xin chủ W1 đồng ý</td><td>M + chủ W1</td><td>T-2</td><td>🔄 2026-12-14 (Stage 1) — W1-01 1.141.0, routes 1.24.0, keywords 1.47.0, fields 1.58.0, required 1.49.0, golden W1-01 +3 ca, <code>test_ams_3068_inc212_w1_routing.py</code> 63 ca; kiểm hồi quy thay bộ 143 vé (AD-10): 0 ca đổi UC ngoài boom + KM; <code>allowed_targets</code> thêm ở Stage 5 (AD-11); còn chờ chủ W1 đồng ý (mô tả MR)</td></tr>
+      <tr><td>T-6</td><td>Bindings + catalog, sinh lại tài liệu MCP; hàng <code>pack_goldens.json</code></td><td>M</td><td>T-3</td><td>✅ 2026-12-14 (Stage 2, phạm vi đổi) — hàng <code>wf_ams_inc_21_2</code> ở <code>pack_goldens.json</code>. Không thêm binding ở <code>dwf-tool-bindings.json</code>: khuôn fragment riêng (<code>ams-inc-26-1-aegis</code>) không có binding, file này chỉ phục vụ workflow sinh từ workbook. Không sinh lại <code>mcp-requirements</code> / <code>mcp-tool-contracts</code> trong MR này: chạy builder trên <code>origin/ci</code> kéo theo thay đổi không liên quan (docs trên ci đã lỗi thời, vd. công cụ Confluence), builder nhận đúng <code>wf_ams_inc_21_2</code> và idempotent; sinh lại là việc riêng</td></tr>
+      <tr><td>T-7</td><td><code>check_pack_versions --base origin/ci</code> rc 0; test EKS so baseline ci (0 đỏ mới); test đỏ khi gỡ</td><td>M</td><td>T-4, T-5, T-6</td><td>✅ 2026-12-14 (Stage 3) — rebase lên <code>origin/ci</code> <code>5ba02eb8b</code> (bump <code>ams_use_case_fields</code> 1.59.0, <code>ams_required_fields</code> 1.50.0, W1-01 1.143.0 vì ci cùng lấy 1.58.0 / 1.49.0 / 1.142.0); <code>check_pack_versions --base origin/ci</code> rc 0; đỏ của nhánh ⊆ đỏ của ci, ngoại lệ duy nhất là <code>test_ams_3068_inc212_pack::…fragment_and_runs_for_fptshop_only</code> (cùng <code>FinishError</code> W1-01 làm hỏng mọi test dùng <code>finished_text</code> trên ci); EKS <code>test_s3_w2_pack.py</code> nhánh = ci = 7 đỏ (<code>docs/_handoff/ams-inc-21-2-aegis-stage-3-done.md</code>)</td></tr>
+      <tr><td>T-8</td><td>Rà độc lập thiết kế + code (0 P0/P1), rà riêng phần chênh</td><td>Reviewer</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>E2E 7 kịch bản + ca nghiệm thu trên ticket <code>[AI TEST]</code> FADS mới (draft trước, đăng khi owner đồng ý); kiểm ánh xạ loại KM bằng response thật của s03 / s04 (AD-5), sửa bảng nếu lệch. Theo quyết định 15/12: làm SAU khi MR được merge và ci được build</td><td>M</td><td>T-10</td><td>🔄 2026-12-15 — publish + <code>allowed_targets</code> xong (AD-11); kế hoạch + nháp ticket ở <code>docs/_handoff/ams-inc-21-2-aegis-stage-5-e2e-plan.md</code>; chưa chạy E2E, chưa kiểm AD-5</td></tr>
+      <tr><td>T-10</td><td>Tạo MR vào <code>ci</code> (<code>Refs #3068</code>, đóng issue sau E2E); publish + <code>allowed_targets</code> đã nằm trong MR (AD-11); reviewer merge và bấm Play <code>deploy-eks</code> (không phải việc của agent); kiểm sau deploy (image = sha, published, <code>ready</code>, chính sách duyệt không stale, log api không <code>seeding failed</code>)</td><td>M</td><td>T-8</td><td>⬜ (MR tạo ở bước kế)</td></tr>
+      <tr><td>T-11</td><td>Dry-run trên vé đã đóng (R-11); hướng dẫn test cho AMS; AMS nghiệm thu</td><td>M + AMS</td><td>T-10</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Kiểm bằng</th></tr>
+      <tr><td>R-1</td><td><code>pack_lint.py</code>, <code>check_pack_versions.py</code>, test pack W2 (workflow khác không đổi byte)</td></tr>
+      <tr><td>R-2</td><td>test #2333 mọi dòng <code>ams_required_fields</code>; golden thiếu từng trường</td></tr>
+      <tr><td>R-3, R-4</td><td>golden <code>wf_ams_inc_21_2.jsonl</code> (một ca mỗi kết luận), <code>_broken</code>, test brute force tổ hợp cờ</td></tr>
+      <tr><td>R-5</td><td>test chiến lược token theo workflow; golden không Monitor</td></tr>
+      <tr><td>R-6</td><td>golden <code>writes_before_approval = 0</code>; test hợp đồng UC; test PII / <code>updateBy</code></td></tr>
+      <tr><td>R-7</td><td>golden lỗi một dòng / mọi dòng / 403 Promotion</td></tr>
+      <tr><td>R-8</td><td>golden thẻ kết quả + ảnh; lint <code>user_text</code></td></tr>
+      <tr><td>R-9</td><td>golden W1-01 (2 ca mới) + chấm lại 143 vé mẫu</td></tr>
+      <tr><td>R-10</td><td>E2E thật (T-9): bảng run_id · comment · ảnh cho từng kịch bản</td></tr>
+      <tr><td>R-11</td><td>bảng dry-run (vé · nhánh tự động · kết luận AMS)</td></tr>
+      <tr><td>AD-5</td><td>T-9: response thật của s03 / s04 cho KM-1126-0810, KM-1026-1422, KM-1026-1455 (run_id, ngày) ghi vào §Design; mỗi phần tử <code>outputs[]</code> khớp đúng một dòng bảng; điền <code>verified_against</code></td></tr>
+    </table>
+    <h3>Ca nghiệm thu dự kiến (chốt ở thẻ nghiệp vụ)</h3>
+    <table>
+      <tr><th>Ca</th><th>Đầu vào</th><th>Mong đợi</th></tr>
+      <tr><td>1</td><td>FADS-52227-dạng: SKU 00928156, shop 30411, KM-1026-1455 (BH 1 đổi 1)</td><td><code>promo_kind_not_on_boom</code>, phản hồi «Loại KM này không lên boom theo quy định hiện hành.», PL Data phân loại. Cần dòng bảng cho loại BH 1 đổi 1 từ response thật (T-9); trước đó ra <code>unexplained</code> (AD-6)</td></tr>
+      <tr><td>2</td><td>Cùng SKU / shop, mã KM-1126-0810 (hotsale đang in)</td><td>Tuỳ dữ liệu thật ở T-0; không ra <code>boom_missing</code></td></tr>
+      <tr><td>3</td><td>Ticket boom + KM thiếu mã CTKM</td><td>W1 hỏi requester một lần, giữ trạng thái</td></tr>
+      <tr><td>4</td><td>Mã CTKM không tồn tại</td><td><code>promo_not_found</code></td></tr>
+      <tr><td>5</td><td>FADS-42457-dạng (hotsale không in được, không nhắc KM)</td><td>W1 vẫn chuyển INC-21.1</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td><b>Cờ «in boom» của cơ cấu KM (sheet 4 b)</b> không có trong tool nào. A: mở việc aegis thêm cờ này (và mã KM đang in trên boom) vào allowlist, INC-21.2 chờ aegis; B (khuyến nghị cho đợt đầu): làm các kiểm còn lại, ca không giải thích được chuyển Data với ghi chú «chưa kiểm được cờ in boom», mở việc aegis song song; C: bỏ hẳn kiểm này. Cờ nằm ở hệ nào (Promotion hay report boom)?</td><td><b>B</b> (owner). Luật <code>print_flag_off</code> không có trong bảng đợt này; <code>unexplained</code> ghi «chưa kiểm được cờ in boom». Việc aegis mở riêng, không chặn INC-21.2.</td><td>2026-12-11</td></tr>
+      <tr><td>OQ-2</td><td><b>Thời gian tạo cơ cấu (4 c)</b> dùng để kết luận gì? Đề xuất: dữ liệu boom cập nhật trước giờ tạo cơ cấu ⇒ «chờ dữ liệu boom cập nhật» (phản hồi). Có mốc cố định (vd tạo sau 20:00 hôm trước) thay cho so sánh này không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td><b>Loại KM nào lên boom?</b> Câu phản hồi khi KM không thuộc loại được in?</td><td>AMS: giảm giá (giá gạch), tặng PMH, trả góp 0%. KM khác ⇒ phản hồi «Loại KM này không lên boom theo quy định hiện hành.» Ánh xạ trường chốt ở T-0.</td><td>2026-12-11</td></tr>
+      <tr><td>OQ-4</td><td>Cơ cấu áp theo ngành hàng / thương hiệu (<code>itemInputs</code> không có itemCode): mã <code>categoryCode</code> có cùng hệ mã với ngành / loại hàng PIM không? Chưa rõ thì dòng ra <code>unexplained</code> (chuyển Data).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>«Cơ cấu in boom loại trừ KM với cơ cấu trên RSA» (4 d) có phải là: CTKM hotsale đang in trên boom nằm trong danh sách loại trừ của cơ cấu ticket nêu? Có cần kiểm chiều ngược lại (đọc thêm quy tắc của CTKM hotsale, +1 lời gọi / mã)?</td><td>AMS 11/12: «cơ cấu in boom» = các KM được in lên boom; KM in boom không loại trừ KM có cơ cấu trên RSA. Spec hiểu: kiểm CTKM ticket nêu có loại trừ CTKM hotsale đang in (CTKM duy nhất trên RSA mà tool thấy được); có loại trừ ⇒ bất thường ⇒ PL Data. Chỉ kiểm một chiều. AMS xác nhận cách hiểu này 11/12.</td><td>2026-12-11</td></tr>
+      <tr><td>OQ-6</td><td>Boom chưa hiện (thực ra là INC-21.1): đề xuất dừng, ghi chú nhờ AMS chạy INC-21.1, không PL. Hay chuyển thẳng sang <code>wf_ams_inc_21_1</code> bằng handoff?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Epic của UC là <code>FADS-52257</code>?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Hai ticket mẫu của sheet (FADS-41930, FADS-42457) không phải ca «thiếu dòng KM». AMS cho 3–5 ticket đúng (đã đóng) để tái hiện và dry-run.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Nhánh không lỗi có đổi loại ticket sang Support Request như INC-21.1 1.13.0 không? Có chuyển «3. Testing» khi đã trả lời xong (<code>reply_to_testing</code>) không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Mã CTKM FPT Shop luôn có dạng <code>KM-MMYY-NNNN</code>? Ticket chỉ có tên CTKM (không mã) thì hỏi lại requester, hay dùng <code>hotSalePromotionCode</code> của boom khi requester nói về boom hotsale?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td>Trường nào của <code>outputs[]</code> / <code>installmentConditions</code> cho biết giá gạch, tặng PMH, trả góp 0%, và BH 1 đổi 1 trông thế nào? Dòng khởi tạo của bảng là giả thuyết theo tên trường.</td><td>Kiểm ở T-9 bằng response thật (AD-5); trước đó loại chưa ánh xạ ⇒ <code>unexplained</code> (AD-6)</td><td>2026-12-11</td></tr>
+      <tr><td>OQ-12</td><td><code>promotionExcludeType</code> có hai kiểu (theo đơn / theo sản phẩm; SR-23.2 chỉ coi loại trừ theo đơn là kết luận được). <code>excluded_by_hotsale</code> tính cả hai kiểu, hay chỉ một?</td><td>Owner 14/12: đúng công thức spec, tính cả hai kiểu (AD-9). SR-23.2 không kết luận theo kiểu nào (chỉ «không đối chiếu», nghĩa kiểu chưa xác minh); AMS chưa trả lời, liệt kê ở mô tả MR</td><td>2026-12-14</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>.kiro/steering/rules.md</code> G0, G1, G4, P1</li>
+      <li><code>docs/guide/ams-use-case-playbook.md</code> (luồng chuẩn, 7 pha, lỗi đã gặp)</li>
+      <li><code>docs/specs/ams-use-case-contract.html</code></li>
+      <li><code>docs/specs/ams-inc-21-1-aegis.html</code> (khuôn bước, bảng quyết định, HITL)</li>
+      <li><code>docs/specs/ams-inc-26-1-aegis.html</code> (workflow fragment riêng, phần W1)</li>
+      <li><code>docs/specs/ams-w1-01-keyword-fix.html</code> R-9 (INC-21.2 ngoài phạm vi tới khi có quy trình)</li>
+      <li><code>docs/integrations/mcp-tool-contracts.html</code> (ict-boom-read, ict-promotion-read)</li>
+      <li>Jira: FADS-52257 (Epic), FADS-52227, FADS-53212, FADS-41930, FADS-42457</li>
+      <li>Sheet AMS: <code>AMS-Top20-usecase-v02-template(Use case).csv</code>, dòng INC-21.2 (ngoài repo)</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa chạy</h3>
+    <p>Rà thiết kế độc lập chạy sau khi AMS trả lời OQ-1…OQ-10 (T-1), trước khi code.</p>
+  </section>
+
+</div>
+</body>
+</html>
