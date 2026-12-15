@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.5" and shipped["status"] == "published"
+    assert shipped["version"] == "2.3.7" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -336,7 +336,8 @@ def test_requester_and_project_texts_have_no_ams_no_code_no_name_and_no_technica
     tech_team = re.compile(r"\bAMS\b|aegis|mcp|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{7,18}", re.I)
     for key in ("reply_result", "reply_cause", "reply_action", "reply_text", "reply_greeting", "ticket_note", "stop_reason"):
         text = out[key]
-        assert not TECHNICAL.search(text) and NAME not in text and not JARGON.search(text), (verdict, key, text)
+        tech_re = tech_team if (verdict == "already_inactive" and key == "reply_text") else TECHNICAL
+        assert not tech_re.search(text) and NAME not in text and not JARGON.search(text), (verdict, key, text)
         if text:
             assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), (key, text)
     text = out["team_comment"]
@@ -366,20 +367,29 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_image_a_note_and_t
 @pytest.mark.parametrize("verdict", ("already_inactive", "no_customer"))
 def test_already_inactive_and_no_customer_only_reply_to_the_requester(verdict):
     out = _s02d(verdict)
-    # spec R-8 (B 2026-12-05): PL Vaccine on every conclusion, but only as a classification (W1-02 pl_classify_only): no project team.
-    assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["ticket_note"]) == (True, "Vaccine", True, "", "")
-    assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_result"] and out["reply_cause"] and out["reply_action"]
+    # Step 8 error/non-matched branches reply to requester without setting PL or Start Date.
+    assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["ticket_note"]) == (True, "", False, "", "")
+    assert out["reply_result"] and out["reply_cause"] and out["reply_action"]
     assert ("inactive" in out["reply_result"]) == (verdict == "already_inactive")
     if verdict == "already_inactive":
-        assert "nhận thông tin" in out["reply_text"] and "ảnh kết quả kiểm tra đính kèm" in out["reply_text"]
-        assert "ảnh kết quả kiểm tra đính kèm" not in _s02d("already_inactive", evidence_ref="")["reply_text"]
+        base = "Hồ sơ khách hàng đã ghi nhận trạng thái inactive trên hệ thống RSA Vaccine"
+        assert out["reply_text"] == f"{base} (ảnh kết quả kiểm tra đính kèm). Nhờ [~sangpt19] kiểm tra lại."
+        assert _s02d("already_inactive", evidence_ref="")["reply_text"] == f"{base}. Nhờ [~sangpt19] kiểm tra lại."
+        assert _s02d("already_inactive", reporter_name="")["reply_text"] == f"{base} (ảnh kết quả kiểm tra đính kèm). Nhờ anh/chị kiểm tra lại."
+    else:
+        assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],")
+def test_image_desc_mismatch_reply_wording():
+    base = "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ"
+    out = _s02d("image_desc_mismatch")
+    assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["epic"], out["reply_text"]) == (True, "", False, "", "", f"{base} [~sangpt19] kiểm tra lại")
+    assert _s02d("image_desc_mismatch", reporter_name="")["reply_text"] == f"{base} anh/chị kiểm tra lại"
 @pytest.mark.parametrize("verdict", ("matched", "already_inactive", "no_customer", "image_desc_mismatch", "tcqg_mismatch", "name_mismatch", "title_desc_mismatch"))
 def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_team(verdict):
     out = _s02d(verdict)
     sent = _steps()["s02e_handoff"]["params"]["handoff_inputs"]
     assert sent["pl"] == "${s02d_ticket_text.rows_derived.0.pl}" and sent["pl_classify_only"] == "${s02d_ticket_text.rows_derived.0.pl_classify_only}"
-    assert out["pl"] == "Vaccine"
-    assert out["pl_classify_only"] is (verdict != "matched") and bool(out["assignee_team"]) is (verdict == "matched")
+    assert out["pl"] == ("Vaccine" if verdict == "matched" else "")
+    assert out["pl_classify_only"] is False and bool(out["assignee_team"]) is (verdict == "matched")
 @pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("already_inactive", ""), ("no_customer", ""), ("image_desc_mismatch", ""), ("tcqg_mismatch", ""), ("name_mismatch", ""), ("need_lp", ""), ("title_desc_mismatch", "")])
 def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):
     """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-998 on matched only, s02e hands it over to W1-02."""
@@ -559,10 +569,10 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
 
 
 def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_comment():
-    # 1) Start Date: SR-01.2 hands start_on_conclusion='today' so W1-02 writes customfield_10403 even on reply_only/pl_classify_only
+    # 1) Start Date: SR-01.2 hands start_on_conclusion='today' ONLY on matched (Step 8 errors leave Start Date empty)
     assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"
     for v in ("matched", "already_inactive", "no_customer", "image_desc_mismatch", "tcqg_mismatch", "name_mismatch", "need_lp", "title_desc_mismatch", "missing_info"):
-        assert _s02d(v)["start_on_conclusion"] == "today", v
+        assert _s02d(v)["start_on_conclusion"] == ("today" if v == "matched" else ""), v
         assert _s02d(v)["issue_type_to"] == "Support Request", v
     for v in STOPS:
         assert _s02d(v)["start_on_conclusion"] == "", v
@@ -640,7 +650,7 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
     # 3) Exact comment text & handoff shape
     out = _s02d("title_desc_mismatch", reporter_name="baobtg")
     assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"], out["start_on_conclusion"]) == (
-        "Vaccine", True, True, "", "", "today")
+        "", False, True, "", "", "")
     assert out["reply_text"] == "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ [~baobtg] kiểm tra lại"
     assert _s02d("title_desc_mismatch", reporter_name="")["reply_text"] == (
         "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ anh/chị kiểm tra lại")
@@ -737,7 +747,7 @@ def test_name_mismatch_via_vac_person_search_matches_vads_35307():
     # 5) Exact comment text & handoff shape for name_mismatch
     out = _s02d("name_mismatch", reporter_name="baobtg")
     assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"],
-            out["start_on_conclusion"], out["issue_type_to"]) == ("Vaccine", True, True, "", "", "today", "Support Request")
+            out["start_on_conclusion"], out["issue_type_to"]) == ("", False, True, "", "", "", "Support Request")
     assert out["reply_text"] == "Tên KH không trùng khớp LCV, nhờ [~baobtg] kiểm tra lại."
     assert _s02d("name_mismatch", reporter_name="")["reply_text"] == "Tên KH không trùng khớp LCV, nhờ anh/chị kiểm tra lại."
 
@@ -768,7 +778,7 @@ def test_vads_35458_tcqg_mismatch_and_name_before_lp():
     # Exact handoff shape: reply_only + pl_classify_only, NO SM team / Epic
     out = _s02d("tcqg_mismatch", reporter_name="baobtg")
     assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"],
-            out["start_on_conclusion"], out["issue_type_to"]) == ("Vaccine", True, True, "", "", "today", "Support Request")
+            out["start_on_conclusion"], out["issue_type_to"]) == ("", False, True, "", "", "", "Support Request")
     assert len(out["evidence_files"]) == 1
     assert "mã TCQG" in out["reply_text"] and "[~baobtg]" in out["reply_text"]
 
@@ -788,6 +798,3 @@ def test_vads_35458_tcqg_mismatch_and_name_before_lp():
     assert _facts(kh_desc, summary=summary, description=kh_desc)["ticket_name"] == "Trần Văn Bê"
     stop_desc = f"||*Mô tả*|Mô tả - {LP}|"
     assert _facts(stop_desc, summary=summary, description=stop_desc)["ticket_name"] == ""
-
-
-

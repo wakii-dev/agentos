@@ -116,8 +116,8 @@ def test_fragment_with_its_block_is_the_shipped_workflow():
 def test_overlay_holds_the_draft_back_and_the_reminder_is_gone():
     ov = _load(PACKS / f"authoring/{PACK_FILE}")
     assert ov["workflows"][WF] == {"deploy": False}
-    assert ov["include_workflows"] == [WF, "wf_ams_sr_12_1"]  # +sr_12_1 fragment, #3189
-    assert _wf(WF)["version"] == "3.8.0"  # 3.8.0 = #3179; 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146; 3.5.0 = #3153 (dev did not take it); 3.6.0 = #3162; 3.7.0 = #3167
+    assert ov["include_workflows"] == [WF]
+    assert _wf(WF)["version"] == "3.9.0"  # 3.9.0 = #3167 C (IAM by mail); 3.8.0 = #3179; 2.0.1 = #2920; 2.2.0 = #2926; 2.2.1 = #2984; 3.0.0 = #2954; 3.1.0, 3.2.0 = #3076; 3.3.0 = #3142 / #3132 (dev did not take it); 3.4.0 = #3146; 3.5.0 = #3153 (dev did not take it); 3.6.0 = #3162; 3.7.0 = #3167
     pack = _pack()
     assert REMIND not in {w["id"] for w in pack["workflows"]}
     assert f"workflow:{REMIND}" not in pack["intent_labels"] and REMIND not in pack["deployment"]["workflow_tenants"]
@@ -302,12 +302,12 @@ def _text_row(outcome: str, reason: str = "") -> dict:
             "key": "TADS-92001", "project": "TADS", "reporter_name": "nv.mau09", "monitor_name": "monitor.mau09", "code": "90001",
             "title_text": "01096", "system_name": "Mock Billing", "doc_link": "", "app_name": "Mock Billing",
             "roles_now": ["Mock Editor"] if outcome == "has_role" else [], "declared": "Mock Editor", "fields": [],
-            "evidence_ref": "", "evidence_filename": "iam-access-check-run_t.png", "ticket_unread": 0,
+            "evidence_ref": "", "evidence_filename": "iam-access-check-run_t.png", "ticket_unread": 0, "ticket_mail": "",
             "review_reason": "Chức danh chưa rõ cấp (x: «y»)." if outcome == "unresolved" else ""}
 
 
 @pytest.mark.parametrize(("outcome", "reason"), [(o, "") for o in OUTCOMES if o != "cannot_check"]
-                         + [("cannot_check", r) for r in ("iam_failed", "no_user", "ticket_unread", "no_monitor", "roles_failed")])
+                         + [("cannot_check", r) for r in ("iam_failed", "no_user", "user_mismatch", "ticket_unread", "no_monitor", "roles_failed")])
 def test_exactly_one_handoff_per_path_at_most(outcome, reason):
     rec = _derive("s05d_ticket_text", _text_row(outcome, reason))
     state = {"s05d_ticket_text": {"rows_derived": [rec]}}
@@ -324,7 +324,7 @@ def test_exactly_one_handoff_per_path_at_most(outcome, reason):
 
 def _s01f_row(roles, ticket_text, role_names=("Mock Viewer", "Mock Editor")):
     return {"count": 1, "failed": 0, "status": "succeeded", "tool_error": "",
-            "users": [{"userId": "u-90001", "employeeCode": "90001"}], "user_found_in": 1, "ucount": 1, "ufailed": 0,
+            "users": [{"userId": "u-90001", "employeeCode": "90001"}], "user_found_in": 1, "pick_ok": 1, "mismatch": 0, "ucount": 1, "ufailed": 0,
             "ustatus": "succeeded", "utool_error": "", "user_roles": [{"name": r, "isGroup": False} for r in roles],
             "code": "90001", "codes": ["90001"], "ticket_unread": 0,
             "has_monitor": 1, "app_ok": 1, "apps_read_ok": 1, "app_name": "Mock Billing",
@@ -417,7 +417,9 @@ def test_not_found_comment_is_only_for_an_answer_from_iam_and_goes_to_the_reques
         rec = _derive("s05d_ticket_text", _text_row("cannot_check", reason))
         assert rec["to_w102"] == 0 and rec["attention"] == 1 and rec["reply_text"] == ""
     s05a = _exprs(_steps()["s05a_outcome"])["outcome"]
-    assert "'not_found' if col['reason'] == 'no_user' and col['conclusion_exists'] == 0" in s05a
+    assert "'not_found' if col['reason'] in ['no_user', 'user_mismatch'] and col['conclusion_exists'] == 0" in s05a
+    both = _derive("s05d_ticket_text", {**_text_row("not_found", "user_mismatch"), "ticket_mail": "x@example.com"})  # #3167 C: asks for both
+    assert "mã Inside 90001 và mail trên ticket" in both["reply_text"] and "x@example.com" not in both["reply_text"]
 
 
 # ── golden (offline, OCR double) ─────────────────────────────────────────────────────────────────────

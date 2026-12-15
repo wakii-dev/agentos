@@ -1962,7 +1962,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.3.5",
+      "version": "2.3.7",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -3666,11 +3666,11 @@
                 },
                 {
                   "as": "pl",
-                  "expr": "'Vaccine' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else ''"
+                  "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
                 },
                 {
                   "as": "pl_classify_only",
-                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else False"
+                  "expr": "False"
                 },
                 {
                   "as": "assignee_team",
@@ -3702,7 +3702,7 @@
                 },
                 {
                   "as": "start_on_conclusion",
-                  "expr": "'today' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else ''"
+                  "expr": "'today' if col['is_matched'] == 1 else ''"
                 },
                 {
                   "as": "reporter_tag",
@@ -3726,7 +3726,7 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['verdict'], {'already_inactive': col['reply_greeting'] + ' hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng' + (' (ảnh kết quả kiểm tra đính kèm).' if cell_text(col['evidence_ref']) != '' else '.') + ' ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action'], 'image_desc_mismatch': 'Dear ' + col['reporter_tag'] + ', kiểm tra lại thông tin hình đính kèm và description đang không chính xác. Vui lòng chỉnh sửa lại', 'tcqg_mismatch': col['reply_greeting'] + ' nhờ anh/chị kiểm tra lại mã TCQG trên ticket đang không khớp với thông tin trên hệ thống' + (' (ảnh kết quả kiểm tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Anh/chị vui lòng kiểm tra và cập nhật lại thông tin trên ticket cho chính xác ạ.', 'name_mismatch': 'Tên KH không trùng khớp LCV, nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'missing_info': 'Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + cell_text(col['missing_text']) + '.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ghi nhận trạng thái inactive trên hệ thống RSA Vaccine' + (' (ảnh kết quả kiểm tra đính kèm)' if cell_text(col['evidence_ref']) != '' else '') + '. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action'], 'image_desc_mismatch': 'Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'tcqg_mismatch': col['reply_greeting'] + ' nhờ anh/chị kiểm tra lại mã TCQG trên ticket đang không khớp với thông tin trên hệ thống' + (' (ảnh kết quả kiểm tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Anh/chị vui lòng kiểm tra và cập nhật lại thông tin trên ticket cho chính xác ạ.', 'name_mismatch': 'Tên KH không trùng khớp LCV, nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'missing_info': 'Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + cell_text(col['missing_text']) + '.'}, '')"
                 },
                 {
                   "as": "evidence_files",
