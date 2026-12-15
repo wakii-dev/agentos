@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.4.0 → 1.4.1, wf_ams_sr_12_1 2.1.3 → 2.1.4. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.4.1; wf_ams_sr_12_1=2.1.4]",
     "#3179 (2026-12-14, spec ams-sr-data-export R-39, AD-59, owner chọn A «SOT»): wf_ams_sr_09_1 3.8.0, pack 1.4.0 — block ams_confirm_evidence đổi y hệt block W7: ib_facts.ams_accounts chỉ còn Monitor của ticket (AMS khác Monitor được tính là người xác nhận, vẫn qua tra chức danh như mọi người), said bỏ comment hệ thống theo kind system-line của bảng W7 ams_data_export_words (input words mới của ib_facts). Không đổi bước nào khác.",
     "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "#2924 (2026-12-09, spec ams-sr-05-1-go-live R-21): wf_ams_sr_05_1 1.10.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s07d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
@@ -87,7 +88,7 @@
       "#3073 (2026-12-11, AMS anh Khải, TADS-68701, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.11.1 — chỉ s07d_ticket_text (pending_codes, skipped_codes mới, partial_text). Comment cho requester khi nhiều shop xong một phần: shop AMS chủ động bỏ qua (shop_state = skipped) ghi «Shop <mã> em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ.» (không nêu lý do nội bộ); shop chưa xong vì lý do khác giữ «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.»; có cả hai loại thì hai dòng riêng, dòng «đang kiểm tra thêm» đứng trước. Không đổi cờ reply_only / reply_to_testing, không đổi W1-01 / W1-02 / W1-04.",
       "#3104 (2026-12-11, AMS anh Khải TADS-68734, spec ams-sr-05-1-go-live R-23): wf_ams_sr_05_1 1.11.2 — chỉ đổi thứ tự editable_inputs của s02_approval (không đổi ô, nguồn, đề xuất): ô cha luôn đứng trước ô con, gom theo 6 nhóm: Shop (bỏ qua shop, tên, tên viết tắt, loại, tình trạng, phạm vi, đặc điểm kinh doanh, tên in Bill, pháp nhân) · Vùng - khu vực (vùng, khu vực, tỉnh/thành phân cấp) · Địa chỉ cũ (tỉnh thành, quận huyện, phường xã, địa chỉ, địa chỉ viết tắt) · Địa chỉ hành chính (tỉnh/thành, phường/xã, địa chỉ, địa chỉ viết tắt) · Kho (kho tổng, MRP, vaccine, mã kết nối kho) · Tài khoản và bảo hiểm. Luật pack_lint mới chặn ô lọc theo ô khác đứng trước ô đó."
     ],
-    "pack_version": "1.4.0",
+    "pack_version": "1.4.1",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd"

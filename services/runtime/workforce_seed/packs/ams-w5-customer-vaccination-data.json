@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.0.0 → 1.0.1, ams_w5_conclusions 1.1.0 → 1.1.1, wf_ams_sr_01_2 2.4.1 → 2.4.2, wf_ams_sr_15_1 2.2.1 → 2.2.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.0.1; ams_w5_conclusions=1.1.1; wf_ams_sr_01_2=2.4.2; wf_ams_sr_15_1=2.2.2]",
     "SR-11.1 2.4.0 — đọc RSA Vaccine bằng SSO của Monitor, không đòi PAT cá nhân (2026-12-15, #3197). E2E 14/12 (VADS-35623…35630): 7 ticket test đứng im, log worker lặp 81 lần «mcp_call failed server=vac-person-lookup tool=getVaccinePersonByLcvId reason=auth». Phán đoán ban đầu «Monitor thiếu kết nối RSA Vaccine» là SAI: query mcp_usage_strategies trên CI cho thấy wf_ams_sr_11_1 là WF DUY NHẤT đọc vac-* bằng token_strategy='user' (đòi PAT cá nhân), còn SR-14.1 / SR-18.1 / SR-01.2 / INC-11.1 đều dùng 'item_actor_sso' (phiên SSO của Monitor). Gốc: SR-11.1 thiếu khối definition.mcp_server_strategies nên rơi về token_strategy mặc định khai ở cấp pack (vac-person-lookup: user); các WF kia có khối đó nên ghi đè đúng. Trái bài học INC-08.1 trong playbook: «mọi UC đọc hệ thống công ty dùng SSO Monitor (#2065)». Lỗi do dựng SR-11.1 2.0.0 (#3170) mà sót khối này. SỬA: thêm definition.mcp_server_strategies {vac-person-lookup, vac-injection-history-read: item_actor_sso}, giống hệt SR-14.1. KHÔNG đổi bước nào, KHÔNG nới quyền: các bước vẫn actor_from = ${cust.monitor_email} và vẫn chỉ đọc — chỉ đổi loại giấy tờ từ PAT cá nhân sang SSO của chính Monitor đó. Hệ quả: SR-11.1 chạy được với bất kỳ Monitor nào đã đăng nhập Portal bằng SSO công ty, không cần ai đăng ký PAT RSA Vaccine — gỡ hẳn chỗ chặn E2E.",
     "SR-11.1 2.3.0 — chuyển dự án thì đổi Type về Support Request (2026-12-15, #3193, AMS chốt). Chị Ngân 10:53: «ủa e, thực tế vẫn là đẩy lên Cổng tiêm chủng á, cứ đưa về dự án giúp chị và type support nha». (1) «ĐƯA VỀ DỰ ÁN HẾT» đã đúng sẵn từ #3185: luồng A (mũi chưa có vaccineHistoryTCQGId) và luồng B (ticket có nêu câu lỗi cổng) đều chuyển dự án Vaccine / anhblv1; câu lỗi đọc được chỉ còn dùng để gắn Epic cho dự án dễ gom (VADS-34908 / 33824 / 33952), KHÔNG đổi người nhận việc ⇒ khớp nhầm nhóm chỉ sai Epic, khớp trượt thì rơi về luồng A cũng cùng đích. Câu chốt này cũng khép lại phần còn treo: hai dòng err_system (tuantm27) và err_identity (trả shop) gỡ ở #3185 KHÔNG bật lại. (2) «TYPE SUPPORT»: wf_ams_sr_11_1 chưa truyền issue_type_to nên ticket Incident giữ nguyên Type khi chuyển dự án — đúng lỗi vừa sửa cho SR-22.2 (#3189). Thêm s02d_ticket_text.issue_type_to = 'Support Request', truyền sang W1-02 qua s02e_handoff, giống SR-01.2 / SR-16.1 / SR-18.1 trong cùng pack; W1-02 tự bỏ qua khi Type đích trùng Type hiện tại. PHẠM VI: chỉ SR-11.1. SR-14.1 cũng thiếu issue_type_to nhưng AMS chốt trong ngữ cảnh SR-11.1, chưa nói về SR-14.1 ⇒ giữ nguyên, hỏi trước (playbook pha 1: sheet mơ hồ thì ghi câu hỏi, không tự đoán nghiệp vụ); 5 WF còn lại là UC của người khác. Kèm sửa pin ams_required_fields 1.52.0 → 1.53.0 trong test_ams_3170 — #3189 bump bảng mà sót pin này, test đỏ sẵn trên ci.",
     "SR-11.1 2.2.0 — pack W5 nạp lại được + bảng luật chỉ giữ phần đã có Epic chính thức (2026-12-15, #3185). (1) LỖI CHẶN SEED: ams_tcqg_error_rules 1.0.0 (#3173) khai cột bằng tên trần [\"check_id\", …] thay vì [{\"name\": \"check_id\", \"type\": \"string\"}, …]; assert_tables chặn ở cửa loader nên CẢ PACK W5 bị bỏ qua khi seed từ 17:06 14/12 — 11 WF đứng bản cũ gần một ngày, kéo theo SR-01.2 2.3.5 (max_bytes/max_px, #2746) và SR-14.1 2.2.0 (#3174) không lên được CI. Hỏng an toàn: pack bị từ chối trước khi ghi nên bản cũ giữ nguyên, không ticket nào bị kết luận sai. Lọt vì scripts/pack_lint.py (nơi gọi table_problems) KHÔNG nằm trong pre-commit lẫn pipeline — mục [I] PACKS của hook chỉ kiểm version; thêm test_ams_3185_pack_table_columns.py quét mọi pack. (2) GỠ LUẬT CHƯA DUYỆT: hai dòng err_system (→ tuantm27) và err_identity (→ trả shop, không gắn ai) là luật giao việc do dev tự đặt, AMS chưa xác nhận (playbook pha 2: thẻ nghiệp vụ phải được AMS duyệt mới sang pha 3) ⇒ gỡ khỏi bảng. Ba dòng còn lại đều về ĐÚNG đích của luồng A (dự án Vaccine / anhblv1) và dùng Epic do chính dự án mở đúng tên câu lỗi (VADS-34908 / 33824 / 33952), nên MR này KHÔNG thêm hành vi giao việc mới nào; câu lỗi không khớp ⇒ rơi về luồng A như cũ. Loại B đầy đủ chờ chị Ngân duyệt, MR riêng. ams_tcqg_error_rules 1.0.0 → 1.1.0, wf_ams_sr_11_1 2.1.0 → 2.2.0.",
@@ -212,7 +213,7 @@
     }
   ],
   "pack_id": "ams-w5-customer-vaccination-data",
-  "pack_version": "1.0.0",
+  "pack_version": "1.0.1",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -320,7 +321,7 @@
           "use_case": "SR-15.1"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.1"
     },
     {
       "columns": [
@@ -1962,7 +1963,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -8716,7 +8717,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.1"
+      "version": "2.2.2"
     },
     {
       "data_classes": [

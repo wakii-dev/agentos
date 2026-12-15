@@ -1,10 +1,11 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.4.0 → 1.4.1, wf_ams_sr_12_1 2.1.3 → 2.1.4. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.4.1; wf_ams_sr_12_1=2.1.4]",
     "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» (spec ams-sr-12-1-aegis, owner duyệt nháp 3 14/12): hand-written fragment, replaces the 1.2.7 draft (overlay giữ deploy:false như SR-09.1). 2.0.0: đọc ticket bằng jira-requester-read (skill_owner_secret), cổng s00b trích mã PO tổng / Id POMRP (input nhập thắng ticket; tệp csv/txt + ảnh OCR chỉ trích mã, không giữ chữ, không email), tra MRP + Outside bằng phiên SSO của Monitor qua aegis ict-po-status-read (for_each actor_from, lỗi ⇒ lượt failed), tra tên Loại trên PIM (ict-pim-category-read, trần 10 cho tuple thiếu), s06a bảng luật 19 check_id → đúng một handoff: WF-W1-02 cho PL Data (C2/C8/C8a/C8b-b; ICT5 cho C7 đã xác nhận) hoặc WF-W1-04 keep_status (hỏi requester có greeting / ghi chú Monitor không greeting). Chỉ đọc — không ghi Jira / Outside / MRP / PIM; không dùng user_email; output không email, không PII."
   ],
   "workflow": {
     "id": "wf_ams_sr_12_1",
-    "version": "2.1.3",
+    "version": "2.1.4",
     "status": "published",
     "domain": "ams",
     "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
