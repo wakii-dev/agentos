@@ -2677,6 +2677,79 @@ class VendorProfileWaitUnit(StrEnum):
     min = 'min'
 
 
+class Origin1(StrEnum):
+    bank = 'bank'
+    llm = 'llm'
+
+
+class From1(StrEnum):
+    """
+    Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+    """
+
+    story = 'story'
+    file = 'file'
+    missing = 'missing'
+
+
+class Option2(RootModel[str]):
+    root: Annotated[str, Field(max_length=80, min_length=1)]
+
+
+class Kind4(StrEnum):
+    """
+    files = the file-map question (only bank.files); choice = every other question.
+    """
+
+    files = 'files'
+    choice = 'choice'
+
+
+class WorkIntakeFlowGroup(StrEnum):
+    """
+    Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+    """
+
+    get = 'get'
+    do = 'do'
+    out = 'out'
+
+
+class WorkIntakeSixClearFieldId(StrEnum):
+    """
+    The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+    """
+
+    problem_current = 'problem.current'
+    problem_pain = 'problem.pain'
+    problem_ask = 'problem.ask'
+    problem_kpi = 'problem.kpi'
+    goal_why = 'goal.why'
+    goal_systems = 'goal.systems'
+    goal_users = 'goal.users'
+    deadline_target = 'deadline.target'
+    deadline_roadmap = 'deadline.roadmap'
+    output_steps = 'output.steps'
+    output_result = 'output.result'
+    owner_pic = 'owner.pic'
+    owner_teacher = 'owner.teacher'
+    owner_units = 'owner.units'
+    budget = 'budget'
+
+
+class WorkIntakeSixClearState(StrEnum):
+    """
+    Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+    """
+
+    story = 'story'
+    answer = 'answer'
+    suggested = 'suggested'
+    override = 'override'
+    missing = 'missing'
+    optional = 'optional'
+
+
 class WorkerPackComment(RootModel[list[str]]):
     """
     Free-text notes for the person reading the pack. Ignored by the loader.
@@ -2697,7 +2770,7 @@ class WorkerPackCredentialHeader(RootModel[str]):
     """
 
 
-class Kind4(StrEnum):
+class Kind5(StrEnum):
     capability = 'capability'
     structure = 'structure'
     data = 'data'
@@ -2726,7 +2799,7 @@ class WorkerPackDeclaredGap(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    kind: Kind4
+    kind: Kind5
     owner: Owner
     """
     Who closes the gap (the readiness tool's closed owner set).
@@ -4285,6 +4358,81 @@ class VendorProfileUsageHeader(BaseModel):
     wait_unit: VendorProfileWaitUnit
 
 
+class WorkIntakeAskBackQuestion(BaseModel):
+    """
+    One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    question_id: Annotated[
+        str, Field(pattern='^(bank\\.[a-z_]+|llm\\.[a-z]+(\\.[a-z]+)?\\.[0-9a-f]{8})$')
+    ]
+    """
+    Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged.
+    """
+    origin: Origin1
+    field: WorkIntakeSixClearFieldId
+    from_: Annotated[From1, Field(alias='from')]
+    """
+    Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+    """
+    file_ref: Annotated[str | None, Field(max_length=255)] = None
+    """
+    Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file).
+    """
+    evidence: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Substring of the redacted story the question is grounded in (from=story).
+    """
+    text: Annotated[str, Field(max_length=160, min_length=8)]
+    options: Annotated[list[Option2], Field(max_length=4, min_length=2)]
+    """
+    Distinct closed choices; never an 'other' choice (that is allow_other).
+    """
+    allow_other: bool
+    """
+    Offer 'Khác' with a free-text box.
+    """
+    group: WorkIntakeFlowGroup | None
+    """
+    Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node.
+    """
+    node_label: Annotated[str, Field(max_length=80, min_length=1)]
+    """
+    Short label of the diagram node (bank: fixed; llm: the field's short label).
+    """
+    kind: Kind4
+    """
+    files = the file-map question (only bank.files); choice = every other question.
+    """
+
+
+class WorkIntakeSixClearField(BaseModel):
+    """
+    One field of the form.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    field_id: WorkIntakeSixClearFieldId
+    value: Annotated[str, Field(max_length=4000)]
+    """
+    Current text (redacted); empty string when there is none.
+    """
+    state: WorkIntakeSixClearState
+    required: bool
+    """
+    Must have text before submit, for this ticket's workplace mode.
+    """
+    stale: bool
+    """
+    True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
+    """
+
+
 class ResultSteps(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -4864,6 +5012,20 @@ class VendorProfileRateLimit(BaseModel):
     """
 
 
+class WorkIntakeSixClear(BaseModel):
+    """
+    Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    fields: list[WorkIntakeSixClearField]
+    """
+    Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order.
+    """
+
+
 class WorkerPackDefinition(BaseModel):
     """
     Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
@@ -5221,6 +5383,8 @@ class AgentosContracts(BaseModel):
     skill_spec: SkillSpec | None = None
     teach_skill_loop: TeachSkillLoop | None = None
     vendor_profile: VendorProfile | None = None
+    work_intake_ask_back_question: WorkIntakeAskBackQuestion | None = None
+    work_intake_six_clear: WorkIntakeSixClear | None = None
     worker_pack: WorkerPack | None = None
 
 
