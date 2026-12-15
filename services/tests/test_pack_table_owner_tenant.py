@@ -188,6 +188,53 @@ def test_first_owner_sync_both_edited_owner_wins_and_is_listed(pg_store):
     assert detail is not None and NAME in detail and "label" in detail
 
 
+# (5b) #3232 — a pre-owner copy no Portal edit ever versioned holds a stale seed, not an edit:
+# its rows must not be carried into the owner (the evidence is the audit row, as for merge3)
+def test_first_owner_sync_does_not_carry_a_stale_seed_of_an_unedited_copy(pg_store):
+    _sync_pack(pg_store, _pack(_table("1.0.0", ROWS, owner=None)))
+    with pg_store._conn() as conn:  # the copy serves other rows at the pack's version
+        pg_store._exec(conn, "UPDATE pack_tables SET rows_json = %s WHERE tenant_id = %s "
+                             "AND name = %s", (pg_store._json(_set_exempt(ROWS, "01040")),
+                                               COPY, NAME))
+        conn.commit()
+
+    _sync_pack(pg_store, _pack(_table("1.0.1", ROWS)))
+
+    owner, held = _newest(pg_store, OWNER), _newest(pg_store, COPY)
+    assert owner["rows"] == ROWS and held["rows"] == ROWS
+    assert owner["content_hash"] == held["content_hash"]
+
+
+# (5c) #3232 F1 — the audit rows the sync itself writes (actor pack-sync, source owner_copy)
+# are not a Portal edit: a synced owner table and its copy, no Portal edit, take the seed
+def test_owner_copy_audit_rows_of_the_sync_are_not_a_portal_edit(pg_store):
+    pack = _pack(_table("1.0.0", ROWS))
+    _sync_pack(pg_store, pack)
+    with pg_store._conn() as conn:  # the copy drifts from the owner at the same version
+        pg_store._exec(conn, "UPDATE pack_tables SET rows_json = %s, content_hash = 'drifted' "
+                             "WHERE tenant_id = %s AND name = %s",
+                       (pg_store._json(_set_exempt(ROWS, "01040")), COPY, NAME))
+        conn.commit()
+    sync_owned_copies(pg_store, pack)  # the sync re-copies: one audit row per tenant
+    with pg_store._conn() as conn:
+        audits = pg_store._fetchall(
+            conn, "SELECT tenant_id, actor, payload_json->>'source' AS source FROM audit_events "
+                  "WHERE event_type = %s", (pack_tables_admin.AUDIT_EVENT,))
+        pg_store._exec(conn, "UPDATE pack_tables SET pack_rows_json = NULL WHERE name = %s",
+                       (NAME,))  # no stored A: only the evidence tells merge3 from the seed
+        conn.commit()
+    assert sorted((a["tenant_id"], a["actor"], a["source"]) for a in audits) == [
+        (OWNER, "pack-sync", "owner_copy"), (COPY, "pack-sync", "owner_copy")]
+    assert _newest(pg_store, OWNER)["version"] == "1.0.1"
+
+    bumped = copy.deepcopy(ROWS) + [{"code": "03000", "exempt": False, "label": "new"}]
+    _sync_pack(pg_store, _pack(_table("1.1.0", bumped)))
+
+    owner, held = _newest(pg_store, OWNER), _newest(pg_store, COPY)
+    assert (owner["version"], owner["rows"]) == ("1.1.0", bumped)
+    assert (held["version"], held["rows"]) == ("1.1.0", bumped)
+
+
 # (6) AD-3 — a copy already ahead of the owner: shared max + 1, no primary-key clash
 def test_copy_ahead_of_owner_gets_a_shared_next_version(pg_store):
     _sync_pack(pg_store, _pack(_table("1.0.0", ROWS, owner=None)))

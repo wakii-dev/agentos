@@ -30,10 +30,12 @@ from typing import Any
 from . import pack_v2
 from .pack_tables import (
     NOTE_NO_BASE, NOTE_OVERWRITTEN, PackTableError, _semver_key, content_hash, merge_note,
-    pack_tables, table_problems,
+    pack_tables, portal_edited, table_problems,
 )
 
 SYNC_ACTOR = "pack-sync"
+#: ``payload.source`` of the audit rows the owner copy writes — not a Portal edit (``portal_edited``).
+OWNER_COPY_SOURCE = "owner_copy"
 _COLS = ("tenant_id, name, version, pack_id, description, columns_json, rows_json, "
          "content_hash, edit_roles_json, pack_rows_json, owner_tenant")
 
@@ -143,11 +145,15 @@ def flag_bound(store, tenant_id: str, name: str, version: str, actor_sub: str) -
     return flagged
 
 
-def _first_merge(name: str, table: dict, rows: list[dict], columns: list[dict], tenant: str,
-                 cur: dict, notes: list[dict]) -> list[dict]:
-    """R-5: bring the cells edited only in a pre-owner copy into the owner's rows."""
+def _first_merge(store, conn, name: str, table: dict, rows: list[dict], columns: list[dict],
+                 tenant: str, cur: dict, notes: list[dict]) -> list[dict]:
+    """R-5: bring the cells edited only in a pre-owner copy into the owner's rows. A copy no
+    Portal edit ever versioned (``portal_edited``, the one evidence — #3232) has no edit to
+    bring: its rows differ from its pack rows only when it holds a stale seed."""
     from .pack_tables_merge import merge3
 
+    if not portal_edited(store, conn, tenant, [name]):
+        return rows
     base = _loads(cur.get("pack_rows_json"))
     if base is None:  # no pack rows stored: nothing tells a copy edit from the pack's value
         notes.append({**merge_note(NOTE_NO_BASE, name), "tenant_id": tenant})
@@ -172,7 +178,7 @@ def _sync_one(store, conn, table: dict, targets: list[str], notes: list[dict]) -
     for tenant in targets:
         cur = latest.get(tenant)
         if cur is not None and not cur.get("owner_tenant"):
-            rows = _first_merge(name, table, rows, columns, tenant, cur, notes)
+            rows = _first_merge(store, conn, name, table, rows, columns, tenant, cur, notes)
     problems = table_problems({"tables": [{"name": name, "version": str(src["version"]),
                                            "columns": columns, "rows": rows}]})
     if problems:
@@ -222,10 +228,10 @@ def sync_owned_copies(store, document: dict, tenant_id: str | None = None) -> li
         store.audit(event_type="pack_table.version_created", actor=SYNC_ACTOR,
                     tenant_id=tenant, payload={"name": name, "to_version": version,
                                                "pack_id": document.get("pack_id"),
-                                               "source": "owner_copy"})
+                                               "source": OWNER_COPY_SOURCE})
         flag_bound(store, tenant, name, version, SYNC_ACTOR)
     return notes
 
 
-__all__ = ["copy_to_tenants", "flag_bound", "holders", "insert_version", "locked_latest",
-           "next_shared_version", "owner_problems", "sync_owned_copies"]
+__all__ = ["OWNER_COPY_SOURCE", "copy_to_tenants", "flag_bound", "holders", "insert_version",
+           "locked_latest", "next_shared_version", "owner_problems", "sync_owned_copies"]

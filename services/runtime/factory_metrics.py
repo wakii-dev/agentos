@@ -151,6 +151,43 @@ def record_pack_sync_cell_overwritten(*, pack: object) -> None:
     except Exception:  # noqa: BLE001 - observability is best-effort by design
         return
 
+#: A Portal-edited table the pack bumped with no stored pack rows (A): the database rows are
+#: kept as they are (spec pack-sync-skip-older R-9, #3232).
+PACK_SYNC_TABLES_NO_BASE = Counter(
+    "agentos_pack_sync_table_no_base_total",
+    "Portal-edited pack tables bumped with no stored pack rows; the database rows were kept",
+    ["pack"],
+)
+
+
+def record_pack_sync_table_no_base(*, pack: object) -> None:
+    """Count one Portal-edited table installed without a stored A. Never raises."""
+    try:
+        PACK_SYNC_TABLES_NO_BASE.labels(_id_label(pack)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
+#: Pack-sync table gate (#3232): a table at the pack's version whose rows are not the pack's.
+#: ``stale`` = no Portal edit ever versioned it (the pack fails); ``portal`` = a Portal edit
+#: did (kept, reported).
+PACK_SYNC_DRIFT_VERDICTS: tuple[str, ...] = ("stale", "portal")
+PACK_SYNC_TABLE_DRIFT = Counter(
+    "agentos_pack_sync_table_drift_total",
+    "Pack tables at the pack's version whose rows differ from the pack's, by verdict",
+    ["pack", "verdict"],
+)
+
+
+def record_pack_sync_table_drift(*, pack: object, verdict: object) -> None:
+    """Count one drifted table of a pack (``verdict``: stale | portal). Never raises."""
+    try:
+        PACK_SYNC_TABLE_DRIFT.labels(_id_label(pack),
+                                     _enum(verdict, PACK_SYNC_DRIFT_VERDICTS)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 #: Automatic re-hands of an item whose version is a content fingerprint (#2375, spec
 #: ams-ticket-content-version R-5): the content changed, a Re-Open, or refused by the daily cap.
 HANDOFF_RERUN_REASONS: tuple[str, ...] = ("content_changed", "reopen", "limit")
@@ -171,10 +208,12 @@ def record_handoff_rerun(reason: object) -> None:
 
 __all__ = [
     "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "HANDOFF_RERUN", "HANDOFF_RERUN_REASONS",
-    "PACK_SYNC", "PACK_SYNC_ITEMS_SKIPPED", "PACK_SYNC_OUTCOMES", "PACK_SYNC_SKIPPED_KINDS",
+    "PACK_SYNC", "PACK_SYNC_DRIFT_VERDICTS", "PACK_SYNC_ITEMS_SKIPPED", "PACK_SYNC_OUTCOMES",
+    "PACK_SYNC_SKIPPED_KINDS", "PACK_SYNC_TABLES_NO_BASE", "PACK_SYNC_TABLE_DRIFT",
     "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS",
     "TRIGGERS", "record_handoff_rerun", "record_pack_sync", "record_pack_sync_skipped",
-    "record_pack_sync_cell_overwritten",
+    "record_pack_sync_cell_overwritten", "record_pack_sync_table_drift",
+    "record_pack_sync_table_no_base",
     "record_run", "record_scan_block",
     "record_suggestion", "run_labels",
 ]

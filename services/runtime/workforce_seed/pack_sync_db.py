@@ -15,6 +15,8 @@ logs + counts them, and :func:`record` puts the full list in the audit row.
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from typing import Iterator
 
 from ..migrations.pack_sync_state import STATUSES, TABLE
 
@@ -25,6 +27,8 @@ SYNCED, PENDING_PUBLISH, WAITING_LIBRARY, FAILED = STATUSES
 #: Metric-only outcome: unchanged + already synced (no row is written).
 SKIPPED = "skipped"
 SYSTEM_ACTOR = "system"
+#: ``pg_try_advisory_lock(hashtext(LOCK_NAME))`` — one pass at a time across replicas (R-5).
+LOCK_NAME = "agentos-pack-sync"
 AUDIT_EVENTS = {SYNCED: "pack.synced", PENDING_PUBLISH: "pack.pending_publish",
                 WAITING_LIBRARY: "pack.waiting_library", FAILED: "pack.failed"}
 
@@ -58,6 +62,32 @@ def record(store, pack_id: str, *, fingerprint: str, status: str, detail: str | 
     if skipped:
         payload["skipped"] = skipped
     store.audit(event_type=AUDIT_EVENTS[status], actor=actor, payload=payload)
+
+
+@contextmanager
+def single_runner(store) -> Iterator[bool]:
+    """Session advisory lock on ONE dedicated connection held for the pass (R-5)."""
+    with store._conn() as conn:  # noqa: SLF001 — the canonical pooled door
+        row = store._fetchone(conn, "SELECT pg_try_advisory_lock(hashtext(%s)) AS ok",
+                              (LOCK_NAME,))
+        conn.commit()
+        if not row["ok"]:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            try:
+                store._fetchone(conn, "SELECT pg_advisory_unlock(hashtext(%s)) AS ok",
+                                (LOCK_NAME,))
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001 - closing the session frees it
+                # A pooled connection goes BACK to the pool: still holding the session
+                # lock, every later pass (every replica) would skip. Close it — the pool
+                # discards a closed connection.
+                logger.warning("pack sync: advisory unlock failed (%s) — closing the "
+                               "session to free the lock", exc)
+                conn.close()
 
 
 def count(pack_id: str, outcome: str) -> None:
@@ -121,11 +151,20 @@ def merge_detail(items: list[dict]) -> str | None:
     return "; ".join(parts)
 
 def count_merge(pack_id: str, items: list[dict]) -> None:
-    """One WARNING line + one metric count per cell the pack overwrote (R-10)."""
-    from ..factory_metrics import record_pack_sync_cell_overwritten
-    from .pack_tables import NOTE_OVERWRITTEN
+    """One WARNING line + one metric count per cell the pack overwrote (R-10) and per
+    Portal-edited table installed with no stored pack rows (R-9, #3232): never only ``detail``."""
+    from ..factory_metrics import (
+        record_pack_sync_cell_overwritten, record_pack_sync_table_no_base,
+    )
+    from .pack_tables import NOTE_NO_BASE, NOTE_OVERWRITTEN
 
     for item in items:
+        if item["kind"] == NOTE_NO_BASE:
+            logger.warning("pack sync %s: table %s (tenant %s) was edited in the Portal and has "
+                           "no stored pack rows — the database rows are kept as they are, the "
+                           "pack's changes to it are NOT applied", pack_id, item["table"],
+                           item.get("tenant_id"))
+            record_pack_sync_table_no_base(pack=pack_id)
         if item["kind"] != NOTE_OVERWRITTEN:
             continue
         logger.warning("pack sync %s: table %s row [%s] column %s (tenant %s) — changed by "
@@ -187,7 +226,8 @@ def unpublished_entries(store, document: dict) -> list[str]:
 
 
 __all__ = [
-    "AUDIT_EVENTS", "FAILED", "PENDING_PUBLISH", "SKIPPED", "SYNCED", "SYSTEM_ACTOR",
-    "WAITING_LIBRARY", "count", "count_skipped", "load_state", "record", "skipped_detail",
-    "skipped_items", "unpublished_entries", "unpublished_refs",
+    "AUDIT_EVENTS", "FAILED", "LOCK_NAME", "PENDING_PUBLISH", "SKIPPED", "SYNCED",
+    "SYSTEM_ACTOR", "WAITING_LIBRARY", "count", "count_merge", "count_skipped", "load_state",
+    "record", "single_runner", "skipped_detail", "skipped_items", "unpublished_entries",
+    "unpublished_refs",
 ]
