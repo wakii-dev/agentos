@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-22.2 1.5.0 — mã CTKM Requester nêu bị nuốt + Type không đổi về Support Request (2026-12-15, #3189, TADS-68943 chị Ngân + chị Quyên). #2398 TÁI DIỄN: cùng trường promo_code nhưng hai nơi hai mẫu — cổng dữ liệu (ams_required_fields) dùng km-\\\\d{4}-\\\\d{3} KHÔNG có \\\\b nên «KM-1026-057888» khớp ⇒ «đủ thông tin»; còn s00b_ticket_facts.text_codes dùng (?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b CÓ \\\\b nên KHÔNG khớp ⇒ danh sách mã rỗng. Cổng cho qua mà WF trích tay trắng ⇒ hiểu nhầm «Requester không nêu CTKM nào» ⇒ bỏ qua mã được hỏi, chỉ đối chiếu CTKM sẵn có trên đơn rồi kết luận «đều đạt» và đẩy Bước 5. Cả hai mẫu vào cùng commit d26a3ce652 (#2630, 01/12). SỬA: (1) một nguồn — cả hai dùng km-\\\\d+-\\\\d+, đọc mọi mã dạng KM-số-số, KHÔNG đoán định dạng hợp lệ (mẫu AMS gửi có cả KM-1023-0099 4 số cuối), để Promotion Thuốc quyết định mã có tồn tại không. (2) ca mới promo_code_not_found đặt TRƯỚC mismatch_found: mã Requester nêu tra Promotion không thấy (found=0, không phải lỗi tra) ⇒ Bước 8, hỏi lại Requester đúng câu AMS định nghĩa «CTKM … không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em»; lỗi tra cứu vẫn giữ nhánh cũ, không kết luận bừa. (3) comment nêu rõ CTKM Requester hỏi, tách khỏi CTKM trên đơn (chị Quyên 15/12: «nếu trên ticket cần kiểm tra 1 CTKM khác có trên đơn thì có kết luận được không á — chị thấy là nó chưa bắt được»): dòng «CTKM cần kiểm tra (Requester nêu): … (có trên đơn / không có trên đơn / không tồn tại trên Promotion)» + đổi tiêu đề «CTKM trên đơn» → «CTKM đã đối chiếu». (4) issue_type_to = 'Support Request' truyền sang W1-02, giống SR-22.1 đã nghiệm thu — SR-22.2 trước đây bị sót. PHẠM VI: chỉ SR-22.2; SR-23.2 dính cùng lỗi (cùng commit) nhưng là UC của người khác ⇒ GIỮ NGUYÊN, tách issue riêng. ams_required_fields 1.52.0 → 1.53.0, wf_ams_w1_01 1.149.0 → 1.150.0.",
     "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3167 B (spec ams-sr-09-1 R-1, 2026-12-14): W1-01 1.149.0 (trên ci 1.148.0), ams_required_fields 1.52.0 (trên ci 1.51.0) — dòng job_title của SR-09.1 nhận chức danh ghi bằng mã hoặc bằng tên (sheet AMS v02 r230: «Inside, mail, chức danh»): «chức danh 01096», «Chức danh: NV bán hàng», «Chức danh - NV bán hàng», «Chức danh là NV bán hàng», «Chức danh NV bán hàng», ô bảng «| Chức danh | NV bán hàng |». Vẫn bắt buộc đủ năm mục; chỉ hỏi khi ticket không nêu chức danh nào. Dòng của UC khác không đổi.",
     "SR-11.1 câu hỏi lại gọi đúng nghiệp vụ (2026-12-14, #3176, E2E VADS-35632): dòng ams_required_fields của SR-11.1 chép từ SR-14.1 nên mang nguyên câu «mã LC (LP…) của khách cần KIỂM TRA LỊCH HẸN TIÊM» — shop đọc sẽ tưởng bị hỏi nhầm việc. Đổi thành «…cần ĐẨY LỊCH SỬ TIÊM LÊN CỔNG TCQG», label tương ứng. ams_required_fields 1.50.0 → 1.51.0; wf_ams_w1_01 1.146.0 → 1.147.0 (đọc bảng vừa đổi). Định tuyến vẫn đúng SR-11.1, chỉ sai câu chữ.",
@@ -5983,7 +5984,7 @@
           "use_case": "SR-22.2",
           "field": "promo_code",
           "label": "mã / tên cơ cấu khuyến mãi",
-          "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[“«\"']?|[“«\"'])\\w{3}|km-\\d{4}-\\d{3}",
+          "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[“«\"']?|[“«\"'])\\w{3}|km-\\d+-\\d+",
           "source": "text",
           "ask": "CTKM",
           "ask_alt": "",
@@ -7422,7 +7423,7 @@
           "tier": ""
         }
       ],
-      "version": "1.52.0"
+      "version": "1.53.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10300,7 +10301,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.149.0"
+      "version": "1.150.0"
     },
     {
       "data_classes": [
