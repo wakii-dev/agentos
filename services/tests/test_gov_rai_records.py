@@ -61,7 +61,7 @@ def test_every_pilot_worker_has_one_signed_record(records):
             assert (r["signed_by"]["sub"], r["signed_at"]) == RESIGNED[pack_id]
             assert "A (Approver)" in r["signed_by"]["capacity"]
         else:
-            expected = {"ams-w7-data-export": ("dieppnn", "DiepPNN@fpt.com", "2026-12-14"),
+            expected = {"ams-w7-data-export": ("dieppnn", "DiepPNN@fpt.com", "2026-12-15"),  # #3205
                         "ams-w6-access-config-admin": ("dieppnn", "DiepPNN@fpt.com", "2026-12-14")}.get(pack_id, ("khoipd", "KhoiPD@fpt.com", "2026-10-25"))  # #3179: W6 re-signed
             assert (r["signed_by"]["sub"], r["signed_by"].get("email"), r["signed_at"]) == expected
         assert "đại diện BOD ký hết các yêu cầu" in r["authority"]

@@ -288,8 +288,8 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    version = "4.0.0" if wf_id == "wf_ams_sr_06_1" else "3.0.0"  # #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
-    assert pack["pack_version"] == "1.10.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
+    version = "5.0.0" if wf_id == "wf_ams_sr_06_1" else "4.0.0"  # #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
+    assert pack["pack_version"] == "1.11.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -531,7 +531,8 @@ def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():
     v = run("wf_ams_sr_08_1", reporter="NV-MOCK-2612")
     mail = v["ib_mail"]["rows_derived"][0]
     assert mail["mail_state"] == "ready"
-    assert mail["mail_subject"] == "[Request - Data - Thuốc] Hỗ trợ xuất data Xin xuất dữ liệu doanh thu (mẫu)"
+    assert mail["mail_subject"] == ("[Request - Data - THUỐC] Hỗ trợ xuất data "
+                                    "Báo cáo doanh thu (mẫu) - tháng 10/2026")  # #3205
     assert mail["attachment_names"] == "mau-xuat.xlsx"
     assert (mail["mail_to"], mail["mail_cc"]) == (["nv.duyet.mau@fpt.com"], ["nv.cc.mau@fpt.com"])
     body = mail["mail_body_html"]
@@ -541,7 +542,7 @@ def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():
     assert mail["ref_files"] == ["minio://agentos/t/mau-xuat.xlsx"]  # already a platform ref
     sent = v["ib_mail_send"]["inputs"]["mail"]
     assert sent["to"] == mail["mail_to"] and sent["subject"] == mail["mail_subject"]
-    assert sent["approval_summary"].startswith("TADS-9001 · [Request - Data - Thuốc]")
+    assert sent["approval_summary"].startswith("TADS-9001 · [Request - Data - THUỐC]")
     assert "mau-xuat.xlsx" in sent["approval_summary"]
     assert v["ib_w104"] == {"skipped": True} and reviews("wf_ams_sr_08_1", v) == []
 
@@ -575,7 +576,7 @@ def test_the_issue_link_is_built_from_jira_self_after_escaping():
     mail = _mail_of(self="https://jira.mock.test/rest/api/2/issue/10001")
     url = "https://jira.mock.test/browse/FADS-9001"
     assert mail["ticket_href"] == url
-    assert f'<a href="{url}">FADS-9001</a>' in mail["mail_body_html"]
+    assert f'<a href="{url}">{url}</a>' in mail["mail_body_html"]  # #3205: the URL shows
     assert f"Link ticket: {url}" in mail["approval_summary"]
 
 @pytest.mark.parametrize("self_", [None, "", "ftp://jira.mock.test/x", "javascript:alert(1)"])
@@ -619,7 +620,7 @@ def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
 def test_a_handed_rule_wins_and_no_model_is_asked():
     v = run(reporter="NV-MOCK-2602", rule_found="Theo kho")
     assert v["ib_rule_extract"] == {"skipped": True}
-    assert "Rule lấy data: Theo cửa hàng, theo tháng<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "+ Theo cửa hàng, theo tháng<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_without_a_handed_rule_the_ticket_text_is_extracted():
@@ -627,13 +628,13 @@ def test_without_a_handed_rule_the_ticket_text_is_extracted():
             description="Rule lấy data: theo kho, theo quý.")
     assert v["ib_rule_extract"]["document"] == ("Xin xuất dữ liệu doanh thu (mẫu)\n"
                                                 "Rule lấy data: theo kho, theo quý.")
-    assert "Rule lấy data: Theo kho, theo quý<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "+ Theo kho, theo quý<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_an_empty_extraction_says_see_the_ticket():
     v = run(reporter="NV-MOCK-2602", export_rule="", rule_found="")
     assert v["ib_rule_extract"] != {"skipped": True}
-    assert "Rule lấy data: (xem ticket)<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "+ (xem ticket)<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_a_run_that_is_not_ready_extracts_nothing():
