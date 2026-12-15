@@ -73,7 +73,7 @@ def _derive(step_id: str, row: dict, wf_id: str = "wf_ams_w1_02") -> dict:
 
 def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     t = _table("ams_use_case_fields")
-    assert t["version"] == "1.60.0" and "ack_comment" in t["description"]
+    assert t["version"] == "1.60.1" and "ack_comment" in t["description"]
     assert {"name": "ack_comment", "type": "string"} in t["columns"]
     filled = {(r["project"], r["use_case"]): r["ack_comment"] for r in t["rows"] if r["ack_comment"]}
     assert filled == {("TADS", "SR-05.1"): ACK}
@@ -162,9 +162,9 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.155.0", "2.1.1")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.155.1", "2.1.2")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.1.1"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.1.2"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])

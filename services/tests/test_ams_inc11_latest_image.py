@@ -108,4 +108,4 @@ def test_with_several_orders_every_image_is_read_and_the_new_ones_are_marked():
 
 def test_the_workflow_version_is_bumped():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_inc_11_1")
-    assert wf["version"] == "2.13.0"
+    assert wf["version"] == "2.13.1"

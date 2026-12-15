@@ -98,4 +98,4 @@ def test_the_fpt_shop_use_case_and_the_vaccine_one_are_two_workflows_with_separa
     pack = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     tenants = pack["deployment"]["workflow_tenants"]
     assert tenants["wf_ams_sr_02_1"] == ["fptshop"] and tenants["wf_ams_sr_02_1_vac"] == ["long_chau"]
-    assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"].startswith("wf_ams_sr_02_1")} == {"wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.3.0"}
+    assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"].startswith("wf_ams_sr_02_1")} == {"wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.3.1"}
