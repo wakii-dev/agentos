@@ -23,6 +23,10 @@
     "defaultMessage": "Cho người dùng chọn “Tự duyệt các lần sau” khi xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13). Tắt cờ thì mọi lần gửi biểu mẫu trên máy đều dừng hỏi lại, và các tự duyệt đang có thôi được áp dụng.",
     "description": "Mô tả cờ devices.standing_approval_enabled"
   },
+  "admin.api.flag-desc.kb-faq-autogen": {
+    "defaultMessage": "Tắt để FAQ chỉ do quy trình biên soạn (hybrid) tạo; văn bản mới không được tự sinh FAQ.",
+    "description": "Mô tả cờ kb.faq_autogen"
+  },
   "admin.api.flag-desc.teach-compose-v2": {
     "defaultMessage": "Phiên Dạy việc MỚI của chuỗi dùng bộ soạn quy trình v2 (spec teach-compose-v2). Bản nháp đã mở giữ nguyên bộ soạn của nó; tắt cờ thì phiên mới quay về bộ soạn cũ ngay.",
     "description": "Mô tả cờ teach.compose_v2"
@@ -54,6 +58,10 @@
   "admin.api.flag.integrations-fptchat": {
     "defaultMessage": "Tích hợp FPT Chat",
     "description": "Nhãn cờ tính năng integrations.fptchat_enabled"
+  },
+  "admin.api.flag.kb-faq-autogen": {
+    "defaultMessage": "Tự sinh FAQ khi tải văn bản lên",
+    "description": "Nhãn cờ tính năng kb.faq_autogen"
   },
   "admin.api.flag.memory-runtime": {
     "defaultMessage": "Bộ nhớ nhân viên số lúc chạy",

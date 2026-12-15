@@ -253,21 +253,22 @@ def _positive_int(name: str, default: int, *, minimum: int = 1) -> int:
 def kb_faq_autogen_enabled(*, tenant_id: str | None = None) -> bool:
     """Whether ingest derives + auto-publishes FAQ/facts (``AGENTOS_KB_FAQ_AUTOGEN``).
 
-    DEFAULT ON: ADR-0055 is Accepted and the gate is the safety mechanism, so the
-    feature is not experimental. The flag exists to let an operator stop the LLM
-    spend on a tenant that only wants plain RAG, and to disable derivation during an
+    DEFAULT ON (ADR-0055). The flag lets an operator stop the LLM spend on a tenant
+    that only wants plain RAG / hybrid-curated FAQs, or pause derivation during an
     incident WITHOUT un-publishing anything already gated.
 
-    Resolution order: per-tenant ``tenant_config['kb.faq_autogen']`` → env →
-    default ``True``."""
+    Resolution: tenant ``kb.faq_autogen`` (admin flag, #3194) → env → ``True``."""
     if tenant_id:
         override = _tenant_flag_override("kb.faq_autogen", tenant_id)
         if override is not None:
             return override
     env = os.environ.get("AGENTOS_KB_FAQ_AUTOGEN")
-    if env is not None:
-        return env.lower() in ("1", "true")
-    return True
+    return True if env is None else env.lower() in ("1", "true")
+
+
+def kb_faq_autogen_source() -> str:
+    """Source badge for ``kb_faq_autogen_enabled`` with no per-tenant override."""
+    return "env" if os.environ.get("AGENTOS_KB_FAQ_AUTOGEN") is not None else "default"
 
 
 def kb_gate_version() -> str:

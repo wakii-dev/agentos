@@ -28,6 +28,7 @@ export const FLAG_LABELS: Record<string, MessageDescriptor> = defineMessages({
   "intake.mask_open": { id: "admin.api.flag.intake-mask-open", defaultMessage: "Cổng vào · giữ nguyên định danh", description: "Nhãn cờ tính năng intake.mask_open" },
   "devices.standing_approval_enabled": { id: "admin.api.flag.devices-standing-approval", defaultMessage: "Cho phép tự duyệt gửi biểu mẫu trên máy", description: "Nhãn cờ tính năng devices.standing_approval_enabled" },
   "teach.compose_v2": { id: "admin.api.flag.teach-compose-v2", defaultMessage: "Dạy việc · bộ soạn quy trình mới (v2)", description: "Nhãn cờ tính năng teach.compose_v2" },
+  "kb.faq_autogen": { id: "admin.api.flag.kb-faq-autogen", defaultMessage: "Tự sinh FAQ khi tải văn bản lên", description: "Nhãn cờ tính năng kb.faq_autogen" },
 });
 
 /** Mô tả cờ theo key cờ — chỉ cờ có mô tả ở đây mới hiện mô tả dưới công tắc. */
@@ -43,6 +44,12 @@ export const FLAG_DESCRIPTIONS: Record<string, MessageDescriptor> = defineMessag
     defaultMessage:
       "Phiên Dạy việc MỚI của chuỗi dùng bộ soạn quy trình v2 (spec teach-compose-v2). Bản nháp đã mở giữ nguyên bộ soạn của nó; tắt cờ thì phiên mới quay về bộ soạn cũ ngay.",
     description: "Mô tả cờ teach.compose_v2",
+  },
+  "kb.faq_autogen": {
+    id: "admin.api.flag-desc.kb-faq-autogen",
+    defaultMessage:
+      "Tắt để FAQ chỉ do quy trình biên soạn (hybrid) tạo; văn bản mới không được tự sinh FAQ.",
+    description: "Mô tả cờ kb.faq_autogen",
   },
 });
 
