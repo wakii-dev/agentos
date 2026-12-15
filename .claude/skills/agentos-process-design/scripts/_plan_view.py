@@ -22,7 +22,7 @@ PHASES = (
     ("Dựng & chạy thử", "agent dựng bản nháp trên CI và chạy thử từng kết luận"),
     ("Đưa lên chạy thật", "publish bản nháp khi mọi ca thử đạt"),
 )
-NEXT_INDEX = {"answers": 1, "team": 2, "prompt": 3, "publish": 4}
+NEXT_INDEX = {"answers": 1, "team": 2, "prompt": 3, "publish": 4, "done": len(PHASES)}
 #: who does a piece of work, for a reader of any team; order = order on the page
 AUDIENCE = (
     ("Team AgentOS", ("agentos", "builder"), "platform"),
@@ -68,6 +68,9 @@ def lead(mode: str, m: PlanModel, platform: int) -> str:
     elif mode == "publish":
         now = "Mọi ca chạy thử trên bản nháp đã đạt."
         then = "Copy prompt ở cuối trang, dán cho agent để đưa đúng bản nháp đó lên chạy thật."
+    elif mode == "done":
+        now = "Quy trình đã được đưa lên chạy thật."
+        then = "Không còn bước nào phải làm trên trang này."
     else:
         now = "Kế hoạch đã đủ để dựng." + (
             f" Còn {own} việc phía chuỗi làm song song." if own else ""

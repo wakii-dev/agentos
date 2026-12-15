@@ -111,7 +111,7 @@ def test_a_wrong_branch_fails_although_the_run_reached_its_conclusion(work):  # 
     assert [by[f"RC-{i}"]["status"] for i in (1, 2, 3)] == ["pass", "fail", "not_seen"]
     assert by["RC-2"]["why"] == "1/1 dòng sai"
     assert "A2" not in json.dumps(rep)  # counts only, never a row
-    info = _round(work, _brief(_key(ROWS)), 1)
+    info = _round(work, _brief(_key(ROWS)))
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert info["next"] == "prompt"
     assert 'id="rules"' in page and "1 ca luật ra sai" in page
@@ -124,7 +124,7 @@ def test_a_rule_no_row_reached_is_said_before_publishing(work):  # noqa: F811
     res = _runs(work, "--version-id", vid, "--yes")
     assert res.returncode == 0
     assert json.loads(res.stdout)["rules_not_seen"] == ["RC-2", "RC-3"]
-    info = _round(work, brief, 1)
+    info = _round(work, brief)
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert info["next"] == "publish" and "2 ca luật chưa gặp dòng thật nào" in page
     assert "Ca luật chưa gặp dòng thật nào: RC-2, RC-3" in _next_text(page)
@@ -219,7 +219,7 @@ def test_compare_runs_reads_two_runs_and_the_plan_shows_it(work):  # noqa: F811
     got = ok(run(work.parent, "compare_runs.py", *args, "--step", "s02_facts"))
     assert got["steps"]["s02_facts"]["columns_changed"] == {"plan": 1}
     assert got["inputs_differ"] == ["issue_key"] and "A2" not in json.dumps(got)
-    page = Path(_round(work, brief, 1)["plan"]).read_text(encoding="utf-8")
+    page = Path(_round(work, brief)["plan"]).read_text(encoding="utf-8")
     assert "So với bản đang chạy" in page and "plan: 1 dòng" in page
     assert "Hai lượt chạy khác đầu vào" in page
     res = run(work.parent, "compare_runs.py", *args, "--step", "s01_read")
@@ -240,7 +240,7 @@ def test_a_field_agentos_drops_is_an_order_to_agentos(work):  # noqa: F811
         {"tool": "hr.list_leavers", "field": "rate", "values": "0PT: không đóng"},
         {"tool": "hr.list_leavers", "field": "dualFlag", "values": "false: không có thông tin"},
     ]
-    info = _round(work, {**BRIEF, "fields": fields}, 1)
+    info = _round(work, {**BRIEF, "fields": fields})
     gaps = json.loads((work / "check.json").read_text(encoding="utf-8"))["gaps"]
     assert [(g["owner"], g["status"], g["subject"]) for g in gaps] == [
         ("agentos", "missing", "hr.list_leavers · dualFlag")
@@ -275,20 +275,20 @@ def _rule_brief(**extra) -> dict:
 
 def test_a_changed_rule_and_an_unexplained_field_are_asked(work):  # noqa: F811
     field = {"tool": "hr.list_leavers", "field": "rate"}
-    info = _round(work, _rule_brief(fields=[field]), 1)
+    info = _round(work, _rule_brief(fields=[field]))
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert info["open_questions"] == 2 and info["next"] == "answers"
     assert 'data-qid="AUTO-RULE-s02_facts"' in page and 'data-qid="AUTO-FIELD-' in page
     cases = [CASES[0]]
     brief = _rule_brief(fields=[{**field, "values": "32PT: đóng 32%"}], rule_cases=cases)
-    info = _round(work, brief, 2)
+    info = _round(work, brief)
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert info["open_questions"] == 0 and "Chưa thử" in page
     assert 'RC-1 ở s02_facts: {"rate": "32PT"} ⇒ {"plan": "GH"}' in _next_text(page)
 
 
 def test_a_step_whose_rule_did_not_change_is_not_asked(work):  # noqa: F811
-    assert _round(work, BRIEF, 1)["open_questions"] == 0
+    assert _round(work, BRIEF)["open_questions"] == 0
 
 
 def test_bad_rule_cases_are_refused(work):  # noqa: F811
@@ -297,7 +297,7 @@ def test_bad_rule_cases_are_refused(work):  # noqa: F811
         validate_brief({**brief, "rule_cases": [{**CASES[0], "then": {}}, CASES[0]]})
     assert any("then: empty" in p for p in exc.value.problems)
     assert any("duplicate id" in p for p in exc.value.problems)
-    _round(work, BRIEF, 1)
+    _round(work, BRIEF)
     _save(work, {**BRIEF, "rule_cases": [{**CASES[0], "step": "s99_none"}]})
     args = ["--work", str(work), "--brief", str(work / "brief.json")]
     res = run(work.parent, "check_api.py", *args, "--draft", str(work / "pack.json"))
@@ -310,11 +310,11 @@ def test_rule_text_cannot_become_markup():
     assert "<script>" not in html and "<b>" not in html and "<i>" not in html
 
 
-def test_saved_answers_name_the_next_round(work):  # noqa: F811
-    info = _round(work, _rule_brief(), 1)
+def test_saved_answers_say_to_update_the_page(work):  # noqa: F811
+    info = _round(work, _rule_brief())
     doc = {"slug": BRIEF["slug"], "round": 1, "answers": {"AUTO-RULE-s02_facts": "32 thì GH"}}
     args = ["--brief", str(work / "brief.json"), "--spec", info["plan"], "--answers", "-"]
     got = ok(
         run(work.parent, "apply_answers.py", *args, stdin="AGENTOS-ANSWERS " + json.dumps(doc))
     )
-    assert "gen_plan.py --round 2" in got["next"] and got["still_open"] == []
+    assert "gen_plan.py" in got["next"] and "warning" not in got and got["still_open"] == []

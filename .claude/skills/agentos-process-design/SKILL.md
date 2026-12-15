@@ -13,7 +13,7 @@ Spec: `docs/specs/agentos-process-design-skill.html` in the AgentOS repo (#3134)
 ## Start here: a request always ends round 1 with the plan FILE
 
 When a request arrives (pasted text, a table row of SR/INC codes, steps and systems, or a
-ticket), go straight through phase A in ONE turn and write `plan-r1.html`, then send it:
+ticket), go straight through phase A in ONE turn and write `plan.html`, then send it:
 
 - First decide EDIT or NEW. Run `collect.py` with words of the request (`--q "<code> <name>"`,
   e.g. "SR-12.1 phân quyền nhãn NCC"), then look in `workflows.json` for a workflow whose name
@@ -35,6 +35,8 @@ ticket), go straight through phase A in ONE turn and write `plan-r1.html`, then 
   `SendUserFile` when available, else its path), plus at most five lines saying the status
   and what to do next.
 - Write nothing to AgentOS in round 1 (dry runs only).
+- **One plan file per design**: `$W/plan.html`. Every later step updates that same file; never
+  write a second plan, or copies of the brief or the draft (`brief-r2.json`).
 
 ## Install (once per machine)
 
@@ -61,7 +63,7 @@ W=./process-design/<slug>; mkdir -p $W
 | Phase | What happens | Moves on when |
 |---|---|---|
 | **A. Điều tra** (investigate; read-only) | Steps 1–4: read what AgentOS has, write the brief, draft, let the server check it. | The server checked the draft. |
-| **B. Làm rõ** (clarify; a loop) | Step 5: plan page round N. The user answers on the page and pastes the block back; apply, act on it, next round. | No question is left. |
+| **B. Làm rõ** (clarify; a loop) | Step 5: the plan page. The user answers on the page and pastes the block back; apply, act on it, update the page. | No question is left. |
 | **C. Đặt hàng / Dựng** | The page's last block says what to do: send the **message to the AgentOS / aegis team** (something only they can add), or copy the **prompt for an AI agent**: dry run → draft → test runs → check → publish. | The team delivered (run phase A again), or every test run passed and the draft is published. |
 
 Phases A–B write nothing to AgentOS. The only POST is the server's dry run, which writes
@@ -180,13 +182,18 @@ tool that does not exist, or a wrong parameter. Fix the brief, or make that step
 
 ## Phase B — Làm rõ (a loop of rounds)
 
-**5. Plan for round N.**
+**5. Plan page** — the same command the first time and after every step.
 
 ```bash
-python3 $P/gen_plan.py --work $W --brief $W/brief.json --draft $W/pack.json --round <N>
-# → {"plan": …/plan-rN.html, "status": "clarify"|"wait_capability"|"wait_data"|"wait_decision"|"ready",
-#    "next": "answers"|"team"|"prompt"|"publish", "open_questions": k, …}
+python3 $P/gen_plan.py --work $W --brief $W/brief.json --draft $W/pack.json --note "<what was just done>"
+# → {"plan": …/plan.html, "round": N,
+#    "status": "clarify"|"wait_capability"|"wait_data"|"wait_decision"|"ready"|"published",
+#    "next": "answers"|"team"|"prompt"|"publish"|"done", "open_questions": k, …}
 ```
+
+It updates `$W/plan.html` in place and counts the rounds itself. `--note` (short, in
+Vietnamese, no personal data) goes to the top of the page and to its log, "Nhật ký cập
+nhật". It refuses to overwrite a file that is not this design's plan.
 
 The page is built from `templates/plan.html`. It has:
 - the overall **status**: Cần làm rõ thêm · Đợi thêm skill/tool · Đợi dữ liệu / cấu hình ·
@@ -211,22 +218,24 @@ The page is built from `templates/plan.html`. It has:
 - at the bottom, the **next step** to copy.
 
 Send the page to the user (`SendUserFile` when the session has it; otherwise give the path).
-Then **wait**.
+Then **wait**. Do not update the page while the user is answering it: a reload loses the
+answers not copied yet. After an update, tell the user to reload the page they have open.
 
 **5b. Answers.** The user pastes the block from the bottom of the page.
 
 ```bash
-python3 $P/apply_answers.py --brief $W/brief.json --spec $W/plan-r<N>.html --answers - <<'TXT'
+python3 $P/apply_answers.py --brief $W/brief.json --spec $W/plan.html --answers - <<'TXT'
 <the pasted text>
 TXT
 ```
 
-Saving the answers is not a result the user can see. In this same turn, act on them, write
-round N+1 and send that page; `next` in the script's answer says the round.
+Saving the answers is not a result the user can see. In this same turn, act on them,
+update the page and send it. A `warning` in the script's answer means the block was copied
+from an older update of the page: check that the answers still fit.
 
 Act on each answer in the brief (a missing system becomes a `need` step; an
 `AUTO-TEST-<code>` answer becomes that outcome's `test_inputs` and `expect`, and so on). Rerun
-steps 3–4 if steps changed, then write round N+1.
+steps 3–4 if steps changed, then update the page (step 5).
 
 ## Phase C — the last block of the page
 
@@ -238,7 +247,9 @@ steps 3–4 if steps changed, then write round N+1.
     sent.
   - When the team says it is done, run phase A again.
 - **Prompt cho agent dựng & test**: nothing is missing. The user pastes it into an agent that
-  has `agentos-api`. Nothing goes live untested; every write waits for the user's yes:
+  has `agentos-api`. Nothing goes live untested; every write waits for the user's yes. After
+  2, 4 and 5 run `gen_plan.py` again (step 5 of phase B), so the one page shows where the
+  work is:
   1. **Dry run** again (`source-creates` for a new workflow, `source-edits` for one on CI).
   2. **Draft**: the same call with `dry_run: false, publish: false`. Keep its `version_id`.
   3. **Test runs**: `check_runs.py --work $W --brief $W/brief.json --version-id <v>` prints
@@ -263,14 +274,16 @@ steps 3–4 if steps changed, then write round N+1.
      them accept it. Any failure: stop, fix, back to 2.
   5. **Publish**: `POST /workflows/<id>/publish --query version_id=<v>`. The server refuses
      (409 `no_passing_test_run`) without a passing run of that exact draft. `force=true` +
-     `reason` only on the user's explicit decision that no test can run on CI.
+     `reason` only on the user's explicit decision that no test can run on CI. Save the
+     server's answer as `$W/published.json` and update the page: it then says the version is
+     live. Do not run `draft_pack.py` or `check_api.py` in between: that starts a new change.
   6. **Close**: read the workflow again (the live version), list the approvals the test runs
      left open and ask before rejecting them, and report: live version and the one before
      it, rule cases no real row reached, what is left. A workflow that belongs to a repo
      pack: say now that the change is on CI only, and needs an MR of the AgentOS team before
      UAT/prod.
-- **Prompt cho agent: đưa bản nháp lên chạy thật**: every test run passed (a new round of
-  the page after step 4); only steps 5 and 6 are left.
+- **Prompt cho agent: đưa bản nháp lên chạy thật**: every test run passed (the page
+  updated after step 4); only steps 5 and 6 are left.
 
 `source-creates` and `publish` need the `agentos-api` allowlist of #3182 stage 2.
 
@@ -308,4 +321,4 @@ on CI back into its pack, with an MR. Chain teams never need this part.
 |---|---|
 | 0 | done |
 | 1 | `check_runs.py`: a test run or a rule case did not pass (see `runs-check.json`) |
-| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), plan of that round already exists; `apply_answers`: no block, another slug, a question not asked; `check_runs --run`: the run is not of this draft or has other inputs; `compare_runs`: rows cannot be paired |
+| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), `plan.html` is not this design's plan; `apply_answers`: no block, another slug, a question not asked; `check_runs --run`: the run is not of this draft or has other inputs; `compare_runs`: rows cannot be paired |

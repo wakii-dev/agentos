@@ -132,6 +132,9 @@ def agent_prompt(
         "Dùng skill agentos-api (đọc SKILL.md và recipes.md mục (d), (f) trước). Luật: mọi lệnh "
         "--write phải nói rõ sẽ đổi gì rồi chờ người dùng gõ đồng ý, mỗi lần một lần; POST /runs "
         "chỉ với profile CI; không đọc ~/.config/agentos-api/*; không gọi API ngoài allowlist.",
+        "Trang kế hoạch chỉ có một file. Sau mỗi việc 2, 3–4 và 5, cập nhật chính file đó: "
+        f"python3 {scripts}/gen_plan.py --work {work} --brief {work}/brief.json --draft "
+        f'{draft_path} --note "<vừa làm gì>", rồi nhắc người dùng tải lại trang.',
         "Không có gì lên chạy thật trước khi chạy thử đạt: luôn ghi BẢN NHÁP (publish: false), "
         "chạy thử đúng bản nháp đó, rồi mới publish.",
         "",
@@ -194,12 +197,12 @@ def agent_prompt(
         f"{work}/runs-check.json; mỗi ca phải outcome_ok=true (lượt chạy succeeded, outcome "
         "completed, kết luận đúng mã) và không ca luật nào fail. Ca luật not_seen là CHƯA được "
         "chứng minh: nói rõ với người dùng. Ca nào không đạt: DỪNG, báo bước lỗi + lỗi, không "
-        f"publish. Sinh lại trang kế hoạch (python3 {scripts}/gen_plan.py … --round <N+1>) "
-        "để người dùng xem mục Chạy thử.",
+        "publish.",
         "Việc 5 — Publish (chỉ khi mọi ca đạt, sau khi người dùng đồng ý):",
         f"  POST /workflows/{target}/publish --query version_id=<version_id>. Chỉ khi người "
         "dùng quyết định rõ rằng không ca nào chạy thử được trên CI mới thêm --query "
-        'force=true --query reason="<lý do>" (máy chủ ghi audit).',
+        'force=true --query reason="<lý do>" (máy chủ ghi audit). Lưu câu trả lời của máy '
+        f"chủ vào {work}/published.json rồi cập nhật trang.",
         "Việc 6 — Dọn và tổng kết: liệt kê phiếu duyệt còn treo của các lượt chạy thử "
         "(pending_approvals) và hỏi người dùng trước khi từ chối; đọc lại GET "
         f"/workflows/{target} để xác nhận version đang chạy.",
@@ -217,7 +220,16 @@ def agent_prompt(
     return "\n".join(lines)
 
 
-def publish_prompt(*, tenant: str, environment: str | None, target: str, runs: dict) -> str:
+def publish_prompt(
+    *,
+    tenant: str,
+    environment: str | None,
+    target: str,
+    runs: dict,
+    work: str,
+    draft_path: str,
+    scripts: str,
+) -> str:
     """Every test run of the draft passed: the last write, publish that exact draft."""
     ids = ", ".join(str(c.get("run_id")) for c in runs.get("cases") or [])
     unseen = [r["id"] for r in runs.get("rules") or [] if r["status"] == "not_seen"]
@@ -242,6 +254,9 @@ def publish_prompt(*, tenant: str, environment: str | None, target: str, runs: d
             "thử đạt của đúng bản nháp này (409 no_passing_test_run nếu không); không dùng "
             "force. Báo lại version đã publish và version trước đó, phiếu duyệt chạy thử còn treo "
             "(hỏi trước khi từ chối), và việc đưa thay đổi vào pack trong repo trước UAT/prod.",
+            f"Lưu câu trả lời publish của máy chủ vào {work}/published.json, rồi cập nhật trang "
+            f"kế hoạch: python3 {scripts}/gen_plan.py --work {work} --brief {work}/brief.json "
+            f'--draft {draft_path} --note "Đã publish".',
         ]
     )
 
