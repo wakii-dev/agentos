@@ -20,6 +20,10 @@
 
   {"method": "GET", "path": "/skill-catalog", "write": false, "note": "every published skill the profile sees, by functional category: source (general/aegis/MCP), systems + tools (read/write), inputs/outputs, usable for this account + blockers {code, owner}; systems to order from; query: category, source, q, usable, locale"},
 
+  {"method": "GET", "path": "/skills", "write": false, "note": "skill library visible to the caller; query: status (published = what a workflow may bind), skill_type, q, cursor, limit"},
+  {"method": "GET", "path": "/skills/{skill_id}", "write": false, "note": "one library skill: spec, inputs, outputs"},
+  {"method": "GET", "path": "/skill-types", "write": false, "note": "registered skill types with their config schemas"},
+
   {"method": "GET", "path": "/tools", "write": false, "note": "tool catalog"},
 
   {"method": "GET", "path": "/admin/mcp/servers", "write": false, "note": "system connections of a tenant with their tools; query: tenant_id (required)"},

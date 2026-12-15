@@ -1,0 +1,268 @@
+---
+name: agentos-process-design
+description: For a chain team (FPTShop, Long Châu …) that receives a process request from a requester and must build it on AgentOS. Runs from ANY folder, through the AgentOS API only (needs the agentos-api skill installed next to it and the team's own account profile). It investigates what AgentOS already has (live skill catalog, closest workflows, the workflow's running source), drafts the change, has the AgentOS server check the draft (dry run, writes nothing), and writes a process PLAN page (HTML, from the template in this skill) with the status, flows, what is missing and open questions the user answers on the page. Then it loops on the user's pasted answers until nothing is open, and ends with either a message ready to send to the AgentOS / aegis team (a skill, tool or new workflow is missing) or a prompt ready to paste into an AI agent that builds and tests the process on CI. Use it — not agentos-api alone — whenever a request asks to create, design or change a process, even when it is pasted as a table row of SR/INC codes, steps and systems. Use when the user says "có quy trình mới / yêu cầu mới cần làm trên AgentOS", "thiết kế quy trình", "quy trình này cần gì, thiếu gì", "order team AgentOS/aegis", "sửa bước X của SR-…".
+---
+
+# agentos-process-design
+
+From a requester's request to a process plan the chain team can act on: what AgentOS can
+already do, what must be ordered from the AgentOS / aegis team, and, once nothing is missing,
+a prompt for an AI agent to build and test the process on CI.
+Spec: `docs/specs/agentos-process-design-skill.html` in the AgentOS repo (#3134).
+
+## Start here: a request always ends round 1 with the plan FILE
+
+When a request arrives (pasted text, a table row of SR/INC codes, steps and systems, or a
+ticket), go straight through phase A in ONE turn and write `plan-r1.html`, then send it:
+
+- First decide EDIT or NEW. Run `collect.py` with words of the request (`--q "<code> <name>"`,
+  e.g. "SR-12.1 phân quyền nhãn NCC"), then look in `workflows.json` for a workflow whose name
+  carries the request's code (SR-12.1, INC-20.1 …):
+  - one match ⇒ **edit** it: run `collect.py` again with `--wf-id <that id>`, write the brief
+    with `"base": "keep"` and only the steps that change (`after`, `remove`, replaced ids);
+  - none ⇒ **new** workflow: a free `wf_id`, the `pack_id` of the closest model workflow;
+  - several, or the request says "quy trình mới" while one exists ⇒ draft the most likely
+    one and put the choice as the first question on the page.
+  The page's "Thay đổi" section then says what changes against the running version (edit) or
+  "Quy trình mới" (new).
+- Do not stop to ask in chat. Every open choice becomes a question on the page
+  (`brief.questions`); the user answers there. The only thing you may ask first is which
+  profile (chain account) to use, when more than one exists.
+- Something AgentOS cannot do yet (a missing tool, skill, table, workflow) is NOT a reason
+  to stop: make it a `need` step with its owner. It shows as an order on the page, and the
+  last block becomes the message for the AgentOS / aegis team.
+- Never end with only a chat summary. The answer to the user is: the page (sent with
+  `SendUserFile` when available, else its path), plus at most five lines saying the status
+  and what to do next.
+- Write nothing to AgentOS in round 1 (dry runs only).
+
+## Install (once per machine)
+
+1. Put the two skill folders **side by side**, for example in `~/.claude/skills/`:
+   `agentos-process-design/` (this one) and `agentos-api/` (the API client and its safety
+   rules). Alternatively, set `AGENTOS_API_SCRIPT=/path/to/agentos_api.py`.
+   Kiro reads the same folders from `.kiro/skills/` (workspace) or `~/.kiro/skills/`
+   (personal); in the AgentOS repo `.kiro/skills/<name>` links to `.claude/skills/<name>`,
+   so there is one copy.
+2. Create the account profile of the team as the `agentos-api` skill says
+   (`~/.config/agentos-api/<profile>.env`, mode 0600). Use the CI account of the team's own
+   chain: the catalog and every check answer for that account's tenant.
+3. You need `python3` (3.10 or newer). Nothing else is installed.
+
+Work in any folder. Each design gets its own work folder, `./process-design/<slug>/`.
+
+```bash
+P=<skills dir>/agentos-process-design/scripts
+W=./process-design/<slug>; mkdir -p $W
+```
+
+## The workflow
+
+| Phase | What happens | Moves on when |
+|---|---|---|
+| **A. Điều tra** (investigate; read-only) | Steps 1–4: read what AgentOS has, write the brief, draft, let the server check it. | The server checked the draft. |
+| **B. Làm rõ** (clarify; a loop) | Step 5: plan page round N. The user answers on the page and pastes the block back; apply, act on it, next round. | No question is left. |
+| **C. Đặt hàng / Dựng** | The page's last block says what to do: send the **message to the AgentOS / aegis team** (something only they can add), or copy the **prompt for an AI agent**: dry run → draft → test runs → check → publish. | The team delivered (run phase A again), or every test run passed and the draft is published. |
+
+Phases A–B write nothing to AgentOS. The only POST is the server's dry run, which writes
+nothing. Every real write happens in phase C, done by the agent, which asks the user first
+(rules of `agentos-api`).
+
+Never skip B. A question the agent answers alone is a guess. Put every choice the user must
+make in `brief.questions`.
+
+## Phase A — Điều tra
+
+**1. Read AgentOS.**
+
+```bash
+python3 $P/collect.py --work $W --wf-id <wf_id if it exists> --q "<words of the request>" [--models 5] [--profile ci]
+```
+
+This saves, for the profile's tenant:
+- `catalog.json`: every published skill by functional category, with its source (general /
+  aegis / MCP), systems and tools (read/write), inputs and outputs, `usable`, and blockers that
+  name who resolves them; plus the systems.
+- `workflows.json`: the workflows the account can see.
+- `sources/<wf>.json`: the running source of the target workflow and of the closest model
+  workflows.
+- `collect.json`: what was read and when, and whether the target exists on CI.
+
+**2. Brief.** Turn the request into `$W/brief.json` following `brief.schema.json`:
+- Quote the request verbatim in `request`.
+- For a change to a workflow that runs (`"base": "keep"`), the shipped name, tenant,
+  description, trigger and inputs come from CI; you write only what changes.
+- `draft_pack.py` refuses a brief with missing required fields and prints the questions. Ask
+  them in one message.
+
+Each step has a `kind`:
+- `skill` — a library skill from the catalog (`skill_id` = its `library_id`, with `params`),
+  or a step copied from a workflow you collected (`copy_from: "wf_x.step_id"`). Copying is how
+  the steps before and after the main part are taken from a model workflow.
+- `approval` — a person approves (`approver_role`).
+- `need` — nothing can do it yet: `need {kind, owner, text}`. `owner` is `agentos` (a skill or
+  feature), `mcp_team` (an aegis/MCP tool), `builder` (a platform decision), or the chain's own
+  `data_owner`, `business`, `admin`, `devops`, `user`.
+
+Shaping steps:
+- A copied or replaced step may override `params`, `inputs`, `for_each` and `guard`.
+- A step copied from another workflow often reads that workflow's steps. Map them with
+  `"rename": {"old_step": "new_step"}`. The draft refuses a step that reads a step it does not
+  have, and refuses removing a step another step reads.
+- A copied step waits on what its source step waits on, unless the brief gives `depends_on`.
+- With `"base": "keep"`:
+  - a step with the id of a running step replaces it;
+  - a new id is added after the step named in `after`;
+  - `remove: [ids]` drops steps;
+  - an input with a running name replaces it, and a new name adds one.
+
+Find skills and models:
+
+```bash
+python3 $P/similar.py --api $W skills --q "<việc của bước>" --ci-catalog $W/catalog.json
+python3 $P/similar.py --api $W workflows --brief $W/brief.json   # a brief still being written is enough
+```
+
+A skill that the catalog says is **not usable** can still go into the draft. Its blockers
+become orders: "admin" means the chain's AgentOS admin, "mcp_team" means aegis.
+
+**Patterns by kind of work** (reuse these before writing a `need` step):
+
+| Job | Use |
+|---|---|
+| Send an email that a person approves first, then wait for the reply | `workflow_handoff` to `wf_mail_send` (approval before sending). Read the reply in `wf_ams_sr_data_export_mail_result`. Model: `wf_ams_sr_20_1` `s03a_mail` → `s03c_mail_send`. **Not** `mcp_mail_send_mail`, which sends at once without approval. |
+| Write the conclusion on the Jira ticket (PL, team, comment) | `workflow_handoff` to `wf_ams_w1_02` |
+| Reply to the requester, or ask for missing information | `workflow_handoff` to `wf_ams_w1_04` |
+| Check the ticket has the required information (AMS) | `ticket_agent_comments` + `ams_ticket_required_check`, as in SR-22.1 `s00r_*` |
+| Derive columns / look up a table / reach a conclusion from a rule table / evidence image | `column_derive` / `table_lookup` / `rule_table_decision` / `table_evidence_image` |
+
+**3. Draft.**
+
+```bash
+python3 $P/draft_pack.py --api $W --brief $W/brief.json --out $W/pack.json
+```
+
+The draft keeps the running source as it is and replaces or adds only what the brief says.
+
+**4. Let the server check it.**
+
+```bash
+python3 $P/check_api.py --work $W --brief $W/brief.json --draft $W/pack.json
+```
+
+`POST /workflows/<wf>.<tenant>/source-edits` (a workflow on CI) or
+`POST /workflows/source-creates` (a new one, compiled against the brief's `pack_id`) with
+`dry_run: true` compiles the draft exactly like a pack install and **writes nothing**. A refusal names the reason: a skill, table or
+tool that does not exist, or a wrong parameter. Fix the brief, or make that step a `need`.
+- The diff of an accepted dry run is kept for the plan and the prompt.
+- Publishing binds every `${table.*}` to the newest table version. The plan names the steps
+  that change only because of that.
+- A new workflow: the create dry run says the id it will get and the steps that need an
+  approver. An unknown pack or a taken id is a refusal with its reason.
+
+## Phase B — Làm rõ (a loop of rounds)
+
+**5. Plan for round N.**
+
+```bash
+python3 $P/gen_plan.py --work $W --brief $W/brief.json --draft $W/pack.json --round <N>
+# → {"plan": …/plan-rN.html, "status": "clarify"|"wait_capability"|"wait_data"|"wait_decision"|"ready",
+#    "next": "answers"|"team"|"prompt"|"publish", "open_questions": k, …}
+```
+
+The page is built from `templates/plan.html`. It has:
+- the overall **status**: Cần làm rõ thêm · Đợi thêm skill/tool · Đợi dữ liệu / cấu hình ·
+  Đợi nghiệp vụ / B quyết định · Có thể làm ngay;
+- the phases, and the figures;
+- the request;
+- the server's check;
+- the **flows**: the main flow, plus one compact flow per sub-process it hands over to.
+  Runs of internal steps, or of calls to one system, are grouped into one node;
+- the **orders** (new gaps), with folded parts for what CI already confirmed;
+- the **open questions** as cards the user answers on the page. Each outcome needs a test
+  case: `test_inputs` (the run form's inputs) and `expect` (`<step id>.<output key>…`, where
+  the run shows its conclusion). Without one, the page asks `AUTO-TEST-<code>`. Suggest
+  inputs from earlier runs of the model workflows
+  (`agentos_api.py GET /runs --query workflow_id=<wf>.<tenant> --query page_size=5`); the
+  user chooses;
+- **Chạy thử** (once `check_runs.py` has run): per conclusion, what the test run gave,
+  passed or not, the failed step;
+- at the bottom, the **next step** to copy.
+
+Send the page to the user (`SendUserFile` when the session has it; otherwise give the path).
+Then **wait**.
+
+**5b. Answers.** The user pastes the block from the bottom of the page.
+
+```bash
+python3 $P/apply_answers.py --brief $W/brief.json --spec $W/plan-r<N>.html --answers - <<'TXT'
+<the pasted text>
+TXT
+```
+
+Then act on each answer in the brief (a missing system becomes a `need` step; an
+`AUTO-TEST-<code>` answer becomes that outcome's `test_inputs` and `expect`, and so on). Rerun
+steps 3–4 if steps changed, then write round N+1.
+
+## Phase C — the last block of the page
+
+- **Trả lời để dán lại chat**: questions are still open, so phase B continues.
+- **Tin nhắn gửi team AgentOS / aegis**: something only the platform teams can add (a skill,
+  an aegis tool, a new workflow, a platform decision).
+  - The user sends the message (Fchat, mail).
+  - Work the chain does itself (table data, admin settings, a PAT) is listed separately and not
+    sent.
+  - When the team says it is done, run phase A again.
+- **Prompt cho agent dựng & test**: nothing is missing. The user pastes it into an agent that
+  has `agentos-api`. Nothing goes live untested; every write waits for the user's yes:
+  1. **Dry run** again (`source-creates` for a new workflow, `source-edits` for one on CI).
+  2. **Draft**: the same call with `dry_run: false, publish: false`. Keep its `version_id`.
+  3. **Test runs**: `check_runs.py --work $W --brief $W/brief.json --version-id <v>` prints
+     the planned runs; with `--yes` it starts one run per outcome pinned to that draft and
+     waits (`--timeout`).
+  4. **Check**: `runs-check.json`. A case passes when the run `succeeded`, its `outcome` is
+     `completed`, and the value at `expect` equals the outcome code. Runs carry no generic
+     conclusion field, so `expect` names it. Any failure: stop, fix, back to 2.
+  5. **Publish**: `POST /workflows/<id>/publish --query version_id=<v>`. The server refuses
+     (409 `no_passing_test_run`) without a passing run of that exact draft. `force=true` +
+     `reason` only on the user's explicit decision that no test can run on CI.
+- **Prompt cho agent: đưa bản nháp lên chạy thật**: every test run passed (a new round of
+  the page after step 4); only step 5 is left.
+
+`source-creates` and `publish` need the `agentos-api` allowlist of #3182 stage 2.
+
+## Optional: inside an AgentOS repo checkout (AgentOS team)
+
+When the current folder is the AgentOS repo, `--repo .` replaces `--api $W`. The repo's own
+checks are then also available:
+
+```bash
+$PY scripts/pack_lint.py <pack> --json
+$PY scripts/wf_readiness.py --pack <pack> --workflow <wf> --json
+python3 $P/gen_spec.py --repo . --brief … --readiness …
+```
+
+`gen_spec.py` writes the G1 spec of the repo (`docs/specs/`). Use it to copy a process built
+on CI back into its pack, with an MR. Chain teams never need this part.
+
+## Rules
+
+- Read-only until phase C. Every write is done by the agent with the prompt, after the
+  user's yes. A dry run is the only POST the scripts send, and it writes nothing;
+  `check_runs.py --yes` (test runs of a draft) is the one exception, run by the agent after
+  the user's yes.
+- Never invent a skill, table, tool, field or input. What does not exist becomes a `need`
+  step with an owner, and that becomes an order.
+- The catalog and every check answer for the profile's tenant. Use the account of the
+  chain the process runs for.
+- No secrets, internal hosts or personal email addresses in the brief, the plan or chat.
+  Never read `~/.config/agentos-api/*`.
+- The plan page stores nothing and sends nothing. It is not an approval.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | done |
+| 1 | `check_runs.py --yes`: a test run did not pass (see `runs-check.json`) |
+| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), plan of that round already exists; `apply_answers`: no block, another slug, a question not asked |

@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agentos-process-design-skill — Skill thiết kế quy trình mới</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Skill <code>agentos-process-design</code>: từ mô tả quy trình mới tới thiết kế được duyệt, danh sách đặt hàng và quy trình chạy trên CI</h1>
+  <div class="sub">Spec slug <code>agentos-process-design-skill</code> · Owner <code>B</code> · Born 2026-12-14 · Skill anh em: <code>agentos-api</code> (#3049), <code>wf-readiness</code> (#1583)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-14</td><td>Bản nháp đầu. B chọn: đầu vào là mô tả tự do trong chat; skill nằm trong repo; tạo quy trình theo đường "CI trước, chép về pack"; khoảng thiếu thành GitLab issue (hỏi trước khi tạo). <span class="gate">CHỜ <code>approve spec agentos-process-design-skill</code></span></td></tr>
+      <tr><td>2026-12-14</td><td>B approve. Issue #3134, nhánh <code>feat/3134-agentos-process-design-skill</code>. Làm T-1…T-8; quyết định tự đưa ra ở §Design "Autonomous Decisions"; OQ-2, OQ-3, OQ-4 chốt theo đề xuất mặc định (OQ-3 có bằng chứng).</td></tr>
+      <tr><td>2026-12-14</td><td>B (nguyên văn): "Tôi muốn skill có 1 workflow rõ ràng. Sẽ đi qua các bước điều tra làm rõ, spec tạo ra sẽ dạng html đẹp 1 chút, user có thể tương tác trả lời các câu hỏi open sau đó sẽ có phần copy ở dưới cùng sau khi user trả lời. user copy quay lại chat cho agent để tiếp tục". Thêm R-9…R-12; R-7 (dùng <code>GET /skill-catalog</code>) chuyển từ spec <code>skill-catalog-api</code> sang đây theo B.</td></tr>
+      <tr><td>2026-12-15</td><td>B (nguyên văn): "spec của skill sinh ra sẽ là 1 template html có sẵn trong skill … nó là 1 bản kế hoạch riêng, sau khi ready để tiếp tục thì có sẵn promt copy paste cho AI gọi apis để tạo và test quy trình"; "Skill này sẽ mang đi bất kỳ thư mục nào khác vẫn phải work … dành cho các bạn bên phía từng chuỗi … nếu cần thêm năng lực agentos họ sẽ gửi yêu cầu cho team agentos/aegis". B chọn: API là lõi, repo tuỳ chọn; cuối trang: xong hết ⇒ prompt cho agent, thiếu ⇒ tin nhắn gửi team; cài kèm skill <code>agentos-api</code>; làm API tạo workflow (spec riêng <code>workflow-create-api</code>). Thêm R-14…R-16.</td></tr>
+      <tr><td>2026-12-15</td><td>B (nguyên văn): "làm lại giao diện mới coi. các team làm chung ko phải chỉ dev đâu, flow thì dùng dạng giống react flow sao cho dễ nhìn xíu". Thêm R-17.</td></tr>
+      <tr><td>2026-12-15</td><td>T-8 của spec <code>workflow-create-api</code> (#3182) phía skill: tạo quy trình MỚI qua <code>POST /workflows/source-creates</code>, chạy thử bản nháp theo từng kết luận và kiểm kết luận, rồi mới publish. Chủ dự án chốt OQ-10 (luôn ghi bản nháp <code>publish:false</code>), OQ-11 (publish cần lượt chạy thử đạt của đúng bản nháp; <code>force</code>+<code>reason</code> chỉ khi không chạy thử được trên CI), OQ-12 (đầu vào thử do người dùng chọn ở pha làm rõ). Thêm R-18.</td></tr>
+      <tr><td>2026-12-15</td><td>B (nguyên văn): "chưa đúng ý đồ, tôi muốn khi có yêu cầu là lên file spec luôn làm đủ workflow"; "Hiện chỉ có luồng tạo WF mới đúng không, bổ sung cho việc sửa đi". Thêm R-19: lượt đầu luôn ra file kế hoạch (không hỏi trong chat, thiếu năng lực thành đặt hàng); agentos-api chuyển yêu cầu quy trình sang skill này; skill tự quyết sửa hay tạo mới; trang có mục "Thay đổi" so với bản đang chạy.</td></tr>
+      <tr><td>2026-12-15</td><td>B (nguyên văn): "Merge phần skill version này lên ci. cho cả .claude và .kiro nhé". <code>.kiro/skills/agentos-api</code> và <code>.kiro/skills/agentos-process-design</code> là symlink tới <code>.claude/skills/</code> (một bản; Kiro đọc <code>.kiro/skills/&lt;name&gt;/SKILL.md</code> theo tài liệu kiro.dev/docs/cli/skills).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (B, nguyên văn):</b> "Tương tự tôi muốn làm 1 skill để khi có 1 quy trình mới trên agentos cần làm, thì thông qua skill sẽ biết được thiết kế, cần gì, thiếu gì để order team dev, nếu chưa có phải có 1 thiết kế để approve và tạo quy trình".</p>
+    <p><b>Hiện trạng (đã đo 2026-12-14):</b></p>
+    <ul>
+      <li>Câu hỏi "WF X còn thiếu gì" chỉ có câu trả lời tất định cho workflow <i>đã có trong pack</i>: <code>scripts/wf_readiness.py</code>. Chạy trên SR-22.3: 54 mục theo 8 lớp và 6 owner, gồm 3 missing (tool chưa đối chiếu hệ thật), 20 unknown (thiếu export registry endpoint, nguồn bảng, env). Lệnh nhận thêm <code>--pack &lt;file&gt;</code> nên chạy được trên một pack nháp.</li>
+      <li>Skill <code>wf-complete</code> (cá nhân, <code>~/.claude/skills</code>, ngoài repo) biến JSON readiness thành spec + handoff, nhưng chỉ cho WF đã có và đang mock.</li>
+      <li>Skill <code>agentos-api</code> đọc được trên CI: workflow (<code>/workflows</code>, <code>/source</code>), bảng (<code>/admin/pack-tables</code>), tool (<code>/tools</code>), connection và endpoint MCP (<code>/admin/mcp/servers</code>, <code>/admin/mcp/endpoints</code>); sửa bước workflow đã publish qua <code>source-edits</code>; chạy thử (<code>POST /runs</code>). <b>Không có route tạo workflow mới</b> (grep <code>services/api</code>: không có <code>POST /workflows</code> tạo mới; recipe (f) ghi "clone sang id mới không được hỗ trợ"). Thư viện kỹ năng (<code>GET /skills</code>, <code>/skill-types</code>) có trong API nhưng chưa có trong <code>routes.json</code>.</li>
+      <li>Thực tế SR-22.3 (#3075, #3108): thiết kế viết tay, tham chiếu SR-22.1/22.2 bằng mắt, dựng trên CI qua source-edit, chạy thử 3 nhánh, rồi chép tay về pack (T-18 mất một phiên riêng vì draft cũ lệch overlay). Không có bước nào nói trước "thiếu tool nào, ai làm".</li>
+    </ul>
+    <p><b>Gốc vấn đề:</b> không có một đường chuẩn đi từ <i>mô tả quy trình bằng lời</i> tới <i>workflow nháp kiểm được bằng máy</i>. Thiếu bước đó thì pack_lint và wf_readiness không chạy được, nên "cần gì, thiếu gì" vẫn là đoán.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Nhận mô tả quy trình tự do trong chat, chuẩn hoá thành một <b>brief</b> có cấu trúc: tên, domain/tenant, kích hoạt, đầu vào, các bước, hệ thống chạm tới, nhánh kết luận, người duyệt, đầu ra.</td><td>Brief là JSON theo schema trong skill; trường bắt buộc thiếu ⇒ skill hỏi <b>một lần</b>, gom mọi câu, không tự đoán.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Tìm workflow có sẵn gần nhất làm mẫu (như SR-22.1/22.2 cho SR-22.3), cả trong pack repo lẫn trên CI.</td><td>Liệt kê ≤5 workflow kèm lý do giống (bước, tool, bảng chung) và bước nào dùng lại được.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Dựng <b>workflow nháp</b> từ brief bằng kỹ năng thư viện, bảng và tool đã có; chỗ không có thì đánh dấu khoảng thiếu, không bịa.</td><td>Pack nháp qua <code>scripts/pack_lint.py</code>; mỗi bước không ánh xạ được là một gap có lý do.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Trả lời "cần gì, thiếu gì, ai làm" bằng đúng một nguồn: <code>wf_readiness.py --pack</code> trên pack nháp, cộng các gap của R-3.</td><td>Bảng gap theo owner (AgentOS dev · Team MCP/aegis · Chủ dữ liệu · Nghiệp vụ · DevOps · B), mỗi dòng có bằng chứng và lệnh kiểm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Sinh thiết kế để duyệt: <code>docs/specs/&lt;slug&gt;.html</code> theo <code>_template.html</code> (9 mục G1, sơ đồ luồng bằng HTML), rồi <b>dừng</b> chờ <code>approve spec &lt;slug&gt;</code>.</td><td>Spec có brief, mẫu tham chiếu, sơ đồ bước, bảng gap, §Tasks, §Open Questions. Không ghi gì lên CI trước câu duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Đặt hàng: sau khi duyệt, mỗi gap <code>missing</code> thành một GitLab issue (kind/priority/area đúng bộ nhãn, milestone = slug spec), hỏi user trước khi tạo.</td><td>Danh sách issue dự kiến hiện cho user; tạo chỉ sau "yes"; issue có liên kết ngược spec.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Tạo quy trình theo đường B chọn: (a) khung workflow trong pack + MR; (b) sau deploy, dựng đủ bước trên CI qua <code>agentos-api</code> source-edit; (c) chạy thử trên CI; (d) chép bản đã chạy về pack + MR.</td><td>Mỗi lệnh ghi (<code>--write</code>), commit, push, MR đều hỏi trước như luật hiện hành. Bước (d) để lại diff pack khớp source trên CI (trừ <code>_pack_ref</code>, hậu tố tenant).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Quy trình đã có thiết kế được duyệt thì skill không làm lại thiết kế: đọc spec đó, chạy lại R-4 và báo phần chênh.</td><td>Spec đã duyệt không bị ghi đè; phần chênh ghi vào MD trong <code>tmp/</code>, dán vào spec bằng tay.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td><td>Một workflow rõ ràng: <b>Điều tra</b> (repo + catalog CI, bản nháp, khoảng thiếu) → <b>Làm rõ</b> (spec có câu hỏi mở; người dùng trả lời; agent áp câu trả lời và sinh lại) lặp tới khi hết câu hỏi → <b>Duyệt</b> (<code>approve spec</code>) → <b>Dựng</b>.</td><td>SKILL.md mô tả đúng các pha và điều kiện chuyển pha; <code>gen_spec</code> ghi pha hiện tại và số câu hỏi còn mở trong spec.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Spec sinh ra có câu hỏi mở <b>trả lời được ngay trên trang</b> (chọn đề xuất hoặc tự gõ), và một khối ở cuối trang gom các câu trả lời để copy dán lại chat.</td><td>Trang tự chứa (CSS/JS inline, sáng/tối, không phụ thuộc ngoài); khối copy đổi theo câu trả lời; không lưu gì phía server, không phải cổng duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Khối câu trả lời dán lại chat được áp vào brief một cách tất định.</td><td><code>apply_answers.py</code> đọc khối (kể cả có chữ thừa quanh nó), kiểm slug và id câu hỏi, ghi vào <code>brief.answers</code>; câu đã trả lời hiện ở cột Quyết định và không còn là câu hỏi mở.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Spec dễ đọc: thẻ tóm tắt đầu trang; bảng "Cần đặt hàng" tách khỏi "Đã thiếu từ trước" (gập lại); nhãn tiếng Việt; khoảng thiếu mà catalog CI cho thấy đã chạy được thì không còn là khoảng thiếu.</td><td>Test trên spec sinh ra; SR-20.1: 3 dòng <code>s00a_jira_get_issue</code> không còn trong bảng thiếu khi có catalog cùng tenant.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td>B (nguyên văn): "Trạng thái của spec sẽ có status ví dụ có thể làm ngay, Cần làm rõ thêm, đợi thêm skill/tool v.v..." — spec có một trạng thái tổng, tính tất định: Cần làm rõ thêm (còn câu hỏi) → Đợi thêm skill/tool (việc mới của AgentOS, Team MCP) → Đợi dữ liệu / cấu hình (chủ dữ liệu, admin tenant, DevOps, PAT người chạy) → Đợi nghiệp vụ / B quyết định → Có thể làm ngay.</td><td>Trạng thái đầu tiên còn đúng là trạng thái chính (đầu trang, Changelog, <code>status</code> trong JSON của <code>gen_spec</code>); các trạng thái khác hiện thành nhãn có số; chỉ tính khoảng thiếu MỚI và câu hỏi mở. Test cho từng trạng thái.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td>Đầu ra là <b>trang kế hoạch quy trình</b> dựng từ template nằm trong skill (<code>templates/plan.html</code>), tách khỏi spec G1 của repo.</td><td>Trang tự chứa (không font/script/style ngoài), sáng/tối, focus nhìn thấy, nút ≥44px, tôn trọng giảm chuyển động; mọi ô của template được điền (sót ⇒ lỗi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td>Skill chạy ở <b>bất kỳ thư mục nào</b>, chỉ qua API AgentOS (skill <code>agentos-api</code> đặt cạnh + profile của chuỗi): đọc catalog, workflow, source; server kiểm bản nháp bằng dry run của <code>source-edits</code> (không ghi). Repo AgentOS là tuỳ chọn (team AgentOS).</td><td>Test chế độ API chạy ngoài repo với API giả; chạy thật ngoài repo trên CI (collect → nháp → dry run → kế hoạch).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td>Khối cuối trang theo trạng thái: còn câu hỏi ⇒ trả lời dán lại chat; thiếu thứ chỉ team nền tảng thêm được ⇒ <b>tin nhắn gửi team AgentOS / aegis</b> (việc phía chuỗi liệt kê riêng, không gửi); đủ ⇒ <b>prompt cho agent</b> dựng và test qua <code>agentos-api</code> (mọi lệnh ghi hỏi trước).</td><td>Test cho cả ba khối; prompt nêu diff của dry run, bước đổi do gắn bảng mới nhất, quyết định đã chốt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td>Trang kế hoạch đọc được cho mọi team (nghiệp vụ, chủ dữ liệu, admin chuỗi, AgentOS/aegis): lời thường trước, mã và phiên bản gập ở "Chi tiết kỹ thuật"; mục "Ai cần làm gì" theo người làm; luồng vẽ dạng sơ đồ nút–mũi tên (kiểu React Flow, không thư viện ngoài): mũi tên theo <code>depends_on</code>, đọc chữ chi, kéo/phóng to, bấm ô xem chi tiết, chú giải ô và đường nối; điện thoại xếp dọc.</td><td>Test dữ liệu sơ đồ (cạnh từ phụ thuộc, bước cần đặt hàng nối vào chỗ chèn, dữ liệu không đóng được thẻ script hay giả làm ô template); rà ảnh chụp desktop + điện thoại qua agent phụ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td>Dựng theo 5 bước, không gì lên chạy thật khi chưa chạy thử: <b>dry run</b> (quy trình chưa có trên CI ⇒ <code>source-creates</code> với <code>pack_id</code> của brief; đã có ⇒ <code>source-edits</code>; bị từ chối ⇒ khoảng thiếu kèm lý do) → <b>bản nháp</b> (<code>publish:false</code>) → <b>chạy thử</b> mỗi kết luận một lượt ghim vào <code>version_id</code> của bản nháp (<code>check_runs.py</code>, chỉ chạy khi có <code>--yes</code>) → <b>kiểm</b>: lượt chạy <code>succeeded</code> + <code>outcome=completed</code> và giá trị ở <code>expect</code> (<code>&lt;bước&gt;.&lt;trường&gt;</code>, vì lượt chạy không có trường kết luận chung) bằng mã kết luận → <b>publish</b> <code>?version_id=</code>. Kết luận thiếu ca thử (<code>test_inputs</code> + <code>expect</code>) ⇒ câu hỏi <code>AUTO-TEST-&lt;mã&gt;</code>. Trang kế hoạch có mục "Chạy thử" (mong đợi · kết quả thật · đạt/không · bước lỗi); mọi ca đạt ⇒ khối cuối là bước publish.</td><td><code>tests/test_api_runs.py</code> + <code>test_api_mode.py</code> trên API giả (tạo nháp, chạy, publish có cổng chạy thử như mã thật); mỗi thay đổi có test đỏ khi gỡ.</td><td><span class="pill p1">Must</span></td></tr>
+        <tr><td>R-19</td><td>Có yêu cầu ⇒ lượt đầu ra <code>plan-r1.html</code> (câu hỏi trên trang, thiếu năng lực thành đặt hàng, không kết thúc bằng tóm tắt chat); tự quyết <b>sửa</b> (quy trình mang mã yêu cầu đang chạy) hay <b>tạo mới</b>; mục "Thay đổi": thêm / sửa / bỏ / còn đặt hàng / đổi theo bảng, so với bản đang chạy, hoặc "Quy trình mới".</td><td>Test mục "Thay đổi" cho ca sửa và ca tạo mới (đỏ khi gỡ); người dùng thử trong thư mục ngoài repo.</td><td><span class="pill p1">Must</span></td></tr>
+      </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Thiết kế (chỉ đọc, không ghi lên môi trường)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">1. Brief</span><span class="d">chat → brief.json, hỏi một lần</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">2. Mẫu gần nhất</span><span class="d">pack repo + GET /workflows trên CI</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">3. Pack nháp</span><span class="d">kỹ năng thư viện, bảng, tool sẵn có</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">4. Gap</span><span class="d">pack_lint + wf_readiness --pack</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">5. Spec</span><span class="d">docs/specs/&lt;slug&gt;.html</span></div>
+      </div>
+      <div class="flabel">Cổng: <code>approve spec &lt;slug&gt;</code></div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">6. Đặt hàng</span><span class="d">issue mỗi gap missing (hỏi trước)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">7. Khung pack + MR</span><span class="d">workflow tối thiểu, deploy CI</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">8. Dựng trên CI</span><span class="d">agentos-api source-edit, dry-run → yes</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">9. Chạy thử</span><span class="d">POST /runs, ticket test</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">10. Chép về pack</span><span class="d">MR, Closes issue</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới trong skill</span><span class="l-accent">Dùng lại đường chuẩn có sẵn</span></div>
+    </div>
+
+    <h3>Vị trí và file (G4.1)</h3>
+    <table>
+      <tr><th>File</th><th>Vai trò</th></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/SKILL.md</code></td><td>Các bước 1–10, luật dừng, khi nào gọi skill khác (<code>agentos-api</code>, <code>aegis-mcp-tool</code> nếu thiếu tool).</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/scripts/_repo.py</code>, <code>_spec_common.py</code>, <code>_spec_brief.py</code></td><td>Đọc pack repo + kiểm brief theo schema (dùng chung); phần chung và phần brief của bộ sinh spec (tách để mỗi file &lt; 500 dòng, AD-6).</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/tests/fixtures/</code></td><td>Brief SR-22.3 và JSON readiness thật của pack nháp tương ứng (sinh bằng <code>wf_readiness --pack</code>).</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/brief.schema.json</code></td><td>Schema brief (R-1): trường bắt buộc và câu hỏi tương ứng.</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/scripts/similar.py</code></td><td>R-2: xếp hạng workflow trong <code>services/runtime/workforce_seed/packs/*.json</code> theo tool, bảng, kỹ năng chung với brief; tuỳ chọn ghép thêm danh sách từ CI (file JSON do <code>agentos-api</code> xuất).</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/scripts/draft_pack.py</code></td><td>R-3: brief + mẫu → pack nháp trong <code>tmp/process-design/&lt;slug&gt;/</code> (gitignored). Ánh xạ bước bằng kỹ năng thư viện có trên đĩa; bước không ánh xạ được ghi vào <code>declared_gaps</code> của pack nháp (schema đã có, spec wf-readiness).</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/scripts/gen_spec.py</code></td><td>R-5: brief + readiness JSON → spec từ <code>_template.html</code>. Mang <code>gen_spec.py</code> của <code>wf-complete</code> vào repo, mở rộng thêm khối brief và mẫu tham chiếu (OQ-2).</td></tr>
+      <tr><td><code>.claude/skills/agentos-process-design/tests/</code></td><td>Test offline cho 3 script (không PG), như <code>.claude/skills/agentos-api/tests</code>.</td></tr>
+      <tr><td><code>.claude/skills/agentos-api/routes.json</code></td><td>Thêm route <b>chỉ đọc</b> <code>GET /skills</code>, <code>GET /skills/{skill_id}</code>, <code>GET /skill-types</code> (đã có trong API, <code>routes_skills.py</code>, <code>routes_workers.py</code>) để R-3 thấy thư viện đang publish trên CI.</td></tr>
+    </table>
+    <p><b>Không đụng:</b> code sản phẩm (<code>services/</code>), <code>scripts/wf_readiness.py</code>, <code>scripts/pack_lint.py</code>, pack đang ship (chỉ đụng ở bước 7 và 10 của từng quy trình, trong MR riêng của quy trình đó).</p>
+
+    <h3>Đường chuẩn dùng lại (không mở đường thứ hai)</h3>
+    <ul>
+      <li>Kiểm pack: <code>scripts/pack_lint.py</code>. Khoảng thiếu: <code>scripts/wf_readiness.py --pack</code> (8 lớp, 6 owner). Skill không tự chấm gap ngoài hai lệnh này, trừ bước không ánh xạ được ở R-3 (đi qua <code>declared_gaps</code> nên vẫn ra trong readiness).</li>
+      <li>Mọi lệnh trên môi trường: <code>agentos-api</code> (allowlist, <code>--write</code> phải hỏi, không <code>POST /runs</code> trên production).</li>
+      <li>Issue: <code>glab</code> + bộ nhãn <code>scripts/gitlab/labels.json</code>; nhận việc bằng <code>scripts/gitlab/claim.sh</code>.</li>
+      <li>Thiếu tool MCP đọc dữ liệu hệ thống nội bộ: gap ghi owner Team MCP và gợi ý skill <code>aegis-mcp-tool</code>; skill này không tự làm tool.</li>
+    </ul>
+
+    <h3>Vì sao bước 7 phải là pack</h3>
+    <p>API không tạo được workflow mới; <code>source-edits</code> chỉ sửa workflow mà một pack đã cài. Vì vậy "CI trước" bắt đầu bằng một khung tối thiểu trong pack (id, input, một bước), merge và deploy, rồi mới dựng đủ bước trên CI. Nếu sau này có route tạo workflow từ source thì bước 7 rút gọn (OQ-1).</p>
+
+    <h3>Môi trường</h3>
+    <p>Nguồn và đích: chỉ CI (<code>ci-agentos.frt.vn</code> qua profile <code>agentos-api</code> tier <code>ci</code>; EKS <code>eks-agentos-dev</code> khi chạy test). Bước 1–5 chỉ đọc repo và đọc CI. Readiness lớp <code>tool</code>/<code>env</code> cần export endpoint: lấy từ <code>GET /admin/mcp/endpoints</code> nếu shape khớp file <code>--endpoints</code> (OQ-3), không thì để <code>unknown</code> như hiện nay.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: tra thư viện kỹ năng là lệnh con <code>similar.py skills</code>, không thêm file thứ tư.</li>
+      <li>AD-2: brief cho chép bước và input từ workflow đã ship (<code>copy_from: "wf_x.step"</code>). Đó chính là cách lấy "các bước trước và sau quy trình chính" từ mẫu; chép nguyên văn nên không sinh tham số mới.</li>
+      <li>AD-3: pack nháp = pack đích như đang ship, chỉ thay/thêm đúng một workflow. Pack chỉ còn một workflow thì <code>pack_lint</code> báo sai (nhãn intent, baseline của workflow khác). Lỗi lint được so với lint của pack đang ship; spec chỉ hiện lỗi mới.</li>
+      <li>AD-4: bảng không bao giờ được chép vào pack nháp, chỉ kiểm có tồn tại (một bảng thuộc đúng một pack; chép <code>ams_monitors</code> sang W2 bị <code>pack_lint</code> chặn). Bảng đọc qua <code>x-agentos-options-from</code> được tính như <code>${table.*}</code>.</li>
+      <li>AD-5: workflow đã có giữ nguyên các khoá ngoài phần dựng lại (<code>golden</code>, <code>status</code>, intent); version tăng minor.</li>
+      <li>AD-6: tách <code>_repo.py</code>, <code>_spec_common.py</code>, <code>_spec_brief.py</code> để giữ ngân sách 500 dòng.</li>
+      <li>AD-7: R-6 (đặt hàng) là bước có người xác nhận nên không có script: SKILL.md nêu luật nhãn (một <code>kind::</code>, một priority, một <code>area::</code> từ <code>labels.json</code>; MCP → <code>area::connectors</code>, DevOps → <code>area::infra</code>, còn lại theo issue quy trình), milestone = slug.</li>
+      <li>AD-8: skill cá nhân <code>wf-complete</code> nay gọi <code>gen_spec.py</code> trong repo (OQ-2). Chế độ readiness cho ra spec và handoff giống từng byte bản cũ (đã <code>cmp</code>).</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>Python stdlib</td><td>3.12 (pyproject <code>py312</code>)</td><td>Script skill chỉ dùng stdlib như <code>agentos-api</code>; gọi <code>pack_lint</code>/<code>wf_readiness</code> bằng môi trường có dependency của repo.</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Thư viện ngoài</td><td>—</td><td>Không thêm thư viện mới.</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Issue GitLab (kind::feature, P2, area::tooling, milestone <code>agentos-process-design-skill</code>) + claim.</td><td>M</td><td>approve</td><td>✅ #3134, nhánh <code>feat/3134-agentos-process-design-skill</code></td></tr>
+      <tr><td>T-2</td><td><code>brief.schema.json</code> + phần Brief trong SKILL.md (R-1).</td><td>M</td><td>T-1</td><td>✅ <code>brief.schema.json</code> + <code>_repo.validate_brief</code>; trường thiếu ⇒ một danh sách câu hỏi (test)</td></tr>
+      <tr><td>T-3</td><td><code>similar.py</code> + test (R-2): SR-22.3 phải xếp SR-22.1/22.2 trong top 3.</td><td>M</td><td>T-1</td><td>✅ không nêu tên mẫu, SR-22.1/22.2 vẫn đứng 1–2 (test)</td></tr>
+      <tr><td>T-4</td><td><code>draft_pack.py</code> + test (R-3): brief SR-22.3 viết lại → pack nháp qua <code>pack_lint</code>; một bước cố ý không có tool ra đúng một gap.</td><td>M</td><td>T-2</td><td>✅ pack nháp SR-22.3 qua <code>pack_lint</code>; bước <code>need</code> ra đúng một gap (test)</td></tr>
+      <tr><td>T-5</td><td><code>gen_spec.py</code> + test (R-5): spec sinh ra có đủ 9 <code>&lt;h2&gt;</code>, từ chối ghi đè spec đã có.</td><td>M</td><td>T-4</td><td>✅ 9 <code>&lt;h2&gt;</code>, số gap theo owner = readiness, từ chối ghi đè (test)</td></tr>
+      <tr><td>T-6</td><td>Thêm 3 route đọc vào <code>routes.json</code> của <code>agentos-api</code> + test allowlist.</td><td>M</td><td>T-1</td><td>✅ 3 route đọc + test allowlist; gọi thật trên CI (/skills, /skill-types: 17 loại)</td></tr>
+      <tr><td>T-7</td><td>SKILL.md bước 6–10 (đặt hàng, khung pack, source-edit, chạy thử, chép về) với các điểm hỏi trước.</td><td>M</td><td>T-5, T-6</td><td>✅ <code>SKILL.md</code></td></tr>
+      <tr><td>T-8</td><td>Chạy thật đầu-cuối bước 1–5 trên một quy trình B đưa (đề xuất: lấy lại SR-22.3 từ mô tả gốc), so spec sinh ra với <code>docs/specs/ams-sr-22-3-aegis.html</code>.</td><td>M + B</td><td>T-7</td><td>✅ xem §Verification</td></tr>
+      <tr><td>T-9</td><td>Review độc lập, scan, MR vào <code>ci</code> với <code>Closes</code> (hỏi trước khi push).</td><td>M</td><td>T-8</td><td>🔄 review (Pass 2) + scan CLEAN xong; chờ B cho commit/push</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1…R-5: test offline trong <code>.claude/skills/agentos-process-design/tests/</code> (pytest, không PG) + T-8 trên một quy trình thật.</li>
+      <li>R-4: số gap theo owner trong spec sinh ra bằng đúng <code>summary.by_owner</code> của <code>wf_readiness --pack</code> trên cùng pack nháp (đỏ khi gỡ: sửa tay một dòng ⇒ test lệch).</li>
+      <li>R-6, R-7: T-8 dừng ở cổng duyệt; phần sau đó kiểm trên quy trình thật kế tiếp (không tạo issue/ghi CI chỉ để thử skill).</li>
+      <li>Thước đo: số phiên từ mô tả tới spec duyệt, số gap phát hiện sau khi duyệt (mục tiêu 0 gap "bất ngờ" như T-18 của SR-22.3).</li>
+    </ul>
+    <h3>Kết quả (2026-12-14)</h3>
+    <ul>
+      <li>Test skill: <code>.claude/skills/agentos-process-design/tests</code> 48 passed (sau Pass 4); <code>.claude/skills/agentos-api/tests</code> 45 passed. Đỏ khi gỡ: bỏ đếm bảng qua options-from và bỏ nối lại phụ thuộc của bước <code>need</code> ⇒ đúng 2 test đỏ.</li>
+      <li>T-8 (SR-22.3 từ yêu cầu gốc "tham khảo 22.1 và 22.2 cho các bước trước và sau quy trình chính"): <code>similar.py</code> xếp 22.1, 22.2 đầu; các bước 22.1 có mà 22.3 chưa có ở đầu/cuối = <code>s00m_monitor_email</code>, <code>s00r_required_agent_comments</code>, <code>s00r_required</code>, <code>s03ba_team_pic</code>. Pack nháp ra <b>18/18 bước cùng id và thứ tự</b> với SR-22.3 1.3.0 đã chạy trên CI (#3075, #3108), version 1.3.0. Bộ khoá của <code>definition</code> (gồm <code>mcp_server_strategies</code>, <code>result_steps</code>) cũng khớp sau bản vá P1 của lượt rà. Phần còn khác là tham số nghiệp vụ của 6 bước, việc của bước 8 (dựng trên CI).</li>
+      <li>T-8, khoảng thiếu skill tự tìm ra: <code>pack_lint</code> báo <code>s00r_required</code> chép từ 22.1 dùng <code>${requester_goal}</code> mà 22.3 không có input đó (đúng chỗ lượt làm tay phải sửa); readiness báo bảng <code>ams_required_fields</code>, <code>ams_team_pic</code> chưa ghi nguồn dữ liệu (chủ dữ liệu) và 3 tool chưa đối chiếu hệ thật (Team MCP).</li>
+      <li>Bản chuyển <code>gen_spec.py</code> (chế độ readiness): <code>cmp</code> spec + handoff với bản của <code>wf-complete</code> trên cùng JSON ⇒ giống từng byte.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất mặc định</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Có làm route API tạo workflow mới từ source (để bỏ bước 7 khung pack) không?</td><td>Không trong spec này; ghi vào #3048 (danh sách API còn thiếu).</td><td>Theo đề xuất, 2026-12-14</td></tr>
+      <tr><td>OQ-2</td><td>Đưa <code>gen_spec.py</code> của <code>wf-complete</code> vào repo và để <code>wf-complete</code> gọi bản trong repo?</td><td>Có: một bộ sinh spec, hai skill dùng chung.</td><td>Làm (AD-8), 2026-12-14</td></tr>
+      <tr><td>OQ-3</td><td>Shape của <code>GET /admin/mcp/endpoints</code> có dùng thẳng làm <code>--endpoints</code> cho readiness được không?</td><td>Kiểm ở T-4; lệch thì để <code>unknown</code>, không viết bộ chuyển đổi trong spec này.</td><td>Lệch: API có endpoint và server nhưng không route nào đọc credential, nên export ghép sẽ báo mọi tool thiếu credential (sai). Giữ <code>unknown</code>. 2026-12-14</td></tr>
+      <tr><td>OQ-4</td><td>Ai là owner/assignee mặc định cho issue đặt hàng theo từng owner (Team MCP, DevOps, chủ dữ liệu)?</td><td>Issue không gán; ghi owner trong mô tả, B phân công.</td><td>Theo đề xuất (AD-7), 2026-12-14</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/agentos-api-skill.html</code> (#3049), <code>.claude/skills/agentos-api/recipes.md</code> mục (d), (f).</li>
+      <li><code>docs/specs/wf-readiness.html</code> (#1583), <code>scripts/wf_readiness.py</code>, <code>scripts/pack_lint.py</code>.</li>
+      <li><code>docs/specs/ams-sr-22-3-aegis.html</code> (#3075, #3108): ca mẫu cho T-8.</li>
+      <li><code>docs/specs/digital-worker-factory.html</code>: pack, thư viện kỹ năng, <code>declared_gaps</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa rà</h3>
+    <p class="muted">Rà thiết kế độc lập chạy sau khi B approve, trước T-2.</p>
+    <h3>Pass 2 — 2026-12-14 (rà độc lập thay đổi, sub-agent senior architect)</h3>
+    <ul>
+      <li>P1 <code>draft_pack.py</code>: thiết kế lại workflow đã ship thay cả <code>definition</code>, làm mất <code>mcp_server_strategies</code>, <code>result_steps</code> (sai âm thầm). Vá: giữ mọi khoá của definition đang ship trừ <code>inputs</code>, <code>steps</code>. Kiểm lại T-8: bộ khoá khớp SR-22.3 1.3.0.</li>
+      <li>P2 (đã vá): trigger đang ship bị đặt lại thành chat; <code>wf_id</code> của pack khác tạo id trùng; phụ thuộc vào bước <code>need</code> đứng sau trỏ vào bước không tồn tại; trang API lỗi bị đọc thành trang rỗng; <code>gen_spec</code> không kiểm brief; SKILL.md thiếu <code>--repo</code>, <code>--max-bytes</code>, <code>--ci-skills</code> và hai mã thoát.</li>
+      <li>P3: hai mục đã vá sau lượt rà (bước <code>approval</code>/<code>need</code> có <code>copy_from</code> bị bỏ qua ⇒ từ chối; tenant của brief phải thuộc tenant của pack và được ghi vào <code>deployment.workflow_tenants</code>). Hai mục để lại: ngày lấy từ readiness không escape (đầu ra của chính tool, sửa sẽ phá tính giống từng byte); <code>similar.py skills --server</code> không lọc được kỹ năng chỉ có trên CI (API không trả server).</li>
+      <li>Kết quả: 77 test (32 skill mới + 45 agentos-api), ruff sạch, chế độ readiness vẫn giống từng byte bản <code>wf-complete</code>, scan CLEAN. Kết luận: không còn P0–P2.</li>
+    </ul>
+    <h3>Pass 3 — 2026-12-14 (B yêu cầu test thực tế: subagent đóng vai người dùng, SR-20.1 bước 4.3 "mail xin duyệt xuất data key")</h3>
+    <ul>
+      <li>Lượt 1 tìm 4 lỗi nặng, 4 vừa. Đã sửa: chế độ <code>base: keep</code> (sửa workflow đang ship, brief chỉ nêu bước thêm/thay/bỏ; trường repo đã biết lấy từ bản đang ship); bước chép lấy phụ thuộc của bước nguồn, thiếu thì từ chối; <code>--ci-workflow</code> (bản nháp cao hơn CI, CI đi trước pack là gap); spec có sẵn nhắc workflow là ghi chú + câu hỏi (không chặn: 7 spec nhắc SR-22.3, chặn là cổng đoán mò); <code>similar.py</code> chạy với brief nháp, workflow đang sửa đứng đầu; <code>--readiness-base</code> (gap có sẵn không đặt hàng lại, bảng owner tách mới/có sẵn, yêu cầu gap đo "không còn gap mới"); lệnh kiểm trong spec chạy trên pack nháp; SKILL.md có bảng "mẫu theo loại việc" (mail cần duyệt ⇒ <code>wf_mail_send</code>, không <code>mcp_mail_send_mail</code>).</li>
+      <li>Lượt 2: 6/8 đã sửa, 2 sửa một phần; thêm lỗi mới đã sửa: bước chép/giữ đọc bước không có trong bản nháp (<code>${…}</code>, guard) ⇒ từ chối, có <code>rename</code>; ghi đè <code>inputs</code>/<code>for_each</code> khi chép hoặc thay bước; spec vẽ đủ bước của bản nháp (giữ/thay/thêm/need).</li>
+      <li>Còn để lại (nhẹ): <code>similar.py skills</code> chưa tự gợi ý mẫu "mail cần duyệt" (có trong SKILL.md); lệnh kiểm trỏ <code>tmp/</code>; <code>lint_delta</code> so theo vị trí workflow; <code>agentos_api.py --max-bytes</code> cắt JSON mà vẫn exit 0 (skill khác, issue riêng).</li>
+      <li>Kết quả: 89 test (44 skill + 45 agentos-api), ruff sạch, chế độ readiness vẫn giống từng byte, T-8 vẫn 18/18 bước, scan CLEAN.</li>
+    </ul>
+    <h3>Pass 4 — 2026-12-14 (B: spec sinh ra phải có flow; quy trình con vẽ thêm flow bên dưới; nhiều bước ops gom thành một)</h3>
+    <ul>
+      <li>Mới <code>scripts/_spec_flow.py</code>: vai trò mỗi bước suy từ dữ liệu repo (need · approval · handoff = <code>workflow_handoff</code> · system = kỹ năng có <code>mcp_server</code> · ops = còn lại). Flow chính gom các bước liền nhau cùng loại (xử lý nội bộ, cùng một hệ thống); bước duyệt, chuyển tiếp, còn thiếu luôn là nút riêng. Mỗi <code>target_workflow</code> có trong repo vẽ một flow rút gọn bên dưới (chỉ giữ mốc, phần giữa gom một nút kèm tên hệ thống); đích chọn lúc chạy hay không có trong repo thì nêu tên, không vẽ.</li>
+      <li>Đo trên SR-20.1: flow chính 12 nút (15 bước + 4 need); quy trình con W1-02 rút từ ~90 bước còn 17 nút; <code>wf_mail_send</code> 2 nút.</li>
+      <li>Test: 48 passed (+4 cho flow); tắt gom bước ⇒ 3 test flow đỏ.</li>
+    </ul>
+    <h3>Pass 5 — 2026-12-14 (R-9…R-12, R-7: workflow 4 pha, câu hỏi trả lời trên trang, catalog CI)</h3>
+    <ul>
+      <li>SKILL.md: 4 pha Điều tra → Làm rõ (vòng lặp) → Duyệt → Dựng, điều kiện chuyển pha; các lượt làm rõ ghi vào <code>tmp/</code>, spec cuối mới vào <code>docs/specs/</code> (không ghi đè, không lưu trạng thái duyệt trong HTML).</li>
+      <li>Mới: <code>_spec_questions.py</code> (câu hỏi id ổn định: <code>Q-n</code> của agent, <code>AUTO-SPEC</code>, <code>AUTO-TRIGGER</code>, <code>GAP-&lt;hash&gt;</code>; thẻ trả lời; khối copy cuối trang với dòng máy <code>AGENTOS-ANSWERS {…}</code>; dữ liệu nhúng đã chặn <code>&lt;/script&gt;</code>), <code>apply_answers.py</code> (kiểm slug + id câu hỏi theo đúng spec của lượt), <code>_spec_catalog.py</code> (gỡ gap tool/env chỉ khi chắc: hệ thống đã nối + gọi được, cùng môi trường; sự thật của tenant chỉ khi cùng tenant; credential chỉ khi PAT <code>ok</code>; blocker của kỹ năng dùng trong bản nháp thành việc đặt hàng), <code>_spec_view.py</code> (thẻ tóm tắt, bảng "Cần đặt hàng" + phần gập "Đã thiếu từ trước" / "Catalog CI xác nhận đủ", nhãn tiếng Việt).</li>
+      <li>Sửa gap trigger giả: chế độ <code>keep</code> giữ trigger đang chạy; brief khác ⇒ câu hỏi <code>AUTO-TRIGGER</code>.</li>
+      <li>Đo SR-20.1 lượt 1 (catalog tenant <code>long_chau</code>, quy trình <code>fptshop</code> ⇒ chỉ áp sự thật cấp hệ thống): 6 câu hỏi; 5 việc đặt hàng; 12 thiếu từ trước (gập); 4 gap catalog xác nhận đủ (gồm <code>jira.jira_get_issue</code>).</li>
+      <li>Test: 59 passed + 45 agentos-api; gồm vòng trả lời → áp → lượt 2 hết câu hỏi ⇒ "Sẵn sàng duyệt", chặn slug khác / câu không hỏi, chặn thoát khỏi <code>&lt;script&gt;</code>; test bắt một chỗ lỏng (credential không đòi hệ thống đang nối) — đã siết.</li>
+    </ul>
+    <h3>Pass 6 — 2026-12-14 (R-13 trạng thái tổng)</h3>
+    <ul>
+      <li><code>_spec_view.verdict</code> + <code>status_html</code>; <code>gen_spec</code> in <code>status</code>. SR-20.1 lượt 1: "Cần làm rõ thêm" kèm "Đợi thêm skill/tool · 2", "Đợi dữ liệu / cấu hình · 1", "Đợi nghiệp vụ / B quyết định · 2".</li>
+      <li>Test: 65 passed (+6 cho trạng thái).</li>
+    </ul>
+    <h3>Pass 7 — 2026-12-15 (R-14…R-16: kế hoạch từ template, chạy ở mọi thư mục qua API)</h3>
+    <ul>
+      <li>Mới: <code>templates/plan.html</code> (thiết kế theo skill ui-ux-pro-max: dashboard vận hành, màu trạng thái, font hệ thống thay Google Fonts vì phải tự chứa); <code>_api.py</code> (đường gọi API duy nhất = script của <code>agentos-api</code>); <code>collect.py</code>; <code>_api_repo.py</code> (cùng giao diện <code>Repo</code> nên tìm mẫu, nháp, flow, câu hỏi dùng lại nguyên); <code>check_api.py</code> (dry run <code>source-edits</code>); <code>_plan_model.py</code> (một mô hình cho cả spec repo và kế hoạch); <code>_plan_next.py</code>; <code>gen_plan.py</code>. SKILL.md viết lại cho đội chuỗi.</li>
+      <li>Chạy thật ngoài repo (tenant <code>long_chau</code>, SR-22.3): 288 kỹ năng, 205 workflow, tự tìm 22.1/22.2; dry run được server chấp nhận; 3 lượt ra đủ 3 khối cuối. Dry run lộ việc publish gắn bảng bản mới nhất làm đổi thêm 3 bước ⇒ kế hoạch và prompt nói rõ.</li>
+      <li>Test: 71 passed (+7 chế độ API, chạy ngoài repo với API giả; bản thiếu <code>agentos-api</code> báo lỗi rõ).</li>
+    </ul>
+    <h3>Pass 8 — 2026-12-15 (R-17: giao diện cho mọi team, sơ đồ nút)</h3>
+    <ul>
+      <li>Mới <code>_plan_graph.py</code> (dữ liệu sơ đồ từ cùng mô hình nhóm bước của <code>_spec_flow.segments</code>), <code>_plan_view.py</code>; template viết lại; <code>collect.py</code> đọc thêm quy trình con được gọi để vẽ được.</li>
+      <li>Sửa lỗi có sẵn: <code>fill</code> điền ô template một lượt, dữ liệu trông như <code>{{X}}</code> không còn làm hỏng trang (test đỏ khi gỡ).</li>
+      <li>Ba vòng rà ảnh chụp bằng agent phụ: chữ bị cắt, nhãn đè ô, mũi tên xuống dòng chéo, nút che ô, chữ quá nhỏ trên điện thoại, mã bước lộ ra cho người nghiệp vụ — đã sửa. Test: 74 passed.</li>
+    </ul>
+    <h3>Pass 9 — 2026-12-15 (R-18: tạo quy trình mới, chạy thử bản nháp, kiểm kết luận, publish)</h3>
+    <ul>
+      <li><code>check_api.py</code>: quy trình chưa có trên CI ⇒ dry run <code>source-creates</code> (bỏ khoá máy chủ giữ: <code>workflow_id</code>, <code>triggers</code> …); bị từ chối ⇒ khoảng thiếu nêu lý do; <code>dryrun.json</code> ghi <code>mode</code>.</li>
+      <li>Mới <code>check_runs.py</code>: không <code>--yes</code> chỉ in kế hoạch chạy; có <code>--yes</code> kiểm đủ ca trước (thiếu ⇒ exit 4, không chạy gì), chạy, chờ, ghi <code>runs-check.json</code>; exit 0 chỉ khi mọi ca đạt. Kết luận đọc ở <code>expect</code> do người dùng chỉ: <code>runs.outcome</code> chỉ là <code>completed</code>/<code>rejected</code> (<code>run_outcome.py</code>), không có trường kết luận chung.</li>
+      <li>Prompt agent 5 bước; trang có mục "Chạy thử" và pha "Đưa lên chạy thật"; API giả thêm <code>source-creates</code>, bản nháp <code>source-edits publish:false</code>, <code>POST /runs</code> + <code>GET /runs/&lt;id&gt;</code> (đạt · sai kết luận · lỗi bước · không xong), publish có cổng <code>no_passing_test_run</code> / <code>force</code> cần <code>reason</code>.</li>
+      <li>Test: 86 passed, 1 skipped; ruff sạch. Đỏ khi gỡ (đã thử từng cái): câu hỏi AUTO-TEST, dry run tạo, so kết luận, chỉ-in-kế-hoạch, dừng khi thiếu ca, khối publish, mục Chạy thử, <code>publish=false</code> trong prompt, khoá <code>test_inputs</code> của schema.</li>
+      <li>Chưa làm: allowlist <code>agentos-api</code> cho <code>source-creates</code> / <code>publish</code> (stage 2 của #3182); chạy thật trên CI.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>
