@@ -80,7 +80,7 @@ def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     assert all(isinstance(r["ack_comment"], str) for r in t["rows"])
     rows = {(r["project"], r["use_case"]): r for r in t["rows"]}
     assert rows[("VADS", "SR-05.1")]["ack_comment"] == ""        # VADS · SR-05.1 is unchanged
-    assert len(t["rows"]) == 50                                    # + FADS · INC-21.2 (#3068); + VADS · SR-16.1 (#3012); + SR-02.3-VAC (#2088); 46 on ci (#2681)
+    assert len(t["rows"]) == 51                                    # + FADS · INC-21.2 (#3068); + VADS · SR-16.1 (#3012); + SR-02.3-VAC (#2088); + FADS · SR-12.1 monitor_only (#2459 fix-3); 50 on ci
 
 
 def test_every_other_column_of_every_row_is_the_one_of_before():
