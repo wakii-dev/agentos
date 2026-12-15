@@ -1962,7 +1962,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.3.7",
+      "version": "2.3.8",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -3665,6 +3665,10 @@
                   "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch', 'missing_info'] else False"
                 },
                 {
+                  "as": "awaiting_requester",
+                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else False"
+                },
+                {
                   "as": "pl",
                   "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
                 },
@@ -3796,6 +3800,7 @@
               "business_keys": [
                 "assignee",
                 "assignee_team",
+                "awaiting_requester",
                 "confirmed",
                 "pl",
                 "monitor",
@@ -3805,6 +3810,7 @@
               "handoff_inputs": {
                 "assignee": "${s02d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+                "awaiting_requester": "${s02d_ticket_text.rows_derived.0.awaiting_requester}",
                 "confirmed": "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}",
                 "epic": "${s02d_ticket_text.rows_derived.0.epic}",
                 "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",

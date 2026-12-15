@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.7" and shipped["status"] == "published"
+    assert shipped["version"] == "2.3.8" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -154,7 +154,7 @@ def test_the_only_hand_off_is_the_w1_02_card():
     p = handoffs[0]["params"]
     assert handoffs[0]["skill_ref"]["version"] == "1.3.0"
     assert p["allowed_targets"] == ["wf_ams_w1_02"] and p["target_workflow"] == "wf_ams_w1_02" and p["single_card"] is True
-    assert p["business_keys"] == ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]
+    assert p["business_keys"] == ["assignee", "assignee_team", "awaiting_requester", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]
     assert p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
     assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info']"
@@ -536,9 +536,7 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
     edit_fields = [
         {"id": "customfield_10530", "allowed_values": [{"id": "10531", "value": "Vaccine"}]},
         {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Vaccine"}]},
-        {"id": "customfield_11114"},
-        {"id": "customfield_10101"},
-        {"id": "customfield_10403", "schema_type": "date"},
+        {"id": "customfield_11114"}, {"id": "customfield_10101"}, {"id": "customfield_10403", "schema_type": "date"},
     ]
     base_row = {
         "assignee": "", "assignee_team": "", "chain_map": chain_map, "created": "2026-12-08T09:00:00.000+0700",
@@ -569,13 +567,14 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
 
 
 def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_comment():
-    # 1) Start Date: SR-01.2 hands start_on_conclusion='today' ONLY on matched (Step 8 errors leave Start Date empty)
-    assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"
+    # 1) Start Date & awaiting_requester (#3158): only matched writes Start Date / Due date; Step 8 sets awaiting_requester=True
+    sent = _steps()["s02e_handoff"]["params"]["handoff_inputs"]
+    assert sent["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}" and sent["awaiting_requester"] == "${s02d_ticket_text.rows_derived.0.awaiting_requester}"
     for v in ("matched", "already_inactive", "no_customer", "image_desc_mismatch", "tcqg_mismatch", "name_mismatch", "need_lp", "title_desc_mismatch", "missing_info"):
-        assert _s02d(v)["start_on_conclusion"] == ("today" if v == "matched" else ""), v
-        assert _s02d(v)["issue_type_to"] == "Support Request", v
+        d = _s02d(v)
+        assert (d["start_on_conclusion"], d["awaiting_requester"], d["issue_type_to"]) == ("today" if v == "matched" else "", v != "matched", "Support Request"), v
     for v in STOPS:
-        assert _s02d(v)["start_on_conclusion"] == "", v
+        assert (_s02d(v)["start_on_conclusion"], _s02d(v)["awaiting_requester"]) == ("", False), v
 
     w1_compiled = {s["id"]: s for s in compiled_definition(load_pack_file("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["steps"]}
     spec = w1_compiled["s02e_transform"]["config"]["skill_spec"]
@@ -583,9 +582,7 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
     edit_fields = [
         {"id": "customfield_10530", "allowed_values": [{"id": "10531", "value": "Vaccine"}]},
         {"id": "customfield_11408", "allowed_values": [{"id": "20401", "value": "Vaccine"}]},
-        {"id": "customfield_11114"},
-        {"id": "customfield_10101"},
-        {"id": "customfield_10403", "schema_type": "date"},
+        {"id": "customfield_11114"}, {"id": "customfield_10101"}, {"id": "customfield_10403", "schema_type": "date"},
     ]
     row = {
         "assignee": "", "assignee_team": "", "chain_map": chain_map, "created": "2026-12-08T09:00:00.000+0700",
@@ -600,10 +597,11 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
         "s02a_issue": {"key": "VADS-35239", "status": "1. Confirm", "summary": "Test", "created": "2026-12-08T09:00:00.000+0700", "issuetype": "Support Request"},
         "skip_chain": True, "start_on_conclusion": "today",
     }
-    w1_out = next(iter(_interpret(spec, {"rows": [row]}, "run_t", "s02e_transform").values()))["records"][0]
-    assert w1_out["fields"]["customfield_10403"] == "2026-12-08"
-    assert w1_out["fields"]["customfield_10530"] == [{"id": "10531"}]
-    assert "customfield_11408" not in w1_out["fields"]
+    w1_out = next(iter(_interpret(spec, {"rows": [{**row, "awaiting_requester": False}]}, "run_t", "s02e_transform").values()))["records"][0]
+    assert w1_out["fields"]["customfield_10403"] == "2026-12-08" and w1_out["fields"]["customfield_10530"] == [{"id": "10531"}]
+    assert w1_out["fields"].get("duedate") and "customfield_11408" not in w1_out["fields"]
+    w1_err = next(iter(_interpret(spec, {"rows": [{**row, "pl": "", "pl_all": "", "pl_classify": False, "start_on_conclusion": "", "awaiting_requester": True}]}, "run_e", "s02e_transform").values()))["records"][0]
+    assert not ({"duedate", "customfield_10403", "customfield_10530", "customfield_11408"} & set(w1_err["fields"]))
 
     # 2) Title vs Description mismatch detection (LP vs LP, Phone vs Phone, Name vs Name, and cross Phone vs LP)
     # Must fire EVEN WHEN WF-W1-01 hands over an LLM-extracted customer_code (VADS-35266: never fall through to no_customer)
