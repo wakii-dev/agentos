@@ -551,12 +551,26 @@ def test_t07_the_new_reading_steps_exist_in_the_order_the_design_gives():
     assert "jira-files" in _wf(load_pack(PACK_ID))["definition"]["mcp_server_strategies"]
 
 
+def test_r3_p3_switch_off_the_claim_extract_does_not_run_either():
+    """OFF is neutral: the claim extract's only reader is the display part, so it shares the one switch (no extra model
+    call, latency or failure point). Red when the s00h guard loses the switch (pack or authoring overlay)."""
+    flag = "s00b_media_check.rows_derived.0.display_flag"
+    authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_inc_02_1"]["steps"]
+    shipped = {s["id"]: s for s in _wf(load_pack(PACK_ID))["definition"]["steps"]}
+    for by_id in (shipped, authored):
+        assert flag in by_id["s00h_claim_extract"]["guard"]
+        for sid in ("s00j_get_attachment", "s00k_image_ocr", "s00l_image_text", "s00m_image_fields",
+                    "s00n_image_read"):
+            assert by_id[sid].get("guard") is not None, sid
+        assert "s00b_media_check.rows_derived.0.image_count > 0" in by_id["s00j_get_attachment"]["guard"]
+
+
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.2"
+    assert wf["version"] == "1.7.3"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.2"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.3"
 
 
 # ── the switch (owner 2026-12-15): web_display_mismatch ships OFF; ON = the 1.7.0 behaviour above ──────

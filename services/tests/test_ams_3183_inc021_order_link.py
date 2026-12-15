@@ -450,5 +450,5 @@ def test_t17_version_and_the_overlay_still_builds_what_the_pack_ships():
         if step["id"] == "s08f_handoff":
             step["title"] = next(s for s in shipped["definition"]["steps"] if s["id"] == step["id"])["title"]
     assert steps == shipped["definition"]["steps"]
-    assert authored["version"] == shipped["version"] == "1.7.2"  # T-17a (#3204: 1.6.2 → 1.7.0 → 1.7.1 cờ → 1.7.2 cờ ở s00b; #3188: 1.6.1 → 1.6.2)
+    assert authored["version"] == shipped["version"] == "1.7.3"  # T-17a (#3204: 1.6.2 → 1.7.0 → 1.7.1 cờ → 1.7.2 cờ ở s00b → 1.7.3 cờ chặn s00h; #3188: 1.6.1 → 1.6.2)
     assert [e["block"] for e in authored["include_blocks"]] == ["ams_order_oms_reconcile"]
