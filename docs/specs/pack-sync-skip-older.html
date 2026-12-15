@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-15</td><td><b>#3232</b> (B 2026-12-15, lớp lỗi của #3191): bảng chưa từng có sửa Portal ⇒ bản mới = hàng pack nguyên văn (R-9 viết lại); cổng so DB với seed mỗi lượt sync (R-11); <code>_first_merge</code> của #3213 dùng cùng bằng chứng. AD-14…AD-16, T-11…T-13.</td></tr>
       <tr><td>2026-12-15</td><td><b>#3191</b> (B 2026-12-15): gộp 3 bên theo từng ô khi pack nâng version bảng — ô code đổi thì lấy code, ô code không đổi thì giữ giá trị DB (Portal). R-7…R-10, AD-8…AD-11, T-7…T-10. <span class="gate">CHỜ <code>approve spec pack-sync-skip-older</code></span></td></tr>
       <tr><td>2026-12-10</td><td>Sau review Pass 1: AD-4 đảo lại (bảng cùng version khác <code>edit_roles</code> vẫn raise ở cả hai chế độ, F-1); <code>db_version</code> của quy trình không bao giờ thấp hơn số của pack (F-3, AD-7); thêm test cho AD-6 và F-3; thêm OQ-3 (F-5). Chạy lại trên EKS.</td></tr>
       <tr><td>2026-12-10</td><td>Stage 1 xong (T-1..T-4): code, test, kết quả chạy trên EKS. Thêm mục "Autonomous Decisions" và ghi chú G4.3. Chưa commit, chưa deploy (T-5, T-6).</td></tr>
@@ -116,8 +117,9 @@
       <tr><td>R-6</td><td><strong>Quy trình bị bỏ qua không kéo theo cài nửa vời.</strong> Chiến lược dùng credential và trạng thái xuất bản của quy trình đó không bị ghi theo pack.</td><td>Sau ca R-1: hàng chiến lược dùng credential và <code>current_version_id</code> của <code>wf</code> không đổi so với trước sync.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-7</td><td><strong>Gộp 3 bên theo từng ô (#3191, B 2026-12-15).</strong> Bảng đã có trong DB và pack mang version cao hơn ⇒ với mỗi ô: A = giá trị pack đã cài lần trước, B = pack mới, C = bản mới nhất trong DB. A ≠ B ⇒ lấy B (code thắng). A = B ⇒ giữ C (giá trị Portal còn). Áp cho mọi bảng.</td><td>Test: Portal sửa <code>mail_to</code>; pack đổi <code>mail_body_template</code> ⇒ DB có <code>mail_to</code> của Portal + mẫu mới của pack.</td></tr>
       <tr><td>R-8</td><td><strong>Cấu trúc.</strong> Cột mới / hàng mới của pack ⇒ thêm. Hàng chỉ có trong DB (admin thêm) ⇒ giữ. Hàng pack bỏ (có ở A, không có ở B) ⇒ bỏ khỏi bản mới (code thắng). Bảng chưa có trong DB ⇒ cài nguyên pack.</td><td>Test từng ca.</td></tr>
-      <tr><td>R-9</td><td><strong>Lưu bản pack đã cài.</strong> Mỗi lần cài, lưu hàng của pack (A cho lần sau) tách khỏi hàng đã gộp. Bảng chưa có bản lưu (cài trước spec này) ⇒ coi A = B: giữ toàn bộ DB, không đè ô nào, ghi rõ trong detail.</td><td>Test: lần đầu không có A ⇒ DB giữ nguyên; lần sau có A ⇒ gộp đúng.</td></tr>
+      <tr><td>R-9</td><td><strong>Lưu bản pack đã cài; bằng chứng sửa tay (viết lại #3232).</strong> Mỗi lần cài, lưu hàng của pack (A cho lần sau) tách khỏi hàng đã gộp. Bằng chứng một bảng có sửa tay là <strong>một nguồn</strong>: hàng audit <code>pack_table.version_created</code> của (tenant, tên bảng) (<code>pack_tables_admin.save_version</code>); các hàng audit do chính sync ghi (bản chép owner: actor <code>pack-sync</code>, <code>payload.source = owner_copy</code>) <strong>không</strong> phải sửa Portal và không tính. Owner quyết định 2026-12-15: audit <code>pack_table.version_created</code> là bằng chứng của một sửa Portal; mọi retention/dọn <code>audit_events</code> (G10, hiện hoãn) <strong>PHẢI loại trừ loại sự kiện này</strong>, vì mất audit ⇒ bảng bị coi chưa từng sửa tay ⇒ bản mới ghi đè sửa Portal. Rủi ro dư được chấp nhận: <code>save_version</code> ghi audit SAU commit (không nguyên tử), lỗi giữa chừng ⇒ sửa Portal không có bằng chứng. <strong>Không có bằng chứng</strong> ⇒ không có gì để bảo vệ ⇒ bản mới = hàng pack nguyên văn (không gộp). <strong>Có bằng chứng</strong> ⇒ gộp 3 bên như R-7; nếu vẫn không có A ⇒ giữ nguyên DB như trước, ghi trong detail và thêm WARNING + metric <code>agentos_pack_sync_table_no_base_total</code>. Bảng đã có sửa Portal vẫn qua merge3: hàng cũ có thể còn, hàng mới của seed có thể bị rơi; được hiển thị bằng WARNING + metric theo thiết kế (chọn bảo vệ dữ liệu Portal).</td><td>Test: không A, không audit ⇒ DB = hàng pack (có hàng mới của pack, không còn hàng cũ, bảng không <code>row_key</code> cũng vậy); không A, có <code>save_version</code> ⇒ giữ ô Portal + ghi chú + WARNING + metric.</td></tr>
       <tr><td>R-10</td><td><strong>Thấy được.</strong> Ô cả code lẫn Portal cùng đổi (A ≠ B, C ≠ A) ⇒ code thắng và liệt kê (bảng · khoá hàng · cột) trong <code>pack_sync_state.detail</code> + metric.</td><td>Test: detail nêu ô bị đè.</td></tr>
+      <tr><td>R-11</td><td><strong>Cổng so DB với seed mỗi lượt sync (#3232).</strong> Với mọi pack nhân viên số, kể cả pack bị <code>ACTION_SKIP</code> (fingerprint không đổi) và sau mỗi lần cài: bảng có version mới nhất trong DB = version của pack mà hash hàng (tính lại từ <code>rows_json</code>) ≠ hash seed. Không có bằng chứng R-9 ⇒ chắc chắn cũ ⇒ pack <code>failed</code>, <code>detail</code> nêu bảng, tenant, hash DB/seed (không chặn deploy, không chặn chạy). Có bằng chứng ⇒ nghi ⇒ pack vẫn <code>synced</code>, WARNING + metric <code>agentos_pack_sync_table_drift_total{pack,verdict}</code>. Không im lặng, không chặn nhầm.</td><td>Test: pack skip vẫn bị kiểm; lệch không audit ⇒ <code>failed</code>; lệch có audit ⇒ <code>synced</code> + cảnh báo; bump version bảng ⇒ <code>synced</code>; bản Portal mới hơn pack không bị so.</td></tr>
     </table>
     <h3>Ngoài phạm vi</h3>
     <ul>
@@ -161,7 +163,8 @@
       <tr><th>Hành vi</th><th>Hôm nay</th><th>Sau spec</th><th>Căn cứ</th></tr>
       <tr><td>Sync gặp quy trình cùng version khác định nghĩa</td><td>Cả pack <code>failed</code></td><td>Bỏ qua quy trình đó, pack <code>synced</code> kèm chi tiết</td><td>B 2026-12-10</td></tr>
       <tr><td>Sync gặp bảng không mới hơn DB</td><td>Cả pack <code>failed</code></td><td>Bỏ qua bảng đó</td><td>B 2026-12-10</td></tr>
-      <tr><td>Dev sửa pack trong repo mà quên nâng version</td><td>Sync đỏ, thấy ngay</td><td>Mục đó bị bỏ qua; thấy qua detail, log, metric. Lưới trước commit: <code>scripts/check_pack_versions.py</code></td><td>Hệ quả của quyết định trên; xem OQ-1</td></tr>
+      <tr><td>Dev sửa pack trong repo mà quên nâng version</td><td>Sync đỏ, thấy ngay</td><td>Mục đó bị bỏ qua; thấy qua detail, log, metric. Lưới trước commit: <code>scripts/check_pack_versions.py</code>. <strong>Từ #3232:</strong> bảng cùng version khác nội dung và chưa từng có sửa Portal ⇒ pack <code>failed</code> (cổng R-11), vì DB đang phục vụ seed cũ</td><td>Hệ quả của quyết định trên; xem OQ-1. B 2026-12-15 (#3232)</td></tr>
+      <tr><td>Bảng không có A (cài trước #3191) và chưa từng sửa Portal, pack nâng version</td><td>Giữ nguyên hàng DB (seed cũ), im lặng</td><td>Hàng pack nguyên văn (R-9)</td><td>B 2026-12-15 (#3232)</td></tr>
     </table>
 
     <h3>Autonomous Decisions</h3>
@@ -195,6 +198,17 @@
   </section>
 
     <section class="card">
+    <h3>#3232 — Design</h3>
+    <ul>
+      <li><b>Gốc lỗi:</b> <code>merge3</code> đọc «không có A» là A = B và giữ C cho mọi bảng; C chưa từng bị sửa tay thì «giữ DB» = giữ seed cũ. Cùng gốc: hàng mới của seed bị rơi (c rỗng ⇒ «admin xoá»); bảng không <code>row_key</code> còn hàng cũ. Bằng chứng: CI 2026-12-15, 14 bảng cùng version khác seed, 14/14 không có audit Portal.</li>
+      <li><b>AD-14 — Một nguồn bằng chứng:</b> <code>pack_tables.portal_edited(store, conn, tenant, names)</code> (audit <code>pack_table.version_created</code>). Dùng ở ba chỗ: <code>_merged_rows</code>, cổng R-11, <code>pack_tables_owner._first_merge</code>. Không thêm cột. Hàng audit do sync ghi (<code>payload.source = owner_copy</code>, actor <code>pack-sync</code>, <code>pack_tables_owner.OWNER_COPY_SOURCE</code>) không tính: không phải sửa Portal (rà #3232 F1, owner «Portal audit»). Phạm vi bằng chứng đúng (tenant, tên bảng); có test 2 tenant × 2 bảng.</li>
+      <li><b>AD-15 — Cổng:</b> module <code>pack_table_gate.py</code> (chỉ đọc); <code>pack_sync._gated_skip</code> cho pack không cài lại, <code>pack_sync._sync_worker</code> sau lần cài. <code>pack_sync._single_runner</code> chuyển sang <code>pack_sync_db.single_runner</code> (giữ tên cũ) để <code>pack_sync.py</code> ≤ 500 dòng.</li>
+      <li><b>AD-16 — #3213:</b> <code>_first_merge</code> có cùng lỗi ở nhánh có A (hàng cũ của bản chép chưa sửa bị coi là «sửa của bản chép» và mang vào chủ). Dùng cùng <code>portal_edited</code> của tenant bản chép: không có ⇒ giữ hàng của chủ.</li>
+      <li><b>Sửa CI sau khi lên:</b> version bảng bất biến nên phải bump (không có đường «cài lại»): MR riêng bump 14 bảng + workflow nhúng chúng (ngoài phạm vi MR này).</li>
+    </ul>
+  </section>
+
+    <section class="card">
     <h3>#3191 — Design</h3>
     <ul>
       <li><b>AD-8 — Khoá hàng:</b> bảng khai <code>row_key</code> (danh sách cột) trong pack. Không khai ⇒ ghép theo vị trí không an toàn ⇒ dùng toàn bộ cột kiểu chuỗi / số của hàng A để tìm hàng; hàng không ghép được chỉ thêm, không sửa, không xoá.</li>
@@ -218,6 +232,9 @@
       <tr><td>T-8</td><td>#3191: merge3 trong <code>pack_tables._install</code> (R-7, R-8, AD-8, AD-9) + test.</td><td>M</td><td>T-7</td><td>✅ <code>pack_tables_merge.py</code>; EKS run 20261215-042635-212073: 286 passed, 2 failed (cùng 2 đỏ trên origin/ci, run 20261215-042854-215068); gỡ merge ⇒ 4 test đỏ (run 20261215-043157-218958)</td></tr>
       <tr><td>T-9</td><td>#3191: detail + metric ô bị đè (R-10) + test.</td><td>M</td><td>T-8</td><td>✅ metric <code>agentos_pack_sync_table_cells_overwritten_total</code>; EKS run 20261215-042635-212073: 286 passed, 2 failed (cùng 2 đỏ trên origin/ci, run 20261215-042854-215068); gỡ merge ⇒ 4 test đỏ (run 20261215-043157-218958)</td></tr>
       <tr><td>T-10</td><td>#3191: test EKS liên quan vs ci, review, scan, MR.</td><td>M</td><td>T-7…T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>#3232: <code>portal_edited</code> + <code>_merged_rows</code> không gộp khi chưa có sửa Portal; <code>_first_merge</code> cùng bằng chứng; WARNING + metric <code>no_base</code> (R-9).</td><td>M</td><td>T-8</td><td>🔄 code + test xong; chờ rà, EKS ghi ở handoff</td></tr>
+      <tr><td>T-12</td><td>#3232: cổng <code>pack_table_gate</code> + gọi ở <code>pack_sync</code> (R-11), metric <code>agentos_pack_sync_table_drift_total</code>.</td><td>M</td><td>T-11</td><td>🔄 như trên</td></tr>
+      <tr><td>T-13</td><td>#3232: bump 14 bảng + workflow nhúng trên ams-w1/w2/w4/w5 (MR riêng), kiểm hash DB = seed trên CI.</td><td>M</td><td>T-12 đã deploy</td><td>⬜</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
     <p><strong>DAG.</strong> Tuần tự: T-2 và T-3 nối nhau qua chữ ký <code>seed_worker_pack</code> và khóa <code>skipped</code>, không song song được.</p>
@@ -245,6 +262,7 @@
       <tr><td>OQ-1</td><td>Pack có mục bị bỏ qua nên mang trạng thái nào? Đề xuất: giữ <code>synced</code>, thông tin nằm ở <code>detail</code> + metric (không đổi tập trạng thái, không đổi CHECK của migration). Lựa chọn khác: thêm trạng thái <code>synced_partial</code> để nhìn danh sách là thấy ngay; phải sửa migration và mọi nơi đọc trạng thái.</td><td><strong>B:</strong> giữ <code>synced</code>, thông tin ở detail + metric.</td><td>2026-12-10</td></tr>
       <tr><td>OQ-2</td><td>Ca #2724 cho thấy rủi ro thật: pack mang cùng số 1.119.0 nhưng có nội dung mới thật sự; sau spec này nội dung đó bị bỏ qua cho tới khi repo nâng số. Có cần thêm một cảnh báo chủ động (ví dụ tin nhắn tới nhóm vận hành sau deploy khi có mục bị bỏ qua), hay detail + metric là đủ?</td><td><strong>B:</strong> detail + log + metric + audit là đủ, không gửi tin nhắn.</td><td>2026-12-10</td></tr>
       <tr><td>OQ-3</td><td>(Review Pass 1, F-5) Pack mang một bảng có version thấp hơn DB <em>và đổi cột</em>, cùng lúc mang version quy trình mới. Bảng bị bỏ qua, quy trình mới vẫn cài và đọc bảng mới nhất trên DB (cột cũ); nếu bước của quy trình cần cột mới thì lỗi chỉ lộ khi chạy. Hiện giữ nguyên (đúng "DB là nguồn sự thật", AD-10). Có cần chặn sớm hơn không, ví dụ pack <code>failed</code> khi bảng bị bỏ qua khác cột với bản trên DB?</td><td>Chờ B.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>#3232: bằng chứng sửa tay là gì, cổng xử lý thế nào, <code>_first_merge</code> có chung quy tắc không?</td><td>B 2026-12-15: bằng chứng = audit <code>pack_table.version_created</code>, một nguồn, không thêm cột. Không có ⇒ bản mới = hàng pack. Cổng chạy mỗi lượt kể cả pack skip: không audit ⇒ <code>failed</code>, có audit ⇒ <code>synced</code> + WARNING + metric. Không ảnh hưởng dữ liệu Portal của người khác. <code>_first_merge</code> sửa cùng bằng chứng nếu cùng lỗi.</td><td>2026-12-15</td></tr>
       <tr><td>OQ-4</td><td>#3191: ai thắng khi code và Portal cùng sửa một ô?</td><td>B 2026-12-15: ô code đổi thì code thắng; ô code không đổi thì giữ Portal (gộp 3 bên).</td><td>2026-12-15</td></tr>
     </table>
   </section>

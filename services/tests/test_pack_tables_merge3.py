@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 
 import pytest
+from prometheus_client import REGISTRY
 
 from services.runtime.migrations import pack_tables as migration
 from services.runtime.workforce_seed import pack_sync_db
 from services.runtime.workforce_seed.pack_tables import (
-    NOTE_NO_BASE, NOTE_OVERWRITTEN, PackTableError, install_tables, read_table, table_problems,
+    NOTE_NO_BASE, NOTE_OVERWRITTEN, PackTableError, content_hash, install_tables, portal_edited,
+    read_table, table_problems,
 )
 from services.runtime.workforce_seed.pack_tables_admin import save_version
 from services.runtime.workforce_seed.pack_tables_merge import merge3
@@ -238,3 +241,131 @@ def test_merge_detail_caps_the_cells_it_names():
     detail = pack_sync_db.merge_detail(items)
     assert "500 ô" in detail and "và 480 ô khác" in detail and "k=25]" not in detail
     assert len(detail) < 1000
+
+
+# ── #3232 — a table no Portal edit ever versioned has nothing to protect: the pack's rows
+# verbatim (merge3 reads "no stored A" as A = B and keeps the DATABASE rows, i.e. a stale seed)
+
+def _forget_pack_rows(store) -> None:
+    """The state of a version installed before #3191: ``pack_rows_json`` NULL."""
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE pack_tables SET pack_rows_json = NULL "
+                          "WHERE tenant_id = %s AND name = %s", (TENANT, NAME))
+        conn.commit()
+
+
+def _seed_bump(rows: list[dict]) -> list[dict]:
+    out = copy.deepcopy(rows)
+    out[0]["mail_body_template"] = "body v2"
+    out[0]["mail_to"] = ["team.new"]
+    return out
+
+
+# (a) no A, no Portal edit: the new version is B, not the stale rows of the database
+@pytest.mark.parametrize("keyed", [True, False])
+def test_no_stored_pack_rows_and_no_portal_edit_install_the_pack_rows(pg_store, keyed):
+    extra = {"row_key": ["chain"]} if keyed else {}
+    _install(pg_store, _table("1.0.0", ROWS, **extra))
+    _forget_pack_rows(pg_store)
+    bumped = _seed_bump(ROWS)
+    notes: list[dict] = []
+    _install(pg_store, _table("1.1.0", bumped, **extra), notes=notes)
+
+    top = _newest(pg_store)
+    assert (top["version"], top["rows"]) == ("1.1.0", bumped)
+    assert top["content_hash"] == content_hash({"columns": COLUMNS, "rows": bumped})
+    assert notes == []
+
+
+# (b) no A, no Portal edit: a row new in the pack is present (merge3 dropped it as "removed")
+def test_a_row_new_in_the_pack_is_not_dropped_when_there_is_no_stored_pack_rows(pg_store):
+    _install(pg_store, _table("1.0.0", ROWS, row_key=["chain"]))
+    _forget_pack_rows(pg_store)
+    bumped = copy.deepcopy(ROWS) + [{"chain": "c3", "mail_to": ["team.c"],
+                                     "mail_body_template": "c3"}]
+    _install(pg_store, _table("1.1.0", bumped, row_key=["chain"]))
+
+    assert _newest(pg_store)["rows"] == bumped
+
+
+# (c) no row_key and A present: a row the pack changed replaces the old one, no leftover
+def test_a_changed_row_of_a_table_without_row_key_leaves_no_old_row(pg_store):
+    _install(pg_store, _table("1.0.0", ROWS))
+    bumped = copy.deepcopy(ROWS)
+    bumped[0]["mail_body_template"] = "body v2"
+    _install(pg_store, _table("1.1.0", bumped))
+
+    assert _newest(pg_store)["rows"] == bumped  # merge3 alone would keep the "body v1" row too
+
+
+# (d) a Portal edit IS the evidence: the merge stays as #3191 has it, and the note is loud
+def test_portal_edit_with_no_stored_pack_rows_keeps_the_portal_cells_and_warns(pg_store, caplog):
+    _install(pg_store, _table("1.0.0", ROWS, row_key=["chain"]))
+    _edit(pg_store, "1.0.0", _portal_mail_to(ROWS))
+    _forget_pack_rows(pg_store)
+    notes: list[dict] = []
+    _install(pg_store, _table("1.1.0", _seed_bump(ROWS), row_key=["chain"]), notes=notes)
+
+    assert _newest(pg_store)["rows"][0]["mail_to"] == ["portal.team"]
+    assert [n["kind"] for n in notes] == [NOTE_NO_BASE]
+    before = REGISTRY.get_sample_value("agentos_pack_sync_table_no_base_total",
+                                       {"pack": PACK_ID}) or 0.0
+    with caplog.at_level(logging.WARNING, logger="agentos.runtime.workforce_seed.pack_sync"):
+        pack_sync_db.count_merge(PACK_ID, pack_sync_db.merge_items(
+            {"tenant_id": TENANT, "table_merge": notes}))
+    assert [r.levelno for r in caplog.records if r.levelno >= logging.WARNING] == [logging.WARNING]
+    assert NAME in caplog.text and TENANT in caplog.text
+    assert REGISTRY.get_sample_value("agentos_pack_sync_table_no_base_total",
+                                     {"pack": PACK_ID}) == before + 1
+
+
+# (g) F3 — the evidence is scoped to (tenant, table): 2 tenants × 2 tables, one Portal edit
+def test_the_portal_edit_protects_only_its_own_tenant_and_table(pg_store):
+    other_tenant, other_name = f"{TENANT}_b", f"{NAME}_2"
+    cells = [(TENANT, NAME), (other_tenant, NAME), (TENANT, other_name),
+             (other_tenant, other_name)]
+    with pg_store._conn() as conn:
+        for tenant, name in cells:
+            install_tables(pg_store, conn, {"pack_id": PACK_ID, "tables": [
+                {**_table("1.0.0", ROWS, row_key=["chain"]), "name": name}]}, tenant)
+        pg_store._exec(conn, "UPDATE pack_tables SET pack_rows_json = NULL WHERE name = ANY(%s)",
+                       ([NAME, other_name],))  # no stored A: merge3 would keep the database
+        conn.commit()
+    save_version(pg_store, TENANT, NAME, base_version="1.0.0", rows=_portal_mail_to(ROWS),
+                 actor_sub="fixture.admin")  # the ONE Portal edit: (TENANT, NAME)
+    with pg_store._conn() as conn:
+        assert portal_edited(pg_store, conn, TENANT, [NAME, other_name]) == {NAME}
+        assert portal_edited(pg_store, conn, other_tenant, [NAME, other_name]) == set()
+
+    bumped = _seed_bump(ROWS)
+    with pg_store._conn() as conn:
+        for tenant, name in cells:
+            install_tables(pg_store, conn, {"pack_id": PACK_ID, "tables": [
+                {**_table("1.1.0", bumped, row_key=["chain"]), "name": name}]}, tenant)
+        conn.commit()
+
+    def rows(tenant: str, name: str) -> list[dict]:
+        with pg_store._conn() as conn:
+            return read_table(pg_store, conn, tenant, name)["rows"]
+
+    assert rows(TENANT, NAME) == _portal_mail_to(ROWS)  # protected: merge3 keeps the edit
+    assert rows(other_tenant, NAME) == bumped  # same table, other tenant: the seed
+    assert rows(TENANT, other_name) == bumped  # same tenant, other table: the seed
+    assert rows(other_tenant, other_name) == bumped
+
+
+# (f) the CI state of 2026-12-15, shrunk: 1.55.0 holds the old seed (13 rows say "58…",
+# pack_rows_json NULL) and the pack's 1.56.0 has none — the table must end equal to the seed
+def test_a_table_holding_the_previous_seed_ends_equal_to_the_new_seed(pg_store):
+    cols = [{"name": "field", "type": "string"}, {"name": "rule", "type": "string"}]
+    old = [{"field": f"f{n:02d}", "rule": "bắt đầu bằng 58" if n < 13 else "bắt buộc"}
+           for n in range(15)]
+    new = [{"field": f"f{n:02d}", "rule": "bắt buộc"} for n in range(15)]
+    _install(pg_store, _table("1.55.0", old, cols))
+    _forget_pack_rows(pg_store)
+    _install(pg_store, _table("1.56.0", new, cols))
+
+    top = _newest(pg_store)
+    assert top["version"] == "1.56.0" and top["rows"] == new
+    assert top["content_hash"] == content_hash({"columns": cols, "rows": new})
+    assert not [r for r in top["rows"] if "58" in r["rule"]]

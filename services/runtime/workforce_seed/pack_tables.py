@@ -343,11 +343,14 @@ def _pack_hash(row: dict) -> str:
 
 def _merged_rows(store, conn, tenant_id: str, table: dict, newest: str | None,
                  notes: list[dict]) -> list[dict]:
-    """Rows of a NEW version: the pack's when the table is new, else merge3(A, B, C)
-    with C = the newest version in the database (validated by the table rule)."""
+    """Rows of a NEW version: the pack's when the table is new or was never Portal-edited
+    (:func:`portal_edited`), else merge3(A, B, C) with C = the newest version in the
+    database (validated by the table rule)."""
     from .pack_tables_merge import merge3
 
-    if newest is None:
+    if newest is None or not portal_edited(store, conn, tenant_id, [table["name"]]):
+        # a new table, or one no Portal edit ever versioned: no hand edit to protect, so the
+        # new version is the pack's rows verbatim — merge3 would keep a stale seed (#3232)
         return table["rows"]
     top = store._fetchone(
         conn, "SELECT columns_json, rows_json, pack_rows_json FROM pack_tables "
@@ -364,6 +367,23 @@ def _merged_rows(store, conn, tenant_id: str, table: dict, newest: str | None,
         raise PackTableError(f"table {table['name']}@{table['version']}: the merge with "
                              f"{newest} is invalid — " + "; ".join(problems))
     return result["rows"]
+
+def portal_edited(store, conn, tenant_id: str, names: list[str]) -> set[str]:
+    """The ``names`` a Portal edit ever versioned in ``tenant_id`` — the ONE evidence that a
+    table holds a hand edit: an audit row ``pack_table.version_created`` of the tenant, written
+    by ``pack_tables_admin.save_version`` (one per tenant a Portal save reaches). The rows the
+    owner copy of the sync writes (``pack_tables_owner.sync_owned_copies``: actor
+    ``pack-sync``, payload ``source`` = ``OWNER_COPY_SOURCE``) are NOT a Portal edit and do
+    not count. No row ⇒ every cell of the table is the pack's (#3232)."""
+    from .pack_tables_admin import AUDIT_EVENT
+    from .pack_tables_owner import OWNER_COPY_SOURCE
+
+    return {str(r["name"]) for r in store._fetchall(
+        conn, "SELECT DISTINCT payload_json->>'name' AS name FROM audit_events "
+              "WHERE event_type = %s AND tenant_id = %s AND payload_json->>'name' = ANY(%s) "
+              "AND COALESCE(payload_json->>'source', '') <> %s",
+        (AUDIT_EVENT, tenant_id, sorted(set(names)), OWNER_COPY_SOURCE))}
+
 
 def _loads(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
@@ -398,7 +418,7 @@ __all__ = [
     "PackTableError", "TABLE_NAME_RE", "TABLE_REF_ROOT",
     "NOTE_NO_BASE", "NOTE_OVERWRITTEN",
     "assert_tables", "content_hash", "install_tables", "merge_note", "pack_tables",
-    "person_like",
+    "person_like", "portal_edited",
     "pinned_versions", "read_table", "skipped_item",
     "table_problems",
 ]
