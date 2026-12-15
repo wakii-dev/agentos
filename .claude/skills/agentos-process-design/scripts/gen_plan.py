@@ -6,8 +6,8 @@ R-14, R-16). Works from any folder: it reads only the work folder (``collect.py`
     gen_plan.py --work <dir> --brief brief.json --draft pack.json [--round N] [--out plan.html]
 
 The page: status + phases, figures, the request, the flows, the orders, the open questions
-(answered on the page), the test runs of the draft (``check_runs.py``'s ``runs-check.json``,
-when there is one), and at the bottom the NEXT STEP to copy:
+(answered on the page), the rule cases, the test runs of the draft (``check_runs.py``'s
+``runs-check.json``, when there is one) and its comparison with the running version, and at the bottom the NEXT STEP to copy:
 answers to paste back in chat (questions open, a conclusion without its test case among
 them) · a message to the AgentOS / aegis team (something only they can add) · a prompt for
 an AI agent to build the draft, test-run every conclusion and publish (nothing missing) ·
@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _plan_model  # noqa: E402
 import _plan_next  # noqa: E402
 import _plan_view as V  # noqa: E402
+import _rule_cases  # noqa: E402
 import _spec_questions  # noqa: E402
 from _api_repo import load  # noqa: E402
 from _plan_graph import flows  # noqa: E402
@@ -39,6 +40,7 @@ from _spec_common import E  # noqa: E402
 from _spec_flow import flows_html  # noqa: E402
 from _spec_view import gap_tables  # noqa: E402
 from check_runs import RUNS_CHECK  # noqa: E402
+from compare_runs import RUNS_COMPARE  # noqa: E402
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "plan.html"
 
@@ -69,7 +71,18 @@ def build(
     runs = _optional(work / RUNS_CHECK)
     wf = next(w for w in draft_pack["workflows"] if w["id"] == brief["wf_id"])
     shown = display_steps(brief, wf)
-    m = _plan_model.build(brief, rep, shown=shown, repo=repo, catalog=catalog, ask_tests=True)
+    m = _plan_model.build(
+        brief,
+        rep,
+        shown=shown,
+        repo=repo,
+        catalog=catalog,
+        ask_tests=True,
+        rule_steps=_rule_cases.steps_to_ask(brief, wf["definition"]["steps"], repo),
+    )
+    compared = _optional(work / RUNS_COMPARE)
+    if not runs or (compared or {}).get("new", {}).get("version_id") != runs.get("version_id"):
+        compared = None  # a comparison of another draft says nothing about this one
     orders = _plan_next.platform_orders(m.missing)
     n_platform = sum(len(v) for v in orders.values())
     tenant = meta.get("tenant") or ""
@@ -186,7 +199,8 @@ def build(
         ),
         "FLOW_DATA": V.flow_json(flows(shown, repo)),
         "FLOWS_STATIC": flows_html(shown, repo),
-        "RUNS": V.runs(runs, brief.get("outcomes") or []),
+        "RUNS": _rule_cases.section(brief, runs)
+        + V.runs(runs, brief.get("outcomes") or [], compared),
         "WHO": V.who(m.new_gaps, {s["id"]: str(s.get("title") or s["id"]) for s in shown}),
         "QUESTIONS": _spec_questions.section(m.questions),
         "NEXT_TITLE": E(title),

@@ -8,9 +8,11 @@ WRITES NOTHING.
     check_api.py --work <dir> --brief brief.json --draft pack.json [--profile ci]
 
 Writes ``<work>/check.json`` in the shape the plan reads (``gaps`` with layer, status,
-owner, step, subject, evidence, fix hint), from three sources:
+owner, step, subject, evidence, fix hint), from these sources:
 
 * every ``need`` step of the brief (``declared_gaps`` of the draft) — an order;
+* every field a rule relies on (``fields`` of the brief) that AgentOS does not declare for
+  its tool (``tools.json``, R-21) — an order: the field would be dropped when a run reads it;
 * the dry run: refused (422/409/403, or the agentos-api allowlist refuses the route) ⇒ one
   gap saying the reason; accepted ⇒ the answer (the diff against the running version, or
   the id and steps the new workflow will get) is kept in ``<work>/dryrun.json`` with
@@ -30,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _api import ApiError, call  # noqa: E402
 from _api_repo import load  # noqa: E402
 from _repo import BriefError, complete_brief, validate_brief  # noqa: E402
+from _tool_fields import TOOLS, gaps as field_gaps  # noqa: E402
 
 #: ``declared_gaps[].kind`` → layer (the same map wf_readiness uses)
 KIND_LAYER = {
@@ -183,11 +186,16 @@ def main(argv: list[str] | None = None) -> int:
         pack = json.loads(a.draft.read_text(encoding="utf-8"))
         workflow = next(w for w in pack["workflows"] if w["id"] == brief["wf_id"])
         meta = json.loads((a.work / "collect.json").read_text(encoding="utf-8"))
+        steps = {s["id"] for s in workflow["definition"]["steps"]}
+        if lost := [c["id"] for c in brief.get("rule_cases") or [] if c["step"] not in steps]:
+            raise ValueError(f"rule_cases {lost}: the draft has no such step")
+        known = a.work / TOOLS  # absent: a work folder collected before R-21
+        tools = json.loads(known.read_text(encoding="utf-8")) if known.is_file() else None
         gaps, result = dry_run(repo, brief, workflow, meta["tenant"], a.profile)
     except (BriefError, OSError, ValueError, KeyError, StopIteration, ApiError) as exc:
         print(f"check_api: {exc}", file=sys.stderr)
         return 4
-    gaps = declared(workflow) + gaps
+    gaps = declared(workflow) + field_gaps(brief.get("fields") or [], tools) + gaps
     rep = {
         "workflow": brief["wf_id"],
         "pack": workflow.get("id"),

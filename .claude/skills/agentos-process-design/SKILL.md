@@ -83,6 +83,7 @@ This saves, for the profile's tenant:
 - `catalog.json`: every published skill by functional category, with its source (general /
   aegis / MCP), systems and tools (read/write), inputs and outputs, `usable`, and blockers that
   name who resolves them; plus the systems.
+- `tools.json`: the output fields AgentOS declares for each MCP tool (`<server>.<tool>`).
 - `workflows.json`: the workflows the account can see.
 - `sources/<wf>.json`: the running source of the target workflow and of the closest model
   workflows.
@@ -103,6 +104,23 @@ Each step has a `kind`:
 - `need` — nothing can do it yet: `need {kind, owner, text}`. `owner` is `agentos` (a skill or
   feature), `mcp_team` (an aegis/MCP tool), `builder` (a platform decision), or the chain's own
   `data_owner`, `business`, `admin`, `devops`, `user`.
+
+**A rule changes** (a formula, a condition, a default value): put it in the brief, not only in
+the step's `params`.
+- `fields`: every tool field the rule relies on (`tool`, `field`) and, in `values`, what each
+  value means to the business. `null`, empty and `false` are three different values: ask
+  which one means "no information" in round 1. Without `values` the page asks
+  (`AUTO-FIELD-…`).
+- `rule_cases`: one per branch, `when` (column → value) ⇒ `then` (column → value), on the
+  output rows of `step`. Include blank (`"<blank>"` = null, missing or empty text), `false`
+  and a code nobody listed. Cover the branches that must NOT change too. Without any, the
+  page asks (`AUTO-RULE-<step>`); turn the answer into `rule_cases` for the next round.
+
+**A field the rule needs is not there.** Find where it stops before ordering it:
+1. the source system does not return it ⇒ order from that system's team;
+2. aegis filters it (`response.select`) ⇒ order from the aegis team;
+3. both return it, but `tools.json` does not list it ⇒ AgentOS drops it at run time: order
+   from the AgentOS team. `check_api.py` reports this one from `fields`.
 
 Shaping steps:
 - A copied or replaced step may override `params`, `inputs`, `for_each` and `guard`.
@@ -185,8 +203,11 @@ The page is built from `templates/plan.html`. It has:
   inputs from earlier runs of the model workflows
   (`agentos_api.py GET /runs --query workflow_id=<wf>.<tenant> --query page_size=5`); the
   user chooses;
+- **Luật cần đúng** (when the brief has `rule_cases`): each case, and what the test runs
+  showed: Đạt, Không đạt, or Chưa gặp (no real row like that, so not proven);
 - **Chạy thử** (once `check_runs.py` has run): per conclusion, what the test run gave,
-  passed or not, the failed step;
+  passed or not, the failed step, and the differences from the running version
+  (`compare_runs.py`);
 - at the bottom, the **next step** to copy.
 
 Send the page to the user (`SendUserFile` when the session has it; otherwise give the path).
@@ -200,7 +221,10 @@ python3 $P/apply_answers.py --brief $W/brief.json --spec $W/plan-r<N>.html --ans
 TXT
 ```
 
-Then act on each answer in the brief (a missing system becomes a `need` step; an
+Saving the answers is not a result the user can see. In this same turn, act on them, write
+round N+1 and send that page; `next` in the script's answer says the round.
+
+Act on each answer in the brief (a missing system becomes a `need` step; an
 `AUTO-TEST-<code>` answer becomes that outcome's `test_inputs` and `expect`, and so on). Rerun
 steps 3–4 if steps changed, then write round N+1.
 
@@ -220,14 +244,33 @@ steps 3–4 if steps changed, then write round N+1.
   3. **Test runs**: `check_runs.py --work $W --brief $W/brief.json --version-id <v>` prints
      the planned runs; with `--yes` it starts one run per outcome pinned to that draft and
      waits (`--timeout`).
+     - Some processes only start from a company account (HTTP 409 "chỉ nhận yêu cầu từ tài
+       khoản công ty"). Never pick someone's account: ask who will run it. That person
+       starts the same body (workflow, inputs, `workflow_version_id` = the draft); check the
+       run with `--run <outcome>=<run_id>`, which starts nothing. When an earlier run of the
+       workflow came from a company account, ask this in round 1.
+     - A run that waits for an approver stops the wait and is listed in `pending_approvals`.
+       The user decides: approve it when no later step writes to a real system, else reject
+       it. Then check it again with `--run`.
+     - Editing a running workflow: **compare** a run of each version with the same inputs,
+       `compare_runs.py --old <run> --new <run> --step <changed step> --key <row id column>
+       --work $W`. A difference you did not mean: stop and ask. `--show <column>` prints
+       values, so only for columns without personal data.
   4. **Check**: `runs-check.json`. A case passes when the run `succeeded`, its `outcome` is
      `completed`, and the value at `expect` equals the outcome code. Runs carry no generic
-     conclusion field, so `expect` names it. Any failure: stop, fix, back to 2.
+     conclusion field, so `expect` names it. `rules` holds the rule cases: `fail` blocks;
+     `not_seen` does not, but it is NOT proof: tell the user, try another period, or let
+     them accept it. Any failure: stop, fix, back to 2.
   5. **Publish**: `POST /workflows/<id>/publish --query version_id=<v>`. The server refuses
      (409 `no_passing_test_run`) without a passing run of that exact draft. `force=true` +
      `reason` only on the user's explicit decision that no test can run on CI.
+  6. **Close**: read the workflow again (the live version), list the approvals the test runs
+     left open and ask before rejecting them, and report: live version and the one before
+     it, rule cases no real row reached, what is left. A workflow that belongs to a repo
+     pack: say now that the change is on CI only, and needs an MR of the AgentOS team before
+     UAT/prod.
 - **Prompt cho agent: đưa bản nháp lên chạy thật**: every test run passed (a new round of
-  the page after step 4); only step 5 is left.
+  the page after step 4); only steps 5 and 6 are left.
 
 `source-creates` and `publish` need the `agentos-api` allowlist of #3182 stage 2.
 
@@ -264,5 +307,5 @@ on CI back into its pack, with an MR. Chain teams never need this part.
 | Code | Meaning |
 |---|---|
 | 0 | done |
-| 1 | `check_runs.py --yes`: a test run did not pass (see `runs-check.json`) |
-| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), plan of that round already exists; `apply_answers`: no block, another slug, a question not asked |
+| 1 | `check_runs.py`: a test run or a rule case did not pass (see `runs-check.json`) |
+| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), plan of that round already exists; `apply_answers`: no block, another slug, a question not asked; `check_runs --run`: the run is not of this draft or has other inputs; `compare_runs`: rows cannot be paired |

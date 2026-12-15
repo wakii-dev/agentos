@@ -98,6 +98,12 @@ def _case(o: dict) -> str:
     return f"{head}CHƯA CÓ ca thử: hỏi người dùng đầu vào và chỗ đọc kết luận"
 
 
+def _rule(c: dict) -> str:
+    when, then = (json.dumps(c[k], ensure_ascii=False) for k in ("when", "then"))
+    note = f" ({c['note']})" if c.get("note") else ""
+    return f"  - {c['id']} ở {c['step']}: {when} ⇒ {then}{note}"
+
+
 def agent_prompt(
     *,
     brief: dict,
@@ -164,17 +170,43 @@ def agent_prompt(
         f"  python3 {scripts}/check_runs.py --work {work} --brief {work}/brief.json "
         "--version-id <version_id> → cho người dùng xem kế hoạch chạy; đồng ý thì chạy lại "
         "kèm --yes (POST /runs với workflow_version_id = version_id, chờ GET /runs/<id> xong).",
+        "  Bị 409 «chỉ nhận yêu cầu từ tài khoản công ty»: không tự dùng tài khoản của ai. Hỏi "
+        "người dùng ai sẽ chạy; chạy xong, kiểm lượt đó bằng --run <mã kết luận>=<run_id>.",
+        *(
+            [
+                "  Các ca luật check_runs.py so với từng dòng thật của các lượt chạy:",
+                *[_rule(c) for c in brief["rule_cases"]],
+            ]
+            if brief.get("rule_cases")
+            else []
+        ),
+        *(
+            [
+                "  So với bản đang chạy: cần một lượt chạy bản hiện tại cùng đầu vào, rồi "
+                f"python3 {scripts}/compare_runs.py --old <run cũ> --new <run nháp> --step <bước "
+                f"đã sửa> --key <cột mã dòng> --work {work}. Khác ở chỗ không định sửa: dừng và "
+                "hỏi. --show chỉ dùng cho cột không có dữ liệu cá nhân.",
+            ]
+            if exists
+            else []
+        ),
         "Việc 4 — Kiểm: đọc "
         f"{work}/runs-check.json; mỗi ca phải outcome_ok=true (lượt chạy succeeded, outcome "
-        "completed, kết luận đúng mã). Ca nào không đạt: DỪNG, báo bước lỗi + lỗi, không "
+        "completed, kết luận đúng mã) và không ca luật nào fail. Ca luật not_seen là CHƯA được "
+        "chứng minh: nói rõ với người dùng. Ca nào không đạt: DỪNG, báo bước lỗi + lỗi, không "
         f"publish. Sinh lại trang kế hoạch (python3 {scripts}/gen_plan.py … --round <N+1>) "
         "để người dùng xem mục Chạy thử.",
         "Việc 5 — Publish (chỉ khi mọi ca đạt, sau khi người dùng đồng ý):",
         f"  POST /workflows/{target}/publish --query version_id=<version_id>. Chỉ khi người "
         "dùng quyết định rõ rằng không ca nào chạy thử được trên CI mới thêm --query "
         'force=true --query reason="<lý do>" (máy chủ ghi audit).',
+        "Việc 6 — Dọn và tổng kết: liệt kê phiếu duyệt còn treo của các lượt chạy thử "
+        "(pending_approvals) và hỏi người dùng trước khi từ chối; đọc lại GET "
+        f"/workflows/{target} để xác nhận version đang chạy.",
         "Báo cáo: bảng kết luận → run id → đạt/không đạt; diff hoặc mã workflow đã tạo; "
-        "version đã publish; việc còn chờ. Không sửa gì ngoài kế hoạch; chỗ nào lệch thì hỏi.",
+        "version đã publish và version trước đó (để quay lại); ca luật chưa gặp dữ liệu thật; "
+        "quy trình thuộc pack trong repo thì nhắc: luật sửa trên CI chưa có trong mã nguồn, cần MR "
+        "của team AgentOS trước khi lên UAT/prod; việc còn chờ. Không sửa gì ngoài kế hoạch; chỗ nào lệch thì hỏi.",
     ]
     if answers:
         lines += ["", "Quyết định đã chốt trong kế hoạch:"]
@@ -188,6 +220,15 @@ def agent_prompt(
 def publish_prompt(*, tenant: str, environment: str | None, target: str, runs: dict) -> str:
     """Every test run of the draft passed: the last write, publish that exact draft."""
     ids = ", ".join(str(c.get("run_id")) for c in runs.get("cases") or [])
+    unseen = [r["id"] for r in runs.get("rules") or [] if r["status"] == "not_seen"]
+    warn = (
+        [
+            f"Ca luật chưa gặp dòng thật nào: {', '.join(unseen)}. Nói rõ điều này và chỉ publish "
+            "khi người dùng chấp nhận."
+        ]
+        if unseen
+        else []
+    )
     return "\n".join(
         [
             "Bạn là agent dựng quy trình trên AgentOS "
@@ -195,10 +236,12 @@ def publish_prompt(*, tenant: str, environment: str | None, target: str, runs: d
             "chỉ sau khi người dùng gõ đồng ý.",
             f"Bản nháp {runs.get('version_id')} của {target} đã chạy thử đạt mọi kết luận "
             f"(run: {ids}).",
+            *warn,
             f"Việc 5 — Publish: POST /workflows/{target}/publish --query "
             f"version_id={runs.get('version_id')} --write. Máy chủ chỉ nhận khi có lượt chạy "
             "thử đạt của đúng bản nháp này (409 no_passing_test_run nếu không); không dùng "
-            "force. Báo lại version đã publish.",
+            "force. Báo lại version đã publish và version trước đó, phiếu duyệt chạy thử còn treo "
+            "(hỏi trước khi từ chối), và việc đưa thay đổi vào pack trong repo trước UAT/prod.",
         ]
     )
 

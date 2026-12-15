@@ -9,7 +9,8 @@ questions that spec asked (its embedded question data), and merges the answers i
 ``brief.answers`` (``{question id: text}``); an empty answer is ignored, a later answer
 replaces an earlier one. The brief is rewritten in place. It does not change steps, inputs
 or anything else: acting on an answer (e.g. adding a ``need`` step) stays the agent's job,
-done in the brief before the next round.
+done in the brief before the next round. ``next`` in the answer names that round: saving
+answers is not a result the user can see, the new plan page is.
 
 Stdlib only. Exit 0 · 4 no block, other slug, unknown question id, unreadable input.
 """
@@ -53,7 +54,13 @@ def main(argv: list[str] | None = None) -> int:
         return 4
     a.brief.write_text(json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     left = [q["id"] for q in asked if q["id"] not in new["answers"]]
-    print(json.dumps({"applied": applied, "still_open": left}, ensure_ascii=False))
+    asked_in = parse(text).get("round")
+    nth = asked_in + 1 if isinstance(asked_in, int) else "<N+1>"
+    todo = (
+        f"act on the answers in the brief, then draft_pack.py, check_api.py and gen_plan.py "
+        f"--round {nth}; send that page in this same turn"
+    )
+    print(json.dumps({"applied": applied, "still_open": left, "next": todo}, ensure_ascii=False))
     return 0
 
 
