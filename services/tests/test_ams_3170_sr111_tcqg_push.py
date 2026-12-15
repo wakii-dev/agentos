@@ -215,9 +215,9 @@ def test_the_required_field_is_the_lc_code_and_no_picture_is_demanded():
 
 def test_versions():
     pack = _w5()
-    assert _wf(pack)["version"] == "2.3.0" and _wf(pack)["status"] == "published"
+    assert _wf(pack)["version"] == "2.4.0" and _wf(pack)["status"] == "published"
     overlay = json.loads((PACKS / "authoring/ams-w5-customer-vaccination-data.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "2.3.0"
+    assert overlay["workflows"][WF]["version"] == "2.4.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
     assert table["version"] == "1.53.0"
