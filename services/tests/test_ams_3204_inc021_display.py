@@ -488,7 +488,9 @@ def test_t10_web_display_mismatch_is_ict_2_1_and_goes_to_the_default_epic():
 
 def test_t10_the_other_use_cases_keep_their_rows():
     rows = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_conclusions")["rows"]
-    assert not [r for r in rows if r["use_case"] != "INC-02.1" and r["conclusion"] == "web_display_mismatch"]
+    # INC-02.2 (#3227) has its own web_display_mismatch row (ICT2.1, switch OFF by default); no other use case does
+    assert not [r for r in rows if r["use_case"] not in ("INC-02.1", "INC-02.2")
+                and r["conclusion"] == "web_display_mismatch"]
 
 
 # ── T-07b / T-07d: the new steps are wired by ancestors only, and draft + overlay = the shipped graph ──
