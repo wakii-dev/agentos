@@ -188,4 +188,4 @@ def test_versions():
     assert wf["version"] == "1.8.0"  # 1.8.0: #2812 comment copy  # 1.5.1: handoff_carried (AD-15); 1.6.x: Area check (#2641)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert "#2607" in table["description"]  # the W1 table version moves with every W1 MR
-    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.153.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.154.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
