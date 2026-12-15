@@ -9694,10 +9694,59 @@
           },
           {
             "depends_on": [
+              "s07a_project_key",
+              "s08k_confirm_gate",
+              "s05r_reread_comments"
+            ],
+            "id": "s05k_required_agent_comments",
+            "inputs": {
+              "issue_key": "${ticket.key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lại sổ bình luận đã ghi SAU khi đọc lại bình luận ngay trước khi hỏi lại — lần hỏi do lượt chạy song song vừa đăng tính là của AgentOS (#3230)",
+            "type": "ai_generated",
+            "guard": "s03_evaluator.verdict.blocked > 0"
+          },
+          {
+            "depends_on": [
+              "s05k_required_agent_comments",
+              "s05r_reread_comments",
+              "s07a_project_key",
+              "s08k_confirm_gate"
+            ],
+            "id": "s05l_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "use_case": "",
+                  "required": [],
+                  "summary": "",
+                  "description": "",
+                  "comments": "${s05r_reread_comments.comments || s01a_jira_get_issue.comments?}",
+                  "attachments": [],
+                  "provided": {},
+                  "agent_comment_times": "${s05k_required_agent_comments.rows}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.6.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi trên danh sách bình luận vừa đọc lại — chỉ số bình luận của AgentOS cho luật hỏi lại (#3230)",
+            "type": "ai_generated",
+            "guard": "s03_evaluator.verdict.blocked > 0 and s05k_required_agent_comments.rows.0"
+          },
+          {
+            "depends_on": [
               "s03_evaluator",
               "s03b_ask_reasons",
               "s05r_reread_comments",
-              "s03r_required_agent_comments"
+              "s03r_required_agent_comments",
+              "s05l_comment_history"
             ],
             "id": "s05a_ask_text",
             "inputs": {
@@ -9712,13 +9761,15 @@
                   "agent_comment_times": "${s03r_required_agent_comments.rows}",
                   "ask_universe": "${s03b_ask_reasons.rows_derived.0.ask_universe}",
                   "asks_now": "${s03b_ask_reasons.rows_derived.0.unique_asks}",
-                  "updated": "${s01a_jira_get_issue.updated || ''}"
+                  "updated": "${s01a_jira_get_issue.updated || ''}",
+                  "excluded_indexes": "${s05l_comment_history.rows_derived.0._excluded_indexes?}",
+                  "dear_who": "${s03b_ask_reasons.rows_derived.0.dear_who || ''}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_requester_ask_text",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5.1",
             "title": "Nội dung hỏi lại; không gửi lại nội dung đã có trên ticket",
@@ -10455,6 +10506,15 @@
               "agent_comment_note": "Ghi chú lịch sử bình luận"
             },
             "step": "s03r_required"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s05l_comment_history"
           }
         ],
         "version": "1.145.0"
@@ -10498,7 +10558,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.154.0"
+      "version": "1.155.0"
     },
     {
       "data_classes": [

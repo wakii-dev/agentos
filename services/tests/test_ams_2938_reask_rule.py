@@ -2,7 +2,8 @@
 16:12) with a list that changed each time — the extraction flaps, ``posted_before`` compared the
 WHOLE ask text, so every new list looked like a new question.
 
-Rule (``ams_requester_ask_text`` 1.2.0, one place, generic for every use case): once an earlier
+Rule (``ams_requester_ask_text`` 1.2.0 — and 1.3.0, which keeps every blocking rule below byte for byte, #3230 —
+one place, generic for every use case): once an earlier
 ask of AgentOS is on the ticket (a comment whose id is in the ledger and which holds an item of
 the use case's ask list), post a new ask only if
   (a) somebody other than AgentOS changed the ticket after it — a comment after it, or Jira
@@ -13,6 +14,12 @@ passes no ledger (``reask_after_reply`` keeps its meaning, minus (b)).
 
 Pure: the library skill through the loader's binder + interpreter, and the W1-01 wiring. Each
 case is red when the 1.2.0 columns are reverted to the 1.1.0 ``posted_before``.
+
+#3230 (owner 2026-12-15, binding: ZERO behaviour change for every other use case): the cases below run the
+skill W1-01 pins NOW (1.3.0) with the SAME inputs as origin/ci wired them (no ``excluded_indexes``) and
+must give the same answer — ``test_1_3_0_is_1_2_0_row_for_row_without_the_ledger_of_indexes`` pins it
+against 1.2.0 on every row of this file. The ONE added rule (a person's comment after the latest ask of
+AgentOS ⇒ asked again, with the generic sentence) needs ``excluded_indexes``: test_ams_3230_reask_after_reply.
 """
 from __future__ import annotations
 
@@ -45,7 +52,7 @@ def _entry(version: str) -> dict:
                 if (s["skill_id"], s["version"]) == ("ams_requester_ask_text", version))
 
 
-def _ask(rows: list[dict], version: str = "1.2.0") -> list[dict]:
+def _ask(rows: list[dict], version: str = "1.3.0") -> list[dict]:
     spec = bind_usage(_entry(version), {})
     result = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame(rows)}, extra={"run_id": "t", "step_id": "t"}))
@@ -149,11 +156,13 @@ def _steps() -> dict[str, dict]:
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
-def test_s05a_pins_1_2_0_and_hands_it_the_ledger_the_universe_and_the_current_list():
+def test_s05a_pins_1_3_0_and_hands_it_the_ledger_the_universe_and_the_current_list():
     step = _steps()["s05a_ask_text"]
-    assert step["skill_ref"] == {"skill_id": "ams_requester_ask_text", "version": "1.2.0"}
+    assert step["skill_ref"] == {"skill_id": "ams_requester_ask_text", "version": "1.3.0"}
     row = step["inputs"]["rows"][0]
     assert row["agent_comment_times"] == "${s03r_required_agent_comments.rows}"
+    # #3230: the per-ask flag stays exactly as origin/ci wired it (one source: the s03b column)
+    assert row["reask_after_reply"] == "${s03b_ask_reasons.rows_derived.0.reask_after_reply || 0}"
     assert row["ask_universe"] == "${s03b_ask_reasons.rows_derived.0.ask_universe}"
     assert row["asks_now"] == "${s03b_ask_reasons.rows_derived.0.unique_asks}"
     assert row["updated"] == "${s01a_jira_get_issue.updated || ''}"
@@ -178,8 +187,22 @@ def test_s03b_lists_every_question_the_use_case_can_ask():
     assert out["ask_universe"] == [ASK_MD, "SĐT", ASK_IMG, "thiếu ảnh RSA"]
 
 
-def test_the_library_ships_1_2_0_next_to_the_kept_1_1_0():
+def test_the_library_ships_1_3_0_next_to_the_kept_1_2_0_and_1_1_0():
     versions = sorted(s["version"] for s in json.loads(LIB.read_text("utf-8"))["skills"]
                       if s["skill_id"] == "ams_requester_ask_text")
-    assert versions == ["1.0.0", "1.1.0", "1.2.0"]
-    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.13.0"
+    assert versions == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.20.0"  # #3230 (1.13.0 was #2938)
+
+
+def test_1_3_0_is_1_2_0_row_for_row_without_the_ledger_of_indexes():
+    """#3230 owner constraint: every blocking rule of 1.2.0 is untouched — the rows of the cases above, plus the flag."""
+    asks = [[ASK_PHONE], [ASK_MD, ASK_PHONE], [ASK_MD, ASK_PHONE, ASK_IMG], [ASK_IMG]]
+    comment_sets = [[OWN_COMMENT], [OWN_COMMENT, REQUESTER_COMMENT], [{**OWN_COMMENT, "id": "104"}], [],
+                    [OWN_COMMENT, {"id": "103", "body": "Kết luận của AgentOS", "created": "2026-12-09T15:44:00.000+0700"}]]
+    rows = [_row(body="Nhờ cung cấp " + ", ".join(a), asks_now=a, comments=c, updated=u, reask_after_reply=f)
+            for a in asks for c in comment_sets for u in (T_ASK, REQUESTER_COMMENT["created"], "2026-12-09T16:12:00.000+0700")
+            for f in (0, 1)]
+    old, new = _ask(rows, "1.2.0"), _ask(rows, "1.3.0")
+    cols = ("posted_before", "body", "monitor_email", "ask_pos", "human_after", "edited", "changed", "reshuffle", "reask_blocked", "posted_exact")
+    assert [{k: o[k] for k in cols} for o in old] == [{k: n[k] for k in cols} for n in new]
+    assert {int(n["posted_before"]) for n in new} == {0, 1} and not any(int(n["reasked"]) for n in new)
