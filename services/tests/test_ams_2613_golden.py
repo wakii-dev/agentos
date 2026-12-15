@@ -345,7 +345,7 @@ def test_the_body_ref_is_the_rendered_template(runs, wf):
     ref = _value(m, "outputs.ib_mail_send.inputs.mail.body_ref")
     body = objects[ref.split("://", 1)[1]].decode("utf-8")
     trigger = _cases(wf)["m_card_approved"]["trigger"]["inputs"]
-    assert body.startswith("Dear anh,<br>\n") and trigger["issue_key"] in body
+    assert body.startswith("Dear anh/chị,<br>\n") and trigger["issue_key"] in body
     assert trigger["export_rule"] in body and "<th>" in body  # #3046: columns, file attached
     assert "mau-xuat.csv" in _value(m, "outputs.ib_mail.rows_derived.0.attachment_names")
     assert body.count("Không cần confirm") == 1
@@ -359,11 +359,12 @@ def test_the_ticket_link_comes_from_jira_self_and_a_ticket_value_is_escaped(runs
     key = _cases(wf)["t_issue_link_self"]["trigger"]["inputs"]["issue_key"]
     body = _body(runs, wf, "t_issue_link_self")
     url = f"https://jira.mock.test/browse/{key}"
-    assert f'<a href="{url}">{key}</a>' in body
+    assert f'<a href="{url}">{url}</a>' in body  # #3205: the full URL shows
     # #3046: the title is no longer in the body (subject only, plain text); nothing raw leaks
     assert "<script>" not in body
     subject = _value(runs[wf][3]["t_issue_link_self"], "outputs.ib_mail.rows_derived.0.mail_subject")
-    assert "<script>alert(1)</script>" in subject and "\n" not in subject
+    # #3205: the subject is <purpose> - <period>; the ticket title is not in it any more
+    assert "<script>" not in subject and "\n" not in subject
     summary = _value(runs[wf][3]["t_issue_link_self"],
                      "outputs.ib_mail_send.inputs.mail.approval_summary")
     assert f"Link ticket: {url}" in summary
@@ -403,9 +404,9 @@ def test_each_chain_names_itself_in_the_mail_subject(runs):
     subjects = {wf: _value(runs[wf][3]["m_card_approved"],
                            "outputs.ib_mail.rows_derived.0.mail_subject") for wf in WFS}
     assert subjects == {
-        wf: f"[Request - Data - {label}] Hỗ trợ xuất data " + _summary(wf)
+        wf: f"[Request - Data - {label}] Hỗ trợ xuất data Báo cáo doanh thu (mẫu) - tháng 10/2026"
         for wf, label in (("wf_ams_sr_06_1", "ICT"), ("wf_ams_sr_07_1", "VAC"),
-                          ("wf_ams_sr_08_1", "Thuốc"))}
+                          ("wf_ams_sr_08_1", "THUỐC"))}  # #3205: <purpose> - <period>
 
 # ── the ONE mail result flow (R-7) ──────────────────────────────────────────
 def test_the_result_flow_golden_covers_the_five_branches_strict(runs):
