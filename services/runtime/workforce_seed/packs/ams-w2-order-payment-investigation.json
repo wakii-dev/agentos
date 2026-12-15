@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-22.2 1.5.0 — mã CTKM Requester nêu bị nuốt + Type không đổi về Support Request (2026-12-15, #3189, TADS-68943 chị Ngân + chị Quyên). #2398 TÁI DIỄN: cùng trường promo_code nhưng hai nơi hai mẫu — cổng dữ liệu (ams_required_fields) dùng km-\\\\d{4}-\\\\d{3} KHÔNG có \\\\b nên «KM-1026-057888» khớp ⇒ «đủ thông tin»; còn s00b_ticket_facts.text_codes dùng (?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b CÓ \\\\b nên KHÔNG khớp ⇒ danh sách mã rỗng. Cổng cho qua mà WF trích tay trắng ⇒ hiểu nhầm «Requester không nêu CTKM nào» ⇒ bỏ qua mã được hỏi, chỉ đối chiếu CTKM sẵn có trên đơn rồi kết luận «đều đạt» và đẩy Bước 5. Cả hai mẫu vào cùng commit d26a3ce652 (#2630, 01/12). SỬA: (1) một nguồn — cả hai dùng km-\\\\d+-\\\\d+, đọc mọi mã dạng KM-số-số, KHÔNG đoán định dạng hợp lệ (mẫu AMS gửi có cả KM-1023-0099 4 số cuối), để Promotion Thuốc quyết định mã có tồn tại không. (2) ca mới promo_code_not_found đặt TRƯỚC mismatch_found: mã Requester nêu tra Promotion không thấy (found=0, không phải lỗi tra) ⇒ Bước 8, hỏi lại Requester đúng câu AMS định nghĩa «CTKM … không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em»; lỗi tra cứu vẫn giữ nhánh cũ, không kết luận bừa. (3) comment nêu rõ CTKM Requester hỏi, tách khỏi CTKM trên đơn (chị Quyên 15/12: «nếu trên ticket cần kiểm tra 1 CTKM khác có trên đơn thì có kết luận được không á — chị thấy là nó chưa bắt được»): dòng «CTKM cần kiểm tra (Requester nêu): … (có trên đơn / không có trên đơn / không tồn tại trên Promotion)» + đổi tiêu đề «CTKM trên đơn» → «CTKM đã đối chiếu». (4) issue_type_to = 'Support Request' truyền sang W1-02, giống SR-22.1 đã nghiệm thu — SR-22.2 trước đây bị sót. PHẠM VI: chỉ SR-22.2; SR-23.2 dính cùng lỗi (cùng commit) nhưng là UC của người khác ⇒ GIỮ NGUYÊN, tách issue riêng. ams_required_fields 1.52.0 → 1.53.0, wf_ams_w1_01 1.149.0 → 1.150.0.",
     "#2088 (2026-12-14, SR-02.3 VAC 1.2.0): pack 0.7.81 — wf_ams_sr_02_3_vac 1.2.0 (1.1.0 của #3087 + phần dưới): hoá đơn hệ thống không trả về (404 = chưa có HĐ, 403, 5xx, hết giờ) đọc mềm (mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0, library-lc 1.16.0) ⇒ không còn là lỗi hệ thống; invoice_unread ⇒ WF-W1-02 PL Vaccine / rsa_vaccine, comment nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập ⇒ dừng trung tính. ams_w2_conclusions 1.64.0: + một dòng SR-02.3-VAC invoice_unread; không đổi dòng nào khác.",
     "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
     "INC-06.1 đọc mã đơn trong bình luận + bắt mã như cổng W1 (2026-12-14, #3163, TADS-68904, chị Ngân): wf_ams_inc_06_1 2.11.0 (pack 0.7.77) — gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1 (ams_required_fields INC-06.1.order_code), nên hết cảnh cổng W1 bảo đủ mà INC-06.1 bảo «ticket và ô nhập chưa có mã đơn». Đồng thời sửa lỗi \\r: Jira xuống dòng \\r\\n mà danh sách thay thế của cách cắt từ không có \\r, nên mã đơn đứng CUỐI DÒNG (kể cả trong Mô tả) bị dính '\\r' và trượt. Bỏ derivation tokens (hết ai dùng). Mã lấy theo thứ tự xuất hiện, tối đa 10 — giữ nguyên cách mô tả vẫn làm, không thêm luật mới. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
@@ -38928,7 +38929,7 @@
                 },
                 {
                   "as": "text_codes",
-                  "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                  "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d+-\\\\d+\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
                 },
                 {
                   "as": "asked_codes",
@@ -39470,6 +39471,14 @@
                 {
                   "as": "unread_count",
                   "expr": "len([x for x in col['promos'] if x['found'] == 0])"
+                },
+                {
+                  "as": "asked_summary",
+                  "expr": "join_text([r['code'] + ' (' + ('có trên đơn' if r['on_order'] == 'có' else ('không tồn tại trên Promotion' if r['result'] == 'không tìm thấy CTKM' else (r['on_order'] if r['on_order'] not in ['', 'không'] else 'không có trên đơn'))) + ')' for r in (col['code_rows'] or []) if r['code'] in [upper_text(cell_text(map_value('code', x))) for x in (col['asked_rows'] or [])]], ', ')"
+                },
+                {
+                  "as": "asked_unknown_count",
+                  "expr": "len([x for x in col['promos'] if x['found'] == 0 and num(map_value('failed', x, 0)) == 0 and x['code'] in [upper_text(cell_text(map_value('code', r))) for r in (col['asked_rows'] or [])]])"
                 }
               ]
             },
@@ -39594,7 +39603,8 @@
                   "promo_count": "${s01b_order_facts.rows_derived.0.promo_count?}",
                   "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                   "steps": "${table.ams_oms_employee_steps}",
-                  "unread": "${s02d_promo_conditions.rows_derived.0.unread_count?}",
+                  "asked_unknown": "${s02d_promo_conditions.rows_derived.0.asked_unknown_count?}",
+              "unread": "${s02d_promo_conditions.rows_derived.0.unread_count?}",
                   "use_case": "SR-22.2"
                 }
               ]
@@ -39625,6 +39635,10 @@
                 {
                   "as": "any_unread",
                   "expr": "1 if (num(col['unread']) or 0) > 0 else 0"
+                },
+                {
+                  "as": "asked_unknown_found",
+                  "expr": "1 if (num(col['asked_unknown']) or 0) > 0 else 0"
                 },
                 {
                   "as": "people_text",
@@ -39731,6 +39745,28 @@
                   ],
                   "id": "info_incomplete",
                   "reason": "Bước 8: ticket chưa đủ thông tin (xem mục còn thiếu) — đã đọc đơn và CTKM để AMS tham khảo, chưa kết luận đạt / không đạt; gửi Requester câu hỏi bổ sung (Bước 4.1)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "complete",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "asked_unknown_found",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "promo_code_not_found",
+                  "reason": "Bước 8: mã CTKM Requester nêu không có trên Promotion Thuốc — nhờ Requester kiểm tra lại và sửa trên Description",
                   "severity": "info"
                 },
                 {
@@ -40056,7 +40092,8 @@
                   "people_short": "${s02g_check.rows_derived.0.people_short?}",
                   "people_text": "${s02g_check.rows_derived.0.people_text?}",
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                  "promo_lines": "${s02d_promo_conditions.rows_derived.0.promo_lines?}",
+                  "asked_summary": "${s02d_promo_conditions.rows_derived.0.asked_summary?}",
+              "promo_lines": "${s02d_promo_conditions.rows_derived.0.promo_lines?}",
                   "promo_more": "${s01b_order_facts.rows_derived.0.promo_more?}",
                   "promo_summary": "${s02d_promo_conditions.rows_derived.0.promo_summary?}",
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
@@ -40069,6 +40106,7 @@
                     "missing_info": "ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn",
                     "not_compared": "chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất, hoặc trùng mã giảm giá / voucher)",
                     "order_not_found": "RSA Thuốc không trả được đơn — AMS kiểm lại mã đơn rồi phản hồi Requester",
+                  "promo_code_not_found": "mã CTKM Requester nêu không có trên Promotion Thuốc — hỏi lại Requester",
                     "promotion_not_read": "chưa đọc được cấu hình CTKM trên Promotion Thuốc"
                   },
                   "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
@@ -40115,7 +40153,7 @@
                 },
                 {
                   "as": "to_monitor",
-                  "expr": "1 if cell_text(col['check_id']) in ['missing_info', 'order_not_found', 'info_incomplete'] else 0"
+                  "expr": "1 if cell_text(col['check_id']) in ['missing_info', 'order_not_found', 'info_incomplete', 'promo_code_not_found'] else 0"
                 },
                 {
                   "as": "handoff_assignee",
@@ -40139,7 +40177,7 @@
                 },
                 {
                   "as": "promo_block",
-                  "expr": "join_text(['CTKM trên đơn' + (' (tham khảo, ticket chưa đủ thông tin)' if col['check_id'] == 'info_incomplete' else '') + ':'] + [cell_text(x) for x in (col['promo_lines'] or [])] + (['- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).'] if (num(col['promo_more']) or 0) > 0 else []), '\\n') if num(col['has_promo']) == 1 and len(col['promo_lines'] or []) > 0 else ''"
+                  "expr": "join_text([x for x in [('CTKM cần kiểm tra (Requester nêu): ' + cell_text(col['asked_summary']) + '.') if cell_text(col['asked_summary']) != '' else ''] if x != ''] + ['CTKM đã đối chiếu' + (' (tham khảo, ticket chưa đủ thông tin)' if col['check_id'] == 'info_incomplete' else '') + ':'] + [cell_text(x) for x in (col['promo_lines'] or [])] + (['- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).'] if (num(col['promo_more']) or 0) > 0 else []), '\\n') if num(col['has_promo']) == 1 and len(col['promo_lines'] or []) > 0 else ''"
                 },
                 {
                   "as": "detail_sentence",
@@ -40155,7 +40193,7 @@
                 },
                 {
                   "as": "monitor_note",
-                  "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', CTKM ' + cell_text(col['asked_summary']) + ' không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em.') if col['check_id'] == 'promo_code_not_found' else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "ticket_note",
@@ -40164,6 +40202,10 @@
                 {
                   "as": "evidence_files",
                   "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
+                },
+                {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request'"
                 },
                 {
                   "as": "handoff_skip_narrative",
@@ -40203,6 +40245,7 @@
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
                 "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
@@ -40258,7 +40301,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "data_classes": [
