@@ -1,7 +1,7 @@
 """#2746 SR-01.2 (2.3.3): self-hosted OCR image-vs-description verification tests."""
 from __future__ import annotations
 
-from services.tests.test_ams_2746_sr012_pack import LP, LP_INACTIVE, _derive, _s02d, _steps
+from services.tests.test_ams_2746_sr012_pack import LP, LP_INACTIVE, MONITOR, _derive, _facts, _s02d, _steps
 
 
 def test_attachment_fetch_shrinks_large_images_for_aegis_gateway():
@@ -40,9 +40,88 @@ def test_image_vs_description_ocr_check_covers_name_lcv_ui_truncation_and_tcqg()
 
     # 7) Exact comment text & handoff shape for image_desc_mismatch
     out = _s02d("image_desc_mismatch", reporter_name="baobtg")
-    assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"],
-            out["start_on_conclusion"], out["issue_type_to"]) == ("Vaccine", True, True, "", "", "today", "Support Request")
-    assert out["reply_text"] == "Dear [~baobtg], kiểm tra lại thông tin hình đính kèm và description đang không chính xác. Vui lòng chỉnh sửa lại"
+    assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["awaiting_requester"], out["assignee_team"], out["epic"],
+            out["start_on_conclusion"], out["issue_type_to"]) == ("", False, True, True, "", "", "", "Support Request")
+    assert out["reply_text"] == "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ [~baobtg] kiểm tra lại"
     assert _s02d("image_desc_mismatch", reporter_name="")["reply_text"] == (
-        "Dear anh/chị, kiểm tra lại thông tin hình đính kèm và description đang không chính xác. Vui lòng chỉnh sửa lại"
+        "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ anh/chị kiểm tra lại"
     )
+
+
+def test_multi_lcv_vads_35727_title_desc_check_and_verdict_aggregation():
+    lp1, lp2 = LP, LP_INACTIVE
+    summary = f"[AI-TEST] Hỗ trợ inactive profile khách hàng {lp2}, {lp1}"
+    desc = (
+        f"||*Shop*|58005|\n"
+        f"||*Mô tả*|Dx Tcqg Data Lc - {lp1} - 701411420180755\n"
+        f"Dx Tcqg Data Lc Vnvc - {lp2} - 701130320240072\n"
+        f"KH yêu cầu xóa thông tin tài khoản của KH khỏi LONGCHAU|\n"
+        f"||*Người báo*|baobtg|"
+    )
+    # 1) Matching multi-LCV set in Title & Description (regardless of order) => ready, extracts per-LCV specs
+    g = _facts(summary + "\n" + desc, summary=summary, description=desc)
+    assert (g["title_desc_mismatch"], g["cc_ok"], g["ready"], g["pre_stop"]) == (0, 1, 1, "")
+    assert g["customer_specs"] == [
+        {"lcv_id": lp1, "monitor_email": MONITOR, "name": "Dx Tcqg Data Lc", "tcqg": "701411420180755"},
+        {"lcv_id": lp2, "monitor_email": MONITOR, "name": "Dx Tcqg Data Lc Vnvc", "tcqg": "701130320240072"},
+    ]
+
+    # 2) Title missing one of the two LCVs in Description => immediate title_desc_mismatch, 0 lookups
+    bad_sum = f"[AI-TEST] Hỗ trợ inactive profile khách hàng {lp1}"
+    g_mis = _facts(bad_sum + "\n" + desc, summary=bad_sum, description=desc)
+    assert (g_mis["title_desc_mismatch"], g_mis["pre_stop"], g_mis["ready"], g_mis["lookup"]) == (
+        1, "title_desc_mismatch", 0, [])
+
+    # 3) s00q_phone_resolved builds 2-item lcv_lookup and 2-item name_lookup
+    q = _derive("s00q_phone_resolved", {
+        "cc": g["cc"], "cc_list": g["cc_list_valid"], "customer_specs": g["customer_specs"],
+        "ticket_name": g["ticket_name"], "ticket_tcqg": g["ticket_tcqg"],
+        "cross_check": g["cross_check"], "cross_lp": g["cross_lp"], "monitor_email": g["monitor_email"],
+        "need_phone_lookup": g["need_phone_lookup"], "p_count": 0, "p_failed": 0,
+        "p_lcv": None, "p_members": None, "p_person": None, "p_status": None, "pre_stop": g["pre_stop"],
+    })
+    assert (q["lcv_ready"], q["name_lookup_count"]) == (1, 2)
+    assert [x["lcv_id"] for x in q["lcv_lookup"]] == [lp1, lp2]
+
+    def _run_multi(lcv_items, name_items=None, *, lcv_report=None, img_mis=0, failed=0):
+        if name_items is None:
+            name_items = [
+                {"totalCount": 1, "items": [{"lcvId": lp1, "name": "Dx Tcqg Data Lc"}]},
+                {"totalCount": 1, "items": [{"lcvId": lp2, "name": "Dx Tcqg Data Lc Vnvc"}]},
+            ]
+        return _derive("s01b_customer_facts", {
+            "cc": "", "customers": q["resolved_specs"], "name_lookup": q["name_lookup"],
+            "count": len(lcv_items), "failed": failed, "issue_key": "VADS-35727",
+            "pre_stop": "", "image_desc_mismatch": img_mis,
+            "lcv_items": lcv_items, "lcv_report": lcv_report or [{"status": "succeeded"}] * len(lcv_items),
+            "name_items": name_items, "name_report": [{"status": "succeeded"}] * len(name_items),
+        })
+
+    ok1 = {"personId": "p1", "lcvId": lp1, "isActive": True, "nationalVaccineCode": "701411420180755"}
+    ok2 = {"personId": "p2", "lcvId": lp2, "isActive": True, "nationalVaccineCode": "701130320240072"}
+    inact2 = {**ok2, "isActive": False}
+    inact1 = {**ok1, "isActive": False}
+
+    # 4) Both active => matched, 2-row evidence table
+    both = _run_multi([ok1, ok2])
+    assert both["verdict"] == "matched" and len(both["evidence_rows"]) == 2
+    assert [r["code"] for r in both["evidence_rows"]] == [lp1, lp2]
+
+    # 5) Mixed (1 active + 1 already_inactive) => matched with mixed overall + 2 rows showing each state
+    mixed = _run_multi([ok1, inact2])
+    assert mixed["verdict"] == "matched"
+    assert [r["state"] for r in mixed["evidence_rows"]] == ["Đang hoạt động", "Đã inactive"]
+
+    # 6) Both inactive => already_inactive
+    assert _run_multi([inact1, inact2])["verdict"] == "already_inactive"
+
+    # 7) Priority checks: no_customer, tcqg_mismatch, name_mismatch, image_desc_mismatch, read_failed
+    assert _run_multi([ok1, {}])["verdict"] == "no_customer"
+    assert _run_multi([ok1, {**ok2, "nationalVaccineCode": "701130320240999"}])["verdict"] == "tcqg_mismatch"
+    bad_names = [
+        {"totalCount": 1, "items": [{"lcvId": lp1, "name": "Dx Tcqg Data Lc"}]},
+        {"totalCount": 1, "items": [{"lcvId": lp2, "name": "Tên Hoàn Toàn Khác"}]},
+    ]
+    assert _run_multi([ok1, ok2], name_items=bad_names)["verdict"] == "name_mismatch"
+    assert _run_multi([ok1, ok2], img_mis=1)["verdict"] == "image_desc_mismatch"
+    assert _run_multi([ok1, ok2], lcv_report=[{"status": "succeeded"}, {"status": "failed"}], failed=1)["verdict"] == "read_failed"

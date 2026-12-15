@@ -131,7 +131,7 @@ def test_the_pack_lints_with_zero_findings():
     record = json.loads((ROOT / "docs" / "governance" / "rai" / PACK_FILE).read_text("utf-8"))
     # #2167 MR-A: W6 1.2.0 needs A's NEW signature (human gate; draft in
     # docs/_handoff/ams-sr10-access-split-rai-draft.json) — red until A signs this version
-    assert record["pack_version"] == _pack()["pack_version"] == "1.4.0"
+    assert record["pack_version"] == _pack()["pack_version"] == "1.4.1"
     assert set(record["data_classes"]) == {w["id"] for w in _pack()["workflows"]}
 
 

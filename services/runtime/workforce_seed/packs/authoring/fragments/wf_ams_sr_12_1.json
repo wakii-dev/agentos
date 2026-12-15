@@ -1,10 +1,11 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.4.0 → 1.4.1, wf_ams_sr_12_1 2.1.3 → 2.1.4. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.4.1; wf_ams_sr_12_1=2.1.4]",
     "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» (spec ams-sr-12-1-aegis, owner duyệt nháp 3 14/12): hand-written fragment, replaces the 1.2.7 draft (overlay giữ deploy:false như SR-09.1). 2.0.0: đọc ticket bằng jira-requester-read (skill_owner_secret), cổng s00b trích mã PO tổng / Id POMRP (input nhập thắng ticket; tệp csv/txt + ảnh OCR chỉ trích mã, không giữ chữ, không email), tra MRP + Outside bằng phiên SSO của Monitor qua aegis ict-po-status-read (for_each actor_from, lỗi ⇒ lượt failed), tra tên Loại trên PIM (ict-pim-category-read, trần 10 cho tuple thiếu), s06a bảng luật 19 check_id → đúng một handoff: WF-W1-02 cho PL Data (C2/C8/C8a/C8b-b; ICT5 cho C7 đã xác nhận) hoặc WF-W1-04 keep_status (hỏi requester có greeting / ghi chú Monitor không greeting). Chỉ đọc — không ghi Jira / Outside / MRP / PIM; không dùng user_email; output không email, không PII."
   ],
   "workflow": {
     "id": "wf_ams_sr_12_1",
-    "version": "2.0.4",
+    "version": "2.1.4",
     "status": "published",
     "domain": "ams",
     "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -219,7 +220,7 @@
               },
               {
                 "as": "pomrp_pattern",
-                "expr": "'(?i)(?:id[ _\\\\-]*pomrp|pomrp[ _\\\\-]*id|pomrp|po[ _\\\\-]*mrp|m[ãa][ _\\\\-]*pomrp)[^0-9]{0,12}([0-9]{1,10})(?![0-9])'"
+                "expr": "'(?i)(?:id[ _\\\\-]*pomrp|pomrp[ _\\\\-]*id|pomrp|po[ _\\\\-]*mrp|m[ãa][ _\\\\-]*pomrp)[^0-9]{0,12}([0-9]{1,10})(?![0-9_])'"
               },
               {
                 "as": "account_pattern",
@@ -259,7 +260,7 @@
               },
               {
                 "as": "text_pomrps",
-                "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['pomrp_pattern'])"
+                "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else [x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['pomrp_pattern'])] if x != '']"
               },
               {
                 "as": "typed",
@@ -463,7 +464,7 @@
               },
               {
                 "as": "read_items",
-                "expr": "[{'file': cell_text(i['filename']), 'chars': len(tx), 'codes': [c for j, c in enumerate(cc) if c not in cc[:j]]} for k, i in enumerate(col['file_items'] or []) for fi in [((col['fetch_items'] or []) + [None] * len(col['file_items'] or []))[k]] for oi in [((col['ocr_items'] or []) + [None] * len(col['file_items'] or []))[k]] for tx in [(cell_text(map_value('text', fi, '')) if fi and cell_text(map_value('text', fi, '')) != '' else '') or cell_text(map_value('text', map_value('document', oi or {}, {}) or {}, ''))] for cc in [regex_findall(tx, col['po_pattern']) + regex_findall(tx, col['pomrp_pattern'])]]"
+                "expr": "[{'file': cell_text(i['filename']), 'chars': len(tx), 'codes': [c for j, c in enumerate(cc) if c not in cc[:j]]} for k, i in enumerate(col['file_items'] or []) for fi in [((col['fetch_items'] or []) + [None] * len(col['file_items'] or []))[k]] for oi in [((col['ocr_items'] or []) + [None] * len(col['file_items'] or []))[k]] for tx in [(cell_text(map_value('text', fi, '')) if fi is not None and cell_text(map_value('text', fi, '')) != '' else '') or cell_text(map_value('text', map_value('document', oi or {}, {}) or {}, ''))] for cc in [regex_findall(tx, col['po_pattern']) + [x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(tx, col['pomrp_pattern'])] if x != '']]]"
               },
               {
                 "as": "file_codes",
@@ -704,7 +705,7 @@
               },
               {
                 "as": "out_rows_flags",
-                "expr": "[{'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code'], 'needs_outside': 1 if r['required'] in [True, 'true', 'True', 1] and len([t for t in (col['po_types'] or []) if cell_text(t['code']) == r['po_type_code'] and t['goes_outside'] in [False, 'false']]) == 0 else 0} for r in col['mrp_rows']]"
+                "expr": "[{'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code'], 'needs_outside': 1 if r['required'] in [True, 'true', 'True', 1] and len([t for t in (col['po_types'] or []) if cell_text(t['code']) == r['po_type_code'] and t['goes_outside'] in [False, 'false']]) == 0 else 0} for r in (col['mrp_rows'] or [])]"
               },
               {
                 "as": "outside_items",
@@ -793,27 +794,27 @@
               },
               {
                 "as": "pushed_rows",
-                "expr": "[r for r in col['out_rows'] if r['pm'] and r['env_code'] == 'SUCCESS']"
+                "expr": "[r for r in (col['out_rows'] or []) if r['pm'] and r['env_code'] == 'SUCCESS']"
               },
               {
                 "as": "ncc_not_found",
-                "expr": "1 if len([r for r in col['out_rows'] if r['env_code'] == 'NCC_NOT_FOUND' or r['supplier_found'] in [False, 'false']]) > 0 else 0"
+                "expr": "1 if len([r for r in (col['out_rows'] or []) if r['env_code'] == 'NCC_NOT_FOUND' or r['supplier_found'] in [False, 'false']]) > 0 else 0"
               },
               {
                 "as": "out_not_found",
-                "expr": "1 if len([r for r in col['out_rows'] if r['env_code'] == 'PO_NOT_FOUND']) > 0 else 0"
+                "expr": "1 if len([r for r in (col['out_rows'] or []) if r['env_code'] == 'PO_NOT_FOUND']) > 0 else 0"
               },
               {
                 "as": "n_accounts",
-                "expr": "sum([r['n_accounts'] for r in col['out_rows']])"
+                "expr": "sum([(r['n_accounts'] or 0) for r in (col['out_rows'] or [])])"
               },
               {
                 "as": "n_active",
-                "expr": "sum([r['n_active'] for r in col['out_rows']])"
+                "expr": "sum([(r['n_active'] or 0) for r in (col['out_rows'] or [])])"
               },
               {
                 "as": "supplier_found",
-                "expr": "1 if len([r for r in col['out_rows'] if r['supplier_found'] in [True, 'true', 'True', 1]]) > 0 else 0"
+                "expr": "1 if len([r for r in (col['out_rows'] or []) if r['supplier_found'] in [True, 'true', 'True', 1]]) > 0 else 0"
               },
               {
                 "as": "items",
@@ -885,7 +886,7 @@
               },
               {
                 "as": "rows",
-                "expr": "[{'po_mrp': r['po_mrp'], 'po_tong': r['po_tong'], 'po_query': r['po_query'], 'supplier_code': r['supplier_code'], 'po_type_code': r['po_type_code'], 'po_type_name': cell_text(map_value('name', (tt[0] if len(tt) > 0 else {}) or {}, '')), 'goes_outside': (f[0]['needs_outside'] if len(f) > 0 else 1), 'status_code': r['status_code'], 'status_name': r['status_name'], 'approved_at': r['approved_at'], 'required': r['required'], 'confirm_deadline': r['confirm_deadline'], 'pos_code': r['pos_code'], 'items': r['items'], 'out_code': (o['env_code'] if o else ''), 'supplier_found': (o['supplier_found'] if o else None), 'pushed': 1 if map_value('pm', o or {}, None) is not None else 0, 'submitted': 1 if map_value('supplierSubmitted', map_value('pm', o or {}, {}) or {}, None) in [True, 'true', 'True', 1] else 0, 'out_deadline': cell_text(map_value('confirmDeadline', map_value('pm', o or {}, {}) or {}, '')), 'n_accounts': (o['n_accounts'] if o else 0), 'n_active': (o['n_active'] if o else 0), 'perm_rows': (o['perm_rows'] if o else []), 'vis_rows': (o['vis_rows'] if o else [])} for r in (col['mrp_rows'] or []) for tt in [[t for t in (col['po_types'] or []) if cell_text(t['code']) == r['po_type_code']]] for f in [[f for f in (col['out_rows_flags'] or []) if f['po_mrp'] == r['po_mrp']]] for o in [[o for o in (col['out_rows'] or []) if o['po_code'] == r['po_mrp']][0] if len([o for o in (col['out_rows'] or []) if o['po_code'] == r['po_mrp']]) > 0 else None]]"
+                "expr": "[{'po_mrp': r['po_mrp'], 'po_tong': r['po_tong'], 'po_query': r['po_query'], 'supplier_code': r['supplier_code'], 'po_type_code': r['po_type_code'], 'po_type_name': cell_text(map_value('name', (tt[0] if len(tt) > 0 else {}) or {}, '')), 'goes_outside': (f[0]['needs_outside'] if len(f) > 0 else 1), 'status_code': r['status_code'], 'status_name': r['status_name'], 'approved_at': r['approved_at'], 'required': r['required'], 'confirm_deadline': r['confirm_deadline'], 'pos_code': r['pos_code'], 'items': (r['items'] or []), 'out_code': (o['env_code'] if o is not None else ''), 'supplier_found': (o['supplier_found'] if o is not None else None), 'pushed': 1 if map_value('pm', o or {}, None) is not None else 0, 'submitted': 1 if map_value('supplierSubmitted', map_value('pm', o or {}, {}) or {}, None) in [True, 'true', 'True', 1] else 0, 'out_deadline': cell_text(map_value('confirmDeadline', map_value('pm', o or {}, {}) or {}, '')), 'n_accounts': ((o['n_accounts'] or 0) if o is not None else 0), 'n_active': ((o['n_active'] or 0) if o is not None else 0), 'perm_rows': ((o['perm_rows'] or []) if o is not None else []), 'vis_rows': ((o['vis_rows'] or []) if o is not None else [])} for r in (col['mrp_rows'] or []) for tt in [[t for t in (col['po_types'] or []) if cell_text(t['code']) == r['po_type_code']]] for f in [[f for f in (col['out_rows_flags'] or []) if f['po_mrp'] == r['po_mrp']]] for o in [[o for o in (col['out_rows'] or []) if o['po_code'] == r['po_mrp']][0] if len([o for o in (col['out_rows'] or []) if o['po_code'] == r['po_mrp']]) > 0 else None]]"
               },
               {
                 "as": "n_rows",
@@ -897,7 +898,7 @@
               },
               {
                 "as": "lookup_err",
-                "expr": "1 if col['mrp_err'] == 1 or col['out_err'] == 1 or col['file_err'] == 1 else 0"
+                "expr": "1 if (col['mrp_err'] or 0) == 1 or (col['out_err'] or 0) == 1 or (col['file_err'] or 0) == 1 else 0"
               },
               {
                 "as": "transferred",
@@ -941,11 +942,11 @@
               },
               {
                 "as": "brand_missing_rows",
-                "expr": "[{'sku': it['sku'], 'name': it['name'], 'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code']} for r in col['rows'] for it in r['items'] if it['brand_missing'] == 1]"
+                "expr": "[{'sku': it['sku'], 'name': it['name'], 'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code']} for r in (col['rows'] or []) for it in (r['items'] or []) if it['brand_missing'] == 1]"
               },
               {
                 "as": "item_rows",
-                "expr": "[{'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code'], 'sku': it['sku'], 'name': it['name'], 'industry_code': it['industry_code'], 'industry_name': it['industry_name'], 'category_code': it['category_code'], 'category_name': it['category_name'], 'brand_code': it['brand_code'], 'brand_name': it['brand_name'], 'covered': 1 if len([p for p in (r['perm_rows'] or []) if p['industry_code'] == it['industry_code'] and (p['category_code'] == '' or p['category_code'] == it['category_code']) and (p['brand_code'] == '' or p['brand_code'] == it['brand_code'])]) > 0 else 0, 'group_hint': join_text([p['group_code'] + ' ' + p['group_name'] for p in (r['perm_rows'] or []) if p['industry_code'] == it['industry_code'] and (p['category_code'] == '' or p['category_code'] == it['category_code'])], ' / ')} for r in col['rows'] for it in r['items']]"
+                "expr": "[{'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code'], 'sku': it['sku'], 'name': it['name'], 'industry_code': it['industry_code'], 'industry_name': it['industry_name'], 'category_code': it['category_code'], 'category_name': it['category_name'], 'brand_code': it['brand_code'], 'brand_name': it['brand_name'], 'covered': 1 if len([p for p in (r['perm_rows'] or []) if p['industry_code'] == it['industry_code'] and (p['category_code'] == '' or p['category_code'] == it['category_code']) and (p['brand_code'] == '' or p['brand_code'] == it['brand_code'])]) > 0 else 0, 'group_hint': join_text([p['group_code'] + ' ' + p['group_name'] for p in (r['perm_rows'] or []) if p['industry_code'] == it['industry_code'] and (p['category_code'] == '' or p['category_code'] == it['category_code'])], ' / ')} for r in (col['rows'] or []) for it in (r['items'] or [])]"
               },
               {
                 "as": "missing_rows",
@@ -961,23 +962,23 @@
               },
               {
                 "as": "n_accounts",
-                "expr": "sum([r['n_accounts'] for r in col['rows']])"
+                "expr": "sum([(r['n_accounts'] or 0) for r in (col['rows'] or [])])"
               },
               {
                 "as": "n_active",
-                "expr": "sum([r['n_active'] for r in col['rows']])"
+                "expr": "sum([(r['n_active'] or 0) for r in (col['rows'] or [])])"
               },
               {
                 "as": "visible_accounts",
-                "expr": "[v for r in col['rows'] for v in r['vis_rows'] if v['visible'] in [True, 'true', 'True', 1]]"
+                "expr": "[v for r in (col['rows'] or []) for v in (r['vis_rows'] or []) if v['visible'] in [True, 'true', 'True', 1]]"
               },
               {
                 "as": "cover_visible",
-                "expr": "1 if len([v for r in col['rows'] for v in r['vis_rows'] if v['visible'] in [True, 'true', 'True', 1] and all(s in (v['visible_skus'] or [i['sku'] for i in r['items']]) for s in [i['sku'] for i in r['items']])]) > 0 else 0"
+                "expr": "1 if len([v for r in (col['rows'] or []) for v in (r['vis_rows'] or []) if v['visible'] in [True, 'true', 'True', 1] and all(s in (v['visible_skus'] or [i['sku'] for i in (r['items'] or [])]) for s in [i['sku'] for i in (r['items'] or [])])]) > 0 else 0"
               },
               {
                 "as": "state",
-                "expr": "('no_ticket_no_code' if col['ticket_read'] == 0 and col['count'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else 'account_only' if col['count'] == 0 and col['account_flag'] == 1 and col['file_err'] == 0 else 'need_code' if col['count'] == 0 and col['file_err'] == 0 else 'lookup_error' if col['mrp_err'] == 1 or col['out_err'] == 1 or col['file_err'] == 1 else 'po_not_found' if col['mrp_not_found'] == 1 else 'ncc_not_found' if col['ncc_not_found'] == 1 else 'po_type_no_outside' if col['not_outside'] == 1 else 'po_transferred' if col['transferred'] == 1 else 'supplier_submitted' if len(col['submitted_rows']) > 0 else 'push_pending' if len(col['push_pending_rows']) > 0 else 'push_missing' if len(col['push_missing_rows']) > 0 else 'po_expired' if col['any_expired'] == 1 else 'deadline_missing' if col['any_deadline_missing'] == 1 else 'brand_missing' if len(col['brand_missing_rows']) > 0 else 'missing_permission' if col['missing_count'] > 0 and col['n_active'] > 0 else 'po_visible' if col['covered'] == 1 and col['n_active'] > 0 and col['cover_visible'] == 1 else 'account_locked' if col['supplier_found'] == 1 and col['n_accounts'] > 0 and col['n_active'] == 0 else 'hidden_despite_permission' if col['covered'] == 1 else 'not_matched')"
+                "expr": "('no_ticket_no_code' if col['ticket_read'] == 0 and col['count'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else 'account_only' if col['count'] == 0 and col['account_flag'] == 1 and col['file_err'] == 0 else 'need_code' if col['count'] == 0 and col['file_err'] == 0 else 'lookup_error' if (col['mrp_err'] or 0) == 1 or (col['out_err'] or 0) == 1 or col['file_err'] == 1 else 'po_not_found' if (col['mrp_not_found'] or 0) == 1 else 'ncc_not_found' if (col['ncc_not_found'] or 0) == 1 else 'po_type_no_outside' if col['not_outside'] == 1 else 'po_transferred' if col['transferred'] == 1 else 'supplier_submitted' if len(col['submitted_rows']) > 0 else 'push_pending' if len(col['push_pending_rows']) > 0 else 'push_missing' if len(col['push_missing_rows']) > 0 else 'po_expired' if col['any_expired'] == 1 else 'deadline_missing' if col['any_deadline_missing'] == 1 else 'brand_missing' if len(col['brand_missing_rows']) > 0 else 'missing_permission' if col['missing_count'] > 0 and (col['n_active'] or 0) > 0 else 'po_visible' if col['covered'] == 1 and (col['n_active'] or 0) > 0 and col['cover_visible'] == 1 else 'account_locked' if (col['supplier_found'] or 0) == 1 and (col['n_accounts'] or 0) > 0 and (col['n_active'] or 0) == 0 else 'hidden_despite_permission' if col['covered'] == 1 else 'not_matched')"
               },
               {
                 "as": "po_lines",
@@ -1029,7 +1030,7 @@
               },
               {
                 "as": "checked_text",
-                "expr": "'PO trên MRP (' + join_text((col['po_tongs'] or []), ', ') + '), trạng thái đẩy Outside, hạn xác nhận, chuyển POS, tài khoản NCC active và nhóm quyền trên Outside'"
+                "expr": "'PO trên MRP' + ((' (' + join_text((col['po_tongs'] or []), ', ') + ')') if len(col['po_tongs'] or []) > 0 else '') + ', trạng thái đẩy Outside, hạn xác nhận, chuyển POS, tài khoản NCC active và nhóm quyền trên Outside'"
               },
               {
                 "as": "use_case",
@@ -1466,7 +1467,7 @@
               },
               {
                 "as": "reply_result",
-                "expr": "('Mã PO ' + cell_text(col['bad_text']) + ' chưa đúng khuôn — chỉ chữ in hoa, số và gạch dưới, tối đa 32 ký tự.') if col['cid'] == 'need_code' and cell_text(col['bad_text']) != '' else ('Ticket chưa có mã PO để tra — PO tổng (dạng PO<số>_<số>) hoặc Id POMRP.') if col['cid'] == 'need_code' else ('PO trên ticket chỉ liên quan yêu cầu tạo tài khoản / cấp quyền NCC, chưa có mã PO để tra.') if col['cid'] == 'account_only' else ('Không tìm thấy PO ' + cell_text(col['code']) + ' trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('NCC ' + cell_text(col['supplier_text']) + ' chưa khai trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO ' + cell_text(col['code']) + ' không thuộc diện đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO ' + cell_text(col['code']) + ' đã chuyển sang POS nên không mở lại được trên Outside.') if col['cid'] == 'po_transferred' else ('NCC đã xác nhận (submit) PO ' + cell_text(col['code']) + ' trên Outside.') if col['cid'] == 'supplier_submitted' else ('PO ' + cell_text(col['code']) + ' mới duyệt hôm nay, chưa qua job đẩy sang Outside.') if col['cid'] == 'push_pending' else ('PO ' + cell_text(col['code']) + ' quá hạn xác nhận trên Outside.') if col['cid'] == 'po_expired' else ('PO ' + cell_text(col['code']) + ' chưa có hạn xác nhận trên Outside.') if col['cid'] == 'deadline_missing' else ('SKU trên PO ' + cell_text(col['code']) + ' chưa gắn Nhãn (brand) trên MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO ' + cell_text(col['code']) + ' chưa được nhóm quyền của NCC phủ trên Outside.') if col['cid'] == 'missing_permission' else ('PO ' + cell_text(col['code']) + ' đang hiển thị cho tài khoản NCC trên Outside.') if col['cid'] == 'po_visible' else ('Mọi tài khoản của NCC ' + cell_text(col['supplier_text']) + ' trên Outside đang bị khoá.') if col['cid'] == 'account_locked' else ('PO ' + cell_text(col['code']) + ' đủ quyền mức NCC nhưng không tài khoản nào thấy trên Outside.') if col['cid'] == 'hidden_despite_permission' else ('Kết quả kiểm tra PO ' + cell_text(col['code']) + ': ' + cell_text(col['reason']) + '.') if col['cid'] == 'not_matched' else ''"
+                "expr": "('Mã PO ' + cell_text(col['bad_text']) + ' chưa đúng khuôn — chỉ chữ in hoa, số và gạch dưới, tối đa 32 ký tự.') if col['cid'] == 'need_code' and cell_text(col['bad_text']) != '' else ('Ticket chưa có mã PO để tra — PO tổng (dạng PO<số>_<số>) hoặc Id POMRP.') if col['cid'] == 'need_code' else ('PO trên ticket chỉ liên quan yêu cầu tạo tài khoản / cấp quyền NCC, chưa có mã PO để tra.') if col['cid'] == 'account_only' else ('Không tìm thấy PO ' + cell_text(col['code']) + ' trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('NCC ' + cell_text(col['supplier_text']) + ' chưa khai trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO ' + cell_text(col['code']) + ' không thuộc diện đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO ' + cell_text(col['code']) + ' đã chuyển sang POS nên không mở lại được trên Outside.') if col['cid'] == 'po_transferred' else ('NCC đã xác nhận (submit) PO ' + cell_text(col['code']) + ' trên Outside.') if col['cid'] == 'supplier_submitted' else ('PO ' + cell_text(col['code']) + ' mới duyệt hôm nay, chưa qua job đẩy sang Outside.') if col['cid'] == 'push_pending' else ('PO ' + cell_text(col['code']) + ' quá hạn xác nhận trên Outside.') if col['cid'] == 'po_expired' else ('PO ' + cell_text(col['code']) + ' chưa có hạn xác nhận trên Outside.') if col['cid'] == 'deadline_missing' else ('SKU trên PO ' + cell_text(col['code']) + ' chưa gắn Nhãn (brand) trên MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO ' + cell_text(col['code']) + ' chưa được nhóm quyền của NCC phủ trên Outside.') if col['cid'] == 'missing_permission' else ('PO ' + cell_text(col['code']) + ' đang hiển thị cho tài khoản NCC trên Outside.') if col['cid'] == 'po_visible' else ('Mọi tài khoản của NCC ' + cell_text(col['supplier_text']) + ' trên Outside đang bị khoá.') if col['cid'] == 'account_locked' else ('PO ' + cell_text(col['code']) + ' đủ quyền mức NCC nhưng không tài khoản nào thấy trên Outside.') if col['cid'] == 'hidden_despite_permission' else ('Chưa xác định được nguyên nhân cụ thể cho PO ' + cell_text(col['code']) + '.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "pim_names",
@@ -1482,19 +1483,23 @@
               },
               {
                 "as": "reply_action",
-                "expr": "('Nhờ anh/chị bổ sung mã PO (PO tổng dạng PO<số>_<số> hoặc Id POMRP số) trên ticket.') if col['cid'] == 'need_code' else ('Nhờ anh/chị xác nhận chương trình khuyến mãi (CTKM) đã phủ nhãn hàng của các SKU trên — nếu đã phủ, AMS chuyển PL ICT5 xử lý nhãn trống trên MRP.') if col['cid'] == 'brand_missing' else ('Nhờ anh/chị kiểm tra lại mã PO trên ticket (PO tổng dạng PO<số>_<số> hoặc Id POMRP số).') if col['cid'] == 'po_not_found' else ('Nhờ anh/chị kiểm tra NCC trên PO và bổ sung thông tin nếu NCC chưa đăng ký Outside.') if col['cid'] == 'ncc_not_found' else ('PO này không đi qua cổng Outside — NCC xem PO trên kênh khác; nhờ xác nhận lại với NCC.') if col['cid'] == 'po_type_no_outside' else ('PO đã chuyển sang POS không mở lại được — nhờ lên PO mới hoặc xử lý phía POS.') if col['cid'] == 'po_transferred' else ('NCC đã submit — nếu NCC vẫn báo chưa thấy, nhờ kiểm tra lại tài khoản đăng nhập Outside.') if col['cid'] == 'supplier_submitted' else ('PO sẽ được đẩy sang Outside sau job 0h — nhờ NCC kiểm tra lại sau; nếu cần gấp, phản hồi lại ticket để AMS nhờ ICT đẩy tay.') if col['cid'] == 'push_pending' else ('Nhờ anh/chị xác nhận lại đúng tài khoản đăng nhập Outside của NCC (AMS tự đối chiếu email tài khoản trên Outside).') if col['cid'] == 'po_visible' else ('Nhờ anh/chị phản hồi lại ticket kèm thông tin bổ sung nếu cần hỗ trợ tiếp.') if col['cid'] == 'not_matched' else ''"
+                "expr": "('Nhờ anh/chị bổ sung mã PO (PO tổng dạng PO<số>_<số> hoặc Id POMRP số) trên ticket.') if col['cid'] == 'need_code' else ('Nhờ anh/chị xác nhận chương trình khuyến mãi (CTKM) đã phủ nhãn hàng của các SKU trên — nếu đã phủ, AMS chuyển PL ICT5 xử lý nhãn trống trên MRP.') if col['cid'] == 'brand_missing' else ('Nhờ anh/chị kiểm tra lại mã PO trên ticket (PO tổng dạng PO<số>_<số> hoặc Id POMRP số).') if col['cid'] == 'po_not_found' else ('Nhà cung cấp chưa có tài khoản trên cổng Outside — nhờ anh/chị log ticket mới theo luồng Tạo account nhà cung cấp.') if col['cid'] == 'ncc_not_found' else ('PO này không đi qua cổng Outside — NCC xem PO trên kênh khác; nhờ xác nhận lại với NCC.') if col['cid'] == 'po_type_no_outside' else ('PO đã chuyển sang POS không mở lại được — nhờ lên PO mới hoặc xử lý phía POS.') if col['cid'] == 'po_transferred' else ('NCC đã submit — nếu NCC vẫn báo chưa thấy, nhờ kiểm tra lại tài khoản đăng nhập Outside.') if col['cid'] == 'supplier_submitted' else ('PO sẽ được đẩy sang Outside sau job 0h — nhờ NCC kiểm tra lại sau; nếu cần gấp, phản hồi lại ticket để AMS nhờ ICT đẩy tay.') if col['cid'] == 'push_pending' else ('Nhờ anh/chị xác nhận lại đúng tài khoản đăng nhập Outside của NCC (AMS tự đối chiếu email tài khoản trên Outside).') if col['cid'] == 'po_visible' else ('Nhờ anh/chị phản hồi lại ticket kèm thông tin bổ sung nếu cần hỗ trợ tiếp.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "evidence_table",
-                "expr": "'||Mục||Kết quả||\\n' + '||Trạng thái PO / POMRP|' + join_text(col['po_lines'], ' / ') + '|\\n' + '||Hạn xác nhận Outside|' + (col['deadline_text'] if col['deadline_text'] != '' else '—') + '|\\n' + '||Đã đẩy Outside|' + (col['pushed_text'] if col['pushed_text'] != '' else '—') + '|\\n' + '||Đã chuyển POS|' + (col['pos_text'] if col['pos_text'] != '' else '—') + '|\\n' + '||Tài khoản NCC|' + col['accounts_text'] + '|\\n' + join_text(['||SKU ' + s + '|' for s in col['sku_lines']], '\\n') + ('\\n||…|và ' + cell_text(col['sku_more']) + ' SKU khác|' if (col['sku_more'] or 0) > 0 else '')"
+                "expr": "'||Mục||Kết quả||\\n' + '|Trạng thái PO / POMRP|' + (join_text(col['po_lines'] or [], ' / ') if len(col['po_lines'] or []) > 0 else '—') + '|\\n' + '|Hạn xác nhận Outside|' + (cell_text(col['deadline_text']) if cell_text(col['deadline_text']) != '' else '—') + '|\\n' + '|Đã đẩy Outside|' + (cell_text(col['pushed_text']) if cell_text(col['pushed_text']) != '' else '—') + '|\\n' + '|Đã chuyển POS|' + (cell_text(col['pos_text']) if cell_text(col['pos_text']) != '' else '—') + '|\\n' + '|Tài khoản NCC|' + (cell_text(col['accounts_text']) if len(col['po_lines'] or []) > 0 else '—') + '|' + ('\\n' + join_text(['|SKU|' + s + '|' for s in (col['sku_lines'] or [])], '\\n') if len(col['sku_lines'] or []) > 0 else '') + ('\\n|…|và ' + cell_text(col['sku_more']) + ' SKU khác|' if (col['sku_more'] or 0) > 0 else '')"
+              },
+              {
+                "as": "reply_conclusion",
+                "expr": "('Mã PO chưa đúng định dạng để tra cứu trên hệ thống.') if col['cid'] == 'need_code' and cell_text(col['bad_text']) != '' else ('Ticket chưa có mã PO tổng hoặc Id POMRP để tra cứu trên hệ thống.') if col['cid'] == 'need_code' else ('Yêu cầu chỉ liên quan tạo tài khoản / cấp quyền NCC, không gắn mã PO — đề nghị Monitor xử lý thủ công.') if col['cid'] == 'account_only' else ('Không tìm thấy mã PO trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('Nhà cung cấp trên PO chưa có tài khoản trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO thuộc loại không đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO đã chuyển sang hệ thống POS nên không thể mở lại trên cổng Outside.') if col['cid'] == 'po_transferred' else ('Nhà cung cấp đã xác nhận (submit) PO trên cổng Outside.') if col['cid'] == 'supplier_submitted' else ('PO mới được duyệt trong ngày, đang chờ đợt đồng bộ tự động lúc 0h sang cổng Outside.') if col['cid'] == 'push_pending' else ('SKU trên PO chưa được gắn nhãn hàng trên hệ thống MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO chưa được nhóm quyền của tài khoản NCC đang hoạt động phủ đủ Ngành–Loại–Nhãn — đề nghị Monitor cấp bổ sung quyền trên Outside.' + ((' ' + cell_text(col['detail'])) if cell_text(col['detail']) != '' else '') + (('. Gợi ý Loại hàng từ PIM: ' + col['pim_text']) if cell_text(col['pim_text']) != '' else '')) if col['cid'] == 'missing_permission' else ('PO đã đẩy sang Outside, đủ quyền ở mức nhà cung cấp và đang hiển thị cho tài khoản đang hoạt động.') if col['cid'] == 'po_visible' else ('Nhà cung cấp đã có trên Outside nhưng tất cả tài khoản hiện đang bị khoá — đề nghị Monitor kiểm tra và mở khoá.') if col['cid'] == 'account_locked' else ('Chưa xác định được nguyên nhân cụ thể từ dữ liệu MRP và Outside — đề nghị Monitor kiểm tra thêm.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "sku_note",
-                "expr": "('Các SKU thiếu quyền:\\n' + join_text(col['sku_lines'], '\\n') + ('\\n… và ' + cell_text(col['sku_more']) + ' SKU khác' if (col['sku_more'] or 0) > 0 else '')) if len(col['sku_lines'] or []) > 0 else ''"
+                "expr": "('Các SKU thiếu quyền:\\n' + join_text(col['sku_lines'] or [], '\\n') + ('\\n… và ' + cell_text(col['sku_more']) + ' SKU khác' if (col['sku_more'] or 0) > 0 else '')) if len(col['sku_lines'] or []) > 0 else ''"
               },
               {
                 "as": "reply_body",
-                "expr": "join_text([col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Đã kiểm: ' + cell_text(col['checked_text']) + '.', col['evidence_table'], 'Kết luận: ' + cell_text(col['reason']) + '.', col['reply_action']], '\\n') if col['cid'] in [\"need_code\", \"brand_missing\", \"missing_permission\", \"account_locked\", \"account_only\", \"po_not_found\", \"ncc_not_found\", \"po_type_no_outside\", \"po_transferred\", \"supplier_submitted\", \"push_pending\", \"po_visible\", \"not_matched\"] else ''"
+                "expr": "join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Đã kiểm: ' + cell_text(col['checked_text']) + '.', col['evidence_table'], 'Kết luận: ' + col['reply_conclusion'], ('Việc cần làm: ' + col['reply_action']) if col['reply_action'] != '' else ''] if x != ''], '\\n') if col['cid'] in [\"need_code\", \"brand_missing\", \"missing_permission\", \"account_locked\", \"account_only\", \"po_not_found\", \"ncc_not_found\", \"po_type_no_outside\", \"po_transferred\", \"supplier_submitted\", \"push_pending\", \"po_visible\", \"not_matched\"] else ''"
               },
               {
                 "as": "ticket_note",
@@ -1522,7 +1527,7 @@
               },
               {
                 "as": "lookup_fatal",
-                "expr": "int('LOOKUP_ERROR tra/tải lỗi hệ thống — lượt failed, chuyển giao bị giữ') if col['lookup_err'] == 1 else 0"
+                "expr": "int('LOOKUP_ERROR tra/tải lỗi hệ thống — lượt failed, chuyển giao bị giữ') if (col['lookup_err'] or 0) == 1 else 0"
               }
             ]
           }

@@ -2371,6 +2371,25 @@
         },
         "119100000000000000000074": {
           "$tool_error": "call failed, status: 500, response: {\"error\":{\"code\":\"-32603\",\"message\":\"internal error (mock)\"}}"
+        },
+        "119100000000000000000083": {
+          "items": []
+        },
+        "119100000000000000000084": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000084",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0001"
+            }
+          ]
         }
       }
     }

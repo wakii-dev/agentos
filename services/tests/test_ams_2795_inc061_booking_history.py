@@ -126,4 +126,4 @@ def test_versions():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_inc_06_1")
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
     assert wf["version"] == frag["workflow"]["version"] == "2.11.0"
-    assert _pack()["pack_version"] == "0.7.86"  # 0.7.78: #3163 INC-06.1 đọc mã trong bình luận; 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.53: SR-23.2 promo log (#2912)
+    assert _pack()["pack_version"] == "0.7.88"  # 0.7.78: #3163 INC-06.1 đọc mã trong bình luận; 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.53: SR-23.2 promo log (#2912)

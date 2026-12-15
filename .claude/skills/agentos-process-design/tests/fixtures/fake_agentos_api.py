@@ -16,7 +16,10 @@ Workflow-create API (#3182, read from ``services/api/_workflows_source_create.py
 * ``source-edits`` with ``publish: false`` ⇒ a draft of the running workflow;
 * ``POST /runs`` — an unknown ``workflow_version_id`` ⇒ 404; the run's fate is read from
   ``inputs.issue_key``: ``OK:<x>`` succeeds with step ``s02_facts`` output
-  ``{"conclusion": "<x>"}`` · ``FAIL`` fails at ``s02_facts`` · ``HANG`` never finishes;
+  ``{"conclusion": "<x>"}`` · ``FAIL`` fails at ``s02_facts`` · ``HANG`` never finishes ·
+  ``ROWS:<json rows>`` succeeds with conclusion ``ok`` and the rows as a saved table
+  (``{"__kind__", "columns", "records"}``, the shape of a real run) · ``APPROVAL:<json rows>``
+  the same but waits for an approver · ``COMPANY…`` is refused (409: company accounts only);
   ``GET /runs/<id>`` answers ``running`` once, then the end state (like a real run);
 * ``POST /workflows/<id>/publish?version_id=…`` — unknown draft ⇒ 404; ``force`` without
   ``reason`` ⇒ 422; no run of that draft ``succeeded`` + ``outcome: completed`` and no
@@ -153,6 +156,27 @@ SOURCES = {
         ],
     ),
 }
+#: GET /tools: ``{"tools": […], "count": n}``; MCP tools are named ``mcp:<server>.<tool>``
+TOOLS = [
+    {"name": "http_get", "output_schema": None},
+    {
+        "name": "mcp:hr.list_leavers",
+        "output_schema": {
+            "type": "object",
+            "properties": {
+                "total": {"type": "integer"},
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"code": {"type": "string"}, "rate": {"type": "string"}},
+                    },
+                },
+            },
+        },
+    },
+    {"name": "mcp:hr.no_schema", "output_schema": None},
+]
 LISTING = {
     "items": [
         {
@@ -271,6 +295,8 @@ def source_create(body):
 def start_run(body):
     state = load()
     vid = body.get("workflow_version_id")
+    if str((body.get("inputs") or {}).get("issue_key") or "").startswith("COMPANY"):
+        return error(409, "Hệ thống HR chỉ nhận yêu cầu từ tài khoản công ty.")
     known = {f"{k}.{TENANT}" for k in SOURCES}
     known |= {d["workflow_id"] for d in state["drafts"].values()}
     if body.get("workflow_id") not in known:
@@ -281,7 +307,7 @@ def start_run(body):
         return error(404, "Phiên bản không thuộc quy trình này.")
     rid = f"run_{len(state['runs']) + 1:04d}"
     key = str((body.get("inputs") or {}).get("issue_key") or "")
-    final = "ok" if key.startswith("OK:") else None if key == "HANG" else "failed"
+    final = "ok" if key.startswith(("OK:", "ROWS:")) else None if key == "HANG" else "failed"
     state["runs"][rid] = {"body": body, "polls": 0, "final": final}
     save(state)
     return out({"run_id": rid, "workflow_version_id": vid})
@@ -299,6 +325,7 @@ def read_run(rid):
         "run_id": rid,
         "workflow_id": body["workflow_id"],
         "workflow_version_id": body.get("workflow_version_id"),
+        "inputs": body.get("inputs") or {},
         "status": "running",
         "outcome": None,
         "error": None,
@@ -310,6 +337,14 @@ def read_run(rid):
     }
     if run["polls"] < 2 or key == "HANG":
         return out(doc)
+    if key.startswith(("ROWS:", "APPROVAL:")):
+        rows = json.loads(key.partition(":")[2])
+        table = {"__kind__": "dataframe", "columns": list(rows[0]) if rows else [], "records": rows}
+        facts = {"conclusion": "ok", "rows_derived": table}
+        doc["steps"].append({"step_id": "s02_facts", "status": "succeeded", "outputs": facts})
+        if key.startswith("APPROVAL:") and not run.get("approved"):
+            return out({**doc, "status": "awaiting_approval"})
+        return out({**doc, "status": "succeeded", "outcome": run.get("outcome", "completed")})
     if key.startswith("OK:"):
         facts = {"conclusion": key[3:], "rows": [{"rule_id": key[3:]}]}
         doc["steps"].append({"step_id": "s02_facts", "status": "succeeded", "outputs": facts})
@@ -376,6 +411,8 @@ def main(argv):
         return 2
     if method == "GET" and path == "/skill-catalog":
         return out(CATALOG)
+    if method == "GET" and path == "/tools":
+        return out({"tools": TOOLS, "count": len(TOOLS)})
     if method == "GET" and path == "/workflows":
         return out(LISTING)
     if method == "POST" and path == "/workflows/source-creates":

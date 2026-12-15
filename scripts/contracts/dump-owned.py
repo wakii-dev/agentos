@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 OWNED: tuple[tuple[str, str, str], ...] = (
     ("services/runtime/ai/chat_card_schema.py", "chat_card_schema",
      "contracts/schemas/chat-card.schema.json"),
+    ("services/runtime/work_intake/story_schema.py", "story_schema",
+     "contracts/schemas/work-intake-story.schema.json"),
 )
 
 

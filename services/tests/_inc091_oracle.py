@@ -1,4 +1,4 @@
-"""INC-09.1 1.8.0 — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 12.B / 12.C /
+"""INC-09.1 1.15.0 (#3215: chạy theo sheet «Bước mới») — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 12.B / 12.C /
 11.B / 11.H / 11.N, đã duyệt 10/12, #3039). Chép từ mô phỏng nháp 11 (tmp/inc091-ctx/out/sim-nhap11, -11b, -11d, -11e:
 ``oracle11``, ``oracle_order``, ``scenarios``, ``F1_CASES``, ``HELD``) — Python thuần, KHÔNG có biểu thức nào của
 pack: test chạy biểu thức lấy từ pack thành phẩm (``_inc091_pipeline``) rồi so với các hàm ở đây. Nháp 12: aegis
@@ -14,66 +14,64 @@ C3 = "000000000000000000000033"
 PHONE = "SKU-PHONE-01"
 P1, P2 = "00925035", "00925036"
 
-# ── Nhóm C một gói (sim-nhap11) ─────────────────────────────────────────────────────────────────────────────────
+# ── Kết luận theo TỪNG GÓI (#3215): chỉ nhìn đơn trả chứa gói; hợp đồng bảo hành không quyết ────────────────────
 #: return state of a package → (read_failed, truncated, incomplete, details_missing, total_raw, pkg_found,
-#: pkg_status, all_13) — the per-package facts s05b_package_rows derives (None goes through pandas).
+#: pkg_status, pkg_13, all_13) — the per-package facts s05b_package_rows derives (None goes through pandas).
 RET = {
-    "done_4": (0, False, False, False, 2, True, 4, False),
-    "pending_1": (0, False, False, False, 1, True, 1, False),
-    "pending_2": (0, False, False, False, 1, True, 2, False),
-    "pending_3": (0, False, False, False, 1, True, 3, False),
-    "only_13": (0, False, False, False, 2, False, None, True),
-    "true_empty": (0, False, False, False, 0, False, None, False),
-    "odd_status_5": (0, False, False, False, 1, True, 5, False),
-    "odd_status_null": (0, False, False, False, 1, True, None, False),
-    "active_no_pkg": (0, False, False, False, 1, False, None, False),
-    "read_error": (1, None, None, None, None, False, None, None),
-    "truncated_done": (0, True, False, False, 5000, True, 4, False),
-    "truncated_pending": (0, True, False, False, 5000, True, 1, False),
-    "truncated_only13": (0, True, False, False, 5000, False, None, True),
-    "incomplete_data": (0, False, True, False, 1, False, None, False),
-    "details_missing": (0, False, False, True, 1, False, None, False),
+    "done_4": (0, False, False, False, 2, True, 4, False, False),
+    "pending_1": (0, False, False, False, 1, True, 1, False, False),
+    "pending_2": (0, False, False, False, 1, True, 2, False, False),
+    "pending_3": (0, False, False, False, 1, True, 3, False, False),
+    "only_13": (0, False, False, False, 2, False, None, True, True),
+    "cancelled_other_live": (0, False, False, False, 2, False, None, True, False),
+    "true_empty": (0, False, False, False, 0, False, None, False, False),
+    "odd_status_5": (0, False, False, False, 1, True, 5, False, False),
+    "odd_status_null": (0, False, False, False, 1, True, None, False, False),
+    "active_no_pkg": (0, False, False, False, 1, False, None, False, False),
+    "read_error": (1, None, None, None, None, False, None, None, None),
+    "truncated_done": (0, True, False, False, 5000, True, 4, False, False),
+    "truncated_pending": (0, True, False, False, 5000, True, 1, False, False),
+    "truncated_only13": (0, True, False, False, 5000, False, None, True, True),
+    "incomplete_data": (0, False, True, False, 1, False, None, False, False),
+    "details_missing": (0, False, False, True, 1, False, None, False, False),
 }
 RRI = {"read_error", "truncated_done", "truncated_pending", "truncated_only13", "incomplete_data", "details_missing"}
 HDS = [1, 2, 0, None, 3]
 HPCS = (True, False, None, "true", 1)
-CODE = {"returned_contract_active": "C5", "contract_cancelled_return_pending": "C6",
-        "contract_cancelled_no_return": "C7", "contract_active_cause_unknown": "C16", "unclassified": "C9",
-        "return_data_incomplete": "C14", "contract_active_returns_cancelled": "C17", "resolved": "C12",
-        "cancel_evidence_incomplete": "C19", "package_duplicate_conflict": "C18"}
-PRIORITY = {"returned_contract_active": 5, "contract_cancelled_no_return": 6, "unclassified": 7,
-            "return_data_incomplete": 8, "cancel_evidence_incomplete": 9, "contract_cancelled_return_pending": 11,
-            "contract_active_cause_unknown": 12, "contract_active_returns_cancelled": 13, "resolved": 15}
+#: conclusion → code of the sheet / spec; Monitor codes (priority 1–10) < C30 < C31 < C32 < C33
+CODE = {"return_data_incomplete": "C14", "return_status_unknown": "C22", "return_open_handoff": "C30",
+        "return_done": "C31", "return_cancelled": "C32", "return_not_found": "C33",
+        "package_duplicate_conflict": "C18"}
+PRIORITY = {"return_data_incomplete": 8, "return_status_unknown": 9, "package_duplicate_conflict": 10,
+            "return_open_handoff": 20, "return_done": 30, "return_cancelled": 31, "return_not_found": 32}
+#: route of each code the pack can end with (#3215): C30 → team (Bước 5); the other C/N → Bước 8 or Monitor
+ROUTE = {"C14": "monitor", "C22": "monitor", "C18": "monitor", "C30": "team", "C31": "requester",
+         "C32": "requester", "C33": "requester", "N1": "requester", "N2": "requester", "B10": "monitor"}
 
 
-def oracle11(rs: str, hd) -> str:
-    """Bảng Nhóm C (11.B) một gói, viết tay."""
+def oracle_pkg(rs: str) -> str:
+    """Kết luận một gói, viết tay: chỉ đơn trả quyết; hợp đồng (hd / hpc / transType) không có mặt ở đây."""
     if rs in RRI:
         return "return_data_incomplete"
-    if hd not in (1, 2):
-        return "unclassified"
+    if rs.startswith("pending"):
+        return "return_open_handoff"
     if rs == "done_4":
-        return "resolved" if hd == 2 else "returned_contract_active"
-    if hd == 2:
-        return {"pending_1": "contract_cancelled_return_pending", "pending_2": "contract_cancelled_return_pending",
-                "pending_3": "contract_cancelled_return_pending",
-                "only_13": "contract_cancelled_no_return"}.get(rs, "unclassified")
-    return "contract_active_returns_cancelled" if rs == "only_13" else "contract_active_cause_unknown"
-
-
-def oracle_pkg(rs: str, hd, hpc) -> str:
-    c = oracle11(rs, hd)
-    return "cancel_evidence_incomplete" if c == "resolved" and hpc is not True else c
+        return "return_done"
+    if rs in ("only_13", "cancelled_other_live"):
+        return "return_cancelled"
+    if rs in ("true_empty", "active_no_pkg"):
+        return "return_not_found"
+    return "return_status_unknown"  # odd_status_5 / odd_status_null: a live return of a status nobody knows
 
 
 def pkg_combos() -> list[tuple]:
-    """375 = 15 đơn trả × 5 HĐ × 5 hasProviderContract."""
+    """400 = 16 đơn trả × 5 HĐ × 5 hasProviderContract — hợp đồng thay đổi cũng không đổi kết luận gói."""
     return [(rs, hd, hpc) for rs in RET for hd in HDS for hpc in HPCS]
 
 
 # ── cả đơn (sim-nhap11b) ───────────────────────────────────────────────────────────────────────────────────────
 def order(code, otype="1", base="", lines=None, wd=None, **extra):
-    o = {"orderCode": code, "orderStatus": 3, "orderStatusName": "Hoàn tất", "orderType": otype,
+    o = {"orderCode": code, "orderStatus": 4, "orderStatusName": "Completed", "orderType": otype,
          "orderIdBase": base, "payments": [{"methods": [{"name": "Tiền mặt"}]}]}
     o["details"] = [{"itemCode": PHONE, "itemName": "Điện thoại mẫu", "quantity": 1},
                     {"itemCode": P1, "itemName": "Bảo hành mẫu 12 tháng", "quantity": 1}] if lines is None else lines
@@ -98,6 +96,22 @@ def sc(name, a, b_read="none", b=None, contracts_by=None, returns=None, w_state=
             "contracts_by": {A: [contract()]} if contracts_by is None else contracts_by,
             "returns": {P1: "done_4"} if returns is None else returns, "w_state": w_state,
             "r_foreign": r_foreign, "exp_need_b": exp_need_b, "exp_lookup": exp_lookup, "exp": exp}
+
+
+#: Bước 4.1 — đúng mã «Hoàn tất» (một ô hằng ở bảng riêng của INC-09.1) và tập mã đã biết của bảng status_map (side order)
+ORDER_DONE = "4"
+STATUS_KNOWN = {"1", "2", "3", "4", "5", "6"}
+
+
+def status_code(v) -> str:
+    """Mã trạng thái đơn như người đọc: số nguyên (kể cả 4.0) và chuỗi chữ số đi nguyên; thiếu / bool / object ⇒ rác."""
+    if v is None or isinstance(v, bool):
+        return ""
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return str(int(v)) if v == v and v.is_integer() else str(v)
+    return v if isinstance(v, str) else "x"
 
 
 def oracle_order(s) -> tuple[str, str]:
@@ -137,18 +151,27 @@ def oracle_order(s) -> tuple[str, str]:
             return "B7", ""
         orig = b if ak == "split" else a
     oc = orig["orderCode"]
-    ks = s["contracts_by"].get(oc, [])
+    # Bước 4.1 (#3215, chủ UC 15/12): chỉ đơn GỐC ở trạng thái Hoàn tất; mã đọc từ đơn gốc, không từ đơn trên ticket
+    st = status_code(orig.get("orderStatus"))
+    if not re.fullmatch(r"[0-9]{1,3}", st) or st not in STATUS_KNOWN:
+        return "B10", oc
+    if st != ORDER_DONE:
+        return "N1", oc
+    w_ok = s["w_state"] != "unread"
+    ks = s["contracts_by"].get(oc, []) if w_ok else []
     if s["w_state"] == "foreign":
         return "B4a", oc
     if s["w_state"] == "truncated":
         return "B5", oc
-    if not ks:
-        return "B6", oc
     lines, wd = orig.get("details"), orig.get("warrantyDetails")
 
     def items_ok(x):
         return isinstance(x, list) and all(isinstance(d, dict) and isinstance(d.get("itemCode"), str)
                                            and d.get("itemCode") != "" for d in x)
+    if items_ok(wd) and items_ok(lines) and wd == [] and (not w_ok or not ks):
+        return "N2", oc  # đơn gốc Hoàn tất mà không có dòng Bảo hành Boltech
+    if w_ok and not ks:
+        return "B6", oc
     if not items_ok(lines) or not items_ok(wd) or not all(isinstance(k.get("transType"), str)
                                                          and k.get("warrantyItemCode") for k in ks):
         return "B8", oc
@@ -161,24 +184,20 @@ def oracle_order(s) -> tuple[str, str]:
             if isinstance(q, bool) or not isinstance(q, (int, float)) or q < 1 or q != int(q):
                 return "B8", oc
     lset = {d["itemCode"] for d in lines if d["itemCode"] in pk}
-    if not wd or not (wset == kset == lset):
+    if wset != lset or (w_ok and wset != kset):
         return "B9", oc
     for c in wset:
         nw = sum(1 for d in wd if d["itemCode"] == c)
         nk = sum(1 for k in ks if k["warrantyItemCode"] == c)
         nq = sum(d["quantity"] for d in lines if d["itemCode"] == c)
-        if not (nw == nk == nq):
+        if not (nw == nq and (not w_ok or nw == nk)):
             return "B9", oc
     if any(k["transType"] != "3" for k in ks):
         return "B9", oc
     if s["r_foreign"]:
         return "B4b", oc
-    concl = []
-    for k in ks:
-        c = oracle11(s["returns"].get(k["warrantyItemCode"], "pending_1"), k["statusCode"])
-        if c == "resolved" and k["hasProviderContract"] is not True:
-            c = "cancel_evidence_incomplete"
-        concl.append((k["warrantyItemCode"], c))
+    codes = [k["warrantyItemCode"] for k in ks] if w_ok else sorted(wset)
+    concl = [(c, oracle_pkg(s["returns"].get(c, "pending_1"))) for c in codes]
     for code in {c for c, _ in concl}:
         if len({x for cc, x in concl if cc == code}) > 1:
             return "C18", oc
@@ -187,15 +206,15 @@ def oracle_order(s) -> tuple[str, str]:
 
 
 def scenarios() -> list[dict]:
-    """316 kịch bản cả đơn (sim-nhap11b ``scenarios``)."""
+    """Kịch bản cả đơn (sim-nhap11b ``scenarios``, viết lại #3215: Bước 4.1 theo đơn gốc, kết luận theo đơn trả)."""
     L = []
     add = L.append
     km = [{"itemCode": "KM-1", "itemName": "Quà", "quantity": 1}]
-    add(sc("A không liên kết, đủ điều kiện", order(A), exp_lookup=A, exp="C12"))
+    add(sc("A không liên kết, đủ điều kiện", order(A), exp_lookup=A, exp="C31"))
     add(sc("A gốc / B tách", order(A, base=B), "ok", order(B, otype="7", base=A, wd=[], lines=km), exp_need_b=1,
-           exp_lookup=A, exp="C12"))
+           exp_lookup=A, exp="C31"))
     add(sc("A tách / B gốc (cùng kết luận)", order(A, otype="7", base=B, wd=[], lines=km), "ok", order(B, base=A),
-           contracts_by={B: [contract()]}, exp_need_b=1, exp_lookup=B, exp="C12"))
+           contracts_by={B: [contract()]}, exp_need_b=1, exp_lookup=B, exp="C31"))
     add(sc("B không trỏ về A", order(A, base=B), "ok", order(B, otype="7", base=C3, wd=[]), exp_need_b=1, exp="B7"))
     add(sc("B trỏ đơn thứ ba (không đọc tiếp)", order(A, base=B), "ok", order(B, otype="7", base=C3, wd=[]),
            exp_need_b=1, exp="B7"))
@@ -215,10 +234,10 @@ def scenarios() -> list[dict]:
     add(sc("B.orderCode khác mã đã đọc", order(A, base=B), "ok", order(C3, otype="7", base=A, wd=[]),
            exp_need_b=1, exp="B7"))
     add(sc("A không tồn tại", {}, exp="B3"))
-    for ot, exp in (("7", "B7"), (7, "B7"), ("07", "B7"), (None, "B7"), ("", "B7"), ("1", "C12")):
-        add(sc(f"orderType A = {ot!r} (không liên kết)", order(A, otype=ot), exp_lookup=A if exp == "C12" else None,
+    for ot, exp in (("7", "B7"), (7, "B7"), ("07", "B7"), (None, "B7"), ("", "B7"), ("1", "C31")):
+        add(sc(f"orderType A = {ot!r} (không liên kết)", order(A, otype=ot), exp_lookup=A if exp == "C31" else None,
                exp=exp))
-    for ot, exp in (("7", "C12"), (7, "B7"), ("07", "B7"), (None, "B7")):
+    for ot, exp in (("7", "C31"), (7, "B7"), ("07", "B7"), (None, "B7")):
         add(sc(f"orderType B = {ot!r} (A gốc)", order(A, base=B), "ok", order(B, otype=ot, base=A, wd=[]),
                exp_need_b=1, exp=exp))
     add(sc("warrantyDetails thiếu", order(A, warrantyDetails="__del__"), exp="B8"))
@@ -242,13 +261,13 @@ def scenarios() -> list[dict]:
                                                               {"itemCode": P2, "itemName": "BH2"}]), exp="B9"))
     add(sc("gói không khớp hợp đồng", order(A), contracts_by={A: [contract(code=P2)]}, exp="B9"))
     add(sc("cùng tên khác mã (không ghép theo tên)", order(A), contracts_by={A: [contract(code=P2)]}, exp="B9"))
-    add(sc("cùng mã khác tên (ghép theo mã)", order(A), contracts_by={A: [contract(name="Tên khác")]}, exp="C12"))
+    add(sc("cùng mã khác tên (ghép theo mã)", order(A), contracts_by={A: [contract(name="Tên khác")]}, exp="C31"))
     two_lines = [{"itemCode": PHONE, "itemName": "Máy", "quantity": 2}, {"itemCode": P1, "itemName": "BH", "quantity": 2}]
     two_wd = [{"itemCode": P1, "itemName": "BH"}, {"itemCode": P1, "itemName": "BH"}]
     add(sc("trùng mã gói, cùng kết quả", order(A, lines=two_lines, wd=two_wd),
-           contracts_by={A: [contract(), contract()]}, exp="C12"))
-    add(sc("trùng mã gói, khác kết quả", order(A, lines=two_lines, wd=two_wd),
-           contracts_by={A: [contract(), contract(hpc=False)]}, exp="C18"))
+           contracts_by={A: [contract(), contract()]}, exp="C31"))
+    add(sc("trùng mã gói, hợp đồng khác nhau (cùng đơn trả ⇒ cùng kết luận)", order(A, lines=two_lines, wd=two_wd),
+           contracts_by={A: [contract(), contract(hpc=False)]}, exp="C31"))
     add(sc("trùng mã gói, số lượng lệch", order(A, lines=two_lines, wd=two_wd), contracts_by={A: [contract()]},
            exp="B9"))
     add(sc("quantity là chuỗi", order(A, lines=[{"itemCode": P1, "itemName": "BH", "quantity": "1"}]), exp="B8"))
@@ -263,29 +282,68 @@ def scenarios() -> list[dict]:
     add(sc("đơn trả lẫn đơn khác", order(A), r_foreign=True, exp="B4b"))
     add(sc("warrantyDetails thiếu + bảo hành rỗng ⇒ B6 trước", order(A, warrantyDetails="__del__"),
            contracts_by={A: []}, exp="B6"))
-    for tt, exp in (("3", "C12"), (3, "B8"), (None, "B8"), ("1", "B9"), ("", "B9")):
+    for tt, exp in (("3", "C31"), (3, "B8"), (None, "B8"), ("1", "B9"), ("", "B9")):
         add(sc(f"transType = {tt!r}", order(A), contracts_by={A: [contract(tt=tt)]}, exp=exp))
-    for hpc, exp in ((True, "C12"), (False, "C19"), (None, "C19"), ("true", "C19"), ("True", "C19"), (1, "C19")):
+    for hpc, exp in ((True, "C31"), (False, "C31"), (None, "C31"), ("true", "C31"), ("True", "C31"), (1, "C31")):
         add(sc(f"hasProviderContract = {hpc!r}", order(A), contracts_by={A: [contract(hpc=hpc)]}, exp=exp))
     ml = [{"itemCode": P1, "itemName": "BH", "quantity": 1}, {"itemCode": P2, "itemName": "BH2", "quantity": 1}]
     mw = [{"itemCode": P1}, {"itemCode": P2}]
-    add(sc("2 gói: một gói thiếu hasProviderContract", order(A, lines=ml, wd=mw),
+    add(sc("2 gói: hợp đồng một gói thiếu hasProviderContract (không quyết)", order(A, lines=ml, wd=mw),
            contracts_by={A: [contract(), contract(code=P2, hpc=None)]}, returns={P1: "done_4", P2: "done_4"},
-           exp="C19"))
+           exp="C31"))
     add(sc("2 gói: đều đạt", order(A, lines=ml, wd=mw), contracts_by={A: [contract(), contract(code=P2)]},
-           returns={P1: "done_4", P2: "done_4"}, exp="C12"))
+           returns={P1: "done_4", P2: "done_4"}, exp="C31"))
     add(sc("2 gói: một gói đơn trả chưa xong + HĐ2", order(A, lines=ml, wd=mw),
-           contracts_by={A: [contract(), contract(code=P2)]}, returns={P1: "done_4", P2: "pending_1"}, exp="C6"))
+           contracts_by={A: [contract(), contract(code=P2)]}, returns={P1: "done_4", P2: "pending_1"}, exp="C30"))
     add(sc("2 gói: một gói thiếu dữ liệu đơn trả", order(A, lines=ml, wd=mw),
            contracts_by={A: [contract(), contract(code=P2, st=1)]}, returns={P1: "read_error", P2: "pending_1"},
            exp="C14"))
-    add(sc("C6 qua cổng mới", order(A), returns={P1: "pending_1"}, exp="C6"))
-    add(sc("C7 qua cổng mới", order(A), returns={P1: "only_13"}, exp="C7"))
-    add(sc("C9 qua cổng mới (rỗng thật + HĐ2)", order(A), returns={P1: "true_empty"}, exp="C9"))
-    add(sc("C16 qua cổng mới", order(A), contracts_by={A: [contract(st=1)]}, returns={P1: "pending_1"}, exp="C16"))
-    add(sc("C17 qua cổng mới", order(A), contracts_by={A: [contract(st=1)]}, returns={P1: "only_13"}, exp="C17"))
-    add(sc("C5 qua cổng mới", order(A), contracts_by={A: [contract(st=1)]}, exp="C5"))
+    add(sc("C30 qua cổng mới (đơn trả chưa xong)", order(A), returns={P1: "pending_1"}, exp="C30"))
+    add(sc("C32 qua cổng mới (chỉ đơn trả hủy)", order(A), returns={P1: "only_13"}, exp="C32"))
+    add(sc("C33 qua cổng mới (rỗng thật)", order(A), returns={P1: "true_empty"}, exp="C33"))
+    add(sc("C30 hợp đồng còn hiệu lực", order(A), contracts_by={A: [contract(st=1)]}, returns={P1: "pending_1"}, exp="C30"))
+    add(sc("C32 hợp đồng còn hiệu lực", order(A), contracts_by={A: [contract(st=1)]}, returns={P1: "only_13"}, exp="C32"))
+    add(sc("C31 hợp đồng còn hiệu lực", order(A), contracts_by={A: [contract(st=1)]}, exp="C31"))
     add(sc("C14 qua cổng mới", order(A), returns={P1: "read_error"}, exp="C14"))
+    # ── Bước 4.1: trạng thái đơn GỐC (chủ UC 15/12) ───────────────────────────────────────────────────────────
+    for st, exp in ((4, "C31"), ("4", "C31"), (4.0, "C31"), (1, "N1"), (2, "N1"), (3, "N1"), (5, "N1"), (6, "N1"),
+                    (99, "B10"), (7, "B10"), (0, "B10"), ("4.0", "B10"), ("x", "B10"), ("", "B10"), (True, "B10"),
+                    (None, "B10"), (4.5, "B10"), ("__del__", "B10"), (1000, "B10"), ({"v": 4}, "B10")):
+        add(sc(f"orderStatus của đơn gốc = {st!r}", order(A, orderStatus=st), exp=exp))
+    add(sc("mã trạng thái nhìn đơn GỐC (A tách = 3, B gốc = 4 ⇒ đi tiếp)", order(A, otype="7", base=B, wd=[], lines=km,
+                                                                                   orderStatus=3), "ok",
+           order(B, base=A, orderStatus=4), contracts_by={B: [contract()]}, exp_need_b=1, exp_lookup=B, exp="C31"))
+    add(sc("mã trạng thái nhìn đơn GỐC (A gốc = 3, B tách = 4 ⇒ N1)", order(A, base=B, orderStatus=3), "ok",
+           order(B, otype="7", base=A, wd=[], lines=km, orderStatus=4), exp_need_b=1, exp_lookup=A, exp="N1"))
+    add(sc("đơn gốc = 3 mà đang có đơn trả chờ vẫn N1 (Q1: chỉ mã 4)", order(A, orderStatus=3),
+           returns={P1: "pending_1"}, exp="N1"))
+    add(sc("đơn gốc không Hoàn tất thắng cả gói không có dòng Boltech", order(A, orderStatus=3, wd=[]),
+           contracts_by={A: []}, exp="N1"))
+    # ── Q2 / P2-1: không có dòng Bảo hành Boltech ⇒ N2; «rỗng + hợp đồng có bản ghi» ⇒ B9 ────────────────────
+    add(sc("N2: warrantyDetails rỗng + bảo hành đọc được nhưng rỗng", order(A, wd=[]), contracts_by={A: []},
+           exp="N2"))
+    add(sc("N2: warrantyDetails rỗng + không đọc được hợp đồng", order(A, wd=[]), w_state="unread", exp="N2"))
+    add(sc("B9 (không phải N2): warrantyDetails rỗng + hợp đồng đọc được có bản ghi", order(A, wd=[]), exp="B9"))
+    add(sc("B6 (không phải N2): có line + bảo hành rỗng", order(A), contracts_by={A: []}, exp="B6"))
+    add(sc("B8 (không phải N2): warrantyDetails rỗng + details thiếu + không đọc được hợp đồng",
+           order(A, wd=[], details="__del__"), w_state="unread", exp="B8"))
+    add(sc("B6: warrantyDetails rỗng + details thiếu + bảo hành rỗng", order(A, wd=[], details="__del__"),
+           contracts_by={A: []}, exp="B6"))
+    add(sc("B4a thắng N2", order(A, wd=[]), contracts_by={A: []}, w_state="foreign", exp="B4a"))
+    add(sc("B5 thắng N2", order(A, wd=[]), contracts_by={A: []}, w_state="truncated", exp="B5"))
+    # ── hợp đồng không đọc được: không biết nhà cung cấp ⇒ đơn trả chờ vẫn Bước 5 (quyết định ghi ở spec) ───────
+    add(sc("không đọc được hợp đồng + đơn trả chờ ⇒ C30", order(A), w_state="unread", returns={P1: "pending_2"},
+           exp="C30"))
+    add(sc("không đọc được hợp đồng + đơn trả xong ⇒ C31", order(A), w_state="unread", exp="C31"))
+    # ── từng gói: nhiều gói, priority nhỏ thắng ───────────────────────────────────────────────────────────────
+    two_c = {A: [contract(), contract(code=P2)]}
+    for name, r1, r2, exp in (("chờ + xong", "pending_1", "done_4", "C30"), ("xong + huỷ", "done_4", "only_13", "C31"),
+                              ("huỷ + không thấy", "only_13", "true_empty", "C32"),
+                              ("chờ + trạng thái lạ", "pending_3", "odd_status_5", "C22"),
+                              ("đọc lỗi + chờ", "read_error", "pending_1", "C14"),
+                              ("huỷ + đơn khác còn live", "cancelled_other_live", "active_no_pkg", "C32"),
+                              ("xong + trạng thái lạ (null)", "done_4", "odd_status_null", "C22")):
+        add(sc(f"2 gói: {name}", order(A, lines=ml, wd=mw), contracts_by=two_c, returns={P1: r1, P2: r2}, exp=exp))
     for tt in ("3", 3, None, "1"):
         for hpc in (True, False, None, "true", 1):
             for rs in ("done_4", "pending_1", "only_13", "read_error"):
@@ -344,24 +402,24 @@ def f1_cases() -> list[tuple]:
         ("warrantyDetails vắng", o(A, warrantyDetails="__del__"), None, None, "B8"),
         ("warrantyDetails [] thật", o(A, wd=[]), None, None, "B9"),
         ("warrantyDetails danh sách có barcode (bị lọc)",
-         o(A, wd=[{"itemCode": P1, "itemName": "BH", "barcode": secret}]), None, None, "C12"),
+         o(A, wd=[{"itemCode": P1, "itemName": "BH", "barcode": secret}]), None, None, "C31"),
         ("đơn tách warrantyDetails object", o(A, base=B), o(B, otype="7", base=A) | {"warrantyDetails": {"x": 1}},
          None, "B7"),
         ("transType số 3", o(A), None, [c(tt=3)], "B8"),
         ("transType bool", o(A), None, [c(tt=True)], "B8"),
         ("transType null", o(A), None, [c(tt=None)], "B8"),
-        ("transType \"3\"", o(A), None, [c(tt="3")], "C12"),
+        ("transType \"3\"", o(A), None, [c(tt="3")], "C31"),
         ("transType \"1\"", o(A), None, [c(tt="1")], "B9"),
         ("transType số thực 3.0 (nguyên JSON ⇒ B8)", o(A), None, [c(tt=3.0)], "B8"),
         ("transType số thực 3.5 (thô ⇒ cổng giữ)", o(A), None, [c(tt=3.5)], "held"),
         ("transType object (thô ⇒ cổng giữ)", o(A), None, [c(tt={"v": "3"})], "held"),
         ("transType mảng (thô ⇒ cổng giữ)", o(A), None, [c(tt=["3"])], "held"),
-        ("số hợp đồng vắng (hpc null)", o(A), None, [c(hpc=service_hpc(False, None))], "C19"),
-        ("số hợp đồng null (hpc false)", o(A), None, [c(hpc=service_hpc(True, None))], "C19"),
-        ("số hợp đồng khoảng trắng (hpc false)", o(A), None, [c(hpc=service_hpc(True, "   "))], "C19"),
-        ("số hợp đồng là số (hpc null)", o(A), None, [c(hpc=service_hpc(True, 123))], "C19"),
-        ("số hợp đồng có giá trị (hpc true)", o(A), None, [c(hpc=service_hpc(True, "X1"))], "C12"),
-        ("đủ kiểu đúng", o(A), None, [c()], "C12"),
+        ("số hợp đồng vắng (hpc null)", o(A), None, [c(hpc=service_hpc(False, None))], "C31"),
+        ("số hợp đồng null (hpc false)", o(A), None, [c(hpc=service_hpc(True, None))], "C31"),
+        ("số hợp đồng khoảng trắng (hpc false)", o(A), None, [c(hpc=service_hpc(True, "   "))], "C31"),
+        ("số hợp đồng là số (hpc null)", o(A), None, [c(hpc=service_hpc(True, 123))], "C31"),
+        ("số hợp đồng có giá trị (hpc true)", o(A), None, [c(hpc=service_hpc(True, "X1"))], "C31"),
+        ("đủ kiểu đúng", o(A), None, [c()], "C31"),
         ("details {} (object rỗng)", o(A) | {"details": {}}, None, None, "B8"),
         ("warrantyDetails {} (object rỗng)", o(A) | {"warrantyDetails": {}}, None, None, "B8"),
         ("details [{}] (phần tử thiếu khoá)", o(A) | {"details": [{}]}, None, None, "B8"),
@@ -373,7 +431,7 @@ def f1_cases() -> list[tuple]:
         ("orderIdBase 22.0 (số thực)", o(A, base=22.0), None, None, "B7"),
         ("orderIdBase 22.5 (số thực)", o(A, base=22.5), None, None, "B7"),
         ("quantity 1.0 (số thực)", o(A, lines=[{"itemCode": P1, "itemName": "BH", "quantity": 1.0}]), None, None,
-         "C12"),
+         "C31"),
         ("quantity 1.5 (số thực)", o(A, lines=[{"itemCode": P1, "itemName": "BH", "quantity": 1.5}]), None, None,
          "B8"),
     ]

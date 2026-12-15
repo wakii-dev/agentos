@@ -62,6 +62,14 @@ def include_tail_routers(app) -> None:
 
     app.include_router(routes_feedback_export.router)
     app.include_router(routes_feedback.router)
+    # spec work-intake T-20/T-21: "Đăng ký Oshin số" /work-intake* — here for the app.py LOC
+    # budget. The manage router (/manage, /export) goes FIRST — /work-intake/{intake_id}
+    # would capture them; the teach bridge last (T-21, after T-20 in this file).
+    from . import routes_work_intake, routes_work_intake_bridge, routes_work_intake_manage
+
+    app.include_router(routes_work_intake_manage.router)
+    app.include_router(routes_work_intake.router)
+    app.include_router(routes_work_intake_bridge.router)
     # spec kb-chat-mobile-embed T-4: PUBLIC SSO → Keycloak exchange for the mobile chat embed
     # (here for the app.py LOC budget).
     from . import routes_embed_session

@@ -8,6 +8,8 @@ What is swept (platform bucket)::
     tenants/<t>/workflow-ocr/<run_id>/…      OCR page images (``workflow_ocr``, own setting)
     tenants/<t>/feedback/<feedback_id>/…     feedback attachments (``feedback.retention``,
                                              platform-wide days, by DB row — R-16)
+    tenants/<t>/work-intake/<intake_id>/…    work-intake files (``work_intake.retention``,
+                                             platform-wide days, by DB row — R-11)
 
 How long: per tenant and per retention CATEGORY of the workflow's declared data classes
 (``runtime.data_classes``: sensitive / personal / business / unclassified), setting
@@ -305,13 +307,15 @@ class RetentionSweepError(RuntimeError):
 def expire_all(store: Any, *, now: datetime | None = None, client: Any = None,
                bucket: str | None = None) -> dict[str, Any]:
     """The daily job body: OCR page images, uploads and run outputs, feedback attachments
-    (``feedback.retention``, platform-feedback R-16 — the ONE retention path).
+    (``feedback.retention``, platform-feedback R-16 — the ONE retention path), work-intake
+    files, their orphans and idle drafts (``work_intake.retention``, work-intake R-11).
 
-    The four sweeps (``feedback_orphans`` = feedback objects with no row, past the R-16
+    The sweeps (``feedback_orphans`` = feedback objects with no row, past the R-16
     age bound) run INDEPENDENTLY: one failing never skips the others. Any failure ⇒
     :class:`RetentionSweepError` (carries the partial result) after all of them ran."""
     from .feedback.retention import expire_attachments as expire_feedback_attachments
     from .feedback.retention import expire_orphans as expire_feedback_orphans
+    from .work_intake import retention as work_intake
     from .workflow_ocr import expire_page_images
 
     if client is None:
@@ -329,7 +333,10 @@ def expire_all(store: Any, *, now: datetime | None = None, client: Any = None,
     failed: dict[str, BaseException] = {}
     for name, sweep in (("ocr", expire_page_images), ("artifacts", expire_artifacts),
                         ("feedback", expire_feedback_attachments),
-                        ("feedback_orphans", expire_feedback_orphans)):
+                        ("feedback_orphans", expire_feedback_orphans),
+                        ("work_intake", work_intake.expire_attachments),
+                        ("work_intake_orphans", work_intake.expire_orphans),
+                        ("work_intake_drafts", work_intake.withdraw_idle_drafts)):
         try:
             out = sweep(store, **kw)
         except Exception as exc:  # noqa: BLE001 — collected, re-raised below (aggregate)

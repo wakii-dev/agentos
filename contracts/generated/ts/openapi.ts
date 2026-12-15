@@ -6523,8 +6523,9 @@ export interface paths {
         put?: never;
         /**
          * "Gửi cho Oshin số" — run the duplicate check and build the questions.
-         * @description Owner only, while `draft` or `asking` (AD-22): `draft → asking`, runs the
-         *     duplicate check and builds the questions in one call. Phase 1: the deterministic
+         * @description Owner only, while `draft`, `asking` or `need_info` (AD-22, D25): `draft → asking`
+         *     (`need_info` stays `need_info`), runs the duplicate check and builds the questions
+         *     in one call. Phase 1: the deterministic
          *     bank only; phase 2 adds the LLM questions (a failed or rejected LLM pass leaves the
          *     bank plus a visible note, never a silent gap).
          */
@@ -6553,7 +6554,11 @@ export interface paths {
          *     webp, txt, json; macro / encrypted OOXML refused). Caps from `get_work_intake_settings`
          *     (per file, per ticket, files per ticket, files per step) ⇒ `413` early. Files are
          *     stored under `tenants/<tenant>/work-intake/<intake_id>/`; an object-store failure is
-         *     `502` and nothing is recorded. `source_link` is stored, never fetched.
+         *     `502` and nothing is recorded. `source_link` is stored redacted, never fetched.
+         *     Adding a file sets the story's `pii_attested` to false (the earlier attestation
+         *     did not cover it) and bumps `revision` in the same write (D34), so a client still
+         *     holding the old story gets `409` instead of restoring the attestation; the answer
+         *     carries the new `revision`.
          */
         post: operations["upload_work_intake_attachments"];
         delete?: never;
@@ -6582,8 +6587,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove one file before submit.
-         * @description Owner only, before submit. The row becomes `removed`; the object is deleted by the retention sweep.
+         * Remove one file before submit or while `need_info`.
+         * @description Owner only, before submit or while `need_info` (where files may be added). The row becomes `removed`; the object is deleted at the next retention sweep. Bumps `revision` (D34) and returns it.
          */
         delete: operations["delete_work_intake_attachment"];
         options?: never;
@@ -6604,7 +6609,7 @@ export interface paths {
         put?: never;
         /**
          * Answer the duplicate card.
-         * @description Owner only, while `asking`. `check_id` must be the latest check (else `409`).
+         * @description Owner only, while `asking` or `need_info` (D25). `check_id` must be the latest check (else `409`).
          *     `proceed_different` needs `note` ("Khác ở điểm nào?") when the check found
          *     candidates; it is the only choice when the check was `unavailable`.
          *     `use_existing` (a workflow candidate) ⇒ the ticket is `withdrawn` with
@@ -6656,8 +6661,9 @@ export interface paths {
         put?: never;
         /**
          * Reply on a ticket (owner while `need_info`, or the team).
-         * @description The owner while `need_info` (`actor_kind=submitter`; moves the ticket back to
-         *     `triaging` as a `system` event) or a `work_intake.manage` holder (`team`).
+         * @description A message only: it never moves the ticket. The owner while `need_info`
+         *     (`actor_kind=submitter`; only `submit_work_intake`, through its gate, sends the
+         *     ticket back to the team) or a `work_intake.manage` holder (`team`).
          *     `work_intake.view_all` alone, the PIC and service principals are `403`. The body
          *     is redacted before it is stored.
          */
@@ -6682,7 +6688,7 @@ export interface paths {
          * Save hand edits of Phiếu 6 RÕ fields.
          * @description Owner only, before submit. `overrides` maps a field id to its hand-edited text;
          *     `null` drops the edit (the field returns to its prefill). Only edited fields are
-         *     stored; the answer is the whole recomputed form.
+         *     stored; the answer is the whole recomputed form with the new `revision`.
          */
         put: operations["put_work_intake_six_clear"];
         post?: never;
@@ -6729,13 +6735,14 @@ export interface paths {
         put?: never;
         /**
          * "Tôi xác nhận phiếu 6 RÕ" — send the ticket to the team.
-         * @description Owner only, while `asking`. Deterministic gate, blocking only on certainty:
+         * @description Owner only, while `asking` or `need_info`. Deterministic gate, blocking only on certainty:
          *     the 9-item checklist complete and every required Phiếu 6 RÕ field has text
          *     (`422 WORK_INTAKE_INCOMPLETE` naming what is missing); `pii_attested`; a duplicate
          *     check for the current input (re-run in this request when stale); a check with
          *     `level ≠ none` or `status = unavailable` without an answer for that `check_id` ⇒
          *     `409 WORK_INTAKE_DUPLICATE_ACK_REQUIRED` with the candidates. On success the
-         *     ticket gets its `OS-xxxx` code and becomes `submitted` (locked for the owner).
+         *     ticket gets its `OS-xxxx` code and becomes `submitted` (locked for the owner);
+         *     from `need_info` it keeps its code and goes back to `triaging`.
          */
         post: operations["submit_work_intake"];
         delete?: never;
@@ -7743,7 +7750,7 @@ export interface components {
     schemas: {
         /** @description One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills. */
         AskBackQuestion: {
-            /** @description Offer 'Khác' with a free-text box. */
+            /** @description true = the LAST option opens a free-text box (other_text); false = closed choices only. */
             allow_other: boolean;
             /** @description Substring of the redacted story the question is grounded in (from=story). */
             evidence?: string | null;
@@ -7764,7 +7771,7 @@ export interface components {
             kind: "files" | "choice";
             /** @description Short label of the diagram node (bank: fixed; llm: the field's short label). */
             node_label: string;
-            /** @description Distinct closed choices; never an 'other' choice (that is allow_other). */
+            /** @description Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box. */
             options: string[];
             /** @enum {string} */
             origin: "bank" | "llm";
@@ -14754,7 +14761,7 @@ export interface components {
         WorkIntakeAnswersPut: {
             answers: components["schemas"]["WorkIntakeAnswer"][];
             expected_revision: number;
-            missing_file_notes?: string | null;
+            missing_file_notes?: components["schemas"]["WorkIntakeMissingFileNotes"];
         };
         /**
          * @description The questions of the ticket and their answers. `questions_stale` = the story
@@ -14768,7 +14775,7 @@ export interface components {
             llm_outcome: "llm" | "partial" | "bank_only" | null;
             /** @enum {string|null} */
             llm_reason: "tier_not_self_hosted" | "llm_unavailable" | "timeout" | "redaction_failed" | "leftover_sentinel" | "schema_invalid" | "too_few_valid" | "guard_input_block" | "guard_output_block" | "context_too_long" | null;
-            missing_file_notes: string | null;
+            missing_file_notes: components["schemas"]["WorkIntakeMissingFileNotes"];
             questions: components["schemas"]["AskBackQuestion"][];
             questions_stale: boolean;
         };
@@ -14809,13 +14816,23 @@ export interface components {
          * @enum {string}
          */
         WorkIntakeAttachmentRole: "input" | "result" | "other";
+        /** @description Answer of `upload_work_intake_attachments` (D34): the stored files and the ticket's new `revision`. */
+        WorkIntakeAttachmentsResult: {
+            attachments: components["schemas"]["WorkIntakeAttachment"][];
+            revision: number;
+        };
         /** @description One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`). */
         WorkIntakeChecklistItem: {
             done: boolean;
-            key: string;
+            key: components["schemas"]["WorkIntakeChecklistKey"];
             /** @description False for go-live outside the office mode. */
             required: boolean;
         };
+        /**
+         * @description The 9 completeness items, in rail order (go_live is required only in the office mode).
+         * @enum {string}
+         */
+        WorkIntakeChecklistKey: "title" | "steps" | "input_files" | "volume_count" | "volume_minutes" | "run_mode" | "recipient" | "pic" | "go_live";
         WorkIntakeCreate: {
             title: string;
             workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
@@ -14880,7 +14897,7 @@ export interface components {
             from_status: components["schemas"]["WorkIntakeStatus"] | null;
             intake_id: string;
             /** @enum {string} */
-            kind: "created" | "status_changed" | "reply" | "duplicate_checked" | "duplicate_ack" | "lane_set" | "teach_linked" | "live_linked";
+            kind: "created" | "status_changed" | "reply" | "duplicate_checked" | "duplicate_ack" | "lane_set" | "teach_linked" | "live_linked" | "updated";
             /** @description Kind-specific data (lane, check_id, choice, session_id, workflow_id, …); never a file name or object key. */
             payload: {
                 [key: string]: unknown;
@@ -14905,6 +14922,14 @@ export interface components {
          * @enum {string}
          */
         WorkIntakeLane: "teach" | "factory" | "kb" | "not_fit";
+        /**
+         * @description "Thiếu file ở bước nào?" (D6): story step `key` → what is missing there (redacted;
+         *     may be empty when the person only ticked the step). Every key must be a step of the
+         *     story (else `422`). Empty object = nothing reported missing.
+         */
+        WorkIntakeMissingFileNotes: {
+            [key: string]: string;
+        };
         WorkIntakePage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["WorkIntakeSummary"][];
         };
@@ -14926,12 +14951,25 @@ export interface components {
         WorkIntakeReplyPost: {
             body: string;
         };
+        /** @description Answer of `create_work_intake_reply` (D5): the reply event and the ticket's new `revision`. A reply is a message only and never moves the ticket (D29); from `need_info` only `submit_work_intake` returns it to the team. */
+        WorkIntakeReplyResult: {
+            event: components["schemas"]["WorkIntakeEvent"];
+            revision: number;
+        };
         WorkIntakeRevision: {
             expected_revision: number;
         };
+        /** @description Answer of `delete_work_intake_attachment` (D34): the ticket's new `revision`. */
+        WorkIntakeRevisionResult: {
+            revision: number;
+        };
+        /** @enum {string} */
+        WorkIntakeRunModeKind: "schedule" | "on_new_data" | "manual" | "other";
         WorkIntakeSettings: {
             /** @description Extensions and MIME types, usable as an `<input accept>` list. */
             allowed_types: string[];
+            /** @description The lanes an approve may choose (`work_intake.APPROVE_LANES`, the one source; `not_fit` is not one). The approve form offers exactly these. */
+            approve_lanes: components["schemas"]["WorkIntakeLane"][];
             duplicate: {
                 /** @description `AGENTOS_WORK_INTAKE_DUP_TAU_STRONG` (default 0.88, provisional). */
                 tau_strong: number;
@@ -14940,6 +14978,7 @@ export interface components {
             };
             /** @constant */
             enabled: true;
+            /** @description Every lane (filters, display). */
             lanes: components["schemas"]["WorkIntakeLane"][];
             limits: {
                 /** @description `AGENTOS_WORK_INTAKE_MAX_FILE_BYTES` (default 10 MiB). */
@@ -14959,8 +14998,8 @@ export interface components {
             transitions: {
                 [key: string]: components["schemas"]["WorkIntakeStatus"][];
             };
-            /** @description The place values of a story step (owner `work_intake/story.py`). */
-            where_vocab: string[];
+            /** @description The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác". */
+            where_vocab: components["schemas"]["WorkIntakeStepWhere"][];
             workplace_modes: components["schemas"]["WorkIntakeWorkplaceMode"][];
         };
         /** @description Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields). */
@@ -14980,6 +15019,11 @@ export interface components {
                 [key: string]: string | null;
             };
         };
+        /** @description Answer of `put_work_intake_six_clear` (D5): the whole recomputed form and the new `revision`. */
+        WorkIntakeSixClearResult: {
+            revision: number;
+            six_ro: components["schemas"]["WorkIntakeSixClear"];
+        };
         /**
          * @description Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
          * @enum {string}
@@ -14997,18 +15041,72 @@ export interface components {
          */
         WorkIntakeStatus: "draft" | "asking" | "submitted" | "triaging" | "need_info" | "approved" | "in_build" | "live" | "rejected" | "duplicate" | "withdrawn";
         /**
-         * @description The structured story (steps, pain, volume, run mode, go-live, recipient,
-         *     `pic_name` / `teacher_name` as typed names — never accounts, `pii_attested`,
-         *     extra). Closed shape (unknown key ⇒ `422`) owned and validated by
-         *     `services/runtime/work_intake/story.py::validate_story`; an empty object for a
-         *     new draft.
+         * @description For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+         * @enum {string}
          */
+        WorkIntakeStepEmailMode: "one_way" | "two_way";
+        /**
+         * @description Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+         * @enum {string}
+         */
+        WorkIntakeStepWhere: "internal_system" | "external_website" | "excel_file" | "shared_file" | "email" | "report_dashboard" | "marketplace_social" | "mobile_app" | "pdf_document" | "paper_notebook" | "other";
+        /** @description The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted. */
         WorkIntakeStory: {
-            [key: string]: unknown;
+            extra?: string | null;
+            go_live?: components["schemas"]["WorkIntakeStoryGoLive"];
+            /** @description The step that most often goes wrong or takes longest. */
+            pain?: string | null;
+            /** @description Person in charge, as typed (not an account). */
+            pic_name?: string | null;
+            /** @description The submitter confirms customer data in the sample files is masked (required before submit). */
+            pii_attested?: boolean;
+            /** @description Who receives the result. */
+            recipient?: string | null;
+            run_mode?: components["schemas"]["WorkIntakeStoryRunMode"];
+            steps?: components["schemas"]["WorkIntakeStoryStep"][];
+            /** @description Who will teach the job, as typed (not an account). */
+            teacher_name?: string | null;
+            volume?: components["schemas"]["WorkIntakeStoryVolume"];
         };
+        /** @description Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why. */
+        WorkIntakeStoryGoLive: {
+            date?: string | null;
+            why?: string | null;
+        };
+        /**
+         * @description The draft autosave (D4). `title` / `workplace_mode` are columns saved in the same
+         *     write when sent. Changing `workplace_mode` after the draft exists is confirmed by the
+         *     person first (OQ-11) and sent with the reset story in this same PUT.
+         */
         WorkIntakeStoryPut: {
             expected_revision: number;
             story: components["schemas"]["WorkIntakeStory"];
+            title?: string;
+            workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        /** @description How the job should run; `detail` = the schedule / condition (not used by manual). */
+        WorkIntakeStoryRunMode: {
+            detail?: string | null;
+            kind?: components["schemas"]["WorkIntakeRunModeKind"] | null;
+        };
+        /** @description One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story. */
+        WorkIntakeStoryStep: {
+            /** @description http(s) link, no user-info; never fetched. */
+            access_link?: string | null;
+            actions?: string[];
+            email_mode?: components["schemas"]["WorkIntakeStepEmailMode"] | null;
+            /** @description What the person has in hand when the step is done. */
+            have_after?: string | null;
+            key: string;
+            /** @description Name of the system / site / file; for where=other the place itself. */
+            system_name?: string | null;
+            where?: components["schemas"]["WorkIntakeStepWhere"] | null;
+        };
+        /** @description n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored). */
+        WorkIntakeStoryVolume: {
+            minutes?: number | null;
+            n?: number | null;
+            per?: components["schemas"]["WorkIntakeVolumePer"] | null;
         };
         /** @description A list row (`list_my_work_intakes`, `list_work_intakes_manage`). `tenant_name` is filled on the manage list (null on "mine"). */
         WorkIntakeSummary: {
@@ -15037,6 +15135,8 @@ export interface components {
         WorkIntakeTeachLinkPost: {
             session_id: string;
         };
+        /** @enum {string} */
+        WorkIntakeVolumePer: "day" | "week" | "month";
         WorkIntakeWithdrawPost: {
             reason?: string;
         };
@@ -15925,7 +16025,9 @@ export type SchemaWorkIntakeAskResult = components['schemas']['WorkIntakeAskResu
 export type SchemaWorkIntakeAttachment = components['schemas']['WorkIntakeAttachment'];
 export type SchemaWorkIntakeAttachmentForm = components['schemas']['WorkIntakeAttachmentForm'];
 export type SchemaWorkIntakeAttachmentRole = components['schemas']['WorkIntakeAttachmentRole'];
+export type SchemaWorkIntakeAttachmentsResult = components['schemas']['WorkIntakeAttachmentsResult'];
 export type SchemaWorkIntakeChecklistItem = components['schemas']['WorkIntakeChecklistItem'];
+export type SchemaWorkIntakeChecklistKey = components['schemas']['WorkIntakeChecklistKey'];
 export type SchemaWorkIntakeCreate = components['schemas']['WorkIntakeCreate'];
 export type SchemaWorkIntakeDetail = components['schemas']['WorkIntakeDetail'];
 export type SchemaWorkIntakeDuplicateAck = components['schemas']['WorkIntakeDuplicateAck'];
@@ -15937,21 +16039,33 @@ export type SchemaWorkIntakeEvent = components['schemas']['WorkIntakeEvent'];
 export type SchemaWorkIntakeExamples = components['schemas']['WorkIntakeExamples'];
 export type SchemaWorkIntakeFlowGroup = components['schemas']['WorkIntakeFlowGroup'];
 export type SchemaWorkIntakeLane = components['schemas']['WorkIntakeLane'];
+export type SchemaWorkIntakeMissingFileNotes = components['schemas']['WorkIntakeMissingFileNotes'];
 export type SchemaWorkIntakePage = components['schemas']['WorkIntakePage'];
 export type SchemaWorkIntakePatch = components['schemas']['WorkIntakePatch'];
 export type SchemaWorkIntakeReplyPost = components['schemas']['WorkIntakeReplyPost'];
+export type SchemaWorkIntakeReplyResult = components['schemas']['WorkIntakeReplyResult'];
 export type SchemaWorkIntakeRevision = components['schemas']['WorkIntakeRevision'];
+export type SchemaWorkIntakeRevisionResult = components['schemas']['WorkIntakeRevisionResult'];
+export type SchemaWorkIntakeRunModeKind = components['schemas']['WorkIntakeRunModeKind'];
 export type SchemaWorkIntakeSettings = components['schemas']['WorkIntakeSettings'];
 export type SchemaWorkIntakeSixClear = components['schemas']['WorkIntakeSixClear'];
 export type SchemaWorkIntakeSixClearFieldId = components['schemas']['WorkIntakeSixClearFieldId'];
 export type SchemaWorkIntakeSixClearPut = components['schemas']['WorkIntakeSixClearPut'];
+export type SchemaWorkIntakeSixClearResult = components['schemas']['WorkIntakeSixClearResult'];
 export type SchemaWorkIntakeSixClearState = components['schemas']['WorkIntakeSixClearState'];
 export type SchemaWorkIntakeSixRoFieldSpec = components['schemas']['WorkIntakeSixRoFieldSpec'];
 export type SchemaWorkIntakeStatus = components['schemas']['WorkIntakeStatus'];
+export type SchemaWorkIntakeStepEmailMode = components['schemas']['WorkIntakeStepEmailMode'];
+export type SchemaWorkIntakeStepWhere = components['schemas']['WorkIntakeStepWhere'];
 export type SchemaWorkIntakeStory = components['schemas']['WorkIntakeStory'];
+export type SchemaWorkIntakeStoryGoLive = components['schemas']['WorkIntakeStoryGoLive'];
 export type SchemaWorkIntakeStoryPut = components['schemas']['WorkIntakeStoryPut'];
+export type SchemaWorkIntakeStoryRunMode = components['schemas']['WorkIntakeStoryRunMode'];
+export type SchemaWorkIntakeStoryStep = components['schemas']['WorkIntakeStoryStep'];
+export type SchemaWorkIntakeStoryVolume = components['schemas']['WorkIntakeStoryVolume'];
 export type SchemaWorkIntakeSummary = components['schemas']['WorkIntakeSummary'];
 export type SchemaWorkIntakeTeachLinkPost = components['schemas']['WorkIntakeTeachLinkPost'];
+export type SchemaWorkIntakeVolumePer = components['schemas']['WorkIntakeVolumePer'];
 export type SchemaWorkIntakeWithdrawPost = components['schemas']['WorkIntakeWithdrawPost'];
 export type SchemaWorkIntakeWorkplaceMode = components['schemas']['WorkIntakeWorkplaceMode'];
 export type SchemaWorkplace = components['schemas']['Workplace'];
@@ -24570,20 +24684,20 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The stored files. */
+            /** @description The stored files and the ticket's new `revision`. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkIntakeAttachment"][];
+                    "application/json": components["schemas"]["WorkIntakeAttachmentsResult"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["KbNotFound"];
             409: components["responses"]["KbConflict"];
-            /** @description Over a file cap (`WORK_INTAKE_TOO_LARGE`). */
+            /** @description Over a file cap (`WORK_INTAKE_TOO_LARGE`; one file over the per-file cap while it is read is `FILE_TOO_LARGE`). */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -24659,12 +24773,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Removed. */
-            204: {
+            /** @description Removed; the ticket's new `revision`. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeRevisionResult"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -24758,13 +24874,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The reply event. */
+            /** @description The reply event and the new `revision`. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkIntakeEvent"];
+                    "application/json": components["schemas"]["WorkIntakeReplyResult"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -24790,13 +24906,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The whole form (15 fields). */
+            /** @description The whole form (15 fields) and the new `revision`. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkIntakeSixClear"];
+                    "application/json": components["schemas"]["WorkIntakeSixClearResult"];
                 };
             };
             401: components["responses"]["Unauthorized"];

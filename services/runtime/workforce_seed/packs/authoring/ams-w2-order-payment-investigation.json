@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.7.87 → 0.7.88, ams_w2_conclusions 1.66.0 → 1.66.1, wf_ams_inc_11_1 2.13.0 → 2.13.1, wf_ams_sr_02_1_vac 1.3.0 → 1.3.1, wf_ams_sr_02_2_vac 1.3.0 → 1.3.1, wf_ams_sr_02_3_vac 1.3.0 → 1.3.1, wf_ams_sr_03_1 2.10.0 → 2.10.1. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.7.88; ams_w2_conclusions=1.66.1; wf_ams_inc_11_1=2.13.1; wf_ams_sr_02_1_vac=1.3.1; wf_ams_sr_02_2_vac=1.3.1; wf_ams_sr_02_3_vac=1.3.1; wf_ams_sr_03_1=2.10.1]",
     "#3217 (2026-12-15, AMS VADS-35640/35641): pack 0.7.86 — wf_ams_sr_02_1_vac / sr_02_2_vac / sr_02_3_vac 1.3.0, wf_ams_sr_03_1 2.10.0, ams_w2_conclusions 1.66.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số (^[0-9]{23}$; regex_findall '(?<![0-9])[0-9]{23}(?![0-9])'), bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation / requester_reply_cause (SR-03.1 order_not_found). Cùng quy tắc với bảng W1 ams_required_fields 1.56.0. Không đụng use case khác.",
     "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Pack 0.7.71.",
     "#3109: SR-23.3 1.3.1 nhận các dòng mới của bảng ams_required_fields 1.44.0 (W1). Nhận mã người thực hiện và yêu cầu kiểm tra trong câu, hỏi riêng từng mục.",
@@ -95,6 +96,7 @@
   ],
   "pack": {
     "_comment": [
+      "INC-11.1 ảnh của đơn khác trong cùng ticket (2026-12-15, #3228, VADS-35717, AMS test): wf_ams_inc_11_1 2.13.0 (pack 0.7.87) — s00d0 chuyển mã các đơn khác của ticket (ticket_codes, một nguồn s00b codes) vào từng dòng đơn; s00d chạy MỘT bộ luật khớp mã (đầy đủ / đuôi ngắn suffix_exact_min..max / mã vision đã verified) cho [đơn này] + các đơn khác (đơn khác trùng đuôi với đơn này thì bỏ, mơ hồ ⇒ tính cho cả hai như cũ); ảnh KHÔNG có mã đơn này mà có mã một đơn anh em ⇒ lớp mới sibling_order «ảnh của đơn khác trong ticket» (đứng trước other_order/err, không tính err cho đơn này, không xin «ảnh là đơn khác ticket»; chỉ khi ảnh không có mã lạ). Mã đầy đủ của đơn anh em không còn là f_long_other; mã vision của đơn anh em không còn là t_head. sibling_order không thêm ghi chú «Xem lại ảnh» khi pass. Ticket 1 đơn không đổi (ticket_codes rỗng). Đơn còn thiếu ảnh lỗi ⇒ s00d2 missing ⇒ clear ⇒ W1-04 xin ảnh lỗi của đúng đơn đó.",
       "#2088 (2026-12-14, SR-02.3 VAC 1.2.0): pack 0.7.81 — wf_ams_sr_02_3_vac 1.2.0 (1.1.0 của #3087 + phần dưới): hoá đơn hệ thống không trả về (404 = chưa có HĐ, 403, 5xx, hết giờ) đọc mềm (mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0, library-lc 1.16.0) ⇒ không còn là lỗi hệ thống; invoice_unread ⇒ WF-W1-02 PL Vaccine / rsa_vaccine, comment nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập ⇒ dừng trung tính. ams_w2_conclusions 1.64.0: + một dòng SR-02.3-VAC invoice_unread; không đổi dòng nào khác.",
       "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
       "INC-06.1 đọc mã đơn trong bình luận + bắt mã như cổng W1 (2026-12-14, #3163, TADS-68904, chị Ngân): wf_ams_inc_06_1 2.11.0 (pack 0.7.77) — gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1 (ams_required_fields INC-06.1.order_code), nên hết cảnh cổng W1 bảo đủ mà INC-06.1 bảo «ticket và ô nhập chưa có mã đơn». Đồng thời sửa lỗi \\r: Jira xuống dòng \\r\\n mà danh sách thay thế của cách cắt từ không có \\r, nên mã đơn đứng CUỐI DÒNG (kể cả trong Mô tả) bị dính '\\r' và trượt. Bỏ derivation tokens (hết ai dùng). Mã lấy theo thứ tự xuất hiện, tối đa 10 — giữ nguyên cách mô tả vẫn làm, không thêm luật mới. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
@@ -282,7 +284,7 @@
       "INC-21.2 (2026-12-11, #3068, spec ams-inc-21-2-aegis, owner duyệt): wf_ams_inc_21_2 1.0.0 (status tested, fragment wf_ams_inc_21_2.json, tenant fptshop) — pack 0.7.76, ams_w2_conclusions 1.63.0 (10 dòng INC-21.2 · FADS: unexplained 1, excluded_by_hotsale 2, need_info 3, promo_not_found 4, promo_not_in_effect 5, shop_not_applied 6, sku_not_in_promo 7, promo_kind_not_on_boom 8, boom_data_stale 9, boom_missing 10 — PL Data, nhánh phản hồi requester pl_classify_only = true; boom_missing để trống PL, OQ-6), bảng mới ams_boom_promo_outputs 1.0.0 (loại KM lên boom, dòng khởi tạo là giả thuyết chờ T-9). Chưa publish, chưa thêm vào allowed_targets của W1-01."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.86",
+    "pack_version": "0.7.88",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -385,7 +387,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.66.0",
+        "version": "1.66.1",
         "columns": [
           {
             "name": "team",
@@ -13347,7 +13349,7 @@
             "derivations": [
               {
                 "as": "orders",
-                "expr": "[{'go': col['go'], 'order_code': c, 'original_lookup': [x for x in (col['lookup'] or []) if map_value('order_code', x, '') == c], 'original_lookup_code': [x for x in (col['lookup_code'] or []) if map_value('order_code', x, '') == c], 'summary': col['summary'], 'description': col['description'], 'reporter_name': col['reporter_name'], 'reporter': col['reporter'], 'reads': col['reads'], 'ex': col['ex'], 'fetch_failed': col['fetch_failed'], 'ocr_unread': col['ocr_unread'], 'not_read': col['not_read'], 'images_over': col['images_over'], 'clips': col['clips']} for c in col['codes']]"
+                "expr": "[{'go': col['go'], 'order_code': c, 'ticket_codes': [x for x in col['codes'] if x != c], 'original_lookup': [x for x in (col['lookup'] or []) if map_value('order_code', x, '') == c], 'original_lookup_code': [x for x in (col['lookup_code'] or []) if map_value('order_code', x, '') == c], 'summary': col['summary'], 'description': col['description'], 'reporter_name': col['reporter_name'], 'reporter': col['reporter'], 'reads': col['reads'], 'ex': col['ex'], 'fetch_failed': col['fetch_failed'], 'ocr_unread': col['ocr_unread'], 'not_read': col['not_read'], 'images_over': col['images_over'], 'clips': col['clips']} for c in col['codes']]"
               }
             ]
           }
@@ -13461,20 +13463,44 @@
                 "expr": "'[^\\\\n]{' + str(col['max_line_chars'] + 1) + '}'"
               },
               {
-                "as": "so_alnum",
-                "expr": "[c for c in cell_text(col['order_code'])[:64]]"
+                "as": "m_raw",
+                "expr": "[cell_text(col['order_code'])] + [s for s in [cell_text(x) for x in (col['ticket_codes'] or [])] if len(join_text([ch for ch in s[:64] if regex_match(ch, '[A-Za-z0-9]')], '')) > 0]"
+              },
+              {
+                "as": "m_comp",
+                "expr": "[upper_text(join_text([ch for ch in s[:64] if regex_match(ch, '[A-Za-z0-9]')], '')) for s in col['m_raw']]"
+              },
+              {
+                "as": "m_digits",
+                "expr": "[join_text([ch for ch in s[:64] if regex_match(ch, '[0-9]')], '') for s in col['m_raw']]"
+              },
+              {
+                "as": "m_keep",
+                "expr": "[1 if k == 0 or d[-col['suffix_exact_min']:] != col['m_digits'][0][-col['suffix_exact_min']:] else 0 for k, d in enumerate(col['m_digits'])]"
+              },
+              {
+                "as": "m_pre",
+                "expr": "['(?i)' + join_text([c + '\\\\W*' for c in s[:col['so_prefix_max']]], '') for s in col['m_comp']]"
+              },
+              {
+                "as": "m_suf",
+                "expr": "['(?<!\\\\w)(?:' + join_text([d[-n:] for n in range(col['suffix_exact_min'], col['suffix_exact_max'] + 1) if len(d) >= n], '|') + ')(?!\\\\w)' if len(d) >= col['suffix_exact_min'] else '' for d in col['m_digits']]"
+              },
+              {
+                "as": "m_sib_full",
+                "expr": "[col['m_digits'][j] for j in range(1, len(col['m_raw'])) if col['m_keep'][j] == 1]"
               },
               {
                 "as": "so_compact",
-                "expr": "upper_text(join_text([c for c in col['so_alnum'] if regex_match(c, '[A-Za-z0-9]')], ''))"
+                "expr": "col['m_comp'][0]"
               },
               {
                 "as": "so_digits",
-                "expr": "join_text([c for c in col['so_alnum'] if regex_match(c, '[0-9]')], '')"
+                "expr": "col['m_digits'][0]"
               },
               {
                 "as": "so_prefix_re",
-                "expr": "'(?i)' + join_text([c + '\\\\W*' for c in col['so_compact'][:col['so_prefix_max']]], '')"
+                "expr": "col['m_pre'][0]"
               },
               {
                 "as": "piece_res",
@@ -13486,7 +13512,7 @@
               },
               {
                 "as": "so_suffix_re",
-                "expr": "'(?<!\\\\w)(?:' + join_text([col['so_digits'][-n:] for n in range(col['suffix_exact_min'], col['suffix_exact_max'] + 1) if len(col['so_digits']) >= n], '|') + ')(?!\\\\w)' if len(col['so_digits']) >= col['suffix_exact_min'] else ''"
+                "expr": "col['m_suf'][0]"
               },
               {
                 "as": "cap",
@@ -13525,6 +13551,14 @@
                 "expr": "[upper_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(l, col['separators'][0], ''), col['separators'][1], ''), col['separators'][2], ''), col['separators'][3], ''), col['separators'][4], ''), col['separators'][5], ''), col['separators'][6], ''), col['separators'][7], ''), col['separators'][8], ''), col['separators'][9], ''), col['separators'][10], ''), col['separators'][11], ''), col['separators'][12], '')) for l in col['flat']]"
               },
               {
+                "as": "f_full_m",
+                "expr": "[[1 if mc in c or regex_match(l, pre) else 0 for l, c in zip(col['flat'], col['comp'])] for mc, pre in zip(col['m_comp'], col['m_pre'])]"
+              },
+              {
+                "as": "f_suf_m",
+                "expr": "[[1 if sre != '' and regex_match(l, sre) else 0 for l in col['flat']] for sre in col['m_suf']]"
+              },
+              {
                 "as": "ex_list",
                 "expr": "list(col['ex']) if str(col['ex'])[:1] == '[' else []"
               },
@@ -13534,7 +13568,7 @@
               },
               {
                 "as": "f_so_full",
-                "expr": "[1 if col['so_compact'] in c or regex_match(l, col['so_prefix_re']) else 0 for l, c in zip(col['flat'], col['comp'])]"
+                "expr": "col['f_full_m'][0]"
               },
               {
                 "as": "f_near_0",
@@ -13554,7 +13588,7 @@
               },
               {
                 "as": "f_suffix",
-                "expr": "[1 if col['so_suffix_re'] != '' and regex_match(l, col['so_suffix_re']) else 0 for l in col['flat']]"
+                "expr": "col['f_suf_m'][0]"
               },
               {
                 "as": "f_err_a",
@@ -13597,12 +13631,20 @@
                 "expr": "[1 if b == 1 or not regex_match(join_text(p, ''), col['content_re']) or (not_null(v['edge']) and v['edge'] < col['min_long_edge']) else 0 for b, p, v in zip(col['big'], col['parts'], col['vision'])]"
               },
               {
+                "as": "v_code",
+                "expr": "[upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], '')) for v in col['vision']]"
+              },
+              {
+                "as": "t_hit_m",
+                "expr": "[[1 if any(fm[s:e]) or any(fs[s:e]) or (v['code_st'] == 'verified' and mc != '' and (vc == mc or (len(vc) >= col['suffix_exact_min'] and len(vc) <= col['suffix_exact_max'] and regex_match(vc, '^[0-9]+$') and md[-len(vc):] == vc))) else 0 for s, e, v, vc in zip(col['starts'], col['ends'], col['vision'], col['v_code'])] for mc, md, fm, fs in zip(col['m_comp'], col['m_digits'], col['f_full_m'], col['f_suf_m'])]"
+              },
+              {
                 "as": "t_refused",
                 "expr": "[1 if n > 0 and regex_match(col['flat'][s], col['refusal_re']) and not any(col['f_table'][s:e]) else 0 for s, e, n in zip(col['starts'], col['ends'], col['counts'])]"
               },
               {
                 "as": "t_so_exact",
-                "expr": "[1 if any(col['f_so_full'][s:e]) or any(col['f_suffix'][s:e]) or (v['code_st'] == 'verified' and col['so_compact'] != '' and (vc == col['so_compact'] or (len(vc) >= col['suffix_exact_min'] and len(vc) <= col['suffix_exact_max'] and regex_match(vc, '^[0-9]+$') and col['so_digits'][-len(vc):] == vc))) else 0 for s, e, v in zip(col['starts'], col['ends'], col['vision']) for vc in [upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], ''))]]"
+                "expr": "col['t_hit_m'][0]"
               },
               {
                 "as": "t_so_near",
@@ -13630,11 +13672,11 @@
               },
               {
                 "as": "t_head",
-                "expr": "[vc if x == 0 and col['so_num'] == 1 and v['code_st'] == 'verified' and len(vc) >= col['suffix_exact_min'] and len(vc) <= col['suffix_exact_max'] and regex_match(vc, '^[0-9]+$') and (len(vc) < 9 or vc[:1] != '0') and any([regex_match(l, '^\\\\s*' + vc + '(?!\\\\d)(\\\\s|$)') for l in col['flat'][s:e]]) else '' for s, e, v, x in zip(col['starts'], col['ends'], col['vision'], col['t_so_exact']) for vc in [upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], ''))]]"
+                "expr": "[vc if x == 0 and col['so_num'] == 1 and v['code_st'] == 'verified' and len(vc) >= col['suffix_exact_min'] and len(vc) <= col['suffix_exact_max'] and regex_match(vc, '^[0-9]+$') and (len(vc) < 9 or vc[:1] != '0') and not any([sd[-len(vc):] == vc for sd in col['m_sib_full']]) and any([regex_match(l, '^\\\\s*' + vc + '(?!\\\\d)(\\\\s|$)') for l in col['flat'][s:e]]) else '' for s, e, v, x in zip(col['starts'], col['ends'], col['vision'], col['t_so_exact']) for vc in [upper_text(join_text([ch for ch in v['code'] if regex_match(ch, '[A-Za-z0-9]')], ''))]]"
               },
               {
                 "as": "f_long_other",
-                "expr": "[c if c != '' and col['so_num'] == 1 and c[:2] == col['so_digits'][:2] and sum([1 if p != q else 0 for p, q in zip(c[-n:], col['so_digits'][-n:])]) >= 2 else '' for c in col['f_long'] for n in [col['suffix_exact_min']]]"
+                "expr": "[c if c != '' and col['so_num'] == 1 and c not in col['m_sib_full'] and c[:2] == col['so_digits'][:2] and sum([1 if p != q else 0 for p, q in zip(c[-n:], col['so_digits'][-n:])]) >= 2 else '' for c in col['f_long'] for n in [col['suffix_exact_min']]]"
               },
               {
                 "as": "t_other_runs",
@@ -13645,8 +13687,12 @@
                 "expr": "[1 if h != '' or len(r) > 0 else 0 for h, r in zip(col['t_head'], col['t_other_runs'])]"
               },
               {
+                "as": "t_sibling",
+                "expr": "[1 if x == 0 and any([col['t_hit_m'][j][k] == 1 for j in range(1, len(col['m_raw'])) if col['m_keep'][j] == 1]) and o == 0 else 0 for k, (x, o) in enumerate(zip(col['t_so_exact'], col['t_other']))]"
+              },
+              {
                 "as": "classes",
-                "expr": "['unread' if a else 'refused' if b else 'other_order' if o else 'err' if e else 'weak' if w else ('so_noerr' if v['ran'] == 1 else 'unconfirmed') if x else 'so_uncertain' if (n or p) else 'clear' if s and v['ran'] == 1 else 'unconfirmed' for a, b, o, e, w, x, n, p, s, v in zip(col['t_unread'], col['t_refused'], col['t_other'], col['t_err'], col['t_weak_lex'], col['t_so_exact'], col['t_so_near'], col['t_piece'], col['t_screen'], col['vision'])]"
+                "expr": "['unread' if a else 'refused' if b else 'sibling_order' if sb else 'other_order' if o else 'err' if e else 'weak' if w else ('so_noerr' if v['ran'] == 1 else 'unconfirmed') if x else 'so_uncertain' if (n or p) else 'clear' if s and v['ran'] == 1 else 'unconfirmed' for a, b, sb, o, e, w, x, n, p, s, v in zip(col['t_unread'], col['t_refused'], col['t_sibling'], col['t_other'], col['t_err'], col['t_weak_lex'], col['t_so_exact'], col['t_so_near'], col['t_piece'], col['t_screen'], col['vision'])]"
               },
               {
                 "as": "ticket_text",
@@ -13718,11 +13764,11 @@
               },
               {
                 "as": "class_labels",
-                "expr": "{'so_noerr': 'có mã đơn của ticket, chưa thấy thông báo lỗi', 'err': 'có thông báo lỗi', 'clear': 'đọc rõ, không có thông báo lỗi', 'unread': 'chưa đọc được', 'refused': 'AI từ chối đọc', 'weak': 'chữ giống thông báo lỗi', 'so_uncertain': 'dãy số gần mã đơn', 'unconfirmed': 'chưa nhận ra màn hình', 'other_order': 'đơn khác với ticket'}"
+                "expr": "{'so_noerr': 'có mã đơn của ticket, chưa thấy thông báo lỗi', 'err': 'có thông báo lỗi', 'clear': 'đọc rõ, không có thông báo lỗi', 'unread': 'chưa đọc được', 'refused': 'AI từ chối đọc', 'weak': 'chữ giống thông báo lỗi', 'so_uncertain': 'dãy số gần mã đơn', 'unconfirmed': 'chưa nhận ra màn hình', 'other_order': 'đơn khác với ticket', 'sibling_order': 'ảnh của đơn khác trong ticket'}"
               },
               {
                 "as": "review_parts",
-                "expr": "[c['file'] + ': ' + map_value('unconfirmed_so' if k == 'unconfirmed' and x == 1 else k, col['why_text'], k) for c, k, x in zip(col['cap'], col['classes'], col['t_so_exact']) if k not in ['so_noerr', 'err', 'clear', 'other_order']] + col['not_read_files'] + [cell_text(x) + ': chưa xem được clip' for x in (col['clips'] or [])] + (['ticket có quá nhiều ảnh'] if col['images_over'] == 1 else [])"
+                "expr": "[c['file'] + ': ' + map_value('unconfirmed_so' if k == 'unconfirmed' and x == 1 else k, col['why_text'], k) for c, k, x in zip(col['cap'], col['classes'], col['t_so_exact']) if k not in ['so_noerr', 'err', 'clear', 'other_order', 'sibling_order']] + col['not_read_files'] + [cell_text(x) + ': chưa xem được clip' for x in (col['clips'] or [])] + (['ticket có quá nhiều ảnh'] if col['images_over'] == 1 else [])"
               },
               {
                 "as": "code_note",
@@ -14705,7 +14751,7 @@
           }
         }
       },
-      "version": "2.12.0",
+      "version": "2.13.1",
       "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {

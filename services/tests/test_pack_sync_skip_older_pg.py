@@ -275,13 +275,17 @@ def test_a_skipped_workflow_is_not_counted_as_held_at_tested(installed, env):
 
 
 def _portal_edit(store, name: str, version: str, team: str) -> None:
-    """A Portal edit of a pack table: a NEW version row owned by the same pack."""
+    """A Portal edit of a pack table: a NEW version row owned by the same pack, and the audit
+    row ``save_version`` writes for it (#3232: the evidence the table gate reads)."""
     from services.runtime.workforce_seed.pack_tables import install_tables
+    from services.runtime.workforce_seed.pack_tables_admin import AUDIT_EVENT
 
     with store._conn() as conn:
         install_tables(store, conn, {"pack_id": WORKER,
                                      "tables": [_table(name, version, team)]}, TENANT)
         conn.commit()
+    store.audit(event_type=AUDIT_EVENT, actor="portal.user-0001", tenant_id=TENANT,
+                payload={"name": name, "pack_id": WORKER, "to_version": version})
 
 
 def test_tables_that_are_not_newer_than_the_database_are_skipped(installed, env):

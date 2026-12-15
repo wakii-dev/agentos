@@ -292,7 +292,7 @@ def test_each_run_is_checked_against_its_conclusion(work):
     runs = state(work.parent)["runs"]
     assert {r["body"]["workflow_version_id"] for r in runs.values()} == {vid}  # pinned draft
     # the plan shows the runs for business readers and does not offer the publish step
-    info = _round(work, {**BRIEF, "outcomes": CASES}, 1)
+    info = _round(work, {**BRIEF, "outcomes": CASES})
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert info["next"] == "prompt" and 'id="runs"' in page and "Đạt 1/4 ca" in page
     assert "«s02_facts»" in page and "Không đạt" in page
@@ -302,7 +302,7 @@ def test_all_cases_passing_make_the_publish_the_next_step(work):
     vid = _edit_draft(work.parent)
     (work / "brief.json").write_text(json.dumps(BRIEF), encoding="utf-8")
     assert _runs(work, "--version-id", vid, "--yes").returncode == 0
-    info = _round(work, BRIEF, 1)
+    info = _round(work, BRIEF)
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert info["next"] == "publish" and "Mọi ca chạy thử đều ra đúng kết luận" in page
     assert re.search(r'<li class="now" aria-current="step">Đưa lên chạy thật', page)

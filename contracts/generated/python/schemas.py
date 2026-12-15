@@ -2705,6 +2705,22 @@ class Kind4(StrEnum):
     choice = 'choice'
 
 
+class WorkIntakeChecklistKey(StrEnum):
+    """
+    The 9 completeness items, in rail order (go_live is required only in the office mode).
+    """
+
+    title = 'title'
+    steps = 'steps'
+    input_files = 'input_files'
+    volume_count = 'volume_count'
+    volume_minutes = 'volume_minutes'
+    run_mode = 'run_mode'
+    recipient = 'recipient'
+    pic = 'pic'
+    go_live = 'go_live'
+
+
 class WorkIntakeFlowGroup(StrEnum):
     """
     Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
@@ -2713,6 +2729,13 @@ class WorkIntakeFlowGroup(StrEnum):
     get = 'get'
     do = 'do'
     out = 'out'
+
+
+class WorkIntakeRunModeKind(StrEnum):
+    schedule = 'schedule'
+    on_new_data = 'on_new_data'
+    manual = 'manual'
+    other = 'other'
 
 
 class WorkIntakeSixClearFieldId(StrEnum):
@@ -2748,6 +2771,93 @@ class WorkIntakeSixClearState(StrEnum):
     override = 'override'
     missing = 'missing'
     optional = 'optional'
+
+
+class WorkIntakeStepEmailMode(StrEnum):
+    """
+    For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+    """
+
+    one_way = 'one_way'
+    two_way = 'two_way'
+
+
+class WorkIntakeStepWhere(StrEnum):
+    """
+    Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+    """
+
+    internal_system = 'internal_system'
+    external_website = 'external_website'
+    excel_file = 'excel_file'
+    shared_file = 'shared_file'
+    email = 'email'
+    report_dashboard = 'report_dashboard'
+    marketplace_social = 'marketplace_social'
+    mobile_app = 'mobile_app'
+    pdf_document = 'pdf_document'
+    paper_notebook = 'paper_notebook'
+    other = 'other'
+
+
+class WorkIntakeStoryGoLive(BaseModel):
+    """
+    Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    date: str | None = None
+    why: Annotated[str | None, Field(max_length=300)] = None
+
+
+class WorkIntakeStoryRunMode(BaseModel):
+    """
+    How the job should run; `detail` = the schedule / condition (not used by manual).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: WorkIntakeRunModeKind | None = None
+    detail: Annotated[str | None, Field(max_length=300)] = None
+
+
+class Action1(RootModel[str]):
+    root: Annotated[str, Field(max_length=300)]
+
+
+class WorkIntakeStoryStep(BaseModel):
+    """
+    One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[str, Field(pattern='^[A-Za-z0-9_-]{1,64}$')]
+    where: WorkIntakeStepWhere | None = None
+    system_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Name of the system / site / file; for where=other the place itself.
+    """
+    access_link: Annotated[str | None, Field(max_length=2000)] = None
+    """
+    http(s) link, no user-info; never fetched.
+    """
+    email_mode: WorkIntakeStepEmailMode | None = None
+    actions: Annotated[list[Action1] | None, Field(max_length=20)] = None
+    have_after: Annotated[str | None, Field(max_length=300)] = None
+    """
+    What the person has in hand when the step is done.
+    """
+
+
+class WorkIntakeVolumePer(StrEnum):
+    day = 'day'
+    week = 'week'
+    month = 'month'
 
 
 class WorkerPackComment(RootModel[list[str]]):
@@ -4389,11 +4499,11 @@ class WorkIntakeAskBackQuestion(BaseModel):
     text: Annotated[str, Field(max_length=160, min_length=8)]
     options: Annotated[list[Option2], Field(max_length=4, min_length=2)]
     """
-    Distinct closed choices; never an 'other' choice (that is allow_other).
+    Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.
     """
     allow_other: bool
     """
-    Offer 'Khác' with a free-text box.
+    true = the LAST option opens a free-text box (other_text); false = closed choices only.
     """
     group: WorkIntakeFlowGroup | None
     """
@@ -4431,6 +4541,19 @@ class WorkIntakeSixClearField(BaseModel):
     """
     True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
     """
+
+
+class WorkIntakeStoryVolume(BaseModel):
+    """
+    n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    n: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
+    per: WorkIntakeVolumePer | None = None
+    minutes: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
 
 
 class ResultSteps(BaseModel):
@@ -5026,6 +5149,41 @@ class WorkIntakeSixClear(BaseModel):
     """
 
 
+class WorkIntakeStory(BaseModel):
+    """
+    The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[WorkIntakeStoryStep] | None, Field(max_length=20)] = None
+    pain: Annotated[str | None, Field(max_length=1000)] = None
+    """
+    The step that most often goes wrong or takes longest.
+    """
+    volume: WorkIntakeStoryVolume | None = None
+    run_mode: WorkIntakeStoryRunMode | None = None
+    go_live: WorkIntakeStoryGoLive | None = None
+    recipient: Annotated[str | None, Field(max_length=300)] = None
+    """
+    Who receives the result.
+    """
+    pic_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Person in charge, as typed (not an account).
+    """
+    teacher_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Who will teach the job, as typed (not an account).
+    """
+    pii_attested: bool | None = None
+    """
+    The submitter confirms customer data in the sample files is masked (required before submit).
+    """
+    extra: Annotated[str | None, Field(max_length=4000)] = None
+
+
 class WorkerPackDefinition(BaseModel):
     """
     Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
@@ -5385,6 +5543,7 @@ class AgentosContracts(BaseModel):
     vendor_profile: VendorProfile | None = None
     work_intake_ask_back_question: WorkIntakeAskBackQuestion | None = None
     work_intake_six_clear: WorkIntakeSixClear | None = None
+    work_intake_story: WorkIntakeStory | None = None
     worker_pack: WorkerPack | None = None
 
 

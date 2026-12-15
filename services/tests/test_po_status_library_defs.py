@@ -6,9 +6,10 @@ Pinned (red when the property is broken):
     lọc khuôn ``^[A-Z0-9_]{1,32}$`` là việc của workflow, không phải của contract;
     ``getOutsidePoStatus`` required thêm ``supplierCode`` (lấy từ kết quả MRP);
   * ``output_schema`` = allowlist ``select`` của aegis, field cho field, mọi field nullable:
-    MRP ``data.id`` là SỐ (smoke: 41, không phải "41"), ``poType.name``/``category.name``
-    được phép null, ``data`` nhận ``{}`` khi lỗi (upstream trả object rỗng, không phải
-    null); Outside KHÔNG có ``poMrps[].id`` và ``accounts[].email`` (cắt ở select);
+    MRP ``data.id`` nhận cả SỐ lẫn CHUỖI (smoke 14/12: 41; E2E CI 15/12: '12', '5', '41'),
+    ``poType.name``/``category.name`` được phép null, ``data`` nhận ``{}`` khi lỗi (upstream trả
+    object rỗng, không phải null); Outside KHÔNG có ``poMrps[].id`` và ``accounts[].email``
+    (cắt ở select);
   * Outside ``permissions[].category.code ""`` (chuỗi rỗng) hợp lệ — nghĩa "mọi Loại";
   * mỗi mẫu khuôn thật (SUCCESS / lỗi / data {}) đi qua pipeline của hub:
     ``contract_view`` → ``drop_undeclared`` → ``validate_schema`` — và field thừa
@@ -91,8 +92,8 @@ def test_mrp_output_schema_is_the_aegis_select_field_for_field():
     assert _prop_names(schema) == {"code", "message", "data"}
     data = schema["properties"]["data"]
     assert _prop_names(data) == {"poTong", "id", "poMrps"}
-    assert data["properties"]["id"]["type"] == ["integer", "null"], (
-        "smoke 14/12: data.id là SỐ (41), không phải chuỗi")
+    assert data["properties"]["id"]["type"] == ["integer", "string", "null"], (
+        "smoke 14/12 trả số (41), E2E CI 15/12 trả chuỗi ('12','5','41') — nhận cả hai + null")
     pm = data["properties"]["poMrps"]["items"]
     assert _prop_names(pm) == {"poMrp", "supplierCode", "poType", "status", "approvedAt",
                                "outside", "posPomsTransfer", "items"}
@@ -197,13 +198,16 @@ def test_undeclared_upstream_fields_are_dropped_then_valid():
     assert gated["data"]["accounts"][0]["permissions"][0]["category"]["code"] == ""
 
 
-def test_string_id_would_fail_but_number_passes():
-    """Khuôn lỗi cũ ("41" chuỗi) giờ bị từ chối — fixture khai kiểu thật."""
+def test_mrp_id_accepts_both_string_and_number_and_null():
+    """E2E CI 15/12: CI trả data.id dạng chuỗi ('12', '5', '41'); smoke 14/12 trả số (41)."""
+    for ok_id in (41, "41", "12", None):
+        env = _mrp_success()
+        env["data"]["id"] = ok_id
+        _gate(_tool(MRP), env)
     bad = _mrp_success()
-    bad["data"]["id"] = "41"
+    bad["data"]["id"] = {"unexpected": True}
     with pytest.raises(Exception):
         _gate(_tool(MRP), bad)
-    _gate(_tool(MRP), _mrp_success())
 
 
 # ── fixtures vận chuyển khuôn hợp lệ ──────────────────────────────────────────────────
